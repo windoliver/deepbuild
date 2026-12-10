@@ -7,12 +7,13 @@
 // reads the claim wrong is rolled back: the last good build comes back by itself and records one notice naming the
 // promoted commit.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { installedPrograms, installedRoot, type Root, rootOf, rootToken } from './paths.js';
 import { control, helloAt, startService } from './service.js';
 import { startOf } from './wire.js';
 import { PROMOTE_RESTARTS, readBudget, RESTARTS, spentWhy } from './restart-budget.js';
+import { endPromotion, inNow, promoterRuns, readPromotion, recordCopy, switchTo, versionsOf, writePromotion, type Promotion } from './promotion.js';
 
 const USAGE = 'Usage: deep hub promote <build folder>';
 /** How long a build's hub has to answer once started, with a last good build to come back to: short enough that it answers again within 60 s. */
@@ -25,6 +26,7 @@ const STAY_MS = 5_000;
 const KEEP = 3;
 /** What the health check's fixture claim reads on a good build (core.ts, healthClaim). */
 const EXPECTED = 'PASS';
+const NOTICE_MS = 30_000;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -48,7 +50,13 @@ export async function promoteCommand(args: readonly string[]): Promise<number> {
   if (clean !== commit) return refused(`${commit} isn't a commit main watch passed, so it isn't promoted: its last clean run here is ${clean ?? 'none yet'}`);
 
   const root = rootOf(installedRoot());
-  const versions = join(root.dir, 'versions');
+  const versions = versionsOf(root);
+  const abandoned = readPromotion(versions);
+  if (abandoned && !(await promoterRuns(abandoned))) {
+    if (inNow(versions) === abandoned.commit) switchTo(versions, abandoned.previous);
+    const back = (await restart(root)) ?? (await up(root, SLOW_UP_MS, false));
+    return refused(`${commit} isn't promoted: the promotion of ${abandoned.commit} ended before its health check answered, and ${back ? `${abandoned.previous} didn't come back: ${back}` : `${abandoned.previous}, the last good build, is back`}; run deep hub promote again`, back ? 3 : 1);
+  }
   const previous = inNow(versions);
   if (previous === commit) { process.stdout.write(`deep hub promote: ${commit} is already the build in\n`); return 0; }
   // The restart budget (#2973): a promotion may need two restarts, to the new build and back, so it starts only with
@@ -69,12 +77,14 @@ export async function promoteCommand(args: readonly string[]): Promise<number> {
   const renew = () => (renewal = control(root.socket, rootToken(root), 'hub.drain', {}, 10_000, 10_000, me));
   // The build that was in names `current` again, when this stops or the hub doesn't restart.
   let switched = false;
+  let promotion: Promotion | undefined;
   const putBack = () => { if (previous) switchTo(versions, previous); else rmSync(join(versions, 'current'), { force: true }); };
+  const rollingBack = (why: string) => { if (promotion) writePromotion(versions, { ...promotion, why }); };
   // Once stopped, the lift waits for a renewal under way, and none follows it: the loop parks until the exit. Up to
   // the restart, a stop also puts back the build that was in. A stopped promotion failed, so it exits 1 (exit.code@1).
   let stopping = false;
   const park = () => new Promise<never>(() => undefined);
-  const interrupted = () => { stopping = true; void renewal.catch(() => undefined).then(() => { if (switched) putBack(); }).then(lift).finally(() => process.exit(1)); };
+  const interrupted = () => { stopping = true; void renewal.catch(() => undefined).then(() => { if (switched) { rollingBack('deep hub promote was stopped before its health check answered'); putBack(); } }).then(lift).finally(() => process.exit(1)); };
   const unhook = () => { process.removeListener('SIGINT', interrupted); process.removeListener('SIGTERM', interrupted); };
   process.once('SIGINT', interrupted);
   process.once('SIGTERM', interrupted);
@@ -102,6 +112,22 @@ export async function promoteCommand(args: readonly string[]): Promise<number> {
     await lift();
     return refused(`${commit} isn't promoted: ${late}`);
   }
+  if (previous) {
+    let record: string | undefined;
+    if (await helloAt(root.socket)) {
+      record = recordCopy(versions);
+      rmSync(record, { recursive: true, force: true });
+      try {
+        await control(root.socket, rootToken(root), 'record.backup', { folder: record }, 30_000, 600_000);
+      } catch (error) {
+        unhook();
+        await lift();
+        return refused(`${commit} isn't promoted: the record couldn't be copied before its first write: ${message(error)}`, 3);
+      }
+    }
+    promotion = { commit, previous, pid: process.pid, start: started ? Date.parse(started) : 0, ...(record ? { record } : {}) };
+    writePromotion(versions, promotion);
+  }
   // `current` first, then a restart on the token alone (#1865), which the login service brings back on the build it names.
   switchTo(versions, commit);
   switched = true;
@@ -114,6 +140,7 @@ export async function promoteCommand(args: readonly string[]): Promise<number> {
   });
   unhook();
   if (stuck) {
+    endPromotion(versions);
     putBack();
     // The hub that stays in serves session starts again.
     await lift();
@@ -121,6 +148,7 @@ export async function promoteCommand(args: readonly string[]): Promise<number> {
   }
   const why = await up(root, previous ? UP_MS : SLOW_UP_MS, true);
   if (!why) {
+    endPromotion(versions);
     prune(versions, [commit, previous]);
     process.stdout.write(`deep hub promote: ${commit} is in: its hub judged the health check's fixture claim ${EXPECTED} and stayed up\n`);
     return 0;
@@ -132,15 +160,15 @@ export async function promoteCommand(args: readonly string[]): Promise<number> {
     if (left) return refused(`${commit} wasn't promoted (${why}), and its hub is still up: ${left}`, 3);
     return refused(`${commit} wasn't promoted: ${why}; there is no last good build to come back to`);
   }
+  rollingBack(why);
   switchTo(versions, previous);
   const kept = await restart(root);
   if (kept) return refused(`${commit} was rolled back (${why}), but its hub is still up: ${kept}`, 3);
   const back = await up(root, SLOW_UP_MS, false);
   if (back) return refused(`${commit} was rolled back (${why}), but ${previous} didn't come back: ${back}`, 3);
-  try {
-    await control(root.socket, rootToken(root), 'build.rolled_back', { commit, restored: previous, why }, 30_000);
-  } catch (error) {
-    return refused(`${commit} was rolled back (${why}) and ${previous} is back, but its notice wasn't recorded: ${message(error)}`, 3);
+  for (const deadline = Date.now() + NOTICE_MS; readPromotion(versions);) {
+    if (Date.now() >= deadline) return refused(`${commit} was rolled back (${why}) and ${previous} is back, but its notice wasn't recorded within ${NOTICE_MS / 1000} s`, 3);
+    await sleep(250);
   }
   return refused(`${commit} was rolled back: ${why}; the last good build, ${previous}, is back`);
 }
@@ -156,17 +184,6 @@ async function shortOfRestarts(root: Root): Promise<string | undefined> {
   if (restarts.left >= PROMOTE_RESTARTS) return undefined;
   const when = typeof restarts.frees === 'string' ? `; the next frees up at ${restarts.frees}` : '';
   return `the hub's restart budget (${String(RESTARTS)} restarts in any 60 minutes) has ${String(restarts.left)} left, and a promotion needs ${String(PROMOTE_RESTARTS)}${when}; stop and start the hub yourself with deep hub stop and deep hub start`;
-}
-/** The build `current` names now, by its folder's name; undefined before the first promotion. */
-function inNow(versions: string): string | undefined {
-  try { return readlinkSync(join(versions, 'current')).split('/').filter(Boolean).at(-1); } catch { return undefined; }
-}
-/** One rename of a new link over the old: `current` names the old build or the new, never neither. */
-function switchTo(versions: string, name: string): void {
-  const link = join(versions, `.current-${process.pid}`);
-  rmSync(link, { force: true });
-  symlinkSync(name, link);
-  renameSync(link, join(versions, 'current'));
 }
 /**
  * Restarts the installed hub if one answers, on the token alone (#1865), and waits for its process to exit: the login

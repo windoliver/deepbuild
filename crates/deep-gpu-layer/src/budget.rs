@@ -18,7 +18,7 @@ use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::DocOps;
-use deep_gpu::device::Device;
+use deep_gpu::device::{Backend, Device};
 use deep_gpu::frame_budget::{judge, reading, run_p95, Invalid, RunP95, Verdict};
 use deep_gpu::memory;
 use deep_gpu::meter::{self, Ladder, Rung, MAX_PASSES};
@@ -27,9 +27,14 @@ use serde_json::{json, Value};
 
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
 use crate::liveview::{Content, Drawing, Kit, Timer, View};
-use crate::{refused, App, Planted};
+use crate::others::{self, Others};
+use crate::{frame_guard, refused, App, Planted};
+
+type Measured = (Vec<Vec<Row>>, Vec<Result<Others, String>>);
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
+pub const PLANTED: [&str; 1] = [SATURATES];
+const SATURATES: &str = "reader_saturates_to_zero";
 const RUNS: usize = 5;
 /// The reference Macs and their conditions, as scripts/benchmark.mjs lists them.
 const REFERENCES: [(&str, &str, u64); 4] = [
@@ -111,9 +116,36 @@ pub(crate) struct Args {
     pub(crate) meter: Option<StubMeter>,
     timer: Option<StubTimer>,
     pub(crate) environment: Option<Value>,
+    others: Option<Vec<Result<Others, String>>>,
+    child: Option<Vec<String>>,
     /// The store's packs, `[{id, dir}]` as a `deep-show run` scenario offers them, so a document
     /// naming a pack is checked, expanded and drawn as there (#142).
     packs: Vec<(String, PathBuf)>,
+    written_share: f64,
+    pass_ends: Vec<PassEnd>,
+}
+
+struct PassEnd {
+    run: u64,
+    frame: u64,
+    pass: String,
+    at_begin: bool,
+}
+
+fn pass_ends_of(v: &Value) -> Option<Vec<PassEnd>> {
+    let end = |e: &Value| {
+        Some(PassEnd {
+            run: e["run"].as_u64()?,
+            frame: e["frame"].as_u64()?,
+            pass: e["pass"].as_str()?.to_string(),
+            at_begin: match e["end"].as_str()? {
+                "at_begin" => true,
+                "before_begin" => false,
+                _ => return None,
+            },
+        })
+    };
+    v.as_array()?.iter().map(end).collect()
 }
 
 pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
@@ -161,6 +193,32 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         ));
     }
     let environment = test_only("stub_environment")?.cloned();
+    let pass_ends = match test_only("stub_pass_ends")? {
+        None => Vec::new(),
+        Some(s) => pass_ends_of(s).ok_or_else(|| {
+            bad("stub_pass_ends is [{run, frame, pass, end: at_begin | before_begin}]")
+        })?,
+    };
+    let written_share = match call.get("written_share") {
+        None => crate::frame_guard::WRITTEN,
+        Some(v) => v
+            .as_f64()
+            .filter(|s| (0.0..=1.0).contains(s))
+            .ok_or_else(|| bad("written_share is a fraction from 0 to 1"))?,
+    };
+    let others = match test_only("stub_others")? {
+        None => None,
+        Some(s) => Some(others_of(s).ok_or_else(|| bad("stub_others"))?),
+    };
+    let child = match test_only("child")? {
+        None => None,
+        Some(c) => Some(
+            c.as_array()
+                .filter(|c| !c.is_empty())
+                .and_then(|c| c.iter().map(|a| a.as_str().map(str::to_string)).collect())
+                .ok_or_else(|| bad("child is [program, ...args]"))?,
+        ),
+    };
     let mut packs = Vec::new();
     for p in call["packs"].as_array().into_iter().flatten() {
         match (p["id"].as_str(), p["dir"].as_str()) {
@@ -180,8 +238,60 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         meter,
         timer,
         environment,
+        others,
+        child,
         packs,
+        written_share,
+        pass_ends,
     })
+}
+
+fn others_of(s: &Value) -> Option<Vec<Result<Others, String>>> {
+    let runs = s.as_array().filter(|r| r.len() == RUNS)?;
+    runs.iter()
+        .map(|r| match r.get("unread") {
+            Some(why) => Some(Err(format!(
+                "the GPU's other users weren't read: {}",
+                why.as_str()?
+            ))),
+            None => Some(Ok(Others {
+                share: r["gpu_others"].as_f64()?,
+                command: r.get("command").and_then(Value::as_str).map(str::to_string),
+            })),
+        })
+        .collect()
+}
+
+struct Child(std::process::Child);
+
+impl Child {
+    fn start(command: &[String]) -> Result<Child, Value> {
+        use std::io::BufRead;
+        let mut child = Command::new(&command[0])
+            .args(&command[1..])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| refused("child_failed", e.to_string()))?;
+        let mut lines = std::io::BufReader::new(child.stdout.take().expect("piped")).lines();
+        let first = lines.next();
+        std::thread::spawn(move || lines.for_each(drop));
+        let started = Child(child);
+        match first {
+            Some(Ok(_)) => Ok(started),
+            _ => Err(refused(
+                "child_failed",
+                "the child ended before its first line",
+            )),
+        }
+    }
+}
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        unsafe { libc::kill(self.0.id() as libc::pid_t, libc::SIGTERM) };
+        let _ = self.0.wait();
+    }
 }
 
 /// The stub meter, with every frame of the longest run covered by an entry.
@@ -263,6 +373,7 @@ fn timer_of(s: &Value) -> Option<StubTimer> {
 pub(crate) struct Row {
     rung: Rung,
     gpu: Option<Result<f64, Invalid>>,
+    missing: Vec<&'static str>,
     cpu: f64,
     encode: f64,
 }
@@ -294,13 +405,18 @@ pub fn call(app: &mut App, call: &Value) -> Value {
                                 .map(|_| Row {
                                     rung: Rung::Base,
                                     gpu: Some(Ok(ms)),
+                                    missing: Vec::new(),
                                     cpu: 0.0,
                                     encode: 0.0,
                                 })
                                 .collect()
                         })
                         .collect();
-                    let mut r = result(&a.limits, &runs, reference, planted);
+                    let shared = args
+                        .others
+                        .clone()
+                        .unwrap_or_else(|| vec![Ok(Others::default()); RUNS]);
+                    let mut r = result(&a.limits, &runs, &shared, reference, planted);
                     r["seed"] = json!(seed);
                     r
                 })
@@ -313,7 +429,14 @@ pub fn call(app: &mut App, call: &Value) -> Value {
         };
         let mut doc = a.doc;
         doc["size"] = json!(args.size);
-        let runs = match measure(
+        let guard = match (device.backend != Backend::Noop)
+            .then(|| guard(&device, &args, &doc, &mut labels, planted))
+            .transpose()
+        {
+            Ok(g) => g,
+            Err(e) => return e,
+        };
+        let (runs, shared) = match measure(
             &state.gpu,
             device,
             &args,
@@ -325,7 +448,13 @@ pub fn call(app: &mut App, call: &Value) -> Value {
             Ok(r) => r,
             Err(e) => return e,
         };
-        let mut reply = result(&a.limits, &runs[1..], reference, planted);
+        let mut reply = result(&a.limits, &runs[1..], &shared, reference, planted);
+        if let Some(g) = guard {
+            if planted != Some(Planted::JudgesTimeAlone) {
+                held_to(&mut reply, &g);
+            }
+            reply["guard"] = g;
+        }
         // #1431: the process's footprint as the runs left it, beside the gauges.
         reply["footprint"] = deep_gpu::footprint::read(deep_gpu::footprint::SYSTEM).json();
         if args.frames {
@@ -334,13 +463,18 @@ pub fn call(app: &mut App, call: &Value) -> Value {
                 .enumerate()
                 .flat_map(|(run, rows)| {
                     rows.iter().enumerate().map(move |(k, row)| {
-                        let (gpu, invalid) = match row.gpu {
-                            Some(Ok(ms)) => (json!(ms), Value::Null),
-                            Some(Err(why)) => (Value::Null, json!(why.name())),
-                            None => (Value::Null, Value::Null),
+                        let (gpu, invalid, verdict) = match row.gpu {
+                            Some(Ok(ms)) => (json!(ms), Value::Null, Value::Null),
+                            Some(Err(why)) => (
+                                Value::Null,
+                                json!(why.name()),
+                                json!(Verdict::Inconclusive.name()),
+                            ),
+                            None => (Value::Null, Value::Null, Value::Null),
                         };
                         json!({"run": run, "frame": k, "rung": row.rung.name(),
-                               "gpu_ms": gpu, "invalid": invalid})
+                               "gpu_ms": gpu, "invalid": invalid, "verdict": verdict,
+                               "missing": row.missing})
                     })
                 })
                 .collect();
@@ -370,6 +504,10 @@ pub(crate) fn admitted(args: &Args, labels: &mut Labels) -> Result<Admitted, Val
             )
         })
         .map_err(|issues| json!({"code": "refused", "issues": issues}))
+        .and_then(|a| {
+            crate::effects::operator_images(&a.doc, &BTreeMap::new())?;
+            Ok(a)
+        })
 }
 
 /// #142: a document that names packs, checked against the store's packs and drawn as its
@@ -381,7 +519,7 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
         return Ok(payload);
     }
     let sealed = crate::live::sealed();
-    let recipes = crate::view3d::pack_sealed().map_err(|refusal| vec![refusal])?;
+    let recipes = crate::view3d_args::pack_sealed().map_err(|refusal| vec![refusal])?;
     let mut store = pk::Packs::new(pk::Planted::default());
     let mut manifests: Vec<Value> = Vec::new();
     for (id, dir) in packs {
@@ -502,8 +640,10 @@ pub(crate) fn measure(
     limits: &Limits,
     labels: &mut Labels,
     planted: Option<Planted>,
-) -> Result<Vec<Vec<Row>>, Value> {
+) -> Result<Measured, Value> {
     let stub = args.meter.as_ref();
+    let child = args.child.as_deref().map(Child::start).transpose()?;
+    let mut shared = Vec::with_capacity(RUNS);
     let mut kit = Kit::new(&device);
     let mut view = view_of(&device, &args.look, doc, args.size, labels, planted)?;
     let mut timer = Timer::new(&device);
@@ -520,6 +660,7 @@ pub(crate) fn measure(
         let timed = run > 0;
         let mut rows: Vec<Row> = Vec::with_capacity(n as usize);
         let mut last: Option<f64> = None;
+        let mark = timed.then(others::mark);
         for k in 0..n {
             let rung = ladder.as_ref().map_or(Rung::Base, Ladder::rung);
             let drawing = Drawing {
@@ -555,8 +696,14 @@ pub(crate) fn measure(
                 false
             } else {
                 memory::drain(&device);
-                timer.resolve_after(&device);
-                timer.read(&device)
+                let read = timer.read(&device);
+                for e in (args.pass_ends.iter()).filter(|e| e.run == run && e.frame == k) {
+                    let marks = timer.marks[..timer.n].iter_mut();
+                    if let Some(m) = marks.into_iter().find(|m| m.name == e.pass) {
+                        m.ticks[1] = m.ticks[0].saturating_sub(u64::from(!e.at_begin));
+                    }
+                }
+                read
             };
             let lost = device.is_lost();
             let row = match stub {
@@ -573,6 +720,7 @@ pub(crate) fn measure(
                     Row {
                         rung,
                         gpu,
+                        missing: Vec::new(),
                         cpu: e.cpu_ms,
                         encode: e.cpu_encode_ms,
                     }
@@ -580,21 +728,27 @@ pub(crate) fn measure(
                 None => {
                     let marks = &timer.marks[..timer.n];
                     let period = timer.period_ns().unwrap_or(1.0);
-                    let mut reversed = false;
+                    let saturates = planted == Some(Planted::Named(SATURATES));
+                    let flags_missing = timer.timed() && !saturates;
+                    let mut missing = Vec::new();
                     for (i, m) in marks.iter().enumerate() {
-                        reversed |= m.ticks[1] < m.ticks[0];
-                        intervals[i] = [
-                            m.ticks[0] as f64 * period / 1e6,
-                            m.ticks[1] as f64 * period / 1e6,
-                        ];
+                        if m.missing() && flags_missing {
+                            missing.push(m.name);
+                        }
+                        let end = m.ticks[1].max(m.ticks[0]);
+                        intervals[i] =
+                            [m.ticks[0] as f64 * period / 1e6, end as f64 * period / 1e6];
                         cpu_marks[i] = [m.cpu[0] as f64 / 1e6, m.cpu[1] as f64 / 1e6];
                     }
                     let covered = meter::covered(&intervals[..marks.len()]);
+                    let gpu = match reading(lost, resolved, false, covered) {
+                        Ok(_) | Err(Invalid::Zero) if !missing.is_empty() => Err(Invalid::Missing),
+                        r => r,
+                    };
                     Row {
                         rung,
-                        gpu: timer
-                            .timed()
-                            .then(|| reading(lost, resolved, reversed, covered)),
+                        gpu: timer.timed().then_some(gpu),
+                        missing,
                         cpu,
                         encode: meter::covered(&cpu_marks[..marks.len()]),
                     }
@@ -624,14 +778,107 @@ pub(crate) fn measure(
             }
         }
         runs.push(rows);
+        if let Some(mark) = mark {
+            let read = match (&args.others, stub) {
+                (Some(s), _) => s[run as usize - 1].clone(),
+                (None, Some(_)) => Ok(Others::default()),
+                (None, None) => {
+                    others::since(&mark, planted == Some(Planted::ReaderCountsEveryProcess))
+                }
+            };
+            shared.push(match read {
+                Err(_) if planted == Some(Planted::ReaderZeroWhenUnread) => Ok(Others::default()),
+                r => r,
+            });
+        }
     }
-    Ok(runs)
+    drop(child);
+    Ok((runs, shared))
+}
+
+fn guard(
+    device: &Device,
+    args: &Args,
+    doc: &Value,
+    labels: &mut Labels,
+    planted: Option<Planted>,
+) -> Result<Value, Value> {
+    let t = (args.per_run as i64 - 1) * FLICKS_PER_SECOND / args.fps as i64;
+    let frame = drawn(device, args, doc, t, labels, planted)?;
+    let written = match planted {
+        Some(Planted::CountsClearAsWritten) => 1.0,
+        _ => {
+            let empty = drawn(device, args, &frame_guard::emptied(doc), t, labels, planted)?;
+            frame_guard::written(&frame, &empty)
+        }
+    };
+    Ok(frame_guard::reading(&frame, written, args.written_share))
+}
+
+fn drawn(
+    device: &Device,
+    args: &Args,
+    doc: &Value,
+    t: i64,
+    labels: &mut Labels,
+    planted: Option<Planted>,
+) -> Result<Vec<u8>, Value> {
+    let kit = Kit::new(device);
+    let mut view = view_of(device, &args.look, doc, args.size, labels, planted)?;
+    let mut timer = Timer::new(device);
+    let drawing = Drawing {
+        rung: Rung::Base,
+        offsets: Offsets::default(),
+        effects_resolution: 1.0,
+        canonical: true,
+        settles: false,
+    };
+    timer.begin_frame();
+    let mut encoder = device.device.create_command_encoder(&Default::default());
+    view.draw(
+        device,
+        &kit,
+        &args.look,
+        t,
+        &drawing,
+        labels,
+        &mut encoder,
+        &mut timer,
+        0,
+    )
+    .map_err(|r| refused(r.code, r.path))?;
+    device.queue.submit([encoder.finish()]);
+    memory::drain(device);
+    view.finish(device).map_err(|e| refused("no_view", e))?;
+    view.pixels()
+        .ok_or_else(|| refused("no_view", "the guard's frame wasn't drawn"))
+}
+
+fn held_to(reply: &mut Value, guard: &Value) {
+    let fails = guard["fails"].as_array().map_or(0, Vec::len);
+    let gpu = &mut reply["limits"]["gpu"];
+    if fails == 0 || !gpu.is_object() {
+        return;
+    }
+    if matches!(gpu["verdict"].as_str(), Some("PASS" | "FAIL")) {
+        gpu["verdict"] = json!(Verdict::Inconclusive.name());
+    }
+    let verdicts: Vec<&str> = ["gpu", "cpu"]
+        .iter()
+        .filter_map(|k| reply["limits"][k]["verdict"].as_str())
+        .collect();
+    let verdict = ["FAIL", "BLOCKED", "INCONCLUSIVE"]
+        .into_iter()
+        .find(|v| verdicts.contains(v))
+        .unwrap_or("PASS");
+    reply["verdict"] = json!(verdict);
 }
 
 /// The five timed runs judged against the class's limits.
 pub(crate) fn result(
     limits: &Limits,
     runs: &[Vec<Row>],
+    shared: &[Result<Others, String>],
     reference: bool,
     planted: Option<Planted>,
 ) -> Value {
@@ -655,19 +902,30 @@ pub(crate) fn result(
         let attached: Vec<Value> = runs
             .iter()
             .zip(&p95s)
-            .map(|(rows, p)| {
+            .zip(shared)
+            .map(|((rows, p), others)| {
                 let invalid: Vec<Value> = rows
                     .iter()
                     .enumerate()
                     .filter_map(|(k, r)| match r.gpu {
-                        Some(Err(why)) => Some(json!({"frame": k, "why": why.name()})),
+                        Some(Err(why)) => {
+                            Some(json!({"frame": k, "why": why.name(), "passes": r.missing}))
+                        }
                         _ => None,
                     })
                     .collect();
-                json!({"p95_ms": p.over.is_finite().then_some(p.over), "invalid": invalid})
+                let share = others.as_ref().map_or(Value::Null, |o| json!(o.share));
+                json!({"p95_ms": p.over.is_finite().then_some(p.over), "invalid": invalid,
+                       "gpu_others": share})
             })
             .collect();
-        limit_json(limit, &p95s, attached, reference)
+        let mut judged = limit_json(limit, &p95s, attached, reference);
+        counted(
+            &mut judged,
+            shared,
+            planted != Some(Planted::JudgeIgnoresGpuOthers),
+        );
+        judged
     });
     let cpu = limits.cpu_ms.map(|limit| {
         let p95s: Vec<RunP95> = runs
@@ -705,6 +963,31 @@ pub(crate) fn result(
             .unwrap_or("PASS")
     };
     json!({"verdict": verdict, "limits": {"gpu": gpu, "cpu": cpu}, "fallback": fallback})
+}
+
+fn counted(judged: &mut Value, shared: &[Result<Others, String>], reads: bool) {
+    let unread: Vec<Value> = shared
+        .iter()
+        .enumerate()
+        .filter_map(|(k, r)| {
+            r.as_ref()
+                .err()
+                .map(|why| json!({"run": k + 1, "why": why}))
+        })
+        .collect();
+    let over: Vec<Value> = shared
+        .iter()
+        .enumerate()
+        .filter_map(|(k, r)| {
+            let o = r.as_ref().ok().filter(|o| o.share > others::LINE)?;
+            Some(json!({"run": k + 1, "gpu_others": o.share, "command": o.command}))
+        })
+        .collect();
+    let quiet = unread.is_empty() && over.is_empty();
+    if reads && !quiet && matches!(judged["verdict"].as_str(), Some("PASS" | "FAIL")) {
+        judged["verdict"] = json!(Verdict::Inconclusive.name());
+    }
+    judged["others"] = json!({"line": others::LINE, "shared": over, "unread": unread});
 }
 
 /// One limit's verdict with its runs attached; off a reference Mac's environment a PASS or FAIL
@@ -790,9 +1073,95 @@ fn uniform(seed: i64, run: u64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::is_reference;
-    use serde_json::json;
+pub(crate) mod tests {
+    use super::{admitted, is_reference, parse};
+    use deep_canvas_scene3d::scene::Labels;
+    use serde_json::{json, Value};
+    use std::path::PathBuf;
+
+    pub(crate) const PICTURE_SHA: &str =
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+    pub(crate) fn picture_pass_payload(name: &str) -> PathBuf {
+        let wall = json!({"kind": "mark.box@1", "params": {"size": [20, 20, 0.2]}, "at": {"pos": [0, 0, 0]},
+                          "material": "grey"});
+        let show = json!({"kind": "gpu.pass@1", "name": "Operator show", "params": {
+            "origin": "composed", "about": "A pass reading an image by hash.",
+            "inputs": {"picture": {"type": "texture", "from": {"texture": PICTURE_SHA}}},
+            "steps": {"px": {"op": "pixel@1", "args": {}},
+                      "out": {"op": "load@1", "args": {"tex": "picture", "ixy": "px"}}},
+            "outputs": {"color": "out", "blend": "replace"}, "chain": "effects", "order": "a0",
+            "resolution": "full", "cost": {"ns_per_px": 50}, "fallback": "look"}});
+        let items = [
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 20],
+                           "target": [0, 0, 0], "view_width": 6.4, "near": 0.1, "far": 100}}),
+            ),
+            (
+                "grey",
+                json!({"kind": "material@1", "params": {"base_color": [0.5, 0.5, 0.5, 1], "unlit": true}}),
+            ),
+            ("wall", wall),
+            ("show", show),
+        ];
+        let mut named = serde_json::Map::new();
+        for (k, (id, mut item)) in items.into_iter().enumerate() {
+            item["id"] = json!(id);
+            item["name"] = json!(id);
+            item["order"] = json!(format!("a{k:03}"));
+            named.insert(id.to_string(), item);
+        }
+        let payload = json!({"format": 1, "profile": "scene", "title": name, "description": "A #4681 fixture.",
+            "size": [64, 64], "camera": "cam", "transport": {"span": "10s"},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}, "budget": {"class": "showpiece"},
+            "items": named});
+        let dir = std::env::temp_dir().join(format!("deep-4681-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("the test's folder");
+        let path = dir.join("picture.json");
+        std::fs::write(&path, payload.to_string()).expect("the payload is written");
+        path
+    }
+
+    pub(crate) fn refused_naming_picture(e: &Value) -> bool {
+        e["code"] == "asset_missing" && e.to_string().contains("items/show/params/inputs/picture")
+    }
+
+    #[test]
+    fn frame_budget_refuses_a_pass_reading_an_image_it_does_not_hold() {
+        let doc = picture_pass_payload("budget");
+        let look = deep_canvas_effects::particles::neutral_look(&json!({}));
+        let call = json!({"writer": "agent:alpha", "doc": doc, "look": look,
+                          "render": {"seconds": 1, "pixels": [64, 64]}});
+        let args = parse(&call).expect("the call parses");
+        let refusal = admitted(&args, &mut Labels::new())
+            .err()
+            .expect("the document is refused, not measured on its fallback");
+        assert!(
+            refused_naming_picture(&refusal),
+            "asset_missing naming picture: {refusal}"
+        );
+    }
+
+    #[test]
+    fn the_linear_map_example_drawn_from_its_pack_is_admitted_for_its_frame_budget() {
+        let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let look: serde_json::Value =
+            serde_json::from_str(include_str!("../../deep-canvas-marks/looks/clean.json"))
+                .expect("the clean look");
+        let args = parse(&json!({
+            "call": "frame_budget", "look": look, "writer": "agent:alpha",
+            "doc": format!("{repo}/packs/explain-1.0.0/examples/linear_map.json"),
+            "render": {"seconds": 1.0, "pixels": [640, 360]},
+            "packs": [
+                {"id": "deepbuild/explain", "dir": format!("{repo}/packs/explain-1.0.0")},
+                {"id": "deepbuild/verbs", "dir": format!("{repo}/packs/verbs-1.0.0")},
+            ],
+        }))
+        .expect("the call parses");
+        let admitted = admitted(&args, &mut Labels::new());
+        assert!(admitted.is_ok(), "{:?}", admitted.err());
+    }
 
     fn mac(model: &str, chip: &str, gib: u64) -> serde_json::Value {
         json!({ "model": model, "chip": chip, "memoryBytes": gib << 30, "power": "ac",

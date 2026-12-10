@@ -348,6 +348,46 @@
     "called_by": "deep install"
   },
   {
+    "method": "extension.stage",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.verify",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.activate",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.rollback",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "view.crashed",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4478",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
     "method": "pack.rule",
     "since": "R6",
     "stability": "preview",

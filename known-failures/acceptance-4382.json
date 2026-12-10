@@ -1,0 +1,46 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4382/removed.test.mjs › #4382 AC1 the root Cargo.lock holds fewer than 350 packages",
+      "note": "",
+      "reason": "retired by the owner's call on #4382: the 350 total counted on #4370, #4374 and #4375 cutting the rest, and with this change the lock holds 702 packages against main's 1,091; #4374 (open) removes about 121 more, and what remains (wasmtime/cranelift, oxc, symphonia, zbus and others) lies outside the UI toolkit this issue retires. AC1 closes on the named crates and forks being gone, which the suite's other AC1 tests check. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06): drop the 350 total and keep the removals; the count moves to #4980"
+    },
+    {
+      "id": "tests/acceptance/4382/budgets.test.mjs › #4382 AC2 on Mac15,12 the still deep-app window holds at most 40 MB resident",
+      "note": "",
+      "reason": "retired by the issue's own relaxation: AC2's idle RSS is no higher than the merge base's, not < 40 MB; 4382-redraft-c70930bc/idle-rss.test.mjs is that clause's test",
+      "approval": "#4382's body: the idle RSS clause relaxed from < 40 MB to no higher than the merge base's; the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/4382/budgets.test.mjs › #4382 AC2 on Mac17,10 the still deep-app window holds at most 40 MB resident",
+      "note": "",
+      "reason": "retired by the issue's own relaxation: AC2's idle RSS is no higher than the merge base's, not < 40 MB; 4382-redraft-c70930bc/idle-rss.test.mjs is that clause's test",
+      "approval": "#4382's body: the idle RSS clause relaxed from < 40 MB to no higher than the merge base's; the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/4382/budgets.test.mjs › #4382 AC2 planted: a program holding 64 MB while still reads over 40 MB resident",
+      "note": "",
+      "reason": "the planted twin of the retired 40 MB line; 4382-redraft-c70930bc carries the relaxed clause's twin",
+      "approval": "#4382's body: the idle RSS clause relaxed from < 40 MB to no higher than the merge base's; the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/4382-redraft-4941/idle-rss.test.mjs › #4382.c70930bc on Mac15,12 (M3, 16 GB) the head's release deep-app idles at no more RSS than the merge base's release deep-app read on the same Mac in the same run",
+      "note": "",
+      "reason": "retired for its blind redraft: this draft starts `deep-app --panel crates/deep-app/panels/codex`, which aborts at the merge base and the head (main.js uses `quotes`, not on the panel catalog), so it reads BLOCKED at its own base run; the blind redraft 4382-redraft-c70930bc/idle-rss.test.mjs starts plain deep-app and is the clause's test",
+      "approval": "#4382, the blind-redraft route (AGENTS.md Proof); the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/4382-redraft-4941/idle-rss.test.mjs › #4382.c70930bc on Mac17,10 (M5 Max, 64 GB) the head's release deep-app idles at no more RSS than the merge base's release deep-app read on the same Mac in the same run",
+      "note": "",
+      "reason": "retired for its blind redraft: this draft starts `deep-app --panel crates/deep-app/panels/codex`, which aborts at the merge base and the head (main.js uses `quotes`, not on the panel catalog), so it reads BLOCKED at its own base run; the blind redraft 4382-redraft-c70930bc/idle-rss.test.mjs starts plain deep-app and is the clause's test",
+      "approval": "#4382, the blind-redraft route (AGENTS.md Proof); the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/4382-redraft-4941/idle-rss.test.mjs › #4382.c70930bc planted: a program holding 64 MB more than the merge base's release deep-app reads over the limit and never passes",
+      "note": "",
+      "reason": "retired with its criterion's draft: this draft starts `deep-app --panel crates/deep-app/panels/codex`, which aborts at the merge base and the head (main.js uses `quotes`, not on the panel catalog), so it reads BLOCKED at its own base run; the blind redraft 4382-redraft-c70930bc/idle-rss.test.mjs starts plain deep-app and is the clause's test",
+      "approval": "#4382, the blind-redraft route (AGENTS.md Proof); the merge of the PR that adds this entry approves it"
+    }
+  ]
+}

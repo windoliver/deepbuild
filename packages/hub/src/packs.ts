@@ -1,11 +1,12 @@
 // Installed data packs (#1820): immutable manifests and license files, pinned by owner/name@version.
 // Downloads and authority live in the library fetch job; this module never calls the network or admits bytes.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative } from 'node:path';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalize, isRecord as object, type JsonValue } from '@deepbuild/contracts';
 import { checkPacks, type Canvas, type PackChecks } from './canvas.js';
+import { syncPath } from './vfs.js';
 
 type Obj = Record<string, unknown>;
 const hash = (v: string | Uint8Array) => createHash('sha256').update(v).digest('hex');
@@ -87,7 +88,33 @@ function releasePacks(): { folder: string; pack?: PackVersion; error?: string }[
 }
 
 /** A version the pack check refused (#1720), kept with its issues so it isn't checked again: `checks` counts the runs. */
+function readable(file: string): PackVersion | undefined {
+  try {
+    const pack = JSON.parse(readFileSync(file, 'utf8')) as PackVersion;
+    if (object(pack) && typeof pack.ref === 'string') return pack;
+    throw Error('it names no ref');
+  } catch (e) {
+    process.stderr.write(`deep hub: ${file} doesn't read (${e instanceof Error ? e.message : String(e)}); safe mode leaves that pack out and as it is\n`);
+    return undefined;
+  }
+}
+
 interface Refusal { ref: string; digest: string; issues: unknown[]; checks: number }
+
+function intact(pack: PackVersion): boolean {
+  const m = pack.manifest;
+  const fetched = Array.isArray(m.assets) ? m.assets.filter((a) => object(a) && a.url !== undefined) : [];
+  return hash(canonicalize(m as JsonValue)) === pack.digest && pack.id === m.id && pack.version === m.version
+    && pack.ref === `${pack.id}@${pack.version}` && hash(canonicalize(pack.assets as unknown as JsonValue)) === hash(canonicalize(fetched as JsonValue));
+}
+
+function save(file: string, value: unknown): void {
+  const tmp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  const fd = openSync(tmp, 'w');
+  try { writeSync(fd, JSON.stringify(value)); fsyncSync(fd); } finally { closeSync(fd); }
+  renameSync(tmp, file);
+  syncPath(dirname(file));
+}
 
 /** Only a copy that passed the canvas pack check is registered. A republished version can't change its bytes. */
 export class Packs {
@@ -97,13 +124,14 @@ export class Packs {
   /** The release's packs, read, checked and installed once a process, as the canvas core starts (#1720). */
   private shipping?: ReturnType<typeof releasePacks>;
   private release?: Promise<Obj[]>;
-  constructor(root: string) {
+  constructor(root: string, safe = false) {
     this.folder = join(root, 'packs');
     this.checks = { dir: join(this.folder, 'checked'), key: randomBytes(32).toString('hex') };
     mkdirSync(join(this.folder, 'refused'), { recursive: true });
     for (const name of readdirSync(this.folder)) if (name.endsWith('.json')) {
-      const pack = JSON.parse(readFileSync(join(this.folder, name), 'utf8')) as PackVersion;
-      this.held.set(pack.ref, pack);
+      const pack = safe ? readable(join(this.folder, name)) : JSON.parse(readFileSync(join(this.folder, name), 'utf8')) as PackVersion;
+      if (pack && intact(pack)) this.held.set(pack.ref, pack);
+      else if (pack) process.stderr.write(`deep hub: ${join(this.folder, name)} no longer holds the bytes its digest names, so ${String(pack.ref)} isn't installed\n`);
     }
   }
   private refusalFile(ref: string): string { return join(this.folder, 'refused', `${hash(ref)}.json`); }
@@ -112,19 +140,20 @@ export class Packs {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Refusal : undefined;
   }
   private refuse(refusal: Refusal): void {
-    const file = this.refusalFile(refusal.ref);
-    writeFileSync(`${file}.tmp`, JSON.stringify(refusal));
-    renameSync(`${file}.tmp`, file);
+    save(this.refusalFile(refusal.ref), refusal);
   }
-  /** The store's packs once `canvas` checked and installed the release's: what the canvas core holds. */
-  async installed(canvas: Canvas): Promise<{ id: string; dir: string }[]> { await this.shipped(canvas); return this.all(); }
   /**
    * Each pack the release ships, as the store holds it: installed, refused with its issues, or not checked yet. Given
    * the canvas core, a version the store has no check of is checked once, by its pack check, and installed if it
    * passes, so a restart checks nothing again.
    */
   shipped(canvas?: Canvas): Promise<Obj[]> {
-    return canvas ? (this.release ??= this.ship(canvas)) : (this.release ?? this.ship());
+    if (!canvas) return this.release ?? this.ship();
+    const release = this.release ??= this.ship(canvas).then((rows) => {
+      if (rows.some((row) => row.state === 'not_checked') && this.release === release) delete this.release;
+      return rows;
+    });
+    return release;
   }
   private async ship(canvas?: Canvas): Promise<Obj[]> {
     const rows: Obj[] = [];
@@ -175,6 +204,7 @@ export class Packs {
     }
     return undefined;
   }
+  owners(sha: string): string[] { return [...this.held.values()].filter((p) => p.assets.some((a) => a.sha256 === sha)).map((p) => p.ref); }
   /** Assets actually named by a document or a kind's inputs; merely installing a pack fetches none. */
   used(document: Obj): { pack: string; asset: PackAsset }[] {
     const hashes = new Set<string>();
@@ -203,9 +233,7 @@ export class Packs {
     return dir;
   }
   admit(pack: PackVersion): void {
-    const file = join(this.folder, `${hash(pack.ref)}.json`);
-    writeFileSync(`${file}.tmp`, JSON.stringify(pack));
-    renameSync(`${file}.tmp`, file);
+    save(join(this.folder, `${hash(pack.ref)}.json`), pack);
     this.held.set(pack.ref, pack);
     rmSync(this.refusalFile(pack.ref), { force: true });
   }

@@ -1,3 +1,4 @@
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 
@@ -123,6 +124,7 @@ fn read_spec(input: &Map<String, Value>) -> Result<(Spec<'_>, Option<f32>, Optio
         gap: 0.,
         indent: 0.,
         flow,
+        scope: 0,
     };
     Ok((spec, height, widest))
 }

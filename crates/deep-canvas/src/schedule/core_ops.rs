@@ -361,7 +361,7 @@ impl Transform {
     }
 
     /// One contribution's edit: a vector set or added whole, or one of its parts.
-    fn apply(&mut self, e: &Edit) {
+    pub(super) fn apply(&mut self, e: &Edit) {
         let slot = match e.path.first().map(String::as_str) {
             Some("pos") => &mut self.pos,
             Some("rot") => &mut self.rot,
@@ -497,9 +497,9 @@ fn three(at: Option<&Value>, name: &str, fill: f64) -> [f64; 3] {
 /// rotation and moved by its position; rotations add and scales multiply.
 fn world(v: &mut View<'_>) -> Result<(), OpError> {
     let own = v
-        .typed::<Transform>("core.transform")?
+        .transform("core.transform")?
         .ok_or_else(|| OpError::new("input_missing", v.path()))?;
-    let mut out = *own;
+    let mut out = own;
     if let Some(parent) = v
         .parent("core.world")?
         .and_then(|p| p.as_typed::<Transform>())
@@ -525,5 +525,8 @@ fn world(v: &mut View<'_>) -> Result<(), OpError> {
             scale[2] * p_scale[2],
         ];
     }
-    v.write("core.world", Val::typed(out))
+    let mut kept: super::Reused<Transform> = v.retained();
+    let world = kept.put(out);
+    v.retain(kept);
+    v.write("core.world", world)
 }

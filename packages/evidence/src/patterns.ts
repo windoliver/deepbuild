@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export interface Rule {
   id: string;
-  regex: RegExp;
+  regex: string;
   keywords: string[];
   /** The capture group holding the secret; 0 redacts the whole match. */
   group: number | 'first';
@@ -13,6 +13,5 @@ export interface Rule {
 }
 
 export function loadRules(): Rule[] {
-  const rules = JSON.parse(readFileSync(new URL('../dist/patterns.json', import.meta.url), 'utf8')) as (Omit<Rule, 'regex'> & { regex: string })[];
-  return rules.map((rule) => ({ ...rule, regex: new RegExp(rule.regex, 'dg') }));
+  return JSON.parse(readFileSync(new URL('../dist/patterns.json', import.meta.url), 'utf8')) as Rule[];
 }

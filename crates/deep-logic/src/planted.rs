@@ -7,6 +7,7 @@ use deep_canvas_sandbox::rewrite;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Planted {
     pub rewrite: rewrite::Faults,
+    pub query_sync_reads_live: bool,
     pub runs_unchecked: bool,
     pub digest_total_sizes: bool,
     pub mapper_ignores_shift: bool,
@@ -14,6 +15,7 @@ pub struct Planted {
     pub check_step_hashes_only: bool,
     pub budget_sums_only_fuel: bool,
     pub checkpoint_drops_globals: bool,
+    pub checkpoint_aliases_mutable_pages: bool,
     pub restore_keeps_regions_only: bool,
     pub restore_copies_assets: bool,
     pub simulate_runs_all_steps: bool,
@@ -119,6 +121,7 @@ impl Planted {
             "read_region_drops_player" => p.read_region_drops_player = true,
             "budget_sums_fuel_only" => p.budget_sums_only_fuel = true,
             "checkpoint_drops_globals" => p.checkpoint_drops_globals = true,
+            "checkpoint_aliases_mutable_pages" => p.checkpoint_aliases_mutable_pages = true,
             "restore_keeps_regions_only" => p.restore_keeps_regions_only = true,
             "restore_copies_assets" => p.restore_copies_assets = true,
             "simulate_runs_all_steps" => p.simulate_runs_all_steps = true,

@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
 import { append, write } from '../tests/acceptance/2365/probe/fixture.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 
@@ -21,7 +21,7 @@ if (process.argv[2] === 'judge') {
   } else {
     const samples = report.runs.slice(1);
     const targets = {};
-    for (const name of ['ms', 'maxGapMs', 'rise']) targets[name] = judgeLimit({ limit: task.targets[name], runs: samples.map((r) => r[name]), fingerprint: report.machine, loads: samples.map((r) => r.load) });
+    for (const name of ['ms', 'maxGapMs', 'rise']) targets[name] = judgeLimit({ limit: task.targets[name], runs: samples.map((r) => r[name]), fingerprint: report.machine, loads: samples.map((r) => r.load), idle: samples.map((r) => r.idle) });
     targets.added = { status: report.runs.every((r) => Number.isSafeInteger(r.added) && r.added >= 0 && r.added < task.targets.added) ? 'PASS' : 'FAIL', runs: report.runs.map((r) => r.added) };
     if (report.runs.some((r) => r.error)) targets.pass = { status: 'FAIL', reason: 'an archive pass left a copy undone' };
     const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => Object.values(targets).some((v) => v.status === s)) ?? 'PASS';
@@ -32,13 +32,14 @@ if (process.argv[2] === 'judge') {
   const id = '23651000-0000-4000-a000-000000000100';
   const path = (home) => join(home, '.claude/projects/-tmp-dh2365-work-long-session', `${id}.jsonl`);
   const pass = (home, now) => {
-    const load = { start: loadavg()[0] };
+    const load = { start: loadavg()[0] }, mark = idleMark();
     const result = spawnSync(process.execPath, ['--expose-gc', join(root, 'tests/acceptance/2365/probe/pass.mjs'), home, 'pass', String(now)], { encoding: 'utf8', timeout: 600_000 });
     load.end = loadavg()[0];
+    const idle = idleSince(mark);
     if (result.status !== 0) throw Error(`archive-growth child failed: ${result.stderr}`);
     const line = result.stdout.split('\n').find((l) => l.includes('"at":"result"'));
     if (!line) throw Error('archive-growth child reported no result');
-    const reading = { ...JSON.parse(line), load };
+    const reading = { ...JSON.parse(line), load, idle };
     if (reading.error) throw Error(reading.error);
     return reading;
   };

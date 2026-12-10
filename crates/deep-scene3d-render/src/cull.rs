@@ -13,9 +13,11 @@
 
 use std::sync::Arc;
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
+use deep_gpu::side::beside;
 use deep_gpu::structural::{Plan, Structural};
 
 const SOURCE: &str = include_str!("cull.wgsl");
@@ -77,6 +79,10 @@ struct Params {
 
 /// The six planes a clip matrix (column-major) holds, each `q` with `q · (x, y, z, 1) ≥ 0` inside:
 /// −w ≤ x ≤ w, −w ≤ y ≤ w, 0 ≤ z ≤ w.
+pub fn column_major(rows: &[[f64; 4]; 4]) -> [f64; 16] {
+    std::array::from_fn(|i| rows[i % 4][i / 4])
+}
+
 pub fn planes(clip: &[f64; 16]) -> [[f64; 4]; 6] {
     let row = |r: usize| [clip[r], clip[4 + r], clip[8 + r], clip[12 + r]];
     let (x, y, z, w) = (row(0), row(1), row(2), row(3));
@@ -127,8 +133,24 @@ pub struct Kernels {
     still: wgpu::Buffer,
 }
 
+pub fn records(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
+    d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene3d element records"),
+        entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }),
+    })
+}
+
 impl Kernels {
-    pub fn new(d: &deep_gpu::counted::Wgpu) -> Kernels {
+    pub fn new(d: &deep_gpu::counted::Wgpu, records: wgpu::BindGroupLayout) -> Kernels {
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d cull"),
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
@@ -143,19 +165,6 @@ impl Kernels {
                 cache: None,
             })
         };
-        let records = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("scene3d element records"),
-            entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
-                binding,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }),
-        });
         let still = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene3d still cycle"),
             contents: &[0; 32],
@@ -214,30 +223,45 @@ impl Kernels {
             let l = layout(entry, &[input, level_out()]);
             (explicit(&pyramid, entry, &[&l]), l)
         };
+        let float = wgpu::TextureSampleType::Float { filterable: false };
+        let (([pipeline, kept, draw_count], occlude), ((first_ms, first), (down, structural))) =
+            beside(
+                || {
+                    let occluded = [&occlude_rows, &occlude_pyramid];
+                    beside(
+                        || ["cull", "cull_kept", "draw_count"].map(pipe),
+                        || explicit(&module, "occlude", &occluded),
+                    )
+                },
+                || {
+                    let depth = wgpu::TextureSampleType::Depth;
+                    beside(
+                        || {
+                            beside(
+                                || step("pyramid_first_ms", texture(0, depth, true)),
+                                || step("pyramid_first", texture(3, depth, false)),
+                            )
+                        },
+                        || {
+                            beside(
+                                || step("pyramid_down", texture(2, float, false)),
+                                || Structural::new(d),
+                            )
+                        },
+                    )
+                },
+            );
         Kernels {
-            pipeline: pipe("cull"),
-            kept: pipe("cull_kept"),
-            draw_count: pipe("draw_count"),
-            occlude: explicit(&module, "occlude", &[&occlude_rows, &occlude_pyramid]),
+            pipeline,
+            kept,
+            draw_count,
+            occlude,
             occlude_rows,
             occlude_pyramid,
-            first_ms: step(
-                "pyramid_first_ms",
-                texture(0, wgpu::TextureSampleType::Depth, true),
-            ),
-            first: step(
-                "pyramid_first",
-                texture(3, wgpu::TextureSampleType::Depth, false),
-            ),
-            down: step(
-                "pyramid_down",
-                texture(
-                    2,
-                    wgpu::TextureSampleType::Float { filterable: false },
-                    false,
-                ),
-            ),
-            structural: Structural::new(d),
+            first_ms,
+            first,
+            down,
+            structural,
             records,
             still,
         }
@@ -928,7 +952,7 @@ impl Pyramid {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
-            .create_view(&Default::default())
+            .counted_view(&Default::default())
         });
         let depth = owned.as_ref().unwrap_or(depth);
         let texture = d.create_texture(&wgpu::TextureDescriptor {
@@ -943,7 +967,7 @@ impl Pyramid {
         });
         let levels_views: Vec<wgpu::TextureView> = (0..levels)
             .map(|l| {
-                texture.create_view(&wgpu::TextureViewDescriptor {
+                texture.counted_view(&wgpu::TextureViewDescriptor {
                     base_mip_level: l,
                     mip_level_count: Some(1),
                     ..Default::default()
@@ -989,7 +1013,7 @@ impl Pyramid {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let all = texture.create_view(&Default::default());
+        let all = texture.counted_view(&Default::default());
         let test = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d occlusion pyramid"),
             layout: &kernels.occlude_pyramid,
@@ -1052,5 +1076,13 @@ impl Pyramid {
             pass.set_bind_group(0, bind, &[]);
             pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
         }
+    }
+}
+
+pub(crate) fn view_name(k: usize) -> String {
+    match k {
+        CAMERA => "view".to_string(),
+        KEY_MAP => "key".to_string(),
+        k => format!("cascade{}", k - CASCADES),
     }
 }

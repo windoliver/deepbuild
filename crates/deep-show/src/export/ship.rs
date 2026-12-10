@@ -10,13 +10,14 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+
+use crate::processes::InGroup;
 
 /// How long the player may take to be ready; past it the record says it wasn't.
 const DEADLINE: Duration = Duration::from_secs(180);
@@ -149,16 +150,12 @@ fn serve(bundle: &Path, chrome: &Path) -> Result<Value, String> {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .process_group(0)
-        .spawn();
+        .spawn_in_group();
     let out = match started {
         Ok(mut child) => {
             let got = done.recv_timeout(DEADLINE);
             std::thread::sleep(LATER);
-            // Chrome and its helpers are its own process group: stopped by its PID.
-            // SAFETY: kill sends a signal to the process group this call started; no memory is
-            // touched.
-            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+            crate::processes::stop(&child);
             let _ = child.wait();
             let page: Value = got
                 .ok()

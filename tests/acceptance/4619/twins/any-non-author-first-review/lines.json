@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/forge.ts": [
+    {
+      "find": [
+        "const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typeof user.login === 'string' && user.login !== author && user.type !== 'Bot' && !user.login.endsWith('[bot]');"
+      ],
+      "wrong": [
+        "const isPerson = (user: unknown, author: unknown): boolean => !(isObj(user) && user.login === author);"
+      ]
+    }
+  ]
+}

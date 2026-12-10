@@ -1,0 +1,8 @@
+{
+  "scripts/agent-harness.mjs": [
+    {
+      "find": ["  const mac = references.find((reference) => reference.model === model);"],
+      "wrong": ["  const mac = references.filter((reference) => reference.model !== 'Mac17,10').find((reference) => reference.model === model);"]
+    }
+  ]
+}

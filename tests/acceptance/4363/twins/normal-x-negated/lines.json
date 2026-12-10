@@ -1,0 +1,12 @@
+{
+  "crates/deep-physics-rapier/src/hits.rs": [
+    {
+      "find": [
+        "                    normal: f(normal),"
+      ],
+      "wrong": [
+        "                    normal: f(Vector::new(-normal.x, normal.y, normal.z)),"
+      ]
+    }
+  ]
+}

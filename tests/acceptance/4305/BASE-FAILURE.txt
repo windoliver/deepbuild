@@ -1,0 +1,39 @@
+The #4305 suite was run once at base commit 152ff3a5e (origin/main's merge base; no implementation of #4305), on macOS
+arm64 (Mac17,10, 18 cores, rustc 1.100.0, Node 26.14.0, vitest 5.0.5), with the checkout's path redacted to `<checkout>`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run \
+    --root tests/acceptance/4305 --testTimeout=600000 --no-file-parallelism ac1 ac2 ac3 ac4 ac6
+
+followed by ac5 on its own. The merge base's deep-show and deep-physics had been built just before in
+target/acceptance-4305-base/152ff3a5e3b0, so each file's cargo build was a no-op. The load average was 32 at the
+start and 99 at the end (18 cores), and 15 to 37 during ac5.
+
+At the base, "here" is the merge base, so each test that compares here with the merge base sees the same program
+twice. The criteria that keep the merge base's behaviour (1, 3 and 5) are proven against the base by their planted
+twins, which need names the base doesn't take.
+
+ac1-ac4, ac6: 8 of 10 tests fail, each at an assertion because the surface is absent. None fails in the harness and none
+is BLOCKED.
+- ac1, both tests: `deep-show run` answers `{"ok":false,"code":"bad_input"}`. The first test asks for the call
+  `play_bake`, which the base doesn't have. The twin sets the scenario's `planted: "play_bake_drops_read_body"`, a
+  name the base doesn't take.
+- ac2, all three tests: `bad_input` for the same reasons (`play_bake`; `planted: "play_bake_keeps_every_body"`).
+- ac3's twin: `bad_input` (`planted: "play_bake_poses_only"`).
+- ac3's two value tests pass, as expected at the base: the readout `fall` and the reading `drop.balls#1000.velocity`
+  each equal the merge base's, which here is the same program. The readout moves as the body falls.
+- ac4: benchmarks/budgets.json holds no task `physics-play-bake` ("expected undefined to be defined"). It fails before
+  the reference-Mac gate is read, so nothing is timed.
+- ac6: `#524`'s record check finds no task `physics-play-bake` in benchmarks/budgets.json.
+
+ac5-earlier-suites.test.ts: 3 of 4 pass, as expected at the base. 1 is INCONCLUSIVE.
+- The no-`read` bake of the drop for 1,200 steps: the base binary's reply equals itself byte for byte (pass).
+- tests/acceptance/2009 and 1918 are unchanged from the merge base and pass (pass).
+- tests/acceptance/1921 is unchanged and every test passes except its budget test, `#1921.bcd2acd3 (budget)`. That
+  test throws INCONCLUSIVE under this load. So this test throws INCONCLUSIVE too ("1 test(s) INCONCLUSIVE"), never
+  PASS. It took 349 s.
+- The first ac5 attempt aborted its worker (SIGABRT): it spread two 178 MB strings into arrays to find their first
+  difference. That was fixed in the test, which now walks the strings by index. The second attempt's results are the
+  ones given above.
+
+Not judged at the base: ac4's timing. It needs the task and a reference Mac at rest. Under this load the gate
+(scripts/benchmark.mjs judgeLimit) reads INCONCLUSIVE before anything is timed.

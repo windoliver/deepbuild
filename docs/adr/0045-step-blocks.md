@@ -44,4 +44,4 @@ Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewri
 
 ## Moved for the size ceilings
 
-`Registrar::operator` moved from `registry/mod.rs` to `registry/operators.rs`, `NodeReport` from `schedule/mod.rs` to `schedule/report.rs`, and `cpu` from `crates/deep-logic/src/lib.rs` to `golden.rs`, each unchanged, so the files they left stay within their ceilings.
+`Registrar::operator` moved from `registry/mod.rs` to `registry/operators.rs`, `NodeReport` from `crates/deep-canvas/src/schedule/mod.rs` to `schedule/report.rs`, and `cpu` from `crates/deep-logic/src/lib.rs` to `golden.rs`, each unchanged, so the files they left stay within their ceilings.

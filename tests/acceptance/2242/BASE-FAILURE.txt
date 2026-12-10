@@ -1,0 +1,25 @@
+Expected readings at the base d44f7c9a0, read from the base's code. NOT OBSERVED: no test was run by this job.
+
+ac1-rolling.test.ts
+  Rapier passes roll_sphere and roll_cylinder: FAIL. behavior_fixtures holds neither fixture; kitOf says "the kit's data holds roll_sphere 0 times, once expected".
+  double_inertia fails roll_sphere: FAIL. The test build exits 2 (bad_input) for --backend double_inertia, a name it doesn't know; run.problem is not ''.
+  no_friction fails roll_sphere: FAIL. The same, for no_friction.
+
+ac2-declared-inertia.test.ts
+  Rapier passes roll_hoop_inertia: FAIL. No such fixture in the kit's data.
+  inertia_ignored fails roll_hoop_inertia: FAIL. The planted name runs, but the kit holds no roll_hoop_inertia row.
+
+ac3-free-spin.test.ts
+  Rapier passes spin_long_axis: FAIL. No such fixture.
+  angular_damping_005 fails spin_long_axis: FAIL. Unknown --backend name, exit 2.
+
+ac4-angular-momentum.test.ts
+  Rapier passes spin_tumble_size and spin_tumble_turn: FAIL. No such fixtures.
+  no_gyroscopic fails spin_tumble_turn: FAIL. Unknown --backend name, exit 2.
+
+ac5-sensor-rest.test.ts
+  Rapier passes sensor_rest: FAIL. No such fixture (the bake itself is read and may already show one sensor_enter, rest and no sensor_exit).
+  sensor_drops_sleepers fails sensor_rest: FAIL. Unknown --backend name, exit 2.
+
+wasm32.test.ts
+  The seven fixtures pass on wasm32: FAIL. None of the seven is in the kit's data.

@@ -73,9 +73,54 @@ pub struct Pass {
     pub order: u32,
     pub reads: Vec<&'static str>,
     pub writes: Vec<&'static str>,
+    pub keeps: Vec<Keep>,
     pub resolution: Resolution,
     pub ns_per_px: f32,
     pub determinism: Determinism,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keep {
+    pub target: &'static str,
+    pub outside: Option<&'static str>,
+}
+
+pub fn store_of(passes: &[Pass], pass: &str, target: &str) -> wgpu::StoreOp {
+    let kept = passes
+        .iter()
+        .filter(|p| p.name == pass)
+        .any(|p| p.keeps.iter().any(|k| k.target == target));
+    if kept {
+        wgpu::StoreOp::Store
+    } else {
+        wgpu::StoreOp::Discard
+    }
+}
+
+pub fn unread_keeps(passes: &[Pass]) -> Vec<String> {
+    let names = plan(passes).unwrap_or_else(|_| passes.iter().map(|p| p.name.clone()).collect());
+    let ordered: Vec<&Pass> = names
+        .iter()
+        .filter_map(|n| passes.iter().find(|p| p.name == *n))
+        .collect();
+    let read_later = |at: usize, target: &str| {
+        ordered[at + 1..]
+            .iter()
+            .find(|q| q.reads.contains(&target) || q.writes.contains(&target))
+            .is_some_and(|q| q.reads.contains(&target))
+    };
+    ordered
+        .iter()
+        .enumerate()
+        .flat_map(|(at, p)| p.keeps.iter().map(move |k| (at, *p, k)))
+        .filter(|(at, _, k)| k.outside.is_none() && !read_later(*at, k.target))
+        .map(|(_, p, k)| {
+            format!(
+                "kept_unread: pass `{}` keeps `{}`, which no later pass of its frame or the next reads",
+                p.name, k.target
+            )
+        })
+        .collect()
 }
 
 /// The passes' names in frame order: by place, then order key, then name. Refuses a pass into a

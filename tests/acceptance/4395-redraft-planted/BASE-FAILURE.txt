@@ -1,0 +1,483 @@
+Run at base 5aee25592 (Node v26.14.0, SQLite 3.53.4), 2026-12-04:
+node scripts/throttle.mjs test --stall 30 -- node --test --test-concurrency=1 tests/acceptance/4395-redraft-planted/query-plans.test.mjs
+Exit 1.
+
+✖ #4395.951dacbc the SQL inbox.read, sessions.read, status.read, ask.card and the claim and verdict lookup run on a 30-day record plans each read with SEARCH and no unintended SCAN of a fixture table (67079.218084ms)
+✖ #4395.951dacbc the query-plan check fails a planted schema that drops the asks index led by (status, deadline), naming a SCAN of asks (67736.253ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 134984.201208
+
+✖ failing tests:
+
+test at tests/acceptance/4395-redraft-planted/query-plans.test.mjs:7:1
+✖ #4395.951dacbc the SQL inbox.read, sessions.read, status.read, ask.card and the claim and verdict lookup run on a 30-day record plans each read with SEARCH and no unintended SCAN of a fixture table (67079.218084ms)
+  AssertionError [ERR_ASSERTION]: on the fixture tables asks, attempts, claims, commits, events, rows, sessions, verdicts:
+    inbox.read: SCAN asks
+      SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1
+    inbox.read: SCAN asks
+      SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1
+    inbox.read: SCAN rows
+      SELECT ord, row FROM rows ORDER BY ord, id
+    sessions.read: SCAN sessions USING INDEX sqlite_autoindex_sessions_1
+      SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NULL ORDER BY id
+    sessions.read: SCAN sessions
+      SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL ORDER BY settled_at DESC, id DESC LIMIT
+    sessions.read: SCAN sessions
+      SELECT count(*) AS n FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL AND (settled_at < ? OR (set
+    status.read: SCAN s (sessions)
+      SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, s.host, s.cause, st.kind AS status_kind, st.ts AS status_ts, s.status_at, se.kind AS seen_kind, se.ts AS seen_ts, s.seen_at FROM sessions s LEFT JOIN events st ON st.log_pos = s.status_at LEFT JOIN events se ON se.log_pos = s.see
+    status.read: SCAN a (asks)
+      SELECT a.session_id, a.created, e.ts, e.log_pos FROM asks a LEFT JOIN events e ON e.id = a.id WHERE a.status IN ('open', 'later') AND a.session_id IS NOT NULL ORDER BY a.created, a.id
+    status.read: SCAN c (claims)
+      SELECT c.id, c.session_id, c.subject_ref, c.round, e.ts, e.log_pos FROM claims c JOIN events e ON e.id = c.id WHERE c.session_id IS NOT NULL ORDER BY c.created, c.id
+    status.read: SCAN v (verdicts)
+      SELECT v.claim_id, v.handle, v.outcome, v.stale, v.smallest, v.points_to, v.reasons, e.ts, e.log_pos FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id IN ('01M6MV59NM00000000000000FQ', '01M6N7GSM80000000000000105', '01M6NKW9JW00000000000001GK', '01M6P07SHG0000000000000211', '01M6PCK9G400
+    status.read: SCAN claims
+      SELECT session_id, id FROM claims WHERE session_id IS NOT NULL ORDER BY created, id
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6MV59NM00000000000000FQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6N7GSM80000000000000105' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6NKW9JW00000000000001GK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6P07SHG0000000000000211' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6PCK9G400000000000002HF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6PRYSER000000000000031X' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6Q5A9DC00000000000003JB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6QHNSC0000000000000042S' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6QY19AM00000000000004K7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6RACS98000000000000053N' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6RPR97W00000000000005M3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6S33S6G000000000000064H' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6SFF95400000000000006MZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6SVTS3R000000000000075D' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6T8692C00000000000007NV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6TMHS100000000000000869' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6V0X8ZM00000000000008PQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6VD8RY80000000000000975' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6VSM8WW00000000000009QK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6W5ZRVG0000000000000A81' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6WJB8T40000000000000ARF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6WYPRRR0000000000000B8X' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6XB28QC0000000000000BSB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6XQDRP00000000000000C9S' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6Y3S8MM0000000000000CT7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6YG4RK80000000000000DAN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6YWG8HW0000000000000DV3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6Z8VRGG0000000000000EBH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M6ZN78F40000000000000EVZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M701JRDR0000000000000FCD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M70DY8CC0000000000000FWV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M70T9RB00000000000000GD9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M716N89M0000000000000GXQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M71K0R880000000000000HE5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M71ZC86W0000000000000HYK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M72BQR5G0000000000000JF1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M72R38440000000000000JZF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M734ER2R0000000000000KFX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M73GT81C0000000000000M0B' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M73X5R000000000000000MGS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M749H7YM0000000000000N17' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M74NWQX80000000000000NHN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M75287VW0000000000000P23' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M75EKQTG0000000000000PJH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M75TZ7S40000000000000Q2Z' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M767AQQR0000000000000QKD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M76KP7PC0000000000000R3V' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7701QN00000000000000RM9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M77CD7KM0000000000000S4Q' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M77RRQJ80000000000000SN5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M78547GW0000000000000T5K' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M78HFQFG0000000000000TP1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M78XV7E40000000000000V6F' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M79A6QCR0000000000000VPX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M79PJ7BC0000000000000W7B' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7A2XQA00000000000000WQS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7AF978M0000000000000X87' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7AVMQ780000000000000XRN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7B8075W0000000000000Y93' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7BMBQ4G0000000000000YSH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7C0Q7340000000000000Z9Z' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7CD2Q1R0000000000000ZTD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7CSE70C00000000000010AV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7D5SPZ000000000000010V9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7DJ56XM00000000000011BQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7DYGPW800000000000011W5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7EAW6TW00000000000012CK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7EQ7PSG00000000000012X1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7F3K6R400000000000013DF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7FFYPPR00000000000013XX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7FWA6NC00000000000014EB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7G8NPM000000000000014YS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7GN16JM00000000000015F7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7H1CPH800000000000015ZN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7HDR6FW00000000000016G3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7HT3PEG000000000000170H' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7J6F6D400000000000017GZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7JJTPBR000000000000181D' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7JZ66AC00000000000018HV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7KBHP900000000000001929' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7KQX67M00000000000019JQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7M48P680000000000001A35' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7MGM64W0000000000001AKK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7MWZP3G0000000000001B41' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7N9B6240000000000001BMF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7NNPP0R0000000000001C4X' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7P225ZC0000000000001CNB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7PEDNY00000000000001D5S' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7PTS5WM0000000000001DP7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7Q74NV80000000000001E6N' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7QKG5SW0000000000001EQ3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7QZVNRG0000000000001F7H' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7RC75Q40000000000001FQZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7RRJNNR0000000000001G8D' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7S4Y5MC0000000000001GRV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7SH9NK00000000000001H99' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7SXN5HM0000000000001HSQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7TA0NG80000000000001JA5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7TPC5EW0000000000001JTK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7V2QNDG0000000000001KB1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7VF35C40000000000001KVF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7VVENAR0000000000001MBX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7W7T59C0000000000001MWB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7WM5N800000000000001NCS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7X0H56M0000000000001NX7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7XCWN580000000000001PDN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7XS853W0000000000001PY3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7Y5KN2G0000000000001QEH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7YHZ5140000000000001QYZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7YYAMZR0000000000001RFD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7ZAP4YC0000000000001RZV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M7ZQ1MX00000000000001SG9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M803D4VM0000000000001T0Q' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M80FRMT80000000000001TH5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M80W44RW0000000000001V1K' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M818FMQG0000000000001VJ1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M81MV4P40000000000001W2F' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8216MMR0000000000001WJX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M82DJ4KC0000000000001X3B' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M82SXMJ00000000000001XKS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M83694GM0000000000001Y47' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M83JMMF80000000000001YMN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M83Z04DW0000000000001Z53' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M84BBMCG0000000000001ZNH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M84QQ4B4000000000000205Z' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8542M9R00000000000020PD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M85GE48C000000000000216V' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M85WSM7000000000000021Q9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M869545M000000000000227Q' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M86NGM4800000000000022R5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M871W42W000000000000238K' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M87E7M1G00000000000023S1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M87TK404000000000000249F' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M886YKYR00000000000024SX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M88KA3XC00000000000025AB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M88ZNKW000000000000025TS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M89C13TM00000000000026B7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M89RCKS800000000000026VN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8A4R3QW00000000000027C3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8AH3KPG00000000000027WH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8AXF3N400000000000028CZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8B9TKKR00000000000028XD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8BP63JC00000000000029DV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8C2HKH000000000000029Y9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8CEX3FM0000000000002AEQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8CV8KE80000000000002AZ5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8D7M3CW0000000000002BFK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8DKZKBG0000000000002C01' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8E0B3A40000000000002CGF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8ECPK8R0000000000002D0X' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8ES237C0000000000002DHB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8F5DK600000000000002E1S' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8FHS34M0000000000002EJ7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8FY4K380000000000002F2N' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8GAG31W0000000000002FK3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8GPVK0G0000000000002G3H' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8H372Z40000000000002GKZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8HFJJXR0000000000002H4D' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8HVY2WC0000000000002HMV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8J89JV00000000000002J59' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8JMN2SM0000000000002JNQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8K10JR80000000000002K65' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8KDC2PW0000000000002KPK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8KSQJNG0000000000002M71' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8M632M40000000000002MQF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8MJEJJR0000000000002N7X' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8MYT2HC0000000000002NRB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8NB5JG00000000000002P8S' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8NQH2EM0000000000002PS7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8P3WJD80000000000002Q9N' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8PG82BW0000000000002QT3' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8PWKJAG0000000000002RAH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8Q8Z2940000000000002RTZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8QNAJ7R0000000000002SBD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8R1P26C0000000000002SVV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8RE1J500000000000002TC9' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8RTD23M0000000000002TWQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8S6RJ280000000000002VD5' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8SK420W0000000000002VXK' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8SZFHZG0000000000002WE1' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8TBV1Y40000000000002WYF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8TR6HWR0000000000002XEX' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8V4J1VC0000000000002XZB' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8VGXHT00000000000002YFS' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8VX91RM0000000000002Z07' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8W9MHQ80000000000002ZGN' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8WP01NW0000000000003013' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8X2BHMG00000000000030HH' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8XEQ1K4000000000000311Z' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8XV2HHR00000000000031JD' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8Y7E1GC000000000000322V' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8YKSHF000000000000032K7' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8Z051DM000000000000333K' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8ZCGHC800000000000033KZ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M8ZRW1AW000000000000344B' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M9057H9G00000000000034MQ' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M90HK1840000000000003553' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M90XYH6R00000000000035NF' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M91AA15C000000000000365V' AND stale = 0 ORDER BY created DESC LIMIT 1
+    status.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M91PP9AK00000000000036PV' AND stale = 0 ORDER BY created DESC LIMIT 1
+    ask.card: SCAN asks
+      SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1
+    ask.card: SCAN asks
+      SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1
+    changes.read: SCAN verdicts
+      SELECT * FROM verdicts WHERE claim_id = ? ORDER BY created
+    changes.read: SCAN verdicts
+      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '01M91PP9AK00000000000036PV' AND stale = 0 ORDER BY created DESC LIMIT 1
+  + actual - expected
+  
+    {
+      readsWithoutSearch: [],
+  +   unintendedScans: 215
+  -   unintendedScans: 0
+    }
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft-planted/tests/acceptance/4395-redraft-planted/query-plans.test.mjs:12:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { unintendedScans: 215, readsWithoutSearch: [] },
+    expected: { unintendedScans: 0, readsWithoutSearch: [] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4395-redraft-planted/query-plans.test.mjs:19:1
+✖ #4395.951dacbc the query-plan check fails a planted schema that drops the asks index led by (status, deadline), naming a SCAN of asks (67736.253ms)
+  AssertionError [ERR_ASSERTION]: the record has no asks index led by (status, deadline), so there is nothing for the planted schema to omit
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft-planted/tests/acceptance/4395-redraft-planted/query-plans.test.mjs:22:10)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

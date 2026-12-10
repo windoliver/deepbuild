@@ -156,10 +156,16 @@ class LocalRunner implements Runner {
   /** Opened with the first job that launches. */
   /** Each agent's forwarder, so a job reaches its own model API and never another agent's. */
   private readonly forwarders = new Map<string, Promise<Forwarder>>();
-  private readonly timer: NodeJS.Timeout;
+  private timer: NodeJS.Timeout | undefined;
 
-  constructor(private readonly o: RunnerOptions) {
-    this.timer = setInterval(() => void this.tick().catch(() => undefined), 1000);
+  constructor(private readonly o: RunnerOptions) {}
+
+  private armed(): void {
+    if (this.timer || this.closed || ![...this.jobs.values()].some((j) => j.rec.state === 'waiting' || j.rec.state === 'running' || j.rec.state === 'stopping')) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.tick().catch(() => undefined).finally(() => this.armed());
+    }, 1000);
     this.timer.unref();
   }
 
@@ -277,6 +283,7 @@ class LocalRunner implements Runner {
 
   async open(): Promise<void> {
     await this.fold(true);
+    this.armed();
   }
 
   private make(rec: JobRecord, spec: JobSpec): Job {
@@ -312,6 +319,7 @@ class LocalRunner implements Runner {
     if (evaluate) job.evaluation = { work: evaluate, stop: new AbortController(), unread: new Set(), processes: new Set() };
     if (spec.checkout) job.preparing = true;
     this.jobs.set(id, job);
+    this.armed();
     // Recorded before anything of it starts.
     await this.append('job.recorded', {
       job: id, kind: spec.kind, agent: spec.agent, account, folder, prompt: sha256(spec.prompt), waiting: [spec.task, spec.claim].filter((x): x is string => typeof x === 'string'),
@@ -633,7 +641,7 @@ class LocalRunner implements Runner {
       }
     };
     evaluation.processes.add(run);
-    const starting = this.o.supervisor.start({ run, ...launch, inherit: false, grant,
+    const starting = this.o.supervisor.start({ run, ...launch, inherit: false, awake: true, grant,
       input: () => {
         swapped = !!binary && !this.unchanged(binary);
         return signal.aborted || timedOut || swapped ? undefined : Buffer.from(prompt);
@@ -1010,7 +1018,7 @@ class LocalRunner implements Runner {
     // Read before its process starts, so its run covers every hook its process sends.
     const from = Date.now();
     const started = await this.o.supervisor.start({
-      run: job.rec.job, argv, cwd: job.rec.folder, env, inherit: false, grant,
+      run: job.rec.job, argv, cwd: job.rec.folder, env, inherit: false, awake: true, grant,
       // The prompt goes only to the bytes it verified: swapped during the start, its process reads nothing and is stopped.
       input: () => (this.unchanged(binary) && !job.cancelled ? Buffer.from(job.spec.prompt, 'utf8') : undefined),
       ...(job.spec.leases ? { leases: job.spec.leases } : {}),
@@ -1294,7 +1302,7 @@ class LocalRunner implements Runner {
 
   async close(): Promise<void> {
     this.closed = true;
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
     for (const job of this.jobs.values()) for (const cancel of job.timers) cancel();
     await this.chain;
     await Promise.all([...this.jobs.values()].filter((j) => j.evaluation?.running && !j.finished).map((j) => this.cancel(j.rec.job)));

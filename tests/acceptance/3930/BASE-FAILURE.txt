@@ -1,0 +1,44 @@
+#3930's acceptance tests, run once at the base 0c4a8e6a2 (origin/main), on this Mac, through scripts/throttle.mjs
+(the test grant came after about 30 minutes in the wait), with the worktree's own CARGO_TARGET_DIR and the README's two
+[[test]] entries added to crates/deep-gpu/Cargo.toml locally, not committed. Cargo's unused-patch warnings are left out.
+
+== cargo test --locked --no-fail-fast -p deep-gpu --test acceptance_3930_latch --test acceptance_3930_retiring
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 07s
+     Running ../../tests/acceptance/3930/latch.rs (target/debug/deps/acceptance_3930_latch-c4cfac92d0069010)
+
+running 2 tests
+test ac1_2611edb9_frames_signalled_done_in_order_are_each_presented_in_turn ... ok
+test ac1_2611edb9_a_frame_signalled_done_after_a_newer_frame_is_on_screen_is_never_presented ... FAILED
+
+failures:
+
+---- ac1_2611edb9_a_frame_signalled_done_after_a_newer_frame_is_on_screen_is_never_presented stdout ----
+
+thread 'ac1_2611edb9_a_frame_signalled_done_after_a_newer_frame_is_on_screen_is_never_presented' (216021308) panicked at crates/deep-gpu/../../tests/acceptance/3930/latch.rs:32:5:
+assertion `left == right` failed: AC1 #3930.2611edb9: with frame 2 on screen, latching after frame 1 is signalled done presented frame 1
+  left: 1
+ right: 2
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running ../../tests/acceptance/3930/retiring.rs (target/debug/deps/acceptance_3930_retiring-670797803646479b)
+
+running 2 tests
+test ac2_a0136b71_a_two_slot_view_whose_every_completion_arrives_skips_no_frame_and_audits_clean ... ok
+test ac2_a0136b71_a_two_slot_view_whose_lost_completion_never_arrives_presents_frames_again_or_audit_flags_it_and_a_reset_recovers ... FAILED
+
+failures:
+
+---- ac2_a0136b71_a_two_slot_view_whose_lost_completion_never_arrives_presents_frames_again_or_audit_flags_it_and_a_reset_recovers stdout ----
+
+thread 'ac2_a0136b71_a_two_slot_view_whose_lost_completion_never_arrives_presents_frames_again_or_audit_flags_it_and_a_reset_recovers' (216021327) panicked at crates/deep-gpu/../../tests/acceptance/3930/retiring.rs:53:5:
+AC2 #3930.a0136b71: buffer 1's completion never arrived; 1000 of 1000 frames were skipped, frame Some(2) stays on screen, and audit reports clean
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.28s
+
+error: 2 targets failed:
+    `-p deep-gpu --test acceptance_3930_latch`
+    `-p deep-gpu --test acceptance_3930_retiring`
+
+Both criteria's tests fail at the base for the issue's reasons: the latch shows frame 1 after frame 2, and a lost
+completion skips 1,000 of 1,000 frames while audit reports clean. Both twins pass at the base, the healthy cases.

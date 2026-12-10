@@ -1,0 +1,122 @@
+Base commit abdcdd9ec. Command, from the worktree root:
+PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/4681 --no-file-parallelism
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/4654-acceptance/tests/acceptance/4681
+
+ ❯ live.test.ts (3 tests | 3 failed) 7471ms
+   ❯ a pass operator’s texture input by hash in a live session (3)
+     × #4681.48ee7e5e in live, a pass’s image input by hash is the image from the call’s assets: the presented frame is the PNG’s pixels ÷ 255, not the frame’s grey 2992ms
+     × #4681.3297309f in live, an image the call’s assets don’t hold is never drawn as something else: the session raises asset_missing naming the input, and show draws its fallback 464ms
+     × #4681.d6ca6625 on the render-back path too, an operator whose image isn’t held never draws the frame’s color as the image: the canonical render draws show’s fallback or refuses with asset_missing, and the session reports asset_missing 411ms
+ ❯ check-operator.test.ts (2 tests | 2 failed) 4348ms
+   ❯ a pass operator’s texture input by hash in a check_operator frame (2)
+     × #4681.5a57ba55 a frame’s pass reads its image input from the call’s assets: show.color equals the PNG’s pixels ÷ 255, not the frame’s grey 2337ms
+     × #4681.5a57ba55 a frame whose image the call’s assets don’t hold is refused with asset_missing naming the input, and runs no dispatch 164ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  check-operator.test.ts > a pass operator’s texture input by hash in a check_operator frame > #4681.5a57ba55 a frame’s pass reads its image input from the call’s assets: show.color equals the PNG’s pixels ÷ 255, not the frame’s grey
+AssertionError: expected '4096 of 4096 pixels differ from the i…' to be '0 of 4096 pixels differ from the imag…' // Object.is equality
+
+Expected: "0 of 4096 pixels differ from the image, 0 read the frame's grey 0.5; first: "
+Received: "4096 of 4096 pixels differ from the image, 4096 read the frame's grey 0.5; first: (0, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0000, 0.0000, 0.9020, 1.0000; (1, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0157, 0.0000, 0.9020, 1.0000; (2, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0314, 0.0000, 0.9020, 1.0000; (3, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0471, 0.0000, 0.9020, 1.0000"
+
+ ❯ check-operator.test.ts:63:8
+     61|     }
+     62|     expect(`${wrong.length} of ${SIZE[0] * SIZE[1]} pixels differ from…
+     63|       .toBe(`0 of ${SIZE[0] * SIZE[1]} pixels differ from the image, 0…
+       |        ^
+     64|   }, 3_600_000);
+     65|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  check-operator.test.ts > a pass operator’s texture input by hash in a check_operator frame > #4681.5a57ba55 a frame whose image the call’s assets don’t hold is refused with asset_missing naming the input, and runs no dispatch
+AssertionError: no frame runs for a missing image: {"outcome":"accepted","issues":[],"class":"same_machine","estimate_ns":0.0038,"costed_elements":{},"dispatches":[{"read":{"show.color":{"format":"rgba16float","size":[64,64],"file":"7c0a45bb3d29e989f3044a7925490dbf0ce5f7769ca68b411dceb158c4a77b38","png":"a9d93161f0c3eda8c947d3f96735ca5a79802ca042e73a40d695708681aba606"}}}],"timing":{"gpu_ns":{"show":[33875]}}}: expected [ Array(1) ] to be undefined
+
+- Expected:
+undefined
+
++ Received:
+[
+  {
+    "read": {
+      "show.color": {
+        "file": "7c0a45bb3d29e989f3044a7925490dbf0ce5f7769ca68b411dceb158c4a77b38",
+        "format": "rgba16float",
+        "png": "a9d93161f0c3eda8c947d3f96735ca5a79802ca042e73a40d695708681aba606",
+        "size": [
+          64,
+          64,
+        ],
+      },
+    },
+  },
+]
+
+ ❯ check-operator.test.ts:71:87
+     69|     const asset = writePngAsset(dir, SIZE[0], SIZE[1], gradientRgba());
+     70|     const reply = runOne(bin(), dir, frameCall(dir, asset.sha, {}));
+     71|     expect(reply['dispatches'], `no frame runs for a missing image: ${…
+       |                                                                                       ^
+     72|     expect(missingNamingInput(reply), `refused with asset_missing nami…
+     73|   }, 3_600_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  live.test.ts > a pass operator’s texture input by hash in a live session > #4681.48ee7e5e in live, a pass’s image input by hash is the image from the call’s assets: the presented frame is the PNG’s pixels ÷ 255, not the frame’s grey
+AssertionError: expected '4096 of 4096 pixels differ from the i…' to be '0 of 4096 pixels differ from the imag…' // Object.is equality
+
+Expected: "0 of 4096 pixels differ from the image, 0 show the frame's grey 0.5; first: "
+Received: "4096 of 4096 pixels differ from the image, 4096 show the frame's grey 0.5; first: (0, 0) shows 188, 188, 188, the image ÷ 255 encodes to 0, 0, 244; (1, 0) shows 188, 188, 188, the image ÷ 255 encodes to 34, 0, 244; (2, 0) shows 188, 188, 188, the image ÷ 255 encodes to 50, 0, 244; (3, 0) shows 188, 188, 188, the image ÷ 255 encodes to 61, 0, 244"
+
+ ❯ live.test.ts:76:8
+     74|     }
+     75|     expect(`${wrong.length} of ${SIZE[0] * SIZE[1]} pixels differ from…
+     76|       .toBe(`0 of ${SIZE[0] * SIZE[1]} pixels differ from the image, 0…
+       |        ^
+     77|   }, 3_600_000);
+     78|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  live.test.ts > a pass operator’s texture input by hash in a live session > #4681.3297309f in live, an image the call’s assets don’t hold is never drawn as something else: the session raises asset_missing naming the input, and show draws its fallback
+AssertionError: the session raises asset_missing naming "picture": {"session":"s-picture","writer":"agent:alpha","state":"live","class":"showpiece","issues":[],"revisions":[{"rev":1,"outcome":"current","issues":[],"check_ms":4.568167,"settled_ms":113.399,"pipelines":10}]}: expected 0 to be greater than 0
+ ❯ live.test.ts:83:128
+     81|     const { reply } = runMissing(false);
+     82|     const row = liveSession(reply, SESSION);
+     83|     expect(missingNamingInput(sessionIssues(row)).length, `the session…
+       |                                                                                                                                ^
+     84|     const rows = liveViews(reply, SESSION).filter((v) => v['drawn'] ==…
+     85|     expect(rows.length, `a frame of ${SESSION} was drawn: ${shown(repl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  live.test.ts > a pass operator’s texture input by hash in a live session > #4681.d6ca6625 on the render-back path too, an operator whose image isn’t held never draws the frame’s color as the image: the canonical render draws show’s fallback or refuses with asset_missing, and the session reports asset_missing
+AssertionError: the render-back drew show’s fallback, not a pass that reads the frame’s color as the image: ["scene3d.geometry","op.show","scene3d.output"]: expected [ 'op.show' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "op.show",
++ ]
+
+ ❯ live.test.ts:99:181
+     97|     } else {
+     98|       const passes = ((canonical!['operators'] ?? []) as JsonObject[])…
+     99|       expect(passes.filter((p) => p === 'op.show' || p === 'show'), `t…
+       |                                                                                                                                                                                     ^
+    100|     }
+    101|     const row = liveSession(reply, SESSION);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  16:29:08
+   Duration  12.26s (tests 99%)
+

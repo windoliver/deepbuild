@@ -1,4 +1,4 @@
-import type { DriverLocator, Locator } from './journey.js';
+import { fromDriver, type DriverLocator, type Locator } from './journey.js';
 import type { Box } from './png.js';
 
 export type Rgba = [number, number, number, number];
@@ -37,16 +37,6 @@ function fillBehind(fills: readonly (Rgba | 'picture')[]): Rgba | null {
   }
   return fill;
 }
-
-const fromDriver = (l: DriverLocator): Locator => {
-  const out: Locator = {};
-  if (l.role !== undefined) out.role = l.role;
-  if (l.name !== undefined) out.name = l.name;
-  if (l.label !== undefined) out.label = l.label;
-  if (l.testId !== undefined) out.testId = l.testId;
-  if (l.container?.role !== undefined && l.container.name !== undefined) out.within = { role: l.container.role, name: l.container.name };
-  return out;
-};
 
 export function findings(facts: LayoutFacts): Finding[] {
   const out: Finding[] = [];

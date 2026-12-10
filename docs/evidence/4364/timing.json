@@ -1,0 +1,127 @@
+{
+ "call": "time on #1921 dropScene(), world drop, 600 steps, release builds",
+ "load_1min": "13-22 at start and end, 18 cores",
+ "branch_solver_median_ms": 85.833,
+ "runs": [
+  {
+   "side": "base",
+   "round": 1,
+   "whole_ms": 172.964,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 1,
+   "whole_ms": 111.268,
+   "solver_ms": 87.647
+  },
+  {
+   "side": "base",
+   "round": 2,
+   "whole_ms": 164.09,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 2,
+   "whole_ms": 107.9,
+   "solver_ms": 85.66
+  },
+  {
+   "side": "base",
+   "round": 3,
+   "whole_ms": 158.602,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 3,
+   "whole_ms": 120.225,
+   "solver_ms": 95.704
+  },
+  {
+   "side": "base",
+   "round": 4,
+   "whole_ms": 157.221,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 4,
+   "whole_ms": 108.224,
+   "solver_ms": 84.985
+  },
+  {
+   "side": "base",
+   "round": 5,
+   "whole_ms": 158.074,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 5,
+   "whole_ms": 116.292,
+   "solver_ms": 91.275
+  },
+  {
+   "side": "base",
+   "round": 6,
+   "whole_ms": 184.386,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 6,
+   "whole_ms": 101.019,
+   "solver_ms": 79.035
+  },
+  {
+   "side": "base",
+   "round": 7,
+   "whole_ms": 202.439,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 7,
+   "whole_ms": 105.327,
+   "solver_ms": 82.781
+  },
+  {
+   "side": "base",
+   "round": 8,
+   "whole_ms": 158.059,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 8,
+   "whole_ms": 115.265,
+   "solver_ms": 91.767
+  },
+  {
+   "side": "base",
+   "round": 9,
+   "whole_ms": 190.877,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 9,
+   "whole_ms": 107.927,
+   "solver_ms": 86.007
+  },
+  {
+   "side": "base",
+   "round": 10,
+   "whole_ms": 166.612,
+   "solver_ms": null
+  },
+  {
+   "side": "branch",
+   "round": 10,
+   "whole_ms": 106.147,
+   "solver_ms": 84.797
+  }
+ ]
+}

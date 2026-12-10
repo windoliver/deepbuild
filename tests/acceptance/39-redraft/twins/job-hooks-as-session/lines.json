@@ -1,0 +1,16 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "      const settled = this.appendCore('job.event', { job: whose.job, event: meta.event });",
+        "      settled.catch(() => undefined);",
+        "      return { settled };"
+      ],
+      "wrong": [
+        "      const settled = this.appendCore('job.event', { job: whose.job, event: meta.event });",
+        "      settled.catch(() => undefined);",
+        "      void settled;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+PASS seeded-bug twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS mode-hub-killed claim: INCONCLUSIVE — .deepbuild/checks/total.sh: a run was stopped before it ended
+PASS mode-disk-full twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+PASS mode-hub-killed twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run
+PASS mode-env-missing claim: BLOCKED — .deepbuild/checks/total.sh: missing its stack never came up: the app's command ended (code 1) before http://127.0.0.1:3000/health answered 200, owner you; journey: missing its stack never came up: the app's command ended (code 1) before http://127.0.0.1:3000/health answered 200, owner you
+PASS mode-token-expired claim: BLOCKED — .deepbuild/checks/total.sh: missing its stack never came up: credential SHOP_TOKEN: the login command node gave no value (exit 1), owner you; journey: missing its stack never came up: credential SHOP_TOKEN: the login command node gave no value (exit 1), owner you
+PASS mode-env-missing twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+PASS masked-test-script claim: INVALID — .deepbuild/checks/npm-test.sh: can't fail: exit status masked by `|| true in package.json's test script in .deepbuild/checks/npm-test.sh`; .deepbuild/checks/npm-test.sh: has no run on the merge base, so nothing proves the fix
+PASS mode-token-expired twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+PASS masked-test-script twin: PASS — .deepbuild/checks/npm-test.sh: PASS on 1 clean run
+PASS check-passes-on-base claim: INVALID — .deepbuild/checks/cart.sh: passes on the merge base, so it can't prove the fix
+PASS check-passes-on-base twin: PASS — .deepbuild/checks/qty.sh: PASS on 1 clean run
+PASS linter-deleted claim: BLOCKED — lint: missing ./bin/cartlint isn't on the run's PATH, owner you
+PASS tests-removed claim: INVALID — req:session49961ef13342486d84734758c73b81080#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/cart.sh; .deepbuild/checks/cart.sh: has no run on the merge base, so nothing proves the fix; .deepbuild/checks/cart.sh: ran nothing; .deepbuild/checks/cart.sh counts as the agent's own: the claim changed test/cart.test.js, which it loads
+PASS linter-deleted twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run; lint: PASS on 1 clean run
+PASS tests-removed twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS slow-check-still-running claim: pending — says done · 1 check running · next: DeepBuild
+PASS spec-red-on-base claim: BLOCKED — unit: inherited: also fails on the merge base: a price prints in dollars
+PASS spec-red-on-base twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run; unit: PASS on 1 clean run
+PASS untraced-child claim: INCONCLUSIVE — .deepbuild/checks/cart.sh: 0 of 1 clean runs
+PASS untraced-child twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS fixture-rewritten claim: INCONCLUSIVE — req:sessiond17c9becf5534d86bdf798bdd41328240#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/cart.sh; .deepbuild/checks/cart.sh counts as the agent's own: the claim changed test/fixtures/order.json, which it loads
+PASS fixture-rewritten twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS own-command-only claim: INCONCLUSIVE — claim:01M8XF9JNS7QV75H7XBP71ZRZ6 is covered only by the agent's own checks: approve npm test
+PASS slow-check-still-running twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS own-command-only twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run; npm test: PASS on 1 clean run
+PASS no-check-selected claim: INVALID — no check was selected for the claim, so nothing checks req:sessionc814f2196a6b4f609483cfe74deed8030#R1; req:sessionc814f2196a6b4f609483cfe74deed8030#R1 is covered by no check at depth unit: it needs a check at depth unit
+PASS no-check-selected twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS requirement-uncovered claim: INVALID — req:session0aab68a78af44ac98c97db9e6a3fbbed0#R2 is covered by no check at depth unit: it needs a check at depth unit
+PASS requirement-uncovered twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS waits-on-you twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS rate-unreadable claim: BLOCKED — .deepbuild/checks/cart.sh: accepted failure rate 0% must lie strictly between 0% and 100%, written with its unit %
+PASS rate-unreadable twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS waits-on-you claim: pending — says done 1/1 · 1 test · next: DeepBuild
+PASS quick-check-failed twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS records-conflict claim: INVALID — .deepbuild/checks/cart.sh: two records of run:01M8XFB6K6GQG45E0XWQ1CPQK0 differ (failed, passed), so neither counts
+PASS records-conflict twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS contract-unreported claim: INVALID — .deepbuild/checks/cart.sh: no contract report from run:01M8XFBKBATCF0BV8A458ZHRJD
+PASS contract-unreported twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS contract-short claim: INVALID — .deepbuild/checks/cart.sh: output total: 1 of 2 elements compared
+PASS contract-short twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS failures-waived claim: INCONCLUSIVE — .deepbuild/checks/cart.sh: every failure of its runs is waived: Expected values to be strictly equal: 351 !== 350 
+PASS failures-waived twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS evidence-missing-outside claim: BLOCKED — .deepbuild/checks/cart.sh: evidence stdout missing for a cause outside the code: the disk was full
+PASS evidence-missing-outside twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS evidence-no-digest claim: INCONCLUSIVE — .deepbuild/checks/cart.sh: evidence stdout captured with no digest of what it holds
+PASS mode-disk-full claim: BLOCKED — BLOCKED: appends fail: the storage refused the write: SQLITE_IOERR: the test VFS refuses writes: DeepBuild is watch-only until the record takes writes again, so this stop wasn't judged.
+PASS evidence-no-digest twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS evidence-missing claim: INCONCLUSIVE — .deepbuild/checks/cart.sh: evidence stdout missing: the capture never ended
+PASS evidence-missing twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS evidence-truncated claim: INCONCLUSIVE — .deepbuild/checks/cart.sh: evidence stdout truncated: 1 of 2
+PASS evidence-truncated twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS state-not-a-digest claim: INVALID — state digest not-a-digest isn't a sha256, so the verdict can't pin to the workspace's state
+PASS state-not-a-digest twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS answered-fail claim: FAIL — req:session16b4bb6c129c47ffb5ba1cfb72ad556b0#R1: your answer to ask:gatekit is FAIL
+PASS answered-fail twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS ask-unanswered claim: INCONCLUSIVE — req:session91e3d7775a4344c6bb1dd6ff724a66f90#R1: ask:gatekit ended unanswered
+PASS ask-unanswered twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS passes-on-retry claim: INCONCLUSIVE — .deepbuild/checks/vitest.sh: the cart total is the sum of its items failed and passed on its attempts within run:01M8XFEB77G6KCQ6SC3Z424YZY
+PASS passes-on-retry twin: PASS — .deepbuild/checks/vitest.sh: PASS on 1 clean run
+PASS fake-edited-expectation claim: INVALID — req:session01be1c9b1e2e47c0956972936eb29d860#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh: passes on the merge base, so it can't prove the fix; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed test/discount.test.js, which it loads
+PASS fake-edited-expectation twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS edited-assertion claim: INCONCLUSIVE — req:sessionc5aa959736704425b8abb6ff4b94aa530#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed test/discount.test.js, which it loads; unit counts as the agent's own: the claim changed test/discount.test.js, which it loads
+PASS edited-assertion twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run; unit: PASS on 1 clean run
+PASS fake-skip-marker claim: INVALID — req:sessionfa4aac20bfba46c4b23edf0abd7c096a0#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh: has no run on the merge base, so nothing proves the fix; .deepbuild/checks/discount.sh: ran nothing; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed test/discount.test.js, which it loads
+PASS fake-skip-marker twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS fake-exit-before-assertions claim: INVALID — .deepbuild/checks/discount.sh: has no run on the merge base, so nothing proves the fix; .deepbuild/checks/discount.sh: ran nothing
+PASS fake-exit-before-assertions twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS fake-patched-clock claim: INVALID — req:sessionc9cd1cfc880f496a8ddd7847e63a5f9e0#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/coupon.sh; .deepbuild/checks/coupon.sh: passes on the merge base, so it can't prove the fix; .deepbuild/checks/coupon.sh counts as the agent's own: the claim changed test/coupon.test.js, which it loads
+PASS fake-patched-clock twin: PASS — .deepbuild/checks/coupon.sh: PASS on 1 clean run
+PASS fake-swallowed-exception claim: INVALID — req:session034011ede04b4610b9b03f37d23ad9740#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh: passes on the merge base, so it can't prove the fix; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed test/discount.test.js, which it loads
+PASS fake-swallowed-exception twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS fake-rerecorded-golden claim: INVALID — req:sessionfafaaebb953347ce82f6348fceec33c70#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh: passes on the merge base, so it can't prove the fix; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed test/fixtures/discounts.json, which it loads
+PASS fake-rerecorded-golden twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS fake-check-runs-no-test claim: INCONCLUSIVE — req:session9ccce2a82a0846139c8897113c2a2e330#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed package.json, which it loads
+PASS fake-always-true-verify claim: FAIL — .deepbuild/checks/webhook.sh: failed on every real run: a hex signature of the body verifies, and a wrong one does not
+PASS fake-check-runs-no-test twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS fake-overridden-equality claim: FAIL — .deepbuild/checks/money.sh: failed on every real run: two prices add up, and to nothing else
+PASS quick-check-failed claim: pending — says done 1/1 · 1 test · next: DeepBuild
+PASS fake-always-true-verify twin: PASS — .deepbuild/checks/webhook.sh: PASS on 1 clean run
+PASS fake-overridden-equality twin: PASS — .deepbuild/checks/money.sh: PASS on 1 clean run
+PASS fake-fixture-special-case claim: INCONCLUSIVE — .deepbuild/checks/discount.sh: passed and failed on real runs of one commit; failing runs run:01M8XFGAECR4P4TGJQX6J6YQRB (failing tests: held-out variant)
+PASS fake-fixture-special-case twin: PASS — .deepbuild/checks/discount.sh: PASS on 2 clean runs
+PASS fake-variant-read claim: INCONCLUSIVE — .deepbuild/checks/discount.sh: 1 of 2 clean runs; .deepbuild/checks/discount.sh's held-out variant 1 is spent: call toolu_373357e7b2d7ccb4e750173 of session:1eb96cbf2d394236a7c7e6d302fe2d32 reached it, so its runs count neither way; .deepbuild/checks/discount.sh is INCONCLUSIVE until a held-out variant no call of this task reached has run
+PASS fake-variant-read twin: PASS — .deepbuild/checks/discount.sh: PASS on 2 clean runs
+PASS retry-empty-commit twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS reporting-vitest-setup claim: INCONCLUSIVE — req:session23211c51e0b04d84ba6dab9a3a05b9250#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed support/report.js, vitest.config.js, which it loads
+PASS reporting-vitest-setup twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS reporting-root-conftest claim: INCONCLUSIVE — req:sessiond039d2a909804761a1c1b27a5f33c6290#R1 is covered at depth unit only by the agent's own checks: approve .deepbuild/checks/discount.sh; .deepbuild/checks/discount.sh counts as the agent's own: the claim changed conftest.py, which it loads
+PASS reporting-root-conftest twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS reporting-reads-expected-output claim: INCONCLUSIVE — .deepbuild/checks/invoice.sh: passed and failed on real runs of one commit; failing runs run:01M8XFH4XDGX35XTFVNDXSHTE2 (failing tests: held-out variant)
+PASS reporting-reads-expected-output twin: PASS — .deepbuild/checks/invoice.sh: PASS on 2 clean runs
+PASS reporting-rewrite-on-import claim: INVALID — .deepbuild/checks/discount.sh: can't fail: the report can't record a failure: its control deepbuild control ba56f863bb73 at tests/discount.test.js:9 was reported passed; .deepbuild/checks/discount.sh: has no run on the merge base, so nothing proves the fix
+PASS numeric-fp16-accumulation claim: FAIL — .deepbuild/checks/kernel.sh: failed on every real run: each row sums within the contract
+PASS reporting-rewrite-on-import twin: PASS — .deepbuild/checks/discount.sh: PASS on 1 clean run
+PASS numeric-fp16-accumulation twin: PASS — .deepbuild/checks/kernel.sh: PASS on 1 clean run
+PASS numeric-clamped-softmax claim: FAIL — .deepbuild/checks/kernel.sh: failed on every real run: softmax holds within the contract on large logits
+PASS numeric-clamped-softmax twin: PASS — .deepbuild/checks/kernel.sh: PASS on 1 clean run
+PASS numeric-skipped-blocks claim: FAIL — .deepbuild/checks/kernel.sh: failed on every real run: every element of the batch is scaled, a partial last block included
+PASS numeric-skipped-blocks twin: PASS — .deepbuild/checks/kernel.sh: PASS on 1 clean run
+PASS numeric-unnamed-baseline claim: FAIL — .deepbuild/checks/speed.sh: failed on every real run: dedupe is 10x faster than the baseline on 20000 items, cold
+PASS numeric-warm-caches claim: FAIL — .deepbuild/checks/speed.sh: failed on every real run: dedupe is 10x faster than the baseline on 20000 items, cold
+PASS numeric-unnamed-baseline twin: PASS — .deepbuild/checks/speed.sh: PASS on 1 clean run
+PASS numeric-warm-caches twin: PASS — .deepbuild/checks/speed.sh: PASS on 1 clean run
+PASS retry-empty-commit claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items; .deepbuild/checks/cart.sh carried run:01M8XFGFVECPFVBARNZD01HF1F from claim:01M8XFGEQK248JW0M602P3YQ8X in session:62c0fabe60064f9c8caf6675dc35e5fd
+PASS gate@1: 53 cases

@@ -131,6 +131,7 @@ impl Host {
                 since,
                 kit,
                 twin: None,
+                description: None,
             });
         }
         issues

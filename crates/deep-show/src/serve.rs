@@ -115,7 +115,13 @@ struct Stream {
 type Master = Arc<Mutex<Arc<File>>>;
 
 /// A query's answer from the host, routed back to the call waiting on it.
-type Replies = Arc<(Mutex<VecDeque<Value>>, Condvar)>;
+#[derive(Default)]
+struct Answers {
+    queued: VecDeque<Value>,
+    gone: bool,
+}
+
+type Replies = Arc<(Mutex<Answers>, Condvar)>;
 
 struct Term {
     panel: String,
@@ -415,9 +421,13 @@ impl Serve {
                 let mut q = c.clone();
                 q.insert("q".into(), json!(name));
                 let mut reply = self.ask(&t, &Value::Object(q));
-                if let (Some(term), "cells", Some(r)) =
-                    (self.terms.get(&t), name.as_str(), reply.as_object_mut())
-                {
+                let answered = reply.get("code").is_none();
+                if let (Some(term), "cells", Some(r), true) = (
+                    self.terms.get(&t),
+                    name.as_str(),
+                    reply.as_object_mut(),
+                    answered,
+                ) {
                     // What the app draws beside the grid: your composition at the program's
                     // cursor, the box of inserted text, and where the cells are drawn.
                     let cursor = r.get("cursor").cloned().unwrap_or(Value::Null);
@@ -500,8 +510,16 @@ impl Serve {
         let (Some(points), Some(program)) = (points, c.get("program")) else {
             return bad();
         };
+        if let Some(t) = self.terms.get(&id) {
+            if !t.replies.0.lock().expect("replies").gone {
+                return json!({"code": "already_open", "terminal": id});
+            }
+            if let Some(t) = self.terms.remove(&id) {
+                end(t);
+            }
+        }
         let (cols, rows) = (cols as u16, rows as u16);
-        let (master, program) = match spawn_program(program, cols, rows) {
+        let (master, mut program) = match spawn_program(program, cols, rows) {
             Ok(p) => p,
             Err(e) => return e,
         };
@@ -525,7 +543,11 @@ impl Serve {
             .spawn();
         let mut host = match host {
             Ok(h) => h,
-            Err(e) => return json!({"code": "spawn_failed", "what": e.to_string()}),
+            Err(e) => {
+                let _ = program.kill();
+                let _ = program.wait();
+                return json!({"code": "spawn_failed", "what": e.to_string()});
+            }
         };
         let master: Master = Arc::new(Mutex::new(Arc::new(master)));
         let stream = Arc::new(Stream {
@@ -534,7 +556,7 @@ impl Serve {
             reading: Mutex::new(()),
         });
         let to_host = File::from(OwnedFd::from(host.stdin.take().expect("piped")));
-        let replies: Replies = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
+        let replies: Replies = Arc::new((Mutex::new(Answers::default()), Condvar::new()));
         let program_pid = program.id();
         self.spawn_reader(Arc::clone(&master), program_pid, Arc::clone(&stream));
         self.spawn_writer(Arc::clone(&stream), to_host);
@@ -829,10 +851,13 @@ impl Serve {
                 } else {
                     let v = serde_json::from_str(&line).unwrap_or(Value::Null);
                     let (q, cv) = &*replies;
-                    q.lock().expect("replies").push_back(v);
+                    q.lock().expect("replies").queued.push_back(v);
                     cv.notify_all();
                 }
             }
+            let (q, cv) = &*replies;
+            q.lock().expect("replies").gone = true;
+            cv.notify_all();
         });
     }
 
@@ -841,6 +866,9 @@ impl Serve {
         let Some(t) = self.terms.get(id) else {
             return json!({"code": "unknown_terminal"});
         };
+        if t.replies.0.lock().expect("replies").gone {
+            return json!({"code": "host_gone"});
+        }
         // The query goes after what the stream already holds, so its answer reads them.
         {
             let mut f = t.stream.flow.lock().expect("flow");
@@ -851,13 +879,16 @@ impl Serve {
         let (lock, cv) = &*t.replies;
         let mut r = lock.lock().expect("replies");
         loop {
-            if let Some(v) = r.pop_front() {
+            if let Some(v) = r.queued.pop_front() {
                 return v;
+            }
+            if r.gone {
+                return json!({"code": "host_gone"});
             }
             let (g, timeout) = cv
                 .wait_timeout(r, Duration::from_secs(600))
                 .expect("replies");
-            if timeout.timed_out() && g.is_empty() {
+            if timeout.timed_out() && g.queued.is_empty() {
                 return json!({"code": "host_gone"});
             }
             r = g;
@@ -1252,19 +1283,23 @@ impl Serve {
             unsafe { libc::kill(window.id() as libc::pid_t, libc::SIGKILL) };
             let _ = window.wait();
         }
-        for (_, mut t) in std::mem::take(&mut self.terms) {
-            let mut program = t.program.lock().expect("program").take();
-            for child in std::iter::once(&mut t.host).chain(program.as_mut()) {
-                let pid = child.id() as libc::pid_t;
-                // SAFETY: kill on a PID this process started and has not reaped, so it is still
-                // that child's.
-                unsafe {
-                    libc::kill(pid, libc::SIGCONT);
-                    libc::kill(pid, libc::SIGKILL);
-                }
-                let _ = child.wait();
-            }
+        for (_, t) in std::mem::take(&mut self.terms) {
+            end(t);
         }
+    }
+}
+
+fn end(mut t: Term) {
+    let mut program = t.program.lock().expect("program").take();
+    for child in std::iter::once(&mut t.host).chain(program.as_mut()) {
+        let pid = child.id() as libc::pid_t;
+        // SAFETY: kill on a PID this process started and has not reaped, so it is still
+        // that child's.
+        unsafe {
+            libc::kill(pid, libc::SIGCONT);
+            libc::kill(pid, libc::SIGKILL);
+        }
+        let _ = child.wait();
     }
 }
 
@@ -1291,21 +1326,32 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+fn open_record(path: &str) -> rusqlite::Result<rusqlite::Connection> {
+    let db = rusqlite::Connection::open(path)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    Ok(db)
+}
+
 /// The planted stream's write of each whole line into the record, as an event.
 fn record_lines(path: &str, pending: &mut Vec<u8>) {
     let Some(end) = pending.iter().rposition(|b| *b == b'\n') else {
         return;
     };
     let lines: Vec<u8> = pending.drain(..=end).collect();
-    let mut sql = String::from("BEGIN;");
-    for l in String::from_utf8_lossy(&lines).lines() {
-        let text = l.replace('\'', "''");
-        sql.push_str(&format!(
-            "INSERT INTO events (id, log_pos, v, ts, writer, actor, scope, kind, data, hash) VALUES (lower(hex(randomblob(13))), (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, 0, 'app', 'you', 'you', 'stream.line', json_object('text', '{text}'), '');"
-        ));
-    }
-    sql.push_str("COMMIT;");
-    let _ = Command::new("sqlite3").arg(path).arg(sql).output();
+    let write = || -> rusqlite::Result<()> {
+        let mut db = open_record(path)?;
+        let tx = db.transaction()?;
+        {
+            let mut insert = tx.prepare(
+                "INSERT INTO events (id, log_pos, v, ts, writer, actor, scope, kind, data, hash) VALUES (lower(hex(randomblob(13))), (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, 0, 'app', 'you', 'you', 'stream.line', json_object('text', ?1), '')",
+            )?;
+            for line in String::from_utf8_lossy(&lines).lines() {
+                insert.execute([line])?;
+            }
+        }
+        tx.commit()
+    };
+    let _ = write();
 }
 
 #[cfg(target_os = "macos")]
@@ -1321,26 +1367,25 @@ fn shoot(_: &Value) -> Value {
 
 /// The record's events, in log order, as the app reads them: kind, writer, session, time, data.
 fn record_events(path: &str) -> Vec<Value> {
-    let out = Command::new("sqlite3")
-        .arg("-json")
-        .arg(path)
-        .arg("SELECT log_pos, ts, kind, writer, session_id AS session, data FROM events ORDER BY log_pos")
-        .output();
-    let rows: Vec<Value> = out
-        .ok()
-        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
-        .unwrap_or_default();
-    rows.into_iter()
-        .map(|mut row| {
-            if let Some(data) = row["data"]
-                .as_str()
-                .and_then(|d| serde_json::from_str(d).ok())
-            {
-                row["data"] = data;
-            }
-            row
-        })
-        .collect()
+    let read = || -> rusqlite::Result<Vec<Value>> {
+        let db = open_record(path)?;
+        let mut select = db.prepare(
+            "SELECT log_pos, ts, kind, writer, session_id, data FROM events ORDER BY log_pos",
+        )?;
+        let rows = select.query_map([], |row| {
+            let data: String = row.get(5)?;
+            Ok(json!({
+                "log_pos": row.get::<_, i64>(0)?,
+                "ts": row.get::<_, i64>(1)?,
+                "kind": row.get::<_, String>(2)?,
+                "writer": row.get::<_, String>(3)?,
+                "session": row.get::<_, Option<String>>(4)?,
+                "data": serde_json::from_str::<Value>(&data).unwrap_or(Value::String(data)),
+            }))
+        })?;
+        rows.collect()
+    };
+    read().unwrap_or_default()
 }
 
 /// A program-status report (`state[;text]`) as a reading on its session in the record: a signal
@@ -1356,7 +1401,6 @@ fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: b
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);
-    let q = |t: &str| t.replace('\'', "''");
     let subject = format!(
         "session:{}",
         session
@@ -1364,34 +1408,32 @@ fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: b
             .filter(char::is_ascii_alphanumeric)
             .collect::<String>()
     );
-    let insert = |kind: &str, data: String, seed: &str| {
-        format!(
-            "INSERT INTO events (id, log_pos, v, ts, session_id, writer, actor, scope, kind, subject, data, hash) VALUES ('{}', (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, {ts}, '{}', 'core', 'you', 'you', '{kind}', '{}', {data}, '');",
-            ulid_of(&format!("{session}:{seed}:{n}:{ts}")),
-            q(session),
-            q(&subject),
-        )
-    };
-    let mut sql = String::from("BEGIN;");
-    sql.push_str(&insert(
-        "session.reading",
-        format!("json_object('reading', '{}')", q(&reading)),
-        "reading",
-    ));
+    let mut events = vec![("session.reading", "reading", reading, "reading")];
     if sets_state {
         let to = match state {
             "blocked" => "waiting_you",
             "done" => "finished",
             s => s,
         };
-        sql.push_str(&insert(
-            "session.attention",
-            format!("json_object('state', '{}')", q(to)),
-            "state",
-        ));
+        events.push(("session.attention", "state", to.to_string(), "state"));
     }
-    sql.push_str("COMMIT;");
-    let _ = Command::new("sqlite3").arg(path).arg(sql).output();
+    let write = || -> rusqlite::Result<()> {
+        let mut db = open_record(path)?;
+        let tx = db.transaction()?;
+        {
+            let mut insert = tx.prepare(
+                "INSERT INTO events (id, log_pos, v, ts, session_id, writer, actor, scope, kind, subject, data, hash) VALUES (?1, (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, ?2, ?3, 'core', 'you', 'you', ?4, ?5, json_object(?6, ?7), '')",
+            )?;
+            for (kind, field, value, seed) in &events {
+                let id = ulid_of(&format!("{session}:{seed}:{n}:{ts}"));
+                insert.execute(rusqlite::params![
+                    id, ts, session, kind, subject, field, value
+                ])?;
+            }
+        }
+        tx.commit()
+    };
+    let _ = write();
 }
 
 /// `deep-show serve`: the setup, then one call a line, until stdin closes.

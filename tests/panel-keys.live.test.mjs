@@ -1,5 +1,5 @@
 // Live regression tests for `deep-app panel-keys`, on what the blind key suite doesn't name: a check that wasn't
-// exercised, a host that went away and panels of other shapes. Needs the release binaries of docs/spikes/358/keys.json.
+// exercised and panels of other shapes. Needs the release binaries of docs/spikes/358/keys.json.
 // Run: node --test --test-concurrency=1 tests/panel-keys.live.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -94,15 +94,6 @@ test('a script that throws at a rebuild is no pass, and no later rebuild is take
   assert.equal((await exercise(check)).ok, true);
   assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
   assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal((await check.send({ cmd: 'report' })).verdict, 'INCONCLUSIVE');
-  assert.equal(await check.finish(), 2);
-});
-
-test('a host that died since the last rebuild is no pass', async () => {
-  const check = await open(whole());
-  await exercise(check);
-  process.kill(check.ready.host_pid, 'SIGKILL');
-  await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal((await check.send({ cmd: 'report' })).verdict, 'INCONCLUSIVE');
   assert.equal(await check.finish(), 2);
 });

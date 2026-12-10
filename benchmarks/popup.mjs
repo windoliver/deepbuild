@@ -5,7 +5,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
-import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -77,7 +77,7 @@ function document(title, spreads, evidence) {
 }
 
 function once() {
-  const loadStart = loadavg()[0];
+  const loadStart = loadavg()[0], mark = idleMark();
   const folder = mkdtempSync(join(tmpdir(), 'deep-popup-bench-'));
   try {
     const evidence = join(folder, 'evidence');
@@ -101,7 +101,7 @@ function once() {
     const row829 = answer?.replies?.[1]?.requirements?.[0];
     const receipt = answer?.replies?.[3]?.receipt;
     if (answer?.ok !== true || row829?.result !== 'PASS' || answer.replies[3].outcome !== 'exported') throw Error(`${BIN} run exited ${out.status}: ${(out.stdout || out.stderr).slice(0, 1500)}`);
-    return { fold_check_ms: row829.timing.check_ms, export_s: receipt.timing.wall, loadStart, loadEnd: loadavg()[0] };
+    return { fold_check_ms: row829.timing.check_ms, export_s: receipt.timing.wall, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -121,8 +121,8 @@ function judge(current) {
   if (profile !== 'release') return { task: TASK, status: 'INVALID', profile, targets: {}, reason: 'only a release build is timed' };
   const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
   const runs = current.runs ?? [];
-  const loads = runs.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
-  const judged = Object.fromEntries(Object.entries(targets).map(([name, limit]) => [name, judgeLimit({ limit, runs: runs.map((r) => r[name]), fingerprint: current.fingerprint, loads })]));
+  const loads = runs.map((r) => ({ start: r.loadStart, end: r.loadEnd })), idle = runs.map((r) => r.idle);
+  const judged = Object.fromEntries(Object.entries(targets).map(([name, limit]) => [name, judgeLimit({ limit, runs: runs.map((r) => r[name]), fingerprint: current.fingerprint, loads, idle })]));
   const statuses = Object.values(judged).map((v) => v.status);
   const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => statuses.includes(s)) ?? 'PASS';
   const reasons = Object.entries(judged).filter(([, v]) => v.reason).map(([name, v]) => `${name}: ${v.reason}`);

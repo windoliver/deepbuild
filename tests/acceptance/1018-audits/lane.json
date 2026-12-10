@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's check slots and CPU; its four files run in parallel, each starting hubs with deep-hook and Claude Code stand-ins, audits-by-seed.test.ts two hubs at once with 1,200 check runs, and equal-inputs.test.ts judges a run inside a 45 s clock window that a loaded machine can miss", "slow": ["audits-by-seed.test.ts", "equal-inputs.test.ts"] }

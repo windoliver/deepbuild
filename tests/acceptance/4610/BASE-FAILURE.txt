@@ -1,0 +1,686 @@
+✖ #4610.bea2d592 scripts/agent-lines-lint.mjs at an empty git folder prints one BLOCKED line naming packages/hub/src and exits 2 (720.962079ms)
+✖ #4610.bea2d592 scripts/cache-lint.mjs at an empty git folder prints one BLOCKED line naming crates and exits 2 (50.009575ms)
+✖ #4610.bea2d592 scripts/bounded-wait-lint.mjs at an empty git folder prints one BLOCKED line naming crates and exits 2 (73.196443ms)
+✖ #4610.bea2d592 scripts/color-literal-guard.mjs at an empty git folder prints one BLOCKED line naming crates/deep-app/src and exits 2 (50.530221ms)
+✖ #4610.bea2d592 scripts/main-guard-lint.mjs at an empty git folder prints one BLOCKED line naming scripts and exits 2 (398.459105ms)
+✖ #4610.bea2d592 scripts/selection-lint.mjs at an empty git folder prints one BLOCKED line naming crates/deep-app/src and exits 2 (55.486844ms)
+✖ #4610.3033ce13 scripts/blocking-call-guard.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (62.359522ms)
+✖ #4610.3033ce13 scripts/command-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (197.1705ms)
+✖ #4610.3033ce13 scripts/exit-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (639.639155ms)
+✖ #4610.3033ce13 scripts/loads-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (381.012681ms)
+✖ #4610.3033ce13 scripts/plant-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (67.81722ms)
+✖ #4610.3033ce13 scripts/record-reader-guard.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (53.106171ms)
+✖ #4610.3033ce13 scripts/render-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (70.762585ms)
+✖ #4610.f622634e the lane's check fails a planted lint that prints PASS at an empty folder and one that throws there, naming each (96.816935ms)
+✖ #4610.f622634e a planted lint lane entry that takes --root is started at an empty folder with no other edit, and one that names no --root is not (67.784121ms)
+✖ #4610.f622634e the lint lane runs the lane's check, which passes the lane's list as it stands (0.345301ms)
+✔ #4610.343a5748 scripts/agent-lines-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (1420.366626ms)
+✔ #4610.343a5748 scripts/cache-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (8220.951748ms)
+✖ #4610.343a5748 scripts/bounded-wait-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (1277.415482ms)
+✖ #4610.343a5748 scripts/color-literal-guard.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (79.261525ms)
+✖ #4610.343a5748 scripts/main-guard-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (1035.57484ms)
+✖ #4610.343a5748 scripts/selection-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (146.837959ms)
+✔ #4610.343a5748 scripts/blocking-call-guard.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (379.804964ms)
+✔ #4610.343a5748 scripts/command-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (471.837804ms)
+✔ #4610.343a5748 scripts/exit-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (7857.851737ms)
+✔ #4610.343a5748 scripts/loads-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (2714.930779ms)
+✔ #4610.343a5748 scripts/plant-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (221.601991ms)
+✖ #4610.343a5748 scripts/record-reader-guard.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (71.107676ms)
+✔ #4610.343a5748 scripts/render-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (84.492397ms)
+✖ #4610.d942416d scripts/color-literal-guard.mjs at a copy of the tree without crates/deep-app/panels reads BLOCKED naming that folder (185.562264ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 8
+ℹ fail 22
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24205.877741
+
+✖ failing tests:
+
+test at tests/acceptance/4610/empty-root.test.mjs:6:3
+✖ #4610.bea2d592 scripts/agent-lines-lint.mjs at an empty git folder prints one BLOCKED line naming packages/hub/src and exits 2 (720.962079ms)
+  AssertionError [ERR_ASSERTION]: scripts/agent-lines-lint.mjs passes at an empty git folder
+  agent-lines-lint.mjs: exit 0
+  PASS agent lines: 0 strings read
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:9:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:7:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:6:3
+✖ #4610.bea2d592 scripts/cache-lint.mjs at an empty git folder prints one BLOCKED line naming crates and exits 2 (50.009575ms)
+  AssertionError [ERR_ASSERTION]: scripts/cache-lint.mjs passes at an empty git folder
+  cache-lint.mjs: exit 0
+  PASS cache: 0 long-lived caches declare a bound in entries and in bytes
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:9:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:7:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:6:3
+✖ #4610.bea2d592 scripts/bounded-wait-lint.mjs at an empty git folder prints one BLOCKED line naming crates and exits 2 (73.196443ms)
+  AssertionError [ERR_ASSERTION]: scripts/bounded-wait-lint.mjs passes at an empty git folder
+  bounded-wait-lint.mjs: exit 0
+  PASS bounded wait: every device poll under crates/*/src goes through deep_gpu::wait::poll
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:9:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:7:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:6:3
+✖ #4610.bea2d592 scripts/color-literal-guard.mjs at an empty git folder prints one BLOCKED line naming crates/deep-app/src and exits 2 (50.530221ms)
+  AssertionError [ERR_ASSERTION]: scripts/color-literal-guard.mjs passes at an empty git folder
+  color-literal-guard.mjs: exit 0
+  PASS color literal: crates/deep-app/src and crates/deep-app/panels read every color from the look's roles
+  PASS size literal: crates/deep-app/src reads every size from the look's roles
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:9:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:7:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:6:3
+✖ #4610.bea2d592 scripts/main-guard-lint.mjs at an empty git folder prints one BLOCKED line naming scripts and exits 2 (398.459105ms)
+  AssertionError [ERR_ASSERTION]: scripts/main-guard-lint.mjs passes at an empty git folder
+  main-guard-lint.mjs: exit 0
+  PASS main guard: 0 files under scripts and packages/jobs read; none compares process.argv[1] with its own path unresolved
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:9:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:7:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:6:3
+✖ #4610.bea2d592 scripts/selection-lint.mjs at an empty git folder prints one BLOCKED line naming crates/deep-app/src and exits 2 (55.486844ms)
+  AssertionError [ERR_ASSERTION]: scripts/selection-lint.mjs passes at an empty git folder
+  selection-lint.mjs: exit 0
+  PASS selection
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:9:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:7:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/blocking-call-guard.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (62.359522ms)
+  AssertionError [ERR_ASSERTION]: scripts/blocking-call-guard.mjs ends in a stack trace at an empty git folder
+  blocking-call-guard.mjs: exit 1
+  node:fs:1630
+    const result = binding.readdir(
+                           ^
+  
+  Error: ENOENT: no such file or directory, scandir '/tmp/home-4610-igiudd/empty/crates/deep-app/src'
+      at readdirSync (node:fs:1630:26)
+      at files (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/blocking-call-guard.mjs:24:24)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/blocking-call-guard.mjs:38:20
+      at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+      at async node:internal/modules/esm/loader:647:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'scandir',
+    path: '/tmp/home-4610-igiudd/empty/crates/deep-app/src'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/command-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (197.1705ms)
+  AssertionError [ERR_ASSERTION]: scripts/command-lint.mjs ends in a stack trace at an empty git folder
+  command-lint.mjs: exit 1
+  node:fs:483
+      return binding.readFileUtf8(path, stringToFlags(options.flag));
+                     ^
+  
+  Error: ENOENT: no such file or directory, open '/tmp/home-4610-vA7ZfN/empty/packages/cli/src/main.ts'
+      at readFileSync (node:fs:483:20)
+      at read (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/command-lint.mjs:18:24)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/command-lint.mjs:21:13
+      at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+      at async node:internal/modules/esm/loader:647:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/tmp/home-4610-vA7ZfN/empty/packages/cli/src/main.ts'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/exit-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (639.639155ms)
+  AssertionError [ERR_ASSERTION]: scripts/exit-lint.mjs ends in a stack trace at an empty git folder
+  exit-lint.mjs: exit 1
+  node:fs:483
+      return binding.readFileUtf8(path, stringToFlags(options.flag));
+                     ^
+  
+  Error: ENOENT: no such file or directory, open '/tmp/home-4610-A0Bbb5/empty/packages/contracts/schemas/exit.code@1.json'
+      at readFileSync (node:fs:483:20)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/exit-lint.mjs:30:26
+      at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+      at async node:internal/modules/esm/loader:647:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/tmp/home-4610-A0Bbb5/empty/packages/contracts/schemas/exit.code@1.json'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/loads-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (381.012681ms)
+  AssertionError [ERR_ASSERTION]: scripts/loads-lint.mjs ends in a stack trace at an empty git folder
+  loads-lint.mjs: exit 1
+  node:fs:1630
+    const result = binding.readdir(
+                           ^
+  
+  Error: ENOENT: no such file or directory, scandir '/tmp/home-4610-IbKdsd/empty/tests/acceptance'
+      at readdirSync (node:fs:1630:26)
+      at files (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/loads-lint.mjs:24:24)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/loads-lint.mjs:72:24 {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'scandir',
+    path: '/tmp/home-4610-IbKdsd/empty/tests/acceptance'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/plant-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (67.81722ms)
+  AssertionError [ERR_ASSERTION]: scripts/plant-lint.mjs ends in a stack trace at an empty git folder
+  plant-lint.mjs: exit 1
+  node:fs:1630
+    const result = binding.readdir(
+                           ^
+  
+  Error: ENOENT: no such file or directory, scandir '/tmp/home-4610-Eh2bxI/empty/crates/deep-app/src'
+      at readdirSync (node:fs:1630:26)
+      at files (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/plant-lint.mjs:21:24)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/plant-lint.mjs:52:20
+      at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+      at async node:internal/modules/esm/loader:647:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'scandir',
+    path: '/tmp/home-4610-Eh2bxI/empty/crates/deep-app/src'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/record-reader-guard.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (53.106171ms)
+  AssertionError [ERR_ASSERTION]: scripts/record-reader-guard.mjs ends in a stack trace at an empty git folder
+  record-reader-guard.mjs: exit 1
+  node:fs:1630
+    const result = binding.readdir(
+                           ^
+  
+  Error: ENOENT: no such file or directory, scandir '/tmp/home-4610-hN5Aio/empty/crates/deep-app/src'
+      at readdirSync (node:fs:1630:26)
+      at files (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/record-reader-guard.mjs:22:24)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/record-reader-guard.mjs:28:20
+      at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+      at async node:internal/modules/esm/loader:647:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'scandir',
+    path: '/tmp/home-4610-hN5Aio/empty/crates/deep-app/src'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/empty-root.test.mjs:17:3
+✖ #4610.3033ce13 scripts/render-lint.mjs at an empty git folder prints one BLOCKED line, exits 2, with no stack trace and no home folder (70.762585ms)
+  AssertionError [ERR_ASSERTION]: scripts/render-lint.mjs ends in a stack trace at an empty git folder
+  render-lint.mjs: exit 1
+  node:fs:1630
+    const result = binding.readdir(
+                           ^
+  
+  Error: ENOENT: no such file or directory, scandir '/tmp/home-4610-LCTBGY/empty/crates/deep-app/src'
+      at readdirSync (node:fs:1630:26)
+      at files (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/render-lint.mjs:23:24)
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/render-lint.mjs:53:20
+      at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+      at async node:internal/modules/esm/loader:647:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'scandir',
+    path: '/tmp/home-4610-LCTBGY/empty/crates/deep-app/src'
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:20:14
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/empty-root.test.mjs:18:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/lane.test.mjs:28:1
+✖ #4610.f622634e the lane's check fails a planted lint that prints PASS at an empty folder and one that throws there, naming each (96.816935ms)
+  AssertionError [ERR_ASSERTION]: empty-root-lint.mjs: exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/empty-root-lint.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1341:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+  + actual - expected
+  
+  + []
+  - [
+  -   'FAIL empty root: scripts/passes-at-nothing.mjs exits 0 at an empty folder',
+  -   'FAIL empty root: scripts/throws-at-nothing.mjs ends in a stack trace at an empty folder'
+  - ]
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/lane.test.mjs:34:12
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/lane.test.mjs:29:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'FAIL empty root: scripts/passes-at-nothing.mjs exits 0 at an empty folder', 'FAIL empty root: scripts/throws-at-nothing.mjs ends in a stack trace at an empty folder' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/lane.test.mjs:41:1
+✖ #4610.f622634e a planted lint lane entry that takes --root is started at an empty folder with no other edit, and one that names no --root is not (67.784121ms)
+  AssertionError [ERR_ASSERTION]: empty-root-lint.mjs: exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/scripts/empty-root-lint.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1341:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/lane.test.mjs:45:12
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/lane.test.mjs:42:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/lane.test.mjs:52:1
+✖ #4610.f622634e the lint lane runs the lane's check, which passes the lane's list as it stands (0.345301ms)
+  AssertionError [ERR_ASSERTION]: scripts/lanes.mjs lint lane does not list scripts/empty-root-lint.mjs
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/lane.test.mjs:54:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/main-tree.test.mjs:22:3
+✖ #4610.343a5748 scripts/bounded-wait-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (1277.415482ms)
+  AssertionError [ERR_ASSERTION]: bounded-wait-lint.mjs: exit 0
+  PASS bounded wait: every device poll under crates/*/src goes through deep_gpu::wait::poll
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/main-tree.test.mjs:25:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/main-tree.test.mjs:22:3
+✖ #4610.343a5748 scripts/color-literal-guard.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (79.261525ms)
+  AssertionError [ERR_ASSERTION]: color-literal-guard.mjs: exit 0
+  PASS color literal: crates/deep-app/src and crates/deep-app/panels read every color from the look's roles
+  PASS size literal: crates/deep-app/src reads every size from the look's roles
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/main-tree.test.mjs:25:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/main-tree.test.mjs:22:3
+✖ #4610.343a5748 scripts/main-guard-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (1035.57484ms)
+  AssertionError [ERR_ASSERTION]: main-guard-lint.mjs: exit 1
+  FAIL main guard: scripts/adr-paths.mjs:77: `if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {` compares process.argv[1] with the script's own path without resolving it, so started through a linked path it skips its body and exits 0
+    Fix: test `import.meta.main`, which Node sets for the module it started whatever path named it
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/main-tree.test.mjs:24:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/main-tree.test.mjs:22:3
+✖ #4610.343a5748 scripts/selection-lint.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (146.837959ms)
+  AssertionError [ERR_ASSERTION]: selection-lint.mjs: exit 0
+  PASS selection
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/main-tree.test.mjs:25:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/main-tree.test.mjs:22:3
+✖ #4610.343a5748 scripts/record-reader-guard.mjs at main's own tree prints its PASS line, with how much it read where it gains a count, and exits 0 (71.107676ms)
+  AssertionError [ERR_ASSERTION]: record-reader-guard.mjs: exit 1
+  FAIL record reader: crates/deep-app/src/hub.rs: it names numbers.read, so it reads the record for itself; read it through crates/deep-app/src/record.rs's one reader (record::with_view) instead
+  FAIL record reader: crates/deep-app/src/words.rs: it names numbers.read, so it reads the record for itself; read it through crates/deep-app/src/record.rs's one reader (record::with_view) instead
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/main-tree.test.mjs:24:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4610/panels.test.mjs:9:1
+✖ #4610.d942416d scripts/color-literal-guard.mjs at a copy of the tree without crates/deep-app/panels reads BLOCKED naming that folder (185.562264ms)
+  AssertionError [ERR_ASSERTION]: scripts/color-literal-guard.mjs passes without crates/deep-app/panels
+  color-literal-guard.mjs: exit 0
+  PASS color literal: crates/deep-app/src and crates/deep-app/panels read every color from the look's roles
+  PASS size literal: crates/deep-app/src reads every size from the look's roles
+  
+      at file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/panels.test.mjs:15:12
+      at withHome (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/helpers.mjs:46:12)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ad81a4914014cf6ee/tests/acceptance/4610/panels.test.mjs:10:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

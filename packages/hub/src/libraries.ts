@@ -63,6 +63,7 @@ export const libraryHosts = (m: { sources?: { variant?: string; host?: string }[
 interface LibraryDeps {
   /** The hub's folder: libraries.json keeps which libraries are on, your standing rules and the fetched assets. */
   root: string;
+  safe?: boolean;
   now(): number;
   host(): Pick<ExtensionHost, 'libraries' | 'libraryCall' | 'libraryFile' | 'assetFile' | 'assetOnline' | 'assetTerms'> | undefined;
   /** Puts bytes in the evidence store as a DeepBuild job's, recorded: their hash. */
@@ -112,7 +113,7 @@ export class Libraries {
   constructor(private readonly d: LibraryDeps) {
     const file = join(d.root, 'libraries.json');
     this.saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Saved : { on: [], rules: {}, assets: {} };
-    this.packs = new Packs(d.root);
+    this.packs = new Packs(d.root, d.safe === true);
     mkdirSync(join(d.root, 'downloads'), { recursive: true });
     for (const key of this.saved.allowed ?? []) this.allowed.add(key);
     for (const [key, ask] of Object.entries(this.saved.unblocks ?? {})) this.unblocks.set(key, ask);

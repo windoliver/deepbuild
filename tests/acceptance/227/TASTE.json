@@ -10,6 +10,12 @@
     }
   },
   "when": "2026-11-30T16:35:00-08:00",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  },
   "screenshots": {
     "petersen-circular.png": "fd2312b0359a9648bdd03a0719ffbcb7fe6cd8ffe82b352320466c43c665ab3d",
     "petersen-force.png": "9925261171dbacf24b703deca99404d87fd3baeed40ff9760a112213c7ae2b16",

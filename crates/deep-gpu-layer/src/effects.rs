@@ -15,6 +15,7 @@ use deep_effects_render::compile::{compile_planted, compile_with, validate, Comp
 use deep_effects_render::frame::{self as fx, Settings};
 use deep_effects_render::reference::{self, Camera};
 use deep_effects_render::runner::{dispatch, Frame, Runner, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_scene3d_render::{draw_offscreen, Planted as Planted3, Post, PostFrame, Renderer};
 use serde_json::{json, Map, Value};
@@ -23,7 +24,7 @@ pub(crate) use deep_effects_render::docops::item_seed;
 pub(crate) use deep_effects_render::scene::{gpu_strokes, item_pos, linear_of, settings, Seeding};
 
 use crate::frames::hex;
-use crate::view3d::write_named;
+use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
 /// How a frame's noise is keyed: by its items' seeds, or (planted) by the session's frame counter
@@ -455,7 +456,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
     }
     let views: Vec<wgpu::TextureView> = textures
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let storage: Vec<wgpu::Buffer> = c
@@ -483,7 +484,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
             let out = output(d, "check_operator output", size);
             runner.encode(
                 &mut enc,
-                &out.create_view(&Default::default()),
+                &out.counted_view(&Default::default()),
                 &(g0, g1),
                 None,
             );
@@ -559,7 +560,7 @@ fn pack_functions(packs: &Value) -> Result<graph::Functions, Value> {
             let text = file
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .ok_or_else(|| refused("asset_missing", format!("functions/{name}/source")))?;
-            match deep_canvas_effects::source::lower_function(name, f, &text, &Default::default()) {
+            match deep_effects_source::lower_function(name, f, &text, &Default::default()) {
                 Ok(l) => {
                     out.insert(name.clone(), l.op);
                 }
@@ -593,21 +594,7 @@ fn reference_of(
         let input = &c.checked.op.inputs[name];
         let Ty::Tex(kind) = input.ty else { continue };
         let img = match &input.from {
-            graph::From::Asset(sha) => {
-                let path = assets
-                    .get(sha)
-                    .ok_or_else(|| refused("asset_missing", format!("inputs/{name}")))?;
-                let bytes = std::fs::read(path)
-                    .map_err(|_| refused("asset_missing", format!("inputs/{name}")))?;
-                let decoded = image::load_from_memory(&bytes)
-                    .map_err(|_| refused("out_of_range", format!("inputs/{name}")))?
-                    .to_rgba8();
-                let mut img = Image::new(decoded.width(), decoded.height());
-                for (p, px) in img.px.iter_mut().zip(decoded.pixels()) {
-                    *p = px.0.map(|v| f64::from(v) / 255.0);
-                }
-                img
-            }
+            graph::From::Asset(sha) => input_image(assets, sha, &format!("inputs/{name}"))?,
             _ => Image::new(size[0], size[1]),
         };
         let (_, held) = deep_effects_render::reference::upload(device, kind, &img);
@@ -617,9 +604,60 @@ fn reference_of(
         .map_err(|e| refused("bad_input", format!("reference: {e}")))?;
     Ok(json!({
         "size": size,
-        "gpu": crate::view3d::write_named(out, &gpu, "f32")?,
-        "cpu": crate::view3d::write_named(out, &cpu, "f32")?,
+        "gpu": crate::view3d_reply::write_named(out, &gpu, "f32")?,
+        "cpu": crate::view3d_reply::write_named(out, &cpu, "f32")?,
     }))
+}
+
+fn input_image(assets: &BTreeMap<String, PathBuf>, sha: &str, path: &str) -> Result<Image, Value> {
+    let bytes = assets
+        .get(sha)
+        .and_then(|p| std::fs::read(p).ok())
+        .ok_or_else(|| refused("asset_missing", path))?;
+    let decoded = image::load_from_memory(&bytes)
+        .map_err(|_| refused("out_of_range", path))?
+        .to_rgba8();
+    let mut img = Image::new(decoded.width(), decoded.height());
+    for (p, px) in img.px.iter_mut().zip(decoded.pixels()) {
+        *p = px.0.map(|v| f64::from(v) / 255.0);
+    }
+    Ok(img)
+}
+
+pub fn operator_images(
+    doc: &Value,
+    assets: &BTreeMap<String, PathBuf>,
+) -> Result<BTreeMap<String, Image>, Value> {
+    image_inputs(doc)
+        .into_iter()
+        .map(|(sha, path)| Ok((sha.clone(), input_image(assets, &sha, &path)?)))
+        .collect()
+}
+
+pub fn held_images(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Image> {
+    image_inputs(doc)
+        .into_iter()
+        .filter_map(|(sha, path)| Some((sha.clone(), input_image(assets, &sha, &path).ok()?)))
+        .collect()
+}
+
+fn image_inputs(doc: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (id, item) in doc["items"].as_object().into_iter().flatten() {
+        let Some(op) = deep_canvas_effects::module::operator_of(id, item) else {
+            continue;
+        };
+        if op["kind"] == "material" {
+            continue;
+        }
+        for (name, input) in op["inputs"].as_object().into_iter().flatten() {
+            if let Some(sha) = input["from"]["texture"].as_str() {
+                out.entry(sha.to_ascii_lowercase())
+                    .or_insert_with(|| format!("items/{id}/params/inputs/{name}"));
+            }
+        }
+    }
+    out
 }
 
 /// The emitter's and the check's planted wrong programs (#429), from the binary's `--planted`.
@@ -630,6 +668,7 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             index_wraps: p == Some(Planted::IndexWraps),
             no_count_guard: p == Some(Planted::DispatchWithoutGuard),
             period_first_octave: p == Some(Planted::PeriodFirstOctave),
+            voronoi_trig_hash: p == Some(Planted::VoronoiTrigHash),
             ..Options::default()
         },
         check::CheckOptions {
@@ -644,10 +683,12 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             skips_bound: p == Some(Planted::CheckSkipsBound),
             unit_float_textures: false,
             mul_two_corners: false,
+            skips_integer_steps: false,
             source: deep_canvas_effects::source::Plants::named(match p {
                 Some(Planted::Named(n)) => Some(n),
                 _ => None,
             }),
+            table: deep_effects_source::op_table(),
         },
     )
 }

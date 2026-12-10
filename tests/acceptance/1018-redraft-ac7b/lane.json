@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's CPU slots, which three hubs at once fill with 200 check runs each; it starts hubs, deep-hook and stand-in Claude Code sessions, and builds deep-hook when it is missing", "slow": ["audits.test.ts"] }

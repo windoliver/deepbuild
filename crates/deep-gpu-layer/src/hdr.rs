@@ -10,6 +10,7 @@
 
 use std::sync::Mutex;
 
+use deep_gpu::counted::CountedView as _;
 use serde_json::{json, Value};
 
 use crate::session3::lock;
@@ -148,7 +149,7 @@ pub fn present(app: &mut App, headroom: Option<f32>, size: [u32; 2]) -> Result<(
                         .hdr
                         .as_ref()
                         .expect("made above")
-                        .create_view(&Default::default());
+                        .counted_view(&Default::default());
                     Some(deep_scene3d_render::HdrFrame { into, headroom })
                 }
             };
@@ -170,10 +171,10 @@ pub fn surface_json(out: &str, hdr: Option<&[u8]>, sdr: &[u8]) -> Result<Value, 
     Ok(match hdr {
         Some(f16) => {
             json!({"format": "rgba16float", "color_space": "extended_linear_srgb", "edr": true,
-            "file": crate::view3d::write_named(out, f16, "bin")?})
+            "file": crate::view3d_reply::write_named(out, f16, "bin")?})
         }
         None => json!({"format": "bgra8unorm", "color_space": "srgb", "edr": false,
-            "file": crate::view3d::write_named(out, sdr, "bin")?}),
+            "file": crate::view3d_reply::write_named(out, sdr, "bin")?}),
     })
 }
 

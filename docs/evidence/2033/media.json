@@ -1,0 +1,20 @@
+[
+  {
+    "name": "box.png",
+    "bytes": 256780,
+    "sha256": "296f11e371bfd3d2fea4a2d8401413d2030313a297b9a27fb99d379400c6bd5f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "sphere4.png",
+    "bytes": 365654,
+    "sha256": "537c579d2181cdfe965092683b13e8b3ebe964194a23c7aa3449dd3799fb8acb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "wall.png",
+    "bytes": 261708,
+    "sha256": "ebe1080c2fcdd52c7d6e3627db765e18f3611172e9654947ed913c09034f214d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

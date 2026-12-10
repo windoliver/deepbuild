@@ -75,6 +75,53 @@ value, message, plant, test file or other helper changed.
 - **Why it weakens nothing.** `must` throws under the same condition (`!ok`) with the same text; only the error's
   class changes, so a wrong program still fails each test and a right one still passes it.
 
+## Redraft for #4415: the ref update of main
+
+Fourth dispute, from #4415, on `forge.ts`; the first three redrafts stand. #4415 lands a change by advancing main with
+GitHub's ref update, `PATCH /repos/<repo>/git/refs/heads/main` with `{ "sha": "<the judged merge commit>", "force":
+false }`, not by `PUT .../pulls/<n>/merge`. `LandForge` served only the merge; the ref update fell through to #1325's
+forge, which answers 404, so every landing was refused and AC1, AC4, AC5 and AC7 failed whatever a lander following
+#4415 did (as did the suites built on `LandForge`). No criterion's reading, expected value, assertion, message, plant or
+test file changed.
+
+- **The change.** `LandForge` also serves the ref update, as GitHub documents it: 401 for a token the forge doesn't
+  know, 403 without contents write (the caller resolved as #1325's forge resolves one), 422 `Object does not exist` for
+  a commit the forge doesn't hold, 422 `Update is not a fast forward` when the commit doesn't descend from main (force
+  false), 422 `Repository rule violations found` when a ruleset on main refuses it (judged by #1325's rules as a push,
+  not a pull request's merge, so only a bypass actor in mode `always` passes), else 200 with
+  `{ "ref": "refs/heads/main", "object": { "sha", "type": "commit" } }`. It logs the update for `GET /activity` as a
+  merge is logged.
+- **What the suites read off it, as off a merge.** Each open pull request whose head the new main holds is marked merged
+  (`merged`, `mergedSha`, `updated`), the issues its closing keywords name close, and it gets a `merges` entry (`pr`,
+  `began`, `ended`, `sha` = the commit main took); the call counts in `maxInFlight` as a merge does. `drop.nth` counts
+  merges and ref updates together: on the nth, the forge answers 200 as asked and then writes main to a commit with the
+  same parents and message, less the file, exactly as for a merge. `PUT .../pulls/<n>/merge` is unchanged (the hub's
+  Send back revert still merges that way); the drop's git steps moved into one helper both use.
+- **Checked on its own** at the base with a throwaway script: unknown token 401, a person without write 403, a missing
+  commit 422, a commit behind main 422; a ref update to the merge of branch one marked #1 merged and closed `#100` by
+  merge; with `drop: { nth: 2 }` a second ref update answered 200 with the asked sha while main held only `a.txt` and
+  `b.txt` and `merges` named the dropped commit; a following `PUT` merge still merged; under a ruleset requiring pull
+  requests a ref update was refused while the admin bypass was `pull_request`, and went through once it was `always`.
+
+## Redraft for #4728: the `flaky` check
+
+Fifth dispute, from #4728, on the `flaky` fixture in `helpers.ts`; the first four redrafts stand. This is that fixture's
+second redraft (the first is item 2 of the first redraft). A fresh run of the blind job wrote it from issue #1331, the
+design, `AGENTS.md`, base `f38d2b39` and AC5's criterion, given the world with the `flaky` fixture taken out and never
+the dispute. No criterion's reading, expected value, assertion, message, plant or test file changed.
+
+- **The change.** `test/flaky.test.ts` imports `v` from `src/x1.ts` and holds one test, `x1 is stable`, with
+  `{ retry: 1 }`. A counter in the module counts its attempts: the first attempt of every run fails on
+  `expect(attempt, 'the first attempt of this run').toBeGreaterThan(1)`, and Vitest's own retry passes. Each run ends
+  passed with attempts `[failed, passed]`, which the verdict engine reads as a pass and a fail on the commit
+  (INCONCLUSIVE, design: the checks-command row of How runs become one of five verdicts; `packages/verdicts/src/engine.ts`,
+  "failed and passed on its attempts within one run"). The run writes nothing. The world's `flip` counter file and its
+  10 ms watcher are gone.
+- **Why it weakens nothing.** The requirement still reads INCONCLUSIVE on a right program, now in every run and every
+  round, whatever the machine's load or the order and number of runs, carried or new. A lander that lands an
+  INCONCLUSIVE change still fails AC5: the line twin `twins/lands-inconclusive` (`twins.json`, under AC5's tag) makes
+  the hub's `lands()` accept INCONCLUSIVE, and the test fails naming the `flaky` change's PR.
+
 ## Run
 
 ```sh

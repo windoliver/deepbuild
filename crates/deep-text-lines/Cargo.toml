@@ -14,4 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 deep-text = { path = "../deep-text" }
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 serde_json = "1"

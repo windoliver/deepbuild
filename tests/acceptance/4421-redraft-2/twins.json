@@ -1,0 +1,10 @@
+{
+  "#4421.980904f9": [
+    "waiver-ignores-test",
+    "waiver-any-other-approver"
+  ],
+  "#4421.41187580": [
+    "manifest-only-package-lock",
+    "rerun-keeps-carried-pass"
+  ]
+}

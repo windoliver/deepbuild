@@ -1,0 +1,46 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235 › body_on_a_motor_turned_arm_reads_v_squared_over_r_toward_the_hinge_in_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the first draft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft › the_hinge_motor_turns_the_body_at_90_degrees_a_second_on_a_1_m_arm_through_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (its own world check reads 0.970 m/s where π/2 is wanted, at the base too, unit i4235f). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft › the_body_on_the_turning_arm_reads_v_squared_over_r_toward_the_hinge_at_every_step_of_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the first redraft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft2 › ac3_the_arm_body_reads_an_acceleration_of_v_squared_over_r_pointing_at_the_hinge_at_every_step_of_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the second redraft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft2 › ac3_the_arm_body_reads_an_acceleration_size_of_v_squared_over_r_at_every_step_of_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the second redraft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235 › world_without_acceleration_bakes_the_merge_base_bytes",
+      "note": "",
+      "reason": "retired by #4826: its one base-bake.sha256 holds the merge base's bytes as baked on aarch64-unknown-linux-gnu, while the record holds its bake key and the key binds the target triple and rustc, so on any other machine it fails on the machine and not on the bytes (on aarch64-apple-darwin the merge base 0590d3c01, #4235's head 70410bae5 and main all bake a9fb0fa7…; that record with the Linux key swapped in hashes to 592f557e…, the fixture). tests/acceptance/4235-redraft4/ and 4235-redraft5/, two blind redrafts of it from #4235, the design and the merge base, are criterion 6's bytes test: each keeps one merge-base sha256 per target triple and rustc, recorded at 0590d3c01 on both machines, and a machine with none recorded fails. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "proposed in the pull request for #4826 under the owner's standing order to fix blockers; the owner's merge of it is the approval (.deepbuild/approvers is merge); the owner overrules by reopening #4826",
+      "redraft": "tests/acceptance/4235-redraft5/bytes.rs"
+    }
+  ]
+}

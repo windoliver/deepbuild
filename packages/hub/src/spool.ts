@@ -35,6 +35,19 @@ export class Spool {
   private doubled = false;
   constructor(private readonly o: SpoolOptions) {}
 
+  private async recorded(id: string): Promise<boolean> {
+    return (await this.o.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [id]).catch(() => [])).length > 0;
+  }
+
+  run(): { lines: Promise<void>; done: Promise<void> } {
+    let lined!: () => void;
+    const lines = new Promise<void>((resolve) => { lined = resolve; });
+    const done = this.replay(lined)
+      .catch((error: unknown) => { process.stderr.write(`deep hub: the spool replay stopped: ${error instanceof Error ? error.message : String(error)}\n`); })
+      .finally(lined);
+    return { lines, done };
+  }
+
   /** Whether a spool or a file a failed replay kept is waiting; `kept` counts kept replay files too. */
   waiting(kept: boolean): boolean {
     return existsSync(join(this.o.dir, SPOOL)) || Boolean(kept && existsSync(this.o.dir) && readdirSync(this.o.dir).some((f) => f.endsWith('.jsonl')));
@@ -45,15 +58,15 @@ export class Spool {
    * write that never finished, is skipped and recorded naming its offset, and every request after it is kept,
    * one appended right after the cut bytes included. A file is removed only once its events are in a FULL commit.
    */
-  async replay(): Promise<void> {
+  async replay(lined: () => void = () => undefined): Promise<void> {
     const { dir, held, plant } = this.o;
     // One try per host for the pass: a spool of stops from one outage holds later hooks for one try at most.
     const tries = new Map<string, Promise<boolean>>();
     if (!existsSync(dir)) return;
     // Every deep-hook appends to spool.jsonl. It moves aside first, so a hook that spools during the replay begins
     // a new file, which the next replay takes. A hook whose write lands in the moved file sees the path no longer
-    // names it and writes the line again to the new one (deep-hook's spool), so nothing written late is lost; the
-    // short wait only lets a write in flight finish here rather than read as a cut line.
+    // names it and writes the line again to the new one (deep-hook's spool). The moved file is read again after each
+    // FULL commit and removed once a read finds nothing new; a last line with no newline is judged cut only then.
     const live = join(dir, SPOOL);
     if (existsSync(live)) {
       // Named after every file a replay kept, whatever the clock says now: the files replay in name order.
@@ -61,15 +74,15 @@ export class Spool {
       const after = kept ? ulidTime(kept.slice(7, 33)) + 1 : 0;
       const moved = join(dir, `replay-${ulid(Math.max(Date.now(), after))}.jsonl`);
       renameSync(live, moved);
-      await new Promise((done) => setTimeout(done, 100));
       // deep-hook syncs spool.jsonl by its name, so a line written just before the move may be synced by no one:
       // the moved file and the move are synced here before any of it is read.
       syncPath(moved);
       syncPath(dir);
     }
-    for (const name of readdirSync(dir).filter((f) => f.endsWith('.jsonl') && f !== SPOOL).sort()) {
+    const names = readdirSync(dir).filter((f) => f.endsWith('.jsonl') && f !== SPOOL).sort();
+    for (const name of names) {
       const file = join(dir, name);
-      const text = readFileSync(file);
+      let text = readFileSync(file);
       this.o.durable.point('spool_read');
       let failed = false;
       // A cut line is recorded once, however often its kept file is replayed.
@@ -81,47 +94,56 @@ export class Spool {
           failed = true;
         }
       };
-      for (let offset = 0; offset < text.length;) {
-        // A stopping hub keeps the rest of the file for its next start.
-        if (this.o.stopping()) {
-          failed = true;
-          break;
-        }
-        let end = text.indexOf(0x0a, offset);
-        if (end < 0) end = text.length;
-        const line = text.subarray(offset, end);
-        let parsed = line.length ? parseLine(line, true, held, plant) : undefined;
-        if (parsed?.kind === 'refused' && parsed.error.code === 'not_json') {
-          await skip(offset, 'a cut line: a spooled write that never finished, so it does not parse');
-          if (plant === 'stops-at-first-bad-line') break;
-          // A request appended right after the cut bytes shares their line; each begins as deep-hook writes it.
-          parsed = undefined;
-          for (let at = line.indexOf(REQUEST, 1); at > 0 && !parsed; at = line.indexOf(REQUEST, at + 1)) {
-            const glued = parseLine(line.subarray(at), true, held, plant);
-            if (glued.kind !== 'refused' || glued.error.code !== 'not_json') parsed = glued;
-          }
-        }
-        if (parsed?.kind === 'hook') {
-          const { drafts, meta } = parsed;
-          await this.o.tryNetwork(drafts, meta, tries);
-          await this.o.replay(drafts, meta).catch((error: unknown) => {
+      for (let offset = 0, last = false; ;) {
+        for (; offset < text.length;) {
+          // A stopping hub keeps the rest of the file for its next start.
+          if (this.o.stopping()) {
             failed = true;
-            process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);
-          });
-          // The planted wrong program appends the first event it replays a second time, under a new ID.
-          if (plant === 'replay-appends-twice' && !this.doubled) {
-            this.doubled = true;
-            const again = ulid(Date.now());
-            await this.o.replay(drafts.map((d) => ({ ...d, id: again })), { ...meta, id: again });
+            break;
           }
-        } else if (parsed) {
-          await skip(offset, parsed.kind === 'refused' ? `refused: ${parsed.error.code} at ${parsed.error.path || '/'}` : 'not a hook request');
+          let end = text.indexOf(0x0a, offset);
+          if (end < 0 && !last) break;
+          if (end < 0) end = text.length;
+          const line = text.subarray(offset, end);
+          let parsed = line.length ? parseLine(line, true, held, plant) : undefined;
+          if (parsed?.kind === 'refused' && parsed.error.code === 'not_json') {
+            await skip(offset, 'a cut line: a spooled write that never finished, so it does not parse');
+            if (plant === 'stops-at-first-bad-line') break;
+            // A request appended right after the cut bytes shares their line; each begins as deep-hook writes it.
+            parsed = undefined;
+            for (let at = line.indexOf(REQUEST, 1); at > 0 && !parsed; at = line.indexOf(REQUEST, at + 1)) {
+              const glued = parseLine(line.subarray(at), true, held, plant);
+              if (glued.kind !== 'refused' || glued.error.code !== 'not_json') parsed = glued;
+            }
+          }
+          if (parsed?.kind === 'hook') {
+            const { drafts, meta } = parsed;
+            if (!(await this.recorded(meta.id))) await this.o.tryNetwork(drafts, meta, tries);
+            await this.o.replay(drafts, meta).catch((error: unknown) => {
+              failed = true;
+              process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);
+            });
+            // The planted wrong program appends the first event it replays a second time, under a new ID.
+            if (plant === 'replay-appends-twice' && !this.doubled) {
+              this.doubled = true;
+              const again = ulid(Date.now());
+              await this.o.replay(drafts.map((d) => ({ ...d, id: again })), { ...meta, id: again });
+            }
+          } else if (parsed) {
+            await skip(offset, parsed.kind === 'refused' ? `refused: ${parsed.error.code} at ${parsed.error.path || '/'}` : 'not a hook request');
+          }
+          offset = Math.min(end + 1, text.length);
         }
-        offset = end + 1;
+        if (failed) break;
+        if (name === names.at(-1)) lined();
+        // The planted wrong program removes the file with its events still in NORMAL commits only.
+        if (plant !== 'remove-spool-after-normal') await this.o.sync();
+        const now = readFileSync(file);
+        if (now.length > text.length) [text, last] = [now, false];
+        else if (offset < text.length && !last) last = true;
+        else break;
       }
       if (failed) continue;
-      // The planted wrong program removes the file with its events still in NORMAL commits only.
-      if (plant !== 'remove-spool-after-normal') await this.o.sync();
       rmSync(file);
       this.o.durable.point('spool_removal');
     }

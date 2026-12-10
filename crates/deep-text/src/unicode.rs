@@ -61,22 +61,30 @@ pub(crate) struct LineBreaks {
 
 impl LineBreaks {
     pub(crate) fn new(text: &str) -> Self {
-        let chars: Vec<char> = text.chars().collect();
-        let mut before = vec![false; chars.len() + 1];
+        let mut breaks = LineBreaks {
+            chars: Vec::new(),
+            before: Vec::new(),
+            cursor: AtomicUsize::new(1),
+        };
+        breaks.read(text);
+        breaks
+    }
+
+    pub(crate) fn read(&mut self, text: &str) {
+        self.chars.clear();
+        self.chars.extend(text.chars());
+        self.before.clear();
+        self.before.resize(self.chars.len() + 1, false);
         let mut at = text.char_indices().map(|(b, _)| b).enumerate().peekable();
         for b in
             LineSegmenter::new_neo_for_non_complex_scripts(Default::default()).segment_str(text)
         {
             while at.next_if(|&(_, byte)| byte < b).is_some() {}
             if let Some(&(k, _)) = at.peek().filter(|&&(_, byte)| byte == b) {
-                before[k] = true;
+                self.before[k] = true;
             }
         }
-        LineBreaks {
-            chars,
-            before,
-            cursor: AtomicUsize::new(1),
-        }
+        *self.cursor.get_mut() = 1;
     }
 
     /// As parley's override: it asks with no position, so the opportunities go with it.
@@ -85,7 +93,7 @@ impl LineBreaks {
     }
 
     /// The opportunity between the next pair parley asks about.
-    fn decide(&self, cx: LineBreakContext) -> Option<bool> {
+    pub(crate) fn decide(&self, cx: LineBreakContext) -> Option<bool> {
         let start = self.cursor.load(Ordering::Relaxed);
         let k = (start..self.chars.len())
             .find(|&k| self.chars[k - 1] == cx.before && self.chars[k] == cx.after)?;
@@ -132,11 +140,19 @@ pub fn breaks(text: &str) -> Vec<usize> {
 
 /// Each grapheme cluster's first byte, in order, as the layout's own segmenter finds them.
 pub fn grapheme_starts(text: &str) -> Vec<usize> {
-    parley_engine::AnalysisDataSources::new()
-        .grapheme_segmenter()
-        .segment_str(text)
-        .filter(|&b| b < text.len())
-        .collect()
+    let mut starts = Vec::new();
+    read_grapheme_starts(text, &mut starts);
+    starts
+}
+
+pub(crate) fn read_grapheme_starts(text: &str, starts: &mut Vec<usize>) {
+    starts.clear();
+    starts.extend(
+        parley_engine::AnalysisDataSources::new()
+            .grapheme_segmenter()
+            .segment_str(text)
+            .filter(|&b| b < text.len()),
+    );
 }
 
 /// The code point offsets in `1..=n` where a grapheme cluster ends.
@@ -174,6 +190,7 @@ impl Shaper {
             index[b] = i;
         }
         index[text.len()] = chars.len();
+        self.register(&[Role::Body.family()], text);
         let decide = LineBreaks::new(text).into_override();
         let mut builder = self
             .layout

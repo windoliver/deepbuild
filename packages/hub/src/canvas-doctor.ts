@@ -23,7 +23,7 @@ const AGENT = 'deepbuild';
 
 /** The checkout's build of a canvas binary, the newer of release and debug. */
 function built(target: string, bin: string): string | undefined {
-  const found = ['release', 'debug'].map((p) => join(target, p, bin)).filter((p) => existsSync(p));
+  const found = ['release', 'debug'].map((p) => join(target, p, process.platform === 'win32' ? `${bin}.exe` : bin)).filter((p) => existsSync(p));
   return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
 

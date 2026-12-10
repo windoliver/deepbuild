@@ -66,9 +66,9 @@ agent keeps it, holding one user message that the wiki build's worth-reading fil
 | `#1880.28966ae3` | `codex-only.test.ts` | a wiki build with only Codex signed in ends its reading with a recorded result, or reads BLOCKED naming the reason before any process starts, and never fails with "a Codex job takes no sub-agents" |
 | `#1880.964d40e3` | `claude-reader.test.ts` | a wiki build with Claude Code signed in runs its reading job on Claude Code with the reader sub-agent and the Task tool, and the job ends finished |
 | `#1880.964d40e3` | `claude-reader.test.ts` | #63's suites are unchanged from the base commit |
-| `#1880.f9683a09` | `agent-names.test.ts` | tests/agent-name-branches.test.mjs passes |
-| `#1880.f9683a09` | `agent-names.test.ts` | tests/agent-name-branches.json is unchanged from the base commit |
-| `#1880.f9683a09` | `agent-names.test.ts` | the hub, reading and runner sources hold no comparison against an agent's name the base commit didn't |
+| `#1880.fe1487a3` | `agent-names.test.ts` | tests/agent-name-branches.test.mjs passes |
+| `#1880.fe1487a3` | `agent-names.test.ts` | tests/agent-name-branches.json is unchanged from the base commit |
+| `#1880.fe1487a3` | `agent-names.test.ts` | the hub, reading and runner sources hold no comparison against an agent's name the base commit didn't |
 
 ### #1880.28966ae3: the Codex-only wiki build (new behavior, must fail on the base)
 
@@ -130,7 +130,7 @@ How this job read the criterion:
   One that drops only the Task tool fails at the `--tools` line.
 - Any edit to a file under `tests/acceptance/63` fails the unchanged test.
 
-### #1880.f9683a09: no new comparison against an agent's name (must not change)
+### #1880.fe1487a3: no new comparison against an agent's name (must not change)
 
 - **The named suite.** `node --test tests/agent-name-branches.test.mjs` exits 0.
 - **Its list.** `tests/agent-name-branches.json` deep-equals its copy at `<base>`, the merge base from How to run.

@@ -4,6 +4,9 @@
 
 /** How long a beat's runs find nothing to do before it stops. */
 const QUIET_MS = 5000;
+const LONGEST_PARK_MS = 3_600_000;
+
+export type Work = boolean | { dueInMs: number };
 
 /**
  * Runs `job` every `ms` while it reports work. Once its runs have found nothing to do for `quietMs`, the beat stops,
@@ -11,21 +14,27 @@ const QUIET_MS = 5000;
  * Runs never overlap: a wake during a run is kept for the run after it, and a run that outlasts the beat on a loaded
  * machine delays the next instead of queueing it.
  */
-class Beat {
+export class Beat {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   private woken = false;
   private last = -Infinity;
   private quietSince: number | undefined;
   private ended = false;
+  private parked = false;
 
   /** `job` resolves true while it has work, so the beat keeps going; a failed run counts as work, to be tried again. */
-  constructor(private readonly ms: number, private readonly job: () => Promise<boolean>, private readonly quietMs = QUIET_MS) {}
+  constructor(private readonly ms: number, private readonly job: () => Promise<Work>, private readonly quietMs = QUIET_MS) {}
 
   /** The event that gives the job work. */
   wake(): void {
     if (this.ended) return;
     this.woken = true;
+    if (this.parked) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.parked = false;
+    }
     if (!this.timer && !this.running) this.next();
   }
   /** The hub stops: no run starts after this, and no timer is left. */
@@ -46,9 +55,18 @@ class Beat {
     const busy = await this.job().catch(() => true);
     this.running = false;
     if (this.ended) return;
-    if (busy || this.woken) this.quietSince = undefined;
-    else if (Date.now() - (this.quietSince ??= this.last) >= this.quietMs) return;
+    if (busy === true || this.woken) this.quietSince = undefined;
+    else if (Date.now() - (this.quietSince ??= this.last) >= this.quietMs) return this.park(busy);
     this.next();
+  }
+  private park(work: Work): void {
+    if (typeof work !== 'object') return;
+    this.parked = true;
+    this.timer = setTimeout(() => {
+      this.parked = false;
+      this.next();
+    }, Math.min(Math.max(0, work.dueInMs), LONGEST_PARK_MS));
+    this.timer.unref();
   }
 }
 
@@ -61,10 +79,10 @@ export class Beats {
   constructor(private readonly run: (name: string, job: () => Promise<void>) => Promise<void>, private readonly listed: (name: string) => void) {}
 
   /** A job run every `ms` while it says it has work, from now. */
-  start(name: string, ms: number, job: () => Promise<boolean>): void {
+  start(name: string, ms: number, job: () => Promise<Work>): void {
     this.listed(name);
     const beat = new Beat(ms, async () => {
-      let busy = true;
+      let busy: Work = true;
       await this.run(name, async () => { busy = await job(); });
       return busy;
     });
@@ -74,6 +92,9 @@ export class Beats {
   /** The event that gives a job work. */
   wake(name: string): void {
     this.all.get(name)?.wake();
+  }
+  wakeAll(): void {
+    for (const beat of this.all.values()) beat.wake();
   }
   stop(): void {
     for (const beat of this.all.values()) beat.stop();

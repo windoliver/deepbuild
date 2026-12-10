@@ -1,0 +1,67 @@
+The #4597 suite run once at base commit 36ba7ca3b486f1298ab4c9bef63c20b755dc73fd (no implementation of #4597), on
+December 3, 2026, after npm ci, npm run build --workspaces and cargo build -p deep-evidence --release (#4482's helper,
+which the base's packages/evidence/test/parts-resume.test.ts needs). Machine: Mac17,10 (M5 Max, 18 cores), macOS 27.2 arm64,
+shared with other sessions. Node v26.14.0, vitest 5.0.5. The checkout is shown as <checkout> and every home folder as ~.
+
+uptime before:  2:05  up 5 days,  3:01, 12 users, load averages: 227.10 218.57 208.23
+uptime after:   2:06  up 5 days,  3:02, 12 users, load averages: 230.56 219.55 209.66
+
+  NO_COLOR=1 npx vitest run tests/acceptance/4597 --no-file-parallelism   (exit 1)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4597/tsconfig.json   (exit 0, no diagnostics)
+
+Result: Test Files 1 failed | 1 passed (2); Tests 1 failed | 3 passed (4); 106.7 s. Nothing failed at an import or a
+timeout, and nothing was skipped.
+
+- AC1 throughput (new behavior) fails at its first assertion, "exactly one native helper process served the passes":
+  the base's scrubText runs in the calling thread, and no native process descends from the driver
+  ({"afterWarmup":[],"afterPasses":[]}). Because that assertion fails first, the load (above 200 on 18 cores here)
+  never reaches the INCONCLUSIVE skip.
+- AC1 equality (guard) passes: the base's scrubText, scrubValues, scrubPrefix and patternMatches equal the reference
+  copy on all 1,000 seeded cases and the canary sweep, and no printed form of a value or canary key is left.
+- AC1 planted (guard) passes. The planted drops-base64-offset-2 twin fails the same judge on all 222 cases written as
+  base64 or base64url at offset 2, for example "base64 at offset 2: case 5 (1020 B value, 1660 B text, 5 chunks):
+  scrubText kept the value as base64 at offset 2". It also fails the canary sweep ("base64 at offset 2: canary:
+  scrubText kept the scrub-list value", and the same for base64url, scrubValues and the scrubPrefix stream), and on no
+  other form.
+- AC2 regressions (guard) passes: the 58 packages/evidence tests in fixtures/base-report.json pass, and none fails.
+
+The reference driver was run alone before the suite, as a reading only:
+  reference (base scrub.ts scrubText, in process): p50 2180.8 ms over 64 MiB, 31 MB/s, no leaks, loads 139-164
+That is above the core count, so it would not count for the budget. Without a helper, the 15x ratio was not read.
+
+The run:
+
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4597/ac1-scrubber.test.ts (3 tests | 1 failed) 96661ms
+   ❯ AC1 #4597.6607cf3f the scrubber gives the base scrub.ts's output over the seeded chunk-boundary property test and the canary sweep, leaks nothing, and runs at fifteen times its p50 throughput (3)
+     × AC1 #4597.6607cf3f one long-lived native helper process serves scrubText's passes, and their p50 over 64 MiB is at least 15x the base scrub.ts's in a separate Node process and at least 500 MB/s on an M3 or M5 Max 38460ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4597/ac1-scrubber.test.ts > AC1 #4597.6607cf3f the scrubber gives the base scrub.ts's output over the seeded chunk-boundary property test and the canary sweep, leaks nothing, and runs at fifteen times its p50 throughput > AC1 #4597.6607cf3f one long-lived native helper process serves scrubText's passes, and their p50 over 64 MiB is at least 15x the base scrub.ts's in a separate Node process and at least 500 MB/s on an M3 or M5 Max
+AssertionError: exactly one native helper process served the passes: {"afterWarmup":[],"afterPasses":[]}: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/acceptance/4597/ac1-scrubber.test.ts:23:133
+     21|     const real = runDriver('real');
+     22|     const serving = helpersServingThePasses(real);
+     23|     expect(serving.map(({ name }) => name), `exactly one native helper…
+       |                                                                                                                                     ^
+     24|     expect(real.helpers.afterWarmup.map(({ pid }) => pid), 'the helper…
+     25|     expect(real.outputSha256, 'the real scrubText output equals the ba…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 3 passed (4)
+   Start at  02:05:12
+   Duration  106.66s (tests 100%)
+

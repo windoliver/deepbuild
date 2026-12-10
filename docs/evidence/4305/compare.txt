@@ -1,0 +1,5 @@
+deep-gpu run view3d, the 800-body drop (benchmarks/drop.mjs), 640x360, frames 0-299 at 60 fps, capture every frame
+base d1077698f vs head 28ea9bd69:
+{"frames":[300,300],"identical_png_frames":300,"differing":[],"max_pos_diff_m":0}
+peak RSS and wall time, alternated runs (load 131/110/90/83 on 18 cores):
+head 752 MB 13.2 s | base 3091 MB 17.2 s | head 754 MB 11.7 s | base 3109 MB 17.5 s

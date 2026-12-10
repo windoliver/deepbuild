@@ -150,8 +150,8 @@ describe('a check pinned to a commit of its own (#325)', () => {
     const dir = repo();
     const appended: EventInput[] = [];
     const ends = new Map<string, (outcome: string) => void>();
-    let machine = { load: 9, cores: 4 };
-    const gate = runner(dir, appended, ends, { load: () => machine });
+    let idle = 400;
+    const gate = runner(dir, appended, ends, { load: () => ({ load: 1, cores: 4 }), idle: () => () => idle });
     const pinned = { ...check, check: 'pinned-timing', commit: 'c1', timing: true };
     const recorded = (run: string, outcome: 'passed' | 'failed', stdout: string) => gate.recorded(run, {
       run, outcome, testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: outcome === 'passed' ? 0 : 1,
@@ -164,7 +164,7 @@ describe('a check pinned to a commit of its own (#325)', () => {
     recorded('run1', 'failed', 'under load');
     ends.get('run1')!('failed');
     await until(() => appended.some((e) => e.kind === 'run.under_load'));
-    machine = { load: 1, cores: 4 };
+    idle = 2000;
     for (let i = 0; i < 100 && !ends.has('run2'); i++) await new Promise((r) => setTimeout(r, 50));
     expect(ends.has('run2'), 'the run under load was rerun alone').toBe(true);
     recorded('run2', 'passed', 'alone');
@@ -180,8 +180,8 @@ describe('a check pinned to a commit of its own (#325)', () => {
     const dir = repo();
     const appended: EventInput[] = [];
     const ends = new Map<string, (outcome: string) => void>();
-    let machine = { load: 9, cores: 4 };
-    const gate = runner(dir, appended, ends, { load: () => machine });
+    let idle = 400;
+    const gate = runner(dir, appended, ends, { load: () => ({ load: 1, cores: 4 }), idle: () => () => idle });
     const pinned = { ...check, check: 'pinned-timing', commit: 'c1', timing: true };
     const recorded = (run: string, outcome: 'passed' | 'failed', stdout: string) => gate.recorded(run, {
       run, outcome, testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: outcome === 'passed' ? 0 : 1,
@@ -194,22 +194,22 @@ describe('a check pinned to a commit of its own (#325)', () => {
     recorded('run1', 'failed', 'under load');
     ends.get('run1')!('failed');
     await until(() => underLoad().length === 1);
-    machine = { load: 1, cores: 4 };
+    idle = 2000;
     await until(() => ends.has('run2'));
     recorded('run2', 'passed', 'alone');
     ends.get('run2')!('passed');
     await new Promise((r) => setTimeout(r, 200));
     // The claim's state drifts and the check reruns, under load again.
-    machine = { load: 9, cores: 4 };
+    idle = 400;
     expect(gate.rerun('claim:A', ['pinned-timing'], { digests: [], files: {}, pinned: {} })).toBe(true);
     await until(() => ends.has('run3'));
     recorded('run3', 'failed', 'under load again');
     ends.get('run3')!('failed');
     for (let i = 0; i < 40 && underLoad().length < 2; i++) await new Promise((r) => setTimeout(r, 50));
     expect(underLoad(), 'the new run under load is set aside like the first').toEqual(['run1', 'run3']);
-    expect(gate.verdictOf('claim:A')?.reasons.join('\n'), 'the reason names the new run, not the old one').toMatch(/run3 failed at a load/);
+    expect(gate.verdictOf('claim:A')?.reasons.join('\n'), 'the reason names the new run, not the old one').toMatch(/run3 failed with 0.4 cores idle/);
     expect(gate.verdictOf('claim:A')?.reasons.join('\n')).not.toMatch(/run1 failed/);
-    machine = { load: 1, cores: 4 };
+    idle = 2000;
     for (let i = 0; i < 100 && !ends.has('run4'); i++) await new Promise((r) => setTimeout(r, 50));
     expect(ends.has('run4'), 'the rerun was rerun alone').toBe(true);
     recorded('run4', 'passed', 'alone again');
@@ -226,7 +226,7 @@ describe("the hub's timing rerun sets a run aside by the gate package's rule, se
     const dir = repo();
     const appended: EventInput[] = [];
     const ends = new Map<string, (outcome: string) => void>();
-    const gate = runner(dir, appended, ends, { load: () => ({ load: 9, cores: 4 }), plant: 'counts-run-under-load' });
+    const gate = runner(dir, appended, ends, { load: () => ({ load: 1, cores: 4 }), idle: () => () => 400, plant: 'counts-run-under-load' });
     const timing = { ...check, check: 'timing-check', timing: true };
     await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [timing], stopAt: Date.now() });
     gate.turnEnded('claim:A');

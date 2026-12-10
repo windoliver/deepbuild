@@ -29,7 +29,7 @@ export const CODES = {
     fix: 'Make every input the run read an entry on its track: nothing the piece reads may come from outside it.',
   },
   'playtest.band': {
-    meaning: 'The share of a bot\'s runs that reached a goal fell outside the band the brief gives it.',
+    meaning: 'The interval of the share of a bot\'s runs that reached a goal, read at 1.96, lies wholly outside the band the brief gives it.',
     fix: 'Open the runs that missed (or reached) the goal against the band and change what decides it in the piece.',
   },
   'playtest.expect': {
@@ -51,6 +51,18 @@ export const CODES = {
   'play.out_of_range': {
     meaning: 'A published value of a name the play interface gives a range lay outside it, or a link named a cell off the grid.',
     fix: 'Keep the named value within its range at the step named, in the row named, and each link within the grid\'s cells.',
+  },
+  'playtest.fell': {
+    meaning: 'A roamer\'s unit went below the brief\'s kill_y or outside its bounds, by moves through the interface\'s controls.',
+    fix: 'Play the finding\'s track to the step named and close the hole, ledge or wall gap the unit left the level through.',
+  },
+  'playtest.trapped': {
+    meaning: 'No roamer round from a cell reached another cell in trap_rounds rounds, and the requirement lists trapped.',
+    fix: 'Play the finding\'s track to the cell named and give the player a way out of it.',
+  },
+  'playtest.unreached': {
+    meaning: 'Navigation-graph nodes inside the bounds lay in no cell the roamer archived in its budget, and the requirement lists unreached.',
+    fix: 'Connect the nodes named to the start, or take them out of the level the graph is baked from.',
   },
   'playtest.soak': {
     meaning: 'In a soak\'s long run, a window\'s logic memory, save size or p99 step time passed the brief\'s limit.',
@@ -136,6 +148,46 @@ export const CODES = {
   'side.feel': {
     meaning: 'A side controller\'s time to run speed, time to stop, coyote window or jump buffer, read in steps from probes of the piece, is more than a step from the locked feel\'s, or one press gave two jumps.',
     fix: 'Open the probe at the step named: step the x speed by the feel\'s rates, count each window as round(seconds × rate) steps, and spend the press and the window when a jump fires.',
+  },
+  'controls.inert': {
+    meaning: 'Held at full range for the brief\'s hold, a declared action moved, turned, raised or climbed the self unit less than 10% of what the locked brief says, net of a run with no input.',
+    fix: 'Bind the action named to what the brief says it does: read its control\'s entry where the unit moves.',
+  },
+  'controls.axis': {
+    meaning: 'A move\'s displacement, net of a run with no input and in the unit\'s own frame at the run\'s start, lies outside the brief\'s cone of the expected direction.',
+    fix: 'Map the stick\'s x to the unit\'s right and its y along its heading (x on the side form), not swapped and not in world axes.',
+  },
+  'controls.sign': {
+    meaning: 'A declared action turns or moves the self unit against the sign the locked brief gives its direction.',
+    fix: 'Flip the sign the piece reads the action\'s axis with, so +1 turns and moves the way the brief says.',
+  },
+  'controls.rate': {
+    meaning: 'A declared action\'s speed, turn rate, jump height or climb speed, net of a run with no input, lies outside the locked brief\'s tolerance or below its least height.',
+    fix: 'Scale what the piece does with the action to the brief\'s figure, and keep a stick\'s outer edge at full tilt.',
+  },
+  'access.rebind': {
+    meaning: 'An action of a control can\'t be rebound: its control\'s bindings is none, or no settings row writes bindings.<action>.',
+    fix: 'Give the control a bindings slot and the shell\'s settings screen a row that sets bindings.<action> for the action named.',
+  },
+  'access.hold': {
+    meaning: 'A held action (release: true) has no toggle: its control names no toggle slot, or no settings row writes toggle.<action>.',
+    fix: 'Give the control a toggle slot and the shell\'s settings screen a row that sets toggle.<action> for the action named.',
+  },
+  'access.caption': {
+    meaning: 'A meaningful occurrence plays its spawn\'s sound with no caption, or with one shown for less than the caption profile\'s min_dur.',
+    fix: 'Give the spawn named a caption whose dur is at least the profile\'s min_dur.',
+  },
+  'access.text': {
+    meaning: 'A HUD text doesn\'t fit its box at a text size the shell offers.',
+    fix: 'Widen or heighten the item\'s box, or shorten its text, so it fits at the largest text size named.',
+  },
+  'access.color': {
+    meaning: 'Two sides are under the look\'s data distance in a color view; two classes are under 0.15 apart in a view; a danger class differs only by hue; an item projects under 12 px at 1080p; or a rarity tier doesn\'t rise in chroma or lightness.',
+    fix: 'Change the look role named so the pair stays apart in every view, give the danger class a lightness step or a shape, enlarge the item, or brighten the tier named.',
+  },
+  'access.motion': {
+    meaning: 'With reduced motion on, an item still flashes more than three times in a second, or a non-essential shake still moves the camera.',
+    fix: 'Read settings.reduced_motion in the logic that drives the item named and leave it still while it is set, or mark the shot essential.',
   },
 } as const;
 export type Code = keyof typeof CODES;

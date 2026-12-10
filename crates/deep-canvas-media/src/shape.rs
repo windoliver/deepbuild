@@ -1,7 +1,7 @@
 //! Issue #155: the shaper, crush and modulate processors (canvas primitives: Processor: shaper,
-//! crush and modulate). shaper is memoryless per sample on the synth node's curves, so it keeps no
-//! state; crush keeps its held frame and its hold counter, and modulate its delay line and the
-//! sample it has reached, so a checkpoint restores either whole and a seek equals a play.
+//! crush and modulate). shaper runs the synth node's curves at 2 or 4 times the rate and keeps the
+//! interpolator's history; crush keeps its held frame and hold counter, and modulate its delay line
+//! and sample, so a checkpoint restores each whole and a seek equals a play.
 
 use deep_canvas::ops;
 use sha2::{Digest, Sha256};
@@ -18,25 +18,73 @@ pub struct ShaperSpec {
     pub oversample: u32,
 }
 
+const REACH: usize = crate::analysis::loudness::TAPS;
+pub const SHAPER_LATENCY: i64 = REACH as i64 - 1;
+
+#[derive(Clone, Debug)]
+pub struct ShaperState {
+    x: Vec<f64>,
+    z: Vec<f64>,
+    at: usize,
+}
+
+impl ShaperState {
+    pub fn bytes(&self) -> usize {
+        8 * (self.x.len() + self.z.len()) + 8
+    }
+}
+
 pub struct Shaper {
     spec: ShaperSpec,
     gain: f64,
+    factor: usize,
+    phases: Vec<[f64; REACH]>,
+    pub state: ShaperState,
 }
 
 impl Shaper {
     pub fn new(spec: ShaperSpec) -> Shaper {
+        let factor = if spec.oversample >= 4 { 4 } else { 2 };
         Shaper {
             spec,
             gain: ops::pow(10.0, spec.drive / 20.0),
+            factor,
+            phases: crate::analysis::loudness::interpolator(factor as u32),
+            state: ShaperState {
+                x: vec![0.0; 2 * REACH],
+                z: vec![0.0; 2 * REACH * factor],
+                at: 0,
+            },
         }
     }
 
-    /// y = (1 − mix)·x + mix·curve(10^(drive ÷ 20)·x), per sample.
     pub fn process(&mut self, block: &mut [f32]) {
         let m = self.spec.mix;
-        for x in block.iter_mut() {
-            let v = f64::from(*x);
-            *x = ((1.0 - m) * v + m * shape(self.spec.curve, self.gain * v)) as f32;
+        let l = self.factor;
+        let st = &mut self.state;
+        for frame in block.as_chunks_mut::<2>().0 {
+            st.at = (st.at + 1) % REACH;
+            let at = st.at;
+            for (ch, out) in frame.iter_mut().enumerate() {
+                st.x[ch * REACH + at] = f64::from(*out);
+                let x = &st.x[ch * REACH..(ch + 1) * REACH];
+                let z = &mut st.z[ch * REACH * l..(ch + 1) * REACH * l];
+                let past = |k: usize| x[(at + REACH - k) % REACH];
+                let interval = &mut z[at * l..(at + 1) * l];
+                interval[0] = shape(self.spec.curve, self.gain * past(REACH / 2));
+                for (q, taps) in self.phases.iter().enumerate() {
+                    let y: f64 = (0..REACH).map(|j| past(REACH - 1 - j) * taps[j]).sum();
+                    interval[q + 1] = shape(self.spec.curve, self.gain * y);
+                }
+                let mut acc = z[((at + REACH - (REACH / 2 - 1)) % REACH) * l];
+                for (q, taps) in self.phases.iter().enumerate() {
+                    for (d, tap) in taps.iter().enumerate() {
+                        acc += tap * z[((at + REACH - d) % REACH) * l + q + 1];
+                    }
+                }
+                let dry = x[(at + 1) % REACH];
+                *out = ((1.0 - m) * dry + m * acc / l as f64) as f32;
+            }
         }
     }
 }
@@ -259,5 +307,106 @@ mod tests {
         let mut block = vec![0.25f32; 2 * 4096];
         m.process(&mut block);
         assert!(block[2 * 200..].iter().all(|x| (x - 0.25).abs() < 1e-6));
+    }
+
+    fn tone(freq: f64, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .flat_map(|n| {
+                let v = ops::sin(2.0 * ops::PI * freq * n as f64 / 48_000.0) as f32;
+                [v, v]
+            })
+            .collect()
+    }
+
+    fn amplitude_at(block: &[f32], freq: f64) -> f64 {
+        let left: Vec<f64> = block.chunks(2).skip(64).map(|f| f64::from(f[0])).collect();
+        let w = 2.0 * ops::PI * freq / 48_000.0;
+        let (re, im) = left
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(re, im), (n, v)| {
+                (
+                    re + v * ops::cos(w * n as f64),
+                    im + v * ops::sin(w * n as f64),
+                )
+            });
+        2.0 * ops::sqrt(re * re + im * im) / left.len() as f64
+    }
+
+    fn driven(oversample: u32) -> Vec<f32> {
+        let mut s = Shaper::new(ShaperSpec {
+            curve: Curve::Tanh,
+            drive: 18.0,
+            mix: 1.0,
+            oversample,
+        });
+        let mut block = tone(10_000.0, 48_000);
+        s.process(&mut block);
+        block
+    }
+
+    #[test]
+    fn shaper_oversampled_four_times_suppresses_the_fold_back_aliases() {
+        let block = driven(4);
+        assert!(
+            amplitude_at(&block, 2_000.0) < 0.2065 / 16.0,
+            "{}",
+            amplitude_at(&block, 2_000.0)
+        );
+        assert!(
+            amplitude_at(&block, 18_000.0) < 0.3946 / 10.0,
+            "{}",
+            amplitude_at(&block, 18_000.0)
+        );
+    }
+
+    #[test]
+    fn shaper_two_and_four_times_differ_and_both_suppress_the_eighteen_kilohertz_alias() {
+        let (two, four) = (driven(2), driven(4));
+        assert_ne!(two, four);
+        assert!(amplitude_at(&two, 18_000.0) < 0.3946 / 10.0);
+        assert!(amplitude_at(&four, 18_000.0) < 0.3946 / 10.0);
+    }
+
+    #[test]
+    fn shaper_keeps_a_quiet_low_tone_at_the_memoryless_curve() {
+        let mut s = Shaper::new(ShaperSpec {
+            curve: Curve::Tanh,
+            drive: 0.0,
+            mix: 1.0,
+            oversample: 4,
+        });
+        let mut block = tone(100.0, 48_000);
+        s.process(&mut block);
+        let want = amplitude_at(
+            &tone(100.0, 48_000)
+                .iter()
+                .map(|v| ops::tanh(f64::from(*v)) as f32)
+                .collect::<Vec<_>>(),
+            100.0,
+        );
+        let got = amplitude_at(&block, 100.0);
+        assert!((20.0 * ops::log10(got / want)).abs() < 0.5);
+    }
+
+    #[test]
+    fn shaper_processed_in_two_blocks_equals_processed_in_one() {
+        let spec = ShaperSpec {
+            curve: Curve::Fold,
+            drive: 12.0,
+            mix: 0.7,
+            oversample: 2,
+        };
+        let whole = {
+            let mut b = tone(3_000.0, 1000);
+            Shaper::new(spec).process(&mut b);
+            b
+        };
+        let mut split = tone(3_000.0, 1000);
+        let mut s = Shaper::new(spec);
+        let (a, b) = split.split_at_mut(2 * 333);
+        s.process(a);
+        s.process(b);
+        assert_eq!(whole, split);
     }
 }

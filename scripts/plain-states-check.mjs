@@ -19,7 +19,15 @@ for (const line of rows) {
   never.set(cells[0], (cells[3] ?? '').split(',').map((word) => word.trim()).filter(Boolean));
 }
 if (!never.size) blocked('docs/technical-design.md holds no table under States people see');
-const listed = Object.keys(JSON.parse(read(new URL('contracts/plain-words.json', root), 'contracts/plain-words.json')).words);
+const plainWords = JSON.parse(read(new URL('contracts/plain-words.json', root), 'contracts/plain-words.json')).words;
+const listed = Object.keys(plainWords);
+const oneIdea = new Map([['says done', 'the plain word for a claim and the state of a stop that claims done name the same thing: a claim to judge']]);
+const comes = new Map();
+for (const line of rows) {
+  if (!line.startsWith('|')) break;
+  const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+  comes.set(cells[0], cells[1]);
+}
 const COPY = 'crates/deep-app/copy/en.json';
 const drawn = new Set(Object.entries(JSON.parse(read(new URL(COPY, root), COPY))).filter(([key]) => key.startsWith('hub.')).map(([, english]) => english));
 
@@ -39,6 +47,12 @@ function holds(text, word) {
 }
 
 const problems = [];
+for (const [internal, plain] of Object.entries(plainWords)) {
+  for (const [word, from] of comes) {
+    if (word.toLowerCase() !== String(plain).toLowerCase() || oneIdea.has(word)) continue;
+    problems.push(`"${word}" is two things on screen: contracts/plain-words.json row "${internal}" says "${plain}", and the States people see row "${word}" comes from ${from}; give one of them a word of its own, or list the word as one idea with its reason`);
+  }
+}
 for (const word of never.keys()) if (!(word in states)) problems.push(`${word} has no row: each word of States people see has one, a sentence or null for a word that reads as it is`);
 for (const [word, sentence] of Object.entries(states)) {
   if (!never.has(word)) { problems.push(`${word} is no word of States people see`); continue; }

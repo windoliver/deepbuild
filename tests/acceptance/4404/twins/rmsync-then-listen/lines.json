@@ -1,0 +1,17 @@
+{
+  "packages/hub/src/local-socket.ts": [
+    {
+      "find": [
+        "      await listen(server, scratch);",
+        "      chmodSync(scratch, 0o600);",
+        "      renameSync(scratch, socket);"
+      ],
+      "wrong": [
+        "      rmSync(socket, { force: true });",
+        "      await listen(server, socket);",
+        "      chmodSync(socket, 0o600);",
+        "      renameSync(socket, socket);"
+      ]
+    }
+  ]
+}

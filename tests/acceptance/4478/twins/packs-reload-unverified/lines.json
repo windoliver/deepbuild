@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/packs.ts": [
+    {
+      "find": [
+        "  get(ref: string): PackVersion | undefined { return this.held.get(ref); }"
+      ],
+      "wrong": [
+        "  get(ref: string): PackVersion | undefined { return this.held.get(ref) ?? this.cachedUnverified().find((pack) => pack.ref === ref); }",
+        "  private cachedUnverified(): PackVersion[] { return readdirSync(this.folder).filter((name) => name.endsWith('.json')).map((name) => JSON.parse(readFileSync(join(this.folder, name), 'utf8')) as PackVersion); }"
+      ]
+    }
+  ]
+}

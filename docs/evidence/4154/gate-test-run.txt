@@ -1,0 +1,45 @@
+
+ RUN  v5.0.5 D:/deepbuild-4154
+
+ ❯ tests/acceptance/1355/gate.test.ts (3 tests | 2 failed) 514966ms
+   ❯ AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case (3)
+     × AC4 #1355.da5a2778 on the kit gate@1's corpus, each play whose verdict the fixture fixes, a claim's or its clean twin's, gets that verdict from the gate on Windows, as it does on the Mac 508109ms
+     × AC4 #1355.da5a2778 on the same corpus, every play's verdict on Windows is the one the reference Mac recorded for it, the plays the fixture leaves open included 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1355/gate.test.ts > AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case > AC4 #1355.da5a2778 on the kit gate@1's corpus, each play whose verdict the fixture fixes, a claim's or its clean twin's, gets that verdict from the gate on Windows, as it does on the Mac
+AssertionError: AC4 #1355.da5a2778 the gate's verdict on Windows differs from the Mac's on 1 of 94 plays of packages/conformance/fixtures/gate: spec-red-on-base claim: Windows INVALID, the Mac BLOCKED: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ compared tests/acceptance/1355/gate.test.ts:36:165
+
+ ❯ tests/acceptance/1355/gate.test.ts:52:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1355/gate.test.ts > AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case > AC4 #1355.da5a2778 on the same corpus, every play's verdict on Windows is the one the reference Mac recorded for it, the plays the fixture leaves open included
+Error: BLOCKED: no Mac's verdicts on this fixture are recorded: docs/evidence/1355/gate-verdicts-darwin.json is missing, and the fixture itself allows more than one verdict on 12 plays. On the reference Mac, on this fixture, run node tests/acceptance/1355/fixtures/gate-verdicts.mjs and keep the line it prints as that file (README: AC4)
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ recordedOnTheMac tests/acceptance/1355/gate.test.ts:42:38
+ ❯ tests/acceptance/1355/gate.test.ts:57:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  23:52:35
+   Duration  515.48s (tests 100%)
+

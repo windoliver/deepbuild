@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: panels.test.mjs builds release deep-replica and deep-app (panel-check) and debug deep-drive (env-plants, which #1408 refuses in a release build) with cargo, and runs them as their own processes", "slow": ["panels.test.mjs"] }

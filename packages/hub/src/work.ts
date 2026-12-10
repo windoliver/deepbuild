@@ -27,9 +27,11 @@ import { mergeOf, onlyWindow, type Landing, type Outcome, type RaiseCall } from 
 import type { Plant } from './plant.js';
 import type { Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
+import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
 import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
 import { forgeFetch } from '@deepbuild/github';
+import { Beat } from './beat.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -98,7 +100,7 @@ interface WorkOptions {
   /** The workspaces a run's folder may be (#1347), and a workspace task's change judged on its merge with main. */
   spaces(): Pick<WorkspaceService, 'idAt' | 'tasksOf' | 'finished'>;
   /** Each pass's turn for the briefs (#1342). */
-  due?(): Promise<void>;
+  due?(): Promise<boolean>;
   judgeTask(r: { folder: string; item: WorkItem; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[] } | undefined>;
   /** A call on a claim's requirement whose oracle is you, and once it closed your answer: the claim's verdict reads them (#1345). */
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
@@ -110,8 +112,8 @@ const real = (p: string): string => { try { return realpathSync(p); } catch { re
 const key = (o: Obj): string => sha256Hex(canonicalize(o as JsonValue));
 
 export class Work {
-  private timer: NodeJS.Timeout | undefined;
-  private passing: Promise<void> | undefined;
+  private readonly beat = new Beat(PASS_MS, () => this.pass());
+  private passing: Promise<boolean> | undefined;
   private readonly forge = new Map<string, { at: number; issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }>();
   /** A standing run's open issues as the forge lists them, and each one's blocked-by links, read again once it changed (#1335). */
   private readonly lists = new Map<string, { at: number; open: Map<number, Listed & { updated: string }> }>();
@@ -134,15 +136,14 @@ export class Work {
 
   /** After the starts are reconciled with what still runs: nothing new starts before that. */
   open(): void {
-    this.timer = setInterval(() => void this.pass(), PASS_MS);
-    this.timer.unref();
-    void this.pass();
+    this.beat.wake();
   }
+  wake(): void { this.beat.wake(); }
   /**
    * First when the hub stops, before its supervisor lets go of the sessions it started: a pass still under way then
    * ends no attempt and starts none, so the next hub finds them as they were.
    */
-  close(): void { this.closed = true; clearInterval(this.timer); }
+  close(): void { this.closed = true; this.beat.stop(); }
   private closed = false;
 
   // ---- The commands.
@@ -643,11 +644,13 @@ export class Work {
 
   // ---- A pass.
 
-  private pass(): Promise<void> {
+  private pass(): Promise<boolean> {
     this.passing ??= (async () => {
-      for (const r of await this.runs()) await this.passRun(r).catch((error: unknown) => process.stderr.write(`deep hub: work run ${r.ask}: ${error instanceof Error ? error.message : String(error)}\n`));
+      const runs = await this.runs();
+      for (const r of runs) await this.passRun(r).catch((error: unknown) => process.stderr.write(`deep hub: work run ${r.ask}: ${error instanceof Error ? error.message : String(error)}\n`));
       // Briefs (#1342): one a restart left half done carries on, and a held step that is due asks.
-      await this.o.due?.().catch((error: unknown) => process.stderr.write(`deep hub: briefs: ${error instanceof Error ? error.message : String(error)}\n`));
+      const briefs = await this.o.due?.().catch((error: unknown) => process.stderr.write(`deep hub: briefs: ${error instanceof Error ? error.message : String(error)}\n`));
+      return runs.some((r) => !r.paused) || briefs === true;
     })().finally(() => { this.passing = undefined; });
     return this.passing;
   }
@@ -1021,7 +1024,6 @@ export class Work {
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');
 
 /** An agent by the name people know it by. */
-const agentName = (agent: string): string => (agent === 'claude-code' ? 'Claude Code' : agent === 'codex' ? 'Codex' : agent);
 
 /** The issues a body's `### Depends on` list names, one `- #<n>` a line. */
 function dependsOn(body: string): number[] {

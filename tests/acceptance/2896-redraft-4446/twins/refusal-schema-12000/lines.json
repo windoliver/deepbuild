@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "    if (this.options.settings.plant === 'refusal-schema-12000') {"
+      ],
+      "wrong": [
+        "    if (true) {"
+      ]
+    }
+  ]
+}

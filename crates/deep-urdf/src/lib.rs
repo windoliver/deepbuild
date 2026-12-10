@@ -246,6 +246,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_inertia_out_of_scale_with_its_link_is_warned_in_the_report() {
+        let coin = r#"<robot name="c"><link name="coin"><inertial><mass value="0.005"/>
+            <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/></inertial>
+            <collision><geometry><cylinder radius="0.02" length="0.01"/></geometry></collision></link></robot>"#;
+        let (document, report) = converted(coin);
+        let world = document["worlds"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap();
+        let warned: Vec<(&Value, &Value, &Value)> = report["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| (&i["code"], &i["ids"], &i["path"]))
+            .collect();
+        let one = (
+            &json!("physics.inertia_scale"),
+            &json!(["coin"]),
+            &json!(format!("worlds/{world}/bodies/coin/inertia")),
+        );
+        assert_eq!(warned, [one, one, one]);
+        let (_, report) = converted(&format!(
+            r#"<robot name="r"><link name="l">{BLOCK}</link></robot>"#
+        ));
+        assert_eq!(report["issues"], json!([]));
+    }
+
     /// What has no place is listed once each, by its element and its name; nothing else is.
     #[test]
     fn what_has_no_place_is_listed() {
@@ -254,6 +284,9 @@ mod tests {
               <material name="paint"/>
               <link name="base">{BLOCK}<visual name="skin"><geometry><sphere radius="1"/></geometry></visual></link>
               <link name="drift"><inertial><origin rpy="0 0 0.3"/><mass value="1"/>
+                <inertia ixx="0.05" ixy="0.06" ixz="0" iyy="0.05" iyz="0" izz="0.1"/></inertial>
+                <collision><geometry><sphere radius="0.1"/></geometry></collision></link>
+              <link name="tilt"><inertial><origin rpy="0 0 0.5235987755982988"/><mass value="1"/>
                 <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.03"/></inertial>
                 <collision><geometry><sphere radius="0.1"/></geometry></collision></link>
               <link name="turn">{BLOCK}</link>
@@ -307,6 +340,8 @@ mod tests {
             world["bodies"]["drift"].get("inertia").is_none()
                 && world["bodies"]["drift"]["mass"] == 1
         );
+        let tilt = &world["bodies"]["tilt"]["inertia"];
+        assert_eq!(tilt.as_array().map(Vec::len), Some(6), "{tilt}");
     }
 
     /// A root with a shape and no mass stands still, a turned shape keeps its turn, a slider's

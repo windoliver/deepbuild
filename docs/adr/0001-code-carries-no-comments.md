@@ -16,7 +16,7 @@ Comments are found by token: the TypeScript parser for scripts, `scripts/rust-so
 
 ## What is not counted
 
-- A marker another lint reads, with its reason, in a file that lint reads: `// deadline:` in a test file, `// cache:` with a bound (`entries` or `bytes`) in a crate's Rust, `// copy-exception:`, `// size-literal-exception:` and `// blocking call:` in the Rust of `crates/deep-app/src`, and `// color-literal-exception:` there and in the panel scripts of `crates/deep-app/panels`. The marker without a reason counts, and so does the marker anywhere else. Each is read in the form its lint reads: the two literal exceptions only where they end a line of code. The ratchet doesn't ask whether the lint finds something beside the marker; that stays the lint's.
+- A marker another lint reads, with its reason, in a file that lint reads: `// deadline:` in a test file, `// cache:` with a bound (`entries` or `bytes`) in a crate's Rust, `// wide-target:` in the Rust of a render crate, `crates/deep-*-render`, `// copy-exception:`, `// size-literal-exception:` and `// blocking call:` in the Rust of `crates/deep-app/src`, and `// color-literal-exception:` there and in the panel scripts of `crates/deep-app/panels`. The marker without a reason counts, and so does the marker anywhere else. Each is read in the form its lint reads: the two literal exceptions only where they end a line of code. The ratchet doesn't ask whether the lint finds something beside the marker; that stays the lint's.
 - A license notice: a comment that holds `Copyright` and its holder or year, `Licensed under the`, or `SPDX-License-Identifier:` (AGENTS.md: ported code keeps its notice in the receiving file).
 - With either, the comment-only lines next to it.
 
@@ -105,6 +105,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0065](0065-config-eval-cases.md): config-eval's tool cases: their model, repeats and runs at once, which edits run every case, a case that isn't one, a merged case the change rewrites, the case's agent and what it must have read, the answering server's tunnels, and the hosted refusal
 - [0066](0066-remote-starts-root-plan-folders-and-followers.md): a remote start and its read-back take turns on the runs folder's lock, a start with no state is read from its unit, a root plan's folder is root's alone and its run is handed back to the sudo user's own group with its shell's PID, and one follower per run is stopped by its PID and start time
 - [0067](0067-film-motion-readings.md): the `film.motion` check kind: what a reading samples and projects, a stretch by flicks, the net beside the sampled peak
+- [0069](0069-access-game-reads-data.md): the `access.game` check kind: the replica reports and the plug-in judges, which run judges what, the look it reads, the color, size and tier thresholds, text sizes, captions, reduced motion's flashes and shakes, and its frames as evidence
+- [0078](0078-flow-ribbons.md): flow ribbons: what a 3D flow expands into, where its width and dashes are read, and why items keep anchors
 
 ## Open
 

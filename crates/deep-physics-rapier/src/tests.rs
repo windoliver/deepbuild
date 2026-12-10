@@ -100,3 +100,150 @@ fn the_bounds_a_centre_of_mass_is_held_to_are_the_built_shapes() {
         }
     }
 }
+
+#[test]
+fn a_backend_tearing_at_half_the_declared_strain_fails_the_tear_fixture() {
+    let run = crate::runner::Run::new(Some("tear_at_half_strain")).expect("the planted name");
+    let reply: Value = serde_json::from_str(&run.line(r#"{"call":"behavior_kit"}"#)).unwrap();
+    let row = reply["results"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| r["fixture"] == "tear"))
+        .cloned()
+        .unwrap_or_else(|| panic!("no tear row: {reply}"));
+    assert_eq!(row["result"], "fail", "{row}");
+    let what = row["what"].as_str().unwrap_or_default();
+    assert!(
+        what.contains("past 1.25 × its rest length by step"),
+        "{row}"
+    );
+}
+
+fn rollback_yard() -> Value {
+    let dynamic = |shape: &str, pos: [f64; 3]| json!({"kind": "dynamic", "shapes": [{"shape": shape, "contact_material": "m"}], "pose": {"pos": pos}});
+    let mut bodies = serde_json::Map::new();
+    for i in 0..2000 {
+        let pos = [(i % 50) as f64 * 2.0, -20.0, (i / 50) as f64 * 2.0];
+        bodies.insert(format!("f{i:04}"), json!({"kind": "static", "shapes": [{"shape": "cube", "contact_material": "m"}], "pose": {"pos": pos}}));
+    }
+    for i in 0..20 {
+        bodies.insert(
+            format!("d{i:02}"),
+            dynamic("cube", [(i as f64) * 2.0 - 20.0, 10.0, -10.0]),
+        );
+    }
+    for i in 0..1749 {
+        bodies.insert(
+            format!("i{i:04}"),
+            dynamic("cube", [(i % 50) as f64 * 2.0, 20.0, (i / 50) as f64 * 2.0]),
+        );
+    }
+    for i in 0..30 {
+        bodies.insert(
+            format!("w{i:02}"),
+            dynamic(
+                "wall",
+                [5.0, (i % 5) as f64 * 1.05, (i / 5) as f64 * 1.05 - 2.6],
+            ),
+        );
+    }
+    for i in 0..200 {
+        let pos = [
+            (i % 20) as f64 * 3.0 - 30.0,
+            3.0,
+            (i / 20) as f64 * 3.0 + 40.0,
+        ];
+        bodies.insert(format!("a{i:03}"), json!({"kind": "dynamic", "sleep": false, "shapes": [{"shape": "cube", "contact_material": "m"}], "pose": {"pos": pos}, "velocity": {"angular": [0, 90, 0]}}));
+    }
+    bodies.insert("shot".into(), dynamic("plate", [3.25, 2.0, 0.0]));
+    json!({
+        "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "substeps": 1, "gravity": [0, 0, 0], "mode": "dynamic",
+        "capacity": {"bodies": 4000, "shapes": 4000, "joints": 0, "contacts": 20000, "particles": 0},
+        "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "contact_materials": {"m": {"friction": 0.5, "restitution": 0.3, "density": 500}},
+        "shapes": {"cube": {"kind": "box", "half": [0.2, 0.2, 0.2]}, "wall": {"kind": "box", "half": [0.5, 0.5, 0.5]}, "plate": {"kind": "box", "half": [0.25, 3.0, 3.5]}},
+        "bodies": bodies
+    })
+}
+
+fn rollback_yard_inputs(b: &mut Rapier, s: i64, moved: &mut usize) {
+    let drifters: Vec<_> = (0..20)
+        .map(|i| b.handle_of(&format!("d{i:02}")).unwrap())
+        .collect();
+    let lift = match s % 45 {
+        0 => Some(1.0),
+        20 => Some(0.0),
+        _ => None,
+    };
+    for d in drifters.iter().filter(|_| lift.is_some()) {
+        b.world.bodies[*d].set_linvel(Vector::new(0.0, lift.unwrap_or(0.0), 0.0), true);
+    }
+    if s == 600 {
+        let shot = b.handle_of("shot").unwrap();
+        b.world.bodies[shot].set_linvel(Vector::new(12.0, 0.0, 0.0), true);
+    }
+    if s % 45 == 30 {
+        let asleep = b
+            .world
+            .bodies
+            .iter()
+            .find(|(_, rb)| rb.is_dynamic() && rb.is_sleeping())
+            .map(|(h, _)| h);
+        if let Some(h) = asleep {
+            b.world.bodies[h].set_translation(Vector::new(s as f32 * 0.01, 20.0, 0.0), false);
+            assert!(
+                b.world.bodies[h].is_sleeping(),
+                "a body moved without waking stays asleep"
+            );
+            *moved += 1;
+        }
+    }
+}
+
+#[test]
+fn filtered_rollbacks_restore_the_whole_state_while_sleeping_bodies_move_and_a_strike_renumbers_contacts(
+) {
+    let w = deep_canvas_physics::check::check(
+        &rollback_yard(),
+        &RAPIER3D,
+        &deep_canvas_physics::roles::TABLE,
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut b = Rapier::default();
+    b.build(&w).unwrap();
+    let mut rec = Recorder::new(9, false, false);
+    let mut history = BTreeMap::new();
+    let (mut backs, mut moved) = (0, 0);
+    let run = |b: &mut Rapier, rec: &mut Recorder, s: i64, moved: &mut usize| {
+        rec.keep(b, s, s as u64);
+        rollback_yard_inputs(b, s, moved);
+        for _ in 0..2 {
+            b.step(&[], &Targets::default()).unwrap();
+        }
+    };
+    for s in 0..720i64 {
+        history.insert(s, b.state_bytes());
+        run(&mut b, &mut rec, s, &mut moved);
+        if s % 37 == 36 || s == 608 {
+            let to = s - 5;
+            rec.back(&mut b, to).unwrap().unwrap();
+            assert!(
+                b.state_bytes() == history[&to],
+                "rolling back from step {s} to {to} restores step {to}'s whole state"
+            );
+            backs += 1;
+            for k in to..=s {
+                assert!(
+                    b.state_bytes() == history[&k],
+                    "re-running step {k} after the rollback gives its first run's whole state"
+                );
+                run(&mut b, &mut rec, k, &mut moved);
+            }
+        }
+    }
+    assert!(
+        backs >= 20 && moved >= 15,
+        "{backs} rollbacks and {moved} sleeping bodies moved"
+    );
+}
+
+mod jolt_state;

@@ -7,6 +7,9 @@
 use deep_canvas::registry::{Applies, Keyed, Registrar};
 use deep_canvas::schedule::core_ops::Edits;
 use deep_canvas::schedule::{canonical, Canonical, OpError, Val, View};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
 use serde_json::{json, Map, Value};
 
 use crate::builders::{self, Ctx, Plants};
@@ -63,9 +66,20 @@ impl Canonical for Shaded {
     }
 }
 
-/// The spec of `kind`, made for this read alone (no table outlives a call).
-pub fn spec_of(kind: &str) -> Option<Spec> {
-    spec::of(kind)
+/// cache: entries 29, bytes 4_194_304
+static SPECS: OnceLock<BTreeMap<&'static str, Arc<Spec>>> = OnceLock::new();
+
+pub fn spec_of(kind: &str) -> Option<Arc<Spec>> {
+    let specs = SPECS.get_or_init(|| {
+        spec::SCENE3D
+            .iter()
+            .filter_map(|&k| Some((k, Arc::new(spec::of(k)?))))
+            .collect()
+    });
+    specs
+        .get(kind)
+        .cloned()
+        .or_else(|| spec::of(kind).map(Arc::new))
 }
 
 fn kind_of(item: &Value) -> &str {
@@ -427,6 +441,9 @@ fn run_building(v: &mut View<'_>) -> Result<(), OpError> {
 }
 
 fn run_mark(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.marked")? {
+        return v.write("scene3d.marked", last);
+    }
     let item = item_at(v)?;
     let kind = kind_of(&item).to_string();
     let spec = spec_of(&kind).ok_or_else(|| OpError::new("unknown_kind", v.path()))?;
@@ -436,14 +453,12 @@ fn run_mark(v: &mut View<'_>) -> Result<(), OpError> {
         true,
         v.planted(),
     );
-    v.write(
-        "scene3d.marked",
-        Val::typed(Built {
-            kind,
-            resolved,
-            ..Built::default()
-        }),
-    )
+    let out = Val::typed(Built {
+        kind,
+        resolved,
+        ..Built::default()
+    });
+    crate::still::write_seen(v, "scene3d.marked", out)
 }
 
 fn shaded(v: &mut View<'_>) -> Result<Shaded, OpError> {
@@ -459,8 +474,11 @@ fn shaded(v: &mut View<'_>) -> Result<Shaded, OpError> {
 }
 
 fn run_shade_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.shaded")? {
+        return v.write("scene3d.shaded", last);
+    }
     let out = shaded(v)?;
-    v.write("scene3d.shaded", Val::typed(out))
+    crate::still::write_seen(v, "scene3d.shaded", Val::typed(out))
 }
 
 fn run_shade_building(v: &mut View<'_>) -> Result<(), OpError> {

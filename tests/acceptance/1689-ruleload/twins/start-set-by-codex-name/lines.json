@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/session-memory.ts": [
+    {
+      "find": ["  private async startSet(session: string, cwd: string, agent: string): Promise<{ handles: string[]; lines: Map<string, string> }> {"],
+      "wrong": ["  private async startSet(session: string, cwd: string, agent: string): Promise<{ handles: string[]; lines: Map<string, string> }> {", "    agent = agent === 'codex' ? 'codex' : 'claude-code';"]
+    }
+  ]
+}

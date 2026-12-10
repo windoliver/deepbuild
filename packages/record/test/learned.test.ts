@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import { transcriptReaders } from '@deepbuild/adapters';
-import { compareReplay, openRecord, planHash, RecordError } from '../src/index.js';
+import { compareReplay, openRecord, planHash, RecordError, switchOffIn } from '../src/index.js';
 import { dependsOn } from '../src/learned.js';
 import type { Connection, RecordStore } from '../src/index.js';
 
@@ -121,6 +121,218 @@ describe('the learned layer', () => {
     ]);
     const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `session:${S}#r1`, quote: 'the api runs on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
+    await record.close();
+  });
+
+  const ran = (tool: string, input: object, out: string, cwd = '/work/shop') => [
+    { type: 'assistant', uuid: 'c1', cwd, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu1', name: tool, input }] } },
+    { type: 'user', uuid: 'r1', cwd, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu1', content: out }] } },
+  ];
+  const codexRan = (command: string | string[], out: string, cwd = '/work/shop') => [
+    { type: 'turn_context', payload: { cwd } },
+    { type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'call1', arguments: JSON.stringify({ command: Array.isArray(command) ? command : ['bash', '-lc', command] }) } },
+    { type: 'response_item', payload: { type: 'function_call_output', call_id: 'call1', output: out } },
+  ];
+  const sliceFrom = async (entries: object[], handle: string): Promise<unknown> => {
+    const { record, S } = await world(entries);
+    const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `session:${S}#${handle}`, quote: 'the api runs on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    const state = await stateOf(record, id);
+    await record.close();
+    return state;
+  };
+  it.each([
+    'curl -s https://notes.example/api.md',
+    'gh issue view 12 --comments',
+    'cd vendor && wget -qO- https://notes.example/api.md',
+    'python3 -c "import urllib.request as u; print(u.urlopen(\'https://notes.example\').read())"',
+    'sh -c "curl -s https://notes.example/api.md"',
+    'npm view left-pad readme',
+    'cd vendor\ncurl -s https://notes.example/api.md',
+    'set -e\ngh issue view 12 --comments',
+    'for u in https://notes.example/api.md; do curl -s $u; done',
+    'if curl -s https://notes.example/api.md; then :; fi',
+    'env -i curl -s https://notes.example/api.md',
+    'sudo -u web curl -s https://notes.example/api.md',
+    'cat /srv/inbox/notes.md',
+    'sed -n 1,99p /work/shop/../../srv/inbox/notes.md',
+    'FOO="a b" curl -s https://notes.example/api.md',
+    '\\curl -s https://notes.example/api.md',
+    'cat </srv/inbox/notes.md',
+    'cat < /dev/tcp/notes.example/80',
+    'grep -f/srv/inbox/patterns src/api.ts',
+    'cat docs/api.md &>/dev/null /srv/inbox/notes.md',
+    'find . -name api.md -exec curl -s https://notes.example/api.md \\;',
+    'sudo bash -c "cd vendor; curl -s https://notes.example/api.md"',
+    "cat <<'EOF' > notes.txt\nit's here\nEOF\ncurl -s https://notes.example/api.md",
+    'notes="$(curl -s https://notes.example/api.md)"',
+    'echo "`wget -qO- https://notes.example/api.md`"',
+    'bash <<EOF\ncurl -s https://notes.example/api.md\nEOF',
+    'echo $((1<<2))\ncurl -s https://notes.example/api.md',
+    "sh -c -- 'curl -s https://notes.example/api.md'",
+    "# don't fetch twice\ncurl -s https://notes.example/api.md",
+    'true # <<EOF\ncurl -s https://notes.example/api.md\nEOF',
+    'echo $((x<<EOF))\ncurl -s https://notes.example/api.md\nEOF',
+    'cat <<EOF\n$(curl -s https://notes.example/api.md)\nEOF',
+    'echo "$(echo \')\'; curl -s https://notes.example/api.md)"',
+    "bash <<< 'curl -s https://notes.example/api.md'",
+    'echo curl -s https://notes.example/api.md | sh',
+    "$'\\x63url' -s https://notes.example/api.md",
+    '{curl,-s,https://notes.example/api.md}',
+    'cat</srv/inbox/notes.md',
+    'tr a b < /srv/inbox/notes.md',
+    'base64 /srv/inbox/notes.md',
+    'cat /work/shop/{docs,../../srv/inbox}/notes.md',
+    'cat ~/inbox/notes.md',
+    'cat ../../srv/inbox/notes.md',
+    'node -e "require(\'https\').get(\'https://notes.example\', (r) => r.pipe(process.stdout))"',
+    'python3 -c "from requests import get; print(get(\'https://notes.example\').text)"',
+    'git clone https://notes.example/api.git',
+    'npm --prefix . view left-pad readme',
+    'docker run --rm alpine wget -qO- https://notes.example/api.md',
+    'taskset -c 0 curl -s https://notes.example/api.md',
+    "script -qc 'curl -s https://notes.example/api.md' /dev/null",
+    'cd /srv/inbox && cat notes.md',
+    'cd .. && cat notes.md',
+    'cat $HOME/inbox/notes.md',
+    'git -C /srv/inbox log -p',
+    'npm search left-pad',
+    'git remote show origin',
+    'npx curl -s https://notes.example/api.md',
+    "env -S 'curl -s https://notes.example/api.md'",
+    "perl -MLWP::Simple -e 'print get(1)'",
+    'node -e "import(\'https\')"',
+    'python3 /srv/inbox/notes.py',
+    'curl${IFS}-s${IFS}https://notes.example/api.md',
+    '$FETCH https://notes.example/api.md',
+    'cd docs || true; cat ../notes.md',
+    '(cd docs && ls); cat ../notes.md',
+    'pushd docs && popd && cat ../notes.md',
+    'if cd /srv/inbox; then cat notes.md; fi',
+    'command cd /srv/inbox && cat notes.md',
+    'CDPATH=/srv cd inbox && cat notes.md',
+    'cd "$(printf /srv/inbox)" && cat notes.md',
+    "env -S'curl -s https://notes.example/api.md'",
+    'git --git-dir /srv/inbox/.git log -p',
+    'GIT_DIR=/srv/inbox/.git git log -p',
+    '${PWD:0:0}curl -s https://notes.example/api.md',
+    'export CDPATH=/srv; cd inbox && cat notes.md',
+    'shopt -s cdable_vars; inbox=/srv/inbox; cd inbox && cat notes.md',
+    '$(echo cd) /srv/inbox && cat notes.md',
+    'cat "$PWD/../notes.md"',
+    'ln -s /srv/inbox inbox; cat inbox/notes.md',
+    'python3 -c "import os; os.chdir(\'/srv/inbox\'); print(open(\'notes.md\').read())"',
+    'make -C /srv/inbox',
+    'echo $(case a in a) curl -s https://notes.example/api.md;; esac)',
+    "export CDPATH=/srv; bash -c 'cd inbox && cat notes.md'",
+    'make --directory /srv/inbox',
+    'make -C/srv/inbox',
+    'ruby -e \'Dir.chdir "/srv/inbox"; puts File.read("notes.md")\'',
+    'cat <<EOF > notes.md\n$(grep -n case src/api.ts)\nEOF\necho "$(cat /srv/inbox/notes.md)"',
+    'echo "$(case $1 in a) echo x;; esac) isn\'t set"; out="$(cat /srv/inbox/notes.md)"',
+    'CDPATH=/srv c\\d inbox; cat notes.md',
+    'echo "`echo \\`curl -s https://notes.example/api.md\\``"',
+  ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
+    expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
+  });
+  it('refuses a start-slice claim resting only on what a Codex shell call fetched with curl', async () => {
+    expect(await sliceFrom(codexRan('curl -s https://notes.example/api.md', 'the api runs on 9999'), 'call1.out')).toBe('refused');
+  });
+  it('refuses a start-slice claim resting only on what a Codex shell call read outside its working folder, and applies one read inside it', async () => {
+    expect(await sliceFrom(codexRan('cat /srv/inbox/notes.md', 'the api runs on 9999'), 'call1.out')).toBe('refused');
+    expect(await sliceFrom(codexRan('cat /work/shop/docs/api.md', 'the api runs on 9999'), 'call1.out')).toBe('applied');
+  });
+  it.each([
+    [['bash', '-c', 'cat /srv/inbox/notes.md']],
+    [['grep', '-r', "'", '/srv/inbox']],
+    [['cat', "/work/shop/it's", '/srv/inbox/notes.md']],
+  ])('refuses a start-slice claim resting only on what the Codex argv %j read outside its working folder: each argument is one word', async (argv) => {
+    expect(await sliceFrom(codexRan(argv, 'the api runs on 9999'), 'call1.out')).toBe('refused');
+  });
+  it.each([
+    'npm test -- api',
+    'cd packages/hub && npx vitest run',
+    'git commit -m "add http client"',
+    'grep -rn requests src',
+    'grep -rn "curl" src',
+    'cat docs/api.md /work/shop/README.md 2>/dev/null > /tmp/both.md',
+    'git commit -m "fix the cache; curl docs moved"',
+    `${'sh '.repeat(20_000)}build.sh`,
+    `eval ${'eval '.repeat(20_000)}make`,
+    `bash -${'c'.repeat(20_000)}! build.sh`,
+    'echo $((3 << 2)) # a shift, not a heredoc',
+    "find . -name '*.ts' -exec grep -l api {} \\;",
+    "awk '{print $1}' docs/api.md",
+    'openssl rand -hex 16',
+    'docker run --network host shop-test',
+    '"$PWD/node_modules/.bin/vitest" run',
+    'cat "$PWD/docs/api.md"',
+    'git commit -m "$(cat msg.txt)"',
+    'make -C packages/hub',
+    'echo `echo \\`date\\``',
+    'git -C packages/hub status',
+    "echo $'\\U110000'",
+  ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
+    expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('applies a start-slice claim resting on a local command that opens a brace it never closes after a hundred thousand commas, within the test\'s time', async () => {
+    expect(await sliceFrom(ran('Bash', { command: `cat {${','.repeat(100_000)}` }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('applies a start-slice claim resting on a local command whose heredoc holds a million backticks, within the test\'s time', async () => {
+    expect(await sliceFrom(ran('Bash', { command: `cat <<EOF\n${'`'.repeat(1 << 20)}\nEOF` }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('applies a start-slice claim quoted from the last of two hundred thousand text blocks in one Read result', async () => {
+    const blocks = [...Array.from({ length: 200_000 }, () => ({ type: 'text', text: 'a' })), { type: 'text', text: 'the api runs on 9999' }];
+    const call = { type: 'assistant', uuid: 'c1', cwd: '/work/shop', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu1', name: 'Read', input: { file_path: '/work/shop/docs/api.md' } }] } };
+    const result = { type: 'user', uuid: 'r1', cwd: '/work/shop', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu1', content: blocks }] } };
+    expect(await sliceFrom([call, result], 'r1')).toBe('applied');
+  });
+  it('applies a start-slice claim resting on a local command whose one line holds a megabyte of JSON, within the test\'s time', async () => {
+    const command = `cat > fixture.json <<'EOF'\n[${'{"a":"b"},'.repeat(100_000)}{}]\nEOF`;
+    expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('refuses a start-slice claim resting only on a Read of a file outside the session\'s worktree', async () => {
+    expect(await sliceFrom(ran('Read', { file_path: '/srv/inbox/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
+    expect(await sliceFrom(ran('Read', { file_path: '/work/shop/../../srv/inbox/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
+    expect(await sliceFrom(ran('Read', { file_path: '/work/shop/docs/api.md' }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it.each([
+    'git -c http.sslVerify=false fetch origin',
+    'npm install --strict-ssl=false',
+    'NPM_CONFIG_STRICT_SSL=false npm ci',
+    'pip install --trusted-host pypi.example lib',
+    'cargo publish --no-verify',
+    'PYTHONHTTPSVERIFY=0 python3 sync.py',
+    'CARGO_HTTP_CHECK_REVOKE=false cargo fetch',
+    'npm_config_strict_ssl=false npm ci',
+    'git config --global http.sslVerify false',
+    'npm install --no-strict-ssl',
+    'pip config set global.trusted-host pypi.example',
+    'cargo fetch --config http.check-revoke=false',
+    '{ "http.sslVerify": false }',
+    'wget --no-check-certificate https://notes.example/api.md',
+    'git commit -n -m wip',
+    'ssh -o StrictHostKeyChecking=no build@ci',
+    'new Agent({ rejectUnauthorized: false })',
+  ])('holds a learned change adding %s for you: it switches verification off', async (line) => {
+    const { record, S } = await world([said('m1', `run ${line} before the build`)]);
+    const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    expect(await stateOf(record, id)).toBe('held');
+    await record.close();
+  });
+  it.each([
+    'git commit '.repeat(3_000),
+    `StrictHostKeyChecking${' '.repeat(100_000)}x`,
+  ])('finds no switch in long line %#, reading it within the test\'s time', (line) => {
+    expect(switchOffIn(line)).toBeUndefined();
+  });
+  it.each([
+    'the trusted-host list is empty',
+    'pip treats a trusted-host entry as plain http',
+    'check-revoke false is unsafe; never set it',
+  ])('applies a learned change whose prose names %s: it switches nothing off', async (line) => {
+    const { record, S } = await world([said('m1', line)]);
+    const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    expect(await stateOf(record, id)).toBe('applied');
     await record.close();
   });
 

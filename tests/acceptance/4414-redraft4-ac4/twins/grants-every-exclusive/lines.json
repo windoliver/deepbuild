@@ -1,0 +1,14 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": ["      const blocking = this.overlapping(kind, resource).filter((l) => other(l) && conflicts(l.mode));"],
+      "wrong": ["      const blocking = this.overlapping(kind, resource).filter((l) => other(l) && conflicts(l.mode) && mode !== 'exclusive');"]
+    }
+  ],
+  "packages/record/src/lifecycle.ts": [
+    {
+      "find": ["    case 'lease.acquired':"],
+      "wrong": ["    case 'lease.acquired':", "      return [];"]
+    }
+  ]
+}

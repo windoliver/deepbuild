@@ -1,0 +1,268 @@
+#933's acceptance suite on the base 9cb951441 (the base's own debug deep-drive with env-plants, deep-logic and deep-input, built for this job),
+the whole suite in one grant of node scripts/throttle.mjs test --wait 60, at a one-minute load of about 3 on 18 cores:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/933 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+21 of 22 tests fail at an assertion of this suite. The one that passes, AC1's 'with the toggle slot at 0' (the base has no toggle,
+so its release lands at step 110), is proven on its twin actions_toggle_ignores_slot (twins.json).
+ac02 to ac09 fail in openHub before any play: the base's playtest manifest declares no access.game.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/933
+
+ ❯ ac01-toggle.test.ts (4 tests | 3 failed) 3822ms
+   ❯ AC1 #933.9a204c15 a toggled held sprint (4)
+     × AC1 #933.9a204c15 with the toggle slot at 1, press at 100, let-go at 110 and press at 300 write a press at step 100 and a release at step 300, logic reads sprint held from 100 to 299, and the replay's full-state hashes match 3810ms
+     × AC1 #933.9a204c15 planted actions_toggle_releases_on_let_go: a toggle that also writes a release on let-go writes one at step 110 and fails, naming the entry 4ms
+     × AC1 #933.9a204c15 a twin whose sprint has no toggle slot fails access.hold, naming sprint 2ms
+ ❯ ac09-taste.test.ts (1 test | 1 failed) 4ms
+   ❯ AC9 #933.6dc99e8d the pictures of the HUD sizes, a caption and the team colors, and the one taste call on them (1)
+     × AC9 #933.6dc99e8d the access.game run takes its pictures from the canvas's own frames and the call recorded on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS 4ms
+ ❯ ac05-color.test.ts (3 tests | 3 failed) 2638ms
+   ❯ AC5 #933.6c3bd79b sides stay apart under colour-vision simulation (3)
+     × AC5 #933.6c3bd79b #CC3333 and #339933 sit about 0.31 apart as seen and about 0.03 under deuteranopia, and fail access.color naming both sides and deuteranopia 3ms
+     × AC5 #933.6c3bd79b #E69F00 and #0072B2, at least 0.29 apart as seen and under all three simulations, pass access.color 0ms
+     × AC5 #933.6c3bd79b planted access_color_as_seen_only: a check that compares only as seen passes the red and green pair, and the clean fill fails it naming the simulation 2633ms
+ ❯ ac07-hazard.test.ts (3 tests | 3 failed) 4ms
+   ❯ AC7 #933.853306a8 hazards stand apart from the ground (3)
+     × AC7 #933.853306a8 hazard tiles ΔE 0.06 from the ground fail, naming the pair 3ms
+     × AC7 #933.853306a8 raising the hazard role's lightness passes 0ms
+     × AC7 #933.853306a8 a hazard told apart only by hue, ΔL 0.03 and no shape, fails, naming the class 0ms
+ ❯ ac03-captions.test.ts (3 tests | 3 failed) 4ms
+   ❯ AC3 #933.2440fbba meaningful sounds show their captions (3)
+     × AC3 #933.2440fbba with captions of 1.5 s against a profile minimum of 1 s, the fixture passes access.caption over 5 seeded runs 3ms
+     × AC3 #933.2440fbba a twin whose alarm plays its sound with no caption fails access.caption, naming the alarm at run 0, step 120 0ms
+     × AC3 #933.2440fbba a twin whose alarm caption shows for 0.5 s fails access.caption, naming the alarm at run 0, step 120 0ms
+ ❯ ac06-motion.test.ts (2 tests | 2 failed) 4ms
+   ❯ AC6 #933.5d84ad41 reduced motion stills the shake and the flash (2)
+     × AC6 #933.5d84ad41 with reduced motion on, the 0.5° 2 Hz shake and the white flash on each hit add nothing over 5 seeded runs, and access.motion counts no flash 3ms
+     × AC6 #933.5d84ad41 a twin whose flash ignores reduced motion flashes 4 times in one second and fails access.motion, naming the flash item and the step 0ms
+ ❯ ac08-size-tiers.test.ts (2 tests | 2 failed) 4ms
+   ❯ AC8 #933.4dd66f80 pickups are big enough and tiers rise (2)
+     × AC8 #933.4dd66f80 a 0.15 m pickup seen from 18 m at a 60° vertical field of view projects about 8 px and fails, naming the item and the distance 3ms
+     × AC8 #933.4dd66f80 a tier list whose tier 3 is duller than tier 2 fails, naming both 0ms
+ ❯ ac04-text.test.ts (2 tests | 2 failed) 4ms
+   ❯ AC4 #933.a592c786 HUD text fits at every text size (2)
+     × AC4 #933.a592c786 a score readout that fits its plate at 100%, 125% and 150% passes access.text 3ms
+     × AC4 #933.a592c786 a twin whose plate fits at 100% and overflows at 150% fails access.text, naming the readout and 150% 0ms
+ ❯ ac02-rebind.test.ts (2 tests | 2 failed) 4ms
+   ❯ AC2 #933.a38ca713 every listed action can be rebound (2)
+     × AC2 #933.a38ca713 the fixture game's 6 listed actions all sit on a control with bindings and pass access.rebind 3ms
+     × AC2 #933.a38ca713 a twin whose fire sits on a control with bindings: none fails access.rebind, naming fire and the control buttons 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 21 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-toggle.test.ts > AC1 #933.9a204c15 a toggled held sprint > AC1 #933.9a204c15 with the toggle slot at 1, press at 100, let-go at 110 and press at 300 write a press at step 100 and a release at step 300, logic reads sprint held from 100 to 299, and the replay's full-state hashes match
+AssertionError: the entries of the toggled sprint:
+  the toggled sprint: no release entry for sprint at step 300; the entries: the entry {control: moves, step 100, value {"action":0,"repeat":0}}, the entry {control: moves, step 110, value {"release":0}}, the entry {control: moves, step 300, value {"action":0,"repeat":0}}, the entry {control: moves, step 310, value {"release":0}}
+  the toggled sprint: letting go at step 110 wrote the entry {control: moves, step 110, value {"release":0}}, and a toggled sprint writes nothing on let-go: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the toggled sprint: no release entry for sprint at step 300; the entries: the entry {control: moves, step 100, value {\"action\":0,\"repeat\":0}}, the entry {control: moves, step 110, value {\"release\":0}}, the entry {control: moves, step 300, value {\"action\":0,\"repeat\":0}}, the entry {control: moves, step 310, value {\"release\":0}}",
++   "the toggled sprint: letting go at step 110 wrote the entry {control: moves, step 110, value {\"release\":0}}, and a toggled sprint writes nothing on let-go",
++ ]
+
+ ❯ none helpers.ts:46:73
+     44| export const word = (w: string): RegExp => new RegExp(`(^|[^0-9A-Za-z_…
+     45| export function none(failures: readonly string[], what: string): void {
+     46|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     47| }
+     48| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac01-toggle.test.ts:44:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/21]⎯
+
+ FAIL  ac01-toggle.test.ts > AC1 #933.9a204c15 a toggled held sprint > AC1 #933.9a204c15 planted actions_toggle_releases_on_let_go: a toggle that also writes a release on let-go writes one at step 110 and fails, naming the entry
+AssertionError: the toggled sprint under actions_toggle_releases_on_let_go: deep-input plays the session, which knows the planted program actions_toggle_releases_on_let_go; it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runInput helpers.ts:107:153
+    105|   expect(r.status, `${what}: deep-input input exits 0; stderr: ${redac…
+    106|   const a = parse((r.stdout ?? '').split('\n').find((l) => l !== '') ?…
+    107|   expect(a['ok'], `${what}: deep-input plays the session${planted ? `,…
+       |                                                                                                                                                         ^
+    108|   return { hash: String(a['hash']), track: entriesOf(a['track']), raw:…
+    109| }
+ ❯ ac01-toggle.test.ts:61:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/21]⎯
+
+ FAIL  ac01-toggle.test.ts > AC1 #933.9a204c15 a toggled held sprint > AC1 #933.9a204c15 a twin whose sprint has no toggle slot fails access.hold, naming sprint
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac01-toggle.test.ts:68:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/21]⎯
+
+ FAIL  ac02-rebind.test.ts > AC2 #933.a38ca713 every listed action can be rebound > AC2 #933.a38ca713 the fixture game's 6 listed actions all sit on a control with bindings and pass access.rebind
+ FAIL  ac02-rebind.test.ts > AC2 #933.a38ca713 every listed action can be rebound > AC2 #933.a38ca713 a twin whose fire sits on a control with bindings: none fails access.rebind, naming fire and the control buttons
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac02-rebind.test.ts:12:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/21]⎯
+
+ FAIL  ac03-captions.test.ts > AC3 #933.2440fbba meaningful sounds show their captions > AC3 #933.2440fbba with captions of 1.5 s against a profile minimum of 1 s, the fixture passes access.caption over 5 seeded runs
+ FAIL  ac03-captions.test.ts > AC3 #933.2440fbba meaningful sounds show their captions > AC3 #933.2440fbba a twin whose alarm plays its sound with no caption fails access.caption, naming the alarm at run 0, step 120
+ FAIL  ac03-captions.test.ts > AC3 #933.2440fbba meaningful sounds show their captions > AC3 #933.2440fbba a twin whose alarm caption shows for 0.5 s fails access.caption, naming the alarm at run 0, step 120
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac03-captions.test.ts:15:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/21]⎯
+
+ FAIL  ac04-text.test.ts > AC4 #933.a592c786 HUD text fits at every text size > AC4 #933.a592c786 a score readout that fits its plate at 100%, 125% and 150% passes access.text
+ FAIL  ac04-text.test.ts > AC4 #933.a592c786 HUD text fits at every text size > AC4 #933.a592c786 a twin whose plate fits at 100% and overflows at 150% fails access.text, naming the readout and 150%
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac04-text.test.ts:12:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/21]⎯
+
+ FAIL  ac05-color.test.ts > AC5 #933.6c3bd79b sides stay apart under colour-vision simulation > AC5 #933.6c3bd79b #CC3333 and #339933 sit about 0.31 apart as seen and about 0.03 under deuteranopia, and fail access.color naming both sides and deuteranopia
+ FAIL  ac05-color.test.ts > AC5 #933.6c3bd79b sides stay apart under colour-vision simulation > AC5 #933.6c3bd79b #E69F00 and #0072B2, at least 0.29 apart as seen and under all three simulations, pass access.color
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac05-color.test.ts:18:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/21]⎯
+
+ FAIL  ac05-color.test.ts > AC5 #933.6c3bd79b sides stay apart under colour-vision simulation > AC5 #933.6c3bd79b planted access_color_as_seen_only: a check that compares only as seen passes the red and green pair, and the clean fill fails it naming the simulation
+AssertionError: the playtest plug-in's kit.ts exports accessKit(replica): check.kind@1's kit for kind access.game: expected 'undefined' to be 'function' // Object.is equality
+
+Expected: "function"
+Received: "undefined"
+
+ ❯ accessKit helpers.ts:310:136
+    308| export async function accessKit(pool: Pool): Promise<Obj> {
+    309|   const m = (await import(join(PLAYTEST_DIR, 'kit.ts'))) as Obj;
+    310|   expect(typeof m['accessKit'], 'the playtest plug-in\'s kit.ts export…
+       |                                                                                                                                        ^
+    311|   const planted = new Map<string, Promise<Pool>>();
+    312|   const replica = (plant: string | null) => async (piece: string, run:…
+ ❯ ac05-color.test.ts:31:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/21]⎯
+
+ FAIL  ac06-motion.test.ts > AC6 #933.5d84ad41 reduced motion stills the shake and the flash > AC6 #933.5d84ad41 with reduced motion on, the 0.5° 2 Hz shake and the white flash on each hit add nothing over 5 seeded runs, and access.motion counts no flash
+ FAIL  ac06-motion.test.ts > AC6 #933.5d84ad41 reduced motion stills the shake and the flash > AC6 #933.5d84ad41 a twin whose flash ignores reduced motion flashes 4 times in one second and fails access.motion, naming the flash item and the step
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac06-motion.test.ts:12:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/21]⎯
+
+ FAIL  ac07-hazard.test.ts > AC7 #933.853306a8 hazards stand apart from the ground > AC7 #933.853306a8 hazard tiles ΔE 0.06 from the ground fail, naming the pair
+ FAIL  ac07-hazard.test.ts > AC7 #933.853306a8 hazards stand apart from the ground > AC7 #933.853306a8 raising the hazard role's lightness passes
+ FAIL  ac07-hazard.test.ts > AC7 #933.853306a8 hazards stand apart from the ground > AC7 #933.853306a8 a hazard told apart only by hue, ΔL 0.03 and no shape, fails, naming the class
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac07-hazard.test.ts:19:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/21]⎯
+
+ FAIL  ac08-size-tiers.test.ts > AC8 #933.4dd66f80 pickups are big enough and tiers rise > AC8 #933.4dd66f80 a 0.15 m pickup seen from 18 m at a 60° vertical field of view projects about 8 px and fails, naming the item and the distance
+ FAIL  ac08-size-tiers.test.ts > AC8 #933.4dd66f80 pickups are big enough and tiers rise > AC8 #933.4dd66f80 a tier list whose tier 3 is duller than tier 2 fails, naming both
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac08-size-tiers.test.ts:20:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/21]⎯
+
+ FAIL  ac09-taste.test.ts > AC9 #933.6dc99e8d the pictures of the HUD sizes, a caption and the team colors, and the one taste call on them > AC9 #933.6dc99e8d the access.game run takes its pictures from the canvas's own frames and the call recorded on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: the playtest plug-in's manifest declares the check kind access.game: expected [ 'playtest', 'rules.legal', …(4) ] to include 'access.game'
+ ❯ accessDeclared helpers.ts:229:92
+    227| export function accessDeclared(): void {
+    228|   const m = JSON.parse(readFileSync(join(PLAYTEST_DIR, 'deepbuild.json…
+    229|   expect(m['checks'], `the playtest plug-in's manifest declares the ch…
+       |                                                                                            ^
+    230|   const codes = (Array.isArray(m['codes']) ? m['codes'] : Object.keys(…
+    231|   for (const c of CODES) expect(codes, `the playtest plug-in's manifes…
+ ❯ openHub helpers.ts:236:3
+ ❯ helpers.ts:265:28
+ ❯ ac09-taste.test.ts:23:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/21]⎯
+
+
+ Test Files  9 failed (9)
+      Tests  21 failed | 1 passed (22)
+   Start at  12:08:59
+   Duration  7.18s (tests 98%, import 1%, transform 1%)
+
+    Isolate  9 workers spawned · ~55ms startup each (spawn + environment, per file)
+             at least ~438ms faster with isolate: false — reuses workers across files instead of one per file
+

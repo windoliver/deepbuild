@@ -125,6 +125,10 @@ impl Pool {
         (key, runner)
     }
 
+    pub fn forget(&mut self, key: u128) {
+        self.runners.remove(&key);
+    }
+
     /// How many operator pipelines it holds.
     pub fn len(&self) -> usize {
         self.runners.len()
@@ -285,14 +289,23 @@ pub fn feeders(doc: &Value) -> BTreeSet<String> {
 }
 
 pub fn marks(doc: &Value) -> Vec<(String, f64)> {
-    let mut out = item_marks(doc);
-    out.extend(fused_marks(doc));
+    let mut fused = fused_marks(doc);
+    let mut out = Vec::new();
+    for (mark, ns) in item_marks(doc) {
+        let item = item_of_mark(&mark).unwrap_or_default();
+        out.extend(
+            fused
+                .extract_if(.., |(first, ..)| first == item)
+                .map(|(_, run, run_ns)| (run, run_ns)),
+        );
+        out.push((mark, ns));
+    }
     out
 }
 
-/// The marks the document's fused passes run under (#432: pass fusion), each with its members'
-/// summed cost: its pass items in chain order, fused as [`DocOps`] fuses them.
-fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
+/// The marks the document's fused passes run under (#432: pass fusion), each with its run's first
+/// member and its members' summed cost: pass items in chain order, fused as [`DocOps`] does.
+fn fused_marks(doc: &Value) -> Vec<(String, String, f64)> {
     let in_groups: BTreeSet<&str> = doc["items"]
         .as_object()
         .into_iter()
@@ -325,7 +338,11 @@ fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
                 .iter()
                 .map(|&k| chain[k].1["cost"]["ns_per_px"].as_f64().unwrap_or(0.0))
                 .sum();
-            (mark_of(&names.join("+")).to_string(), ns)
+            (
+                names[0].to_string(),
+                mark_of(&names.join("+")).to_string(),
+                ns,
+            )
         })
         .collect()
 }
@@ -384,6 +401,7 @@ pub struct DocOps {
     textures: BTreeMap<(String, String), OutTex>,
     /// #149: each collection target this frame drew, by the (op, output) its readers name.
     pub collections: BTreeMap<(String, String), wgpu::TextureView>,
+    images: BTreeMap<(String, graph::Tex), wgpu::TextureView>,
     /// Each pass operator's own target, with its size; each iterate's two ping-pong targets.
     targets: BTreeMap<String, ([u32; 2], wgpu::Texture)>,
     /// Each pass operator's target in the last frame planned, by item.
@@ -581,6 +599,23 @@ pub fn compile_issue(op: &Op) -> Option<Value> {
         "evidence": evidence,
         "what": format!("the device rejected {}'s pipeline; its fallback draws", op.item),
     }))
+}
+
+fn image_inputs(c: &Checked) -> impl Iterator<Item = (&String, (String, graph::Tex))> + '_ {
+    c.op.inputs
+        .iter()
+        .filter_map(|(name, i)| match (&i.from, &i.ty) {
+            (From::Asset(sha), graph::Ty::Tex(kind)) => Some((name, (sha.clone(), *kind))),
+            _ => None,
+        })
+}
+
+fn image_issue(item: &str, input: &str) -> Value {
+    json!({
+        "code": "asset_missing", "severity": "error", "module": "effects",
+        "operator": item, "item": item, "path": format!("items/{item}/params/inputs/{input}"),
+        "what": format!("the call's assets hold no image for {item}'s input {input}; its fallback draws"),
+    })
 }
 
 /// What an operator reads that another writes this frame: the items it must follow.

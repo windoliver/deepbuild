@@ -53,6 +53,9 @@ export class HostSources {
   constructor(private readonly options: HostSourcesOptions, private readonly sources: Sources, private readonly series: SeriesStore | undefined) {
     if (options.plant === 'reads-files-at-start-only') this.noticesAtStart = options.files.read<SavedNotice>('notices.json');
   }
+  drop(ext: Ext): void {
+    for (const name of ext.sources.keys()) this.shownNext.delete(name);
+  }
   workExt(source: string): Ext | undefined {
     return [...this.options.exts.values()].find((e) => e.live && e.ask && e.mode === 'loaded' && (e.sources.get(source) as { work?: unknown } | undefined)?.work);
   }

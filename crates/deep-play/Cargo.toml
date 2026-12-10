@@ -37,3 +37,19 @@ net = ["dep:deep-net", "logic"]
 scene3d = ["dep:deep-canvas-scene3d"]
 cells = ["dep:deep-canvas-cells"]
 vector = ["dep:deep-canvas-vector"]
+
+[[test]]
+name = "acceptance_4399_subnormal"
+path = "../../tests/acceptance/4399/subnormal.rs"
+
+[[test]]
+name = "acceptance_4399_parity"
+path = "../../tests/acceptance/4399/parity.rs"
+
+[[test]]
+name = "acceptance_4399_from_json"
+path = "../../tests/acceptance/4399/from_json.rs"
+
+[[test]]
+name = "acceptance_4399_seek"
+path = "../../tests/acceptance/4399/seek.rs"

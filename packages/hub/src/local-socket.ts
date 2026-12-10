@@ -1,5 +1,7 @@
-import { chmodSync, rmSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, renameSync, rmSync, statSync } from 'node:fs';
 import type { Server, Socket } from 'node:net';
+import { dirname, join } from 'node:path';
 import { ownPipe } from '@deepbuild/supervisor';
 import { endpoint } from './paths.js';
 
@@ -15,9 +17,15 @@ async function listen(server: Server, at: string): Promise<void> {
 export async function listenOnlyToYou(server: Server, socket: string): Promise<number> {
   const at = endpoint(socket);
   if (at === socket) {
-    rmSync(socket, { force: true });
-    await listen(server, at);
-    chmodSync(socket, 0o600);
+    const scratch = join(dirname(socket), `.h${randomBytes(3).toString('hex')}`);
+    try {
+      await listen(server, scratch);
+      chmodSync(scratch, 0o600);
+      renameSync(scratch, socket);
+    } catch (error) {
+      rmSync(scratch, { force: true });
+      throw error;
+    }
     return statSync(socket).ino;
   }
   const accepts = server.listeners('connection') as Accept[];

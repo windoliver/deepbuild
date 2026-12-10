@@ -8,10 +8,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_gpu::counted::CountedView as _;
 
 /// The shadow map's side, in texels.
 pub const SIZE: u32 = 2048;
-pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -39,49 +40,39 @@ fn normalize(a: [f64; 3]) -> [f64; 3] {
 /// y = `ground`; `None` when the scene has no solid.
 pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 16]> {
     let l = normalize(toward);
-    let mut points = Vec::new();
-    for layer in &scene.layers {
-        for s in &layer.solids {
-            let m = s.model;
-            for corner in 0..8 {
-                let c = [
-                    if corner & 1 == 0 { -0.5 } else { 0.5 },
-                    if corner & 2 == 0 { -0.5 } else { 0.5 },
-                    if corner & 4 == 0 { -0.5 } else { 0.5 },
-                ];
-                let p = [
-                    m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
-                    m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
-                    m[2][0] * c[0] + m[2][1] * c[1] + m[2][2] * c[2] + m[2][3],
-                ];
-                points.push(p);
-                // Where that corner's shadow lands on the ground.
-                if l[1] > 1e-6 && p[1] > ground {
-                    let k = (p[1] - ground) / l[1];
-                    points.push([p[0] - l[0] * k, ground, p[2] - l[2] * k]);
-                }
-            }
-        }
-    }
-    if points.is_empty() {
-        return None;
-    }
-    // The light's frame: z away from the light, x and y across it.
-    let z = [-l[0], -l[1], -l[2]];
-    let helper = if l[1].abs() > 0.99 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
-    let x = normalize(cross(helper, z));
-    let y = cross(z, x);
+    let [x, y, z] = light_frame(toward);
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
-    for p in &points {
-        let q = [dot(*p, x), dot(*p, y), dot(*p, z)];
+    let mut any = false;
+    let mut take = |p: [f64; 3]| {
+        let q = [dot(p, x), dot(p, y), dot(p, z)];
         for i in 0..3 {
             lo[i] = lo[i].min(q[i]);
             hi[i] = hi[i].max(q[i]);
         }
+    };
+    for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
+        let m = s.model;
+        any = true;
+        for corner in 0..8 {
+            let c = [
+                if corner & 1 == 0 { -0.5 } else { 0.5 },
+                if corner & 2 == 0 { -0.5 } else { 0.5 },
+                if corner & 4 == 0 { -0.5 } else { 0.5 },
+            ];
+            let p = [
+                m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
+                m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
+                m[2][0] * c[0] + m[2][1] * c[1] + m[2][2] * c[2] + m[2][3],
+            ];
+            take(p);
+            if l[1] > 1e-6 && p[1] > ground {
+                let k = (p[1] - ground) / l[1];
+                take([p[0] - l[0] * k, ground, p[2] - l[2] * k]);
+            }
+        }
+    }
+    if !any {
+        return None;
     }
     // A margin for the filter's reach, and depth room in front of the nearest caster.
     let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);
@@ -535,6 +526,70 @@ impl crate::Renderer {
             }
         }
         Some(out)
+    }
+
+    pub(crate) fn key_map_key(&self, scene: &Scene, toward: [f64; 3], clip: &[f64; 16]) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for v in toward.iter().chain(clip) {
+            v.to_bits().hash(&mut h);
+        }
+        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+            (s.cast_shadow, s.cast_only, s.batch).hash(&mut h);
+            crate::local::hash_caster(s, &mut h);
+            crate::local::hash_time(s, self.planted.local, &mut h);
+        }
+        crate::cycle::hash_turns(scene, &mut h);
+        crate::local::hash_cut(scene, &mut h);
+        (scene.cutaway.as_ref())
+            .map(|c| c.shadows_whole)
+            .hash(&mut h);
+        h.finish()
+    }
+
+    pub(crate) fn shadow_job(
+        &mut self,
+        device: &deep_gpu::device::Device,
+    ) -> Option<deep_gpu::encode::Job> {
+        self.shadow.clip?;
+        let kept = match self.shadow.drawn {
+            Some(_) if self.planted.key_shadow_keeps_stale => true,
+            drawn => drawn == Some(self.shadow.key),
+        };
+        if self.shadow.view.is_some() && kept {
+            return None;
+        }
+        self.shadow.drawn = Some(self.shadow.key);
+        let view = self.shadow_view(device);
+        let bind = self.shadow.bind.clone();
+        let (job, draws) = self.depth_job(
+            crate::SHADOW_PASS.into(),
+            view,
+            bind,
+            None,
+            Some(crate::cull::KEY_MAP),
+            None,
+        );
+        self.counts.key_shadow_draws = draws;
+        Some(job)
+    }
+
+    fn shadow_view(&mut self, device: &deep_gpu::device::Device) -> wgpu::TextureView {
+        self.shadow
+            .view
+            .get_or_insert_with(|| {
+                crate::texture2d(
+                    &device.device,
+                    crate::SHADOW_PASS,
+                    [SIZE; 2],
+                    FORMAT,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                )
+                .counted_view(&Default::default())
+            })
+            .clone()
     }
 }
 

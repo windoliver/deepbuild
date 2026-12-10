@@ -29,12 +29,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::hub::{HubClient, HubError};
 use deep_canvas::gauge::{Gauge, Place};
-use deep_text_gpui::{measure, paint_label, Label};
+use deep_shell::ui::label::{measure, paint_label, Label};
 
 /// One layer as the panel composes it: its panel's bounds, its picture and the name its outline shows.
 type Composed = ([f32; 4], Option<Arc<RenderImage>>, Option<String>);
@@ -191,7 +191,6 @@ struct Picture {
 
 /// #2494: a 3D layer's GPU-layer view, kept across the layer's revisions: its panel's rect, its layer and the
 /// canonical document it draws, by hash.
-#[cfg(target_os = "macos")]
 struct View3 {
     rect: [f32; 4],
     layer: String,
@@ -231,7 +230,6 @@ pub struct CanvasPanel {
     waiting: Vec<Presented>,
     decoding: BTreeSet<String>,
     /// #2494: the view of each shown layer that holds 3D items.
-    #[cfg(target_os = "macos")]
     views: Vec<View3>,
     /// #1485's fixture: the pictures the last frame painted, in paint order.
     #[cfg(feature = "canvas-fixture")]
@@ -280,7 +278,6 @@ impl CanvasPanel {
             unused: Vec::new(),
             waiting: Vec::new(),
             decoding: BTreeSet::new(),
-            #[cfg(target_os = "macos")]
             views: Vec::new(),
             #[cfg(feature = "canvas-fixture")]
             painted: Vec::new(),
@@ -337,7 +334,6 @@ impl CanvasPanel {
         else {
             return;
         };
-        #[cfg(target_os = "macos")]
         self.took(&reply);
         if let Some(p) = Presented::from_json(&reply["presented"]) {
             self.present(p, cx);
@@ -474,13 +470,11 @@ impl CanvasPanel {
             }
             keep
         });
-        #[cfg(target_os = "macos")]
         self.keep_views();
     }
 
     /// #2494: each shown layer that holds 3D items has a view on its newest revision's document, and a view no shown
     /// layer uses is let go, its render thread with it.
-    #[cfg(target_os = "macos")]
     fn keep_views(&mut self) {
         let mut wanted: Vec<([f32; 4], &Layer, &str)> = Vec::new();
         for p in self.shown.iter().rev() {
@@ -521,14 +515,12 @@ impl CanvasPanel {
     }
 
     /// #2494: the view `l` draws through on the panel at `rect`, when it holds 3D items.
-    #[cfg(target_os = "macos")]
     fn view_of(&self, rect: [f32; 4], l: &Layer) -> Option<&View3> {
         let held = |v: &&View3| v.rect == rect && v.layer == l.layer;
         self.views.iter().find(held).filter(|_| l.scene.is_some())
     }
 
     pub fn refused(&self) -> Vec<Value> {
-        #[cfg(target_os = "macos")]
         let refused = (self.shown.iter())
             .flat_map(|p| p.layers.iter().map(move |l| (p, l)))
             .filter_map(|(p, l)| {
@@ -539,8 +531,6 @@ impl CanvasPanel {
                 )
             })
             .collect();
-        #[cfg(not(target_os = "macos"))]
-        let refused = Vec::new();
         #[cfg(feature = "canvas-fixture")]
         let refused = match crate::canvas_fixture::records_nothing() {
             true => Vec::new(),
@@ -550,7 +540,6 @@ impl CanvasPanel {
     }
 
     pub fn recorded(&mut self, refused: &[Value]) {
-        #[cfg(target_os = "macos")]
         for r in refused {
             let shown = self.shown.iter().find(|p| r["doc"] == p.doc.as_str());
             let Some(rect) = shown.map(|p| p.rect) else {
@@ -561,11 +550,8 @@ impl CanvasPanel {
                 view.reported = r["reason"].as_str().map(str::to_owned);
             }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = refused;
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn took(&mut self, reply: &Value) {
         let Some(session) = crate::scene_view::Session::of(&reply["state"]) else {
             return;
@@ -587,6 +573,17 @@ impl CanvasPanel {
             .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
             .filter_map(|v| Some((v.layer.clone(), v.view.borrow().latched?, v.view.clone())))
             .collect()
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    pub(crate) fn finished(&self) -> Vec<(String, u64, std::time::Instant)> {
+        let finished = |v: &View3| {
+            let done = v.view.borrow().finished();
+            done.into_iter()
+                .map(|(frame, at)| (v.layer.clone(), frame, at))
+                .collect::<Vec<_>>()
+        };
+        self.views.iter().flat_map(finished).collect()
     }
 
     fn image(&self, sha: &str) -> Option<Arc<RenderImage>> {
@@ -656,7 +653,7 @@ fn picture(evidence: &Path, sha: &str) -> Option<Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::Frame::new(rgba)])))
+    Some(Arc::new(RenderImage::new([image::shell::frame(rgba)])))
 }
 
 /// A panel's rect inside `area`: at its place from `area`'s corner, shrunk to fit when `area` is smaller, never grown.
@@ -678,7 +675,6 @@ impl Render for CanvasPanel {
         }
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
-        #[cfg(target_os = "macos")]
         let mut views = Vec::new();
         let drawn = self
             .shown
@@ -694,10 +690,9 @@ impl Render for CanvasPanel {
                     l.picture.as_deref().and_then(|s| self.image(s)),
                     name,
                 ));
-                #[cfg(target_os = "macos")]
                 views.push(
                     self.view_of(p.rect, l)
-                        .map(|v| (v.view.clone(), v.view.borrow().reason())),
+                        .map(|v| (v.view.clone(), v.view.borrow().reason(), v.layer.clone())),
                 );
             }
         }
@@ -731,14 +726,13 @@ impl Render for CanvasPanel {
             held.painted = true;
         }
         let names = layers.iter().filter_map(|(_, _, n)| n.clone());
-        #[cfg(target_os = "macos")]
         let names = names.chain(
-            (views.iter().flatten()).filter_map(|(_, why)| why.as_ref().map(|w| w.shown.clone())),
+            (views.iter().flatten())
+                .filter_map(|(_, why, _)| why.as_ref().map(|w| w.shown.clone())),
         );
         let names: Vec<Label> = names.map(Label::new).collect();
         let chrome = crate::chrome::of(window);
         let (muted, ground) = (chrome.ink_secondary, chrome.ground);
-        #[cfg(target_os = "macos")]
         let hover = chrome.hover;
         let s = crate::chrome::sizes();
         // #1498: the session's page, its items where they are drawn and its text selection's outline.
@@ -779,7 +773,7 @@ impl Render for CanvasPanel {
                 canvas(
                     move |area, window, cx| {
                         for label in &names {
-                            deep_text_gpui::prepare(label, window.scale_factor());
+                            deep_shell::ui::label::prepare(label, window.scale_factor());
                         }
                         let Some((rect, items, _)) = &listed else {
                             return Vec::new();
@@ -796,15 +790,18 @@ impl Render for CanvasPanel {
                     move |at, mut sourced, window, cx| {
                         area.set(Some(at));
                         let area = at;
+                        #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+                        crate::canvas_fixture::drew_window();
                         for (i, (rect, picture, name)) in layers.iter().enumerate() {
                             let panel = &bounds(*rect, area);
                             window.with_content_mask(Some(ContentMask { bounds: *panel }), |w| {
                                 // #2494: a 3D layer's slot, painted in place, or why its view draws nothing.
-                                #[cfg(target_os = "macos")]
-                                if let Some((view, why)) = &views[i] {
-                                    view.borrow_mut().paint(*panel, w);
+                                if let Some((view, why, _layer)) = &views[i] {
+                                    view.borrow_mut().paint(*panel, w, cx);
+                                    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+                                    crate::canvas_fixture::painted_slot(_layer, &view.borrow());
                                     if let Some(why) = why {
-                                        w.paint_quad(gpui_kit::fill(*panel, hover));
+                                        w.paint_quad(deep_shell::ui::fill(*panel, hover));
                                         let at = point(s.space(0), s.body.line + s.hairline);
                                         paint_label(
                                             panel.origin + at,
@@ -814,13 +811,7 @@ impl Render for CanvasPanel {
                                         );
                                     }
                                 }
-                                #[cfg(target_os = "macos")]
-                                let whole = !matches!(&views[i], Some((_, Some(_))));
-                                #[cfg(not(target_os = "macos"))]
-                                let whole = {
-                                    let _ = i;
-                                    true
-                                };
+                                let whole = !matches!(&views[i], Some((_, Some(_), _)));
                                 if let Some(picture) = picture.as_ref().filter(|_| whole) {
                                     let _ = w.paint_image(
                                         *panel,
@@ -846,7 +837,7 @@ impl Render for CanvasPanel {
                                         origin: panel.origin,
                                         size: size(measure(&label).width + s.space(1), s.body.line),
                                     };
-                                    w.paint_quad(gpui_kit::fill(tab, muted));
+                                    w.paint_quad(deep_shell::ui::fill(tab, muted));
                                     paint_label(
                                         panel.origin + point(s.space(0), s.hairline),
                                         &label,

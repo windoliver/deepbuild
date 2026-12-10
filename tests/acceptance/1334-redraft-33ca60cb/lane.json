@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: older-hook.test.mjs starts a real planted hub (deep hub run with DEEP_HUB_PLANT=contract-major-ahead), which binds its socket and the OTLP port under its own home, and runs target/debug/deep-hook against it", "slow": ["older-hook.test.mjs"] }

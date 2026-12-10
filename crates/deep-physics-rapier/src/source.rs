@@ -37,7 +37,7 @@ pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
         .flatten()
         .filter_map(|(_, w)| w.get("soft")?.as_object())
         .flatten();
-    let kept: Map<String, Value> = soft
+    let mut kept: Map<String, Value> = soft
         .filter_map(|(_, s)| {
             let item = scene.get("items")?.get(s.get("from")?.as_str()?)?;
             let sha = item.pointer("/params/sha256")?.as_str()?;
@@ -46,6 +46,26 @@ pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
             Some((sha.to_string(), json!(STANDARD.encode(bytes))))
         })
         .collect();
+    let shapes = worlds
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, w)| w.get("shapes")?.as_object())
+        .flatten();
+    for (_, s) in shapes {
+        let from = s.get("from");
+        let named = from.and_then(|f| f.get("asset")).and_then(Value::as_str);
+        let item = from
+            .and_then(|f| f.get("item"))
+            .and_then(Value::as_str)
+            .and_then(|i| scene.get("items")?.get(i))
+            .filter(|i| i["kind"] == "mesh.asset@1")
+            .and_then(|i| i.pointer("/params/sha256")?.as_str());
+        for sha in named.into_iter().chain(item) {
+            if let Some(bytes) = read(sha) {
+                kept.insert(sha.to_string(), json!(STANDARD.encode(bytes)));
+            }
+        }
+    }
     if kept.is_empty() {
         return Cow::Borrowed(scene);
     }
@@ -57,7 +77,7 @@ pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
 /// What the evidence store at `root` keeps under `sha` (`<first 2 hex>/<other 62 hex>`), through
 /// the checked read every store file takes (Asset): the name is 64 lowercase hex digits, the file
 /// is inside the store, and its bytes hash to the name.
-pub(crate) fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
+pub fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
     let named = sha.len() == 64 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let file = named.then(|| root.join(&sha[..2]).join(&sha[2..]))?;
     let bytes = std::fs::read(file).ok()?;
@@ -67,7 +87,12 @@ pub(crate) fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
 /// The wasm32 build: a balloon's or a volume's mesh is built by scene3d, which it doesn't link, so
 /// each is refused, naming the issue that brings it; ropes and cloth run as natively.
 #[cfg(target_arch = "wasm32")]
-pub fn expand(_: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
+pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
+    crate::shapes::built(scene, &soft(doc)?)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn soft(doc: &Value) -> Result<Value, Vec<Refusal>> {
     let soft = doc
         .get("soft")
         .and_then(Value::as_object)
@@ -135,9 +160,15 @@ fn placed(a: &Affine3, p: [f64; 3]) -> [f64; 3] {
 type Placed = Result<Vec<(String, Value, Affine3)>, String>;
 
 #[cfg(not(target_arch = "wasm32"))]
+pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
+    let doc = soft(scene, doc)?;
+    crate::shapes::built(scene, &doc)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// `doc`, a world document, with each balloon's and each volume's `mesh` built; unchanged when it
 /// has neither. Without a scene a volume is left to the reader, which refuses it.
-pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
+fn soft(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
     let Some(soft) = doc.get("soft").and_then(Value::as_object) else {
         return Ok(doc.clone());
     };

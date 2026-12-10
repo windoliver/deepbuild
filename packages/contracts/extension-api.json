@@ -27,7 +27,7 @@
     "variants": null,
     "since": "R1",
     "stability": "stable",
-    "digest": "d1:46c3dbcfad559c34095cc9d7c8428aaa48fd71662faa42a1e7aa6a186d629cc3",
+    "digest": "d1:19907812808bbd95e8d86cde5e042ef98267e3172deb6c2dadc34974fa310fa1",
     "params": {
       "type": "object",
       "properties": {
@@ -43,6 +43,18 @@
               "items": {
                 "type": "string"
               }
+            },
+            "codes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
             }
           },
           "required": [],

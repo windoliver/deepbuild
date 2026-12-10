@@ -1,0 +1,4 @@
+environment:
+  up: "node server.mjs"
+  ports: [web]
+  ready: { http: "http://127.0.0.1:${web}/health", within: 20 }

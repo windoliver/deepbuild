@@ -1,0 +1,17 @@
+{
+  "id": "canvas-showpiece-light",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "showpiece-light"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "showpiece_gpu_p50_ms": 10
+  },
+  "initialReason": "Issue #448 first measurement (#448.7c2475af): the merge base has no such task and reports no atmosphere table or capture timings. Release deep-gpu draws the castle's orbit with its sky's physical atmosphere, PCSS on the sun, contact shadows and two reflection probes, 300 frames at 30 fps at its own size with timings, five runs after a warm-up one, each a fresh process; the readings are the p50 GPU frame time after the first two frames, and frame 0's scene3d.atmosphere_tables and largest scene3d.probe_capture.<probe>. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#448.7c2475af"
+  ]
+}

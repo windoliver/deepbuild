@@ -454,13 +454,14 @@ pub fn needed() -> bool {
     disk() != Disk::Finished
 }
 
-/// Whether `root` holds nothing of DeepBuild's: the running app's claim on it (#994) isn't setup.
+/// Whether `root` holds nothing of DeepBuild's: the app's claim on it (#994) and its own folder (#1808) aren't setup.
 fn nothing_here(root: &Path) -> bool {
     std::fs::read_dir(root).map_or(true, |mut entries| {
         entries.all(|entry| {
             entry.is_ok_and(|entry| {
                 crate::single::FILES
                     .iter()
+                    .chain(&["app"])
                     .any(|file| entry.file_name() == *file)
             })
         })

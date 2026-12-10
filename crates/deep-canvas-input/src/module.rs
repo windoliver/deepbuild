@@ -129,9 +129,15 @@ fn register_all(r: &mut Registrar, planted: fn(&str) -> Planted, fault: Fault) {
     r.registry(kit::registry_with(planted(kit::DEVICE)));
     for (name, value) in kit::entries(planted) {
         r.entry(kit::REGISTRY, name, value, "R6");
+        if let Some(text) = kit::game::description(name).or(kit::device::description(name)) {
+            r.entry_described(text);
+        }
     }
     for (name, value) in classes::entries(fault) {
         r.entry(device::REGISTRY, &name, value, "R6");
+        if let Some(text) = device::description(&name) {
+            r.entry_described(text);
+        }
     }
 }
 

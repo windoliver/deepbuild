@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test starts a real hub that installs the bake plug-in and a planted tool and runs a 1,024 px ray-cast bake through the supervisor in the platform sandbox", "slow": ["ac1-tangent-normals.test.ts", "ac2-missed-and-curvature.test.ts"] }

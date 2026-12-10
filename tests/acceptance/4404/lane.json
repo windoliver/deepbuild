@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: existing-hub-suites.test.mjs runs #16's socket tests and #909's lock tests, which start real hubs on temp roots with deep-hook from this checkout's target/, built with cargo when it is missing, and wait up to 60 s for a hub to notice its lost lock", "slow": ["existing-hub-suites.test.mjs"] }

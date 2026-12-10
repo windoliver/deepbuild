@@ -13,7 +13,7 @@ use deep_canvas_sandbox::{kit, module};
 use serde_json::{json, Value};
 use web_time::Instant;
 
-use crate::{Call, Faults, Runner, Val, WASMTIME};
+use crate::{Call, Faults, Runner, Tier, Val, WASMTIME};
 
 /// The web player's implementation of sandbox@1: the browser's own WebAssembly engine runs the
 /// bytes the app rewrote.
@@ -344,17 +344,28 @@ pub struct Sandbox {
 impl Sandbox {
     /// The subset check, then the role's exports.
     pub fn check(&self, bytes: &[u8], role: &str, budget: &Budget) -> Result<(), Vec<Refusal>> {
+        self.check_importing(bytes, role, budget, &[])
+    }
+
+    pub fn check_importing(
+        &self,
+        bytes: &[u8],
+        role: &str,
+        budget: &Budget,
+        admitted: &[&str],
+    ) -> Result<(), Vec<Refusal>> {
         let features = if self.planted.parser_defaults {
             check::parser_defaults()
         } else {
             SUBSET
         };
-        check::check(
+        check::check_importing(
             bytes,
             &Limits {
                 features,
                 memory: budget.memory,
             },
+            admitted,
         )?;
         check::check_role(bytes, role)
     }
@@ -366,7 +377,18 @@ impl Sandbox {
         role: &str,
         budget: &Budget,
     ) -> Result<(Rewritten, f64), Result<Vec<Refusal>, String>> {
-        self.check(bytes, role, budget).map_err(Ok)?;
+        self.rewrite_importing(bytes, role, budget, &[])
+    }
+
+    pub fn rewrite_importing(
+        &self,
+        bytes: &[u8],
+        role: &str,
+        budget: &Budget,
+        admitted: &[&str],
+    ) -> Result<(Rewritten, f64), Result<Vec<Refusal>, String>> {
+        self.check_importing(bytes, role, budget, admitted)
+            .map_err(Ok)?;
         let t = Instant::now();
         let mode = if role == "logic" {
             rewrite::Mode::Logic
@@ -424,11 +446,16 @@ impl Sandbox {
     ) -> Result<Ran, String> {
         // A validator's memory is its asset plus 4 MiB, whatever the program declares (#415).
         let pages = (role == "validator").then(|| budget.memory.div_ceil(PAGE));
-        let mut r = Runner::sized(
+        let tier = match self.planted.engine.wasmtime_fuel {
+            true => Tier::Optimized,
+            false => Tier::Fast,
+        };
+        let mut r = Runner::tiered(
             rewritten,
             pages,
             self.planted.engine,
             at == Offsets::Written,
+            tier,
         )?;
         let call = |export: &str, args: Vec<Val>| Call {
             export: export.into(),

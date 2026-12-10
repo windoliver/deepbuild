@@ -1,0 +1,24 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "    // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.",
+        "    this.pool?.close(true);"
+      ],
+      "wrong": [
+        "    // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.",
+        "    this.pool?.close();"
+      ]
+    },
+    {
+      "find": [
+        "    // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).",
+        "    this.pool?.close(true);"
+      ],
+      "wrong": [
+        "    // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).",
+        "    this.pool?.close();"
+      ]
+    }
+  ]
+}

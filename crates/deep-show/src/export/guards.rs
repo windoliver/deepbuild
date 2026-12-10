@@ -77,6 +77,7 @@ pub(crate) fn licenses(doc: &Value) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
 
 /// The bytes free on the volume that holds `at` (its nearest existing folder), as the file
 /// system reports them to this process.
+#[cfg(unix)]
 pub(crate) fn free_bytes(at: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let mut p = at;
@@ -88,6 +89,35 @@ pub(crate) fn free_bytes(at: &Path) -> Option<u64> {
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
     (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0)
         .then(|| s.f_bavail as u64 * s.f_frsize as u64)
+}
+
+#[cfg(windows)]
+pub(crate) fn free_bytes(at: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            folder: *const u16,
+            to_caller: *mut u64,
+            total: *mut u64,
+            free: *mut u64,
+        ) -> i32;
+    }
+    let mut p = at;
+    while !p.exists() {
+        p = p.parent()?;
+    }
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    let mut to_caller = 0;
+    (unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut to_caller,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    } != 0)
+        .then_some(to_caller)
 }
 
 /// The readiness gate's disk count: whether `needed` bytes fit the volume that holds `at`, and

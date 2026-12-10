@@ -50,7 +50,39 @@ import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type 
 import type { CallContext, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
-import { ownProcess } from './adapter-facts.js';
+import { adapterOf, ownProcess } from './adapter-facts.js';
+
+const factsOf = (agent: string): Obj => (adapterOf(agent)?.facts ?? {}) as Obj;
+const transcriptsOf = (agent: string): Obj => (isObj(factsOf(agent).transcripts) ? factsOf(agent).transcripts : {}) as Obj;
+const mappedOf = (agent: string, at: string): Obj => {
+  const mapping = factsOf(agent).mapping;
+  const entry = isObj(mapping) ? mapping[at] : undefined;
+  return (isObj(entry) ? entry : {}) as Obj;
+};
+const keepsNoTranscript = (agent: string): boolean => String(transcriptsOf(agent).conformance ?? '').endsWith('/none');
+const mayOmitTranscript = (agent: string): boolean => {
+  const events = factsOf(agent).events;
+  const versions = isObj(events) && isObj(events.versions) ? Object.values(events.versions) : [];
+  return versions.some((byEvent) => isObj(byEvent) && Object.values(byEvent).some((e) => isObj(e) && isObj(e.required) && e.required.transcript_path === 'string|null'));
+};
+const transcriptAnywhere = (agent: string): boolean => transcriptsOf(agent).anywhere === true;
+const keepsThreads = (agent: string): boolean => {
+  const data = mappedOf(agent, 'SessionStart').data;
+  return isObj(data) && data.thread !== undefined;
+};
+const subagentField = (agent: string): string | undefined => {
+  const field = mappedOf(agent, 'common').subagent;
+  return typeof field === 'string' ? field : undefined;
+};
+const transcriptHomes = (agent: string, root: string): string[] => {
+  const t = transcriptsOf(agent);
+  const home = (Array.isArray(t.home) ? t.home : []).find((h): h is string => typeof h === 'string' && h.startsWith('~/'));
+  const folder = String(t.path ?? '').split('/')[0];
+  if (!home || !folder || folder.includes('{')) return [];
+  const derived = join(homedir(), home.slice(2), folder);
+  const recorded = sessionHomes(root);
+  return recorded.includes(derived) ? recorded : [derived];
+};
 import { DAY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
 
 /** How long a call with no end yet keeps its session at work through quiet hooks (#2021): Claude Code's Bash tool's own limit. */
@@ -429,7 +461,7 @@ export class SessionState {
    * its session.gone, lease or not (#992). Only a process two of its hooks named is watched. A process is checked each tick, and its start time, which tells a reused
    * ID apart, every half minute; a ps that fails proves nothing.
    */
-  async goneSessions(): Promise<void> {
+  async goneSessions(): Promise<boolean> {
     const now = Date.now();
     // An agent the last hub watched, whose session no hook has brought to this one yet.
     for (const [id, cursor] of [...this.options.transcripts().cursors]) {
@@ -465,11 +497,12 @@ export class SessionState {
       this.letGoLive(session.id);
       this.options.services.siblings.died(session.id);
       await this.options.events.appendSession(session.id, session.agent, 'session.gone', { pid: session.pid, start: session.start }).catch(() => undefined);
-      if (session.agent === 'codex' && this.options.settings.plant !== 'leaves-codex-session-open') await this.closedAtExit(session).catch(() => undefined);
+      if (keepsThreads(session.agent) && this.options.settings.plant !== 'leaves-codex-session-open') await this.closedAtExit(session).catch(() => undefined);
       this.endedOrder.delete(session.id);
       this.endedOrder.add(session.id);
       this.forgetEnded();
     }
+    return [...this.options.transcripts().cursors.values()].some((c) => c.watch) || [...this.sessions.values()].some((s) => !s.ended && s.pid && s.watched);
   }
 
   /**
@@ -505,9 +538,10 @@ export class SessionState {
    * end: the rollout is copied from there and the session ends as a SessionEnd ends it (#342). An interrupted session's Archive
    * ends it too. One whose rollout is back where it was has been unarchived, and goes on.
    */
-  async archivedThreads(): Promise<void> {
+  async archivedThreads(): Promise<boolean> {
+    const watching = [...this.sessions.values()].some((s) => !s.ended || s.interrupted);
     const open = [...this.sessions.values()].filter((s) => (!s.ended || s.interrupted) && !existsSync(s.transcript));
-    if (!open.length) return;
+    if (!open.length) return watching;
     const archived = await this.options.services.archivedSessions!();
     for (const session of open) {
       if (!archived.has(letters(session.id)) || (session.ended && !session.interrupted)) continue;
@@ -519,6 +553,7 @@ export class SessionState {
       this.endedOrder.add(session.id);
       this.forgetEnded();
     }
+    return watching;
   }
 
   /**
@@ -964,23 +999,25 @@ export class SessionState {
     // A Codex hook may carry no transcript path (its facts: `transcript_path: string|null`); such a session is checked by
     // its working folder and process tree alone, and nothing is read from a transcript for it (#806).
     // paseo's plugin keeps no transcript: its sessions are checked by working folder and the plugin's process (#55).
-    const none = (meta.agent === 'codex' && !meta.transcript) || meta.agent === 'paseo';
+    const none = (mayOmitTranscript(meta.agent) && !meta.transcript) || keepsNoTranscript(meta.agent);
     // A session is on the host its first hook's connection came over (#999).
     if (meta.host && meta.session && !this.sessionHosts.has(meta.session)) this.sessionHosts.set(meta.session, meta.host);
     if (meta.host && meta.session && meta.cwd && !this.sessionTops.has(meta.session)) this.sessionTops.set(meta.session, this.options.services.hosts.sessions.topOf(meta.host, meta.cwd));
     if (!meta.session || !meta.cwd || (!none && !isAbsolute(meta.transcript))) return false;
     // A session on a host (#999) keeps its transcript under its agent's home there, and its process is read there.
-    const homes = meta.host ? [`${this.options.services.hosts.sessions.home(meta.host) ?? ''}/.claude/projects`] : meta.agent === 'codex' ? sessionHomes(this.options.services.root.dir) : [join(homedir(), '.claude', 'projects')];
+    const homes = meta.host ? [`${this.options.services.hosts.sessions.home(meta.host) ?? ''}/.claude/projects`] : transcriptHomes(meta.agent, this.options.services.root.dir);
     const named = none ? '' : resolve(meta.transcript);
     // pi's --session-dir puts a session's file anywhere; its package runs inside pi, and pi's process is what is checked.
-    if (!none && meta.agent !== 'pi' && !homes.some((home) => isUnder(named, home))) return false;
+    if (!none && !transcriptAnywhere(meta.agent) && !homes.some((home) => isUnder(named, home))) return false;
     // Nothing is read here from a transcript that is on a host: a file at the same path here is another's.
     const transcript = meta.host ? '' : named;
     const start = await this.startOf(meta.ppid, false, meta.host);
     if (!start) return false;
     const session = this.sessions.get(meta.session);
     // A Codex subagent's SubagentStart names the child's own rollout, whose file ends in its agent_id, with the root's session ID.
-    const child = meta.agent === 'codex' && meta.fields?.agent_id && transcript.endsWith(`-${meta.fields.agent_id}.jsonl`);
+    const sub = keepsThreads(meta.agent) ? subagentField(meta.agent) : undefined;
+    const childId = sub === undefined ? undefined : (meta.fields as Obj | undefined)?.[sub];
+    const child = Boolean(childId) && transcript.endsWith(`-${String(childId)}.jsonl`);
     if (!session) {
       // A child's rollout is no root's: the root's own next hook establishes the session.
       if (child) return false;
@@ -1000,7 +1037,7 @@ export class SessionState {
     // ended, it is bound to that process from its start. A Claude Code session resumed in a new process (`--resume`, the
     // desktop app opened again) is too, by its own resume start (#1033).
     const binaries = ownProcess(meta.agent);
-    const resumed = meta.fields?.source === 'resume' || (meta.agent === 'codex' && meta.fields?.source === 'startup');
+    const resumed = meta.fields?.source === 'resume' || (keepsThreads(meta.agent) && meta.fields?.source === 'startup');
     // A resume rereads launch facts as before, even when it names the same PID (#2329).
     if (meta.event === 'SessionStart' && resumed) {
       this.processReads.set(session, { pid: session.pid, start: session.start });
@@ -1017,7 +1054,7 @@ export class SessionState {
       const was = await this.startOf(session.pid, true);
       return was === undefined ? !running(session.pid) : was !== session.start;
     };
-    if (meta.agent === 'pi' && session.agent === 'pi' && meta.event === 'SessionStart' && transcript === session.transcript && await gone()) {
+    if (transcriptAnywhere(meta.agent) && transcriptAnywhere(session.agent) && meta.event === 'SessionStart' && transcript === session.transcript && await gone()) {
       Object.assign(session, { pid: meta.ppid, start, cwd: meta.cwd, watched: false });
       return true;
     }
@@ -1136,7 +1173,8 @@ export class SessionState {
     const raw: RecordStore['raw'] = (q, values) => this.options.services.record.raw(q, values);
     // A reader sees a session whose events it may see (#1337); a session that ended without a turn ending settles there.
     const visible = seen ? ` AND id IN (SELECT session_id FROM events WHERE session_id IS NOT NULL${seen})` : '';
-    const table = `(SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1${visible})`;
+    const ended = "(SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind IN ('session.start', 'session.end') AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))";
+    const table = `(SELECT sessions.*, ended_log_pos AS settled_at FROM sessions WHERE ended_log_pos IS NOT NULL${visible} UNION ALL SELECT sessions.*, ${ended} AS settled_at FROM sessions WHERE ended_log_pos IS NULL${visible})`;
     const older = (at: { at: number; id: string }) => ['settled_at IS NOT NULL AND (settled_at < ? OR (settled_at = ? AND id < ?))', [at.at, at.at, at.id]] as const;
     const from = params.page === undefined ? undefined : cursorAt(params.page);
     let found: Record<string, unknown>[];

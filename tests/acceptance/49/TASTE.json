@@ -4,6 +4,12 @@
   "verdict": "looks_right",
   "who": "the implementing agent, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
   "when": "2026-12-01T21:50:00+08:00",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "files": {
     "report.html": "d47a9845b376c206002d62a9262d966cb4262e70fce9b08db534a4a479f0b562",
     "report.png": "9b50db6f646d7c0da240a736236cb0aa49842fdc536b06f30a804a89a730b79f",

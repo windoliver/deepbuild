@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { callAsYou } from './client.js';
+import { writeRulesBin } from './rules-bin.js';
 import { writeSynced } from './vfs.js';
 import type { Plant } from './wire.js';
 
@@ -217,7 +218,7 @@ export async function addGuards(dir: string, given: unknown, o: { deepHook: stri
   const rules = { v: 1, entries, classes: o.classes, ...hookTables(), ...(Array.isArray(current.standing) ? { standing: current.standing } : {}) };
   // The proofs first: a cut between the two writes leaves an older rules.json whose proofs are all still read.
   writeSynced(join(dir, PROOFS), Buffer.from(`${JSON.stringify({ v: 1, proofs: { ...kept.proofs, ...Object.fromEntries(names.map((n) => [n, proofs[n]])) } }, null, 2)}\n`));
-  writeSynced(file, Buffer.from(`${JSON.stringify(rules, null, 2)}\n`));
+  writeRules(dir, `${JSON.stringify(rules, null, 2)}\n`);
   return { status: 'installed', names };
 }
 
@@ -243,7 +244,12 @@ function rewriteRules(dir: string, change: (current: Obj & { entries: Obj }) => 
     return;
   }
   const changed = isObj(current.entries) ? change(current as Obj & { entries: Obj }) : undefined;
-  if (changed) writeSynced(file, Buffer.from(`${JSON.stringify({ ...current, ...changed }, null, 2)}\n`));
+  if (changed) writeRules(dir, `${JSON.stringify({ ...current, ...changed }, null, 2)}\n`);
+}
+
+export function writeRules(dir: string, text: string): void {
+  writeSynced(join(dir, 'rules.json'), Buffer.from(text));
+  writeRulesBin(dir, text);
 }
 
 export function restoreShippedEntries(dir: string): void {

@@ -1,0 +1,67 @@
+Base commit: 5aee25592 ("Merge pull request #4641 ...", origin/main)
+Run in the blind job's worktree at the base, with only this folder added (untracked); node_modules from npm ci.
+Date: 2026-12-03  Node v26.14.0  vitest 5.0.5  darwin-arm64  cargo from rustup (the checkout's 1.99.1)
+JAVA=openjdk 27.0.1.1 (Homebrew), TLA2TOOLS=<tmp>/tla/tla2tools.jar. 1-minute load during the runs: about 20 to 34.
+Trimmed to the summary and each failure's first lines; home folders written as ~.
+
+== Run 1: AC1 to AC4 ==
+Command: PATH=<rustup bin>:$PATH JAVA=... TLA2TOOLS=... CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/4420 --no-file-parallelism ac1-model ac2-seat-spoof ac3-start-once ac4-stalled-idle
+
+ ❯ ac4-stalled-idle.test.ts (4 tests | 2 failed) 33587ms
+ ❯ ac1-model.test.ts (4 tests | 4 failed) 6ms
+ ❯ ac2-seat-spoof.test.ts (2 tests | 2 failed) 1123ms
+ ❯ ac3-start-once.test.ts (2 tests | 2 failed) 2976ms
+      Tests  10 failed | 2 passed (12)
+
+FAIL ac1-model > AC1 #4420.bddade47 TLC checks formal/tla-trust/RelayAndLearnedLayer.tla with its .cfg exhaustively and finds 0 violations of NoSeatSpoofing, StartAtMostOnce, BoundedRelayOutbox
+  AssertionError: RelayAndLearnedLayer.tla defines NoSeatSpoofing: expected '---- MODULE RelayAndLearnedLayer ----…' to match /^\s*NoSeatSpoofing\s*(\([^)]*\))?\s*…/m
+FAIL ac1-model > AC1 #4420.bddade47 a planted config where the relay forwards a frame whose player byte is not its sender's seat (...skips-seat-check.cfg) makes TLC find NoSeatSpoofing violated
+  AssertionError: RelayAndLearnedLayer.skips-seat-check.cfg exists: expected false to be true
+FAIL ac1-model > AC1 #4420.bddade47 a planted config where the relay seats a join after start until the first frame is forwarded (...joins-after-start.cfg) makes TLC find StartAtMostOnce violated
+  AssertionError: RelayAndLearnedLayer.joins-after-start.cfg exists: expected false to be true
+FAIL ac1-model > AC1 #4420.bddade47 a planted config where the relay queues to a seat that stopped reading with no bound (...unbounded-outbox.cfg) makes TLC find BoundedRelayOutbox violated
+  AssertionError: RelayAndLearnedLayer.unbounded-outbox.cfg exists: expected false to be true
+  Expected reason: the base model is #4421's learned layer only; it has no relay invariants and no relay planted configs.
+
+FAIL ac2-seat-spoof > AC2 #4420.bc31acb0 on the shipped relay, seat 0 of a started three-seat match sending a frame stamped player 1 delivers zero bytes of it to seats 1 and 2, ...
+  AssertionError: the shipped relay forwards no spoofed frame:
+    the shipped relay: seat 1 received 47 bytes of a frame stamped player 1 that seat 0 sent
+    the shipped relay: seat 2 received 47 bytes of a frame stamped player 1 that seat 0 sent
+  Expected reason: finding 1 holds on main; forward() checks only frame[..16], never frame[16] == from.
+FAIL ac2-seat-spoof > AC2 #4420.bc31acb0 a planted relay that skips the frame[16] == sender check (deep-relay --planted skips_seat_check) delivers the spoofed frame and fails
+  Error: deep-relay --planted skips_seat_check exited 2 before it listened; stderr: deep-relay: no planted relay skips_seat_check
+
+FAIL ac3-start-once > AC3 #4420.916a2261 on the shipped relay, after a two-seat match starts and seat 1 leaves before any binary frame, a new connection's join is refused "started" and seat 0 hears start exactly once
+  AssertionError: the shipped relay starts a match once:
+    the shipped relay: a new connection joined match <hex> after its start, before any frame: {"joined":{"player":1}}
+    the shipped relay: the new connection was sent a start
+    the shipped relay: seat 0 was sent start 2 times, not once
+  Expected reason: finding 2 holds on main; control() reads "running" from held.forwarded, not from the start.
+FAIL ac3-start-once > AC3 #4420.916a2261 a planted relay that reads "running" from the first forwarded frame ... (deep-relay --planted joins_after_start_before_frame) ...
+  Error: deep-relay --planted joins_after_start_before_frame exited 2 before it listened; stderr: deep-relay: no planted relay joins_after_start_before_frame
+
+FAIL ac4-stalled-idle > AC4 #4420.9c6f98e9 a planted relay whose outbox to a seat has no bound (deep-relay --planted unbounded_outbox) ...
+  Error: deep-relay --planted unbounded_outbox exited 2 before it listened; stderr: deep-relay: no planted relay unbounded_outbox
+FAIL ac4-stalled-idle > AC4 #4420.9c6f98e9 a planted relay that wakes every 2 ms for each idle connection (deep-relay --planted busy_poll) ...
+  Error: deep-relay --planted busy_poll exited 2 before it listened; stderr: deep-relay: no planted relay busy_poll
+
+PASS at the base, said plainly: AC4's two shipped-relay tests.
+  Rerun of those two with --reporter=verbose for their readings:
+  AC4 #4420.9c6f98e9 the shipped relay's peak resident memory with a stalled reader: 10.0 MiB
+  AC4 #4420.9c6f98e9 the shipped relay's CPU with 50 idle connections: 0.000 s over 30 s = 0.000%
+  The base relay is already one poll() loop with no per-connection thread or 2 ms timer, and a stalled
+  reader is closed through its 1 MiB write buffer (reason "left", as #281 AC9 asserts). Finding 3 does
+  not hold on main. AC4 is proved on the implementation through its two twins.
+  Check of the reading's reach (scratch probe, not committed): a process with 50 timers at 2 ms read
+  0.31 s over 30 s = 1.033% by the same ps reading, ten times the 0.1% bound.
+
+== Run 2: AC5 ==
+Command: same environment, node node_modules/vitest/vitest.mjs run --root tests/acceptance/4420 ac5-309-unchanged
+
+First run, before `npm run build --workspaces`: 1 failed | 1 passed. Three #309 tests were BLOCKED, not failed by the relay:
+  BLOCKED relay-kit: packages/contracts/dist is not built; run npm run build --workspaces
+  (#309.1 the local preflight runs the relay suite ..., #309.5 the kit ..., #309.5 a protocol change ... interop_shipped_only)
+After `npm run build --workspaces`, one rerun:
+      Tests  2 passed (2)
+PASS at the base, said plainly: #309 passes whole and is unchanged, as expected before any change.

@@ -28,7 +28,7 @@ import { counted, rebuilding, replayingOf } from './replay.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { lingers, serviceFile } from './service.js';
 import { relationItems } from './setup.js';
-import { describe, unrunnable } from './hook-programs.js';
+import { describe, entryPrograms, unrunnable } from './hook-programs.js';
 import { PROOFS, proofsProblem } from './guards.js';
 import { claudeHomes, denyHolds, homeMods, loginPlan, managedSettings, overrideWords } from './mods.js';
 import { probeSignIn } from './sign-in.js';
@@ -156,26 +156,12 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
       if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} since the hub started`, 'Run deep_kinds once, or show a document that names a pack, then `deep doctor` again.');
       if (!refused.length && !unchecked.length) add('canvas.packs', 'deepbuild', 'healthy', 'ok', `the release's ${packs.length} packs passed the pack check and are installed`, 'Nothing to do.');
       // What macOS says of the app's notifications (#994): only the app can read it, so with no reading it isn't checked.
-      const setting = reply.result.notifications;
-      if (setting === 'allowed') add('app.notifications', 'deepbuild', 'healthy', 'ok', 'macOS shows the app\'s notifications', 'Nothing to do.');
-      else if (setting === 'denied') add('app.notifications', 'deepbuild', 'notifications_off', 'fail', 'macOS has Allow notifications off for DeepBuild, so no ask can notify you', 'Turn on Allow notifications for DeepBuild in System Settings > Notifications.');
-      else if (setting === 'alerts_none') add('app.notifications', 'deepbuild', 'notifications_off', 'fail', 'macOS has DeepBuild\'s Alert style set to None, so no ask can notify you', 'Pick an Alert style for DeepBuild in System Settings > Notifications.');
-      else add('app.notifications', 'deepbuild', 'not_checked', 'skip', 'the app hasn\'t reported its notification setting since the hub started', 'Open DeepBuild, then run deep doctor again.');
+      items.push(notificationsItem(reply.result.notifications));
     } catch (error) {
       add('hub.jobs', 'deepbuild', 'not_checked', 'skip', `the hub's health couldn't be read: ${error instanceof Error ? error.message : String(error)}`, 'Run `deep hub status` by hand.');
     }
   }
-  try {
-    let at = root;
-    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
-    const free = recordRoom(at);
-    if (free < RECORD_FLOOR) {
-      const [own, cache] = await Promise.all([sizeOf(root), sizeOf(join(root, 'cache'))]);
-      add('hub.disk', 'deepbuild', 'disk_low', 'fail', `${sized(free)} free on the disk where ${root} lives; DeepBuild uses ${sized(own)} there, ${sized(cache)} of it in ${join(root, 'cache')}, which it can rebuild`, `Clear the ${sized(cache)} DeepBuild can rebuild, or free some space: new work waits until the record has room to write.`);
-    } else add('hub.disk', 'deepbuild', 'healthy', 'ok', `${sized(free)} free where ${root} lives`, 'Nothing to do.');
-  } catch (error) {
-    add('hub.disk', 'deepbuild', 'not_checked', 'skip', `the free space at ${root} couldn't be read: ${error instanceof Error ? error.message : String(error)}`, 'Check the disk by hand.');
-  }
+  items.push(await diskItem(root));
   const kept = rootOf(root).kept;
   if (existsSync(kept)) {
     const at = statSync(kept);
@@ -195,14 +181,11 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   const file = claudeSettings();
   const settings = readJson(file);
   const record = installed(root);
-  items.push(...hookItems(env, options.cwd).filter((i) => i.agent === 'claude-code'));
+  items.push(...hookItems(env, options.cwd).filter((i) => !i.item.startsWith('codex.')));
   if (record) for (const order of hookOrders(settings, commands(record))) add('claude.hook_order', 'claude-code', 'healthy', 'ok', order, 'Nothing to do: Claude Code starts a hook\'s entries together, so none waits on another; this is the order it reads them in.');
   items.push(...relationItems());
   items.push(...deprecatedItems(root));
-  const user = readJson(join(homedir(), '.claude.json'));
-  const server = isObj(user?.mcpServers) ? user.mcpServers.deepbuild : undefined;
-  if (isObj(server) && Array.isArray(server.args) && server.args.includes('mcp')) add('claude.mcp', 'claude-code', 'healthy', 'ok', `DeepBuild's MCP server is registered at user scope in ~/.claude.json (${String(server.command)} ${server.args.join(' ')})`, 'Nothing to do.');
-  else add('claude.mcp', 'claude-code', 'mcp_unregistered', 'fail', 'DeepBuild\'s MCP server isn\'t registered in ~/.claude.json, so sessions can\'t ask you or claim done', 'Run `deep setup`.');
+  items.push(mcpItem());
   const line = isObj(settings?.statusLine) ? String(settings.statusLine.command) : '';
   if (FORWARDER.test(line)) add('claude.statusline', 'claude-code', 'healthy', 'ok', `the status line forwarder runs in ${file}, then your own status line`, 'Nothing to do.');
   else add('claude.statusline', 'claude-code', 'statusline_missing', 'warn', `${file}'s statusLine isn't DeepBuild's forwarder, so the plan windows aren't read`, 'Run `deep setup`, which puts the forwarder in front of your own status line.');
@@ -312,6 +295,53 @@ function programItems(): Item[] {
   return [{ item: 'hub.program', agent: 'deepbuild', code: 'binary_missing', level: 'fail', evidence: `DeepBuild's ${gone.map((r) => `${r.what} runs ${r.path}`).join(', and its ')}, which is gone, as an upgrade of Node removes the version it replaced`, fix: 'Run `deep setup`, which points them at the Node installed now.' }];
 }
 
+const itemOf = (item: string, agent: string) => (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item, agent, code, level, evidence, fix });
+
+function notificationsItem(setting: unknown): Item {
+  const add = itemOf('app.notifications', 'deepbuild');
+  if (setting === 'allowed') return add('healthy', 'ok', 'macOS shows the app\'s notifications', 'Nothing to do.');
+  if (setting === 'denied') return add('notifications_off', 'fail', 'macOS has Allow notifications off for DeepBuild, so no ask can notify you', 'Turn on Allow notifications for DeepBuild in System Settings > Notifications.');
+  if (setting === 'alerts_none') return add('notifications_off', 'fail', 'macOS has DeepBuild\'s Alert style set to None, so no ask can notify you', 'Pick an Alert style for DeepBuild in System Settings > Notifications.');
+  return add('not_checked', 'skip', 'the app hasn\'t reported its notification setting since the hub started', 'Open DeepBuild, then run deep doctor again.');
+}
+
+async function diskItem(root: string): Promise<Item> {
+  const add = itemOf('hub.disk', 'deepbuild');
+  try {
+    let at = root;
+    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+    const free = recordRoom(at);
+    if (free >= RECORD_FLOOR) return add('healthy', 'ok', `${sized(free)} free where ${root} lives`, 'Nothing to do.');
+    const [own, cache] = await Promise.all([sizeOf(root), sizeOf(join(root, 'cache'))]);
+    return add('disk_low', 'fail', `${sized(free)} free on the disk where ${root} lives; DeepBuild uses ${sized(own)} there, ${sized(cache)} of it in ${join(root, 'cache')}, which it can rebuild`, `Clear the ${sized(cache)} DeepBuild can rebuild, or free some space: new work waits until the record has room to write.`);
+  } catch (error) {
+    return add('not_checked', 'skip', `the free space at ${root} couldn't be read: ${error instanceof Error ? error.message : String(error)}`, 'Check the disk by hand.');
+  }
+}
+
+function mcpItem(): Item {
+  const add = itemOf('claude.mcp', 'claude-code');
+  const user = readJson(join(homedir(), '.claude.json'));
+  const server = isObj(user?.mcpServers) ? user.mcpServers.deepbuild : undefined;
+  if (isObj(server) && Array.isArray(server.args) && server.args.includes('mcp')) return add('healthy', 'ok', `DeepBuild's MCP server is registered at user scope in ~/.claude.json (${String(server.command)} ${server.args.join(' ')})`, 'Nothing to do.');
+  return add('mcp_unregistered', 'fail', 'DeepBuild\'s MCP server isn\'t registered in ~/.claude.json, so sessions can\'t ask you or claim done', 'Run `deep setup`.');
+}
+
+export async function stopItems(env: NodeJS.ProcessEnv, cwd: string, notifications: unknown): Promise<Item[]> {
+  return [...hookItems(env, cwd), mcpItem(), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
+}
+
+export function stopInputs(env: NodeJS.ProcessEnv, cwd: string): { read: string[]; run: string[] } {
+  const root = installedRoot();
+  const project = join(topLevel(cwd), '.claude');
+  const programs = [serviceArgs(serviceFile())?.[0], mcpProgram()].filter((p): p is string => p?.startsWith('/') === true);
+  return {
+    read: [claudeSettings(), join(project, 'settings.json'), join(project, 'settings.local.json'), managedSettings(env), join(homedir(), '.claude.json'), serviceFile(),
+      ...['claude-hooks.json', 'codex-hooks.json', 'codex-trust.json'].map((name) => join(root, name)), ...['config.toml', 'hooks.json'].map((name) => join(recordedHome(root), name))],
+    run: [...entryPrograms(root), ...programs, ...(env.PATH ?? '').split(delimiter).filter(Boolean).map((dir) => join(dir, facts('codex').process.binary))],
+  };
+}
+
 /**
  * Whether each agent's hooks reach DeepBuild (#2019): installed, able to run, on, as setup wrote them and trusted, each
  * an item with its fix. `deep doctor` lists them in its order, and the Agents page names an agent whose sessions can't
@@ -331,7 +361,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   else {
     // The planted wrong program takes setup's record as the installation and never reads your settings file.
     const missing = plant() === 'doctor-misses-hooks' ? [] : Object.entries(record.hooks).filter(([event, groups]) => groups.some((g) => (g.hooks as Obj[]).some((h) => !present(event, String(h.command))))).map(([event]) => event);
-    const gone = cantRun.filter((u) => u.agent === 'claude-code');
+    const gone = cantRun.filter((u) => u.file === file);
     if (missing.length) add('claude.hooks', 'claude-code', 'hooks_missing', 'fail', `DeepBuild's ${missing.join(', ')} hook entr${missing.length === 1 ? 'y is' : 'ies are'} missing from ${file}, so those hooks don't reach the hub`, 'Run `deep setup`, which writes them back beside yours.');
     else if (gone.length) for (const u of gone) add('claude.hooks', 'claude-code', 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     else add('claude.hooks', 'claude-code', 'healthy', 'ok', `DeepBuild's entries for ${Object.keys(record.hooks).join(', ')} are in ${file}`, 'Nothing to do.');
@@ -341,7 +371,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   if (hooksDisabled(root)) add('codex.hooks_enabled', agent, 'hooks_disabled', 'fail', `${join(recordedHome(root), 'config.toml')} has hooks = false under [features], so DeepBuild's hooks won't run there; setup never flips your setting`, 'Take hooks = false out of [features] if you want DeepBuild to hear Codex sessions.');
   if (installedCodex(root)) {
     const changed = modified(root);
-    const gone = unrunnable(root).filter((u) => u.agent === 'codex');
+    const gone = unrunnable(root).filter((u) => u.file === join(recordedHome(root), 'hooks.json'));
     for (const text of changed) add('codex.hooks', agent, 'hooks_modified', 'fail', text, `Put the entry back as ${root}/codex-hooks.json has it, then approve it once in /hooks if Codex asks.`);
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');

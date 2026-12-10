@@ -1,0 +1,62 @@
+The #4295 suite run once at base commit 6db2698b70c0a4aee6a0b06311b66c83618152ea (no implementation of #4295; it is
+also the merge base `git merge-base HEAD origin/main` gave), on December 3, 2026, on macOS 27.2 arm64 (shared; 1-minute
+load 31 when it was queued, 13 when it ended), Node 26.14.0, vitest 5.0.5, cargo and rustc 1.99.1. The debug
+deep-physics was built first through scripts/lease (exit 0, 18 min 38 s); the run itself ran under scripts/lease and
+waited about an hour for its build grant before it started.
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4295 --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 7 failed (7); Tests 10 failed | 2 passed (12); 1,336 s, nearly all of it
+ac7-check-and-unchanged.test.ts building this checkout's release deep-physics and the merge base's in its own
+checkout and target folder. Every failing test fails at its own assertion; none fails at an import, in a build or at
+a timeout, and none is BLOCKED or INCONCLUSIVE.
+
+- The right-program tests of criteria 1 to 5 fail because the base refuses the pair: every bake of a pair motor is
+  refused with unknown_field at joints/axle/motor/stall ("the fields are mode, target, max_force, max_torque, hz,
+  damping_ratio").
+- Criterion 6's two tests fail because the base refuses the drive pair: unknown_field at track/0/stall (level) and
+  track/2/stall (slope), "its fields are force".
+- Criterion 7's check test fails on each of its four reasons: a stall of 0, a free speed of −20 rad/s and a cap beside
+  the pair raise unknown_field at joints/axle/motor/stall, not out_of_range at their paths, and the 0.001 kg·m²
+  flywheel raises no physics.motor_step.
+- The two planted tests fail because the base lacks the planted names: `--planted motor_cap_held_at_stall` and
+  `--planted motor_cap_never_past_stall` exit 2 with {"ok":false,"code":"bad_input"}.
+- Two tests pass at the base, as their criteria say they should: criterion 1's motor written with a cap of 2 N·m reads
+  20 rad/s at 5 s within 1%, and criterion 7's capped world (the flywheel capped at 2 N·m under the capped 0.981 N·m
+  load, 2 s at 120 Hz) bakes the merge base's record key and bytes.
+
+Checked at the base before the run, with a probe (not committed) on the base's debug deep-physics and this suite's
+flywheel: the capped flywheel's `spin` reads 10.004 rad/s at 2.5 s and 19.989 at 5 s (the issue's probe: 10.00 and
+20.00); under the capped 0.981 N·m load motor it reads 5.097 at 2.5 s, 10.193 at 5 s and 19.989 at 10 s, so the load
+presses at its cap, 1.019 N·m net on 0.5 kg·m²; `outputs.series.spin` holds steps + 1 samples at frame_rate
+"120/1", sample 0 at 0°.
+
+What couldn't be run at the base: the passing paths of the right-program tests, which need the pair, `motor_force`,
+the refusals, the lint and the drive pair, and of the planted tests, which need the planted names. No test, helper or
+fixture changed after this run.
+
+Each failing test and its first line:
+ FAIL  ac1-spin-up-curve.test.ts > … > with stall and free_speed it reads 12.642 rad/s at 5 s and 17.293 rad/s at 10 s, within 1%
+AssertionError: the unloaded flywheel at 120 Hz is baked, not refused: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["axle"],"path":"joints/axle/motor/stall", …
+ FAIL  ac2-loaded-wheel.test.ts > … > the loaded flywheel reads 10.190 rad/s within 1% at 30 s
+AssertionError: the flywheel under 0.981 N·m at 120 Hz is baked, not refused: {"ok":false,"issues":[{… "code":"unknown_field", … "path":"joints/axle/motor/stall", …
+ FAIL  ac2-loaded-wheel.test.ts > … > (planted: motor_cap_held_at_stall) a module that holds the cap at stall reads 20 rad/s and fails, naming the output and both values
+AssertionError: deep-physics --planted motor_cap_held_at_stall exits 0; stdout: {"ok":false,"code":"bad_input"}
+ FAIL  ac3-back-driven.test.ts > … > the flywheel under 2.5 N·m reads −5.000 rad/s within 1% at 30 s
+AssertionError: the flywheel under 2.5 N·m at 120 Hz is baked, not refused: {"ok":false,"issues":[{… "code":"unknown_field", … "path":"joints/axle/motor/stall", …
+ FAIL  ac3-back-driven.test.ts > … > (planted: motor_cap_never_past_stall) a module that never lets the cap pass stall reads a wheel that keeps gaining speed backwards and fails
+AssertionError: deep-physics --planted motor_cap_never_past_stall exits 0; stdout: {"ok":false,"code":"bad_input"}
+ FAIL  ac4-step-rates.test.ts > … > at 60, 240 and 480 Hz the flywheel reads 12.642 and 17.293 rad/s at 5 and 10 s, 10.190 rad/s under 0.981 N·m and −5.000 rad/s under 2.5 N·m, each within 1%
+AssertionError: the unloaded flywheel at 60 Hz is baked, not refused: {"ok":false,"issues":[{… "code":"unknown_field", … "path":"joints/axle/motor/stall", …
+ FAIL  ac5-motor-torque.test.ts > … > the motor_force of the loaded flywheel's motor reads 2 N·m after the first step and 0.981 N·m within 1% at 30 s, once settled
+AssertionError: the loaded flywheel is baked, not refused: {"ok":false,"issues":[{… "code":"unknown_field", … "path":"joints/axle/motor/stall", …
+ FAIL  ac6-vehicle-drive.test.ts > … > the 1,000 kg vehicle reads 12.642 m/s 10 s after the drive on level ground, within 3%
+AssertionError: the vehicle on level ground is baked, not refused: {"ok":false,"issues":[{… "code":"unknown_field", … "path":"track/0/stall","actual":2000, … "what":"track/0/stall is not a field of drive; its fields are force", …
+ FAIL  ac6-vehicle-drive.test.ts > … > up a 5° slope the vehicle tops out at 11.45 m/s within 3%
+AssertionError: the vehicle up a 5° slope is baked, not refused: {"ok":false,"issues":[{… "code":"unknown_field", … "path":"track/2/stall", …
+ FAIL  ac7-check-and-unchanged.test.ts > … > a stall or free speed of 0 or less and a motor writing both a cap and the pair are refused with out_of_range, naming the joint's field; physics.motor_step names the 0.001 kg·m² motor …
+AssertionError: the refusals and the lint:
+  a motor with a stall of 0: the check raises no out_of_range at joints/axle/motor/stall; its issues are [{… "code":"unknown_field", … "path":"joints/axle/motor/stall","actual":0, …
+  a motor with a free speed of −20 rad/s: the check raises no out_of_range at joints/axle/motor/free_speed; its issues are [{… "code":"unknown_field", … "path":"joints/axle/motor/stall","actual":2, …
+  a motor with a cap beside the pair: the check raises no out_of_range at joints/axle/motor/max_torque; its issues are [{… "code":"unknown_field", … "path":"joints/axle/motor/stall","actual":2, …
+  the 0.001 kg·m² flywheel: the check raises no physics.motor_step at joints/axle/motor; its issues are [{… "code":"unknown_field", … "path":"joints/axle/motor/stall","actual":2, …

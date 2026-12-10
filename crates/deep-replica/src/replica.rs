@@ -21,9 +21,9 @@ use deep_app::{
     states,
     views::{set_state, AppState, Layout},
 };
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{
-    base::test_support::snapshots, AnyWindowHandle, ElementId, Entity, HeadlessAppContext,
+use deep_shell::ui::test::TestWindowExt as _;
+use deep_shell::ui::{
+    snapshots::snapshots, AnyWindowHandle, ElementId, Entity, HeadlessAppContext,
 };
 use serde_json::Value;
 
@@ -527,6 +527,7 @@ impl Replica {
         device
             .cx
             .capture_screenshot(device.window)
+            .map(crate::picture)
             .expect("offscreen rendering is available")
             .save(path)
             .expect("the screenshot is written");
@@ -807,6 +808,11 @@ impl Replica {
                 prompt.answered = Some(false);
             }
         }
+        let events = Replica::events();
+        let now = self.now;
+        self.with_card(device, |controller| {
+            controller.confirmed(false, &events, now)
+        });
     }
 
     pub fn type_words(&mut self, device: usize, words: &str) {

@@ -8,7 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use gpui_kit::{point, px, size, test::TestWindowExt as _, DisplayId, ElementId, WindowVisibility};
+use deep_shell::ui::{
+    point, px, size, test::TestWindowExt as _, DisplayId, ElementId, WindowVisibility,
+};
 use serde_json::{json, Value};
 
 use super::{fail, locate::Frame, Fail, Plant, Replica, FLICKS};
@@ -61,6 +63,21 @@ impl Replica {
     /// The views' clock follows the replica's: its launch's now plus `t`.
     pub(super) fn move_views_clock(&self) {
         deep_app::views::set_clock(self.now + self.clock.t * 1000 / FLICKS);
+    }
+
+    pub(super) fn second_frame(&mut self, dirty: bool) {
+        if !dirty {
+            return self.draw();
+        }
+        self.cx.draw_on_request();
+        let mut after = 0;
+        while after < 4 && self.cx.request_frame(self.window) {
+            after += 1;
+            let glyphs = self.glyphs.clone();
+            let _ = self
+                .cx
+                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+        }
     }
 
     /// One frame of the clock: a frame request with no forced render, and the frame GPUI drew, if it drew one.
@@ -146,8 +163,8 @@ impl Replica {
 
     /// Forgets the frames GPUI drew and the entities it was told of since the last call: those no step counts.
     pub(super) fn drop_counts(&mut self) {
-        let _ = gpui_kit::frame_counts::take_frame_counts();
-        let _ = gpui_kit::frame_counts::take_notified();
+        let _ = deep_shell::ui::frame_counts::take_frame_counts();
+        let _ = deep_shell::ui::frame_counts::take_notified();
         let _ = deep_app::views::take_rows_built();
     }
 

@@ -8,16 +8,25 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
-use crate::graph::LITERAL_FIELDS;
+use crate::graph::{blend_in, frame_color, LITERAL_FIELDS};
 
-/// Whether a texture input is the frame's color, the chain's current target.
-fn frame_color(input: &Value) -> bool {
-    let t = &input["from"]["texture"]["target"];
-    input["type"] == "texture" && t["op"] == "core" && t["output"] == "color"
+const HALF_MAX: f64 = 65504.0;
+
+fn core_target(input: &Value) -> bool {
+    input["from"]["texture"]["target"]["op"] == "core"
+        && matches!(input["type"].as_str(), Some("texture" | "depth"))
 }
 
-/// The step IDs that read the frame's color at their own pixel: a `load@1` at a `pixel@1` step,
-/// or a `sample@1` at a `screen_uv@1` step at lod 0.
+fn reads_item_seed(input: &Value) -> bool {
+    input["from"] == "seed" || input["from"].get("seed").is_some()
+}
+
+pub fn seed_param(k: usize) -> String {
+    format!("fused.seed.{k}")
+}
+
+/// The step IDs that read the frame's color at their own pixel (a `load@1` at a `pixel@1` step, a
+/// `sample@1` at a `screen_uv@1` step at lod 0); `None` if any read leaves a core target's pixel.
 fn own_pixel_reads(g: &Value) -> Option<BTreeSet<String>> {
     let steps = g["steps"].as_object()?;
     let inputs = g["inputs"].as_object()?;
@@ -35,22 +44,21 @@ fn own_pixel_reads(g: &Value) -> Option<BTreeSet<String>> {
             "sample@1" => op_of(&a["uv"]) == Some("screen_uv@1") && a["lod"].as_f64() == Some(0.0),
             _ => continue,
         };
-        let color = a["tex"]
-            .as_str()
-            .and_then(|t| inputs.get(t))
-            .is_some_and(frame_color);
-        if !(reads && color) {
+        let tex = a["tex"].as_str().and_then(|t| inputs.get(t))?;
+        if !(reads && core_target(tex)) {
             return None;
         }
-        out.insert(id.clone());
+        if frame_color(tex) {
+            out.insert(id.clone());
+        }
     }
     Some(out)
 }
 
-/// Whether a pass operator's graph may fuse: `fuse` not `none`; every texture it reads is the
-/// frame's color at its own pixel; its inputs are values (a param, a channel, a role or the
-/// time), never the item's seed or another target; no step that reads a neighbourhood, carries a
-/// body, calls a function or draws seeded noise; and it writes only its color.
+/// Whether a pass operator's graph may fuse: `fuse` not `none`; every texture it reads is a core
+/// target at its own pixel; its other inputs are values (a param, a channel, a role, the time or
+/// the item's seed); no step that reads a neighbourhood, carries a body or calls a function; and
+/// it writes only its color.
 pub fn pixel_wise(g: &Value) -> bool {
     if g["kind"] != "pass" || g["fuse"] == "none" || g.get("source").is_some() {
         return false;
@@ -63,7 +71,8 @@ pub fn pixel_wise(g: &Value) -> bool {
         .is_some_and(|o| o.keys().all(|k| k == "color" || k == "blend") && o.contains_key("color"));
     let inputs_ok = g["inputs"].as_object().is_some_and(|ins| {
         ins.values().all(|i| {
-            frame_color(i)
+            core_target(i)
+                || reads_item_seed(i)
                 || ["param", "channel", "role"]
                     .iter()
                     .any(|k| i["from"].get(*k).is_some())
@@ -73,25 +82,17 @@ pub fn pixel_wise(g: &Value) -> bool {
     let steps_ok = g["steps"].as_object().is_some_and(|steps| {
         steps.values().all(|s| {
             let op = s["op"].as_str().unwrap_or("");
-            let seeded = ["noise", "fbm", "cells"].iter().any(|p| op.starts_with(p));
             let neighbour = matches!(op, "ddx@1" | "ddy@1" | "fwidth@1" | "iterate@1" | "use@1");
-            !seeded && !neighbour && s["args"].get("body").is_none()
+            !neighbour && s["args"].get("body").is_none()
         })
     });
     outputs_ok && inputs_ok && steps_ok && own_pixel_reads(g).is_some()
 }
 
-/// The blend a pass writes with.
-fn blend(g: &Value) -> &str {
-    g["outputs"]["blend"].as_str().unwrap_or("replace")
-}
-
-/// Whether `b` may follow `a` in one fused pass: both pixel-wise, in one chain at one resolution,
-/// and `a` replaces what it reads, so `b` reads exactly what `a` wrote.
+/// Whether `b` may follow `a` in one fused pass: both pixel-wise, in one chain at one resolution.
 pub fn joins(a: &Value, b: &Value) -> bool {
     pixel_wise(a)
         && pixel_wise(b)
-        && blend(a) == "replace"
         && a["chain"].as_str().unwrap_or("effects") == b["chain"].as_str().unwrap_or("effects")
         && a["resolution"] == b["resolution"]
 }
@@ -128,10 +129,10 @@ pub fn prefix(k: usize) -> String {
     format!("m{k}_")
 }
 
-/// One pass of `members` (item ID, graph), in order: member k's reads of the frame's color at its
-/// own pixel become member k − 1's output; every other step and input keeps its member's prefix,
-/// and a param input reads `<prefix><param>`. Its cost is the members' summed; its blend the
-/// last's. `None` unless every adjacent pair [`joins`].
+/// One pass of `members` (item ID, graph), in order, each with its blend in its steps: member k's
+/// reads of the frame's color at its own pixel become member k − 1's output; every other step,
+/// input and param keeps its member's prefix, its seed reads [`seed_param`]. Its cost is the
+/// members' summed. `None` unless every adjacent pair [`joins`].
 pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
     if members.len() < 2 || members.windows(2).any(|w| !joins(&w[0].1, &w[1].1)) {
         return None;
@@ -142,6 +143,8 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
     let mut prev_out: Option<String> = None;
     let mut cost = 0.0;
     for (k, (_, g)) in members.iter().enumerate() {
+        let blended = blend_in(g);
+        let g = blended.as_ref().unwrap_or(g);
         let p = prefix(k);
         let reads = own_pixel_reads(g)?;
         let own_steps = g["steps"].as_object()?;
@@ -152,7 +155,14 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
             .map(|(n, _)| n)
             .collect();
         let replaced: BTreeMap<String, String> = match &prev_out {
-            Some(out) => reads.iter().map(|r| (r.clone(), out.clone())).collect(),
+            Some(out) => {
+                let held = format!("held_{k}");
+                steps.insert(
+                    held.clone(),
+                    json!({"op": "clamp@1", "args": {"x": out, "lo": -HALF_MAX, "hi": HALF_MAX}}),
+                );
+                reads.iter().map(|r| (r.clone(), held.clone())).collect()
+            }
             None => BTreeMap::new(),
         };
         let rename = |s: &str| -> Option<String> {
@@ -174,13 +184,19 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
                 continue;
             }
             let mut i = i.clone();
-            if let Some(param) = i["from"]["param"].as_str().map(str::to_string) {
+            if reads_item_seed(&i) {
+                i = seed_input(k);
+            } else if let Some(param) = i["from"]["param"].as_str().map(str::to_string) {
                 i["from"]["param"] = json!(format!("{p}{param}"));
             }
             inputs.insert(format!("{p}{name}"), i);
         }
         for (id, s) in own_steps {
             if replaced.contains_key(id) {
+                continue;
+            }
+            if s["op"] == "seed@1" {
+                inputs.insert(format!("{p}{id}"), seed_input(k));
                 continue;
             }
             let mut s = s.clone();
@@ -192,7 +208,6 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
         prev_out = Some(rename(g["outputs"]["color"].as_str()?)?);
         cost += g["cost"]["ns_per_px"].as_f64().unwrap_or(0.0);
     }
-    let last = &members.last()?.1;
     let names: Vec<&str> = members.iter().map(|(i, _)| i.as_str()).collect();
     let origin = if members.iter().all(|(_, g)| g["origin"] == first["origin"]) {
         first["origin"].clone()
@@ -206,7 +221,7 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
         "about": format!("The pixel-wise passes {} fused into one, in order.", names.join(", ")),
         "inputs": inputs,
         "steps": steps,
-        "outputs": {"color": prev_out?, "blend": blend(last)},
+        "outputs": {"color": prev_out?, "blend": "replace"},
         "cost": {"ns_per_px": cost},
         "chain": first["chain"].as_str().unwrap_or("effects"),
         "order": first["order"].as_str().unwrap_or("a0"),
@@ -216,6 +231,10 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
         fused["resolution"] = r.clone();
     }
     Some(fused)
+}
+
+fn seed_input(k: usize) -> Value {
+    json!({"type": "u32", "from": {"param": seed_param(k)}, "default": 0})
 }
 
 /// The runs a chain of pass graphs, in their order, fuses into: indices into `chain`, each run one
@@ -468,7 +487,7 @@ mod tests {
             }
             assert!((got[3] - px[3]).abs() < 1e-9, "alpha kept");
         }
-        // Another resolution, `fuse: none` or a blend that isn't replace keeps them apart.
+        // Another resolution or `fuse: none` keeps them apart.
         let half = pass(
             "h",
             json!({"res": {"op": "mul@1", "args": {"a": "rgb", "b": 2.0}}}),
@@ -487,8 +506,156 @@ mod tests {
         );
     }
 
-    /// A lift, the shipped blur and a dim split into the steps before, the blur's two passes and
-    /// the steps after, each a pass the check accepts within its fetches.
+    const BLENDS: [&str; 5] = ["replace", "over", "add", "multiply", "screen"];
+
+    fn blended(id: &str, blend: &str, body: Value) -> Value {
+        let mut g = pass(id, body, "full");
+        g["outputs"]["blend"] = json!(blend);
+        g
+    }
+
+    fn tint(id: &str, blend: &str) -> Value {
+        blended(
+            id,
+            blend,
+            json!({
+                "half": {"op": "mul@1", "args": {"a": "c", "b": 0.5}},
+                "res": {"op": "mul@1", "args": {"a": "rgb", "b": "gain"}},
+                "out": {"op": "compose@1", "args": {"x": "o_r", "y": "o_g", "z": "o_b", "w": "ha"}},
+                "ha": {"op": "split@1", "args": {"x": "half", "pick": "w"}},
+            }),
+        )
+    }
+
+    fn grade(id: &str, blend: &str) -> Value {
+        blended(
+            id,
+            blend,
+            json!({"sq": {"op": "mul@1", "args": {"a": "rgb", "b": "rgb"}}, "res": {"op": "add@1", "args": {"a": "sq", "b": 0.1}}}),
+        )
+    }
+
+    fn run(g: &Value, img: &Image) -> Image {
+        let c = read_and_check(g).unwrap_or_else(|e| panic!("{}: {e:?}", g["id"]));
+        let params = BTreeMap::from([
+            ("gain".to_string(), json!(1.5)),
+            ("m0_gain".to_string(), json!(1.5)),
+            ("m1_gain".to_string(), json!(1.5)),
+        ]);
+        let env = Env {
+            t: 0.0,
+            seed: 7,
+            clip: [0.0; 16],
+            inverse_clip: [0.0; 16],
+            eye: [0.0; 4],
+            inputs: interp::inputs(&c, &params, &BTreeMap::new()),
+            textures: BTreeMap::from([("src".to_string(), img)]),
+            normals: [[0.0; 3]; 3],
+        };
+        interp::pass(&c, &env, [img.w, img.h]).expect("runs")
+    }
+
+    fn frame() -> Image {
+        let mut img = Image::new(3, 1);
+        img.px[0] = [0.2, 0.4, 0.6, 1.0];
+        img.px[1] = [0.45, 0.05, 0.3, 0.5];
+        img.px[2] = [0.1, 0.1, 0.05, 0.25];
+        img
+    }
+
+    fn composite(blend: &str, s: [f64; 4], d: [f64; 4]) -> [f64; 4] {
+        std::array::from_fn(|i| match blend {
+            "replace" => s[i],
+            "over" => s[i] + d[i] * (1.0 - s[3]),
+            "add" => s[i] + d[i],
+            "multiply" => s[i] * d[i] + d[i] * (1.0 - s[3]),
+            "screen" => s[i] + d[i] * (1.0 - s[i]),
+            _ => unreachable!(),
+        })
+    }
+
+    fn written(blend: &str, out: &Image, under: &Image) -> Image {
+        let mut img = Image::new(under.w, under.h);
+        for (k, (s, d)) in out.px.iter().zip(&under.px).enumerate() {
+            img.px[k] = composite(blend, *s, *d);
+        }
+        img
+    }
+
+    #[test]
+    fn a_fused_pair_blends_each_member_as_the_pair_run_one_after_the_other_does() {
+        let img = frame();
+        for b in BLENDS {
+            for (first, second) in [(b, "replace"), ("replace", b), (b, b)] {
+                let a = tint("a", first);
+                let g = grade("g", second);
+                let between = written(first, &run(&a, &img), &img);
+                let unfused = written(second, &run(&g, &between), &between);
+                let fused = fuse(&[("a".into(), a), ("g".into(), g)]).expect("they join");
+                assert_eq!(fused["outputs"]["blend"], "replace");
+                let one = run(&fused, &img);
+                for (f, u) in one.px.iter().zip(&unfused.px) {
+                    for i in 0..4 {
+                        assert!(
+                            (f[i] - u[i]).abs() < 1e-9,
+                            "{first} then {second}, channel {i}: fused {f:?}, unfused {u:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn grain(id: &str) -> Value {
+        let mut g = pass(
+            id,
+            json!({
+                "uv": {"op": "screen_uv@1", "args": {}},
+                "q": {"op": "mul@1", "args": {"a": "uv", "b": 37.0}},
+                "n": {"op": "noise@1", "args": {"p": "q", "seed": "s"}},
+                "res": {"op": "add@1", "args": {"a": "rgb", "b": "n"}},
+            }),
+            "full",
+        );
+        g["inputs"]["s"] = json!({"type": "u32", "from": "seed"});
+        g
+    }
+
+    fn run_seeded(g: &Value, img: &Image, seed: u32, params: &BTreeMap<String, Value>) -> Image {
+        let c = read_and_check(g).unwrap_or_else(|e| panic!("{}: {e:?}", g["id"]));
+        let env = Env {
+            t: 0.0,
+            seed,
+            clip: [0.0; 16],
+            inverse_clip: [0.0; 16],
+            eye: [0.0; 4],
+            inputs: interp::inputs(&c, params, &BTreeMap::new()),
+            textures: BTreeMap::from([("src".to_string(), img)]),
+            normals: [[0.0; 3]; 3],
+        };
+        interp::pass(&c, &env, [img.w, img.h]).expect("runs")
+    }
+
+    #[test]
+    fn fused_noise_passes_each_draw_with_their_own_item_seed() {
+        let img = frame();
+        let none = BTreeMap::new();
+        let (a, b) = (grain("a"), grain("b"));
+        let unfused = run_seeded(&b, &run_seeded(&a, &img, 11, &none), 12, &none);
+        let shared = run_seeded(&b, &run_seeded(&a, &img, 11, &none), 11, &none);
+        let fused = fuse(&[("a".into(), a), ("b".into(), b)]).expect("seeded passes join");
+        let params = BTreeMap::from([(seed_param(0), json!(11)), (seed_param(1), json!(12))]);
+        let one = run_seeded(&fused, &img, 11, &params);
+        let mut apart = 0.0f64;
+        for ((f, u), s) in one.px.iter().zip(&unfused.px).zip(&shared.px) {
+            for i in 0..4 {
+                assert!((f[i] - u[i]).abs() < 1e-9, "channel {i}: {f:?} vs {u:?}");
+                apart = apart.max((s[i] - u[i]).abs());
+            }
+        }
+        assert!(apart > 1e-3, "the two seeds draw different noise");
+    }
+
     #[test]
     fn a_pass_around_the_blur_splits_in_three() {
         let g = json!({

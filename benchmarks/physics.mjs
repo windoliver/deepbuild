@@ -1,8 +1,8 @@
 // The physics module's budgets (issue #524; tests/acceptance/524/README.md: The budgets): node benchmarks/physics.mjs
-// <module | soft-labs | kit | judge>. Each mode builds release `deep-physics` (and for `module` release `deep-show`), takes one
-// untimed warm-up run and five timed runs, each a fresh process, and prints its report as its last stdout line with this
-// machine's fingerprint; `judge` reads {current, base} on stdin and holds each target to its limit by the reference-Mac
-// rule (scripts/benchmark.mjs judgeLimit), so the budget window's judgeTargets runs it.
+// <module | soft-labs | kit | play-bake | judge>. Each mode builds release `deep-physics` (and for `module` release
+// `deep-show`), takes one untimed warm-up run and five timed runs, each a fresh process, and prints its report as its
+// last stdout line with this machine's fingerprint; `judge` reads {current, base} on stdin and holds each target to its
+// limit by the reference-Mac rule (scripts/benchmark.mjs judgeLimit), so the budget window's judgeTargets runs it.
 //   module:    bridge_step_ms, the 95th percentile of the rope bridge lab's 120 Hz steps (600 of them, its golden's);
 //              stress_step_ms, the same of a 200-body stress world (200 dynamic 0.5 m boxes in a 5 × 8 × 5 stack on a
 //              static floor); bake_10s_ms, a 1,200-step bake of the bridge lab, the process's wall time; world_mb, that
@@ -16,7 +16,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { breakable } from './breakable.mjs';
+import { dropScene } from './drop.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const RUNS = 5;
@@ -25,13 +27,15 @@ const LIMITS = {
   module: { bridge_step_ms: 2, stress_step_ms: 2, bake_10s_ms: 1000, world_mb: 50, startup_ms: 5 },
   'soft-labs': { bridge_step_ms: 2, banner_step_ms: 2 },
   kit: { kit_native_s: 60, kit_wasm32_s: 60 },
+  'play-bake': { play_bake_peak_mb: 500, play_bake_ratio: 2, play_bake_600_peak_mb: 300 },
+  breakable: { wall_step_ms: 2, stress_step_ms: 3, checkpoint_bytes_per_piece: 4096, stress_bytes_per_bond: 12, dummy_step_ms: 0.1 },
 };
-const TASKS = { module: 'physics-module', 'soft-labs': 'physics-soft-labs', kit: 'physics-behavior-kit' };
+const TASKS = { module: 'physics-module', 'soft-labs': 'physics-soft-labs', kit: 'physics-behavior-kit', 'play-bake': 'physics-play-bake', breakable: 'physics-breakable' };
 
-function release(pkg, bin) {
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', pkg, '--bin', bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`cargo build --release -p ${pkg} --bin ${bin} exited ${built.status}`);
-  return join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'release', bin);
+function release(pkg, bin, kind = 'bin') {
+  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', pkg, `--${kind}`, bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  if (built.status !== 0) throw Error(`cargo build --release -p ${pkg} --${kind} ${bin} exited ${built.status}`);
+  return join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'release', ...(kind === 'example' ? ['examples'] : []), bin);
 }
 
 /** One deep-physics process answering `calls`; with `rss`, its peak resident memory in bytes as /usr/bin/time reads it. */
@@ -61,17 +65,28 @@ function stress() {
 const p95 = (ms) => [...ms].sort((a, b) => a - b)[Math.ceil(0.95 * ms.length) - 1];
 /** A world's steps timed in one fresh process, the 95th percentile of its STEPS steps. */
 const stepP95 = (bin, subject) => p95(physics(bin, [{ call: 'time', ...subject, steps: STEPS }]).replies[0].ms);
-/** One warm-up run, then RUNS runs, each with the load at its start and end. */
+/** One warm-up run, then RUNS runs, each with the load at its start and end and its idle cores over it. */
 function timed(once) {
   once();
-  const loads = [];
+  const loads = [], idle = [];
   const runs = Array.from({ length: RUNS }, () => {
-    const start = loadavg()[0];
+    const start = loadavg()[0], mark = idleMark();
     const v = once();
     loads.push({ start, end: loadavg()[0] });
+    idle.push(idleSince(mark));
     return v;
   });
-  return { runs, loads };
+  return { runs, loads, idle };
+}
+
+function played(bin, span, args) {
+  const scene = dropScene();
+  scene.transport = { ...scene.transport, span };
+  const start = performance.now();
+  const r = spawnSync('/usr/bin/time', ['-l', bin, ...args], { input: JSON.stringify(scene), encoding: 'utf8', maxBuffer: 1 << 28 });
+  const ms = performance.now() - start;
+  if (r.status !== 0 || !r.stdout.includes('"ok":true')) throw Error(`play_bake ${args.join(' ')} exited ${r.status}: ${r.stderr.slice(-2000)}`);
+  return { ms, mb: Number(/(\d+)\s+maximum resident set size/.exec(r.stderr)?.[1]) / (1024 * 1024) };
 }
 
 const modes = {
@@ -107,6 +122,23 @@ const modes = {
       banner_step_ms: timed(() => stepP95(bin, lab('banner'))),
     };
   },
+  'play-bake'() {
+    const bin = release('deep-play', 'play_bake', 'example');
+    return {
+      play_bake_peak_mb: timed(() => played(bin, '10s', ['play']).mb),
+      play_bake_ratio: timed(() => played(bin, '10s', ['play']).ms / played(bin, '10s', ['none', '1200']).ms),
+      play_bake_600_peak_mb: timed(() => played(bin, '5s', ['play']).mb),
+    };
+  },
+  breakable() {
+    const bin = release('deep-physics-rapier', 'deep-physics');
+    const store = mkdtempSync(join(tmpdir(), 'deep-physics-breakable-'));
+    try {
+      return breakable(root, store, { physics: (calls) => physics(bin, calls), timed, stepP95: (subject) => stepP95(bin, subject) });
+    } finally {
+      rmSync(store, { recursive: true, force: true });
+    }
+  },
   kit() {
     const bin = release('deep-physics-rapier', 'deep-physics');
     const kit = { call: 'behavior_kit' };
@@ -126,15 +158,15 @@ const modes = {
 const mode = process.argv[2];
 if (mode === 'judge') {
   const { current } = JSON.parse(readFileSync(0, 'utf8'));
-  const limits = LIMITS[current?.task];
+  const limits = LIMITS[current?.task] ?? LIMITS[Object.keys(TASKS).find((m) => TASKS[m] === current?.task)];
   if (!limits) throw Error(`Unknown task ${current?.task}`);
   const targets = Object.fromEntries(Object.entries(limits).map(([key, limit]) => [key,
-    judgeLimit({ limit, runs: current.targets?.[key]?.runs, loads: current.targets?.[key]?.loads, fingerprint: current.fingerprint })]));
+    judgeLimit({ limit, runs: current.targets?.[key]?.runs, loads: current.targets?.[key]?.loads, idle: current.targets?.[key]?.idle, fingerprint: current.fingerprint })]));
   const statuses = Object.values(targets).map((t) => t.status);
   const status = statuses.includes('FAIL') ? 'FAIL' : statuses.includes('BLOCKED') ? 'BLOCKED' : statuses.every((s) => s === 'PASS') ? 'PASS' : 'INCONCLUSIVE';
   console.log(JSON.stringify({ task: current.task, status, targets }));
 } else if (modes[mode]) {
   console.log(JSON.stringify({ task: TASKS[mode], fingerprint: fingerprint(), targets: modes[mode]() }));
 } else {
-  throw Error(`Unknown mode ${mode}; one of: module, soft-labs, kit, judge`);
+  throw Error(`Unknown mode ${mode}; one of: module, soft-labs, kit, play-bake, breakable, judge`);
 }

@@ -14,6 +14,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::sky::{Background, Sky};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::{Wgpu, Written};
 use deep_gpu::device::Device;
 
@@ -175,7 +176,7 @@ impl Kit {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let bind = crate::bind_group(
             d,
             PASS,

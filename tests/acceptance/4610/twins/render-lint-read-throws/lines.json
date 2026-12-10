@@ -1,0 +1,13 @@
+{
+  "scripts/render-lint.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('render', 'render-lint');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('render', 'render-lint');",
+        "process.getBuiltinModule('node:fs').readdirSync(`${root}/crates/deep-app/src`);"
+      ]
+    }
+  ]
+}

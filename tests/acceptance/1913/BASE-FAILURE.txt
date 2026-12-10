@@ -1,0 +1,35 @@
+Base commit: 3cf3d37b6, the brief's base; packages/jobs/bake takes from: document only.
+Built first: npm ci; npm run build --workspaces; cargo build --locked -p deep-hook -p deep-evidence -p deep-replica (each through node scripts/throttle.mjs build, cargo with CARGO_TARGET_DIR=target in this checkout).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1913 --no-file-parallelism --testTimeout=600000
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1913/tsconfig.json exits 0.
+Date: 2026-12-04  Machine: macOS (Apple silicon). Paths: <repo> is the base worktree, ~ the home, <tmp> a temp folder.
+Result: FAIL, all 4 tests, each for the expected reason: the base's bake kind refuses the asset bake's params before any tool runs.
+
+     × AC2 #1913.a75dfcd8 at cage 0.001 m the bake fails bake.texels, its reason naming missed above 1% of covered texels, the charts they lie in and the cage that fixes it, storing nothing 12722ms
+     × AC2 #1913.a75dfcd8 at cage 0.01 m the stored receipt's missed is 0 and the curvature map reads above 0.5 at 95% of seeded crest points and below at 95% of seeded trough points 9775ms
+     × AC1 #1913.f1b1fbc8 the right bake's normal map decodes within 3° of the analytic bump normal on 99% of covered texels, and a rerun is a cache hit on the same hashes 10266ms
+     × AC1 #1913.f1b1fbc8 the planted green-down bake fails bake.texels by more than 3°, named as a convention error, storing nothing 10930ms
+
+  AC1 right bake and AC2 cage 0.01 m:
+    AssertionError: status refused; reply {"status":"refused","reason":"bake's params: the params don't hold to the kind's params schema: /from enum, /maps/1 enum, /source unlisted_field, /cage unlisted_field, /distance unlisted_field"}: expected 'refused' to be 'done'
+  AC1 planted green-down and AC2 cage 0.001 m:
+    Error: the run isn't failed by an output check: status refused; reply {"status":"refused","reason":"bake's params: the params don't hold to the kind's params schema: /from enum, /maps/1 enum, /source unlisted_field, /cage unlisted_field, /distance unlisted_field"}
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Duration  46.79s
+
+Fixture check at the base, no bake: a scratch script (f64, run once with node, then left out of the suite) built the suite's
+spheres from sphere.ts and read them as the brief defines the bake:
+  covered texels at 1024 px: 832,976 of 1,048,576; the low's faces all face out (0 inward), and so do the high's
+  gap from the low out to the source: -5.0860 mm to 9.4607 mm
+  cage 0.01 m: 0 missed
+  cage 0.001 m: 328,658 missed (39.456%), charts 0, 1, 2, 3, largest gap 9.4607 mm -> a cage of 0.00947 m fixes it
+  reference normal map (the high's NORMAL at the radial hit, the brief's frame, plain 8-bit rounding):
+    within 3 deg of the analytic normal on 100.000% of covered texels, worst 0.355 deg
+    within half the tilt on 100.00% of the 410,237 texels tilting 2 deg or more
+  the same map with green flipped: 66.83% within 3 deg, 17.58% within half the tilt
+  a flat map (128, 128, 255): 94.73% within 3 deg, 0.00% within half the tilt
+  analytic tilt from the low's N: median 1.98 deg, largest 2.87 deg
+  reference curvature (cotangent Laplacian, one-third areas, welded by position) at the seeded points:
+    100 of 100 crest points above 0 (weakest dH +0.4665 per m), 100 of 100 trough points below 0 (weakest -0.2356 per m)

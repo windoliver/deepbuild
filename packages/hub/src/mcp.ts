@@ -9,10 +9,11 @@
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
+import { EXAMPLES, example } from './examples.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
-import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
+import { activePlant, line, nextBlock, refusal, startOf, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const UNREACHABLE_MS = 1000;
@@ -217,7 +218,7 @@ class Hub {
       this.waiting.set(id, (message) => { clearTimeout(timer); resolve(message); });
       this.sock!.write(line({ id, method: 'mcp.call', params: { tool, arguments: args ?? {}, ...(this.info ? { client: this.info } : {}) } }));
     }).finally(() => { if (this.inFlight.get(mine) === id) this.inFlight.delete(mine); });
-    return 'error' in reply ? { ok: false, value: reply.error } : { ok: true, value: reply.result };
+    return 'error' in reply ? { ok: false, value: reply.next ? { ...(reply.error as Obj), next: reply.next } : reply.error } : { ok: true, value: reply.result };
   }
   /**
    * The tools as the hub publishes them and holds calls to (#1415), over this connection, which then closes: the calls'
@@ -325,12 +326,13 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools } });
         break;
       case 'resources/list':
-        send({ id, result: { resources: CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })) } });
+        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })) : [])] } });
         break;
       case 'resources/read': {
         const uri = String(params.uri);
-        const page = /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
-        if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
+        const starters = server === 'deep' && uri.startsWith('deep://examples/');
+        const page = starters ? example(uri.slice('deep://examples/'.length))?.document : /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
+        if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: starters ? `No resource ${uri}; the starter examples are ${EXAMPLES.map((e) => `deep://examples/${e.family}`).join(', ')}.` : `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
         else send({ id, result: { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(page) }] } });
         break;
       }
@@ -348,7 +350,11 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           // A plug-in action that started and failed is an error the agent sees, with its report (#363).
           const status = (value as { status?: unknown } | null)?.status;
           const failed = ok && ((server === 'deep-actions' && status === 'failed') || (name === 'deep_env' && status === 'BLOCKED'));
-          send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: !ok || failed, ...(ok ? { structuredContent: value } : {}) } });
+          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
+          else {
+            const { next, ...error } = value as Refusal;
+            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } });
+          }
         }));
         break;
       }

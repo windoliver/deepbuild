@@ -116,6 +116,7 @@ pub(super) fn check_ports(envelope: &Map<String, Value>, ports: &Value, issues: 
     }
     let controls = envelope.get("controls").and_then(Value::as_object);
     let items = envelope.get("items").and_then(Value::as_object);
+    let sources = envelope.get("sources").and_then(Value::as_object);
     for (name, port) in ports {
         let at = format!("ports/{name}");
         let Some(port) = port.as_object() else {
@@ -155,7 +156,7 @@ pub(super) fn check_ports(envelope: &Map<String, Value>, ports: &Value, issues: 
                     continue;
                 };
                 let known = if side == "in" {
-                    id.starts_with("reading:")
+                    id.starts_with("reading:") || sources.is_some_and(|s| s.contains_key(id))
                 } else if let Some(item) = id.strip_suffix(".occurrences") {
                     items
                         .and_then(|m| m.get(item))
@@ -189,4 +190,30 @@ pub(super) fn check_seed(envelope: &Map<String, Value>, issues: &mut Vec<Issue>)
             "not a whole number from 0 to 2^64 - 1",
         ));
     }
+}
+
+pub(super) fn held_tables(key: &str, held: &Value, issues: &mut Vec<Issue>) -> bool {
+    if key != crate::table::HELD_BY_ITEMS {
+        return false;
+    }
+    let Some(tables) = held.as_object() else {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            key.into(),
+            held.clone(),
+            "the function tables an instance's inputs hold, by <item>.<input>",
+        ));
+        return true;
+    };
+    for (name, table) in tables {
+        if let Err(refusal) = crate::table::Table::parse(table) {
+            issues.push(Issue::envelope(
+                "out_of_range",
+                format!("{key}/{name}"),
+                table.clone(),
+                &refusal.to_string(),
+            ));
+        }
+    }
+    true
 }

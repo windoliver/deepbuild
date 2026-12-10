@@ -15,12 +15,12 @@ interface Request { line: number | null; method: string; path: string; body?: un
 interface Step { id: string; line: number | null; deadlineMs: number; timeoutMs: number; actions: Action[]; expects: Expect[]; motion: MotionReq[]; request?: Request; targets: Locator[] }
 interface EndCheck { id: string; line: number | null; oracle: 'code' | 'model' | 'person'; locator?: Locator; driverLocator?: DriverLocator; text?: string; visible?: boolean; readback?: { method: string; path: string }; equals?: unknown; count?: Record<string, number>; requirement?: string }
 interface ExpectedError { step: string; message?: string; url?: string; status?: number }
-export interface Journey { id: string; feature: string | null; depth: 'journey' | 'live'; api: boolean; masks: Locator[]; steps: Step[]; endState: EndCheck[]; expectedErrors: ExpectedError[]; baseline: string | null }
+export interface Journey { id: string; feature: string | null; depth: 'journey' | 'live'; api: boolean; virtualTime?: true; masks: Locator[]; steps: Step[]; endState: EndCheck[]; expectedErrors: ExpectedError[]; baseline: string | null }
 type Review = { ok: true } | { ok: false; reasons: string[] };
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** The keys each map of a journey file may carry; any other is refused, never skipped, so nothing named goes unrun. */
-const TOP_KEYS = ['journey', 'feature', 'depth', 'api', 'masks', 'steps', 'end_state', 'expected_errors', 'baseline'];
+const TOP_KEYS = ['journey', 'feature', 'depth', 'api', 'virtual_time', 'masks', 'steps', 'end_state', 'expected_errors', 'baseline'];
 const STEP_KEYS = ['id', 'deadline', 'timeout', 'goto', 'click', 'fill', 'scroll_into_view', 'hover', 'press', 'wait', 'expect', 'motion', 'request', 'status'];
 const END_KEYS = ['id', 'oracle', 'locator', 'text', 'visible', 'readback', 'equals', 'count', 'requirement'];
 const LOCATOR_KEYS = ['role', 'name', 'label', 'testId', 'within'];
@@ -39,6 +39,15 @@ export const toDriver = (l: Locator | undefined): DriverLocator | undefined => {
   if (l.label !== undefined) out.label = l.label;
   if (l.testId !== undefined) out.testId = l.testId;
   if (l.within) out.container = { role: l.within.role, name: l.within.name };
+  return out;
+};
+export const fromDriver = (l: DriverLocator): Locator => {
+  const out: Locator = {};
+  if (l.role !== undefined) out.role = l.role;
+  if (l.name !== undefined) out.name = l.name;
+  if (l.label !== undefined) out.label = l.label;
+  if (l.testId !== undefined) out.testId = l.testId;
+  if (l.container?.role !== undefined && l.container.name !== undefined) out.within = { role: l.container.role, name: l.container.name };
   return out;
 };
 /** A locator; when `where` names it, its keys are checked, with the `extra` keys of the map that holds it (`what`). */
@@ -144,7 +153,7 @@ export function parseJourney(text: string): Journey {
   return {
     id, feature: str(data.feature) ?? null, depth: data.depth === 'live' ? 'live' : 'journey', api: data.api === true,
     masks: (Array.isArray(data.masks) ? data.masks : []).map((m: unknown, i: number) => locatorOf(m, `masks ${i + 1}`)).filter((l): l is Locator => !!l),
-    steps, endState, expectedErrors, baseline: str(data.baseline) ?? null,
+    steps, endState, expectedErrors, baseline: str(data.baseline) ?? null, ...(data.virtual_time === true ? { virtualTime: true as const } : {}),
   };
 }
 

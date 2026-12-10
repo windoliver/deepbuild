@@ -15,14 +15,13 @@ use deep_canvas::registry::Sealed;
 use deep_canvas_sandbox::check::Refusal;
 use deep_canvas_sandbox::layouts::{self, Planted, PACK_MAX_BYTES};
 use deep_canvas_sandbox::rewrite::{hash, Rewritten};
-use deep_sandbox_wasmtime::service::{
-    provider_budget, refusals_json, trap_json, Budget, Offsets, Ran, Sandbox,
-};
+use deep_sandbox_wasmtime::service::{provider_budget, trap_json, Budget, Offsets, Ran, Sandbox};
 use serde_json::{json, Map, Value};
 
 use providers::{pack_runs, PROVIDER_KEYS};
 
 mod graph_layouts;
+mod library;
 mod make;
 mod mesh;
 mod providers;
@@ -335,13 +334,12 @@ impl Host {
                 name: text("name")?,
                 registry: reg.def.name.clone(),
                 origin: "pack",
-                module: String::new(),
                 pack: pack.id.text(),
                 value: e.get("value")?.clone(),
                 since: text("since")?,
                 digest: text("digest")?,
                 kit: KitResult::from_kept(&reg.def.kit, &e["kit"])?,
-                twin: None,
+                ..Default::default()
             })
         };
         let vetted = || -> Option<Vetted> {
@@ -510,13 +508,12 @@ impl Host {
                     name: name.clone(),
                     registry: reg.def.name.clone(),
                     origin: "pack",
-                    module: String::new(),
                     pack: pack.id.text(),
                     digest: entry_digest(&reg.def.name, name, &entry, &since),
                     value: entry,
                     since,
                     kit,
-                    twin: None,
+                    ..Default::default()
                 });
             }
             rows.push(json!({"name": name, "state": if admitted { "admitted" } else { "refused" }, "twins": judged}));
@@ -533,13 +530,12 @@ impl Host {
                     kit: reg.def.run_kit(&name, preset),
                     registry: reg.def.name.clone(),
                     origin: "pack",
-                    module: String::new(),
                     pack: pack.id.text(),
                     digest: entry_digest(&reg.def.name, &name, preset, &since),
                     value: preset.clone(),
                     name,
                     since,
-                    twin: None,
+                    ..Default::default()
                 });
             }
         }
@@ -764,131 +760,17 @@ impl Host {
                     kit: reg.def.run_kit(&name, &value),
                     registry: reg.def.name.clone(),
                     origin: "pack",
-                    module: String::new(),
                     pack: pack_id.clone(),
                     digest: entry_digest(&reg.def.name, &name, &value, &since),
                     value,
                     name,
                     since: since.clone(),
-                    twin: None,
+                    ..Default::default()
                 })
             })
             .collect();
         self.kits += made.len() as u64;
         Ok(made)
-    }
-
-    /// A provider's links and its library form at its pack's check (Provider `gen@1`: links, the
-    /// library form): each link a library the pack carries at that hash; the library form's
-    /// equality fixture, the provider form run with its seed and params giving its `expect`, and
-    /// the library form, linked into a driver and run until its shares are done, giving the same
-    /// bytes. A refusal is `(field, actual, what)`, naming the provider and the library, the
-    /// expected hash or the first byte that differs.
-    fn vet_library(
-        &mut self,
-        manifest: &Value,
-        gen: &str,
-        spec: &Value,
-    ) -> Result<(), (String, Value, String)> {
-        for link in spec["links"].as_array().into_iter().flatten() {
-            let name = link["name"].as_str().unwrap_or_default();
-            if manifest.pointer(&format!("/libs/{name}/asset")) != Some(&link["asset"]) {
-                return Err((
-                    "links".into(),
-                    json!({"provider": gen, "library": name}),
-                    format!(
-                        "provider `{gen}` links {name}, which its pack doesn't carry at {}",
-                        link["asset"]
-                    ),
-                ));
-            }
-        }
-        let Some(lib) = spec.get("library") else {
-            return Ok(());
-        };
-        let fixture = &lib["fixture"];
-        let given = fixture["params"].as_object().cloned().unwrap_or_default();
-        let seed = fixture["seed"].as_i64().unwrap_or(0);
-        let refuse = |actual: Value, what: String| Err(("library".into(), actual, what));
-        let (Some(program), Some(form)) = (
-            spec["program"]
-                .as_str()
-                .and_then(|sha| asset(manifest, sha)),
-            lib["asset"].as_str().and_then(|sha| asset(manifest, sha)),
-        ) else {
-            return refuse(
-                json!({"provider": gen}),
-                format!("provider `{gen}`'s program or library form is none of its pack's assets"),
-            );
-        };
-        let assets: Vec<Vec<u8>> = spec["assets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|a| asset(manifest, a.as_str()?))
-            .collect();
-        let run = |sandbox: &Sandbox, bytes: &[u8]| match sandbox
-            .provide(bytes, spec, &given, seed, &assets)
-        {
-            Ok(Ok(out)) => Ok(out),
-            Ok(Err(trap)) => Err(json!({"trap": trap})),
-            Err(e) => Err(e),
-        };
-        self.runs += 1;
-        let made = match run(&self.sandbox, &program) {
-            Ok(b) => b,
-            Err(e) => {
-                return refuse(
-                    json!({"provider": gen, "form": "provider", "failed": e}),
-                    format!("provider `{gen}` fails its equality fixture's run"),
-                )
-            }
-        };
-        if Some(hash(&made).as_str()) != fixture["expect"].as_str() {
-            return refuse(
-                json!({"provider": gen, "expect": fixture["expect"], "actual": hash(&made)}),
-                format!("provider `{gen}`'s output for its fixture isn't its expect"),
-            );
-        }
-        let version = manifest["version"].as_str().unwrap_or_default();
-        let cap = spec
-            .pointer("/out/data/max_bytes")
-            .and_then(Value::as_u64)
-            .unwrap_or(16 << 20);
-        let exports = ["gen".to_string()];
-        let object = deep_canvas_sandbox::link::Object {
-            name: gen,
-            label: &format!("{gen}@{version}"),
-            bytes: &form,
-            exports: &exports,
-            implements: &[],
-        };
-        let linked =
-            match deep_canvas_sandbox::link::link(&providers::driver(gen, cap), &[object], false) {
-                Ok(l) => l,
-                Err(r) => {
-                    return refuse(
-                        json!({"provider": gen, "refusals": refusals_json(&r)}),
-                        format!("provider `{gen}`'s library form doesn't link"),
-                    )
-                }
-            };
-        self.runs += 1;
-        let played = match run(&self.sandbox, &linked.bytes) {
-            Ok(b) => b,
-            Err(e) => {
-                return refuse(
-                    json!({"provider": gen, "form": "library", "failed": e}),
-                    format!("provider `{gen}`'s library form fails its equality fixture's run"),
-                )
-            }
-        };
-        if let Some(offset) = providers::first_diff(&made, &played) {
-            return refuse(json!({"provider": gen, "offset": offset}),
-                format!("provider `{gen}`'s library form gives other bytes than its provider form, first at byte {offset}"));
-        }
-        let _ = self.put(&form);
-        Ok(())
     }
 
     /// The check-time validation of one data asset (Logic: data layouts): its layout resolved
@@ -1497,4 +1379,25 @@ fn decode_data(ran: &Ran, cap: u64) -> Result<Vec<u8>, String> {
         ));
     }
     out_bytes(ran, 4 + len).map(|b| b[4..].to_vec())
+}
+
+pub fn first_party_interfaces(sealed: &Sealed) -> Vec<SealedEntry> {
+    let Some(reg) = sealed.registry(deep_canvas_sandbox::interfaces::REGISTRY) else {
+        return Vec::new();
+    };
+    let since = "R6".to_string();
+    deep_logic::first_party::interfaces()
+        .into_iter()
+        .map(|(pack, name, value)| SealedEntry {
+            kit: reg.def.run_kit(&name, &value),
+            registry: reg.def.name.clone(),
+            origin: "first_party",
+            pack: format!("deepbuild/{pack}"),
+            digest: entry_digest(&reg.def.name, &name, &value, &since),
+            value,
+            name,
+            since: since.clone(),
+            ..Default::default()
+        })
+        .collect()
 }

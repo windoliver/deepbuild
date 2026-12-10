@@ -77,12 +77,17 @@ class Server {
 }
 const bytes = (line: string | undefined): string | undefined => line?.replace(/^\{"jsonrpc":"2\.0","id":("[^"]*"|\d+),/, '{"jsonrpc":"2.0",');
 
+const REFUSALS: Record<string, Line> = {
+  deep_claim: { code: 'not_found', retryable: false, remediation: 'Commit your work, or give commit as its full SHA.', path: '/params/arguments/commit', actual: '', evidence: [], next: { tool: 'deep_claim', example_args: { commit: '<the full 40-character SHA>' } } },
+  deep_search: { code: 'type', retryable: false, remediation: 'Give query as a string.', path: '/params/arguments/query', actual: '7', evidence: [] },
+};
+
 class FixtureHub {
   readonly calls: Line[] = [];
   readonly cancels: Line[] = [];
   private readonly held = new Map<string, net.Socket>();
   private readonly events = new EventEmitter();
-  constructor(dir: string, private readonly holding: string[] = []) {
+  constructor(dir: string, private readonly holding: string[] = [], private readonly refusing = false) {
     const server = net.createServer((sock) => {
       let buffer = '';
       let greeted = false;
@@ -99,7 +104,10 @@ class FixtureHub {
           if (message.method === 'mcp.call') {
             this.calls.push(message);
             const { tool, arguments: args, client } = message.params as Line;
-            if (this.holding.includes(tool)) this.held.set(message.id, sock);
+            const refusal = this.refusing ? REFUSALS[tool] : undefined;
+            const { next, ...error } = refusal ?? {};
+            if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error, ...(next ? { next } : {}) })}\n`);
+            else if (this.holding.includes(tool)) this.held.set(message.id, sock);
             else sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tool, arguments: args, client, status: tool === 'deep_env' ? 'BLOCKED' : 'ok' } })}\n`);
           }
           this.events.emit('message');
@@ -175,6 +183,23 @@ describe('each deep_* tool called once through both servers against one fixture 
     for (const [i, [method, params]] of asks.entries()) {
       const [n, r] = await Promise.all(servers.map((s) => s.ask(200 + i, method, params)));
       expect(bytes(r), `${method} ${JSON.stringify(params)}`).toBe(bytes(n));
+    }
+  }, 60_000);
+});
+
+describe('a refusal with a next hint', () => {
+  it('reaches the agent from both servers alike, the refusal its one text block and its next hint a resource beside it, never inside', async () => {
+    const dir = home();
+    new FixtureHub(dir, [], true);
+    const servers = (['node', 'rust'] as const).map((side) => new Server(side, dir));
+    await Promise.all(servers.map((s) => s.open()));
+    for (const [i, tool] of ['deep_claim', 'deep_search'].entries()) {
+      const [n, r] = await Promise.all(servers.map((s) => s.ask(300 + i, 'tools/call', { name: tool, arguments: {} })));
+      expect(bytes(r), `${tool}: deep-hook mcp's refusal is deep mcp's`).toBe(bytes(n));
+      const { next, ...error } = REFUSALS[tool]!;
+      const content = JSON.parse(r!).result.content as Line[];
+      expect(content.filter((c) => c.type === 'text').map((c) => JSON.parse(c.text)), `${tool}: the refusal's one text block is error@2`).toEqual([error]);
+      expect(content.filter((c) => c.type === 'resource').map((c) => JSON.parse(c.resource.text)), `${tool}: its hint is a resource beside it`).toEqual(next ? [{ next }] : []);
     }
   }, 60_000);
 });

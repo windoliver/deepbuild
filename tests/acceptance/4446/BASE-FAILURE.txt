@@ -1,0 +1,22 @@
+The 4446 suite at base e78fd92d8, run b4446b (2026-12-03T08:43Z, Spark, Node 24.22.0, JAVA ~/.local/share/jdk21/bin/java, TLA2TOOLS ~/.local/share/tla/tla2tools.jar):
+node node_modules/vitest/vitest.mjs run tests/acceptance/4446/ (exit 1)
+
+ × tests/acceptance/4446/claim-run.test.ts > #4446.a992d55e deep_claim({}) then deep_run({ check: "all" }) claim at the worktree's HEAD and run every check of the spec, in two calls 782ms
+ × tests/acceptance/4446/claim-run.test.ts > #4446.a992d55e deep_claim with predictions alone records them at the worktree's HEAD 810ms
+ × tests/acceptance/4446/claim-run.test.ts > #4446.a992d55e explicit commit, task_ref and attempt override the defaults, and malformed ones are refused at their field 14ms
+ × tests/acceptance/4446/claim-run.test.ts > #4446.e15f9cb7 zero-arg deep_claim({}) needs no commit: it is recorded at the worktree's current HEAD 11ms
+ × tests/acceptance/4446/refusals.test.ts > #4446.1c9e4a2b every refusal an agent meets carries a non-empty remediation and a structured next it can follow 1125ms
+ ✓ tests/acceptance/4446/refusals.test.ts > #4446.e15f9cb7 an unknown tool name called with a deep_run's arguments is refused not_found, by deep mcp and on the hub's socket, and starts no run 59ms
+ × tests/acceptance/4446/model.test.ts > #4446.f1aa2153 TLC checks formal/tla/AgentEndToEndClosure.tla with its .cfg and finds 0 violations of ZeroBoilerplateTurns and NoDeadEndOrLoop 4ms
+ ✓ tests/acceptance/4446/model.test.ts > #4446.f1aa2153 planted model whose agent runs git rev-parse HEAD before deep_claim fails TLC on ZeroBoilerplateTurns 343ms
+      Tests  6 failed | 2 passed (8)
+
+Why each fails:
+AssertionError: deep_claim({}) must succeed: {"jsonrpc":"2.0","id":"tools/call#2","result":{"content":[{"type":"text","text":"{\"code\":\"missing_field\",\"retryable\":false,\"remediation\":\"Give task_ref: the call leaves it out, and the tool requires it. schema is the tool's input schema.\",\"path
+AssertionError: deep_claim with predictions alone must succeed: {"jsonrpc":"2.0","id":"tools/call#4","result":{"content":[{"type":"text","text":"{\"code\":\"missing_field\",\"retryable\":false,\"remediation\":\"Give task_ref: the call leaves it out, and the tool requires it. schema is the tool's inp
+AssertionError: deep_claim with explicit task_ref, attempt and commit must succeed: {"jsonrpc":"2.0","id":"tools/call#5","result":{"content":[{"type":"text","text":"{\"code\":\"missing_field\",\"retryable\":false,\"remediation\":\"Give scope: the call leaves it out, and the tool requires it. schema 
+AssertionError: deep_claim({}) must succeed: {"jsonrpc":"2.0","id":"tools/call#6","result":{"content":[{"type":"text","text":"{\"code\":\"missing_field\",\"retryable\":false,\"remediation\":\"Give task_ref: the call leaves it out, and the tool requires it. schema is the tool's input schema.\",\"path
+AssertionError: formal/tla/AgentEndToEndClosure.tla exists: expected false to be true // Object.is equality
+AssertionError: every refusal is actionable: expected [ …(6) ] to deeply equal []
+
+The two that pass at base: the inline twin model (TLC reports ZeroBoilerplateTurns violated, as it must), and the unknown-tool test, which the issue's evidence note says main already meets (checkArguments refuses an unknown tool not_found).

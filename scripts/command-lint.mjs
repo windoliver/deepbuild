@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { lintRoot } from './lint-root.mjs';
 
 const CLI = 'packages/cli/src/main.ts';
 const COUNT = 'scripts/command-count.json';
@@ -9,13 +9,9 @@ const DESIGN = 'docs/technical-design.md';
 const WORDING = ['packages/hub/src/guards.ts', 'packages/hub/src/setup.ts'];
 const ROW = /^\|\s*CLI\s*\|/;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED commands: --root takes a folder\n  Fix: node scripts/command-lint.mjs [--root <checkout>] [--write]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('commands', 'command-lint', '[--root <checkout>] [--write]');
 const read = (path) => readFileSync(join(root, path), 'utf8');
+needs(CLI, COUNT, DESIGN, ...WORDING);
 const fails = [];
 
 const cli = read(CLI);

@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/chat-threads.ts": [
+    {
+      "find": [
+        "    if (replies.some((m) => typeof m.text === 'string' && m.text.includes(thread.expect))) {"
+      ],
+      "wrong": [
+        "    if (replies.length > 0) {"
+      ]
+    }
+  ]
+}

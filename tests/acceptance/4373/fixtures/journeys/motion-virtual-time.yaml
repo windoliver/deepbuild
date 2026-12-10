@@ -1,0 +1,26 @@
+journey: motion-virtual-time
+feature: cart
+depth: journey
+virtual_time: true
+masks: []
+steps:
+  - id: open
+    deadline: 10000
+    goto: /motion
+  - id: reveal
+    deadline: 5000
+    scroll_into_view: { role: article, name: Featured }
+    motion:
+      - { target: { role: article, name: Featured }, property: opacity, from: "0", to: "1", duration: 700, delay: 0, easing: "cubic-bezier(0.33, 1, 0.68, 1)" }
+      - { target: { role: article, name: Featured }, property: transform, from: "translateY(28px)", to: "translateY(0px)", duration: 700, delay: 0, easing: "cubic-bezier(0.33, 1, 0.68, 1)" }
+  - id: midway
+    deadline: 5000
+    wait: 150
+  - id: settled
+    deadline: 5000
+    wait: 1000
+end_state:
+  - id: card-shown
+    oracle: code
+    locator: { role: article, name: Featured }
+    visible: true

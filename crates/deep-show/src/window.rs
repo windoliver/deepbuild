@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use deep_canvas::show::Band;
 use deep_canvas_marks::scene::Rgb;
-use deep_text_gpui::Label;
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::*;
+use deep_shell::ui::label::Label;
+use deep_shell::ui::test::TestWindowExt;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::hub::{Hub, Planted};
@@ -150,13 +150,13 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                         BorderStyle::Solid,
                     ));
                     let label = Label::new(name.clone());
-                    let width = deep_text_gpui::measure(&label).width + px(12.);
+                    let width = deep_shell::ui::label::measure(&label).width + px(12.);
                     let tab = Bounds {
                         origin: panel.origin,
                         size: size(width, px(NAME_TAB)),
                     };
-                    w.paint_quad(gpui_kit::fill(tab, hsla(scene.muted)));
-                    deep_text_gpui::paint_label(
+                    w.paint_quad(deep_shell::ui::fill(tab, hsla(scene.muted)));
+                    deep_shell::ui::label::paint_label(
                         panel.origin + point(px(6.), px(1.)),
                         &label,
                         hsla(scene.ground),
@@ -191,7 +191,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                 width: Some(rect[2] as f32 - 32.),
                 ..Label::new(question.clone())
             };
-            deep_text_gpui::paint_label(
+            deep_shell::ui::label::paint_label(
                 card.origin + point(px(16.), px(16.)),
                 &q,
                 hsla(scene.ink),
@@ -200,7 +200,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             let mut x = 16.;
             for option in options {
                 let label = Label::new(option.clone());
-                let w = f32::from(deep_text_gpui::measure(&label).width) + 24.;
+                let w = f32::from(deep_shell::ui::label::measure(&label).width) + 24.;
                 let button = Bounds {
                     origin: card.origin + point(px(x), px(rect[3] as f32 - 48.)),
                     size: size(px(w), px(32.)),
@@ -213,7 +213,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                     hsla(scene.muted),
                     BorderStyle::Solid,
                 ));
-                deep_text_gpui::paint_label(
+                deep_shell::ui::label::paint_label(
                     button.origin + point(px(12.), px(8.)),
                     &label,
                     hsla(scene.ink),
@@ -229,7 +229,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
 /// card of its words above its button, both outlined in ink, the button's word centred in it.
 fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut Window) {
     let [words, word] = prompt_labels(text, word);
-    let height = f32::from(deep_text_gpui::measure(&words).height) + 32.;
+    let height = f32::from(deep_shell::ui::label::measure(&words).height) + 32.;
     let centre = (b[0] + b[2] / 2.) as f32;
     let card = Bounds {
         origin: point(
@@ -249,7 +249,7 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
             BorderStyle::Solid,
         ));
     }
-    deep_text_gpui::paint_label(
+    deep_shell::ui::label::paint_label(
         card.origin + point(px(16.), px(16.)),
         &words,
         hsla(scene.ink),
@@ -258,9 +258,9 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
     if word.text.is_empty() {
         return;
     }
-    let w = f32::from(deep_text_gpui::measure(&word).width);
+    let w = f32::from(deep_shell::ui::label::measure(&word).width);
     let at = point(px(centre - w / 2.), px(b[1] as f32 + 8.));
-    deep_text_gpui::paint_label(at, &word, hsla(scene.ink), window);
+    deep_shell::ui::label::paint_label(at, &word, hsla(scene.ink), window);
 }
 
 const OVERLAY_ROW: f32 = 20.;
@@ -278,7 +278,7 @@ fn overlay_card(
     let labels: Vec<Label> = lines.iter().cloned().map(Label::new).collect();
     let widths = labels
         .iter()
-        .map(|l| f32::from(deep_text_gpui::measure(l).width));
+        .map(|l| f32::from(deep_shell::ui::label::measure(l).width));
     let width = widths.fold(0., f32::max) + 24.;
     let card = Bounds {
         origin: panel.origin + point(panel.size.width - px(width + 12.), px(below + 12.)),
@@ -294,7 +294,7 @@ fn overlay_card(
     ));
     for (row, label) in labels.iter().enumerate() {
         let at = card.origin + point(px(12.), px(8. + OVERLAY_ROW * row as f32));
-        deep_text_gpui::paint_label(at, label, hsla(scene.ink), window);
+        deep_shell::ui::label::paint_label(at, label, hsla(scene.ink), window);
     }
 }
 
@@ -320,7 +320,7 @@ fn full_screen_button(scene: &Scene, b: Bounds<Pixels>, window: &mut Window) {
                 origin: c - point(px(sx * long), px(sy * thick)),
                 size: size(px(long), px(thick)),
             };
-            window.paint_quad(gpui_kit::fill(tick, hsla(scene.ink)));
+            window.paint_quad(deep_shell::ui::fill(tick, hsla(scene.ink)));
         }
     }
 }
@@ -334,7 +334,7 @@ impl Render for View {
             canvas(
                 move |_, window, _| {
                     for label in prepared.labels() {
-                        deep_text_gpui::prepare(&label, window.scale_factor());
+                        deep_shell::ui::label::prepare(&label, window.scale_factor());
                     }
                 },
                 move |_, _, window, _| {
@@ -354,7 +354,7 @@ pub(crate) fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderIma
         p.swap(0, 2);
     }
     let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(frame)])))
+    Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
 }
 
 pub(crate) fn refused(code: &str) -> Value {
@@ -593,7 +593,10 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             return refused("no_frame");
         }
     }
-    let Ok(image) = cx.capture_screenshot(handle) else {
+    let Some(image) = cx.capture_screenshot(handle).ok().and_then(|shot| {
+        let (w, h) = shot.dimensions();
+        image::RgbaImage::from_raw(w, h, shot.into_raw())
+    }) else {
         return refused("no_capture");
     };
     let _ = cx.update_window(handle, |_, window, _| window.remove_window());

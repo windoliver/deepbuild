@@ -7,6 +7,7 @@
 //! A graph is prepared once into slots, each step's arguments resolved to the slot or literal they
 //! read, so a pixel's run allocates nothing.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use deep_canvas::ops;
@@ -23,108 +24,6 @@ pub enum Val {
     M(u8, Vec<f64>),
     A(Sc, Vec<Vec<f64>>),
     T(String),
-}
-
-/// An image a pass reads or writes: RGBA per pixel, rows top-down; an integer or depth texture
-/// holds its value in the first lane.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub w: u32,
-    pub h: u32,
-    pub px: Vec<[f64; 4]>,
-}
-
-impl Image {
-    pub fn new(w: u32, h: u32) -> Image {
-        Image {
-            w,
-            h,
-            px: vec![[0.0; 4]; (w as usize) * (h as usize)],
-        }
-    }
-
-    fn at(&self, x: i64, y: i64) -> [f64; 4] {
-        let x = x.clamp(0, i64::from(self.w) - 1) as usize;
-        let y = y.clamp(0, i64::from(self.h) - 1) as usize;
-        self.px[y * self.w as usize + x]
-    }
-
-    /// Bilinear at uv with clamped edges, as the core's one sampler filters.
-    pub fn sample(&self, uv: [f64; 2]) -> [f64; 4] {
-        let x = uv[0] * f64::from(self.w) - 0.5;
-        let y = uv[1] * f64::from(self.h) - 0.5;
-        let (x0, y0) = (x.floor(), y.floor());
-        let (fx, fy) = (x - x0, y - y0);
-        let (x0, y0) = (x0 as i64, y0 as i64);
-        let (a, b, c, d) = (
-            self.at(x0, y0),
-            self.at(x0 + 1, y0),
-            self.at(x0, y0 + 1),
-            self.at(x0 + 1, y0 + 1),
-        );
-        let mut out = [0.0; 4];
-        for i in 0..4 {
-            let top = a[i] + (b[i] - a[i]) * fx;
-            let bottom = c[i] + (d[i] - c[i]) * fx;
-            out[i] = top + (bottom - top) * fy;
-        }
-        out
-    }
-
-    /// The next mip down: each texel the 2 × 2 box mean of the four above it, the last row or
-    /// column clamped where the size is odd (the core's mip step).
-    pub fn half(&self) -> Image {
-        let (w, h) = ((self.w / 2).max(1), (self.h / 2).max(1));
-        let mut out = Image::new(w, h);
-        for y in 0..h {
-            for x in 0..w {
-                let mut c = [0.0; 4];
-                for k in 0..4 {
-                    let p = self.at(i64::from(2 * x + (k & 1)), i64::from(2 * y + (k >> 1)));
-                    for i in 0..4 {
-                        c[i] += p[i] * 0.25;
-                    }
-                }
-                out.px[(y * w + x) as usize] = c;
-            }
-        }
-        out
-    }
-
-    /// Its mip chain down to 1 × 1, itself first.
-    pub fn mips(&self) -> Vec<Image> {
-        let mut out = vec![self.clone()];
-        while out.last().is_some_and(|m| m.w > 1 || m.h > 1) {
-            let next = out
-                .last()
-                .map(Image::half)
-                .unwrap_or_else(|| Image::new(1, 1));
-            out.push(next);
-        }
-        out
-    }
-
-    /// Trilinear at uv and mip level `lod`, clamped into the chain.
-    pub fn sample_level(&self, uv: [f64; 2], lod: f64) -> [f64; 4] {
-        let mips = self.mips();
-        let lod = lod.clamp(0.0, (mips.len() - 1) as f64);
-        let (l0, f) = (lod.floor() as usize, lod - lod.floor());
-        let a = mips[l0].sample(uv);
-        if f == 0.0 || l0 + 1 >= mips.len() {
-            return a;
-        }
-        let b = mips[l0 + 1].sample(uv);
-        std::array::from_fn(|i| a[i] + (b[i] - a[i]) * f)
-    }
-
-    /// At uv with the level its uv gradients give: log2 of the longer gradient in texels.
-    pub fn sample_grad(&self, uv: [f64; 2], dx: [f64; 2], dy: [f64; 2]) -> [f64; 4] {
-        let (w, h) = (f64::from(self.w), f64::from(self.h));
-        let len2 = |d: [f64; 2]| ops::powi(d[0] * w, 2) + ops::powi(d[1] * h, 2);
-        let rho2 = len2(dx).max(len2(dy));
-        let lod = 0.5 * if rho2 > 0.0 { ops::log2(rho2) } else { 0.0 };
-        self.sample_level(uv, lod)
-    }
 }
 
 /// What a frame hands a pass: the frame uniform's values, each non-texture input's value and
@@ -406,12 +305,16 @@ struct Prog<'a> {
     base: Vec<V>,
     arrays: Vec<(Sc, Vec<[f64; 4]>)>,
     images: Vec<&'a Image>,
+    mips: Vec<OnceCell<Vec<Image>>>,
+    backdrop_mips: OnceCell<Vec<Image>>,
     /// Storage inputs and outputs by name, at their table index.
     storage: Vec<(String, Vec<f64>)>,
     size: [u32; 2],
     env: &'a Env<'a>,
     /// The fragment's own normal, where a material harness sweeps it per pixel.
     normal_at: Option<[f64; 3]>,
+    at: Option<Point>,
+    clamps: bool,
     /// Whether a `discard_if` fired in this fragment.
     discarded: bool,
 }
@@ -435,10 +338,14 @@ impl<'a> Prog<'a> {
             base: Vec::new(),
             arrays: Vec::new(),
             images: Vec::new(),
+            mips: Vec::new(),
+            backdrop_mips: OnceCell::new(),
             storage: storage.into_iter().collect(),
             size,
             env,
             normal_at: None,
+            at: None,
+            clamps: false,
             discarded: false,
         };
         for (name, out) in &c.op.storage {
@@ -460,6 +367,7 @@ impl<'a> Prog<'a> {
                         .copied()
                         .ok_or_else(|| format!("no image for texture input {name}"))?;
                     p.images.push(img);
+                    p.mips.push(OnceCell::new());
                     V::T(p.images.len() - 1)
                 }
                 From::Storage { .. } | From::Column { .. } | From::Attribute { .. } => {
@@ -654,6 +562,14 @@ impl<'a> Prog<'a> {
         }
     }
 
+    fn mips(&self, v: V) -> Result<&[Image], String> {
+        let img = self.image(v)?;
+        match v {
+            V::T(i) => Ok(self.mips[i].get_or_init(|| img.mips())),
+            _ => Err("not a texture".into()),
+        }
+    }
+
     fn run(
         &mut self,
         steps: &[P<'_>],
@@ -743,6 +659,10 @@ impl<'a> Prog<'a> {
                     *w = r.map_or(v, |r| wrap(sc, f64::from(r)));
                 }
             }
+            return Ok(());
+        }
+        if let Some(v) = self.procedural(p, regs, pos) {
+            regs[p.out] = v?;
             return Ok(());
         }
         let (sc, n) = sc_of(&p.ty);
@@ -1004,7 +924,12 @@ impl<'a> Prog<'a> {
                 let f = crate::check::seeded_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
                 let q = as_l(g("p"), Sc::F32, 2).v;
                 let seed = as_l(g("seed"), Sc::U32, 1).v[0] as u32;
-                let at = [q[0], q[1]];
+                let edge = |k: usize| match f.period[k] {
+                    0 => q[k],
+                    n if self.clamps => q[k].clamp(0.0, f64::from(n)),
+                    _ => q[k],
+                };
+                let at = [edge(0), edge(1)];
                 one(
                     Sc::F32,
                     if name == "noise" {
@@ -1034,36 +959,6 @@ impl<'a> Prog<'a> {
                         [f.period[0], f.period[1]],
                     )),
                 )
-            }
-            "cells" => {
-                let f = crate::check::seeded_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
-                let (jitter, metric) =
-                    crate::check::cell_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
-                let dims = match p.args.iter().find(|(q, _, _)| *q == "p") {
-                    Some((_, _, Ty::V(_, n))) => *n as usize,
-                    _ => 2,
-                };
-                let q = as_l(g("p"), Sc::F32, dims).v;
-                let seed = as_l(g("seed"), Sc::U32, 1).v[0] as u32;
-                let c = deep_canvas::steps::cells(&q[..dims], seed, f32r(jitter), metric, f.period);
-                let ports = [
-                    ("f2", V::N(Sc::F32, L::one(c.f2))),
-                    ("id", one(Sc::U32, f64::from(c.id))),
-                    ("center", V::N(Sc::F32, L::of(&c.center))),
-                ];
-                for (port, v) in ports {
-                    if let Some(&k) = self.slots.get(&key(p.id, Some(port))) {
-                        if k < regs.len() {
-                            regs[k] = v;
-                        }
-                    }
-                }
-                if let Some(&k) = self.slots.get(&key(p.id, Some("f1"))) {
-                    if k < regs.len() {
-                        regs[k] = V::N(Sc::F32, L::one(c.f1));
-                    }
-                }
-                one(Sc::F32, c.f1)
             }
             "spline" => {
                 let points = p.s.fields.get("points").unwrap_or(&Value::Null);
@@ -1120,12 +1015,17 @@ impl<'a> Prog<'a> {
                 V::N(Sc::F32, L::of(&out))
             }
             "sample_grad" => {
-                let img = self.image(g("tex"))?;
+                let mips = self.mips(g("tex"))?;
                 let uv = as_l(g("uv"), Sc::F32, 2).v;
                 let (dx, dy) = (as_l(g("dx"), Sc::F32, 2).v, as_l(g("dy"), Sc::F32, 2).v);
                 V::N(
                     Sc::F32,
-                    L::of(&img.sample_grad([uv[0], uv[1]], [dx[0], dx[1]], [dy[0], dy[1]])),
+                    L::of(&Image::sample_grad(
+                        mips,
+                        [uv[0], uv[1]],
+                        [dx[0], dx[1]],
+                        [dy[0], dy[1]],
+                    )),
                 )
             }
             "backdrop" => {
@@ -1134,9 +1034,13 @@ impl<'a> Prog<'a> {
                     .textures
                     .get(crate::graph::BACKDROP_INPUT)
                     .ok_or_else(|| format!("step {}: no backdrop to read", p.id))?;
+                let mips = self.backdrop_mips.get_or_init(|| img.mips());
                 let uv = as_l(g("uv"), Sc::F32, 2).v;
                 let lod = as_l(g("lod"), Sc::F32, 1).v[0];
-                V::N(Sc::F32, L::of(&img.sample_level([uv[0], uv[1]], lod)))
+                V::N(
+                    Sc::F32,
+                    L::of(&Image::sample_level(mips, [uv[0], uv[1]], lod)),
+                )
             }
             "rand" => {
                 let k = as_l(g("key"), Sc::U32, 1).v[0] as u32;
@@ -1176,6 +1080,18 @@ impl<'a> Prog<'a> {
             }
             // The material harness's surface (#486): uv0 is the screen's uv, the position the
             // plane z = 0 from −1 to 1 across it, and the tangent +x with handedness +1.
+            "uv0" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 2], |a| a.uv0)),
+            ),
+            "position" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 3], |a| a.position)),
+            ),
+            "tangent" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 4], |a| a.tangent)),
+            ),
             "uv0" | "position" => {
                 let uv = [
                     pos[0] / f64::from(self.size[0]),
@@ -1310,8 +1226,14 @@ impl<'a> Prog<'a> {
     }
 }
 
+mod image;
+pub use image::Image;
+pub mod filters;
 mod inputs;
 pub use inputs::*;
+mod points;
+pub use points::{material_points, Point};
+mod procedural;
 
 /// Runs a checked material operator as `emit::material_harness` draws it: a full-screen surface
 /// whose normal at uv is `normalize(uv × 2 − 1, 1)` in every space, each pixel its base color

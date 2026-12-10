@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-physics/src/limits.rs": [
+    {
+      "find": [
+        "    let moved = held(w, id, j)?;"
+      ],
+      "wrong": [
+        "    held(w, id, j)?;",
+        "    let moved = BTreeSet::from_iter(j.b.body.clone());"
+      ]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import type { Dirent } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import type { RecordedRun } from '@deepbuild/gate';
+import { ownRead, type RecordedRun } from '@deepbuild/gate';
 import type { Used } from '@deepbuild/supervisor';
 
 /** A run on a key, with the claim and session it ran for. */
@@ -22,7 +22,7 @@ export interface Source { run: string; claim: string; session: string; withheld:
  */
 export interface KeyFacts { id: string; stem: string; paths: string[]; claim: string; session: string; base: boolean; withheld: boolean; plain: boolean }
 /** One key of one check (`id`): the key itself, its stem, the paths whose contents it holds, and its runs from every claim, oldest first. */
-interface Group { id: string; key: string; stem: string; paths: string[]; runs: Source[] }
+export interface Group { id: string; key: string; stem: string; paths: string[]; runs: Source[] }
 /** A run.finished that names a key (#1018), as the record holds it. */
 export interface KeptRow { run: string; check: string; outcome: string; tests_run: number; findings: string[]; evidence: string[]; key: KeyFacts; used?: Used }
 /** What the record holds of the keys (#1866): a key's runs, oldest first, and the path sets the keys under a stem hold. */
@@ -42,6 +42,7 @@ const INSTALLS = ['node_modules', '.venv'];
 const sha = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex');
 /** The digest of an empty output: what a withheld or unkept run shows in place of its own. */
 export const EMPTY = sha('');
+const CONTROL = 'deepbuild control ';
 const installed = (path: string): boolean => INSTALLS.some((d) => path === d || path.startsWith(`${d}/`));
 /** The files a run read that the key holds: those outside installed dependencies, in order. */
 export const keyPaths = (read: readonly string[]): string[] => [...new Set(read.filter((p) => !installed(p)))].sort();
@@ -49,12 +50,15 @@ export const keyPaths = (read: readonly string[]): string[] => [...new Set(read.
 /** The contents of `paths` in `dir` as one digest: each path with its bytes' digest and, but for `check`'s, its exec bit, or `-` where it's absent. */
 export async function contents(dir: string, paths: readonly string[], check: string): Promise<string> {
   const fileOf = async (p: string): Promise<string> => {
-    const [bytes, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    const [read, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    const bytes = read.includes(CONTROL) ? Buffer.from((await import('@deepbuild/checks-command')).withoutControls(read.toString('utf8'))) : read;
     return p === check ? sha(bytes) : `${sha(bytes)}\0${s.mode & 0o100 ? '755' : '644'}`;
   };
   const lines = await Promise.all(paths.map(async (p) => `${p}\0${await fileOf(p).catch(() => '-')}`));
   return sha(lines.join('\n'));
 }
+export const sawOnlyOwnFiles = (check: string, key: { base: boolean; withheld: boolean; paths: readonly string[] }): boolean =>
+  !key.base && !key.withheld && !key.paths.some((p) => p !== check && !ownRead(p));
 export const keyId = (stem: string, paths: readonly string[], digest: string): string => sha(`${stem}\0${paths.join('\0')}\0${digest}`);
 
 /** The repo a worktree belongs to: git's common folder, which every linked worktree of one repo shares. */
@@ -129,6 +133,7 @@ const KEYS_KEPT = 64;
  */
 export class SharedRuns {
   private readonly groups = new Map<string, Group>();
+  private readonly held = new Map<string, number>();
   /** By stem, the path sets its keys hold, each once. */
   private readonly sets = new Map<string, Map<string, string[]>>();
   /**
@@ -139,6 +144,9 @@ export class SharedRuns {
 
   group(id: string): Group | undefined {
     return this.groups.get(id);
+  }
+  every(): Group[] {
+    return [...this.groups.values()];
   }
   /**
    * A run of `check` joins its key's group, and a run already in it is one run, however often it's added. Groups are
@@ -165,13 +173,14 @@ export class SharedRuns {
     if (g) g.runs = g.runs.filter((r) => r.run !== run);
   }
   /** A key's group, its runs read from the record when it left memory. `kept` takes each row read, and says which count. */
-  async fetch(check: string, key: string, kept: (rows: KeptRow[]) => void): Promise<Group | undefined> {
+  async fetch(check: string, key: string, kept: (rows: KeptRow[]) => void, hold?: (id: string) => void): Promise<Group | undefined> {
     const id = `${check}\0${key}`;
     if (!this.groups.has(id) && this.o.read) {
       const rows = await this.o.read.key(key).catch(() => { this.o.unreadable?.(id); return []; });
       const own = rows.filter((r) => r.check === check);
       if (own.length && !this.groups.has(id)) kept(own);
     }
+    if (this.groups.has(id)) hold?.(id);
     return this.groups.get(id);
   }
   /** Reads what the record holds of a key and its stem where either left memory, so a run added to it joins the rest. */
@@ -179,13 +188,22 @@ export class SharedRuns {
     await Promise.all([this.fetch(check, key.id, kept), this.pathsOf(key.stem)]);
   }
   /** The groups of `check` under `stem` whose files hold in `dir` what they held for the key, the one with most runs first. */
-  async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void): Promise<Group[]> {
-    const found: Group[] = [];
+  async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void, hold?: (id: string) => void): Promise<(Group & { digest: string })[]> {
+    const found: (Group & { digest: string })[] = [];
     for (const paths of (await this.pathsOf(stem)).values()) {
-      const g = await this.fetch(check, keyId(stem, paths, await contents(dir, paths, check)), kept);
-      if (g) found.push(g);
+      const digest = await contents(dir, paths, check);
+      const g = await this.fetch(check, keyId(stem, paths, digest), kept, hold);
+      if (g) found.push({ ...g, digest });
     }
     return found.sort((a, b) => b.runs.length - a.runs.length);
+  }
+  async holding<T>(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void, use: (found: (Group & { digest: string })[]) => Promise<T>): Promise<T> {
+    const ids: string[] = [];
+    try {
+      return await use(await this.find(check, stem, dir, kept, (id) => { ids.push(id); this.held.set(id, (this.held.get(id) ?? 0) + 1); }));
+    } finally {
+      for (const id of ids) { const n = this.held.get(id)! - 1; if (n) this.held.set(id, n); else this.held.delete(id); }
+    }
   }
   /** The path sets a stem's keys hold, from the record when the stem left memory. */
   private async pathsOf(stem: string): Promise<Map<string, string[]>> {
@@ -193,6 +211,7 @@ export class SharedRuns {
     if (known || !this.o.read) return known ?? new Map();
     const read = new Map((await this.o.read.paths(stem).catch(() => [])).map((paths) => [paths.join('\0'), paths] as const));
     const sets = this.sets.get(stem) ?? read;
+    for (const g of this.groups.values()) if (g.stem === stem) sets.set(g.paths.join('\0'), g.paths);
     this.keepSets(stem, sets);
     return sets;
   }
@@ -204,7 +223,7 @@ export class SharedRuns {
   /** Of the keys no claim in memory reads, the newest stay: each older one goes, its runs with it. */
   private letGo(): void {
     if (this.groups.size <= KEYS_KEPT) return;
-    const unread = [...this.groups.values()].filter((g) => !this.o.used?.(g.id));
+    const unread = [...this.groups.values()].filter((g) => !this.held.has(g.id) && !this.o.used?.(g.id));
     for (const g of unread.slice(0, Math.max(0, unread.length - KEYS_KEPT))) {
       this.groups.delete(g.id);
       this.o.gone?.(g.id, g.runs);

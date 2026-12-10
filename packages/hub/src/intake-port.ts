@@ -36,5 +36,5 @@ export interface IntakeService {
   /** Your answer to a brief's card: true when it was one. A yes applies it. */
   answered(delivery: Delivery): boolean;
   /** Each pass of the work runs: briefs a restart left half done carry on, and held steps that are due ask. */
-  due(): Promise<void>;
+  due(): Promise<boolean>;
 }

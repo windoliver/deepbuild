@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the CPU for its timings; ktx2.test.ts and reverb.test.ts time the transcoder and the reverb against their references and record the machine's load, and codecs.test.ts builds and runs its Linux leg in a Docker container, tens of minutes cold", "timed": ["ktx2.test.ts", "reverb.test.ts"], "slow": ["codecs.test.ts", "ktx2.test.ts"] }

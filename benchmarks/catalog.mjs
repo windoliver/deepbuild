@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const RECIPES = { id: 'id', columns: { inputs: { type: 'refs items' }, tools: { type: 'refs items' }, outputs: { type: 'refs items' } } };
@@ -96,8 +97,8 @@ export async function catalogBudgets({ root, release, once }) {
     const runs = [];
     // Each run carries the one-minute load at its start and end, which canvas.mjs judge gives judgeLimit (#2870).
     for (let n = 0; n < 5; n++) {
-      const loadStart = loadavg()[0];
-      runs.push({ ...run(), loadStart, loadEnd: loadavg()[0] });
+      const loadStart = loadavg()[0], mark = idleMark();
+      runs.push({ ...run(), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) });
     }
     console.log(JSON.stringify({ task: 'catalog-budgets', fingerprint, runs }));
   } finally {

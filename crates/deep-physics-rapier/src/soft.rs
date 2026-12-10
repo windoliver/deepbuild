@@ -1,101 +1,99 @@
-//! #524: `soft@1` on Rapier 0.36.1's soft bodies, the one file of this crate that names an engine
-//! soft-body type, so swapping the soft-body solver changes this module and no world document.
-//! Each soft body is built from the lattice the physics module read (its particles in address
-//! order, its edges by kind, its triangles), stepped with the world's rigid bodies, contacts and
-//! joints, and followed through tears: the engine splits a torn particle into copies and a torn
-//! body into pieces with new handles, so this file keeps each particle's name (its address, or
-//! `<address>~<n>` for a copy a tear made) with where the engine holds it, and that map rides in
-//! the checkpoint after the world's own bytes. A closed body holds `inflate` times its rest
-//! volume by a volume constraint `VOLUME_STIFFER` times as stiff as its stretch (caps.declared).
 #![cfg_attr(feature = "test-swap-soft-solver", allow(unused_imports, dead_code))]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::collections::BTreeMap;
 
 use deep_canvas_physics::backend::{Canonical, SoftHeld, SoftState, PARTICLE_FIELDS};
-use deep_canvas_physics::doc::{Rule, Soft, SoftShape, Stiffness, World};
+use deep_canvas_physics::doc::{Force, ForceKind, Rule, Soft, Stiffness, World};
 use deep_canvas_physics::occurrence::{self, Payload, Raw};
+use deep_canvas_physics::wind::{self, Noise};
+use deep_physics_vbd as vbd;
+use rapier3d::parry::query::{DefaultQueryDispatcher, PersistentQueryDispatcher};
+use rapier3d::parry::shape::Triangle;
 use rapier3d::prelude::*;
-use serde_json::{json, Value};
 
-use crate::{v3, Rapier};
+use crate::planted::Kit;
+use crate::{v3, Rapier, Twin};
 
-/// The solver that steps soft bodies in this build (`runtime`'s `soft_solver`).
 #[cfg(not(feature = "test-swap-soft-solver"))]
-pub const SOLVER: &str = "rapier3d 0.36.1 soft bodies (constraints)";
-/// #524 criterion 3's test build: the cargo feature `test-swap-soft-solver` swaps the soft-body
-/// solver for a small one of ours (`ours`), in this module alone; no world document changes.
+pub const SOLVER: &str = "deep-physics-vbd vertex block descent";
 #[cfg(feature = "test-swap-soft-solver")]
 pub const SOLVER: &str = "deep xpbd particles, a test build (no contacts or tears)";
 #[cfg(feature = "test-swap-soft-solver")]
 pub(crate) use ours::Softs;
 
-/// The volume constraint's frequency over the stretch's: stiff enough that a closed body's edges
-/// can't hold it below `inflate` times its rest volume (caps.declared).
 pub const VOLUME_STIFFER: f32 = 8.0;
 
-/// The tag that starts the soft bodies' particle names a checkpoint carries after the world's
-/// bytes, before the held grabs.
 const TAG: &[u8] = b"deep.soft@1";
 
-/// Where the engine holds one particle: its soft body and its index there.
-type At = (SoftBodyHandle, u32);
+const ITERATIONS: u32 = 2;
 
-/// Each soft@1 body's particles by name, in its lattice's order and then each copy a tear made,
-/// with where the engine holds each; how many of them are its lattice's; its lattice's edges (a
-/// tear's rows name these); and those already torn, so each is listed once. An edge is torn once
-/// the engine no longer joins its two lattice particles, the ones its addresses draw.
+const REACH: f32 = 0.01;
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+#[derive(Clone, Debug, PartialEq)]
+struct Held {
+    particle: u32,
+    body: RigidBodyHandle,
+    local: Vector,
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+#[derive(Clone, Debug, PartialEq)]
+struct Surface {
+    id: String,
+    addresses: Vec<String>,
+    friction: f32,
+    member: u32,
+    collides: u32,
+    faces: bool,
+}
+
 #[cfg(not(feature = "test-swap-soft-solver"))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Softs {
-    pub(crate) bodies: BTreeMap<String, Vec<(String, At)>>,
-    lattice: BTreeMap<String, usize>,
-    edges: BTreeMap<String, Vec<[u32; 2]>>,
-    torn: BTreeMap<String, BTreeSet<[u32; 2]>>,
-    /// A closed body built without its volume constraint: the planted twin of #524 criterion 6.
+    solver: vbd::World,
+    surfaces: Vec<Surface>,
+    held: Vec<Held>,
+    rule: Option<Rule>,
     pub(crate) no_volume: bool,
+    blown: Vec<vbd::V>,
+    stiffest: f64,
 }
 
-/// The tear events a step's soft bodies wrote, in the order the engine wrote them.
 #[cfg(not(feature = "test-swap-soft-solver"))]
-#[derive(Default)]
-struct Tears(Mutex<Vec<SoftBodyTearEvent>>);
-
-#[cfg(not(feature = "test-swap-soft-solver"))]
-impl EventHandler for Tears {
-    fn handle_collision_event(
-        &self,
-        _: &RigidBodySet,
-        _: &ColliderSet,
-        _: CollisionEvent,
-        _: Option<&ContactPair>,
-    ) {
-    }
-
-    fn handle_contact_force_event(
-        &self,
-        _: Real,
-        _: &RigidBodySet,
-        _: &ColliderSet,
-        _: &ContactPair,
-        _: Real,
-    ) {
-    }
-
-    fn handle_soft_body_tear_event(&self, _: &SoftBodySet, event: &SoftBodyTearEvent) {
-        if let Ok(mut all) = self.0.lock() {
-            all.push(event.clone());
+fn planted(s: &Soft, twin: Twin) -> Soft {
+    let mut out = s.clone();
+    match twin {
+        Twin::Kit(Kit::SoftUnstepped) => {
+            out.pins = (0..s.positions.len() as u32)
+                .map(|particle| deep_canvas_physics::doc::Pin {
+                    particle,
+                    body: None,
+                    point: None,
+                })
+                .collect();
         }
+        Twin::Kit(Kit::InflateDropped) => out.inflate = 1.0,
+        Twin::Kit(k @ (Kit::TearsLate | Kit::TearsEarly)) => {
+            let times = if k == Kit::TearsLate { 2.0 } else { 0.5 };
+            if let Some(t) = &mut out.tear {
+                t.strain = t.strain.map(|x| times * x);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+fn stiffness(k: Stiffness, times: f32) -> vbd::Stiffness {
+    vbd::Stiffness {
+        hz: k.hz as f32 * times,
+        damping_ratio: k.damping_ratio as f32,
     }
 }
 
-#[cfg(not(feature = "test-swap-soft-solver"))]
-fn coefficients(k: Stiffness, times: f32) -> SpringCoefficients<Real> {
-    SpringCoefficients::new(k.hz as f32 * times, k.damping_ratio as f32)
-}
-
-#[cfg(not(feature = "test-swap-soft-solver"))]
-fn combine(r: Rule) -> CoefficientCombineRule {
+pub(crate) fn combine(r: Rule) -> CoefficientCombineRule {
     match r {
         Rule::Geometric => CoefficientCombineRule::GeometricMean,
         Rule::Average => CoefficientCombineRule::Average,
@@ -106,241 +104,439 @@ fn combine(r: Rule) -> CoefficientCombineRule {
 }
 
 #[cfg(not(feature = "test-swap-soft-solver"))]
+fn mixed(rule: Rule, a: f32, b: f32) -> f32 {
+    match rule {
+        Rule::Geometric => (a * b).sqrt(),
+        Rule::Average => (a + b) / 2.0,
+        Rule::Min => a.min(b),
+        Rule::Max => a.max(b),
+        Rule::Multiply => a * b,
+    }
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+fn point(v: Vector) -> vbd::V {
+    [v.x, v.y, v.z]
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+fn vector(p: vbd::V) -> Vector {
+    Vector::new(p[0], p[1], p[2])
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+fn rigid_mass(b: &RigidBody, at: Vector, along: Vector) -> f32 {
+    if !b.is_dynamic() {
+        return f32::INFINITY;
+    }
+    let m = b.mass_properties();
+    let arm = (at - m.world_com).cross(along);
+    let spin = arm.dot(m.effective_world_inv_inertia * arm);
+    let inv = m.effective_inv_mass.max_element() + spin;
+    if inv > 0.0 {
+        1.0 / inv
+    } else {
+        f32::INFINITY
+    }
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
+fn weights(t: &Triangle, p: Vector) -> [f32; 3] {
+    let (e0, e1, e2) = (t.b - t.a, t.c - t.a, p - t.a);
+    let (d00, d01, d11) = (e0.dot(e0), e0.dot(e1), e1.dot(e1));
+    let (d20, d21) = (e2.dot(e0), e2.dot(e1));
+    let det = d00 * d11 - d01 * d01;
+    if det.abs() <= f32::EPSILON * d00 * d11 {
+        return [1.0 / 3.0; 3];
+    }
+    let v = ((d11 * d20 - d01 * d21) / det).clamp(0.0, 1.0);
+    let w = ((d00 * d21 - d01 * d20) / det).clamp(0.0, 1.0 - v);
+    [1.0 - v - w, v, w]
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
 impl Softs {
-    /// Builds each of `w`'s soft bodies into `world`, after its rigid bodies (`handles`), so a
-    /// particle pinned to a body holds to it.
     pub(crate) fn build(
         &mut self,
         w: &World,
         world: &mut PhysicsWorld,
         handles: &BTreeMap<String, RigidBodyHandle>,
+        twin: Twin,
     ) {
-        self.bodies.clear();
-        self.lattice.clear();
-        self.edges.clear();
-        self.torn.clear();
+        self.solver = vbd::World::default();
+        self.surfaces.clear();
+        self.held.clear();
+        self.rule = Some(w.friction_rule);
+        self.stiffest = 0.0;
+        let dt = world.integration_parameters.dt;
         for (id, s) in &w.soft {
-            let h = world.insert_soft_body(self.builder(w, s, world, handles));
-            for pin in &s.pins {
-                if let Some(rb) = pin.body.as_ref().and_then(|b| handles.get(b)) {
-                    let sb = &mut world.soft_bodies[h];
-                    sb.attach_particle(pin.particle as usize, *rb, &world.bodies);
+            let s = planted(s, twin);
+            let parts = [
+                (&s.edges, s.stretch),
+                (&s.shear_edges, s.shear),
+                (&s.bend_edges, s.bend),
+            ];
+            for (edges, k) in parts {
+                if !edges.is_empty() {
+                    self.stiffest = self.stiffest.max(k.hz);
                 }
             }
-            let named = s.addresses.iter().enumerate();
-            self.bodies.insert(
-                id.clone(),
-                named.map(|(i, a)| (a.clone(), (h, i as u32))).collect(),
-            );
-            self.lattice.insert(id.clone(), s.addresses.len());
-            let edges = s
-                .edges
-                .iter()
-                .chain(&s.shear_edges)
-                .map(|[a, b]| [*a.min(b), *a.max(b)]);
-            self.edges.insert(id.clone(), edges.collect());
+            let mut positions: Vec<vbd::V> = s.positions.iter().map(|p| point(v3(*p))).collect();
+            let mut fixed = vec![false; positions.len()];
+            for pin in &s.pins {
+                let i = pin.particle as usize;
+                let on = pin.body.as_ref().and_then(|b| handles.get(b));
+                match (on, pin.point) {
+                    (Some(b), Some(at)) => {
+                        positions[i] = point(world.bodies[*b].position() * v3(at))
+                    }
+                    (None, Some(at)) => positions[i] = point(v3(at)),
+                    _ => {}
+                }
+                fixed[i] |= on.is_none();
+            }
+            let tear = s.tear.map(|t| vbd::TearRule {
+                strain: t.strain.map(|x| x as f32),
+                force: t.force.map(|x| x as f32),
+                blend: if t.smoothing > 0.0 {
+                    (1.0 - deep_canvas::ops::exp(-f64::from(dt) / t.smoothing)) as f32
+                } else {
+                    1.0
+                },
+            });
+            let volume = (s.closed() && !self.no_volume)
+                .then(|| (s.inflate as f32, stiffness(s.stretch, VOLUME_STIFFER)));
+            let spec = vbd::BodySpec {
+                positions,
+                masses: s.masses.iter().map(|m| *m as f32).collect(),
+                fixed,
+                stretch: s.edges.clone(),
+                shear: s.shear_edges.clone(),
+                bend: s.bend_edges.clone(),
+                stretch_stiffness: stiffness(s.stretch, 1.0),
+                shear_stiffness: stiffness(s.shear, 1.0),
+                bend_stiffness: stiffness(s.bend, 1.0),
+                triangles: s.triangles.clone(),
+                volume,
+                tension_only: s.tension_only,
+                radius: s.particle_radius as f32,
+                damping: s.damping as f32,
+                self_contacts: s.self_contacts,
+                member: s.member,
+                collides: s.collides,
+                tear,
+            };
+            let body = self.solver.add(&spec);
+            let first = self.solver.bodies[body].first;
+            for pin in &s.pins {
+                if let Some(b) = pin.body.as_ref().and_then(|b| handles.get(b)) {
+                    let at = vector(self.solver.x[(first + pin.particle) as usize]);
+                    self.held.push(Held {
+                        particle: first + pin.particle,
+                        body: *b,
+                        local: world.bodies[*b].position().inverse_transform_point(at),
+                    });
+                }
+            }
+            let m = s
+                .material
+                .as_ref()
+                .map_or(&w.defaults, |m| &w.contact_materials[m]);
+            self.surfaces.push(Surface {
+                id: id.clone(),
+                addresses: s.addresses.clone(),
+                friction: m.friction as f32,
+                member: s.member,
+                collides: s.collides,
+                faces: !s.triangles.is_empty(),
+            });
         }
     }
 
-    fn builder(
-        &self,
-        w: &World,
-        s: &Soft,
-        world: &PhysicsWorld,
-        handles: &BTreeMap<String, RigidBodyHandle>,
-    ) -> SoftBodyBuilder {
-        let mut positions: Vec<Vector> = s.positions.iter().map(|p| v3(*p)).collect();
-        // A particle pinned to a body's anchor starts at the anchor.
-        for pin in &s.pins {
-            if let (Some(rb), Some(point)) =
-                (pin.body.as_ref().and_then(|b| handles.get(b)), pin.point)
-            {
-                positions[pin.particle as usize] = world.bodies[*rb].position() * v3(point);
-            }
-        }
-        let structural = s.edges.len() as u32;
-        let mut edges = s.edges.clone();
-        edges.extend(&s.shear_edges);
-        let mut material = SoftBodyMaterial::uniform(coefficients(s.stretch, 1.0));
-        material.bend_softness = coefficients(s.bend, 1.0);
-        material.volume_softness = coefficients(s.stretch, VOLUME_STIFFER);
-        // A declared tear always tears: no piece too small waits.
-        material.min_piece = Some(1);
-        if let Some(t) = s.tear {
-            material.tear_strain = t.strain.map(|x| x as f32);
-            material.tear_force = t.force.map(|x| x as f32);
-            material.tear_smoothing = t.smoothing as f32;
-        }
-        let m = s
-            .material
-            .as_ref()
-            .map_or(&w.defaults, |m| &w.contact_materials[m]);
-        let collider = ColliderBuilder::ball(0.05)
-            .friction(m.friction as f32)
-            .restitution(m.restitution as f32)
-            .friction_combine_rule(combine(w.friction_rule))
-            .restitution_combine_rule(combine(w.restitution_rule))
-            .collision_groups(InteractionGroups::new(
-                Group::from_bits_retain(s.member),
-                Group::from_bits_retain(s.collides),
-                InteractionTestMode::And,
-            ));
-        let mut b = SoftBodyBuilder::new(positions)
-            .edges(edges)
-            .bend_edges(s.bend_edges.clone())
-            .material(material)
-            .masses(s.masses.iter().map(|m| *m as f32).collect())
-            .pinned_particles(
-                s.pins
-                    .iter()
-                    .filter(|p| p.body.is_none())
-                    .map(|p| p.particle),
-            )
-            .particle_radius(s.particle_radius as f32)
-            .self_contacts(s.self_contacts)
-            .linear_damping(s.damping as f32)
-            .surface_collider(collider);
-        b.edge_softness = s
-            .shear_edges
-            .iter()
-            .enumerate()
-            .map(|(i, _)| (structural + i as u32, coefficients(s.shear, 1.0)))
-            .collect();
-        if s.tension_only {
-            b = b.tension_only();
-        }
-        match s.shape {
-            SoftShape::Rope => b = b.wire(s.edges.clone()),
-            SoftShape::Cloth { .. } => b = b.surface(s.triangles.clone()),
-            SoftShape::Balloon { .. } | SoftShape::Volume { .. } => {
-                b = b.surface(s.triangles.clone());
-                let dihedrals = b.surface_dihedrals();
-                b = b
-                    .dihedrals(dihedrals)
-                    .volume_preservation(!self.no_volume)
-                    .volume_factor(s.inflate as f32);
-            }
-        }
-        b
-    }
-
-    /// Steps `world` once with its soft bodies, under its contact hook `hooks` (#2241), and the
-    /// `tear` rows its tears wrote.
-    pub(crate) fn step(&mut self, world: &mut PhysicsWorld, hooks: &dyn PhysicsHooks) -> Vec<Raw> {
-        if self.bodies.is_empty() {
-            world.step_with_events(hooks, &());
+    pub(crate) fn step(
+        &mut self,
+        world: &mut PhysicsWorld,
+        hooks: &dyn PhysicsHooks,
+        spent: &mut std::time::Duration,
+    ) -> Vec<Raw> {
+        if self.surfaces.is_empty() {
+            crate::timed(spent, || world.step_with_events(hooks, &()));
             return Vec::new();
         }
-        let tears = Tears::default();
-        world.step_with_events(hooks, &tears);
-        let events = tears.0.into_inner().unwrap_or_default();
-        let mut touched = BTreeSet::new();
-        for e in &events {
-            touched.extend(self.follow(e));
-        }
-        touched
-            .into_iter()
-            .filter_map(|id| self.cut(&id, world))
-            .collect()
+        let mut torn = Vec::new();
+        crate::timed(spent, || {
+            let from: Vec<Vector> = self
+                .held
+                .iter()
+                .map(|h| world.bodies[h.body].position() * h.local)
+                .collect();
+            world.step_with_events(hooks, &());
+            let anchors: Vec<vbd::Anchor> = self
+                .held
+                .iter()
+                .zip(&from)
+                .map(|(h, from)| {
+                    let b = &world.bodies[h.body];
+                    let to = b.position() * h.local;
+                    let along = (to - *from).normalize_or(Vector::Y);
+                    vbd::Anchor {
+                        particle: h.particle,
+                        from: point(*from),
+                        to: point(to),
+                        mass: rigid_mass(b, to, along),
+                    }
+                })
+                .collect();
+            let (contacts, on) = self.contacts(world);
+            let settings = vbd::Settings {
+                h: world.integration_parameters.dt,
+                substeps: self.substeps(world),
+                iterations: ITERATIONS,
+                gravity: point(world.gravity),
+            };
+            let r = self
+                .solver
+                .step(&settings, &anchors, &contacts, &self.blown);
+            for (h, j) in self.held.iter().zip(&r.anchors) {
+                let b = &mut world.bodies[h.body];
+                if b.is_dynamic() {
+                    let at = b.position() * h.local;
+                    b.apply_impulse_at_point(vector(*j), at, true);
+                }
+            }
+            for ((c, j), body) in contacts.iter().zip(&r.contacts).zip(&on) {
+                if let Some(b) = body.and_then(|h| world.bodies.get_mut(h)) {
+                    if b.is_dynamic() {
+                        b.apply_impulse_at_point(vector(*j), vector(c.point), true);
+                    }
+                }
+            }
+            torn = r.torn;
+        });
+        self.tears(&torn)
     }
 
-    /// Soft body `id`'s `tear` row for the lattice edges a step's tears cut, if any: the edges
-    /// whose two lattice particles the engine no longer joins, the lower address first, sorted,
-    /// none listed before.
-    fn cut(&mut self, id: &str, world: &PhysicsWorld) -> Option<Raw> {
-        let named = self.bodies.get(id)?;
-        let mut joined = BTreeSet::new();
-        let handles: BTreeSet<(u32, u32)> =
-            named.iter().map(|(_, (h, _))| h.into_raw_parts()).collect();
-        for (index, generation) in handles {
-            let h = SoftBodyHandle::from_raw_parts(index, generation);
-            for e in world.soft_bodies.get(h).map_or(&[][..], |b| b.edges()) {
-                let [a, b] = e.vertices;
-                joined.insert([(h, a.min(b)), (h, a.max(b))].map(|(h, i)| (h.into_raw_parts(), i)));
-            }
-        }
-        let at = |i: u32| {
-            named
-                .get(i as usize)
-                .map(|(_, (h, k))| (h.into_raw_parts(), *k))
-        };
-        let torn = self.torn.entry(id.to_string()).or_default();
-        let mut cut = Vec::new();
-        for [a, b] in self.edges.get(id).into_iter().flatten() {
-            let (Some(x), Some(y)) = (at(*a), at(*b)) else {
+    fn substeps(&self, world: &PhysicsWorld) -> u32 {
+        let most = world.integration_parameters.num_solver_iterations.max(1) as u32;
+        let dt = f64::from(world.integration_parameters.dt);
+        let need = (4.0 * self.stiffest * dt * (1.0 - 1e-6)).ceil();
+        (need as u32).clamp(1, most)
+    }
+
+    pub(crate) fn blow<'a>(
+        &mut self,
+        winds: impl Iterator<Item = &'a Force>,
+        t: f64,
+        noise: Noise,
+    ) {
+        let s = &self.solver;
+        self.blown = vec![[0.0; 3]; s.x.len()];
+        for f in winds {
+            let ForceKind::Wind(wind) = &f.kind else {
                 continue;
             };
-            let pair = if (x.0, x.1) <= (y.0, y.1) {
-                [x, y]
-            } else {
-                [y, x]
-            };
-            if !joined.contains(&pair) && torn.insert([*a, *b]) {
-                cut.push([named[*a as usize].0.clone(), named[*b as usize].0.clone()]);
+            let coefficient = wind.coefficient * f.strength;
+            let on = self.surfaces.iter().zip(&s.bodies);
+            let on = on.filter(|(u, _)| f.applies_to.contains(&u.id));
+            for tri in on.flat_map(|(_, b)| &b.triangles) {
+                let [a, b, c] = tri.map(|i| i as usize);
+                let at = |i: usize| s.x[i].map(f64::from);
+                let (xa, xb, xc) = (at(a), at(b), at(c));
+                let centroid = [0, 1, 2].map(|k| (xa[k] + xb[k] + xc[k]) / 3.0);
+                if !crate::forces::within(&f.region, vector(centroid.map(|x| x as f32))) {
+                    continue;
+                }
+                let (u, v) = (
+                    [0, 1, 2].map(|k| xb[k] - xa[k]),
+                    [0, 1, 2].map(|k| xc[k] - xa[k]),
+                );
+                let n = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ];
+                let twice = deep_canvas::ops::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                if twice <= 0.0 {
+                    continue;
+                }
+                let moving = [0, 1, 2].map(|k| {
+                    (f64::from(s.v[a][k]) + f64::from(s.v[b][k]) + f64::from(s.v[c][k])) / 3.0
+                });
+                let blowing = wind::at(wind, t, centroid, noise);
+                let rel = [0, 1, 2].map(|k| blowing[k] - moving[k]);
+                let across = (rel[0] * n[0] + rel[1] * n[1] + rel[2] * n[2]) / twice;
+                let each = coefficient * 0.5 * across / 3.0;
+                for i in [a, b, c] {
+                    let w = f64::from(s.w[i]);
+                    for (into, along) in self.blown[i].iter_mut().zip(n) {
+                        *into += (each * along * w) as f32;
+                    }
+                }
             }
         }
-        if cut.is_empty() {
-            return None;
+    }
+
+    fn contacts(&self, world: &PhysicsWorld) -> (Vec<vbd::Contact>, Vec<Option<RigidBodyHandle>>) {
+        let mut out = Vec::new();
+        let mut on = Vec::new();
+        let dt = world.integration_parameters.dt;
+        let rule = self.rule.unwrap_or(Rule::Average);
+        for (b, surface) in self.solver.bodies.iter().zip(&self.surfaces) {
+            if b.quarantined {
+                continue;
+            }
+            let span = b.particles();
+            let reach = |i: usize| b.radius + REACH + vbd::length(self.solver.v[i]) * dt;
+            let mut lo = Vector::splat(f32::MAX);
+            let mut hi = Vector::splat(f32::MIN);
+            for i in span.clone() {
+                let p = vector(self.solver.x[i]);
+                let r = Vector::splat(reach(i));
+                (lo, hi) = (lo.min(p - r), hi.max(p + r));
+            }
+            if !(lo.is_finite() && hi.is_finite()) {
+                continue;
+            }
+            let groups = InteractionGroups::new(
+                Group::from_bits_retain(surface.member),
+                Group::from_bits_retain(surface.collides),
+                InteractionTestMode::And,
+            );
+            let filter = QueryFilter::default().exclude_sensors().groups(groups);
+            let q = world.query_pipeline_with_filter(filter);
+            let mut near: Vec<(ColliderHandle, &Collider)> =
+                q.intersect_aabb_conservative(Aabb::new(lo, hi)).collect();
+            if near.is_empty() {
+                continue;
+            }
+            near.sort_by_key(|(h, _)| h.into_raw_parts());
+            for (_, c) in &near {
+                let rigid = c.parent().and_then(|p| world.bodies.get(p).map(|b| (p, b)));
+                let friction = mixed(rule, surface.friction, c.friction());
+                let bounds = c.compute_aabb();
+                let mut touch = |particles: [u32; 3], weights: [f32; 3], at: Vector, n: Vector| {
+                    let (mass, velocity, handle) = match rigid {
+                        Some((h, b)) => (rigid_mass(b, at, n), b.velocity_at_point(at), Some(h)),
+                        None => (f32::INFINITY, Vector::ZERO, None),
+                    };
+                    out.push(vbd::Contact {
+                        particles,
+                        weights,
+                        point: point(at),
+                        normal: point(n),
+                        surface_velocity: point(velocity),
+                        friction,
+                        mass,
+                    });
+                    on.push(handle);
+                };
+                for i in span.clone() {
+                    if self.solver.w[i] == 0.0 || self.holds(i as u32, rigid.map(|r| r.0)) {
+                        continue;
+                    }
+                    let p = vector(self.solver.x[i]);
+                    let r = reach(i);
+                    if !bounds.loosened(r).contains_local_point(p) {
+                        continue;
+                    }
+                    let proj = c.shape().project_point(c.position(), p, false);
+                    let d = p - proj.point;
+                    let len = d.length();
+                    if len <= 1e-7 {
+                        continue;
+                    }
+                    let n = if proj.is_inside { -d / len } else { d / len };
+                    let gap = if proj.is_inside { -len } else { len } - b.radius;
+                    if gap < r - b.radius {
+                        touch([i as u32; 3], [1.0, 0.0, 0.0], proj.point, n);
+                    }
+                }
+                if !surface.faces {
+                    continue;
+                }
+                let mut manifolds: Vec<rapier3d::parry::query::ContactManifold<(), ()>> =
+                    Vec::new();
+                for t in &b.triangles {
+                    let [p0, p1, p2] = t.map(|k| vector(self.solver.x[k as usize]));
+                    if t.iter().all(|k| self.solver.w[*k as usize] == 0.0) {
+                        continue;
+                    }
+                    let r = t.iter().map(|k| reach(*k as usize)).fold(0.0f32, f32::max);
+                    let tri = Triangle::new(p0, p1, p2);
+                    if !tri.local_aabb().loosened(r).intersects(&bounds) {
+                        continue;
+                    }
+                    manifolds.clear();
+                    let pos12 = c.position();
+                    if DefaultQueryDispatcher
+                        .contact_manifolds(pos12, &tri, c.shape(), r, &mut manifolds, &mut None)
+                        .is_err()
+                    {
+                        continue;
+                    }
+                    let deepest = manifolds
+                        .iter()
+                        .flat_map(|m| m.points.iter().map(move |pt| (m, pt)))
+                        .min_by(|a, b| a.1.dist.total_cmp(&b.1.dist));
+                    let Some((m, pt)) = deepest else {
+                        continue;
+                    };
+                    let n = -m.local_n1;
+                    if !n.is_finite() || n.length_squared() < 0.5 {
+                        continue;
+                    }
+                    let at = *pos12 * pt.local_p2;
+                    touch(*t, weights(&tri, pt.local_p1), at, n);
+                }
+            }
         }
-        Some(Raw {
-            kind: occurrence::code("tear")?,
-            a: id.to_string(),
-            a_use: None,
-            b: None,
-            b_use: None,
-            payload: Payload::Tear { edges: cut },
+        (out, on)
+    }
+
+    fn holds(&self, particle: u32, body: Option<RigidBodyHandle>) -> bool {
+        body.is_some_and(|b| {
+            self.held
+                .iter()
+                .any(|h| h.particle == particle && h.body == b)
         })
     }
 
-    /// Follows one tear event: each particle it moved to its new body and index, and each copy it
-    /// made as `<address>~<n>`; the soft body it tore, if one of these.
-    fn follow(&mut self, e: &SoftBodyTearEvent) -> Option<String> {
-        let (id, named) = self
-            .bodies
-            .iter_mut()
-            .find(|(_, n)| n.iter().any(|(_, (h, _))| *h == e.soft_body))?;
-        let id = id.clone();
-        let order: BTreeMap<u32, String> = named
-            .iter()
-            .filter(|(_, (h, _))| *h == e.soft_body)
-            .map(|(name, (_, i))| (*i, name.clone()))
-            .collect();
-        for (_, at) in named.iter_mut() {
-            if at.0 == e.soft_body {
-                if let Some(to) = e.particle_destination(at.1) {
-                    *at = to;
-                }
-            }
+    fn tears(&self, torn: &[u32]) -> Vec<Raw> {
+        let mut rows: BTreeMap<usize, Vec<[String; 2]>> = BTreeMap::new();
+        for k in torn {
+            let sp = self.solver.springs[*k as usize];
+            let b = sp.body as usize;
+            let first = self.solver.bodies[b].first;
+            let names = &self.surfaces[b].addresses;
+            let (a, c) = ((sp.a - first) as usize, (sp.b - first) as usize);
+            let (lo, hi) = (a.min(c), a.max(c));
+            rows.entry(b)
+                .or_default()
+                .push([names[lo].clone(), names[hi].clone()]);
         }
-        for (copy, source) in &e.split_particles {
-            let Some(name) = order.get(source) else {
-                continue;
-            };
-            let copies = |x: &String| x.rsplit_once('~').is_some_and(|(base, _)| base == name);
-            let n = named.iter().filter(|(x, _)| copies(x)).count();
-            if let Some(to) = e.particle_destination(*copy) {
-                named.push((format!("{name}~{}", n + 1), to));
-            }
-        }
-        Some(id)
+        rows.into_iter()
+            .filter_map(|(b, mut edges)| {
+                edges.sort();
+                Some(Raw {
+                    kind: occurrence::code("tear")?,
+                    a: self.surfaces[b].id.clone(),
+                    a_use: None,
+                    b: None,
+                    b_use: None,
+                    payload: Payload::Tear { edges },
+                })
+            })
+            .collect()
     }
 
-    fn particle(world: &PhysicsWorld, (h, i): At) -> Option<&SoftBodyParticle> {
-        world.soft_bodies.get(h)?.particles().get(i as usize)
-    }
-
-    /// Each particle's canonical state, by soft body ID, then name in order (#524).
-    pub(crate) fn canonical(&self, world: &PhysicsWorld) -> Vec<Canonical> {
+    pub(crate) fn canonical(&self, _: &PhysicsWorld) -> Vec<Canonical> {
         let mut out = Vec::new();
-        for (id, named) in &self.bodies {
-            for (name, at) in named {
-                let (p, v) = Self::particle(world, *at)
-                    .map_or((Vector::splat(f32::NAN), Vector::splat(f32::NAN)), |q| {
-                        (q.position(), q.velocity())
-                    });
+        for (b, s) in self.solver.bodies.iter().zip(&self.surfaces) {
+            for (i, name) in b.particles().zip(&s.addresses) {
+                let (p, v) = (self.solver.x[i], self.solver.v[i]);
                 out.push(Canonical {
-                    id: format!("{id}#{name}"),
-                    values: vec![p.x, p.y, p.z, v.x, v.y, v.z],
+                    id: format!("{}#{name}", s.id),
+                    values: vec![p[0], p[1], p[2], v[0], v[1], v[2]],
                     names: &PARTICLE_FIELDS,
                 });
             }
@@ -348,139 +544,64 @@ impl Softs {
         out
     }
 
-    /// Each soft body's lattice particles as a step left them, in address order.
-    pub(crate) fn read(&self, world: &PhysicsWorld) -> Vec<SoftState> {
-        let back = |v: Vector| [f64::from(v.x), f64::from(v.y), f64::from(v.z)];
-        self.bodies
-            .iter()
-            .map(|(id, named)| {
-                let n = self.lattice.get(id).copied().unwrap_or(named.len());
-                let (positions, velocities) = named[..n]
-                    .iter()
-                    .map(|(_, at)| {
-                        Self::particle(world, *at).map_or(([f64::NAN; 3], [f64::NAN; 3]), |q| {
-                            (back(q.position()), back(q.velocity()))
-                        })
-                    })
-                    .unzip();
-                SoftState {
-                    id: id.clone(),
-                    positions,
-                    velocities,
-                }
-            })
-            .collect()
-    }
-
-    /// Each soft body as the engine holds it.
-    pub(crate) fn held(&self, world: &PhysicsWorld) -> Vec<SoftHeld> {
-        self.bodies
-            .iter()
-            .map(|(id, named)| {
-                let mut handles: Vec<SoftBodyHandle> = named.iter().map(|(_, (h, _))| *h).collect();
-                handles.sort_by_key(|h| h.into_raw_parts());
-                handles.dedup();
-                let bodies: Vec<&SoftBody> = handles
-                    .iter()
-                    .filter_map(|h| world.soft_bodies.get(*h))
-                    .collect();
-                let closed = bodies.iter().find(|b| !b.volume_pieces().is_empty());
-                SoftHeld {
-                    id: id.clone(),
-                    bodies: bodies.len(),
-                    particles: bodies.iter().map(|b| b.num_particles()).sum(),
-                    volume_ratio: closed.map(|b| f64::from(b.volume_factor())),
-                    volume_held: closed.is_some_and(|b| b.volume_preservation_enabled()),
-                }
-            })
-            .collect()
-    }
-
-    /// The soft@1 body whose surface `c` is, if it is one's.
-    pub(crate) fn owner(&self, world: &PhysicsWorld, c: ColliderHandle) -> Option<&String> {
-        let h = world.colliders.get(c)?.deformable_mesh_ref()?.body;
-        let named = self.bodies.iter();
-        named
-            .filter(|(_, n)| n.iter().any(|(_, (x, _))| *x == h))
-            .map(|(id, _)| id)
-            .next()
-    }
-
-    /// Whether the world holds a soft body.
-    pub(crate) fn has_any(&self) -> bool {
-        !self.bodies.is_empty()
-    }
-
-    /// The engine's soft-body particles, every piece's.
-    pub(crate) fn particles(&self, world: &PhysicsWorld) -> usize {
-        world
-            .soft_bodies
-            .iter()
-            .map(|(_, b)| b.num_particles())
-            .sum()
-    }
-
-    /// The soft bodies the engine quarantined for a non-finite state, by soft@1 ID.
-    pub(crate) fn quarantined(&self, world: &PhysicsWorld) -> Vec<String> {
-        let q = world.quarantine().soft_bodies();
-        self.bodies
-            .iter()
-            .filter(|(_, named)| named.iter().any(|(_, (h, _))| q.contains(h)))
-            .map(|(id, _)| id.clone())
-            .collect()
-    }
-
-    /// The particle names a checkpoint carries after the world's bytes: none for a world with no
-    /// soft body, so a rigid world checkpoints the bytes it always did.
-    pub(crate) fn bytes(&self) -> Vec<u8> {
-        if self.bodies.is_empty() {
-            return Vec::new();
-        }
-        let named: BTreeMap<&String, Value> = self
+    pub(crate) fn read(&self, _: &PhysicsWorld) -> Vec<SoftState> {
+        let back = |v: &vbd::V| v.map(f64::from);
+        self.solver
             .bodies
             .iter()
-            .map(|(id, n)| {
-                let list: Vec<Value> = n
-                    .iter()
-                    .map(|(name, (h, i))| {
-                        let (index, generation) = h.into_raw_parts();
-                        json!([name, index, generation, i])
-                    })
-                    .collect();
-                (id, json!({"particles": list, "torn": self.torn.get(id)}))
+            .zip(&self.surfaces)
+            .map(|(b, s)| SoftState {
+                id: s.id.clone(),
+                positions: self.solver.x[b.particles()].iter().map(back).collect(),
+                velocities: self.solver.v[b.particles()].iter().map(back).collect(),
             })
-            .collect();
-        let body = serde_json::to_vec(&named).expect("particle names serialize");
+            .collect()
+    }
+
+    pub(crate) fn held(&self, _: &PhysicsWorld) -> Vec<SoftHeld> {
+        self.solver
+            .bodies
+            .iter()
+            .enumerate()
+            .zip(&self.surfaces)
+            .map(|((k, b), s)| SoftHeld {
+                id: s.id.clone(),
+                bodies: self.solver.pieces(k),
+                particles: b.count as usize,
+                volume_ratio: b.inflate().map(f64::from),
+                volume_held: b.inflate().is_some(),
+            })
+            .collect()
+    }
+
+    pub(crate) fn particles(&self, _: &PhysicsWorld) -> usize {
+        self.solver.particles()
+    }
+
+    pub(crate) fn quarantined(&self, _: &PhysicsWorld) -> Vec<String> {
+        self.solver
+            .bodies
+            .iter()
+            .zip(&self.surfaces)
+            .filter(|(b, _)| b.quarantined)
+            .map(|(_, s)| s.id.clone())
+            .collect()
+    }
+
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        if self.surfaces.is_empty() {
+            return Vec::new();
+        }
         let mut out = TAG.to_vec();
-        out.extend((body.len() as u64).to_le_bytes());
-        out.extend(body);
+        self.solver.write_flat(&mut out);
         out
     }
 
-    /// Takes the particle names `rest` starts with, if any, and returns the bytes after them.
     pub(crate) fn restore<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
         let Some(after) = rest.strip_prefix(TAG) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, after) = after.split_at(len.min(after.len()));
-        let named: BTreeMap<String, Value> = serde_json::from_slice(body).unwrap_or_default();
-        for (id, v) in named {
-            let list: Vec<(String, u32, u32, u32)> =
-                serde_json::from_value(v["particles"].clone()).unwrap_or_default();
-            let at = list
-                .into_iter()
-                .map(|(name, index, generation, i)| {
-                    (name, (SoftBodyHandle::from_raw_parts(index, generation), i))
-                })
-                .collect();
-            self.bodies.insert(id.clone(), at);
-            let torn: BTreeSet<[u32; 2]> =
-                serde_json::from_value(v["torn"].clone()).unwrap_or_default();
-            self.torn.insert(id, torn);
-        }
-        after
+        self.solver.read_flat(after).unwrap_or(after)
     }
 }
 
@@ -516,12 +637,7 @@ impl Rapier {
 
     /// The engine's rigid bodies, none a soft body's own frame, and its joints.
     pub(crate) fn rigid_held(&self) -> (usize, usize) {
-        let rigid = self
-            .world
-            .bodies
-            .iter()
-            .filter(|(_, b)| !b.is_soft_frame())
-            .count();
+        let rigid = self.world.bodies.len();
         let joints =
             self.world.impulse_joints.iter().count() + self.world.multibody_joints.iter().count();
         (rigid, joints)
@@ -536,6 +652,7 @@ impl Rapier {
 #[cfg(feature = "test-swap-soft-solver")]
 mod ours {
     use super::*;
+    use serde_json::{json, Value};
 
     /// One soft body's particles: where each is, its velocity and inverse mass; its constraints;
     /// and the bodies some particles are pinned to, at a point in each body's frame.
@@ -566,11 +683,14 @@ mod ours {
     }
 
     impl Softs {
+        pub(crate) fn blow<'a>(&mut self, _: impl Iterator<Item = &'a Force>, _: f64, _: Noise) {}
+
         pub(crate) fn build(
             &mut self,
             w: &World,
             world: &mut PhysicsWorld,
             handles: &BTreeMap<String, RigidBodyHandle>,
+            _: crate::Twin,
         ) {
             self.bodies.clear();
             for (id, s) in &w.soft {
@@ -620,8 +740,9 @@ mod ours {
             &mut self,
             world: &mut PhysicsWorld,
             hooks: &dyn PhysicsHooks,
+            spent: &mut std::time::Duration,
         ) -> Vec<Raw> {
-            world.step_with_events(hooks, &());
+            crate::timed(spent, || world.step_with_events(hooks, &()));
             let n = world.integration_parameters.num_solver_iterations.max(1);
             let h = world.integration_parameters.dt / n as f32;
             let g = world.gravity;
@@ -723,10 +844,6 @@ mod ours {
 
         pub(crate) fn particles(&self, _: &PhysicsWorld) -> usize {
             self.bodies.values().map(|b| b.x.len()).sum()
-        }
-
-        pub(crate) fn has_any(&self) -> bool {
-            !self.bodies.is_empty()
         }
 
         pub(crate) fn quarantined(&self, _: &PhysicsWorld) -> Vec<String> {

@@ -1,7 +1,7 @@
 // Forge observation and credentials. Gate and session identities remain separate capabilities.
 export interface AppKey { app_id: number; key(): Promise<string | undefined> }
 interface ForgeSession { id: string; agent: string; cwd: string }
-export interface ForgeObserver { verdicts(): void; pass(): Promise<void> }
+export interface ForgeObserver { verdicts(): void; pass(): Promise<boolean> }
 interface ForgeOptions {
   api: string;
   reads(): Promise<string | undefined>;

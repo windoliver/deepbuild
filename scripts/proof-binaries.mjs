@@ -1,7 +1,7 @@
 // #1123: each run (and each proof side) owns a snapshot of its own Cargo executables, never links into target/. #2817:
 // a test that can start the copy's hub also gets copies of the hub's binaries in that copy's target/debug/.
 import { fork, spawnSync } from 'node:child_process';
-import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -68,15 +68,17 @@ function sourceSlice(file, source, requested) {
 // command such as `node packages/cli/dist/main.js hub run` names it too, and so does a test or helper inside either
 // package, which reaches the hub through ../src. One naming checks-command or evidence gets its helper (#4481, #4482).
 const HUB_BINARIES = ['deep-hook', 'deep-show'];
-const COMPANIONS = { 'deep-app': 'deep-panel-host' };
 const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/(?:hub|cli)(?![\w-]|\.\w)/;
 const packageEntry = (name) => new RegExp(`(?<![\\w.@-])packages\\/${name}(?![\\w-]|\\.\\w)|(?<![\\w./@-])@deepbuild\\/${name}(?![\\w-]|\\.\\w)`);
 const PACKAGE_HELPERS = [['deep-js-list', packageEntry('checks-command')], ['deep-evidence', packageEntry('evidence')]];
 const INSTALLED_TREE = /(?<![\w.-])install-prefix\.mjs\b/;
+const LISTED_COMMAND = /(?<![\w-])(?:node\s+--test|(?:npx\s+)?vitest\s+run|(?:npx\s+)?jest)(?![\w-])/;
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
 // runs its rows (#3293): followed as an import is.
+const SUITE_FOLDER = /^tests\/acceptance\/[^/.]+(?:\/[^/.]+)*\/?$/;
+const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 const TEST_FILE = /^(?:tests|packages\/[^/]+\/test)\/(?:[^/]+\/)*[^/]+\.test\.(?:[cm]?[jt]s|tsx)$/;
 
 /** Selected tests' DEEP_BIN_DIR binaries, for a run in the checkout itself, which keeps its own target/. */
@@ -107,18 +109,20 @@ export function binaryPlan(cwd, patterns) {
  */
 export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = false) {
   const hubRoots = [], helperRoots = new Map(), debugRoots = [];
-  let reaches = false, helpers = new Set(), debugNames = new Set();
+  let reaches = false, lists = false, helpers = new Set(), debugNames = new Set();
   const names = (text) => {
     if (HUB_ENTRY.test(text)) reaches = true;
     if (INSTALLED_TREE.test(text)) reaches = true;
     for (const [helper, entry] of PACKAGE_HELPERS) if (entry.test(text) || INSTALLED_TREE.test(text)) helpers.add(helper);
     for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
+    if (LISTED_COMMAND.test(text)) lists = true;
   };
   const sources = [], selfBuilt = [], roots = patterns.flatMap((path) => path.includes('*') ? globSync(path, { cwd }) : [path]);
   for (const root of roots) {
     const seen = new Set(), own = [], builds = [], queue = [{ path: root, requested: null }];
     let readsBin = false, executes = false, buildsItself = false;
     reaches = false;
+    lists = false;
     helpers = new Set();
     debugNames = new Set();
     while (queue.length) {
@@ -176,6 +180,20 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
             own.push(node.text);
             names(node.text);
             if (TEST_FILE.test(node.text) && existsSync(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
+            if (full === resolve(cwd, root) && SUITE_FOLDER.test(node.text) && !`${dirname(full)}/`.startsWith(`${resolve(cwd, node.text).replace(/\/$/, '')}/`) && isFolder(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
+          }
+          if (ts.isTemplateExpression(node) && node.templateSpans.length === 1 && ts.isIdentifier(node.templateSpans[0].expression)) {
+            const name = node.templateSpans[0].expression.text;
+            let fn = node.parent;
+            while (fn && !ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) fn = fn.parent;
+            const call = fn?.parent, param = fn?.parameters[0]?.name;
+            const list = call && ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'map' ? call.expression.expression : undefined;
+            if (param && ts.isIdentifier(param) && param.text === name && list && ts.isArrayLiteralExpression(list)) {
+              for (const each of list.elements.filter(ts.isStringLiteralLike)) {
+                const path = `${node.head.text}${each.text}${node.templateSpans[0].literal.text}`;
+                if (TEST_FILE.test(path) && existsSync(resolve(cwd, path))) queue.push({ path, requested: null });
+              }
+            }
           }
           ts.forEachChild(node, visit);
         };
@@ -184,6 +202,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     }
     if (readsBin && executes) sources.push(own.join('\n'));
     if (reaches) hubRoots.push(root);
+    if (reaches && lists) helpers.add('deep-js-list');
     for (const helper of helpers) helperRoots.set(helper, [...helperRoots.get(helper) ?? [], root]);
     if (hubBinaries && debugNames.size && !buildsItself) debugRoots.push({ root, names: [...debugNames] });
     if (builds.length) selfBuilt.push({ builds, source: own.join('\n') });
@@ -209,7 +228,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   const hubTarget = hub ? HUB_BINARIES.filter((name) => workspace.has(name)) : [];
   const helperTarget = helped ? PACKAGE_HELPERS.map(([helper]) => helper).filter((helper) => helperRoots.has(helper) && workspace.has(helper)) : [];
   const read = debugRoots.map(({ root, names }) => ({ root, names: names.filter((name) => workspace.has(name)) })).filter(({ names }) => names.length);
-  const target = [...new Set([...hubTarget, ...helperTarget, ...read.flatMap(({ names }) => names)])];
+  const target = [...new Set([...hubTarget, ...helperTarget, ...(hub && workspace.has('deep-evidence') ? ['deep-evidence'] : []), ...read.flatMap(({ names }) => names)])];
   const binsOf = new Map(packages.map((pkg) => [pkg.name, pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)]));
   // A build is the run's to make only when every flag is one that picks what it builds, every value is written out,
   // and it names workspace binaries, of the package it names if it names one: a bare `cargo build` builds the whole
@@ -240,13 +259,6 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     const filled = slot < 0 ? [args] : packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin') && mentions(target.name, source)).map((target) => target.name)).map((name) => args.map((arg, at) => at === slot ? name : arg));
     for (const each of filled) if (known(each)) builds.set(JSON.stringify([each, profile]), { args: each, profile, outputs: outputs(each) });
   }
-  for (const { profile, outputs: made } of [...builds.values()]) for (const path of made) {
-    const name = COMPANIONS[basename(path)];
-    if (!name || !workspace.has(name)) continue;
-    const args = ['--locked', '--bin', name, ...(path.startsWith('release') ? ['--release'] : [])];
-    builds.set(JSON.stringify([args, profile]), { args, profile, outputs: [join(dirname(path), name)] });
-  }
-  for (const name of [...target]) if (COMPANIONS[name] && workspace.has(COMPANIONS[name]) && !target.includes(COMPANIONS[name])) target.push(COMPANIONS[name]);
   return { bin: [...new Set(bins)], target, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...helperTarget.flatMap((helper) => helperRoots.get(helper)), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
 }
 

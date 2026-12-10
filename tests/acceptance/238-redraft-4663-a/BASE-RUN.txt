@@ -1,0 +1,51 @@
+# The one run of this suite at base 4746e2084 on this Mac, through the throttle:
+#   PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/238-redraft-4663-a
+# 1 failed, 1 skipped.
+# The first test (a 1 MiB provider rewritten once at check, timed) passed every assertion before the reference-Mac gate:
+# install, three presentations, sixty frames, the provided quad, rewrites +1 in the process, no work after the first
+# check, deep-sandbox's check and warm-up rewrite. It then skipped as INCONCLUSIVE at that gate; vitest's default
+# reporter doesn't print the skip reason or the warm-up reading.
+# The second test (no work for a document naming no program) failed before any assertion of its own: its comparison
+# build, full,test-leave-out-sandbox, refuses to seal at this base, because leaving out sandbox also leaves out logic,
+# which net requires. That is this test's choice of comparison build failing, not a reading of the sandbox module's work.
+# A queued first attempt was stopped by its PID in the throttle queue before any test started, because its log path
+# was shared with another session; this is the only run that ran tests.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a1ba476166dac9eb8/tests/acceptance/238-redraft-4663-a
+
+ ❯ budgets.test.ts (2 tests | 1 failed | 1 skipped) 364412ms
+   ❯ #238.fb1edf47 budgets: a 1 MB program rewritten once at check in under 200 ms, and no work for documents that name no program (2)
+     × #238.fb1edf47 a document that names no program gains no work at check or per frame from the sandbox module: the same nodes at check and per frame as the build without it, and no check, link, rewrite or run 50834ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #238.fb1edf47 budgets: a 1 MB program rewritten once at check in under 200 ms, and no work for documents that name no program > #238.fb1edf47 a document that names no program gains no work at check or per frame from the sandbox module: the same nodes at check and per frame as the build without it, and no check, link, rewrite or run
+AssertionError: deep-show run exits 0 (no signal); stdout: {"ok":false,"code":"seal_refused","reason":"missing_dependency","modules":["logic","net"],"operators":[],"arrays":[],"what":"`net` requires `logic`, which this build lacks"}
+; stderr: deep-show: seal_refused (missing_dependency): modules [logic, net]: `net` requires `logic`, which this build lacks
+: expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ replies ../238/helpers.ts:185:138
+    183| export function replies(s: Started, calls: JsonValue[], what: string):…
+    184|   expect(s.timedOut, `${what} finished within its timeout`).toBe(false…
+    185|   expect(s.status, `${what} exits 0 (${s.signal ?? 'no signal'}); stdo…
+       |                                                                                                                                          ^
+    186|   expect(s.lines.length, `${what}: one reply per call (stdout: ${s.std…
+    187|   return s.lines.map((l, i) => obj(l, `${what}: reply ${i} (to ${show(…
+ ❯ runShow ../238/helpers.ts:492:17
+ ❯ budgets.test.ts:124:71
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  15:04:30
+   Duration  364.62s (tests 100%)
+
+exit 1

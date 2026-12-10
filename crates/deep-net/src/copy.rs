@@ -27,10 +27,12 @@ mod draws;
 mod feel;
 mod lag;
 pub(crate) mod limits;
+mod planted;
 mod profile;
 mod rollback;
 mod room;
 mod seats;
+pub use planted::Planted;
 pub use seats::{Seat, NET_SEATS, SEAT};
 
 pub use feel::{percentile, Positions};
@@ -88,6 +90,12 @@ pub trait Stepper {
     fn written(&self) -> Vec<(String, u64)> {
         Vec::new()
     }
+    fn awake(&self) -> Value {
+        json!({})
+    }
+    fn saved(&self) -> Vec<Value> {
+        Vec::new()
+    }
     /// #551: what the canvas modules made at each step they ran: occurrences, step hashes and
     /// checkpoints, by step, which a replaced step's never stay in.
     fn made(&mut self) -> BTreeMap<i64, Value> {
@@ -141,6 +149,9 @@ pub trait Stepper {
     fn arrays(&mut self) -> Vec<Array> {
         Vec::new()
     }
+    fn put(&mut self, path: &str, index: usize, _values: &[f64]) -> Result<(), Value> {
+        Err(json!({"code": "no_array", "path": path, "index": index}))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,129 +178,6 @@ pub struct Defect {
     pub field: String,
     pub at: Option<u32>,
     pub change: Change,
-}
-
-/// A wrong copy, reachable only through a host's planted names.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Planted {
-    #[default]
-    None,
-    /// Runs a step when it is due, whether or not it holds every player's message for it.
-    RunsStepEarly,
-    /// Its frames carry each message once.
-    ResendsNothing,
-    /// #550: it stamps a peer's entries with its own viewer's player number.
-    StampsOwnPlayer,
-    /// #550: a trap in a step doesn't end its match while every full-state hash agrees.
-    PlaysOnPastTrap,
-    /// #550: its locator compares step hashes alone.
-    LocatesByStepHashes,
-    /// #550: its locator compares state alone, never the track hashes or the entries.
-    LocatesStateOnly,
-    /// #550: its full-state hash rounds every float to 1e-6 first (the stepper's).
-    HashRoundsFloats,
-    /// #551: it applies a late entry at the step it arrived at instead of rolling back.
-    AppliesLateAtArrival,
-    /// #551: it records each prediction as an entry on its track.
-    RecordsPredicted,
-    PredictsRelease,
-    /// #551: a frame's late entries roll it back to the step of the last one it read.
-    RewindsToLastRead,
-    /// #551: it never holds its clock, whatever its lead.
-    IgnoresLeadRule,
-    /// #280: its frames resend from its newest step instead of the lowest one unconfirmed.
-    ResendsFromNewest,
-    /// #280's planted meters: a stall counted as the held message's whole delay, a rollback's
-    /// depth counted from the step the late message arrived on, and an item's move from the frame
-    /// before instead of its jump across the rollback.
-    MetersWholeDelay,
-    MetersDepthFromArrival,
-    MetersFrameToFrame,
-    MetersWallClock,
-    /// #280: net.budget's report from one match step's cost without its checkpoints.
-    ReportsFromStep,
-    /// #276: it reads each peer's profile record at step 0 as its own store holds its own viewer's.
-    ProfileFromOwnStore,
-    /// #277: it stamps a leave at the step it noticed the close, with no exchange.
-    StampsLeaveWhenNoticed,
-    /// #277: it stamps a leave after the last message it holds itself, skipping the exchange.
-    SkipsLeaveExchange,
-    /// #277: catching up, it applies each missed message at the step it runs when it arrives.
-    CatchesUpInArrivalOrder,
-    /// #277: back from an absence, it jumps to the confirmed step without running the steps.
-    JumpsToConfirmed,
-    /// #552: its messages carry its copy's `match.me`.
-    SendsMatchMe,
-    /// #552: it guesses each roll from the document's seed and the step before the action is
-    /// confirmed.
-    GuessesFromSeed,
-    /// #552: its bits differ from its commitment.
-    RevealsOtherBits,
-    /// #552: it never sends its bits.
-    WithholdsBits,
-    /// #552: its logic takes a draw from the bits that reached it first (the stepper's).
-    DrawsFromFirstBits,
-    /// #553: a rollback keeps the occurrence rows of the steps it replaces, beside the rows the
-    /// corrected run makes (the stepper's).
-    KeepsReplacedRows,
-    /// #553: the media module keeps a checkpoint of its voices and its write head at each match
-    /// step and restores it on a rollback, rendering the replaced steps' samples again.
-    MediaRestoresCheckpoint,
-    /// #553: the full-state hash also covers the media module's state.
-    HashCoversMedia,
-    /// #553: a save, an ended slot or a carry record is written when its step runs, confirmed or
-    /// not.
-    SavesPredicted,
-    /// #278: the first player's copy starts the match on the third join, with no click on Start.
-    StartsOnThirdJoin,
-    /// #278: it ends the match as finished on a step it ran on a prediction.
-    FinishesOnPredicted,
-    SendsLag,
-    SendsEntriesTogether,
-}
-
-impl Planted {
-    pub fn named(name: &str) -> Option<Planted> {
-        Some(match name {
-            "net_runs_step_early" => Planted::RunsStepEarly,
-            "net_resends_nothing" => Planted::ResendsNothing,
-            "net_stamps_own_player" => Planted::StampsOwnPlayer,
-            "net_plays_on_past_trap" => Planted::PlaysOnPastTrap,
-            "net_locates_by_step_hashes" => Planted::LocatesByStepHashes,
-            "net_locates_by_state_alone" => Planted::LocatesStateOnly,
-            "net_hash_rounds_floats" => Planted::HashRoundsFloats,
-            "net_applies_at_arrival" => Planted::AppliesLateAtArrival,
-            "net_records_predicted" => Planted::RecordsPredicted,
-            "net_predicts_release" => Planted::PredictsRelease,
-            "net_rewinds_to_last_read" => Planted::RewindsToLastRead,
-            "net_ignores_lead_rule" => Planted::IgnoresLeadRule,
-            "net_resends_from_newest" => Planted::ResendsFromNewest,
-            "net_feel_stall_whole_delay" => Planted::MetersWholeDelay,
-            "net_feel_depth_from_arrival" => Planted::MetersDepthFromArrival,
-            "net_feel_correction_frame_to_frame" => Planted::MetersFrameToFrame,
-            "net_feel_wall_clock" => Planted::MetersWallClock,
-            "net_budget_window_without_checkpoints" => Planted::ReportsFromStep,
-            "net_profile_from_own_store" => Planted::ProfileFromOwnStore,
-            "net_leave_at_notice" => Planted::StampsLeaveWhenNoticed,
-            "net_skips_last_exchange" => Planted::SkipsLeaveExchange,
-            "net_catch_up_in_arrival_order" => Planted::CatchesUpInArrivalOrder,
-            "web_catch_up_jumps" => Planted::JumpsToConfirmed,
-            "net_sends_match_me" => Planted::SendsMatchMe,
-            "net_guesses_from_seed" => Planted::GuessesFromSeed,
-            "net_reveals_other_bits" => Planted::RevealsOtherBits,
-            "net_withholds_bits" => Planted::WithholdsBits,
-            "draws_from_first_bits" => Planted::DrawsFromFirstBits,
-            "net_keeps_replaced_rows" => Planted::KeepsReplacedRows,
-            "media_restores_checkpoint" => Planted::MediaRestoresCheckpoint,
-            "net_hash_covers_media" => Planted::HashCoversMedia,
-            "net_saves_predicted" => Planted::SavesPredicted,
-            "net_starts_on_third_join" => Planted::StartsOnThirdJoin,
-            "net_finishes_on_predicted_step" => Planted::FinishesOnPredicted,
-            "net_sends_lag" => Planted::SendsLag,
-            "net_sends_entries_together" => Planted::SendsEntriesTogether,
-            _ => return None,
-        })
-    }
 }
 
 /// How a match ended.
@@ -457,6 +345,7 @@ pub struct Copy<S> {
     room: room::Room,
     kept: limits::Kept,
     lags: lag::Lags,
+    parts: BTreeMap<i64, Vec<(String, String, u64)>>,
 }
 
 impl<S: Stepper> Copy<S> {
@@ -526,6 +415,7 @@ impl<S: Stepper> Copy<S> {
             room: room::Room::default(),
             kept: limits::Kept::new(),
             lags: lag::Lags::new(players),
+            parts: BTreeMap::new(),
             cfg,
         };
         copy.sim.matched(&game);
@@ -613,6 +503,10 @@ impl<S: Stepper> Copy<S> {
     /// Its full-state hashes, `(step, hash)`.
     pub fn hashes(&self) -> Vec<(i64, u64)> {
         self.hashes.iter().map(|h| (h.step, h.state)).collect()
+    }
+
+    pub fn parts_at(&self, step: i64) -> Option<&Vec<(String, String, u64)>> {
+        self.parts.get(&step)
     }
 
     /// Its full-state hashes with the track hash each carried.
@@ -732,6 +626,7 @@ impl<S: Stepper> Copy<S> {
             // Reaching a step makes the message `delay` steps after it, once.
             while self.reached <= self.next {
                 let made = self.script.remove(&self.reached).unwrap_or_default();
+                let made = self.bridged_now(self.reached, made);
                 self.made.extend(made);
                 // #278: a copy that joined makes no message before its `joined` entry's step.
                 if self.enters() {
@@ -870,8 +765,51 @@ impl<S: Stepper> Copy<S> {
         if control == kind::PROFILE {
             return self.profile_entry(k, seq, value, (writer, player));
         }
+        let outside = if p == self.me { "plugin" } else { writer };
+        if control == kind::READING {
+            return json!({"t": k * self.cfg.step(), "seq": seq, "reading": value["reading"],
+                          "value": value["value"], "as_of": value["as_of"], "writer": outside, "player": player});
+        }
+        if control == kind::BRIDGE {
+            return json!({"t": k * self.cfg.step(), "seq": seq, "control": value["control"],
+                          "value": value["value"], "bytes": value["bytes"], "writer": outside,
+                          "plugin": value["plugin"], "class": value["class"], "player": player});
+        }
         json!({"t": k * self.cfg.step(), "seq": seq, "control": control, "value": value,
                "writer": writer, "player": player})
+    }
+
+    fn reads_from(&self, player: u8, control: &str) -> Result<(), Value> {
+        if control != kind::READING || player == self.me || self.cfg.readings_from == Some(player) {
+            return Ok(());
+        }
+        let named = self
+            .cfg
+            .readings_from
+            .map_or("no player's copy".to_string(), |n| {
+                format!("player {n}'s copy")
+            });
+        Err(json!({"code": "reading_refused", "player": player,
+                   "what": format!("player {player}'s copy sent a reading; readings in this piece come from {named}")}))
+    }
+
+    fn bridge_due(&self, k: i64) -> bool {
+        (self.script.get(&k).into_iter().flatten()).any(|(control, _, _)| control == kind::BRIDGE)
+    }
+
+    fn bridged_now(&mut self, k: i64, made: Vec<Scoped>) -> Vec<Scoped> {
+        if self.planted != Planted::BridgeAtNextStep {
+            return made;
+        }
+        let me = self.me as usize - 1;
+        let (now, later): (Vec<Scoped>, Vec<Scoped>) = made
+            .into_iter()
+            .partition(|(control, _, _)| control == kind::BRIDGE);
+        if let Some(m) = self.held[me].get_mut(&k).filter(|_| !now.is_empty()) {
+            m.entries.extend(now.into_iter().map(|(c, v, _)| (c, v)));
+            self.mine.insert(k, m.encode());
+        }
+        later
     }
 
     /// Runs match step `next`: every player's entries for it join the track in player and seq
@@ -895,7 +833,9 @@ impl<S: Stepper> Copy<S> {
             for (seq, (control, value)) in entries.iter().enumerate() {
                 let entry = self.stamped(k, player, seq, control, value);
                 let fed = self.fed(&entry);
-                let entered = kind::admit(&self.cfg.controls, control, value)
+                let entered = self
+                    .reads_from(player, control)
+                    .and_then(|()| kind::admit(&self.cfg.controls, control, value))
                     .and_then(|()| self.sim.enter(&fed));
                 match entered {
                     Ok(()) => self.track.push(entry),
@@ -939,6 +879,9 @@ impl<S: Stepper> Copy<S> {
                 track: self.track_hash,
             };
             self.hashes.push(h);
+            if self.cfg.hash_every == 1 && self.cfg.window > 0 {
+                self.parts.insert(k, self.sim.fields());
+            }
             // With a window, a hash goes out once its step is confirmed (`settle`).
             if self.cfg.window == 0 {
                 self.owed.push_back(h);
@@ -1058,7 +1001,10 @@ impl<S: Stepper> Copy<S> {
                 }
                 for (seq, (control, value)) in entries.iter().enumerate() {
                     let entry = self.stamped(k, *p, seq, control, value);
-                    if kind::admit(&self.cfg.controls, control, value).is_ok() {
+                    let admitted = self
+                        .reads_from(*p, control)
+                        .and_then(|()| kind::admit(&self.cfg.controls, control, value));
+                    if admitted.is_ok() {
                         let _ = sim.enter(&self.fed(&entry));
                     }
                 }
@@ -1297,7 +1243,9 @@ impl<S: Stepper> Copy<S> {
         // #277: its messages run on from its first one there, past the steps it was away for.
         let from = self.mine.range(from..).next().map_or(from, |(k, _)| *k);
         for (k, m) in self.mine.range(from..).take(STEPS_PER_FRAME) {
-            if *k != from + steps.len() as i64 {
+            if *k != from + steps.len() as i64
+                || (self.planted == Planted::BridgeAtNextStep && self.bridge_due(*k))
+            {
                 break;
             }
             bytes += 2 + m.len();
@@ -1419,6 +1367,10 @@ impl<S: Stepper> Copy<S> {
         out.insert("rollbacks".into(), json!(self.roll.rollbacks.len()));
         self.roll_report(&mut out);
         out.insert("hashes".into(), json!(hashes));
+        let saved = self.sim.saved();
+        if !saved.is_empty() {
+            out.insert("rollback_checkpoints".into(), json!(saved));
+        }
         out.insert("waits".into(), json!(waits));
         out.insert("notices".into(), json!(notices));
         out.insert("overlay".into(), self.overlay(self.now));

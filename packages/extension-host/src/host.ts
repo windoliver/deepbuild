@@ -52,6 +52,7 @@ export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
 export type { Route, Delivered } from './adapter-routing.js';
 import type { Entry, Ext, Manifest, Store, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
+import { declareCheck } from './check-declarations.js';
 export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
@@ -62,6 +63,7 @@ import { packsNamed } from './packs-named.js';
 import { schemaBreak } from './schema-break.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
+import { viewRefusal } from './view-refusal.js';
 import type { Plant } from './plants.js';
 export type { Plant } from './plants.js';
 import { checkReply, join as joinReplies } from './replies.js';
@@ -143,6 +145,8 @@ export interface ExtensionHostOptions {
 const PANEL_KIT = 'panel@1';
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
+const BAND_LAST_LOOK = 8;
+const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
 /** How long one run of a work source has (#66). */
 const WORK_RUN_MS = 30 * 60_000;
 const CHANNEL = 'channel@1';
@@ -198,17 +202,14 @@ const ENVIRONMENT = 'environment@1';
 const INDEX = 'index@1';
 /** A stream source's slot (#364): read from a cursor, in order, losing nothing across a restart. */
 const SOURCE = 'source@1';
-/** A bound value's handle: a number source's reading, or one series of a series source (#262). */
-const BOUND = /^reading:([a-z][a-z0-9_.-]*)(?:#(.+))?$/;
 /** Who a package's own test calls its actions as (#366): you, in the app. */
 const TESTER: Connection = { writer: 'app', actor: 'you', scope: 'you' };
 const CHECK_RUN = 'check:';
 /** How long one test file of a package may run. */
 const TEST_MS = 60_000;
-/** What a panel would reach the network with itself (#366). */
-const NETWORK = /\b(fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(|\bnew\s+(XMLHttpRequest|WebSocket|EventSource)\b/;
 /** How often the hub's timer looks for a schedule's run that is due (#365). */
 const TIMER_MS = 250;
+const IDLE_TIMER_MS = 3_600_000;
 const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -240,7 +241,7 @@ class Host implements ExtensionHost {
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
   private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
   /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
-  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: boolean }>();
+  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree' }>();
   /** The packages you approved run-as-you for, by ID. */
   private runAsYou: Record<string, boolean>;
   private readonly terminals: Terminals;
@@ -285,6 +286,7 @@ class Host implements ExtensionHost {
   /** Each store's items as the record holds them, and their bytes in all, kept as they are put (#365): only this host writes them. */
   private readonly storeItems = new Map<string, { items: Map<string, { value: unknown; generation: number; bytes: number }>; bytes: number }>();
   private timer: NodeJS.Timeout | undefined;
+  private timerMs = 0;
   private readonly processes: PackageProcesses;
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
@@ -299,12 +301,12 @@ class Host implements ExtensionHost {
       supervisor: options.supervisor, home: options.home, now: options.now, dispatch: (ext, method, params, scope) => this.dispatch(ext, method, params, scope),
       gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
     });
-    this.files = new HostFiles(options.home);
+    this.files = new HostFiles(options.home, options.safe === true);
     this.keymap = new Keymap(this.files, options.plant);
     this.entries = this.read('installed.json');
-    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries));
+    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries), options.safe !== true);
     // An install recorded before #351 holds the check kinds its manifest declares.
-    for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
+    for (const e of Object.values(this.entries)) e.holds ??= options.safe ? [] : manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
     this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, ...(options.canvas ? { canvas: options.canvas } : {}) });
@@ -1003,9 +1005,9 @@ class Host implements ExtensionHost {
     const real = realpathSync(folder);
     const left = (this.inside.get(real) ?? 0) - 1;
     if (left > 0) { this.inside.set(real, left); return; }
-    this.inside.delete(real);
-    for (const ext of this.packsOf(real)) await this.unload(ext);
+    await this.distrusted(real);
   }
+  async distrusted(folder: string): Promise<void> { const real = realpathSync(folder); this.inside.delete(real); for (const ext of this.packsOf(real)) await this.unload(ext); }
   projectViews(): ProjectView[] {
     return [...this.inside.keys()].flatMap((project) => this.viewsOf(project));
   }
@@ -1123,6 +1125,14 @@ class Host implements ExtensionHost {
     await this.work.tick();
     await this.series?.tick();
     await this.processes.rest(this.exts.values());
+    this.timed(this.exts.size === 0 && this.series?.quiet() !== false ? IDLE_TIMER_MS : TIMER_MS);
+  }
+  private timed(ms: number): void {
+    if (!this.isReady || this.closed || this.timerMs === ms) return;
+    clearInterval(this.timer);
+    this.timerMs = ms;
+    this.timer = setInterval(() => void this.tick().catch(() => undefined), ms);
+    this.timer.unref();
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -1295,7 +1305,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -1380,6 +1390,7 @@ class Host implements ExtensionHost {
     const hub = this.hubBound(entry, folder, digest);
     const ext = this.ext(entry, folder, manifest, digest, hub ? 'hub' : 'sandbox', 'loaded');
     this.exts.set(entry.id, ext);
+    this.timed(TIMER_MS);
     // Before the hub is ready, it starts at ready: none of its code runs until then.
     if (this.isReady) {
       try {
@@ -1520,7 +1531,7 @@ class Host implements ExtensionHost {
     }
     ext.resolverDrop?.();
     delete ext.resolverDrop;
-    this.routing.drop(ext);
+    this.routing.drop(ext); this.sourceHost.drop(ext); this.loadResults.delete(ext.entry.id);
     // Its routes close with the other ways in, before the drain.
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
@@ -1710,11 +1721,11 @@ class Host implements ExtensionHost {
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
-        const runs = typeof input.runs === 'number' ? input.runs : 20;
+        const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded(input) ? BAND_LAST_LOOK : 1);
         const given = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
         if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
-        if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
+        if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
         // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
         holdToInput(id, r, input);
         // #851: a shell's journey, device, size, level policy, pause and budget are the shell.journeys input's.
@@ -1759,12 +1770,7 @@ class Host implements ExtensionHost {
           if (owner && owner !== ext) owner.kinds = owner.kinds.filter((k) => k !== type);
         }
         if (!ext.kinds.includes(type)) ext.kinds.push(type);
-        // The sources it reads (#365), from what its plug-in declares: removing a secret they need lists it.
-        const reads = (args[1] as { readings?: unknown } | undefined)?.readings;
-        if (reads !== undefined) {
-          if (!texts(reads) || (reads as string[]).some((r) => !(ext.manifest.sources ?? []).some((x) => x.name === r))) throw Error(`deep.registerCheck: ${type} declares the readings it reads as sources its manifest lists`);
-          ext.checkReads.set(type, [...(reads as string[])]);
-        }
+        declareCheck(ext, type, args[1]);
         return null;
       }
       case 'deep.registerJob':
@@ -2144,7 +2150,7 @@ class Host implements ExtensionHost {
       }
       // A view, its pages and its ⌘K commands (#366): its panel reads only what its sources read.
       case 'deep.registerView': {
-        const refusal = this.viewRefusal(ext, args);
+        const refusal = viewRefusal(ext, args, this.keymap);
         if (refusal === null) {
           ext.views.set(args[0] as string, ((args[3] as { binds?: string[] } | undefined)?.binds ?? []).slice());
           ext.commands.set(args[0] as string, ((args[3] as { commands?: { name: string; action: string }[] } | undefined)?.commands ?? []).map((c) => ({ name: c.name, action: c.action })));
@@ -2164,40 +2170,6 @@ class Host implements ExtensionHost {
       default:
         return registerDevice(ext, method, args);
     }
-  }
-  /**
-   * Why a view can't register, or null (#366): its panel is a folder of the package with a main.js, whose scripts
-   * never call the network themselves, and each ⌘K command runs an action its manifest declares.
-   */
-  private viewRefusal(ext: Ext, args: unknown[]): string | null {
-    const [name, panel, area, view] = args;
-    if (typeof name !== 'string' || !/^[a-z][a-z0-9_.-]*$/.test(name)) return `${String(name)} isn't a view name`;
-    if (typeof area !== 'string' || !['sidebar', 'home', 'tab', 'line'].includes(area)) return `${name}'s area is the sidebar, home, tab or line, not ${String(area)}`;
-    const dir = typeof panel === 'string' ? join(ext.folder, panel) : '';
-    if (!dir.startsWith(`${ext.folder}/`) || !existsSync(join(dir, 'main.js'))) return `${name}'s panel ${String(panel)} is no folder of ${ext.entry.id} with a main.js`;
-    for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(m?js|ts)$/.test(f)).sort()) {
-      const lines = readFileSync(join(dir, file), 'utf8').split('\n');
-      const at = lines.findIndex((line) => NETWORK.test(line));
-      if (at >= 0) return `${name}'s panel calls the network itself, at ${panel}/${file}:${at + 1}: ${lines[at]!.trim().slice(0, 200)}; a panel shows what its sources read, which the hub fetches`;
-    }
-    const v = (isPlain(view) ? view : {}) as { pages?: unknown; commands?: unknown; binds?: unknown };
-    // What it binds, each a reading of a source its manifest declares (#262).
-    if (v.binds !== undefined && !Array.isArray(v.binds)) return `${name}'s binds is a list of reading handles`;
-    const own = (ext.manifest.sources ?? []).map((x) => x.name);
-    for (const b of (v.binds as unknown[] | undefined) ?? []) {
-      const m = typeof b === 'string' ? BOUND.exec(b) : null;
-      if (!m || !own.includes(m[1]!)) return `${name} binds ${JSON.stringify(b)}, which isn't reading:<source> or reading:<source>#<series> of a source ${ext.entry.id}'s manifest declares`;
-    }
-    const pages = Array.isArray(v.pages) ? v.pages : [];
-    const commands = Array.isArray(v.commands) ? v.commands : [];
-    for (const page of pages) {
-      if (!isPlain(page) || typeof page.name !== 'string' || !page.name || typeof page.param !== 'string' || !/^[a-z][a-z0-9_]*$/.test(page.param)) return `${name}'s page ${JSON.stringify(page)} isn't { name, param, values }`;
-    }
-    for (const command of commands) {
-      if (!isPlain(command) || typeof command.name !== 'string' || !command.name) return `${name}'s command ${JSON.stringify(command)} isn't { name, action }`;
-      if (!(ext.manifest.actions ?? []).includes(command.action as string)) return `${name}'s command ${command.name} runs ${String(command.action)}, which isn't an action ${ext.entry.id}'s manifest declares`;
-    }
-    return this.keymap.keysRefusal(ext, name, (view as { keys?: unknown } | undefined)?.keys);
   }
   /**
    * A model job for a plug-in, through the runner (#366). Every handle it names is checked against its grant before
@@ -2382,8 +2354,13 @@ class Host implements ExtensionHost {
     const lacks: string[] = [];
     // Each run's track, one copy a run: runs that recorded the same track need as many copies among the evidence.
     const byTrack = new Map<string, string[]>();
+    let counted = 0;
     bots.forEach((bot, b) => {
-      for (let i = 0; i < runs; i++) {
+      const playedRun = (i: number): boolean => running.played.some((p) => p.seed === runSeed(input.seed as number, i) && (bot === undefined || p.bot === bot));
+      let looked = runs;
+      while (banded(input) && looked < runs * BAND_LAST_LOOK && playedRun(looked)) looked *= 2;
+      counted += looked;
+      for (let i = 0; i < looked; i++) {
         const seed = runSeed(input.seed as number, i);
         const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}run ${i} (seed ${seed})`;
         const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
@@ -2399,7 +2376,7 @@ class Host implements ExtensionHost {
       if (!copies) lacks.push(...names.map((n) => `${n}'s track among its evidence`));
       else lacks.push(`a copy of its track for each of ${names.join(', ')}, which recorded the same track: ${copies} of ${names.length} among its evidence`);
     }
-    if (result.testsRun !== runs * bots.length) lacks.push(`counting its ${runs * bots.length} runs: it counted ${result.testsRun}`);
+    if (result.testsRun !== counted) lacks.push(`counting its ${counted} runs: it counted ${result.testsRun}`);
     return lacks;
   }
   private kindOwner(kind: string): Ext | undefined {
@@ -2814,8 +2791,12 @@ class Host implements ExtensionHost {
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
     return (this.startedAll && !this.loading.size) || loaded >= total ? undefined : { loaded, total };
   }
-  async checks(): Promise<{ kind: string; extension: string }[]> {
-    return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => ({ kind, extension: ext.entry.id })));
+  async checks(): Promise<{ kind: string; extension: string; codes?: string[]; params?: Record<string, unknown> }[]> {
+    return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => {
+      const codes = ext.checkCodes.get(kind);
+      const params = ext.checkParams.get(kind);
+      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}), ...(params ? { params } : {}) };
+    }));
   }
   async environment(name: string): Promise<RuntimeEnvironment> {
     const ext = this.environmentOwner(name);
@@ -2908,7 +2889,7 @@ class Host implements ExtensionHost {
       const input = playInput(spec as CheckSpec & { play?: unknown });
       // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
       const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, feel: kind === 'side.feel' });
+      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
@@ -2975,10 +2956,9 @@ class Host implements ExtensionHost {
     this.isReady = true;
     this.terminals.attach();
     // The hub's own timer: schedules fire from it, never from the app's clock (#365).
-    this.timer = setInterval(() => void this.tick().catch(() => undefined), TIMER_MS);
-    this.timer.unref();
+    this.timed(TIMER_MS);
     this.starting = (async () => {
-      await this.firstPartyVersions();
+      if (!this.options.safe) await this.firstPartyVersions();
       const failed: string[] = [];
       for (const ext of [...this.exts.values()]) {
         if (this.closed) return;

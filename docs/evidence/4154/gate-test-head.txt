@@ -1,0 +1,29 @@
+
+ RUN  v5.0.5 D:/deepbuild-4154
+
+ ❯ tests/acceptance/1355/gate.test.ts (3 tests | 1 failed) 477518ms
+   ❯ AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case (3)
+     × AC4 #1355.da5a2778 on the same corpus, every play's verdict on Windows is the one the reference Mac recorded for it, the plays the fixture leaves open included 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1355/gate.test.ts > AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case > AC4 #1355.da5a2778 on the same corpus, every play's verdict on Windows is the one the reference Mac recorded for it, the plays the fixture leaves open included
+Error: BLOCKED: no Mac's verdicts on this fixture are recorded: docs/evidence/1355/gate-verdicts-darwin.json is missing, and the fixture itself allows more than one verdict on 12 plays. On the reference Mac, on this fixture, run node tests/acceptance/1355/fixtures/gate-verdicts.mjs and keep the line it prints as that file (README: AC4)
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ recordedOnTheMac tests/acceptance/1355/gate.test.ts:42:38
+ ❯ tests/acceptance/1355/gate.test.ts:57:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  18:41:35
+   Duration  478.27s (tests 100%)
+

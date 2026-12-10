@@ -51,10 +51,31 @@ fn provided(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
     Some((doc, bytes.to_vec()))
 }
 
+fn cad(bytes: &[u8]) -> Option<&'static str> {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]);
+    let head = head.trim_start();
+    if head.starts_with("ISO-10303-21") {
+        Some("a STEP file")
+    } else if head.starts_with("DBRep_DrawableShape") || head.contains("CASCADE Topology") {
+        Some("an Open CASCADE .brep file")
+    } else if (head.starts_with("#usda") || head.starts_with("PXR-USDC"))
+        && bytes.windows(9).any(|w| w == b"BrepArray")
+    {
+        Some("a usd-brep file")
+    } else {
+        None
+    }
+}
+
 /// The document's JSON and its binary chunk (empty for a JSON file).
 fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
     if bytes.len() > MAX_BYTES {
         return Err(bad("larger than 64 MB"));
+    }
+    if let Some(format) = cad(bytes) {
+        return Err(bad(&format!(
+            "{format}, a B-rep: a document never names one; tessellate it into a .glb with the tessellate job and name that"
+        )));
     }
     if bytes.get(..4) != Some(b"glTF") {
         return match serde_json::from_slice(bytes) {
@@ -352,6 +373,7 @@ fn node_of(doc: &Value, node: &Value) -> Result<usize, Fault> {
 /// The node's mesh, every triangle primitive in turn.
 pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let (doc, bin) = split(bytes)?;
+    admits_required_extensions(&doc)?;
     let n = node_of(&doc, node)?;
     let mesh_i = doc
         .pointer(&format!("/nodes/{n}/mesh"))
@@ -363,6 +385,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         .ok_or_else(|| bad("a mesh without primitives"))?;
     let mut m = Mesh::default();
     let (mut uv, mut tangents): (Vec<V2>, Vec<[f64; 4]>) = (Vec::new(), Vec::new());
+    let mut colors: Vec<[f64; 4]> = Vec::new();
     let mut first_seen = false;
     let mut left_out = None;
     for (face, prim) in prims.iter().enumerate() {
@@ -473,6 +496,16 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             }
             _ => tangents.clear(),
         }
+        let width = attr("COLOR_0")
+            .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
+            .map_or(4, |t| if t.as_str() == Some("VEC3") { 3 } else { 4 });
+        match rows("COLOR_0", width)? {
+            Some(r) if !first_seen || !colors.is_empty() => colors.extend(
+                r.into_iter()
+                    .map(|r| [r[0], r[1], r[2], r.get(3).copied().unwrap_or(1.0)]),
+            ),
+            _ => colors.clear(),
+        }
         first_seen = true;
     }
     if let (false, Some((name, input))) = (first_seen, left_out) {
@@ -484,6 +517,19 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         }
         if tangents.len() == m.positions.len() {
             m.tangents = tangents;
+        }
+        if colors.len() == m.positions.len() && !colors.is_empty() {
+            for (k, name) in ["color.r", "color.g", "color.b", "color.a"]
+                .iter()
+                .enumerate()
+            {
+                let encode = |v: f64| match k {
+                    3 => v,
+                    _ => deep_canvas::color::srgb_encode(v),
+                };
+                let channel = colors.iter().map(|c| encode(c[k])).collect();
+                m.attributes.insert((*name).to_string(), channel);
+            }
         }
     }
     Ok(m)
@@ -521,10 +567,14 @@ fn world(doc: &Value, n: usize) -> Result<[[f64; 4]; 3], Fault> {
         })
     };
     let mut m = local(&doc["nodes"][n], n)?;
-    let (mut at, mut steps) = (n, 0);
-    while let Some(p) = parent(at).filter(|_| steps < 1024) {
+    let mut reached = BTreeSet::from([n]);
+    let mut at = n;
+    while let Some(p) = parent(at).filter(|_| reached.len() <= 1024) {
+        if !reached.insert(p) {
+            return Err(bad(&format!("node_two_parents: node {p} is reached twice")));
+        }
         m = mul(&local(&doc["nodes"][p], p)?, &m);
-        (at, steps) = (p, steps + 1);
+        at = p;
     }
     Ok(m)
 }
@@ -869,6 +919,29 @@ fn wrap_name(v: Option<&Value>) -> &'static str {
 /// each texture).
 const READ: [&str; 2] = ["KHR_materials_emissive_strength", "KHR_materials_unlit"];
 
+const READ_BESIDE_MATERIALS: [&str; 4] = [
+    "KHR_texture_transform",
+    "KHR_texture_basisu",
+    "KHR_mesh_quantization",
+    "KHR_lights_punctual",
+];
+
+fn admits_required_extensions(doc: &Value) -> Result<(), Fault> {
+    let unread = doc
+        .get("extensionsRequired")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|e| !READ.contains(e) && !LOBES.contains(e) && !READ_BESIDE_MATERIALS.contains(e));
+    match unread {
+        Some(e) => Err(bad(&format!(
+            "extension_required: the file requires {e}, which the import doesn't read; convert it in with the convert job, whose pinned tool decodes it"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// #428's planted `drops_dispersion`, reachable only through `deep-gpu --planted`: the import
 /// leaves KHR_materials_dispersion in `dropped`, and its materials draw dispersion 0
 /// ([`crate::scene::Scene::plant_drops_dispersion`]).
@@ -972,7 +1045,7 @@ pub fn node_materials(bytes: &[u8], node: &Value) -> bool {
 }
 
 pub fn code(fault: &str) -> &'static str {
-    ["mode_unread", "node_two_parents"]
+    ["mode_unread", "node_two_parents", "extension_required"]
         .into_iter()
         .find(|code| fault.contains(&format!(": {code}: ")))
         .unwrap_or("out_of_range")
@@ -1014,17 +1087,19 @@ pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {
         .map(|r| (r, None))
         .collect();
     let mut out = BTreeMap::new();
+    let mut taken = 0;
     while let Some((i, parent)) = stack.pop() {
         let n = nodes
             .and_then(|l| l.get(i))
             .ok_or_else(|| bad("a missing node"))?;
-        if out.len() > 4096 {
+        if taken > 4096 {
             return Err(bad("a node tree past 4,096 nodes"));
         }
         for c in listed(n.get("children"), &mut reached)? {
             stack.push((c, Some(name(i))));
         }
         out.insert(name(i), (parent, local(n, i)?));
+        taken += 1;
     }
     Ok(out)
 }
@@ -1038,6 +1113,7 @@ pub fn import(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
+    admits_required_extensions(&doc)?;
     let list = |k: &str| {
         doc.get(k)
             .and_then(Value::as_array)

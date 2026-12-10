@@ -25,6 +25,8 @@ canvas_text = true
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
 deep-text = { path = "../deep-text" }
+# Issue #4394: the font folder's reader, set before main for deep-layout and the tests here; the library never names it.
+deep-fonts = { path = "../deep-fonts" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 taffy = { version = "0.14", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "content_size"] }

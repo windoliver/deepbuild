@@ -208,6 +208,12 @@ impl Hub<'_> {
         let late = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::CastAnswersLate,
         ));
+        let planted = &deep_logic::Planted {
+            query_sync_reads_live: self.planted(crate::hub::Planted::Physics(
+                crate::physics::Planted::QuerySyncReadsLive,
+            )),
+            ..*planted
+        };
         deep_play::logic::logic_piece_with(
             &self.startup.sealed,
             form,
@@ -457,7 +463,7 @@ impl Hub<'_> {
 }
 
 /// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
-const PLANTED: [&str; 5] = [
+const PLANTED: [&str; 6] = [
     "occurrences_drop_offset",
     "restore_zeroes_move_count",
     "check_compares_step_hashes",
@@ -465,6 +471,7 @@ const PLANTED: [&str; 5] = [
     "logic_reads_wall_clock",
     // #1834: a logic module that writes each fire one of its steps late.
     "fire_one_step_late",
+    "provenance_passes_sourceless",
 ];
 
 /// A scenario's `planted` as logic twins: `Some(None)` when it names none, `None` (bad input)

@@ -1,0 +1,13 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "      await this.releaseLeases(ext).catch(() => undefined);",
+        "      rmSync(ext.folder, { recursive: true, force: true });"
+      ],
+      "wrong": [
+        "      rmSync(ext.folder, { recursive: true, force: true });"
+      ]
+    }
+  ]
+}

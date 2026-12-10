@@ -29,7 +29,7 @@ pub fn set_priority(priority: Priority) {
             libc::pthread_set_qos_class_self_np(class, 0);
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         let nice = match priority {
             Priority::Frame => 0,
@@ -38,6 +38,21 @@ pub fn set_priority(priority: Priority) {
         // SAFETY: a niceness for the calling thread alone (0 names the caller on Linux).
         unsafe {
             libc::setpriority(libc::PRIO_PROCESS, 0, nice);
+        }
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentThread() -> *mut std::ffi::c_void;
+            fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+        }
+        let level = match priority {
+            Priority::Frame => 0,
+            Priority::Background => -2,
+        };
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), level);
         }
     }
 }
@@ -72,6 +87,7 @@ fn performance_cores() -> usize {
 pub struct Workers {
     priority: Priority,
     performance_cores: usize,
+    cap: Option<usize>,
 }
 
 impl Workers {
@@ -80,6 +96,7 @@ impl Workers {
         Workers {
             priority,
             performance_cores: performance_cores(),
+            cap: deep_threads::cap(),
         }
     }
 }
@@ -90,6 +107,7 @@ impl Pool for Workers {
     }
 
     fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync)) {
+        let threads = self.cap.unwrap_or(threads);
         let next = AtomicUsize::new(0);
         let work = |thread: usize| loop {
             let k = next.fetch_add(1, Ordering::Relaxed);

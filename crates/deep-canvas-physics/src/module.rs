@@ -29,7 +29,7 @@ pub const HANDED: usize = 64;
 
 /// The index ranges `[start, end)` where `next` differs from `prev`, at most [`HANDED`]: the
 /// rows a source hands the view after a step.
-pub fn changed(prev: &[Value], next: &[Value]) -> Vec<[u64; 2]> {
+pub fn changed<T: PartialEq>(prev: &[T], next: &[T]) -> Vec<[u64; 2]> {
     let n = prev.len().max(next.len());
     let mut runs: Vec<[u64; 2]> = Vec::new();
     for i in (0..n).filter(|i| prev.get(*i) != next.get(*i)) {
@@ -136,6 +136,10 @@ fn entries(r: &mut Registrar, hand: fn(&[Value], &[Value]) -> Vec<[u64; 2]>) {
         "simulate",
     );
     for entry in body_kinds() {
+        r.tool_entry("deep_kinds", &entry.to_string());
+    }
+    r.tool_entry("deep_kinds", &crate::nav::listed().to_string());
+    for entry in crate::built::listed() {
         r.tool_entry("deep_kinds", &entry.to_string());
     }
 }

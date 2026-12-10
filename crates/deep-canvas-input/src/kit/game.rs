@@ -63,7 +63,7 @@ fn kind(name: &str) -> Option<Kind> {
             classes: &["document"],
             sources: &["keys", "pad", "pointer"],
             edges: &["first", "last"],
-            value: json!({"tag": "u32", "action, stick, trigger or cause": "u32", "repeat, x, dx or value": "i32",
+            value: json!({"tag": "u32", "action, stick, trigger, cause or raw": "u32", "repeat, x, dx or value": "i32",
                 "y or dy": "i32"}),
             fields: json!({"actions": {"go": {"keys": ["KeyW"], "key_repeat": {"delay": 0.1, "rate": 10}, "release": true},
                 "stop": {"keys": ["KeyS"]}}, "look": {"lock_end": true}}),
@@ -99,6 +99,16 @@ fn kind(name: &str) -> Option<Kind> {
             keys: vec!["ArrowDown", "PageDown", "End"],
             tool: Value::Null,
         },
+        _ => return None,
+    })
+}
+
+pub fn description(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "point" => "A press on a grid cell or on a surface in 3D, read as what it hit: the cell, the point, its corners, normal, uv, face and the ray to it.",
+        "actions" => "Game actions bound to key chords, pad sticks, triggers and the pointer, each pressed, repeated while held at its rate, and released.",
+        "text" => "A field of up to 256 bytes typed from the keyboard, committed one line on Enter or many on Cmd+Enter, and put back on Escape.",
+        "scroll" => "A position along a range moved by the wheel or by arrow, page and end keys, a step or a page at a time, held between its ends.",
         _ => return None,
     })
 }

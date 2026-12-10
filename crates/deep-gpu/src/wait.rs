@@ -40,6 +40,11 @@ static FIRST_EXPIRED: OnceLock<Expired> = OnceLock::new();
 static EXPIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static POLLS_NEVER_FINISH: AtomicBool = AtomicBool::new(false);
 static SLOTS_NEVER_FREE: AtomicBool = AtomicBool::new(false);
+static COUNTS_IN_POLL_ALONE: AtomicBool = AtomicBool::new(false);
+
+pub fn plant_counts_in_poll_alone() {
+    COUNTS_IN_POLL_ALONE.store(true, Ordering::Relaxed);
+}
 
 pub fn plant_polls_never_finish() {
     POLLS_NEVER_FINISH.store(true, Ordering::Relaxed);
@@ -93,6 +98,9 @@ fn poll_for(
     if let Some(first) = first_expired() {
         return Err(first);
     }
+    if submission_index.is_none() || !COUNTS_IN_POLL_ALONE.load(Ordering::Relaxed) {
+        crate::counted::count_wait(device);
+    }
     if POLLS_NEVER_FINISH.load(Ordering::Relaxed) {
         thread::sleep(POLL_LIMIT);
         return Err(expire(wait, POLL_LIMIT));
@@ -113,6 +121,7 @@ pub struct Render<S> {
     work: mpsc::Sender<Work<S>>,
     thread: String,
     dead: Arc<Mutex<Option<String>>>,
+    running: Option<thread::JoinHandle<()>>,
 }
 
 fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -135,7 +144,7 @@ impl<S: 'static> Render<S> {
         let (work, queued) = mpsc::channel::<Work<S>>();
         let dead = Arc::new(Mutex::new(None));
         let died = dead.clone();
-        thread::Builder::new()
+        let running = thread::Builder::new()
             .name(thread.to_string())
             .spawn(move || {
                 let mut state = state();
@@ -150,6 +159,7 @@ impl<S: 'static> Render<S> {
             work,
             thread: thread.to_string(),
             dead,
+            running: Some(running),
         })
     }
 
@@ -169,7 +179,7 @@ impl<S: 'static> Render<S> {
         let dead = self.dead.clone();
         let named = format!("the call `{call}` on the thread `{}`", self.thread);
         let sent = self.work.send(Box::new(move |state| {
-            let ran = catch_unwind(AssertUnwindSafe(|| f(state))).map_err(|panic| {
+            let ran = catch_unwind(AssertUnwindSafe(|| run_apart(f, state))).map_err(|panic| {
                 let why = format!("{named} panicked: {}", said(panic.as_ref()));
                 held(&dead).get_or_insert(why).clone()
             });
@@ -212,4 +222,20 @@ impl<S: 'static> Render<S> {
         let why = format!("the call `{call}` found the thread `{}` ended", self.thread);
         held(&self.dead).get_or_insert(why).clone()
     }
+}
+
+impl<S> Drop for Render<S> {
+    fn drop(&mut self) {
+        drop(std::mem::replace(&mut self.work, mpsc::channel().0));
+        if held(&self.dead).is_none() && first_expired().is_none() {
+            if let Some(running) = self.running.take() {
+                let _ = running.join();
+            }
+        }
+    }
+}
+
+#[inline(never)]
+fn run_apart<S, R>(f: impl FnOnce(&mut S) -> R, state: &mut S) -> R {
+    f(state)
 }

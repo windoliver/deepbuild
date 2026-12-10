@@ -1,0 +1,15 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "  sync(): Promise<void> {"
+      ],
+      "wrong": [
+        "  private plantedRead = false;",
+        "  sync(): Promise<void> {",
+        "    if (this.plantedRead) return Promise.resolve();",
+        "    this.plantedRead = true;"
+      ]
+    }
+  ]
+}

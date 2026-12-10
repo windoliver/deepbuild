@@ -172,7 +172,9 @@ impl Run {
             let step = occurrence::step_flicks(&w) as u64;
             let t = frame.map(|j| j.saturating_mul(flicks as u64));
             let (at, to) = t.map_or((to, to), |t| (t / step, t.div_ceil(step)));
-            let (w, mut b) = self.restored(world, nearest(&bake, at).as_ref())?;
+            let before = deep_canvas_physics::reading::steps_a_change_read_spans(&w);
+            let restored = nearest(&bake, at.saturating_sub(before));
+            let (w, mut b) = self.restored(world, restored.as_ref())?;
             let from = b.read().step;
             let read =
                 series(call, &b, &w).ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
@@ -184,6 +186,7 @@ impl Run {
                 Some(read),
             )?;
             let mut reply = json!({"ok": true, "key": key, "from": from, "step_hashes": t.step_hashes, "bodies": t.bodies, "particles": t.particles});
+            super::breaking::reply(&mut reply, &t);
             if let Some(j) = frame {
                 reply["outputs"] = self.drawn(t, &bake, &w, (&rate, flicks), (from, to, j));
             }
@@ -248,12 +251,6 @@ impl Run {
             .and_then(Value::as_str)
             .unwrap_or("same_machine");
         let reply = |verdict: &str, failures: Vec<Value>| json!({"ok": true, "kind": "physics.determinism", "verdict": verdict, "failures": failures});
-        if compare != "same_machine" {
-            return Some(
-                json!({"ok": true, "kind": "physics.determinism", "verdict": "BLOCKED", "failures": [],
-                               "what": format!("compare {compare} needs runs on other machines, which this check doesn't make")}),
-            );
-        }
         let ran = (|| {
             let (w, mut b) = self.build(world)?;
             let track = self.track(&w, call)?;
@@ -305,11 +302,16 @@ impl Run {
                     }
                 }
             }
+            failures.extend(self.thread_failures(call));
             Ok(failures)
         })();
         Some(match ran {
-            Ok(f) if f.is_empty() => reply("PASS", f),
-            Ok(f) => reply("FAIL", f),
+            Ok(f) if !f.is_empty() => reply("FAIL", f),
+            Ok(f) if compare == "same_machine" => reply("PASS", f),
+            Ok(_) => {
+                json!({"ok": true, "kind": "physics.determinism", "verdict": "BLOCKED", "failures": [],
+                            "what": format!("compare {compare} needs runs on other machines, which this check doesn't make")})
+            }
             Err(e) => e,
         })
     }

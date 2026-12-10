@@ -2,8 +2,10 @@
 // `session.state` and builds the list's rows from (rows.ts, #1463), and each session's detail deep status shows under
 // its row: a session whose turn finished, that turn's tool calls, failures and commits (#668), and a session with a
 // claim, its newest claim's line, the one its chat showed (#669). `deep numbers` reads the hub's readings.
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
+import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { codeWords } from '@deepbuild/contracts';
 import { billingMode } from '@deepbuild/readings';
 import { MODE_CODES, NOTED, readingCode, type ReadingCode } from './reading-codes.js';
@@ -76,7 +78,7 @@ export interface Flag { code: FlagCode; text: string; since: number | null; fix?
 export interface Call { kind: string; command: string | null; server: string | null; tool: string | null; args: string | null; outcome: string; exit_code: number | null; signature: string | null; at: Fact }
 
 /** A session's newest claim as the record holds it: its verdict in force, or the stale one, and what it leaves open. */
-interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fact; sent?: Fact; round: number | null; owner: string | null; evidence: string | null }
+interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fact; sent?: Fact; round: number | null; owner: string | null; evidence: string | null; untasked?: string }
 /**
  * What the record holds of one session, each value with the event it was read from: everything `decide` reads, so a
  * state and its why come from the same facts (#2018).
@@ -84,7 +86,7 @@ interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fac
 export interface SessionFacts {
   id: string; project_id: string | null; agent: string | null; worktree: string | null;
   /** Its status as its hooks and the core last said it, the event that set it, and its newest stop's cause. */
-  status: string; statusBy?: Fact; stopCause: string | null;
+  status: string; statusBy?: Fact; stopCause: string | null; stopOwner?: string;
   /** When it was last seen, and the event that was. */
   last_seen: number | null; seenBy?: Fact;
   /** Its open asks: how many, the oldest's time, and each one's creation. */
@@ -156,7 +158,7 @@ const TABLE: readonly Rule[] = [
   { rule: 'hooks', state: 'stuck', cause: 'stuck', lacks: 'its hooks can run',
     match: (f) => (f.cantRun && !goneMidTurn(f) ? { why: say('hooks_cant_run'), since: f.last_seen, waits_on: 'you', facts: [f.cantRun] } : undefined) },
   { rule: 'stuck', state: 'stuck', cause: 'stuck', lacks: 'no stop blocked on you or a service',
-    match: (f) => (f.status === 'stuck' ? { why: f.stopCause ? say('blocked_on_cause', causeWords(f.stopCause)) : say('blocked_on'), since: f.last_seen, waits_on: 'you', facts: [f.statusBy] } : undefined) },
+    match: (f) => (f.status === 'stuck' ? { why: f.stopCause ? say('blocked_on_cause', causeWords(f.stopCause === 'timed_out' && f.stopOwner === 'you' ? 'offline' : f.stopCause)) : say('blocked_on'), since: f.last_seen, waits_on: 'you', facts: [f.statusBy] } : undefined) },
   { rule: 'gone', state: 'flagged', cause: 'gone', lacks: 'no process gone mid-turn',
     match: (f) => (goneMidTurn(f) ? { why: say('process_gone'), since: f.last_seen, waits_on: 'you', facts: [f.gone, f.statusBy] } : undefined) },
   { rule: 'promised', state: 'flagged', cause: 'promised', lacks: 'no promised check due',
@@ -173,7 +175,7 @@ const TABLE: readonly Rule[] = [
   { rule: 'stale', state: 'stale', cause: 'stale', lacks: 'no verdict on a commit that has moved',
     match: (f) => (f.claim?.stale ? { why: say('moved_commit'), since: f.claim.made.ts, waits_on: 'agent', facts: [f.claim.made, f.claim.judged, f.claim.stale] } : undefined) },
   { rule: 'says_done', state: 'says done', cause: 'says_done', lacks: 'no claim still waiting for its verdict',
-    match: (f) => (f.claim && f.claim.outcome === null ? { why: say('says_done'), since: f.claim.made.ts, waits_on: 'its checks', facts: [f.claim.made] } : undefined) },
+    match: (f) => (f.claim && f.claim.outcome === null ? { why: f.claim.untasked ? say('says_done_no_task', f.claim.untasked) : say('says_done'), since: f.claim.made.ts, waits_on: f.claim.untasked ? 'agent' : 'its checks', facts: [f.claim.made] } : undefined) },
   // A session waiting on its monitor (#997) is still at work.
   { rule: 'monitor', state: 'working', cause: 'working', lacks: 'no monitor it waits on',
     match: (f, now) => (f.status === 'finished' && f.watching && recent(f, now) ? { why: f.watching.text, since: f.last_seen, waits_on: 'agent', facts: [f.watching.at, f.statusBy], until: recentUntil(f) } : undefined) },
@@ -333,7 +335,7 @@ export async function sessionFacts(read: Query, only?: ReadonlySet<string>): Pro
   const placed = columns.has('status_at');
   // A row no event of its own made is no session: as the row a transcript.archived makes, which names the session by
   // its handle, its letters and digits, and so not by its ID.
-  const sessions = (await query(`SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, ${columns.has('host') ? 's.host' : 'NULL AS host'}, ${columns.has('cause') ? 's.cause' : 'NULL AS cause'}, ${placed ? 'st.kind AS status_kind, st.ts AS status_ts, s.status_at, se.kind AS seen_kind, se.ts AS seen_ts, s.seen_at' : 'NULL AS status_kind, NULL AS status_ts, NULL AS status_at, NULL AS seen_kind, NULL AS seen_ts, NULL AS seen_at'} FROM sessions s${placed ? ' LEFT JOIN events st ON st.log_pos = s.status_at LEFT JOIN events se ON se.log_pos = s.seen_at' : ''} WHERE s.last_seen IS NOT NULL${of('s.id')}`)) as { id: string; project_id: string | null; agent: string | null; status: string; last_seen: number | null; worktree: string | null; host: string | null; cause: string | null; status_kind: string | null; status_ts: number | null; status_at: number | null; seen_kind: string | null; seen_ts: number | null; seen_at: number | null }[];
+  const sessions = (await query(`SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, ${columns.has('host') ? 's.host' : 'NULL AS host'}, ${columns.has('cause') ? 's.cause' : 'NULL AS cause'}, ${placed ? "st.kind AS status_kind, st.ts AS status_ts, json_extract(st.data, '$.owner') AS stop_owner, s.status_at, se.kind AS seen_kind, se.ts AS seen_ts, s.seen_at" : 'NULL AS status_kind, NULL AS status_ts, NULL AS stop_owner, NULL AS status_at, NULL AS seen_kind, NULL AS seen_ts, NULL AS seen_at'} FROM sessions s${placed ? ' LEFT JOIN events st ON st.log_pos = s.status_at LEFT JOIN events se ON se.log_pos = s.seen_at' : ''} WHERE s.last_seen IS NOT NULL${of('s.id')}`)) as { id: string; project_id: string | null; agent: string | null; status: string; last_seen: number | null; worktree: string | null; host: string | null; cause: string | null; status_kind: string | null; status_ts: number | null; status_at: number | null; seen_kind: string | null; seen_ts: number | null; seen_at: number | null; stop_owner: string | null }[];
   // Each host's link as its newest host.link says (#999): down, from the first that said so with no return since.
   const down = new Map<string, Fact>();
   const skew = new Map<string, string>();
@@ -413,7 +415,7 @@ export async function sessionFacts(read: Query, only?: ReadonlySet<string>): Pro
     const seenBy = fact(s.seen_kind, s.seen_ts, s.seen_at);
     const note = notes.get(s.id);
     return {
-      id: s.id, project_id: s.project_id, agent: s.agent, worktree: s.worktree, status: s.status, stopCause: s.cause, last_seen: s.last_seen,
+      id: s.id, project_id: s.project_id, agent: s.agent, worktree: s.worktree, status: s.status, stopCause: s.cause, ...(s.stop_owner ? { stopOwner: s.stop_owner } : {}), last_seen: s.last_seen,
       ...(s.host ? { host: s.host, ...(down.has(s.host) && !['finished', 'failed', 'stuck'].includes(s.status) ? { linkDown: down.get(s.host)! } : {}), ...(skew.has(s.host) ? { skew: skew.get(s.host)! } : {}) } : {}),
       ...(statusBy ? { statusBy } : {}), ...(seenBy ? { seenBy } : {}), ...(asks.has(s.id) ? { asks: asks.get(s.id)! } : {}), ...(gone.has(s.id) ? { gone: gone.get(s.id)! } : {}),
       ...(words.has(s.id) ? { words: words.get(s.id)! } : {}), ...(note ? { note: note.text, ...(note.code === 'hooks_cant_run' ? { cantRun: note.at } : {}) } : {}),
@@ -482,6 +484,7 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
     const own = verdicts.filter((v) => v.claim_id === c.id);
     const verdict = own.filter((v) => !v.stale).at(-1) ?? own.at(-1);
     const claim: Claim = { made: c.made, outcome: verdict?.outcome ?? null, round: c.round, owner: null, evidence: null, ...(verdict ? { judged: { kind: 'verdict.made', ts: verdict.ts, log_pos: verdict.log_pos } } : {}) };
+    if (!verdict && c.subject_ref?.startsWith('session:') && !((await query(`SELECT 1 FROM tasks WHERE task_ref = ${quoted(c.subject_ref)} LIMIT 1`).catch(() => [{}])) as unknown[]).length) claim.untasked = c.subject_ref;
     // A FAIL sent back to it (#2019): a watch-only session's FAIL never was.
     if (verdict?.outcome === 'FAIL') {
       const [sent] = (await query(`SELECT ts, log_pos FROM events WHERE kind = 'claim.sent_back' AND subject = ${quoted(`claim:${c.id}`)} ORDER BY log_pos DESC LIMIT 1`)) as { ts: number; log_pos: number }[];
@@ -506,6 +509,12 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
   return out;
 }
 
+const testFacts = process.env.DEEP_HUB_TEST_FACTS;
+const allFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; usage?: { costFrom?: unknown }; process?: { commandLines?: unknown } }[];
+const costFromStatusLine = new Set(allFacts.filter((f) => typeof f.usage?.costFrom === 'string' && f.usage.costFrom.startsWith("the status line's")).map((f) => String(f.agent)));
+const usageFromStatusLine = (agent: string): boolean => !FOREIGN.has(agent) && costFromStatusLine.has(ADAPTERS[agent] ?? agent);
+const startChecked = new Set(allFacts.filter((f) => Array.isArray(f.process?.commandLines)).map((f) => String(f.agent)));
+export const startsAgainInPlace = (agent: string): boolean => !startChecked.has(ADAPTERS[agent] ?? agent);
 /** Each session's row, from the record's tables through `query` (the hub's record, or its database read-only). */
 export async function statusRows(query: Query, now: number, only?: ReadonlySet<string>): Promise<StatusRow[]> {
   const facts = await sessionFacts(query, only);
@@ -550,13 +559,12 @@ export async function statusRows(query: Query, now: number, only?: ReadonlySet<s
   const worktrees = new Map(sessions.map((s) => [s.id, s.worktree]));
   for (const row of rows) {
     const worktree = worktrees.get(row.id);
-    if ((row.agent !== 'claude-code' && row.agent !== 'claude') || !worktree) continue;
+    if (!usageFromStatusLine(row.agent) || !worktree) continue;
     const own = shadow(worktree);
     if (own) row.readings = [`${UNREAD_WINDOW} ${own.file} sets ${own.key}, which runs instead of DeepBuild's status line forwarder, so this session's plan windows aren't read`];
   }
-  const codex = rows.filter((r) => r.agent === 'codex');
-  const readings = await rowReadings(query, codex.map((r) => r.id), now, elapsed);
-  for (const row of codex) if (readings.has(row.id)) row.readings = readings.get(row.id)!;
+  const readings = await rowReadings(query, rows.map((r) => r.id), now, elapsed);
+  for (const row of rows) if (readings.has(row.id)) row.readings = readings.get(row.id)!;
   // The newest older-or-current set reading of each session: an older one stays on its row (#148). So does the newest
   // reading of the mode its turn started in (#3429), until a turn of its starts in a mode that asks.
   const standing = (await query(`WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, ${readingCode('r')} AS code, r.log_pos FROM ${events('r')} WHERE r.kind = 'session.reading'${of('r.session_id')}) SELECT * FROM coded WHERE code IN ('older_set', 'newer_set', ${MODE_CODES.map((c) => `'${c}'`).join(', ')}) ORDER BY log_pos`, values)) as { session_id: string; text: string; code: ReadingCode }[];

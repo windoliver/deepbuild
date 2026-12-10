@@ -1,0 +1,20 @@
+{
+  "id": "physics-play-bake",
+  "command": [
+    "node",
+    "benchmarks/physics.mjs",
+    "play-bake"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "play_bake_peak_mb": 500,
+    "play_bake_ratio": 2,
+    "play_bake_600_peak_mb": 300
+  },
+  "initialReason": "Issue #4305 first measurement: the merge base has no such task. Release crates/deep-play/examples/play_bake.rs bakes #1921's drop (800 bodies through two <body>#* pose outputs, benchmarks/drop.mjs) and writes its instancer arrays as play does, in one process, its peak resident memory read by /usr/bin/time -l; the ratio alternates it with the same bake asked for no series, five runs a side. First reading on a Mac17,10 at a load of 32 to 37 on 18 cores: 262 to 316 MB at 1,200 steps, 1.26 to 1.71 times the no-series bake, 239 to 245 MB at 600 steps; the merge base's play bake read 4,828 to 4,951 MB, 5.5 to 7.4 times and 2,479 to 2,493 MB. physics.mjs judge holds each target on a reference Mac at rest. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#4305.546cfb95",
+    "#4305.39f48c8c"
+  ]
+}

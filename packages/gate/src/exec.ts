@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { loadavg, availableParallelism, tmpdir } from 'node:os';
+import { loadavg, availableParallelism, cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SLOW_SLOT, type Lease, type LeaseTable, type Resource } from '@deepbuild/leases';
 import type { Result, RunOutcome } from '@deepbuild/verdicts';
@@ -212,19 +212,38 @@ export async function runHeavy(o: HeavyOptions): Promise<HeavyResult> {
   }
 }
 
-interface TimedRun { outcome: RunOutcome; under_load: boolean; load: number | null; cores: number; output: string }
-export function setAsideUnderLoad(load: number, cores: number, setAsideBefore: boolean, plant?: 'counts-run-under-load'): boolean {
-  return plant !== 'counts-run-under-load' && load > cores && !setAsideBefore;
+interface TimedRun { outcome: RunOutcome; under_load: boolean; idle: number | null; load: number | null; cores: number; output: string }
+const ONE_CORE_IDLE = 1000;
+const IDLE_FLOOR_MS = 100;
+function coreTicks(): { busy: number; all: number }[] | null {
+  let read: { busy: number; all: number }[];
+  try {
+    read = cpus().map(({ times }) => ({ busy: times.user + times.nice + times.sys + times.irq, all: times.user + times.nice + times.sys + times.irq + times.idle }));
+  } catch {
+    return null;
+  }
+  return read.length && read.every(({ busy, all }) => Number.isFinite(busy) && Number.isFinite(all)) ? read : null;
 }
-export function runTiming(check: { run(): { passed: boolean; output: string } }, machine: { load(): number; cores: number }): { outcome: Result; runs: TimedRun[] } {
+export function idleReading(now: () => number = Date.now): () => number | null {
+  const at = now(), from = coreTicks();
+  return () => {
+    const ticks = coreTicks();
+    if (now() - at < IDLE_FLOOR_MS || !from || !ticks || ticks.length !== from.length) return null;
+    const busy = ticks.reduce((sum, end, k) => sum + (end.all > from[k]!.all ? (end.busy - from[k]!.busy) / (end.all - from[k]!.all) : 0), 0);
+    return Math.max(0, Math.round(1000 * (ticks.length - busy)));
+  };
+}
+export function setAsideUnderLoad(idle: number | null, setAsideBefore: boolean, plant?: 'counts-run-under-load'): boolean {
+  return plant !== 'counts-run-under-load' && typeof idle === 'number' && Number.isFinite(idle) && idle < ONE_CORE_IDLE && !setAsideBefore;
+}
+export function runTiming(check: { run(): { passed: boolean; output: string } }, machine: { idle(): number | null; load(): number; cores: number }): { outcome: Result; runs: TimedRun[] } {
   const runs: TimedRun[] = [];
   const counted = (): RunOutcome[] => runs.filter((r) => r.outcome !== 'uncounted').map((r) => r.outcome);
   while (!counted().includes('passed') && counted().length < 3) {
     const r = check.run();
-    if (r.passed) { runs.push({ outcome: 'passed', under_load: false, load: null, cores: machine.cores, output: r.output }); continue; }
-    const load = machine.load();
-    const under = setAsideUnderLoad(load, machine.cores, runs.some((x) => x.under_load));
-    runs.push({ outcome: under ? 'uncounted' : 'failed', under_load: under, load: under ? load : null, cores: machine.cores, output: r.output });
+    const idle = machine.idle(), load = machine.load();
+    const under = !r.passed && setAsideUnderLoad(idle, runs.some((x) => x.under_load));
+    runs.push({ outcome: r.passed ? 'passed' : under ? 'uncounted' : 'failed', under_load: under, idle, load, cores: machine.cores, output: r.output });
   }
   const outs = counted();
   const passes = outs.filter((o) => o === 'passed').length;

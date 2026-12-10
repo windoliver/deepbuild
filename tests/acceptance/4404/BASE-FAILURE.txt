@@ -1,0 +1,109 @@
+# #4404 acceptance suite on the base commit b9f09a6bf (origin/main), 2026-12-02, Node v24.22.0, macOS, 1-minute load about 130.
+# Command, from the checkout's root, after npm ci and npm run build --workspaces:
+#   NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/4404 --reporter=verbose
+# Four tests fail at their own assertion, for the criterion's reason; none on an import, a timeout or a setup throw:
+#   #4404.99973735  s1.close() deleted path: existsSync(path) is false while s2 listens.
+#   #4404.99973735  a new client's connection to path fails with ENOENT instead of reaching s2.
+#   #4404.2de2973e  5,285 of 10,688 probes observed ENOENT across 500 handovers.
+#   #4404.e5e28dce  path was mode 755 when its server was already listening, on the first start and on the replacement.
+# One test passes on the base: #4404.e5e28dce's failed-start test. The base never makes a scratch entry, so none is
+# left; its wrong program is a planted twin that leaves one, which needs the change's own lines and is the implementer's.
+# tsc -p tests/acceptance/4404/tsconfig.json exits 0.
+
+
+ RUN  v5.0.5 <checkout>
+
+ × tests/acceptance/4404/mode-and-scratch.test.ts > #4404.e5e28dce path is mode 0o600 from the moment the server is listening, on a first start and on a replacement, and no .h* scratch entry is left 26ms
+   → modes other than 600 seen at path while a server was already listening: expected [ '755', '755' ] to deeply equal []
+ ✓ tests/acceptance/4404/mode-and-scratch.test.ts > #4404.e5e28dce a start that fails, at bind in a directory that does not exist or at publishing over a directory, rejects and leaves no .h* scratch entry 3ms
+ × tests/acceptance/4404/replacement-survives.test.ts > #4404.99973735 after s2 replaces s1 at path, s1.close() leaves path on disk with s2's inode 9ms
+   → path is still on disk after s1.close(): expected false to be true // Object.is equality
+ × tests/acceptance/4404/replacement-survives.test.ts > #4404.99973735 after s2 replaces s1 at path and s1.close() runs, a new client connecting to path reaches s2 8ms
+   → a new connection to path is answered by s2: expected 'no connection: ENOENT' to be 's2' // Object.is equality
+ × tests/acceptance/4404/handover-gap.test.ts > #4404.2de2973e across 500 rapid handovers of path, a concurrent probe loop connecting to path never observes ENOENT 1494ms
+   → probes that observed ENOENT, of 10688 across 500 handovers: expected 5285 to be +0 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4404/handover-gap.test.ts > #4404.2de2973e across 500 rapid handovers of path, a concurrent probe loop connecting to path never observes ENOENT
+AssertionError: probes that observed ENOENT, of 10688 across 500 handovers: expected 5285 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 5285
+
+ ❯ tests/acceptance/4404/handover-gap.test.ts:37:107
+     35|   expect(read(ATTEMPTS), `the probe loop connected at least once per h…
+     36|   expect(read(CONNECTED), 'probes reached a listening server').toBeGre…
+     37|   expect(read(ENOENT), `probes that observed ENOENT, of ${read(ATTEMPT…
+       |                                                                                                           ^
+     38| }, 300_000);
+     39|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/4404/mode-and-scratch.test.ts > #4404.e5e28dce path is mode 0o600 from the moment the server is listening, on a first start and on a replacement, and no .h* scratch entry is left
+AssertionError: modes other than 600 seen at path while a server was already listening: expected [ '755', '755' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "755",
++   "755",
++ ]
+
+ ❯ tests/acceptance/4404/mode-and-scratch.test.ts:40:155
+     38|   expect(ino2, 'the returned inode is the replacement\'s').toBe(statSy…
+     39|   expect(scratchEntries(own.dir), '.h* entries after a replacement').t…
+     40|   expect(seen.filter((mode) => mode !== 0o600).map((mode) => mode.toSt…
+       |                                                                                                                                                           ^
+     41|   expect(readdirSync(own.dir), 'the directory holds the canonical sock…
+     42| }, 60_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/4404/replacement-survives.test.ts > #4404.99973735 after s2 replaces s1 at path, s1.close() leaves path on disk with s2's inode
+AssertionError: path is still on disk after s1.close(): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4404/replacement-survives.test.ts:29:74
+     27| it(`${AC} after s2 replaces s1 at path, s1.close() leaves path on disk…
+     28|   const ino2 = await replacedThenFirstClosed();
+     29|   expect(existsSync(own.path), 'path is still on disk after s1.close()…
+       |                                                                          ^
+     30|   expect(statSync(own.path).ino, 'path holds the inode listenOnlyToYou…
+     31| }, 60_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/4404/replacement-survives.test.ts > #4404.99973735 after s2 replaces s1 at path and s1.close() runs, a new client connecting to path reaches s2
+AssertionError: a new connection to path is answered by s2: expected 'no connection: ENOENT' to be 's2' // Object.is equality
+
+Expected: "s2"
+Received: "no connection: ENOENT"
+
+ ❯ tests/acceptance/4404/replacement-survives.test.ts:36:64
+     34|   await replacedThenFirstClosed();
+     35|   const answer = await answerAt(own.path).catch((error: NodeJS.ErrnoEx…
+     36|   expect(answer, 'a new connection to path is answered by s2').toBe('s…
+       |                                                                ^
+     37| }, 60_000);
+     38|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  4 failed | 1 passed (5)
+   Start at  15:33:57
+   Duration  4.00s (transform 68%, tests 26%, import 5%, setup 1%)
+

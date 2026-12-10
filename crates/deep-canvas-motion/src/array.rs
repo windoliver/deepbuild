@@ -82,6 +82,32 @@ impl Read {
         before + (t - k * self.every) as f64 / self.every as f64 * (v - before)
     }
 
+    pub fn integral(&self, from: i64, to: i64) -> f64 {
+        let (from, to) = (i128::from(from), i128::from(to.max(from)));
+        let every = i128::from(self.every);
+        let part = |lo: i128, hi: i128, f_lo: f64, f_hi: f64| {
+            let (x0, x1) = (lo.max(from), hi.min(to));
+            if x1 <= x0 {
+                return 0.0;
+            }
+            let at = |x: i128| f_lo + (f_hi - f_lo) * (x - lo) as f64 / (hi - lo) as f64;
+            (at(x0) + at(x1)) / 2.0 * (x1 - x0) as f64
+        };
+        let mut sum = 0.0;
+        let mut before = 0.0;
+        for (i, &(step, v)) in self.steps.iter().enumerate() {
+            let a = i128::from(step) * every;
+            let end = self
+                .steps
+                .get(i + 1)
+                .map_or(i128::MAX / 2, |s| i128::from(s.0) * every);
+            let ramp = if self.linear { a + every } else { a };
+            sum += part(a, ramp, before, v) + part(ramp, end, v, v);
+            before = v;
+        }
+        sum
+    }
+
     /// #204: its step, in flicks.
     pub fn every(&self) -> i64 {
         self.every
@@ -121,6 +147,24 @@ mod tests {
             for t in (0..800).step_by(7) {
                 let mapped = deep_canvas::columns::map(&c, t, None, false).expect("a column");
                 assert_eq!(read.at(t), mapped.values[0], "linear {linear} at {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_integral_sums_the_value_the_frames_read() {
+        for linear in [false, true] {
+            let read = Read::of(&column(linear)).expect("one scalar f64");
+            for (from, to) in [(0, 800), (37, 512), (250, 260), (-40, 90)] {
+                let summed: f64 = match linear {
+                    true => (from..to).map(|t| read.at(t) + read.at(t + 1)).sum::<f64>() / 2.0,
+                    false => (from..to).map(|t| read.at(t)).sum(),
+                };
+                let got = read.integral(from, to);
+                assert!(
+                    (got - summed).abs() < 1e-9,
+                    "linear {linear} over {from}..{to}: {got} vs {summed}"
+                );
             }
         }
     }

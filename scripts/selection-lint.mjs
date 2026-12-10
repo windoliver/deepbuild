@@ -5,9 +5,9 @@
 // ask's card outside crates/deep-app/src/open.rs (`.select_panel(`, `.add_panel(`, `present_ask(`), naming the
 // function it is in. One `FAIL selection: <path>:<line>: ...` line per finding, or one `PASS selection` line; exit 1 on a
 // finding. `--root <dir>` checks another checkout.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCES = ['crates/deep-app/src', 'crates/deep-replica/src'];
 const OPEN = 'crates/deep-app/src/open.rs';
@@ -15,12 +15,7 @@ const NAMES = /^(OPENED|POPPED|DOCK|NEXT_EXTENSION|SLOT|SELECTED|SELECTION|CURRE
 const TYPES = /\bAddress\b|\bDockArea\b|Option<\s*Kind\s*>/;
 const ROUTES = /\.select_panel\s*\(|\.add_panel\s*\(|\bpresent_ask\s*\(/;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED selection: --root takes a folder\n  Fix: node scripts/selection-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs, some } = lintRoot('selection', 'selection-lint');
 
 const files = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
@@ -30,16 +25,17 @@ const files = (dir) => readdirSync(dir).flatMap((name) => {
 /** A line with its comment and the insides of its strings gone, so neither counts as code. */
 const code = (line) => line.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/\/\/.*$/, '');
 
+needs(SOURCES[0]);
 let failed = false;
+let read = 0;
 const fail = (path, line, why) => {
   failed = true;
   console.log(`FAIL selection: ${relative(root, path)}:${line + 1}: ${why}`);
 };
 
-for (const source of SOURCES) {
-  let found;
-  try { found = files(join(root, source)); } catch { continue; }
-  for (const path of found) {
+for (const source of SOURCES.filter((folder) => existsSync(join(root, folder)))) {
+  for (const path of source === SOURCES[0] ? some(files(join(root, source)), `Rust file under ${source}`) : files(join(root, source))) {
+    read += 1;
     const name = relative(root, path);
     const lines = readFileSync(path, 'utf8').split('\n').map(code);
     let local = false;
@@ -66,4 +62,4 @@ if (failed) {
   console.log('  Fix: keep the selection in crate::open::Selection, and open every page through crate::open::open (#1460).');
   process.exit(1);
 }
-console.log('PASS selection');
+console.log(`PASS selection: ${read} files read`);

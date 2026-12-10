@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times 1,020 pairs of claims of 100 carried reads each on this checkout and on the merge base built beside it, judged at 50 µs a read with each run's load, and runs the five-session sample twice with its 60 s base runs and their audits", "timed": ["budgets.test.ts"] }

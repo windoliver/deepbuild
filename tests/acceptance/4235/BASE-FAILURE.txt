@@ -1,0 +1,26 @@
+Base run at 0590d3c01b19b5c1234f5aa3fb9c933498ec9903 with this suite (tree 756992453), 2026-12-04, unit i4235:
+cargo test --locked -p deep-physics-rapier --test acceptance_4235 -- --nocapture --test-threads 1
+
+test acceptance_4235::body_on_a_motor_turned_arm_reads_v_squared_over_r_toward_the_hinge_in_its_third_second ... FAILED
+test acceptance_4235::box_on_a_30_degree_slope_reads_3_206_down_the_slope_in_its_second_second ... FAILED
+test acceptance_4235::check_refuses_acceleration_from_a_static_body_a_soft_body_and_a_joint_naming_the_output ... FAILED
+test acceptance_4235::expr_of_mass_times_acceleration_size_reads_9_81_newtons ... FAILED
+test acceptance_4235::free_fall_reads_g_and_its_size_at_every_step ... FAILED
+test acceptance_4235::launch_step_reads_zero_and_the_step_after_reads_the_forces_alone ... FAILED
+test acceptance_4235::planted_acceleration_across_launch_fails_naming_the_launch_step ... FAILED
+test acceptance_4235::planted_acceleration_over_frame_fails_the_free_fall_naming_the_output_and_both_values ... FAILED
+test acceptance_4235::seek_to_2_s_equals_playing_the_acceleration_reading ... FAILED
+test acceptance_4235::world_without_acceleration_bakes_the_merge_base_bytes ... FAILED
+test result: FAILED. 0 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+Each failure's reason:
+the bake is refused, not baked: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["arm_acceleration"],
+the bake is refused, not baked: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["slide_acceleration"
+acceleration from the dynamic body is taken: [Object {"check": String("document.validate"), "code": String("physics.missing_field"), "severity": String("error")
+the bake is refused, not baked: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["fall_acceleration"]
+the bake is refused, not baked: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["fall_acceleration"]
+the bake is refused, not baked: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["kick_acceleration"]
+the runner plants the wrong program acceleration_across_launch
+the runner plants the wrong program acceleration_over_frame
+assertion `left == right` failed: the arm is baked: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":[
+assertion `left == right` failed: the bake's record bytes equal the merge base's

@@ -1,0 +1,52 @@
+Base run of tests/acceptance/183 at 5aee25592 (no implementation of #183), 2026-12-03, on this Mac (arm64-darwin),
+after `npm ci && npm run build --workspaces`, under the throttle's build grant:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    NO_COLOR=1 DEEP_LEASE_WAIT=90 scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/183 \
+    --no-file-parallelism --testTimeout=3600000
+
+deep-physics and deep-hook built (the files' beforeAll and #3569's hub helper). Every test then failed at its first
+read of the surface #183 adds, and none failed at load:
+
+- 24 tests: the asset-tools plug-in registers no navigate tool. Each message:
+    the asset-tools plug-in registers one navigate tool, run by Node from its own folder:
+    packages/jobs/asset-tools registers 0 tools for the job kind navigate, not one; it registers
+    table.derive: table-derive@1.0.0, impostor: impostor-ring@1.0.0, convex: coacd-wasm@1.0.11,
+    bone_map: humanoid-map@1.0.0, retarget: deep-retarget@1.0.0
+- ac05-stale.test.ts (a real hub with asset-tools installed): deep_job lists the job kind navigate:
+    deep_job lists no kind navigate; it lists table.derive, impostor, convex, bone_map, retarget
+
+At the base no test reached nav.reach, deep-logic or the WebAssembly assembler, so those legs haven't run (README:
+Deviations). Each fixture world was checked on its own with the base's deep-physics `check`: the level, its walled,
+moved-wall, split-floor, reverse-order and walker twins, and the 2,000-shape budget level. Each answered `ok: true`
+with no error issue. The first probe found the crate with no mass; that was fixed before this record.
+
+Per test:
+     × #183.467142ed on the 128 × 128 m plate each class's graph keeps its own cells, and nav.reach passes for each class's goals 74ms
+     × #183.467142ed a planted bake that uses the land mask for every class (land_mask_all_classes) lets no hover cross the lake, and a hover's stored path across it fails nav.reach, naming the class and the segment 0ms
+     × #183.0f21ebc3 with the gate's nodes blocked from step 600, nav.reach fails at step 600 for the third goal, naming the step, the goal and the nearest node, and passes at step 599 17ms
+     × #183.0f21ebc3 a planted search that ignores the overlay routes through the gate, and its stored path fails at step 600, naming the segment 1ms
+     × #183.0f21ebc3 an overlay one node short is refused, naming both lengths 0ms
+     × #183.158906d3 the item's grid search from the start to each goal, each path written as an array of points, passes nav.reach 15ms
+     × #183.158906d3 a planted search that cuts a corner at the west wall's end fails, naming the array, the step, the segment and the first point off the graph 0ms
+     × #183.5cbcc2ce baking a 50 × 50 m level of 2,000 static shapes at 0.1 m takes under 10 s on one core, with its mesh form under 1 MiB 65ms
+     × #183.5cbcc2ce nav.reach over 10 starts, 10 goals and 10 stored paths takes under 200 ms 2ms
+     × #183.e4e9939c #183.0b7baaf2 the upstream filter and rasterization tests, pinned at 9f4ce64458: the low-obstacle, ledge, low-height and slope marks and the spans of rasterized boxes, read from the graph the navigate job bakes 16ms
+     × #183.005ad3a8 baked as a grid at 1 m with slope 35° and climb 0.6 m, cells link up the east face and none up the north face; one changed height sample changes the source, and nav.reach refuses the old graph naming both hashes 14ms
+     × #183.005ad3a8 the plate's graph is the same bytes on macOS arm64 and Linux x86_64; without those bytes the test is INCONCLUSIVE 1ms
+     × #183.0b7baaf2 the level with its shapes in reverse ID order, and with its floor split into four abutting boxes of the same top, bakes the graph by hash of the level as authored, every shared-edge cell within the voxel height of its neighbours 12ms
+     × #183.0b7baaf2 a planted baker that rasterizes shapes in list order with a strict comparison at a voxel boundary (raster_list_order_strict) changes the graph and fails, naming the cell 0ms
+     × #183.78ab093b the level baked as a grid at 0.1 m for a capsule of radius 0.3 m and height 1.8 m, climb 0.35 m and slope 45° passes nav.reach from the start to each of its three goals 16ms
+     × #183.78ab093b the same level with the corridor through the gate walled off fails, naming the start, the third goal behind the wall and the node nearest it that the search reached 1ms
+     × #183.2cdf92d0 through deep_job: the rerun hits with the same bytes, the moved crate keeps the key and the graph, and the moved wall changes the key and makes nav.reach refuse the old graph, naming both hashes 13284ms
+     × #183.e4e9939c the 0.5 m gap has no walkable cell for radius 0.3 m and a route for radius 0.2 m, the 0.3 m stair links its floors, the 0.4 m ledge doesn't, the 30° ramp is walkable and the 50° one isn't 26ms
+     × #183.e4e9939c a planted baker that skips the erosion (skip_erosion) fails, naming the 0.5 m gap 1ms
+     × #183.e4e9939c a planted baker that skips the climb (skip_climb) fails, naming the 0.4 m ledge 0ms
+     × #183.e4e9939c a planted baker that skips the slope (skip_slope) fails, naming the 50° ramp 0ms
+     × #183.6385cd43 with the graph deleted, or with stored paths and the bake deleted, nav.reach is BLOCKED; with a start off the graph it fails, naming the start 13ms
+     × #183.97f3ad34 the planted baker skip_erosion joins the two sides of the gap, and a stored path through it, every point on that graph, fails nav.reach on the sweep, naming the segment and the wall it hits 17ms
+     × #183.d80fe168 the baker claims the same bytes on both triples, gives the same bytes twice here, and the grid and mesh graphs from Linux x86_64 are this machine's bytes; without those bytes the test is INCONCLUSIVE 14ms
+     × #183.8896d8c0 a graph baked at climb 0.35 m checked with a walker whose step height is 0.3 m is refused, naming 0.35 and 0.3; with a walker whose step height is 0.35 m it passes 16ms
+ Test Files  14 failed (14)
+      Tests  25 failed (25)
+   Duration  140.66s (tests 99%)

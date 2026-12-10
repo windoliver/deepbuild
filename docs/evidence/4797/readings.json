@@ -1,0 +1,28 @@
+[
+  {
+    "pixels": [
+      2560,
+      1600
+    ],
+    "gpu_memory": {
+      "limit_bytes": 512000000,
+      "verdict": "PASS",
+      "peak_bytes": 330514432,
+      "estimate_bytes": 323486195,
+      "history_bytes": null
+    }
+  },
+  {
+    "pixels": [
+      1280,
+      800
+    ],
+    "gpu_memory": {
+      "limit_bytes": 512000000,
+      "verdict": "PASS",
+      "peak_bytes": 189005824,
+      "estimate_bytes": 183198195,
+      "history_bytes": null
+    }
+  }
+]

@@ -212,9 +212,16 @@ class DeepPlayer extends HTMLElement {
   #sources = [];
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
+  #lockUnadjusted() {
+    this.#unadjusted = false;
+    const plain = () => Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+    const asked = this.#canvas.requestPointerLock({ unadjustedMovement: true });
+    if (asked && typeof asked.then === 'function') asked.then(() => { this.#unadjusted = true; }, plain);
+  }
   #down = null;
   #pressed = null;
   #lock = null;
+  #unadjusted = false;
   #sound = null;
   #heard = null;
 
@@ -232,14 +239,14 @@ class DeepPlayer extends HTMLElement {
       this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null;
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
-      if (look && typeof this.#canvas.requestPointerLock === 'function') Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+      if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
     });
     document.addEventListener('pointerlockchange', () => {
       this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
-      this.#player.look(e.movementX, e.movementY);
+      this.#player.look(e.movementX, e.movementY, this.#unadjusted);
     });
     this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
@@ -390,6 +397,7 @@ class DeepPlayer extends HTMLElement {
     }
     p.stopped = this.#stopped;
     p.pointer_lock = this.#lock;
+    this.#gpuRaised();
     p.raised = [...this.#raised];
     p.backend = this.#backend;
     p.adapter = this.#adapter;
@@ -494,6 +502,15 @@ class DeepPlayer extends HTMLElement {
     p.audio = { underruns: heard.underruns, sample_rate: sound.rate, files: sound.files };
     if (ask.pcm) p.pcm = { ...ask.pcm, channels: sound.files[ask.pcm.file]?.channels, f32le: base64(heard.f32le) };
     if (ask.mix) p.mix = heard.f32le ? { ...ask.mix, f32le: base64(heard.f32le) } : null;
+  }
+
+  #gpuRaised() {
+    for (const r of JSON.parse(this.#player.gpu_raised())) {
+      const error = String(r.error).split('\n')[0];
+      if (this.#raised.some((x) => x.gpu === r.gpu && x.error === error)) continue;
+      if (!this.#raised.some((x) => x.gpu)) this.#notice(`The browser's GPU failed to draw this piece (${r.gpu}): ${error}`, 'gpu_error');
+      this.#raised.push({ gpu: r.gpu, error });
+    }
   }
 
   /** A notice the page shows, marked with its kind when it has one. */
@@ -968,6 +985,7 @@ class DeepPlayer extends HTMLElement {
     this.#adapter = gpu.adapter;
     player.attach(gpu);
     this.#player = player;
+    window.addEventListener('deep-gpu-raised', () => this.#gpuRaised());
     this.#keepTree();
     this.#duration = player.duration();
     this.#step = player.step();

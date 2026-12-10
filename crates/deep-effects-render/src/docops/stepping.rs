@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 impl DocOps {
     /// The buffer a storage input binds: the output an operator wrote earlier in the frame or
@@ -30,8 +31,8 @@ impl DocOps {
 
     /// The texture a stepped operator's texture input binds (#1993): a carried output as the
     /// previous step left it, or one a stepped operator wrote earlier in the step.
-    fn texture_in(&self, from: &From) -> Option<wgpu::TextureView> {
-        let tex = match from {
+    fn texture_in(&self, input: &graph::Input) -> Option<wgpu::TextureView> {
+        let tex = match &input.from {
             From::Previous { op, output } => self
                 .stepping
                 .as_ref()?
@@ -43,9 +44,15 @@ impl DocOps {
                     Held::Buffer(_) => None,
                 })?,
             From::Target { op, output } => &self.textures.get(&(op.clone(), output.clone()))?.tex,
+            From::Asset(sha) => {
+                let graph::Ty::Tex(kind) = &input.ty else {
+                    return None;
+                };
+                return self.images.get(&(sha.clone(), *kind)).cloned();
+            }
             _ => return None,
         };
-        Some(tex.create_view(&Default::default()))
+        Some(tex.counted_view(&Default::default()))
     }
 
     /// After a lost device (#1993): the carried state, built again on the device that replaced
@@ -282,7 +289,7 @@ impl DocOps {
                 let Some(read) = c
                     .textures
                     .iter()
-                    .map(|n| self.texture_in(&c.op.inputs[n].from))
+                    .map(|n| self.texture_in(&c.op.inputs[n]))
                     .collect::<Option<Vec<wgpu::TextureView>>>()
                 else {
                     continue;
@@ -293,7 +300,7 @@ impl DocOps {
                         .map(|n| {
                             self.textures[&(op.item.clone(), n.clone())]
                                 .tex
-                                .create_view(&wgpu::TextureViewDescriptor {
+                                .counted_view(&wgpu::TextureViewDescriptor {
                                     base_mip_level: 0,
                                     mip_level_count: Some(1),
                                     ..Default::default()

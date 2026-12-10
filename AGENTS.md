@@ -22,6 +22,7 @@ These hold in the core and every extension:
 - Run relevant checks once per meaningful change, and after a correction only the ones it reaches: name the corrected paths and cite the earlier run for the rest. Full preflight needs a task or release reason. Docs-only edits need diff review, not code tests.
 - Run the tests your change adds or edits and those beside the code it changes, not whole neighbouring suites. Rerun a failing file once at the merge base: failing there too, it is main's, listed and not proven. Further suites are the main watch's and the release preflight's: don't run or cite a full `affected.mjs` run (`--list` shows its reach).
 - A PR that changes the canvas or the app carries screenshots or a video recorded from the real app, before and after. Judge them yourself first: fix what they show is wrong and record again. Then post them on the PR and show them to the owner in the report.
+- Pictures and recordings never enter main's tree: `node scripts/evidence-media.mjs push <n> <file>…` puts them on `refs/evidence/<n>` and lists them in `docs/evidence/<n>/media.json`, and the PR links each by the commit it prints.
 - A PR says `Closes #n` only when every acceptance criterion in the issue is proven. Otherwise it says `Part of #n` and lists what's open.
 
 ## Delivery
@@ -35,6 +36,7 @@ These hold in the core and every extension:
 ## Machine and safety
 
 - Never kill processes by name or port. Stop only processes you started, by PID.
+- Builds run under `scripts/lease`, tests under `node scripts/throttle.mjs test --wait <min> --`. Each waits for its grant itself: start a long one in the background and wait for its exit notice, never loop on the load, `ps` or the throttle's table. No grant in the wait means not run, never run bare.
 - Never write hooks into a repo's settings; this project installs hooks at user level only.
 - No CI on push or pull request. Checks run locally; everything runs once at release through preflight.
 - No secrets or personal data in code, fixtures, logs, run records or evidence. Redact; write every home folder, a test's own HOME too, as `~`, and check with `node scripts/repo-rules.mjs`.

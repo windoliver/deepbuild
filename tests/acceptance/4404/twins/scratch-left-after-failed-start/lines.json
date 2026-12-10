@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/local-socket.ts": [
+    {
+      "find": [
+        "      rmSync(scratch, { force: true });"
+      ],
+      "wrong": [
+        "      rmSync(join(dirname(socket), '.h'), { force: true });"
+      ]
+    }
+  ]
+}

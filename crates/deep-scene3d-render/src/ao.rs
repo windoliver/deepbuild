@@ -7,6 +7,7 @@
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::Contact;
 use deep_canvas_scene3d::look::Ao;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
@@ -95,6 +96,7 @@ struct Targets {
     occlusion_bind: wgpu::BindGroup,
     blur_bind: wgpu::BindGroup,
     shade: wgpu::BindGroup,
+    shade_raw: wgpu::BindGroup,
 }
 
 pub struct Passes {
@@ -215,7 +217,7 @@ impl Passes {
         // 1.0 as an f16, twice.
         let one = [0x00, 0x3c, 0x00, 0x3c];
         crate::write_texture(&device.queue, &white, 0, &one, 4, [1, 1]);
-        let white = white.create_view(&Default::default());
+        let white = white.counted_view(&Default::default());
         let empty_depth = texture2d(
             d,
             "scene3d ao off depth",
@@ -223,7 +225,7 @@ impl Passes {
             DEPTH,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let off = bind_group(
             d,
             "scene3d ao off",
@@ -255,6 +257,7 @@ impl Passes {
     /// The bind group the solids draw with this frame.
     pub fn shade(&self) -> &wgpu::BindGroup {
         match (&self.on, &self.targets) {
+            (Some((a, _)), Some(t)) if a.strength <= 0.0 => &t.shade_raw,
             (Some(_), Some(t)) => &t.shade,
             _ => &self.off,
         }
@@ -374,7 +377,7 @@ impl Passes {
                 ao.samples,
                 u32::from(ao.multi_bounce),
                 u32::from(ao.specular),
-                1,
+                u32::from(ao.strength > 0.0),
             ],
             scale: [
                 ao_size[0] as f32 / size[0].max(1) as f32,
@@ -398,7 +401,7 @@ impl Passes {
     fn targets_at(&self, d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> Targets {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let view = |label, format| {
-            texture2d(d, label, size, format, usage).create_view(&Default::default())
+            texture2d(d, label, size, format, usage).counted_view(&Default::default())
         };
         let depth = view(PREPASS, DEPTH);
         let normal = view("scene3d ao normal", NORMAL);
@@ -419,16 +422,20 @@ impl Passes {
         };
         let occlusion_bind = group(OCCLUSION, &self.white);
         let blur_bind = group(BLUR, &raw);
-        let shade = bind_group(
-            d,
-            "scene3d ao shade",
-            &self.shade_layout,
-            [
-                wgpu::BindingResource::TextureView(&blurred),
-                self.uniform.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&depth),
-            ],
-        );
+        let shade_of = |seen: &wgpu::TextureView| {
+            bind_group(
+                d,
+                "scene3d ao shade",
+                &self.shade_layout,
+                [
+                    wgpu::BindingResource::TextureView(seen),
+                    self.uniform.as_entire_binding(),
+                    wgpu::BindingResource::TextureView(&depth),
+                ],
+            )
+        };
+        let shade = shade_of(&blurred);
+        let shade_raw = shade_of(&raw);
         Targets {
             size,
             depth,
@@ -438,18 +445,19 @@ impl Passes {
             occlusion_bind,
             blur_bind,
             shade,
+            shade_raw,
         }
     }
 
     /// This frame's passes, ready to record on any thread; `None` with ao off.
     pub fn frame(&self, frame: &wgpu::BindGroup, solids: Vec<Solids>) -> Option<Frame> {
-        let (Some(_), Some(t), Some(p)) = (&self.on, &self.targets, &self.pipes) else {
+        let (Some((ao, _)), Some(t), Some(p)) = (&self.on, &self.targets, &self.pipes) else {
             return None;
         };
         Some(Frame {
             prepass: p.prepass.clone(),
             occlusion: p.occlusion.clone(),
-            blur: p.blur.clone(),
+            blur: (ao.strength > 0.0).then(|| p.blur.clone()),
             depth: t.depth.clone(),
             normal: t.normal.clone(),
             raw: t.raw.clone(),
@@ -470,7 +478,7 @@ pub type Solids = (wgpu::Buffer, wgpu::Buffer, u32, wgpu::Buffer, u32);
 pub struct Frame {
     prepass: wgpu::RenderPipeline,
     occlusion: wgpu::RenderPipeline,
-    blur: wgpu::RenderPipeline,
+    blur: Option<wgpu::RenderPipeline>,
     depth: wgpu::TextureView,
     normal: wgpu::TextureView,
     raw: wgpu::TextureView,
@@ -536,13 +544,14 @@ impl Frame {
                 timestamp_writes,
             );
         });
+        let Some(blur) = &self.blur else { return };
         crate::timed(profiler, BLUR, encoder, |encoder, timestamp_writes| {
             crate::full_pass(
                 encoder,
                 BLUR,
                 &self.blurred,
                 white,
-                &self.blur,
+                blur,
                 &self.blur_bind,
                 timestamp_writes,
             );

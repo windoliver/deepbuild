@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each file builds deep-gpu (test-meter) or deep-show with cargo and reads pass timestamps on the Metal device, which other GPU work on the machine skews; AC1 and AC2 judge GPU times in ms", "slow": ["ac1-live-passes.test.ts", "ac2-deep-show-pass-time.test.ts", "ac3-budget-missing-end.test.ts"] }

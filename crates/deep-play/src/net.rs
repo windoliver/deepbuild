@@ -288,6 +288,12 @@ impl Logic {
         self.plant = plant;
     }
 
+    pub fn worlds_ring(&mut self, full: bool, skips_wake: bool) {
+        if let Some(w) = self.worlds.as_mut() {
+            w.ring(full, skips_wake);
+        }
+    }
+
     fn row(&self, step: i64, t: i64) -> Value {
         let row = self.rec.rows().get(&step).map(|r| &r.0);
         let mut hash = Map::new();
@@ -415,6 +421,36 @@ impl Stepper for Logic {
             }
         }
         out
+    }
+
+    fn put(&mut self, path: &str, index: usize, values: &[f64]) -> Result<(), Value> {
+        let bad = || json!({"code": "no_array", "path": path, "index": index});
+        let (id, name) = path.split_once('.').ok_or_else(bad)?;
+        let item = self
+            .piece
+            .items
+            .iter()
+            .find(|i| i.id == id)
+            .ok_or_else(bad)?;
+        let ty = item
+            .writes
+            .iter()
+            .find(|w| w.name == name)
+            .ok_or_else(bad)?
+            .ty;
+        let e = item.write(name).ok_or_else(bad)?;
+        let size = ty.size() as usize;
+        if size * (index + 1) > e.size as usize {
+            return Err(bad());
+        }
+        let bytes: Vec<u8> = match ty {
+            Ty::Bool | Ty::I32 => (values.first().copied().unwrap_or(0.0) as i32)
+                .to_le_bytes()
+                .to_vec(),
+            _ => values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        };
+        let at = (item.writes_at + e.offset) as usize + size * index;
+        self.world.poke(id, at, &bytes).ok_or_else(bad)
     }
 
     fn step_hash(&mut self) -> u64 {
@@ -596,6 +632,19 @@ impl Stepper for Logic {
             out.push(("physics".to_string(), std::mem::take(&mut w.ns)));
         }
         out
+    }
+
+    fn awake(&self) -> Value {
+        self.worlds
+            .as_ref()
+            .map_or_else(|| json!({}), |w| w.awake())
+    }
+
+    fn saved(&self) -> Vec<Value> {
+        self.worlds
+            .as_ref()
+            .map(|w| w.saved.clone())
+            .unwrap_or_default()
     }
 
     fn written(&self) -> Vec<(String, u64)> {
@@ -926,6 +975,7 @@ fn row(cfg: &deep_net::Config, kind: &'static str, report: Value, result: Value)
             .as_str()
             .map_or_else(|| f.to_string(), str::to_string);
         let r = Raised {
+            actual: None,
             code: kind,
             severity: "error",
             path: format!("items/{}", cfg.item),

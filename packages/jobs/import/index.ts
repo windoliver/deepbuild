@@ -19,9 +19,11 @@ import { tableProbe } from './table/probe.mjs';
 import { tilemapOutputs } from './tilemap/check.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
-const URDF_TOOL = 'urdf-import@1.1.0';
+const URDF_TOOL = 'urdf-import@1.3.0';
 const TABLE_TOOL = 'table-import@1.0.0';
-const TILEMAP_TOOL = 'tilemap-import@1.0.0';
+const TILEMAP_TOOL = 'tilemap-import@1.1.0';
+const NRRD_TOOL = 'nrrd-import@1.0.0';
+const VDB_TOOL = 'vdb-convert@1.0.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -50,15 +52,19 @@ const TILEMAP_FIELDS = {
   images: { 'x-opaque': 'each image source the map names: a list in input order, or an object of each source to its SHA-256' },
 };
 const LOOK = { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' };
-const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS }, additionalProperties: false };
+const VDB_FIELDS = { grid: { type: 'string', minLength: 1 } };
+const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS }, additionalProperties: false };
 const LOTTIE_PARAMS = { ...PARAMS, properties: { from: { enum: ['lottie'], default: 'lottie' }, look: LOOK } };
 const URDF_PARAMS = { ...PARAMS, properties: { from: { enum: ['urdf'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
 const TABLE_PARAMS = { ...PARAMS, properties: { from: { enum: ['table'] }, look: { enum: ['generated'], default: 'generated' }, ...TABLE_FIELDS }, required: ['from', 'columns'] };
 const TILEMAP_PARAMS = { ...PARAMS, properties: { from: { enum: ['tilemap'] }, look: { enum: ['generated'], default: 'generated' }, ...TILEMAP_FIELDS }, required: ['from'] };
+const NRRD_PARAMS = { ...PARAMS, properties: { from: { enum: ['nrrd'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
+const VDB_PARAMS = { ...PARAMS, properties: { from: { enum: ['vdb'] }, look: { enum: ['generated'], default: 'generated' }, ...VDB_FIELDS }, required: ['from'] };
 const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
 const TILEMAP_OUTPUTS = ['table', 'tables', 'atlas', 'fragment', 'objects', 'report'];
+const GRID_OUTPUTS = ['grid', 'report'];
 
 /** The qualification: each fixture's file and the bytes its format's tool must write, kept beside this file. */
 const read = (file: string): string => readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8');
@@ -96,6 +102,18 @@ const tilemapAll = (file: string, images: string[]) => {
     expect: { report: read(`${stem}.report.json`), tables: read(`${stem}.tables.json`), objects: read(`${stem}.objects.csv`) },
   };
 };
+const cellsFixture = (file: string, images: string[], expect: string[], layers?: string[]) => {
+  const stem = file.slice(0, file.indexOf('.'));
+  return {
+    name: file,
+    params: { from: 'tilemap', images: Object.fromEntries(images.map((i) => [i, sha(`2388/${i}`)])), ...(layers && { layers }) },
+    inputs: { file: base64(`2388/${file}`), image: images.map((i) => base64(`2388/${i}`)) },
+    expect: Object.fromEntries(expect.map((o) => [o, read(`2388/${stem}.${o}.${o === 'table' ? 'csv' : 'json'}`)])),
+  };
+};
+const grid = (name: string, file: string, params: Record<string, string>) => ({
+  name, params, inputs: { file: base64(file) }, expect: { report: read(`${name}.report.json`) },
+});
 const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
@@ -106,8 +124,14 @@ const FIXTURES = [
   table('counties-pipe', 'counties.psv', { delimiter: 'pipe', ...COUNTY }),
   table('counties-zip', 'counties.zip', { member: 'data/counties.tsv', delimiter: 'tab', ...COUNTY }),
   table('sum-xlsx', 'sum.xlsx', { format: 'xlsx', sheet: 'Counties', columns: { name: { from: 'name', dtype: 'str', unit: 'text' }, pop: { from: 'pop', dtype: 'i64', unit: 'people' } }, key: 'name' }),
-  tilemap('map.tmx', 'Ground'), tilemap('map.tmx', 'Top'), tilemap('turns.tmj', 'Floor'), tilemap('rooms.ldtk', 'Floor'),
+  tilemap('map.tmx', 'Ground'), tilemap('turns.tmj', 'Floor'), tilemap('rooms.ldtk', 'Floor'),
   tilemapAll('flips.tmx', ['ground.png', 'props.png']), tilemapAll('script.tmx', ['ground.png']),
+  cellsFixture('forms.tmx', ['tiles.png'], ['table', 'report'], ['base64']), tilemap('map.tmx', 'Top'),
+  cellsFixture('order-stone-first.tmx', ['grass.png', 'stone.png'], ['table', 'report']),
+  cellsFixture('chunks.tmx', ['tiles.png'], ['report', 'table']), cellsFixture('stagger-odd.tmx', ['iso.png'], ['report', 'table', 'fragment']),
+  cellsFixture('hex-pointy.tmx', ['hex60.png'], ['report', 'table']), cellsFixture('tall-iso.tmx', ['wall.png'], ['fragment', 'report']),
+  cellsFixture('flame.tmx', ['tiles.png'], ['report', 'fragment']),
+  grid('scan-u16', 'scan-u16.nrrd', { from: 'nrrd' }), grid('ball', 'ball.vdb', { from: 'vdb', grid: 'density' }),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
 
@@ -131,7 +155,7 @@ function checked(document: string, look: string): ReturnType<typeof check> {
 
 function outputCheck(name: string, finding: (found: ReturnType<typeof check>) => unknown, more?: (document: string) => unknown) {
   return async (spec: Spec) => {
-    if (spec?.outputs?.document === undefined && (spec?.outputs?.table !== undefined || spec?.outputs?.fragment !== undefined)) return result(name);
+    if (spec?.outputs?.document === undefined && (spec?.outputs?.table !== undefined || spec?.outputs?.fragment !== undefined || spec?.outputs?.grid !== undefined)) return result(name);
     const found = checked(text(spec, 'document'), text(spec, 'look'));
     if (found.failed) return result(name, JSON.stringify({ why: found.failed }));
     const f = finding(found) ?? more?.(text(spec, 'document'));
@@ -148,7 +172,7 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.tilemap', async (spec: Spec) => (spec?.outputs?.fragment === undefined ? result('import.tilemap') : result('import.tilemap', tilemapOutputs(spec.outputs))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap'],
     qualification: { fixtures: FIXTURES },
@@ -180,5 +204,19 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'tilemap', entry: 'tilemap.mjs' },
     qualification: { same_bytes: true },
     outputs: TILEMAP_OUTPUTS,
+  });
+  await deep.registerJobTool('import', {
+    tool: NRRD_TOOL,
+    params: NRRD_PARAMS,
+    run: { dir: 'nrrd', entry: 'nrrd.mjs' },
+    qualification: { same_bytes: true },
+    outputs: GRID_OUTPUTS,
+  });
+  await deep.registerJobTool('import', {
+    tool: VDB_TOOL,
+    params: VDB_PARAMS,
+    run: { dir: 'vdb', entry: 'vdb.mjs' },
+    qualification: { same_bytes: true },
+    outputs: GRID_OUTPUTS,
   });
 }

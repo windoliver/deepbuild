@@ -60,3 +60,87 @@ Error: Invariant SingleUseInviteAtomic is violated.
 ## MultiDeviceAndChannels.unsynced-redeem.cfg
 Error: Invariant SingleUseInviteAtomic is violated.
 103 states generated, 73 distinct states found, 24 states left on queue.
+
+## LandingInTurn.cfg
+Model checking completed. No error has been found.
+72410 states generated, 21146 distinct states found, 0 states left on queue.
+
+## LandingInTurn.merge-on-moved-main.cfg
+Error: Invariant NoUnjudgedTreeOnMain is violated.
+303 states generated, 188 distinct states found, 135 states left on queue.
+
+## LandingInTurn.pause-per-worktree.cfg
+Error: Invariant RepoWidePauseAcrossWorktrees is violated.
+8574 states generated, 3907 distinct states found, 2120 states left on queue.
+
+## LandingInTurn.unsynced-intent.cfg
+Error: Invariant NoLostIssueCloseOnCrash is violated.
+407 states generated, 251 distinct states found, 181 states left on queue.
+
+## LandingInTurn.window-any-outcome.cfg
+Error: Invariant NeverLandFailOrInvalid is violated.
+151 states generated, 105 distinct states found, 81 states left on queue.
+## AgentEndToEndClosure.cfg
+Model checking completed. No error has been found.
+11 states generated, 6 distinct states found, 0 states left on queue.
+
+## AgentEndToEndClosure.bare-refusals.cfg
+Error: Invariant NoDeadEndOrLoop is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
+
+## AgentEndToEndClosure.default-runs-check.cfg
+Error: Invariant NoDeadEndOrLoop is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
+
+## AgentEndToEndClosure.needs-head.cfg
+Error: Invariant ZeroBoilerplateTurns is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## AgentEndToEndClosure.one-check-a-call.cfg
+Error: Invariant ZeroBoilerplateTurns is violated.
+11 states generated, 8 distinct states found, 0 states left on queue.
+
+# TLC on LeaseKernel.tla at 57d9d7a1a, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, Version 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> LeaseKernel.tla
+
+## LeaseKernel.cfg
+Model checking completed. No error has been found.
+3541835 states generated, 679694 distinct states found, 0 states left on queue.
+
+## LeaseKernel-two-hosts.cfg
+Model checking completed. No error has been found.
+552176 states generated, 113003 distinct states found, 0 states left on queue.
+
+## LeaseKernel.keyed-by-key.cfg
+Error: Invariant NoProjectionOverwrite is violated.
+486 states generated, 292 distinct states found, 195 states left on queue.
+
+## LeaseKernel.no-gate.cfg
+Error: Invariant MutualExclusion is violated.
+549 states generated, 335 distinct states found, 224 states left on queue.
+
+## LeaseKernel.ignores-refusal.cfg
+Error: Invariant MutualExclusion is violated.
+549 states generated, 335 distinct states found, 224 states left on queue.
+
+## LeaseKernel.release-while-starting.cfg
+Error: Invariant NoEarlyRelease is violated.
+479 states generated, 285 distinct states found, 189 states left on queue.
+
+# SpoolAndPowerCut (#4418): run 2026-12-04 UTC, same Java, tla2tools.jar of 2026-12-01, -workers 2.
+
+## SpoolAndPowerCut.cfg
+Model checking completed. No error has been found.
+9998168 states generated, 3264674 distinct states found, 0 states left on queue.
+
+## SpoolAndPowerCut.no-recheck.cfg
+Error: Invariant NoLostSpooledEvent is violated.
+6505 states generated, 2761 distinct states found, 1225 states left on queue.
+
+## SpoolAndPowerCut.ungated.cfg
+Error: Invariant AtMostOnceSideEffects is violated.
+26561 states generated, 11685 distinct states found, 5558 states left on queue.
+
+## SpoolAndPowerCut.removes-before-sync.cfg
+Error: Invariant NoLostSpooledEvent is violated.
+20987 states generated, 9400 distinct states found, 4568 states left on queue.

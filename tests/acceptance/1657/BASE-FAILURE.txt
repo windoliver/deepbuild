@@ -1,0 +1,26 @@
+#1657 acceptance suite at the base 2787cb642: NOT RUN.
+December 6 2026, on a Mac17,10 (Apple M5 Max, 40 GPU cores; no M1 attached). Temporary folders are written as <tmp>.
+
+Command:
+
+  NO_COLOR=1 NODE_OPTIONS=--conditions=development node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run tests/acceptance/1657 --configLoader runner --no-file-parallelism
+
+Output:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No test ran, so nothing here proves how the base fails. Per AGENTS.md (no grant in the wait means not run, never run
+bare) the suite was not run outside the throttle. The type-check passed:
+node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/1657/tsconfig.json exits 0.
+
+What each test is expected to read on the base, from its code (README, What the base does), unverified:
+  AC1: the live meter's main timer already resolves after the frame (#239's resolve_after), so the base may read every
+       pass in range; on this M5 Max that ends INCONCLUSIVE (not the M1). If the base never reads a zero or repeated
+       end in 100 frames, the issue says it is BLOCKED with that reading. This must be run and recorded.
+  AC2: the settle reply has no calibration reading and no pass_ms; the test fails on the first settle.
+  AC2 twin: deep-show has no resolves_in_pass_encoder plant; the scenario is refused or reads no 0.
+  AC3: frame_budget ignores stub_pass_ends; the planted frames read a gpu_ms, so the test fails.
+  AC3 twin: deep-gpu refuses --planted reader_saturates_to_zero as an unknown plant.

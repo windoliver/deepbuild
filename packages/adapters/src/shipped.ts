@@ -122,7 +122,7 @@ export const claudeParts: AdapterParts = {
   // writes a lasting rule into the agent's settings (#23).
   permissionReply: (answer, request) => {
     if (answer.decision === 'cancel') return { hookSpecificOutput: { hookEventName: 'PermissionRequest' } };
-    if (answer.decision !== 'allow') return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', ...(answer.words ? { message: answer.words } : {}) } } };
+    if (answer.decision !== 'allow') return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', ...(answer.words && answer.ask !== '' ? { message: answer.words } : {}) } } };
     const suggested = isObject(request.payload) && Array.isArray(request.payload.permission_suggestions) ? request.payload.permission_suggestions.filter(isObject) : [];
     const forSession = answer.for === 'session' ? suggested.filter((s) => s.type === 'addRules').map((s) => ({ ...s, destination: 'session' })) : [];
     return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', ...(forSession.length ? { updatedPermissions: forSession } : {}) } } };
@@ -151,6 +151,11 @@ export const paseoParts: AdapterParts = {
   caps: { holdStop: false, wakeIdle: true, steer: true, followUp: false, answerPermission: true, nativeTools: false, mcp: true, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false, promptUnheld: true, stopNotifies: true },
   unsupported: { terminal: ['interrupt', 'history'] },
   doctor: () => notChecked('paseo'),
+  permissionReply: (answer) => ({
+    decision: answer.decision,
+    ...(answer.option ? { because: answer.option } : {}),
+    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by your saved decision ${answer.option}` : ''}.` } : {}),
+  }),
 };
 
 export const codexParts: AdapterParts = {

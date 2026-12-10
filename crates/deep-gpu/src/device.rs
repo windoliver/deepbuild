@@ -261,6 +261,7 @@ pub struct Device {
     lost: Arc<AtomicBool>,
     raised: Arc<Mutex<Vec<Raised>>>,
     failures: Failures,
+    pub(crate) unclaimed: crate::failed::Unclaimed,
 }
 
 /// wgpu's noop device, as `wgpu::Device::noop` opens it but with indirect-call validation off:
@@ -305,6 +306,10 @@ impl Device {
                         // A culled element's vertex stage reads its record from a group of its
                         // own, the fifth (#484).
                         max_bind_groups: limits.max_bind_groups,
+                        max_sampled_textures_per_shader_stage:
+                            limits.max_sampled_textures_per_shader_stage,
+                        max_storage_buffers_per_shader_stage:
+                            limits.max_storage_buffers_per_shader_stage,
                         ..Default::default()
                     },
                     ..Default::default()
@@ -393,6 +398,7 @@ impl Device {
             lost,
             raised,
             failures,
+            unclaimed: Default::default(),
         })
     }
 
@@ -430,4 +436,10 @@ impl Device {
     pub fn is_lost(&self) -> bool {
         self.lost.load(Ordering::SeqCst)
     }
+}
+
+#[cfg(test)]
+pub(crate) fn open_gpu_or_blocked() -> Arc<Gpu> {
+    Gpu::open(Backend::Gpu)
+        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"))
 }

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": ["import { forgeOf, type Root } from './paths.js';"],
+      "wrong": ["import { forgeOf, repoOf, type Root } from './paths.js';"]
+    },
+    {
+      "find": ["      const repo = origin?.slice(origin.indexOf('/') + 1);"],
+      "wrong": ["      const repo = origin ? origin.slice(origin.indexOf('/') + 1) : repoOf(meta.cwd);"]
+    }
+  ]
+}

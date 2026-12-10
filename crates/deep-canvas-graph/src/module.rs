@@ -140,7 +140,7 @@ fn register(
                     ("route", "{mode?: name, clearance?: u}"),
                     (
                         "flow",
-                        "{unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit; with it, each node is as tall as its larger flow and each edge a band value × scale wide)",
+                        "{unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit, or m per unit for a flow.flow3d ribbon; with it, each node is as tall as its larger flow and each edge a band value × scale wide)",
                     ),
                 ]
                 .into_iter()

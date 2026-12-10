@@ -1,0 +1,15 @@
+{
+ "criterion": "#3418 Shown to you",
+ "who": "The owner's delegation through the coordinating session (AGENTS.md: a taste criterion is delegated); the owner overrules by reopening #3418",
+ "when": "2026-12-04T21:02:29Z",
+ "text": {"file": "contracts/plain-words.json", "sha256": "1fe66fdf3c0068cacfe4e333571c529485ecf2f8c5ecc96defa8071fce0dee2c"},
+ "words": {
+  "finished": "keeps the state of a session whose turn stopped with no claim to judge",
+  "stuck": "keeps the state of a session blocked on something only you or a service can clear",
+  "landed and merged": {"before": "finished", "after": "added to the project"},
+  "stalled claim": {"before": "stuck", "after": "stopped moving"}
+ },
+ "call": "reads_right",
+ "note": "Chosen because they change the fewest surfaces: the two state words stay in the design table, the status map and every session row; only two plain-word rows and one card kind name change. Both new words use no word GLOSSARY.md lists to avoid.",
+ "maker": {"agent":{"model":"claude-sonnet-5-5","session":null}}
+}

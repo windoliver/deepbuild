@@ -1,0 +1,8 @@
+{
+  "packages/env-local/src/stack.ts": [
+    {
+      "find": ["    const answer = await get(url);"],
+      "wrong": ["    await sleep(3000);", "    const answer = await get(url);"]
+    }
+  ]
+}

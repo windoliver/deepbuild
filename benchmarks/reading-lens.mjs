@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
 
 const SIZE = [1920, 1080];
 const WARM_FRAMES = 30;
@@ -20,14 +21,14 @@ export async function readingLens({ root, release, once, runs }) {
     const side = (pointer) => ({ call: 'view3d', doc, look, size: SIZE, fps: 30, frames: WARM_FRAMES + TIMED_FRAMES, timings: true, ...(pointer ? { viewer: [{ frame: 0, pointer }] } : {}) });
     const calls = [side(null), side(frameOfTexel(BLOCKS[1].centre))];
     const measured = runs(() => {
-      const loadStart = loadavg()[0];
+      const loadStart = loadavg()[0], mark = idleMark();
       const answer = once('deep-gpu', ['run'], { out: dir, calls });
       if (answer.ok !== true || answer.replies.some((r) => r.code || !Array.isArray(r.frames))) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
       const [plain, lensed] = answer.replies.map((r) => {
         const timed = r.frames.slice(WARM_FRAMES);
         return { gpu: median(timed.map((f) => f.gpu_ms)), cpu: median(timed.map((f) => f.cpu_ms)) };
       });
-      return { lens_gpu_ms: Math.max(0, lensed.gpu - plain.gpu), lens_cpu_ms: Math.max(0, lensed.cpu - plain.cpu), plain_gpu_ms: plain.gpu, plain_cpu_ms: plain.cpu, loadStart, loadEnd: loadavg()[0] };
+      return { lens_gpu_ms: Math.max(0, lensed.gpu - plain.gpu), lens_cpu_ms: Math.max(0, lensed.cpu - plain.cpu), plain_gpu_ms: plain.gpu, plain_cpu_ms: plain.cpu, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
     });
     console.log(JSON.stringify({ task: 'canvas-reading-lens', fingerprint, runs: measured }));
   } finally {

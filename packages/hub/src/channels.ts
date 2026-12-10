@@ -124,6 +124,7 @@ export class Channels {
   private readonly channels = new Map<string, Channel>();
   /** Threads you saw on any channel, and when an ask first went out on a channel its route names first. */
   private readonly seen = new Set<string>();
+  private focused = false;
   private readonly firstAt = new Map<string, number>();
   private readonly notices: Item[] = [];
   private asks: ChannelAsk[] = [];
@@ -141,9 +142,13 @@ export class Channels {
   }
 
   start(): void {
-    this.timer ??= setInterval(() => this.tick(), TICK_MS);
-    this.timer.unref();
+    this.armWhenConfigured();
     void this.hold().finally(() => { this.held = true; });
+  }
+  private armWhenConfigured(): void {
+    if (this.timer || Object.keys(this.settings.channels).length === 0) return;
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.timer.unref();
   }
 
   private file(): string {
@@ -153,6 +158,7 @@ export class Channels {
   async enterToken(name: string, value: string): Promise<void> {
     await enter(this.file(), (json) => { const c = (json.channels as Obj | undefined)?.[name]; return typeof c === 'object' && c !== null ? c as Obj : undefined; }, `channels/${name}`, value, this.secrets);
     this.settings = readSettings(this.file());
+    if (this.held) this.armWhenConfigured();
   }
   /** Moves a token channels.json still holds into the store, once, and reads the file with its handle (#1606). */
   private async hold(): Promise<void> {
@@ -203,6 +209,10 @@ export class Channels {
   private keepHeard(heard: string): void {
     this.keep().prepare('INSERT INTO heard (heard, seen, first_at) VALUES (?, ?, ?) ON CONFLICT (heard) DO UPDATE SET seen = excluded.seen, first_at = excluded.first_at')
       .run(heard, this.seen.has(heard) ? 1 : 0, this.firstAt.get(heard) ?? null);
+  }
+
+  focus(focused: boolean): void {
+    this.focused = focused;
   }
 
   /** Your account on a channel, linked once the OS confirmed you: its answers count for "I did it", taste and choice. */
@@ -321,6 +331,7 @@ export class Channels {
         continue;
       }
       if (!LIVE.has(ask.status)) continue;
+      if (c.kind === 'device' && !thread?.tried && this.focused && this.deps.plant !== 'phone-while-focused') continue;
       if (thread?.sent || (this.reaches(c.name, ask) && this.routed(c, ask, now))) out.push(this.render(c, ask));
     }
     return out.filter((item) => {

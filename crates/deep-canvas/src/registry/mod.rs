@@ -17,15 +17,21 @@ mod bare;
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;
+mod cycles;
 pub mod fields;
 mod implementation;
 mod known;
 pub mod lists;
 mod operators;
 pub mod paths;
+mod priced;
+mod report;
 mod rules;
 mod semver;
 mod shapes;
+
+mod kind_shape;
+use kind_shape::kind_shape_fault;
 
 mod frames;
 pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
@@ -39,9 +45,11 @@ use serde_json::{json, Value};
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
+use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
-pub use rules::PlantedRule;
+pub use report::{Report, ReportRun};
+pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -416,6 +424,7 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -424,6 +433,8 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
 
 /// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
 /// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
@@ -620,18 +631,6 @@ pub type FramesRun = fn(&Value, &Value, &[Frame]) -> Report;
 /// raised issue with the item it names.
 pub type CheckRun = fn(&Value, &Value) -> Vec<(String, Raised)>;
 
-/// What a check kind that measures returns (#453): each raised issue with the item it names and
-/// its `actual`; one result per item it read, as its requirement's row carries it; and one row
-/// per thing it couldn't read, each of which makes the requirement BLOCKED, never PASS.
-#[derive(Debug, Default)]
-pub struct Report {
-    pub raised: Vec<(String, Raised, Value)>,
-    pub results: Vec<Value>,
-    pub blocked: Vec<Value>,
-}
-
-pub type ReportRun = fn(&Value, &Value) -> Report;
-
 pub const CORE_CHECK_KINDS: [&str; 14] = [
     "document.validate",
     "document.budget",
@@ -673,8 +672,10 @@ pub struct Registrar {
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
+    pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
@@ -833,6 +834,11 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
         self
     }
 
@@ -1017,12 +1023,8 @@ impl Registrar {
     /// Fills an entry into a registry at the seal: one this module declares, or one the core
     /// declares (#200).
     pub fn entry(&mut self, registry: &str, name: &str, value: Value, since: &str) -> &mut Self {
-        self.entries.push(lists::EntryDef {
-            registry: registry.into(),
-            name: name.into(),
-            value,
-            since: since.into(),
-        });
+        self.entries
+            .push(lists::EntryDef::new(registry, name, value, since));
         self
     }
 
@@ -1147,6 +1149,7 @@ pub enum Fault {
     /// Registers `camera@1` in the scene3d module instead of the core (#493), so a build
     /// without scene3d has no camera.
     CameraInScene3d,
+    AssetImportInCanvas,
     /// Declares `export.target@1` in the media module instead of the core (#501): the core
     /// declares none, so a build without media refuses every other module's target.
     ExportTargetInMedia,
@@ -1348,6 +1351,7 @@ pub struct Sealed {
     pub fills: Vec<crate::contributed::Sealed>,
     /// Every list of words a sealed kind's field offers, by name, with its closure (#2777).
     pub lists: Vec<fields::FieldList>,
+    pub services: Services,
 }
 
 /// One outline source the seal admitted: its entry, module, form and Rust (#443).
@@ -1544,6 +1548,15 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
+    }
+
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.bytes.iter())
+            .filter(|(k, _)| k == full)
+            .map(|(_, c)| *c)
+            .collect()
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.
@@ -1909,9 +1922,13 @@ impl Registry {
         let mut core_registrar = Registrar::default();
         crate::schedule::core_ops::register(&mut core_registrar);
         shapes.push((CORE.to_string(), core_registrar));
+        let mut asset_import = self.fault == Some(Fault::AssetImportInCanvas);
         for module in &self.modules {
             let mut registrar = Registrar::default();
             (module.register)(&mut registrar);
+            if std::mem::take(&mut asset_import) {
+                registrar.check("asset.import", "any", &[], |_, _| Vec::new());
+            }
             shapes.push((module.manifest.name.clone(), registrar));
         }
         // #2776: every kind a module draws in 3D answers each path.
@@ -2913,21 +2930,7 @@ impl Registry {
                     );
                 }
             }
-            let missing = missing_optional.get(name.as_str());
-            let needs_missing = |f: &&Fixture| {
-                (f.document
-                    .pointer("/requires/modules")
-                    .and_then(Value::as_object))
-                .is_some_and(|m| {
-                    m.keys()
-                        .any(|k| missing.is_some_and(|s| s.contains(k.as_str())))
-                })
-            };
-            fixtures.extend(
-                (r.fixtures.iter())
-                    .filter(|f| !needs_missing(f))
-                    .map(|f| (name.clone(), f.clone())),
-            );
+            fixtures.extend(known::fixtures_kept(name, &r.fixtures, &missing_optional));
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact
@@ -3033,6 +3036,7 @@ impl Registry {
             .collect();
         outlines.sort_by(|a, b| (&a.module, &a.entry).cmp(&(&b.module, &b.entry)));
         let fills = crate::contributed::sealed(&shapes[1..]);
+        let costs = priced::every_pass(&shapes[1..], self.costs.take())?;
         // Digests: each module's own; the core's shapes are no module's. Each module's shapes
         // hash to its interface's digest: its reference's, registered beside it when the module
         // isn't that reference (Canvas module: interface and implementation).
@@ -3116,10 +3120,8 @@ impl Registry {
             outlines,
             fills,
             lists,
-            costs: self
-                .costs
-                .take()
-                .unwrap_or_else(crate::cost::Coefficients::reference),
+            services: Services::default(),
+            costs,
         })
     }
 }
@@ -3315,72 +3317,6 @@ fn may_depend(
     Ok(())
 }
 
-/// What a module's kind entry breaks of the kind registry's contract beyond its majors, if
-/// anything: a param named twice in one version; a migration that is not one major up between
-/// two of its versions, is listed twice, or renames a param its source lacks or to one its
-/// target lacks; a first major the steps do not reach the build's major from; or a kind drawn
-/// as a rect without the `box` the core draws it from.
-fn kind_shape_fault(entry: &Entry, draws_as: &str) -> Option<String> {
-    for v in &entry.versions {
-        let mut seen = BTreeSet::new();
-        if let Some(p) = v.params.iter().find(|p| !seen.insert(p.name)) {
-            return Some(format!(
-                "names param `{}` twice at major {}",
-                p.name, v.major
-            ));
-        }
-    }
-    let mut steps = BTreeSet::new();
-    for m in &entry.migrations {
-        let (Some(from), Some(to)) = (entry.version(m.from), entry.version(m.to)) else {
-            return Some(format!(
-                "migrates {}→{}, majors it does not have",
-                m.from, m.to
-            ));
-        };
-        if m.to != m.from + 1 {
-            return Some(format!(
-                "migrates {}→{}; a migration is one major up",
-                m.from, m.to
-            ));
-        }
-        if !steps.insert((m.from, m.to)) {
-            return Some(format!("migrates {}→{} twice", m.from, m.to));
-        }
-        if let Some(r) = m.renames.iter().find(|r| from.param(r.from).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming `{}`, which major {} lacks",
-                m.from, m.to, r.from, m.from
-            ));
-        }
-        if let Some(r) = m.renames.iter().find(|r| to.param(r.to).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming to `{}`, which major {} lacks",
-                m.from, m.to, r.to, m.to
-            ));
-        }
-    }
-    let first = entry.versions[0].major;
-    if entry.steps_from(first).is_none() {
-        return Some(format!(
-            "has no migration path from major {first} to {}",
-            entry.current().major
-        ));
-    }
-    if draws_as == "rect@1" {
-        if let Some(v) = entry.versions.iter().find(|v| {
-            v.param("box")
-                .is_none_or(|p| !matches!(p.ty, crate::kinds::ParamType::Json(_)))
-        }) {
-            return Some(format!(
-                "draws as `rect@1` and has no `box` param of type Json at major {}",
-                v.major
-            ));
-        }
-    }
-    None
-}
-
 /// The missing optional dependency that owns `name` (an array or table named `<module>.<x>`),
 /// if one does: module names hold dots themselves, so the owner is the module whose name, with
 /// a dot, is the longest prefix of it among every module the seal knows (`known`: registered
@@ -3399,41 +3335,6 @@ fn missing_owner<'a>(
         .iter()
         .any(|k| k.len() > owner.len() && name.starts_with(&format!("{k}.")));
     (!longer_known).then_some(owner)
-}
-
-/// The nodes on one cycle among `stuck` (nodes Kahn's order left behind, which includes
-/// those merely downstream of a cycle), walking `edges` from the smallest name.
-fn cycle_among<'a>(stuck: &[&'a str], edges: &BTreeMap<&str, Vec<&'a str>>) -> Vec<&'a str> {
-    fn walk<'a>(
-        at: &'a str,
-        stuck: &[&'a str],
-        edges: &BTreeMap<&str, Vec<&'a str>>,
-        stack: &mut Vec<&'a str>,
-        done: &mut BTreeSet<&'a str>,
-    ) -> Option<Vec<&'a str>> {
-        if let Some(start) = stack.iter().position(|s| *s == at) {
-            return Some(stack[start..].to_vec());
-        }
-        if done.contains(at) {
-            return None;
-        }
-        stack.push(at);
-        for to in edges.get(at).into_iter().flatten() {
-            if stuck.contains(to) {
-                if let Some(found) = walk(to, stuck, edges, stack, done) {
-                    return Some(found);
-                }
-            }
-        }
-        stack.pop();
-        done.insert(at);
-        None
-    }
-    let mut done = BTreeSet::new();
-    stuck
-        .iter()
-        .find_map(|start| walk(start, stuck, edges, &mut Vec::new(), &mut done))
-        .expect("a node Kahn's order left behind lies on or behind a cycle")
 }
 
 /// The position of a phase across the closed lists, check phases first.

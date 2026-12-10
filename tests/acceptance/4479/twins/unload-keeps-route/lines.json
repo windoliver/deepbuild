@@ -1,0 +1,13 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "    // Its routes close with the other ways in, before the drain.",
+        "    await this.turnOff(ext.entry.id, ext);"
+      ],
+      "wrong": [
+        "    // Its routes close with the other ways in, before the drain."
+      ]
+    }
+  ]
+}

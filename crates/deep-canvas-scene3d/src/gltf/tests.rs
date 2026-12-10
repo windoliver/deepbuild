@@ -178,3 +178,44 @@ fn a_node_listed_twice_is_refused_by_both_walks_naming_the_node() {
         assert!(rig(&file, 0).unwrap_err().contains(named));
     }
 }
+
+fn tetrahedron_listing(key: &str, extension: &str) -> Vec<u8> {
+    let (mut doc, bin) = split(&tetrahedron()).map(|(d, b)| (d, b.to_vec())).unwrap();
+    doc["buffers"][0]["uri"] = json!(format!(
+        "data:application/octet-stream;base64,{}",
+        deep_canvas::base64::encode(&bin)
+    ));
+    doc["scenes"] = json!([{"nodes": [0]}]);
+    doc["extensionsUsed"] = json!([extension]);
+    if key == "extensionsRequired" {
+        doc[key] = json!([extension]);
+    }
+    serde_json::to_vec(&doc).unwrap()
+}
+
+#[test]
+fn a_required_extension_the_import_doesnt_read_is_refused_naming_it() {
+    for unread in ["KHR_draco_mesh_compression", "EXT_meshopt_compression"] {
+        let file = tetrahedron_listing("extensionsRequired", unread);
+        let fault = import(&file, "", 0, &|_| None).err().expect("a refusal");
+        assert_eq!(code(&fault), "extension_required", "{fault}");
+        assert!(fault.starts_with("params/sha256: "), "{fault}");
+        assert!(
+            fault.contains(unread) && fault.contains("convert"),
+            "{fault}"
+        );
+        assert_eq!(
+            mesh(&file, &json!(0)).err().as_deref(),
+            Some(fault.as_str())
+        );
+        assert!(import(
+            &tetrahedron_listing("extensionsUsed", unread),
+            "",
+            0,
+            &|_| None
+        )
+        .is_ok());
+    }
+    let read = tetrahedron_listing("extensionsRequired", "KHR_mesh_quantization");
+    assert!(import(&read, "", 0, &|_| None).is_ok());
+}

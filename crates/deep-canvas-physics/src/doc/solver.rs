@@ -22,6 +22,7 @@ pub struct Solver {
     pub sleep: Sleep,
     pub ccd: bool,
     pub length_unit: f64,
+    pub slip_speed: f64,
 }
 
 /// #2309: the stiffest contact a step settles, Hz: (step rate × substeps) ÷ 6.
@@ -45,6 +46,7 @@ impl Reader {
                 "sleep",
                 "ccd",
                 "length_unit",
+                "slip_speed",
             ],
         );
         let sl = &self.obj(
@@ -66,6 +68,7 @@ impl Reader {
             },
             ccd: self.flag(s, "ccd", p, true),
             length_unit: self.num(s, "length_unit", p, 1.0, f64::MIN_POSITIVE, 1.0),
+            slip_speed: self.num(s, "slip_speed", p, 0.01, 0.0, f64::MAX),
         }
     }
 }

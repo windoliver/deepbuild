@@ -18,6 +18,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
 
 const SPAN_S = 120;
 const SEED = 184;
@@ -189,8 +190,8 @@ export async function playtest({ root, release, task, planted }) {
     const runs = [];
     // Each run carries the one-minute load at its start and end, which canvas.mjs judge gives judgeLimit (#2870).
     for (let n = 0; n < 5; n++) {
-      const loadStart = loadavg()[0];
-      runs.push({ ...(await once()), loadStart, loadEnd: loadavg()[0] });
+      const loadStart = loadavg()[0], mark = idleMark();
+      runs.push({ ...(await once()), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) });
     }
     console.log(JSON.stringify({ task, fingerprint, runs }));
   } finally {

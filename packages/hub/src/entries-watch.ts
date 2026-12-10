@@ -31,8 +31,7 @@ interface Kept {
   stays?(file: string): void;
   /**
    * The files to watch themselves, and those to watch through their folder (file-watch.ts), for a file the OS tells
-   * of at once and no timer reads (#2648). settings.json has none: it keeps its folder's watch and its poll, since
-   * what it can't be read as is put back over, and at a write's first instant a file reads empty.
+   * of at once and no timer reads (#2648). settings.json has none: it keeps its folder's watch (docs/adr/0060).
    */
   watched?(): [files: string[], throughFolder: string[]];
 }
@@ -110,22 +109,33 @@ export class EntriesWatch {
     this.codex = codexHooks(o.root);
   }
 
-  /** Starts the watch; the core owns the returned poll timer with its other timers. */
-  watch(): NodeJS.Timeout[] {
-    if (this.o.plant === 'restores-at-session-start-only') return [];
+  /** Starts the watch. */
+  watch(): void {
+    if (this.o.plant === 'restores-at-session-start-only') return;
     // What each file holds now is where the watch starts: a change from before it is the recheck's.
     for (const kept of [this.settings, this.servers, this.codex]) {
       this.keys.set(kept, '');
       if (kept.watched) this.files.set(kept, new FileWatch(() => this.check(kept)));
       this.meet(kept);
     }
+    this.watchSettings();
+  }
+  private watchSettings(): void {
+    if (this.watcher || this.o.plant === 'restores-at-session-start-only') return;
     try {
-      this.watcher = watch(resolve(claudeSettings(), '..'), (_, name) => { if (!name || String(name) === 'settings.json') this.check(this.settings); });
-      this.watcher.unref();
+      this.watcher = watch(resolve(claudeSettings(), '..'), { persistent: false }, (_, name) => {
+        if (name && String(name) !== 'settings.json') return;
+        this.check(this.settings);
+        this.settingsAgain();
+      });
+      this.watcher.on('error', () => { this.watcher?.close(); this.watcher = undefined; });
     } catch {
-      // No folder yet: the poll finds the file once setup writes it.
+      this.watcher = undefined;
     }
-    return [setInterval(() => this.check(this.settings), 500)];
+  }
+  private settingsAgain(): void {
+    if (this.later.has(this.settings)) return;
+    this.later.set(this.settings, setTimeout(() => { this.later.delete(this.settings); this.check(this.settings); }, 100).unref());
   }
   /** Looks at a file in the core's turn: `told` by its watch or its poll, or as the look that follows one. */
   private check(kept: Kept, told = true): void {
@@ -199,6 +209,7 @@ export class EntriesWatch {
   async recheck(agent: string): Promise<void> {
     // A folder's watch can stay silent on a busy machine, so a file setup made since the watch started is met here.
     for (const kept of [this.servers, this.codex]) this.meet(kept);
+    this.watchSettings();
     await this.settingsAtStart().catch(() => undefined);
     if (agent === this.codex.agent) await this.hooksAtStart();
   }

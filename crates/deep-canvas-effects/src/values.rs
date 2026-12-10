@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::interval::{self as iv, Iv};
 use serde_json::{json, Map, Value};
@@ -754,6 +754,10 @@ impl Env<'_> {
         let from = undeclared
             .map(|name| format!(" (from the input {name}, which declares no range)"))
             .unwrap_or_default();
+        let harm = match self.types.get(&key(id, None)).and_then(sc_of) {
+            Some(Sc::I32) => "leave the i32 range",
+            _ => "produce a NaN or an infinity",
+        };
         self.issues.push(Issue {
             op: Some(s.op.clone()),
             input: Some(input.clone()),
@@ -762,8 +766,9 @@ impl Env<'_> {
                 "operator.value",
                 id,
                 format!(
-                    "step {id} ({}) can produce a NaN or an infinity ({}) with {ranges}{from}; put a guard step before it that bounds its input (max, clamp or select), or declare the input's range",
+                    "step {id} ({}) can {} ({}) with {ranges}{from}; put a guard step before it that bounds its input (max, clamp or select), or declare the input's range",
                     s.op,
+                    harm,
                     why.word()
                 ),
             )
@@ -868,7 +873,7 @@ impl Env<'_> {
             let n = lanes_of(t);
             let made = match sc_of(t) {
                 Some(Sc::F32) => self.float(s, &bare, t, n, &finite),
-                Some(sc) => Ok(self.int(s, &bare, sc, n, &finite)),
+                Some(sc) => self.int(s, &bare, sc, n, &finite),
                 None => Ok(Fact::top(n)),
             };
             let made = match made {
@@ -924,6 +929,14 @@ impl Env<'_> {
                         (false, _) => Lane::range(0.0, 4.0),
                     }
                 }
+                Some(Sc::F32) if s.op == "triplanar_sample@1" => {
+                    let tex = args.iter().find(|(q, _)| q == "tex").map(|(_, f)| f.hull());
+                    match (k.ends_with(".weights"), tex) {
+                        (true, _) => Lane::range(0.0, 1.0),
+                        (false, Some(t)) if t.finite() => t,
+                        (false, _) => Lane::TOP,
+                    }
+                }
                 Some(Sc::F32) => Lane::TOP,
                 Some(sc) => type_range(sc),
                 None => Lane::TOP,
@@ -932,7 +945,14 @@ impl Env<'_> {
         }
     }
 
-    fn int(&self, s: &Step, op: &str, sc: Sc, n: usize, args: &[(String, Fact)]) -> Fact {
+    fn int(
+        &self,
+        s: &Step,
+        op: &str,
+        sc: Sc,
+        n: usize,
+        args: &[(String, Fact)],
+    ) -> Result<Fact, Why> {
         let get = |p: &str| {
             args.iter()
                 .find(|(q, _)| q == p)
@@ -955,11 +975,27 @@ impl Env<'_> {
                     .collect(),
             )
         };
-        match op {
+        let kept_in = |f: &dyn Fn(Iv, Iv) -> Iv| {
+            if sc != Sc::I32 || self.options.skips_integer_steps {
+                return Ok(lane2(f));
+            }
+            let (a, b) = (get("a"), get("b"));
+            let leaves = (0..n).any(|i| {
+                let r = f(a.lane(i).iv(), b.lane(i).iv());
+                !r.is_empty()
+                    && (!r.is_bounded() || r.lo < f64::from(i32::MIN) || r.hi > f64::from(i32::MAX))
+            });
+            if leaves {
+                Err(Why::Overflow)
+            } else {
+                Ok(lane2(f))
+            }
+        };
+        Ok(match op {
             "const" => literal(s.fields.get("value").unwrap_or(&Value::Null), Some(sc)).splat(n),
-            "add" => lane2(&|a, b| a.add(b)),
-            "sub" => lane2(&|a, b| a.sub(b)),
-            "mul" => lane2(&|a, b| a.mul(b)),
+            "add" => kept_in(&|a, b| a.add(b))?,
+            "sub" => kept_in(&|a, b| a.sub(b))?,
+            "mul" => kept_in(&|a, b| a.mul(b))?,
             "min" => lane2(&|a, b| a.min(b)),
             "max" => lane2(&|a, b| a.max(b)),
             "and" if sc == Sc::U32 => lane2(&|a, b| Iv::new(0.0, a.hi.min(b.hi))),
@@ -1003,6 +1039,7 @@ impl Env<'_> {
             )
             .splat(n),
             "index" => Fact::of(vec![fit(get("a").hull())]).splat(n),
+            "read" => Fact::of(vec![fit(get("buf").hull())]).splat(n),
             "size" => Fact::of(vec![Lane::range(1.0, MAX_SIDE); n]),
             "element" => Fact::of(vec![
                 Lane::range(
@@ -1021,7 +1058,7 @@ impl Env<'_> {
             )
             .splat(n),
             _ => Fact::of(vec![whole; n]),
-        }
+        })
     }
 
     fn float(
@@ -1118,6 +1155,27 @@ impl Env<'_> {
             "fbm" => Fact::of(vec![Lane::range(-4.0, 4.0)]),
             "rand" | "role" | "screen_uv" => Fact::of(vec![Lane::range(0.0, 1.0)]),
             "cells" => Fact::of(vec![Lane::range(0.0, 4.0)]),
+            "voronoi_3d" => Fact::of(vec![Lane::range(-1.0, 8.0)]),
+            "fbm_3d" | "ridge_3d" => Fact::of(vec![Lane::range(-4.0, 4.0)]),
+            "wave_3d" | "brick_3d" | "surface.pointiness" => Fact::of(vec![Lane::range(0.0, 1.0)]),
+            "surface.curvature" => Fact::of(vec![Lane::range(0.0, 2.0)]),
+            "color_ramp" => {
+                finite(&get("x"))?;
+                let r = deep_canvas::steps::procedural::ramp_of(
+                    s.fields.get("stops"),
+                    s.fields.get("space"),
+                )
+                .map_err(|_| Why::Unknown)?;
+                let (lo, hi) = r
+                    .stops
+                    .iter()
+                    .flat_map(|(_, c)| *c)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                        (lo.min(x), hi.max(x))
+                    });
+                let pad = if r.oklab { 0.5 + (hi - lo) } else { 0.0 };
+                Fact::of(vec![Lane::range(lo - pad, hi + pad).widen32(2); n])
+            }
             "spline" => {
                 finite(&get("x"))?;
                 let points = s
@@ -1208,6 +1266,16 @@ pub(crate) fn prove_parts(
         env.facts.insert(name.clone(), seed(input, options));
     }
     env.steps(&op.steps, order, bodies);
+    let shown: BTreeSet<String> = (op.outputs.iter())
+        .filter(|(name, _)| *name != graph::VERTEX_OFFSET)
+        .flat_map(|(_, a)| graph::reached(op, a))
+        .collect();
+    let clamped = (op.outputs.get(graph::VERTEX_OFFSET)).map(|a| graph::reached(op, a));
+    env.issues.retain(|i| {
+        let moves_only =
+            |s: &String| clamped.as_ref().is_some_and(|c| c.contains(s)) && !shown.contains(s);
+        !i.step.as_ref().is_some_and(moves_only)
+    });
     if env.issues.is_empty() {
         Verdict::Proven
     } else {

@@ -1,0 +1,12 @@
+{
+  "crates/deep-journey-cdp/src/act.rs": [
+    {
+      "find": [
+        "            if kind != \"password\" && r[\"redaction\"][\"state\"] == \"complete\" {"
+      ],
+      "wrong": [
+        "            if false && kind != \"password\" && r[\"redaction\"][\"state\"] == \"complete\" {"
+      ]
+    }
+  ]
+}

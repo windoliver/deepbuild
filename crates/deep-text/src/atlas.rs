@@ -41,10 +41,18 @@ const RASTER_STEP: f64 = 1.122_462_048_309_373;
 /// so a label that grows or shrinks on screen rasterizes again only at each step, and draws its
 /// glyphs scaled by at most half a step between them. Multiplied out, never through a logarithm.
 pub fn raster_size(px: f64) -> f32 {
-    let px = px.clamp(MIN_RASTER, f64::from(MAX_DEVICE_SIZE));
-    let Some(&(from, below, above)) = BANDS.get(band(px)) else {
+    let quarter = (px * 4.) as usize;
+    let i = if quarter > LAST_QUARTER {
+        LAST_QUARTER
+    } else if quarter >= FIRST_QUARTER {
+        quarter
+    } else if px.is_nan() {
         return 1.;
+    } else {
+        FIRST_QUARTER
     };
+    let quarters = &QUARTERS;
+    let (from, below, above) = quarters[i - FIRST_QUARTER];
     if px >= from {
         above
     } else {
@@ -53,12 +61,8 @@ pub fn raster_size(px: f64) -> f32 {
 }
 
 const RASTER_STEPS: usize = 50;
-const BAND_SHIFT: u32 = 46;
-const BANDS_LEN: usize = band(MAX_DEVICE_SIZE as f64) + 1;
-
-const fn band(px: f64) -> usize {
-    ((px.to_bits() >> BAND_SHIFT) - (MIN_RASTER.to_bits() >> BAND_SHIFT)) as usize
-}
+const FIRST_QUARTER: usize = 4 * MIN_RASTER as usize;
+const LAST_QUARTER: usize = 4 * MAX_DEVICE_SIZE as usize;
 
 const STEPS: [f64; RASTER_STEPS] = {
     let mut steps = [1.; RASTER_STEPS];
@@ -95,24 +99,21 @@ const fn rounded(k: usize) -> f32 {
     STEPS[k].min(MAX_DEVICE_SIZE as f64) as f32
 }
 
-const BANDS: [(f64, f32, f32); BANDS_LEN] = {
-    let mut bands = [(0., 0., 0.); BANDS_LEN];
-    let mut i = 0;
-    while i < BANDS_LEN {
-        let low = f64::from_bits(((MIN_RASTER.to_bits() >> BAND_SHIFT) + i as u64) << BAND_SHIFT);
-        let high = f64::from_bits(
-            (((MIN_RASTER.to_bits() >> BAND_SHIFT) + i as u64 + 1) << BAND_SHIFT) - 1,
-        );
+const QUARTERS: [(f64, f32, f32); LAST_QUARTER + 1 - FIRST_QUARTER] = {
+    let mut quarters = [(0., 0., 0.); LAST_QUARTER + 1 - FIRST_QUARTER];
+    let mut i = FIRST_QUARTER;
+    while i <= LAST_QUARTER {
+        let (low, high) = (i as f64 / 4., (i + 1) as f64 / 4.);
         let mut k = 0;
         while ROUNDS_UP_FROM[k] <= low {
             k += 1;
         }
         let from = ROUNDS_UP_FROM[k];
-        assert!(k + 1 >= ROUNDS_UP_FROM.len() || ROUNDS_UP_FROM[k + 1] > high);
-        bands[i] = (from, rounded(k), rounded(k + 1));
+        assert!(k + 1 >= ROUNDS_UP_FROM.len() || ROUNDS_UP_FROM[k + 1] >= high);
+        quarters[i - FIRST_QUARTER] = (from, rounded(k), rounded(k + 1));
         i += 1;
     }
-    bands
+    quarters
 };
 
 /// Where a rasterized glyph sits on a page, and how it hangs off its origin on the baseline.

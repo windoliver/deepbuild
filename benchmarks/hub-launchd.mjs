@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onPath, underTemp } from '../packages/hub/dist/paths.js';
 import { PROCESS_TYPE } from '../packages/hub/dist/service.js';
-import { fingerprint, judgeLimit, references } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -140,22 +140,24 @@ async function started(hub, argv) {
 }
 async function sides(hubs, sample) {
   for (const hub of Object.values(hubs)) await sample(hub);
-  const out = { launchd: [], child: [], first: [], loads: [] };
+  const out = { launchd: [], child: [], first: [], loads: [], idle: [] };
   for (let round = 0; round < 20; round++) {
-    const order = round % 2 ? ['child', 'launchd'] : ['launchd', 'child'], start = loadavg()[0];
+    const order = round % 2 ? ['child', 'launchd'] : ['launchd', 'child'], start = loadavg()[0], mark = idleMark();
     for (const side of order) out[side].push(await sample(hubs[side]));
     out.first.push(order[0]);
     out.loads.push({ start, end: loadavg()[0] });
+    out.idle.push(idleSince(mark));
   }
   return out;
 }
 async function five(read) {
   await read();
-  const out = { runs: [], loads: [] };
+  const out = { runs: [], loads: [], idle: [] };
   for (let i = 0; i < 5; i++) {
-    const start = loadavg()[0];
+    const start = loadavg()[0], mark = idleMark();
     out.runs.push(await read());
     out.loads.push({ start, end: loadavg()[0] });
+    out.idle.push(idleSince(mark));
   }
   return out;
 }
@@ -182,7 +184,7 @@ function spin(iterations) {
 async function commands(hubs, dir) {
   execFileSync(process.execPath, [SELF, 'spin', 'size', join(dir, 'size')]);
   const kinds = { spin_ratio: ['spin', readFileSync(join(dir, 'size'), 'utf8')], write_sync_ratio: ['write'] };
-  const out = Object.fromEntries(Object.keys(kinds).map((target) => [target, Object.fromEntries(Object.keys(hubs).map((name) => [name, { hub: [], terminal: [], first: [], loads: [] }]))]));
+  const out = Object.fromEntries(Object.keys(kinds).map((target) => [target, Object.fromEntries(Object.keys(hubs).map((name) => [name, { hub: [], terminal: [], first: [], loads: [], idle: [] }]))]));
   let n = 0;
   const time = async (hub, args) => {
     const took = join(dir, `took-${++n}`), argv = [process.execPath, SELF, ...args, took];
@@ -193,7 +195,7 @@ async function commands(hubs, dir) {
   for (let pair = 0; pair < 10; pair++) {
     const first = pair % 2 ? 'terminal' : 'hub', order = first === 'hub' ? ['chosen', 'background', 'terminal'] : ['terminal', 'chosen', 'background'];
     for (const [target, args] of Object.entries(kinds)) {
-      const start = loadavg()[0], ms = {}, beside = target === 'spin_ratio' && time(hubs.background, args);
+      const start = loadavg()[0], mark = idleMark(), ms = {}, beside = target === 'spin_ratio' && time(hubs.background, args);
       if (beside) beside.catch(() => undefined);
       for (const who of order.filter((who) => !(beside && who === 'background'))) ms[who] = await time(hubs[who], args);
       if (beside) ms.background = await beside;
@@ -202,6 +204,7 @@ async function commands(hubs, dir) {
         ten.terminal.push(ms.terminal);
         ten.first.push(first);
         ten.loads.push({ start, end: loadavg()[0] });
+        ten.idle.push(idleSince(mark));
       }
     }
   }
@@ -229,12 +232,13 @@ const MODES = {
 
 const times = (values, count) => Array.isArray(values) && values.length === count && values.every((value) => Number.isFinite(value) && value > 0);
 const turns = (first, count, sides) => Array.isArray(first) && first.length === count && first.every((side, i) => sides.includes(side) && side !== first[i - 1]);
-function reading(machine, loads, count) {
+function reading(machine, loads, idle, count) {
   if (!Array.isArray(loads) || loads.length !== count || loads.some((load) => ![load?.start, load?.end].every((value) => Number.isFinite(value) && value >= 0))) return { status: 'BLOCKED', reason: `the load at the start and end of each of its ${count} readings is missing` };
-  const on = judgeLimit({ limit: 1, runs: [1, 1, 1, 1, 1], fingerprint: machine, loads: Array(5).fill({ start: 0, end: 0 }) });
+  const on = judgeLimit({ limit: 1, runs: [1, 1, 1, 1, 1], fingerprint: machine, loads: Array(5).fill({ start: 0, end: 0 }), idle: Array(5).fill(1000) });
   if (on.status !== 'PASS') return { status: 'INCONCLUSIVE', reason: on.reason };
-  const { cores, name } = references.find(({ model }) => model === machine.model), high = Math.max(...loads.flatMap(({ start, end }) => [start, end]));
-  return high < cores ? undefined : { status: 'INCONCLUSIVE', reason: `a reading, not a budget result: the load reached ${high} on the ${cores} cores of ${name}` };
+  if (!Array.isArray(idle) || idle.length !== count || idle.some((cores) => !Number.isFinite(cores) || cores < 0)) return { status: 'INCONCLUSIVE', reason: `a reading, not a budget result: the cores weren't read over each of its ${count} readings` };
+  const least = Math.min(...idle), { name } = references.find(({ model }) => model === machine.model);
+  return least >= 1000 ? undefined : { status: 'INCONCLUSIVE', reason: `a reading, not a budget result: a reading left ${least / 1000} cores of ${name} idle, under one core (#4609)` };
 }
 function notLaunchds(hub, type, what) {
   if (!hub) return { status: 'BLOCKED', reason: `the report names no ${what}` };
@@ -245,21 +249,21 @@ function notLaunchds(hub, type, what) {
 }
 const JUDGES = {
   limit(limit, read, machine) {
-    const judged = judgeLimit({ limit, runs: read?.runs, fingerprint: machine, loads: Array(5).fill({ start: 0, end: 0 }) });
-    return (['PASS', 'FAIL'].includes(judged.status) ? reading(machine, read.loads, 5) : undefined) ?? { reason: `five readings within ${limit}`, ...judged };
+    const judged = judgeLimit({ limit, runs: read?.runs, fingerprint: machine, loads: Array(5).fill({ start: 0, end: 0 }), idle: read?.idle });
+    return (['PASS', 'FAIL'].includes(judged.status) ? reading(machine, read.loads, read.idle, 5) : undefined) ?? { reason: `five readings within ${limit}`, ...judged };
   },
   sides(limit, read, machine) {
     if (!times(read?.launchd, 20) || !times(read.child, 20) || !turns(read.first, 20, ['launchd', 'child'])) return { status: 'BLOCKED', reason: '20 samples a side in alternated rounds were to be read' };
     const ratio = p50(read.launchd) / p50(read.child);
-    return reading(machine, read.loads, 20) ?? { status: ratio <= limit ? 'PASS' : 'FAIL', reason: `the launchd-started hub's p50 is ${ratio.toFixed(2)} times the child-started hub's`, ratio };
+    return reading(machine, read.loads, read.idle, 20) ?? { status: ratio <= limit ? 'PASS' : 'FAIL', reason: `the launchd-started hub's p50 is ${ratio.toFixed(2)} times the child-started hub's`, ratio };
   },
   pairs(limit, read, machine, target) {
     const ratio = {};
     for (const [side, said] of [['chosen', "the build's type"], ['background', 'the type planted as Background']]) {
-      const { hub, terminal, first, loads } = read?.[side] ?? {};
+      const { hub, terminal, first, loads, idle } = read?.[side] ?? {};
       if (!times(hub, 10) || !times(terminal, 10) || !turns(first, 10, ['hub', 'terminal'])) return { status: 'BLOCKED', reason: `10 alternated pairs with ${said} were to be read` };
       if (target === 'spin_ratio' && p50(terminal) < SPIN_MS) return { status: 'BLOCKED', reason: `the spin took ${Math.round(p50(terminal))} ms from a terminal, which is no core spun for ${SPIN_MS / 1000} s` };
-      const off = reading(machine, loads, 10);
+      const off = reading(machine, loads, idle, 10);
       if (off) return off;
       ratio[side] = p50(hub.map((ms, i) => ms / terminal[i]));
     }

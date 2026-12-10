@@ -13,6 +13,15 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const str = (description?: string, pattern?: string): Schema => ({ type: 'string', ...(pattern ? { pattern } : {}), ...(description ? { description } : {}) });
 const maybe = (schema: Schema): Schema => ({ ...schema, type: [schema.type as string, 'null'] });
 const object = (properties: Record<string, Schema>): Schema => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const jobInput = (depth: number): Schema => object({
+  name: str('The input, as the kind names it.'),
+  sha256: maybe(str('The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way.', '^[0-9a-f]{64}$')),
+  path: maybe(str('The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it.')),
+  ...(depth > 0 ? {
+    job: maybe({ ...object({ kind: str('The job kind whose output it is.'), tool: str('Its tool, pinned by name@version.'), params: maybe(str('Its params as JSON text; null for its defaults.')), inputs: maybe({ type: 'array', items: jobInput(depth - 1), description: 'Its inputs, in this same form.' }) }), description: 'Another job whose output it is, run first or taken from the cache; when that job doesn\'t pass, this one is BLOCKED on it and starts nothing. Null when sha256 or path names it.' }),
+    output: maybe(str('The output of job it is, as that job\'s kind names it; null without job.')),
+  } : {}),
+});
 const HANDLE = (scheme: string) => `^${scheme}:[0-9A-Za-z]+$`;
 /** One of `values`, or null: a nullable enum lists null. */
 const oneOf = (values: string[], description?: string): Schema => ({ type: ['string', 'null'], enum: [...values, null], ...(description ? { description } : {}) });
@@ -63,10 +72,10 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     cursor: maybe(str('Where to continue: the next a cut reply gave.')),
   }),
   deep_claim: object({
-    task_ref: str('The task: task:<id>, or the message that asked for it.', '^(task:[0-9A-Za-z]+|session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*)$'),
-    attempt: { type: 'integer', description: 'Which attempt at the task this is.' },
-    commit: str('The commit the work is at, by its full SHA.', '^[0-9a-f]{40}$'),
-    scope: { type: 'string', enum: ['session', 'child', 'task'] },
+    task_ref: maybe(str('The task: task:<id>, or the message that asked for it; null for your session\'s newest open task, else the last message you were sent.', '^(task:[0-9A-Za-z]+|session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*)$')),
+    attempt: maybe({ type: 'integer', description: 'Which attempt at the task this is; null for the one after the task\'s last claim.' }),
+    commit: maybe(str('The commit the work is at, by its full SHA; null for your worktree\'s HEAD, so commit your work first.', '^[0-9a-f]{40}$')),
+    scope: oneOf(['session', 'child', 'task'], 'null for session.'),
     predictions: maybe({ type: 'array', items: object({ check: str(), expects: { type: 'string', enum: ['passed', 'failed'] } }), description: 'What you expect each check to show, before it runs.' }),
   }),
   deep_evidence: object({
@@ -74,7 +83,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     kind: maybe(str('What the file is, such as screenshot.')),
     origin: maybe(str('Leave null: the file is stored with origin agent whatever this says, since origin comes from your connection.')),
   }),
-  deep_run: object({ check: str('A check the repo\'s spec names.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
+  deep_run: object({ check: str('A check the repo\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
   deep_show: object({
     doc: str('The document, by the doc ID the hub minted for your claim, ask or prompt.', '^[0-9A-Za-z]{26}$'),
     document: maybe(str('A whole revision, as one string holding its JSON text (serialize the object; an object here is refused): the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back.')),
@@ -194,11 +203,11 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     language: oneOf(['rust'], 'bindings: the pinned language they are written in.'),
   }),
   deep_job: object({
-    op: { type: 'string', enum: ['list', 'run', 'fetch'], description: 'list the job kinds, each with its qualified tools, their builds and each one\'s cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row\'s asset in, with its license, by its library and id.' },
+    op: { type: 'string', enum: ['list', 'run', 'fetch'], description: 'list the job kinds, each with its params schema as installed, its qualified tools, their builds and each one\'s cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row\'s asset in, with its license, by its library and id.' },
     kind: maybe(str('run: the job kind, as the list names it.')),
     tool: maybe(str('run: the tool, pinned by name@version as the list names it.')),
     params: maybe(str('run: the kind\'s params as JSON text; null for its defaults.')),
-    inputs: maybe({ type: 'array', items: object({ name: str('The input, as the kind names it.'), sha256: maybe(str('The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way.', '^[0-9a-f]{64}$')), path: maybe(str('The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it.')) }), description: 'run: each input the kind takes, once.' }),
+    inputs: maybe({ type: 'array', items: jobInput(3), description: 'run: each input the kind takes, once.' }),
     library: maybe(str('fetch: the library a row came from, as its from names it.')),
     id: maybe(str('fetch: the row\'s id.')),
     pack: maybe(str('fetch: an installed pack pinned as owner/name@version, instead of library.')),
@@ -297,6 +306,12 @@ export function toolList(): (Listed & { _meta?: Obj })[] {
     .map(([name, inputSchema]) => ({ name, description: text[name]!, inputSchema, annotations: annotations(name), ...(upFront.has(name) ? { _meta: { 'anthropic/alwaysLoad': true } } : {}) }));
 }
 
+function hinted(tool: string, args: unknown): Obj {
+  const fields = Object.keys((SCHEMAS[tool] as { properties?: Obj }).properties ?? {});
+  const kept = isObj(args) ? Object.fromEntries(Object.entries(args).filter(([k]) => fields.includes(k))) : {};
+  return JSON.stringify(kept).length <= 1024 ? kept : {};
+}
+
 /**
  * A call's arguments held to its tool's schema, as strictly as the hub holds any request: a field it doesn't list, a
  * missing required one or a wrong type is refused at its path. A nullable field left out reads as null. A required
@@ -306,7 +321,7 @@ export function checkArguments(tool: string, args: unknown): Obj {
   const schema = published()[tool] ?? ACTION_SCHEMAS[tool];
   if (!schema) {
     const near = nearest(tool, Object.keys(SCHEMAS));
-    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool);
+    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool, false, near ? { tool: near, example_args: hinted(near, args) } : { tool: 'deep_status', example_args: {} });
   }
   if (tool === 'deep_kinds' && isObj(args) && args.op === 'fetch') {
     throw refuse('enum', '/params/arguments/op', 'Call deep_job with op fetch and the same library and id, or pack and asset: deep_kinds only looks things up, and bringing an asset in is deep_job\'s fetch.', args.op);

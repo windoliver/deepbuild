@@ -24,6 +24,7 @@ use crate::reverb::{self, Reverb};
 use crate::ring::Ring;
 use crate::shape::{
     Crush, CrushSpec, CrushState, Modulate, ModulateSpec, ModulateState, Shaper, ShaperSpec,
+    ShaperState, SHAPER_LATENCY,
 };
 use crate::FLICKS;
 
@@ -380,6 +381,7 @@ impl ProcKind {
         match self {
             ProcKind::Limiter(s) => s.latency(rate) as i64,
             ProcKind::Pitch(s) => (Pitch::samples(s, rate) / 2) as i64,
+            ProcKind::Shaper(_) => SHAPER_LATENCY,
             _ => 0,
         }
     }
@@ -592,8 +594,7 @@ enum UnitState {
     Limiter(LimiterState),
     Delay(DelayState),
     Pitch(PitchState),
-    /// A shaper keeps nothing.
-    Shaper,
+    Shaper(ShaperState),
     Crush(CrushState),
     Modulate(ModulateState),
 }
@@ -607,7 +608,7 @@ impl UnitState {
             UnitState::Limiter(s) => s.bytes(),
             UnitState::Delay(s) => s.bytes(),
             UnitState::Pitch(s) => s.bytes(),
-            UnitState::Shaper => 0,
+            UnitState::Shaper(s) => s.bytes(),
             UnitState::Crush(_) => 24,
             UnitState::Modulate(s) => s.bytes(),
         }
@@ -655,7 +656,7 @@ impl Unit {
             Unit::Limiter(l) => UnitState::Limiter(l.state.clone()),
             Unit::Delay(d) => UnitState::Delay(d.state.clone()),
             Unit::Pitch(p) => UnitState::Pitch(p.state.clone()),
-            Unit::Shaper(_) => UnitState::Shaper,
+            Unit::Shaper(u) => UnitState::Shaper(u.state.clone()),
             Unit::Crush(u) => UnitState::Crush(u.state),
             Unit::Modulate(u) => UnitState::Modulate(u.state.clone()),
         }
@@ -680,14 +681,14 @@ impl Unit {
                 }
             }
             (Unit::Pitch(p), UnitState::Pitch(s)) => p.state.clone_from(s),
+            (Unit::Shaper(u), UnitState::Shaper(s)) => u.state.clone_from(s),
             (Unit::Crush(u), UnitState::Crush(s)) => u.state = *s,
             (Unit::Modulate(u), UnitState::Modulate(s)) => u.state.clone_from(s),
             _ => {}
         }
     }
     /// Its tail, in flicks: to −120 dBFS for a reverb and a delay, its line for a limiter and a
-    /// pitch shifter, its largest delay for modulate, none for an eq, a compressor, a shaper or
-    /// a crush.
+    /// pitch shifter, its largest delay for modulate, none for an eq, a compressor or a crush.
     fn tail(&self, kind: &ProcKind, rate: i64) -> i64 {
         let samples = |n: i64| {
             let f = n as i128 * FLICKS as i128;
@@ -699,6 +700,7 @@ impl Unit {
             (_, ProcKind::Delay(s)) => samples(Delay::tail(s, rate)),
             (_, ProcKind::Pitch(s)) => samples(Pitch::samples(s, rate) as i64),
             (_, ProcKind::Modulate(s)) => samples(Modulate::tail(s, rate)),
+            (_, ProcKind::Shaper(_)) => samples(SHAPER_LATENCY),
             _ => 0,
         }
     }
@@ -876,6 +878,8 @@ pub struct Player {
     /// #157: the end limiter's spec: its defaults, or an export's ceiling.
     end_spec: LimiterSpec,
     own: Ring<Own>,
+    trusted: i64,
+    loudest: std::sync::OnceLock<f64>,
     /// The next block to render.
     block: i64,
     /// The master's rendered block, each processor's output over it, and how much has been read.
@@ -909,6 +913,7 @@ pub struct Player {
 
 mod aired;
 mod player;
+mod quiet;
 
 /// A stereo pan of a stereo signal (W3C StereoPannerNode).
 fn balance(l: f32, r: f32, pan: f64) -> (f32, f32) {
@@ -936,17 +941,20 @@ mod tests {
     use super::*;
     use crate::analysis::loudness::measure;
 
-    /// #157: the true peak (8×) of 2 s of a 997 Hz stereo tone at 0 dBFS through a bare master,
-    /// with the export's ceiling set or not.
-    fn master_true_peak(ceiling: Option<f64>) -> f64 {
-        let rate = 48_000;
-        let n = 2 * rate as usize;
-        let samples: Vec<f32> = (0..n)
-            .flat_map(|i| {
-                let v = ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64) as f32;
-                [v, v]
-            })
-            .collect();
+    fn tone(rate: i64, seconds: i64, level: f64) -> Mix {
+        let n = (seconds * rate) as usize;
+        mix_of(
+            rate,
+            (0..n)
+                .flat_map(|i| {
+                    let v = (level * ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64)) as f32;
+                    [v, v]
+                })
+                .collect(),
+        )
+    }
+
+    fn mix_of(rate: i64, samples: Vec<f32>) -> Mix {
         let source = Arc::new(Source {
             rate,
             channels: 2,
@@ -983,10 +991,15 @@ mod tests {
             sends: Vec::new(),
             duck: None,
         };
-        let mut player = Player::new(
-            Arc::new(Mix::new(rate, vec![strip], vec![master]).unwrap()),
-            Planted::default(),
-        );
+        Mix::new(rate, vec![strip], vec![master]).unwrap()
+    }
+
+    /// #157: the true peak (8×) of 2 s of a 997 Hz stereo tone at 0 dBFS through a bare master,
+    /// with the export's ceiling set or not.
+    fn master_true_peak(ceiling: Option<f64>) -> f64 {
+        let rate = 48_000;
+        let n = 2 * rate as usize;
+        let mut player = Player::new(Arc::new(tone(rate, 2, 1.0)), Planted::default());
         if let Some(c) = ceiling {
             player.set_ceiling(c);
         }
@@ -994,6 +1007,214 @@ mod tests {
         let mut out = vec![0f32; 2 * n];
         player.read(&mut out);
         measure(&out, &[1.0, 1.0], rate, 8).true_peak
+    }
+
+    fn sought_and_played(mix: Mix, at: i64) -> (Player, Vec<f32>, Vec<f32>) {
+        let mix = Arc::new(mix);
+        let mut sought = Player::new(mix.clone(), Planted::default());
+        sought.seek(at);
+        let mut heard = vec![0f32; 2 * mix.rate as usize];
+        sought.read(&mut heard);
+        let mut played = Player::new(mix.clone(), Planted::default());
+        played.seek(0);
+        let mut before = vec![0f32; 2 * at as usize];
+        played.read(&mut before);
+        let mut same_span = vec![0f32; heard.len()];
+        played.read(&mut same_span);
+        (sought, heard, same_span)
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_with_no_processors_starts_by_its_target_and_hears_what_a_play_does() {
+        let rate = 48_000;
+        let at = 9 * rate + 37;
+        let (sought, heard, played) = sought_and_played(tone(rate, 12, 0.25), at);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_none(),
+            "the seek rendered from before its target's last second"
+        );
+    }
+
+    #[test]
+    fn a_seek_after_a_silent_stretch_renders_only_the_block_it_lands_on() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let rate = 48_000;
+        let mut mix = tone(rate, 12, 0.25);
+        let heard_at = Arc::new(AtomicUsize::new(0));
+        let count = heard_at.clone();
+        mix.strips[0].disabled = vec![(0, 9 * FLICKS + FLICKS / 10)];
+        mix.strips[0].emitter = Some(Emit {
+            id: "tone".into(),
+            distance: Distance::default(),
+            cone: Cone::default(),
+            place: Arc::new(move |_| {
+                count.fetch_add(1, Ordering::SeqCst);
+                Place {
+                    source: [0.0, 0.0, -1.0],
+                    forward: [0.0, 0.0, 1.0],
+                    listener: [0.0; 3],
+                    right: [1.0, 0.0, 0.0],
+                }
+            }),
+            air: None,
+        });
+        let mix = Arc::new(mix);
+        let mut sought = Player::new(mix.clone(), Planted::default());
+        heard_at.store(0, Ordering::SeqCst);
+        sought.seek(9 * rate);
+        assert_eq!(heard_at.load(Ordering::SeqCst), 2);
+        let mut heard = vec![0f32; 2 * rate as usize];
+        sought.read(&mut heard);
+        let mut played = Player::new(mix, Planted::default());
+        played.seek(0);
+        let mut before = vec![0f32; 18 * rate as usize];
+        played.read(&mut before);
+        let mut same_span = vec![0f32; heard.len()];
+        played.read(&mut same_span);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, same_span);
+    }
+
+    #[test]
+    fn a_seek_just_before_a_checkpoint_a_quick_seek_took_hears_what_a_play_does() {
+        let rate = 48_000;
+        let mix = Arc::new(tone(rate, 12, 0.25));
+        let mut player = Player::new(mix.clone(), Planted::default());
+        player.seek(10 * rate);
+        let mut skipped = vec![0f32; rate as usize];
+        player.read(&mut skipped);
+        let at = 10 * rate - 30;
+        player.seek(at);
+        let mut heard = vec![0f32; 2 * rate as usize];
+        player.read(&mut heard);
+        let mut played = Player::new(mix, Planted::default());
+        played.seek(0);
+        let mut before = vec![0f32; 2 * at as usize];
+        played.read(&mut before);
+        let mut same_span = vec![0f32; heard.len()];
+        played.read(&mut same_span);
+        assert_eq!(heard, same_span);
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_its_limiter_cuts_still_hears_what_a_play_does() {
+        let rate = 48_000;
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, 1.0), 2 * rate + 37);
+        assert_eq!(heard, played);
+        assert!(sought.own.get(1).is_some());
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_its_limiter_cuts_only_between_samples_still_hears_what_a_play_does() {
+        let rate = 48_000;
+        let quarter_rate = (0..4 * rate as usize)
+            .flat_map(|i| {
+                let swell = 0.6 + 0.2 * ops::sin(ops::TAU * 3.0 * i as f64 / rate as f64);
+                let v = (if i % 4 < 2 { swell } else { -swell }) as f32;
+                [v, v]
+            })
+            .collect();
+        let (sought, heard, played) = sought_and_played(mix_of(rate, quarter_rate), 2 * rate + 37);
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a mix whose samples sit under the ceiling but whose true peak is over it skipped to its target"
+        );
+    }
+
+    #[test]
+    fn a_seek_in_a_looped_strip_whose_loud_part_comes_after_its_wrap_renders_from_the_start() {
+        let rate = 48_000;
+        let loud_then_quiet = (0..2 * rate as usize)
+            .flat_map(|i| {
+                let level = if i < rate as usize { 1.0 } else { 0.25 };
+                let v = (level * ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64)) as f32;
+                [v, v]
+            })
+            .collect();
+        let mut mix = mix_of(rate, loud_then_quiet);
+        mix.strips[0].r#in = FLICKS;
+        mix.strips[0].looped = true;
+        mix.strips[0].span = 4 * FLICKS;
+        let (sought, heard, played) = sought_and_played(mix, 3 * rate + 37);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a loop whose loud part plays only after it wraps skipped to its target"
+        );
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_of_a_quiet_source_and_a_loud_one_renders_from_the_start() {
+        let rate = 48_000;
+        let mut mix = tone(rate, 4, 0.25);
+        let mut loud = tone(rate, 4, 0.9).strips.remove(0);
+        loud.id = "loud".into();
+        mix.strips.push(loud);
+        let (sought, heard, played) = sought_and_played(mix, 2 * rate + 37);
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a mix whose second source is over the ceiling skipped to its target on the first source's bound"
+        );
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_whose_pan_sums_its_channels_over_the_ceiling_renders_from_the_start() {
+        let rate = 48_000;
+        let at = 2 * rate + 37;
+        let mut strip_panned = tone(rate, 4, 0.45);
+        strip_panned.strips[0].pan = 1.0;
+        let mut bus_panned = tone(rate, 4, 0.45);
+        bus_panned.buses[0].pan = 1.0;
+        for (what, mix) in [("strip", strip_panned), ("bus", bus_panned)] {
+            let (sought, heard, played) = sought_and_played(mix, at);
+            assert_eq!(heard, played, "{what}");
+            assert!(
+                sought.own.get(1).is_some(),
+                "a {what} panned to sum two channels under the ceiling into one over it skipped to its target"
+            );
+        }
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_just_over_the_limiters_bound_renders_from_the_start() {
+        let rate = 48_000;
+        let at = 2 * rate + 37;
+        let quick = |level: f64| {
+            Player::new(Arc::new(tone(rate, 4, level)), Planted::default())
+                .quiet_start(at)
+                .is_some()
+        };
+        let (mut quiet, mut loud) = (0.0, 2.0);
+        for _ in 0..40 {
+            let mid = 0.5 * (quiet + loud);
+            if quick(mid) {
+                quiet = mid;
+            } else {
+                loud = mid;
+            }
+        }
+        assert!(
+            quiet > 0.5,
+            "a tone at {quiet} is the loudest a quick seek takes"
+        );
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, quiet), at);
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_none(),
+            "a mix just under the bound rendered from the start"
+        );
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, loud * 1.001), at);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a mix just over the bound skipped to its target"
+        );
     }
 
     #[test]

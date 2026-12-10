@@ -53,7 +53,7 @@ pub struct Drawn {
     /// The core's boxes, in a build without marks2d: `(rect, color)` in the document's units.
     pub boxes: Vec<([f64; 4], Rgb)>,
     pub status: Arc<StatusDrawing>,
-    /// Each video image mark's frame by its asset: one that isn't decoded yet can't settle a frame.
+    /// Each video image mark's frame by its item: one that isn't decoded yet can't settle a frame.
     images: BTreeMap<String, Arc<Pixmap>>,
     /// #1486: each still image mark's request of the image service, by item, and the store it
     /// reads; the level is the one the drawing's scale takes.
@@ -269,8 +269,8 @@ pub fn over(base: &mut [u8], top: &[u8]) {
 pub struct Renderer {
     shaper: Shaper,
     resources: Resources,
-    /// #499: each video asset's frame at the time being drawn, by asset, set before a frame is
-    /// prepared; an image mark of one draws it in place of a decoded picture.
+    /// #499: each video image item's frame at the time being drawn, by item, set before a frame is
+    /// prepared; the item's image mark draws it in place of a decoded picture.
     pub videos: BTreeMap<String, Arc<Pixmap>>,
     /// #502: the caption showing at the time being drawn, set before a frame is rastered: the
     /// caption layer, drawn over the frame's items in the frame's own units.
@@ -436,6 +436,12 @@ impl Source for Arc<deep_images::Store> {
     }
 }
 
+fn affine_of(v: &deep_canvas_marks::drawn::View) -> Affine {
+    Affine::translate((v.center[0], v.center[1]))
+        * Affine::scale(v.k)
+        * Affine::translate((-v.target[0], -v.target[1]))
+}
+
 /// What a session's frame draws: marks2d's draw list, in a build that holds marks2d, else the
 /// core's boxes; and the text module's status marks with the legend, at the document's size.
 pub struct Painted {
@@ -443,6 +449,7 @@ pub struct Painted {
     pub boxes: Vec<CoreBox>,
     pub status: Option<Arc<StatusDrawing>>,
     pub size: [f64; 2],
+    pub camera: Option<deep_canvas_marks::drawn::View>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -482,10 +489,10 @@ pub fn pixmap_of(rgba: Vec<u8>, w: u16, h: u16) -> Arc<Pixmap> {
     Arc::new(Pixmap::from_parts(rgba, w, h, meta))
 }
 
-/// What [`decode_all`] gives: each video frame by its asset, and the still pictures.
+/// What [`decode_all`] gives: each video frame by its item, and the still pictures.
 type Decodings = (BTreeMap<String, Arc<Pixmap>>, Arc<Pictures>);
 
-/// Every image `frame` draws: a video's frame by its asset, and each still picture's request of
+/// Every image `frame` draws: a video's frame by its item, and each still picture's request of
 /// the image service, its size read from its header (refused there when it couldn't be decoded
 /// within the caps) and its level at the document's own scale made, within the levels a frame may
 /// hold.
@@ -515,8 +522,8 @@ fn decode_all(
         else {
             continue;
         };
-        if let Some(frame) = videos.get(asset) {
-            images.insert(asset.clone(), frame.clone());
+        if let Some(frame) = videos.get(item) {
+            images.insert(item.clone(), frame.clone());
             continue;
         }
         if *movies
@@ -649,6 +656,9 @@ impl Renderer {
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
         let items = eval::items(doc, &program, &state);
+        let items = deep_canvas_marks::atlas::apply(doc, &items, t)
+            .or_else(|r| unfit(r.code, r.path))?
+            .unwrap_or(items);
         let frame =
             scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
         let marks = scene::status_marks(doc, &items, record, status, palette)
@@ -712,7 +722,7 @@ impl Renderer {
                 pictures: Arc::default(),
                 runs: Arc::default(),
                 animated: Arc::default(),
-                view: None,
+                view: painted.camera.as_ref().map(affine_of),
                 noise: BTreeMap::new(),
             });
         };
@@ -726,7 +736,7 @@ impl Renderer {
             pictures,
             runs: drawing.runs.clone(),
             animated: drawing.animated.clone(),
-            view: None,
+            view: painted.camera.as_ref().map(affine_of),
             noise: BTreeMap::new(),
         })
     }
@@ -1056,12 +1066,13 @@ impl Renderer {
                     gap: spec.gap as f32,
                     indent: spec.indent as f32,
                     flow: spec.flow,
+                    scope: 0,
                 });
                 self.glyphs(ctx, &shaped, *origin, (*c, runs), at, None);
             }
             Mark::Image {
                 item,
-                asset,
+                asset: _,
                 bounds,
                 fit,
                 sampling,
@@ -1096,7 +1107,7 @@ impl Renderer {
                     .zip(drawn.pictures.store.as_ref());
                 // #2039: a nine-part frame draws each part of its cell; any other image, itself.
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
-                    let (source, shown, cut) = match (drawn.images.get(asset), still) {
+                    let (source, shown, cut) = match (drawn.images.get(item), still) {
                         (Some(frame), _) => {
                             let size = [u32::from(frame.width()), u32::from(frame.height())];
                             // #1653: an atlas row shows its cell (its flip bits aren't drawn here yet).
@@ -1363,128 +1374,4 @@ fn scale_of(at: Affine) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// `doc` at 0 on a ground and ink palette, prepared by a fresh renderer, or `failed`.
-    fn drawn(doc: &Value, failed: &str) -> (Renderer, Drawn) {
-        let palette: Palette = [
-            ("ground".to_string(), [255, 255, 255]),
-            ("ink".to_string(), [0, 0, 0]),
-        ]
-        .into();
-        let mut r = Renderer::new();
-        let drawn = r
-            .prepare(
-                doc.as_object().unwrap(),
-                0,
-                &palette,
-                None,
-                &Record::default(),
-                Path::new("."),
-            )
-            .expect(failed);
-        (r, drawn)
-    }
-
-    /// Render-back draws #373's R2 marks: a star, and a group at half opacity whose overlapping
-    /// children draw through one pass, so their overlap reads as either alone.
-    #[test]
-    fn render_back_draws_stars_and_group_opacity() {
-        let doc = json!({"format": 1, "id": "r2", "size": [200, 100],
-            "layers": {"main": {"writer": "agent-a", "order": "a0"}},
-            "items": {
-                "star": {"id": "star", "kind": "star@1", "layer": "main", "name": "Star", "order": "a0",
-                    "params": {"center": [50, 50], "points": 5, "outer_r": 40, "inner_r": 20,
-                        "paint": {"fill": {"role": "ink"}}}},
-                "veil": {"id": "veil", "kind": "group@1", "layer": "main", "name": "Veil", "order": "a1",
-                    "params": {"opacity": 0.5}},
-                "a": {"id": "a", "kind": "rect@1", "layer": "main", "name": "A", "order": "a2", "parent": "veil",
-                    "params": {"box": [110, 20, 50, 40], "paint": {"fill": {"role": "ink"}}}},
-                "b": {"id": "b", "kind": "rect@1", "layer": "main", "name": "B", "order": "a3", "parent": "veil",
-                    "params": {"box": [130, 40, 50, 40], "paint": {"fill": {"role": "ink"}}}}}});
-        let (mut r, drawn) = drawn(&doc, "render-back draws R2's marks");
-        let rgba = r.raster(&drawn, [200, 100], Some([255, 255, 255]));
-        let at = |x: usize, y: usize| rgba[(y * 200 + x) * 4];
-        assert_eq!(at(50, 50), 0, "the star's center is ink");
-        assert_eq!(at(50, 5), 255, "above its top spike is ground");
-        let (alone, overlap) = (at(115, 25), at(145, 50));
-        assert!(
-            (126..=129).contains(&alone),
-            "half ink over white, got {alone}"
-        );
-        assert_eq!(overlap, alone, "the overlap draws as either rect alone");
-    }
-
-    /// Equal expansions next to each other in stacking order draw as one instanced batch (#306),
-    /// pixel for pixel as drawn mark by mark; an instance whose marks differ draws on its own
-    /// outside the batch, one past another item starts a batch of its own, and bars whose ramp
-    /// spans another item's box draw on their own, since that ramp stays put when a bar moves.
-    #[test]
-    fn equal_expansions_draw_in_one_batch() {
-        let mut items = serde_json::Map::new();
-        let mut instanced = BTreeMap::new();
-        let ink = json!({"role": "ink"});
-        let ramp = json!({"gradient": {"span": "panel",
-            "stops": [{"at": 0, "role": "ink"}, {"at": 1, "role": "ground"}]}});
-        let mut bars = |instance: &str,
-                        key: &str,
-                        order: &str,
-                        at: [f64; 2],
-                        rise: f64,
-                        fill: &Value| {
-            for i in 0..3 {
-                let id = format!("{instance}.bars.{i}");
-                let h = 40.0 + rise * f64::from(i);
-                items.insert(id.clone(), json!({"id": id, "kind": "rect@1", "layer": "main",
-                    "name": id, "order": order,
-                    "params": {"box": [at[0] + 24.0 * f64::from(i), at[1], 16, h], "paint": {"fill": fill}}}));
-                instanced.insert(id, (key.to_string(), instance.to_string()));
-            }
-        };
-        bars("c1", "k", "a0", [10.0, 10.0], 8.0, &ink);
-        bars("c2", "k", "a1", [10.0, 80.0], 8.0, &ink);
-        bars("c3", "k", "a2", [110.0, 10.0], 12.0, &ink);
-        bars("c4", "k", "a4", [110.0, 80.0], 8.0, &ink);
-        bars("c5", "g", "a5", [210.0, 10.0], 8.0, &ramp);
-        bars("c6", "g", "a6", [300.0, 10.0], 8.0, &ramp);
-        items.insert("gap".into(), json!({"id": "gap", "kind": "rect@1", "layer": "main",
-            "name": "Gap", "order": "a3", "params": {"box": [190, 0, 10, 10], "paint": {"fill": {"role": "ink"}}}}));
-        items.insert("panel".into(), json!({"id": "panel", "kind": "rect@1", "layer": "main",
-            "name": "Panel", "order": "a", "params": {"box": [200, 0, 200, 150], "paint": {"fill": {"role": "ground"}}}}));
-        let doc = json!({"format": 1, "id": "bars", "size": [400, 150],
-            "layers": {"main": {"writer": "agent-a", "order": "a0"}}, "items": items});
-        let (mut r, drawn) = drawn(&doc, "the bars draw");
-        let white = Some([255, 255, 255]);
-        let (batched, drew) = r.raster_batched(&drawn, [400, 150], white, &instanced);
-        assert!(
-            batched == r.raster(&drawn, [400, 150], white),
-            "the batched draw's pixels are the mark-by-mark draw's"
-        );
-        let ids = |list: &[&str]| -> Vec<String> {
-            let mut out: Vec<String> = list
-                .iter()
-                .flat_map(|c| (0..3).map(move |i| format!("{c}.bars.{i}")))
-                .collect();
-            out.sort();
-            out
-        };
-        assert_eq!(
-            drew,
-            vec![
-                Batch {
-                    key: "k".into(),
-                    items: ids(&["c1", "c2"]),
-                    instances: None,
-                },
-                Batch {
-                    key: "k".into(),
-                    items: ids(&["c4"]),
-                    instances: None,
-                },
-            ],
-            "c1 and c2 draw as one batch; c3's taller bars draw alone; c4, past `gap`, starts another; c5 and c6's ramps keep them out"
-        );
-    }
-}
+mod tests;

@@ -259,7 +259,7 @@ def claimJson (name : String) (cl : Claim) : String :=
     jobj [("from", jstr (parent c.spec.id m)), ("paths", jarr jstr (if n > 1 then [touched n c.spec.id] else []))]
   let waivers := cl.checks.flatMap fun c => [0, 1, 2].map fun t =>
     jobj [("check", jstr s!"check{c.spec.id}"), ("error", jstr s!"waived {t}"), ("owner", jstr "person:owner"),
-          ("approved_by", jstr "person:owner"), ("ends", jobj [("date", toString (now + 1))])]
+          ("approved_by", jstr "you"), ("ends", jobj [("date", toString (now + 1))])]
   jobj ([("claim", jstr name), ("agent", jstr "session:A"), ("repo", jstr "shop"), ("task", jstr "task:T"),
          ("commit", jstr commitD), ("requirements", jarr reqJson cl.reqs), ("checks", jarr checkJson cl.checks),
          ("runs", jarr (runJson name n) cl.runs), ("changes", "[" ++ ",".intercalate changes ++ "]"),

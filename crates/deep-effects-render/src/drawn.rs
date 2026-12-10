@@ -6,6 +6,7 @@ use deep_canvas_drawn::medium::{words, Kind, Lamp, Medium};
 use deep_canvas_drawn::spec::{Anchor, Look, ReliefFrom, Zoom, TEETH};
 use deep_canvas_drawn::tooth;
 use deep_canvas_marks::drawn::View;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -272,6 +273,8 @@ pub struct Drawn {
     last: Option<(String, wgpu::Texture)>,
 }
 
+// wide-target: the ground is copied into the group compositor's ACC and the medium and relief draw
+// into ACC targets, so it holds ACC's width: a half float rounds a blend past a 10-bit code
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const WORDS: usize = 13 + 64;
 
@@ -327,7 +330,7 @@ fn tile(device: &Device, side: [u32; 2], texels: Vec<[f32; 4]>) -> wgpu::Texture
             s = [s[0] / 2, s[1] / 2];
         }
     }
-    texture.create_view(&Default::default())
+    texture.counted_view(&Default::default())
 }
 
 fn half_float(v: f32) -> u16 {
@@ -343,7 +346,7 @@ fn half_float(v: f32) -> u16 {
 }
 
 fn view_of(t: &wgpu::Texture) -> wgpu::TextureView {
-    t.create_view(&Default::default())
+    t.counted_view(&Default::default())
 }
 
 impl Drawn {
@@ -1250,6 +1253,7 @@ impl Post for Post3 {
             order: 0,
             reads: vec!["linear", "depth", "ids"],
             writes: vec!["linear"],
+            keeps: Vec::new(),
             resolution: Resolution::Full,
             ns_per_px: 0.2,
             determinism: Determinism::SameMachine,

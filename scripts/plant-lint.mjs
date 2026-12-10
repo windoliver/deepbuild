@@ -5,18 +5,13 @@
 // on a finding. `--root <dir>` checks the app's source under another checkout.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READ = /\benv::var(?:_os)?\s*\(\s*"(DEEP_\w*PLANT|DEEP_APP_NOTIFICATION_SETTING)"/;
 const GATE = /#\[cfg\((?:all\()?(?:feature\s*=|debug_assertions|test\b)/;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED plant: --root takes a folder\n  Fix: node scripts/plant-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('plant', 'plant-lint');
 
 const files = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
@@ -49,6 +44,7 @@ function gatedFiles() {
 const gatedByMod = gatedFiles();
 
 let failed = false;
+needs(SOURCE);
 for (const path of files(join(root, SOURCE))) {
   const lines = readFileSync(path, 'utf8').split('\n');
   // Each open brace's gate; an attribute gates the statement after it and every block that statement opens.

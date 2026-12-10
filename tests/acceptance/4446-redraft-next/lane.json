@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the hub needs target/debug/deep-hook to read its socket's peer process; refusals.test.ts starts a real hub (deep hub run) in a temp home with the 26 suite's agent stand-in and binds a session to the test process itself by its hooks", "timed": [], "slow": ["refusals.test.ts"] }

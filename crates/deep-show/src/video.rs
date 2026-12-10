@@ -177,7 +177,7 @@ impl Hub<'_> {
     }
 
     /// Every video image item of `doc` at `t`: the `video` block (each item's source frame and
-    /// planes) and the pictures to draw, by asset; an item a channel holds hidden at `t` is left
+    /// planes) and the pictures to draw, by item; an item a channel holds hidden at `t` is left
     /// out (#1518: a cut recording's pictures of one asset take turns). `seek` marks a canonical
     /// seek, which the planted `seek_reads_proxy` reads from the asset's proxy.
     pub(crate) fn videos_at(
@@ -216,8 +216,8 @@ impl Hub<'_> {
             let Some(frame) = self.frame(&from, k, &stream) else {
                 continue;
             };
-            block.insert(id, json!({"frame": k, "planes": frame.planes}));
-            pictures.insert(sha, frame.picture);
+            block.insert(id.clone(), json!({"frame": k, "planes": frame.planes}));
+            pictures.insert(id, frame.picture);
         }
         (block, pictures)
     }
@@ -263,14 +263,13 @@ impl Hub<'_> {
     }
 
     pub(crate) fn videos_drawn_by_their_transfer(&mut self, doc: &Value) -> Vec<Issue> {
+        self.transfer_issues(videos_named(doc, &item_videos(doc)))
+    }
+
+    pub(crate) fn transfer_issues(&mut self, drawn: Vec<(String, String, String)>) -> Vec<Issue> {
         let reads_transfer = self.scenario.planted != Some(Planted::ChecksMatrixAndRangeOnly);
         let mut issues = Vec::new();
-        for (id, path, named) in drawn_videos(doc) {
-            let sha = doc
-                .pointer(&format!("/assets/{named}/sha256"))
-                .and_then(Value::as_str)
-                .unwrap_or(&named)
-                .to_ascii_lowercase();
+        for (id, path, sha) in drawn {
             let Some(stream) = self.stream(&sha) else {
                 continue;
             };
@@ -289,29 +288,56 @@ impl Hub<'_> {
     }
 }
 
-fn drawn_videos(doc: &Value) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    for (sid, s) in doc["strips"].as_object().into_iter().flatten() {
-        if let Some(a) = media_doc::strip_asset(s) {
-            out.push((sid.clone(), format!("strips/{sid}/src"), a.to_string()));
-        }
-    }
-    for (iid, item) in doc["items"].as_object().into_iter().flatten() {
-        let p = &item["params"];
-        let named = match item["kind"].as_str() {
-            Some("media.strip@1") => media_doc::strip_asset(p).map(|a| (a, "src")),
-            Some("image@1") if p.get("frames").is_some() => {
-                p["asset"].as_str().map(|a| (a, "asset"))
-            }
-            _ => None,
+pub(crate) type ItemVideos = BTreeMap<String, (String, String)>;
+
+fn item_video(id: &str, item: &Value) -> Option<(String, String)> {
+    let p = &item["params"];
+    let (asset, field) = match item["kind"].as_str() {
+        Some("media.strip@1") => media_doc::strip_asset(p).map(|a| (a, "src")),
+        Some("image@1") if p.get("frames").is_some() => p["asset"].as_str().map(|a| (a, "asset")),
+        _ => None,
+    }?;
+    Some((format!("items/{id}/params/{field}"), asset.to_string()))
+}
+
+pub(crate) fn item_videos(doc: &Value) -> ItemVideos {
+    let items = doc["items"].as_object().into_iter().flatten();
+    items
+        .filter_map(|(id, item)| Some((id.clone(), item_video(id, item)?)))
+        .collect()
+}
+
+pub(crate) fn revise_item_videos<'a>(
+    videos: &mut ItemVideos,
+    doc: &Value,
+    ids: impl Iterator<Item = &'a String>,
+) {
+    for id in ids {
+        match doc["items"].get(id).and_then(|item| item_video(id, item)) {
+            Some(video) => videos.insert(id.clone(), video),
+            None => videos.remove(id),
         };
-        if let Some((a, field)) = named {
-            out.push((
-                iid.clone(),
-                format!("items/{iid}/params/{field}"),
-                a.to_string(),
-            ));
-        }
     }
-    out
+}
+
+pub(crate) fn videos_named(doc: &Value, items: &ItemVideos) -> Vec<(String, String, String)> {
+    let strips = doc["strips"].as_object().into_iter().flatten();
+    let strips = strips.filter_map(|(sid, s)| {
+        let asset = media_doc::strip_asset(s)?;
+        Some((sid.clone(), format!("strips/{sid}/src"), asset.to_string()))
+    });
+    let items = items
+        .iter()
+        .map(|(id, (path, asset))| (id.clone(), path.clone(), asset.clone()));
+    strips
+        .chain(items)
+        .map(|(id, path, named)| {
+            let sha = doc
+                .pointer(&format!("/assets/{named}/sha256"))
+                .and_then(Value::as_str)
+                .unwrap_or(&named)
+                .to_ascii_lowercase();
+            (id, path, sha)
+        })
+        .collect()
 }

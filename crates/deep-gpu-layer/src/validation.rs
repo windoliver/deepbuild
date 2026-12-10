@@ -8,7 +8,6 @@
 
 use std::fs::File;
 use std::io::Write as _;
-use std::os::fd::AsRawFd as _;
 use std::path::Path;
 use std::time::Duration;
 
@@ -28,10 +27,37 @@ pub const ENV: [&str; 3] = [
 /// The shader kinds the lane instruments; a fixture of any other kind is BLOCKED, never clean.
 const INSTRUMENTED: [&str; 2] = ["fragment", "compute"];
 
+#[cfg(unix)]
 extern "C" {
     fn dup(fd: i32) -> i32;
     fn dup2(from: i32, to: i32) -> i32;
     fn close(fd: i32) -> i32;
+}
+
+#[cfg(windows)]
+extern "C" {
+    #[link_name = "_dup"]
+    fn dup(fd: i32) -> i32;
+    #[link_name = "_dup2"]
+    fn dup2(from: i32, to: i32) -> i32;
+    #[link_name = "_close"]
+    fn close(fd: i32) -> i32;
+    #[link_name = "_open_osfhandle"]
+    fn open_osfhandle(handle: isize, flags: i32) -> i32;
+}
+
+#[cfg(unix)]
+fn fd_of(file: &File) -> i32 {
+    std::os::fd::AsRawFd::as_raw_fd(file)
+}
+
+#[cfg(windows)]
+fn fd_of(file: &File) -> i32 {
+    use std::os::windows::io::IntoRawHandle as _;
+    match file.try_clone() {
+        Ok(copy) => unsafe { open_osfhandle(copy.into_raw_handle() as isize, 0) },
+        Err(_) => -1,
+    }
 }
 
 /// Runs `f` with stderr (fd 2, where Metal writes its reports) going to `out/validation-<name>.log`,
@@ -42,7 +68,7 @@ fn captured<R>(out: &str, name: &str, f: impl FnOnce() -> R) -> Result<(R, Strin
     let _ = std::io::stderr().flush();
     // SAFETY: fd 2 is pointed at the log for the run and back at the saved stderr after it.
     let saved = unsafe { dup(2) };
-    if saved < 0 || unsafe { dup2(file.as_raw_fd(), 2) } < 0 {
+    if saved < 0 || unsafe { dup2(fd_of(&file), 2) } < 0 {
         return Err("stderr couldn't be captured".into());
     }
     let r = f();

@@ -13,7 +13,6 @@ use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -41,6 +40,10 @@ pub enum Planted {
     FullAfterFirstFrame,
     HelloNoLimits,
     NoLimits,
+    SkipsSeatCheck,
+    JoinsAfterStartBeforeFrame,
+    UnboundedOutbox,
+    BusyPoll,
 }
 
 impl Planted {
@@ -53,6 +56,10 @@ impl Planted {
             "full_after_first_frame" => Planted::FullAfterFirstFrame,
             "hello_no_limits" => Planted::HelloNoLimits,
             "no_limits" => Planted::NoLimits,
+            "skips_seat_check" => Planted::SkipsSeatCheck,
+            "joins_after_start_before_frame" => Planted::JoinsAfterStartBeforeFrame,
+            "unbounded_outbox" => Planted::UnboundedOutbox,
+            "busy_poll" => Planted::BusyPoll,
             _ => return None,
         })
     }
@@ -132,24 +139,54 @@ const OUTBOX_BYTES: usize = 1 << 20;
 const READ_BUFFER_BYTES: usize = 4096;
 const MESSAGES_A_TURN: usize = 64;
 const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
+const BUSY_POLL: Duration = Duration::from_millis(2);
+
+#[cfg(unix)]
+type Socket = i32;
+#[cfg(windows)]
+type Socket = usize;
 
 #[repr(C)]
 struct PollFd {
-    fd: i32,
+    fd: Socket,
     events: i16,
     revents: i16,
 }
 
+#[cfg(unix)]
 const POLLIN: i16 = 1;
+#[cfg(unix)]
 const POLLOUT: i16 = 4;
+#[cfg(windows)]
+const POLLIN: i16 = 0x300;
+#[cfg(windows)]
+const POLLOUT: i16 = 0x10;
 
 #[cfg(target_os = "linux")]
 type PollCount = std::ffi::c_ulong;
 #[cfg(not(target_os = "linux"))]
 type PollCount = std::ffi::c_uint;
 
+#[cfg(unix)]
 extern "C" {
     fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "ws2_32")]
+extern "system" {
+    #[link_name = "WSAPoll"]
+    fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
+}
+
+#[cfg(unix)]
+fn socket_of(socket: &impl std::os::fd::AsRawFd) -> Socket {
+    socket.as_raw_fd()
+}
+
+#[cfg(windows)]
+fn socket_of(socket: &impl std::os::windows::io::AsRawSocket) -> Socket {
+    socket.as_raw_socket() as Socket
 }
 
 fn wait_for(fds: &mut [PollFd], wait: Option<Duration>) {
@@ -169,7 +206,7 @@ enum Link {
 }
 
 struct Conn {
-    fd: i32,
+    fd: Socket,
     link: Option<Link>,
     two: Rc<Cell<bool>>,
     seat: Option<(MatchId, u8)>,
@@ -281,15 +318,19 @@ impl Relay {
             Some(Planted::NoLimits) => None,
             _ => Some(self.state.limits.frame_bytes as usize),
         };
+        let outbox = match self.state.planted {
+            Some(Planted::UnboundedOutbox) => usize::MAX,
+            _ => OUTBOX_BYTES.max(2 * self.state.limits.frame_bytes as usize),
+        };
         let config = WebSocketConfig::default()
             .read_buffer_size(READ_BUFFER_BYTES)
             .write_buffer_size(0)
-            .max_write_buffer_size(OUTBOX_BYTES.max(2 * self.state.limits.frame_bytes as usize))
+            .max_write_buffer_size(outbox)
             .max_message_size(largest)
             .max_frame_size(largest);
         let two = Rc::new(Cell::new(false));
         let mut conn = Conn {
-            fd: stream.as_raw_fd(),
+            fd: socket_of(&stream),
             link: None,
             two: two.clone(),
             seat: None,
@@ -306,6 +347,9 @@ impl Relay {
     }
 
     fn wait(&self, now: Instant, listen_from: Instant) -> Option<Duration> {
+        if self.state.planted == Some(Planted::BusyPoll) {
+            return Some(BUSY_POLL);
+        }
         if self.conns.values().any(|c| c.unread) {
             return Some(Duration::ZERO);
         }
@@ -349,7 +393,7 @@ impl Relay {
                     if conn.rate.passed(state) {
                         conn.gone = Some("rate");
                     } else if let Some((game, player)) = conn.seat {
-                        forward(state, game, player, &frame);
+                        forward(state, game, player, &frame, conn.two.get());
                     }
                 }
                 Ok(Message::Close(_)) => conn.gone = Some("left"),
@@ -429,7 +473,7 @@ pub fn serve(
         let now = Instant::now();
         let listening = if now >= listen_from { POLLIN } else { 0 };
         let mut fds = vec![PollFd {
-            fd: listener.as_raw_fd(),
+            fd: socket_of(&listener),
             events: listening,
             revents: 0,
         }];
@@ -443,8 +487,9 @@ pub fn serve(
         if fds[0].revents != 0 && !relay.accept(&listener) {
             listen_from = Instant::now() + ACCEPT_AGAIN_AFTER;
         }
+        let busy = relay.state.planted == Some(Planted::BusyPoll);
         for (n, fd) in held.iter().zip(&fds[1..]) {
-            relay.read(*n, fd.revents != 0);
+            relay.read(*n, busy || fd.revents != 0);
         }
         loop {
             relay.deliver();
@@ -600,7 +645,9 @@ fn control(
             Some(_) => !held.started.is_empty(),
             None => held.forwarded,
         };
-        let player = match (free, running) {
+        let begun = running
+            || (!held.started.is_empty() && *planted != Some(Planted::JoinsAfterStartBeforeFrame));
+        let player = match (free, begun) {
             (Some(player), false) => player as usize,
             // #278: a Join to a room's running match waits for a copy's word on its lobby.
             (Some(player), true) if two && held.min.is_some() => {
@@ -611,7 +658,8 @@ fn control(
                 return;
             }
             _ => {
-                let started = running && *planted != Some(Planted::FullAfterFirstFrame);
+                let started =
+                    (running || free.is_some()) && *planted != Some(Planted::FullAfterFirstFrame);
                 let why = if started { "started" } else { "full" };
                 out.push((conn, text(json!({"refused": why}))));
                 return;
@@ -720,9 +768,10 @@ fn control(
     }
 }
 
-/// A frame of the sender's match goes to that match's other copies, and nowhere else.
-fn forward(state: &mut State, game: MatchId, from: u8, frame: &[u8]) {
-    if frame.len() < wire::HEADER {
+/// A frame goes to the sender's match's other copies alone; on relay@1, only if it names its seat.
+fn forward(state: &mut State, game: MatchId, from: u8, frame: &[u8], two: bool) {
+    let seat_checked = state.planted != Some(Planted::SkipsSeatCheck);
+    if frame.len() < wire::HEADER || !(two || frame[16] == from || !seat_checked) {
         return;
     }
     let State {

@@ -1,0 +1,97 @@
+# tests/acceptance/4373 at base 23d454aa355c2399ba8a8eaddea3f0a8426c9054 (sources unchanged), macOS arm64, Node v24.22.2, Mac17,10
+# load at start: 22.76 37.50 32.26
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/4373/pipe.test.ts (2 tests | 2 failed) 7924ms
+   × #4373.59e918c8 no production dependency of packages/checks-journey is playwright 5ms
+   × #4373.59e918c8 a real journey run starts a browser on --remote-debugging-pipe, no Node.js driver process, and the browser listens on no TCP port 7766ms
+ ❯ tests/acceptance/4373/virtual-time.test.ts (1 test | 1 failed) 283ms
+   × #4373.bfbde832 a journey run on virtual time records the same motion on every run: each step's animations, first frame and screenshot bytes, with the mid-motion frame neither the start nor the end 116ms
+stderr | tests/acceptance/4373/budgets.test.ts
+vitest-setup: stopping 2 process(es) this file left running:
+  61271 (log)
+  61272 (helper)
+
+ ❯ tests/acceptance/4373/budgets.test.ts (1 test | 1 failed) 362ms
+   × #4373.1fe1dc3f on the reference Mac, a cart journey run takes at least 200 ms less at p50 than on the merge base's Playwright runner, and the driver beside Chromium peaks under 15 MB 99ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4373/budgets.test.ts > #4373.1fe1dc3f on the reference Mac, a cart journey run takes at least 200 ms less at p50 than on the merge base's Playwright runner, and the driver beside Chromium peaks under 15 MB
+Error: BLOCKED: this budget counts only on the reference Mac in a fit state, and this machine can't give it: not a reference Mac: Mac17,10 / Apple M5 Max / 64 GiB
+ ❯ blocked tests/acceptance/37/helpers.ts:46:56
+     44| export const sleep = (ms: number) => new Promise<void>((resolve) => se…
+     45| export const sha256 = (bytes: string | Uint8Array): string => createHa…
+     46| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     47|
+     48| for (const key of Object.keys(process.env)) if (key.startsWith('CLAUDE…
+ ❯ tests/acceptance/4373/budgets.test.ts:58:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/4373/pipe.test.ts > #4373.59e918c8 no production dependency of packages/checks-journey is playwright
+AssertionError: playwright among the production dependencies: expected [ 'playwright' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "playwright",
++ ]
+
+ ❯ tests/acceptance/4373/pipe.test.ts:14:127
+     12|   const pkg = JSON.parse(readFileSync(join(REPO, 'packages/checks-jour…
+     13|   const production = ['dependencies', 'optionalDependencies', 'peerDep…
+     14|   expect(production.filter((name) => /(^|\/)playwright(-core)?$/.test(…
+       |                                                                                                                               ^
+     15| });
+     16|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/4373/pipe.test.ts > #4373.59e918c8 a real journey run starts a browser on --remote-debugging-pipe, no Node.js driver process, and the browser listens on no TCP port
+AssertionError: Node.js processes the run started besides the stack: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "node <repo>/packages/checks-journey/runtime/driver.mjs",
++ ]
+
+ ❯ tests/acceptance/4373/pipe.test.ts:23:83
+     21|   expect(run.outcome, `the cart journey passes: ${JSON.stringify(run.f…
+     22|   expect(seen.browsers.length, 'the run started a browser').toBeGreate…
+     23|   expect(seen.nodeDrivers, 'Node.js processes the run started besides …
+       |                                                                                   ^
+     24|   expect(seen.browsers.some((c) => c.includes('--remote-debugging-pipe…
+     25|   expect(seen.browsers.filter((c) => c.includes('--remote-debugging-po…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/4373/virtual-time.test.ts > #4373.bfbde832 a journey run on virtual time records the same motion on every run: each step's animations, first frame and screenshot bytes, with the mid-motion frame neither the start nor the end
+AssertionError: run 1 of the virtual-time motion journey passes: journey motion-virtual-time: virtual_time is not a journey key [{"test":".deepbuild/journeys/motion-virtual-time.yaml","file":".deepbuild/journeys/motion-virtual-time.yaml","line":0,"stack":null,"assertion":false,"message":"journey motion-virtual-time: virtual_time is not a journey key"}]: expected 'failed' to be 'passed' // Object.is equality
+
+Expected: "passed"
+Received: "failed"
+
+ ❯ tests/acceptance/4373/virtual-time.test.ts:19:135
+     17|   for (let i = 0; i < RUNS; i++) {
+     18|     const run = await runJourney(runOptions(world, dir, journeyFile('m…
+     19|     expect(run.outcome, `run ${i + 1} of the virtual-time motion journ…
+       |                                                                                                                                       ^
+     20|     const shots = await Promise.all(run.steps.map(async (s) => [s.id, …
+     21|     frames = Object.fromEntries(shots);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  4 failed | 2 passed (6)
+   Start at  15:04:00
+   Duration  31.23s (tests 96%, import 3%, transform 1%)
+

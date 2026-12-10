@@ -1,0 +1,13 @@
+{
+  "packages/record/src/lifecycle.ts": [
+    {
+      "find": [
+        "    else refused.push({ object: cap(target.object), table: t.id, state: cap(target.state), event: e.kind, event_id: e.id, ...(found.guard ? { guard: found.guard } : {}) });"
+      ],
+      "wrong": [
+        "    else if (e.kind === 'lease.acquired') moves.push({ object: target.object, to: 'held' });",
+        "    else refused.push({ object: cap(target.object), table: t.id, state: cap(target.state), event: e.kind, event_id: e.id, ...(found.guard ? { guard: found.guard } : {}) });"
+      ]
+    }
+  ]
+}

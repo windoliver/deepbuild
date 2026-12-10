@@ -1,16 +1,16 @@
 // The rules the forge needs so that only the gate turns a commit green (#1325), as bodies GitHub's REST
 // "create a repository ruleset" call takes. DeepBuild prints them and never applies them (#46): you, or the link
 // that sets a repo up, put them on. The default branch requires `deepbuild/verdict` from the gate's app, and only a
-// person with admin, through the forge's own bypass, or the gate's app, by merging a pull request (#1331), updates it:
-// so no agent's credential merges or pushes it. Only such a person makes, moves or deletes a `deep/approved/` tag.
+// person with admin, through the forge's own bypass, or the gate's app, fast-forwarding it to a merge commit it judged
+// (#1331, #4415), updates it: so no agent's credential merges or pushes it. Only such a person makes, moves or deletes a `deep/approved/` tag.
 type Obj = Record<string, unknown>;
 
 /** The commit status context the gate's verdict is delivered under, and the one the default branch requires. */
 export const CONTEXT = 'deepbuild/verdict';
 /** GitHub's role ID for a repo's admins: the person who lands by hand bypasses through it. */
 const ADMIN = { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' };
-/** The gate's app lands a change it passed (#1331): through a pull request's merge only, never a push. */
-const landsBy = (gate: number): Obj => ({ actor_id: gate, actor_type: 'Integration', bypass_mode: 'pull_request' });
+/** The gate's app lands a change it passed (#1331) as a ref update of main to the very commit it judged (#4415), which no pull request's merge can be. */
+const landsBy = (gate: number): Obj => ({ actor_id: gate, actor_type: 'Integration', bypass_mode: 'always' });
 
 /** The rulesets, by the apps' IDs. The plants are wrong programs: a rule that reads the context alone, and rules that let the agents' app merge, push the default branch or push an approval tag. */
 export function rulesets(o: { gate: number; agents: number | null; plant?: string }): Obj[] {

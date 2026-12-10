@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { Asks, PlanInput } from '@deepbuild/asks';
+import { ADAPTERS } from '@deepbuild/adapters';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
@@ -15,8 +16,10 @@ import { repoRoot, type Rule } from './rules.js';
 import { formBreaks, ONE_PR } from './rule-drafts.js';
 import type { HookMeta, Plant } from './wire.js';
 import { couldDo, SECRET_NAME, struck, type Found, type Reach } from './could-do.js';
+import { registry } from './socket-adapters.js';
 
 type Obj = Record<string, unknown>;
+const rewriters = new Set(registry().names().filter((name) => registry().get(name).caps.rewrite));
 interface Requirement { id: string; text: string }
 /** What an offered step does, by the guard engine's effect classes; commit counts only where your rules reserve it. */
 export type Effect = 'commit' | 'push' | 'pr' | 'merge' | 'dispatch' | 'send' | 'delete' | 'spend';
@@ -266,7 +269,6 @@ export class Questions {
   async card(meta: HookMeta, questions: Obj[], requirements: Requirement[]): Promise<CardReply> {
     const answers: Record<string, string> = {};
     const said: string[] = [];
-    const claude = meta.agent !== 'codex';
     for (const q of questions) {
       const text = String(q.question ?? '');
       const labels = (Array.isArray(q.options) ? q.options as Obj[] : []).map((o) => String(o.label ?? ''));
@@ -306,7 +308,7 @@ export class Questions {
       }
       said.push(this.first(meta.session, text) ? `DeepBuild: raise this through deep_ask with its options and what it is pinned to, or decide it and go on: "${text}".` : 'DeepBuild: decide it and go on.');
     }
-    return claude && Object.keys(answers).length === questions.length ? { answers } : { reason: said.join('\n') };
+    return rewriters.has(ADAPTERS[meta.agent] ?? meta.agent) && Object.keys(answers).length === questions.length ? { answers } : { reason: said.join('\n') };
   }
 }
 

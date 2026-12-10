@@ -11,7 +11,7 @@ const NO_CAPTURE: &str =
 
 pub struct HeadlessAppContext;
 
-pub fn headless_context() -> HeadlessAppContext {
+pub fn headless_context(_: Arc<deep_gpu::device::Gpu>) -> HeadlessAppContext {
     HeadlessAppContext
 }
 
@@ -25,6 +25,10 @@ impl RenderImage {
     pub fn new(_: impl IntoIterator<Item = image::Frame>) -> Self {
         RenderImage
     }
+}
+
+pub fn frame(picture: image::RgbaImage) -> image::Frame {
+    image::Frame::new(picture)
 }
 
 #[derive(Clone, Debug)]

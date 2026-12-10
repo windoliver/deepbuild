@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -43,9 +43,28 @@ export function lockedNpm(root) {
     .map(([path, entry]) => ({ ...entry, path, name: path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length) }));
 }
 
+const CARGO_WORKSPACES = ['.', 'crates/deep-typeset'];
+
+export const cargoWorkspaces = (root) => CARGO_WORKSPACES.filter((at) => at === '.' || existsSync(join(root, at, 'Cargo.lock')));
+
 function lockedCrates(root) {
-  const run = spawnSync('cargo', ['metadata', '--locked', '--offline', '--format-version', '1'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 30 });
-  if (run.error || run.status !== 0) throw Error(`cargo metadata --locked --offline could not read Cargo.lock (${run.error ? `spawn ${run.error.code}` : run.stderr.trim().split('\n').at(-1)})`);
+  const judged = new Map(), added = [];
+  for (const workspace of cargoWorkspaces(root)) {
+    const before = judged.size;
+    for (const crate of workspaceCrates(join(root, workspace), workspace)) {
+      const key = `${crate.name} ${crate.version}`;
+      if (!judged.has(key) || (judged.get(key).development && !crate.development)) judged.set(key, crate);
+    }
+    const count = judged.size - before;
+    added.push(workspace === '.' ? plural(count, 'crate') : `${count} more in ${posix.join(workspace, 'Cargo.lock')}`);
+  }
+  return { crates: [...judged.values()], counted: added.join(' and ') };
+}
+
+function workspaceCrates(cwd, workspace) {
+  const lock = join(workspace, 'Cargo.lock');
+  const run = spawnSync('cargo', ['metadata', '--locked', '--offline', '--format-version', '1'], { cwd, encoding: 'utf8', maxBuffer: 2 ** 30 });
+  if (run.error || run.status !== 0) throw Error(`cargo metadata --locked --offline could not read ${lock} (${run.error ? `spawn ${run.error.code}` : run.stderr.trim().split('\n').at(-1)})`);
   const { packages, resolve, workspace_members: members } = JSON.parse(run.stdout);
   const byId = new Map(packages.map((crate) => [crate.id, crate]));
   const dependencies = new Map(resolve.nodes.map(({ id, deps }) => [id, deps]));
@@ -79,9 +98,9 @@ function installedPackages(root) {
 }
 
 export function licenseFindings(root, { allow, dev_allow: developmentOnly, exceptions }) {
-  let crates, packages;
+  let crates, counted, packages;
   try {
-    [crates, packages] = [lockedCrates(root), installedPackages(root)];
+    [{ crates, counted }, packages] = [lockedCrates(root), installedPackages(root)];
   } catch (error) {
     return [['BLOCKED', error.message]];
   }
@@ -100,7 +119,7 @@ export function licenseFindings(root, { allow, dev_allow: developmentOnly, excep
   if (findings.length) return findings;
   const distinct = new Set(held.map(({ expression }) => expression)), absent = packages.filter((judged) => judged.absent).length;
   return [
-    ['PASS', `${plural(crates.length, 'crate')} and ${plural(packages.length, 'npm package')} read, ${plural(distinct.size, 'distinct expression')}; ${plural(allow.length, 'license')} allowed, ${developmentOnly.length} more for development only, ${plural(used.size, 'exception row')} used`],
+    ['PASS', `${counted} and ${plural(packages.length, 'npm package')} read, ${plural(distinct.size, 'distinct expression')}; ${plural(allow.length, 'license')} allowed, ${developmentOnly.length} more for development only, ${plural(used.size, 'exception row')} used`],
     ...[...used].map((row) => ['NOTE', `the exception row ${row.package} ${row.version} under ${row.license} is used: ${row.why}`]),
     ...(absent ? [['NOTE', `${plural(absent, 'optional npm package')} of another platform ${absent === 1 ? "isn't" : "aren't"} installed here, read from package-lock.json's own license field`]] : []),
   ];

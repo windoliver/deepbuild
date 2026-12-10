@@ -13,11 +13,15 @@
 //! #1056 adds `index_record` and `cross_index`: a pixel look's per-frame index records, compared
 //! across GPU families (records.rs).
 
+use deep_fonts as _;
+
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
+mod backend_name;
 mod blur;
 mod budget;
+mod buffer_call;
 mod calibrate;
 mod calls;
 mod columns;
@@ -26,6 +30,7 @@ mod compile;
 mod conformance;
 mod counting;
 mod effects;
+mod emission;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -35,6 +40,7 @@ mod fix;
 mod fixtures;
 mod flat;
 mod flows2d;
+mod frame_guard;
 mod frames;
 mod full_lane;
 mod golden;
@@ -44,24 +50,34 @@ mod hdr;
 mod hidden;
 mod host;
 use deep_groups_render::indexed;
+mod collection_lod;
 mod insets;
 mod interp_suite;
+mod kept;
 mod levels;
 mod live;
 mod liveview;
 mod lod;
 mod look_ops;
 mod marks2d;
+mod marks2d_call;
+mod material_at;
+mod merge;
 mod op_transition;
 mod opframe;
+mod others;
+mod over_limit;
+mod paint;
 mod parity;
 mod particles;
 mod passes;
 mod physics;
 mod plugin;
 mod print2d;
+mod probes;
 mod records;
 mod reference;
+mod refusal;
 mod regions;
 mod relation;
 mod reseed;
@@ -86,9 +102,11 @@ mod trails;
 mod validation;
 mod video;
 mod view3d;
+mod view3d_args;
+mod view3d_reply;
 mod waiver;
 mod warm;
-#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -113,12 +131,16 @@ use crate::worker::Worker;
 /// The wrong programs, each reachable only through `--planted` (README: Planted programs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Planted {
+    MaskSkipsFeather,
+    MaskLuminanceAsAlpha,
+    AllocatesEachFrame,
     /// #466: an operator transition aligned on its progress's half, not its output's coverage.
     MosaicRevealByProgress,
     /// #432's wrong warm-ups (tests/acceptance/432/README.md: Planted programs): only the
     /// feature sets in use at t = 0; only each variant set's default option's fused chain; only
     /// the pipelines that draw into the view.
     WarmsInUseAtT0,
+    KeepsUnreadDepth,
     FusesDefaultOptions,
     WarmsViewOnly,
     /// #431's wrong programs (tests/acceptance/431/README.md: Planted programs).
@@ -129,11 +151,14 @@ pub enum Planted {
     NoDivergenceRule,
     BackdropAfterSeeThrough,
     PeriodFirstOctave,
+    VoronoiTrigHash,
     /// #458's wrong programs (tests/acceptance/458/pairs/README.md: Planted programs): an
     /// `instance@1`'s elements write nothing to the velocity target; the GPU layer composites a
     /// group whose blend is multiply as screen.
     InstancedSkipsVelocity,
     GpuLayerMultiplyAsScreen,
+    VelocityTargetFourF32,
+    VelocityTarget8bit,
     /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
     LightSumClamped,
     ExposureAfterToneMap,
@@ -367,18 +392,17 @@ pub enum Planted {
     ReleasesAtRevision,
     /// #417's: the look switch's clock stops at the request, before the new look is on screen.
     StopsAtRequest,
-    /// #462's wrong programs (tests/acceptance/462/README.md: Planted programs): strokes drawn
-    /// where the previous frame's camera put them; each side of a region's edge clipped by its own
-    /// copy of the edge; status drawn in the look under it; motifs written into the document.
+    /// #462's (tests/acceptance/462/README.md: Planted programs): strokes at the last frame's
+    /// camera; a region edge's sides clipped apart; status in the look; motifs in the document.
     StrokesFromPreviousFrame,
     RegionSidesClipIndependently,
     StatusInLook,
     MotifsWriteDocument,
-    /// #421's wrong programs (tests/acceptance/421/README.md: Planted programs): front faces
-    /// chosen without the world determinant; coplanar ties left to a submission order that turns
-    /// over each frame; a spot's lumens spread over its cone; status outlines tone mapped.
+    /// #421's (tests/acceptance/421/README.md: Planted programs): winding without the world
+    /// determinant; ties by a turning submission order; lumens over a cone; status tone mapped.
     WindingIgnoresDeterminant,
     TiesBySubmission,
+    TiesRankOnSetChange,
     SpotCountsCone,
     StatusBeforeToneMap,
     /// #418's: the bloom's lens dirt laid over the frame instead of multiplying its light.
@@ -393,10 +417,11 @@ pub enum Planted {
     TrustsWriteIndex,
     DropsSwizzleLast,
     NoiseWeightHalved,
+    AddsWholeIntervals,
+    JudgesAddedIntervals,
     SettlesWithFallback,
-    /// #423's wrong programs (tests/acceptance/423/README.md: Planted programs): the
-    /// metallic-roughness map decoded from sRGB; a PNG's gAMA applied as it decodes; every map
-    /// sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
+    /// #423's wrong programs: the metallic-roughness map decoded from sRGB; a PNG's gAMA applied as
+    /// it decodes; every map sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
     MrFromSrgb,
     AppliesImageGamma,
     AnisotropyOne,
@@ -406,8 +431,7 @@ pub enum Planted {
     /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
     /// environment light alone; metallic premixed into one F0 before shading.
     DrawsBlack,
-    /// #463's wrong program (tests/acceptance/463/README.md: Planted programs): `art.halftone_pop`
-    /// drawn with `art.dot`'s passes.
+    /// #463's wrong program: `art.halftone_pop` drawn with `art.dot`'s passes.
     HalftonePopTakesDotPasses,
     InkFillFlat,
     RimKeepsFirst,
@@ -448,6 +472,8 @@ pub enum Planted {
     IesPeakNormalized,
     CascadeUnsnapped,
     CascadeFilterInTexels,
+    SunShadowAcne,
+    SunShadowDroppedAtGrazing,
     CascadeNoPenumbraReach,
     LocalMapIgnoresT,
     LocalMapRekeysOnAnyT,
@@ -573,6 +599,11 @@ pub enum Planted {
     RepeatsLastReading,
     DropsUnresolvedFrames,
     LadderActsInBudgetRun,
+    ReaderCountsEveryProcess,
+    JudgeIgnoresGpuOthers,
+    ReaderZeroWhenUnread,
+    JudgesTimeAlone,
+    CountsClearAsWritten,
     /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
     TimesEachPassAlone,
     TakesFirstMeasurementAsLimit,
@@ -646,6 +677,10 @@ pub enum Planted {
     /// holds the step before its own; a pixel takes its cell's role before the rebuild.
     GridKeepsPreviousStep,
     GridRoleBeforeRebuild,
+    SimplifyKeepsFallingLevel,
+    ProbeCopiesReportedErrors,
+    MergeSharesByPositions,
+    CollectionProxyIgnoresMemberEdit,
 }
 
 impl Planted {
@@ -691,6 +726,7 @@ impl Planted {
     fn parse(name: &str) -> Option<Planted> {
         Some(match name {
             "warms_in_use_at_t0" => Planted::WarmsInUseAtT0,
+            "keeps_unread_depth" => Planted::KeepsUnreadDepth,
             "fuses_default_options" => Planted::FusesDefaultOptions,
             "warms_view_only" => Planted::WarmsViewOnly,
             "velocity_from_previous_frame" => Planted::VelocityFromPreviousFrame,
@@ -700,8 +736,14 @@ impl Planted {
             "no_divergence_rule" => Planted::NoDivergenceRule,
             "backdrop_after_see_through" => Planted::BackdropAfterSeeThrough,
             "period_first_octave" => Planted::PeriodFirstOctave,
+            "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
+            "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
+            "velocity_target_8bit" => Planted::VelocityTarget8bit,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
+            "mask_skips_feather" => Planted::MaskSkipsFeather,
+            "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
+            "allocates_each_frame" => Planted::AllocatesEachFrame,
             "light_sum_clamped" => Planted::LightSumClamped,
             "exposure_after_tone_map" => Planted::ExposureAfterToneMap,
             "ortho_camera_snaps_to_grid" => Planted::OrthoCameraSnapsToGrid,
@@ -854,6 +896,10 @@ impl Planted {
             "shifts_fill_two_codes" => Planted::ShiftsFillTwoCodes,
             "grid_keeps_previous_step" => Planted::GridKeepsPreviousStep,
             "grid_role_before_rebuild" => Planted::GridRoleBeforeRebuild,
+            "simplify_keeps_falling_level" => Planted::SimplifyKeepsFallingLevel,
+            "probe_copies_reported_errors" => Planted::ProbeCopiesReportedErrors,
+            "merge_shares_by_positions" => Planted::MergeSharesByPositions,
+            "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,
@@ -908,6 +954,7 @@ impl Planted {
             "motifs_write_document" => Planted::MotifsWriteDocument,
             "winding_ignores_determinant" => Planted::WindingIgnoresDeterminant,
             "ties_by_submission" => Planted::TiesBySubmission,
+            "ties_rank_on_set_change" => Planted::TiesRankOnSetChange,
             "spot_counts_cone" => Planted::SpotCountsCone,
             "status_before_tone_map" => Planted::StatusBeforeToneMap,
             "dirt_overlay" => Planted::DirtOverlay,
@@ -920,6 +967,8 @@ impl Planted {
             "trusts_write_index" => Planted::TrustsWriteIndex,
             "drops_swizzle_last" => Planted::DropsSwizzleLast,
             "noise_weight_halved" => Planted::NoiseWeightHalved,
+            "adds_whole_intervals" => Planted::AddsWholeIntervals,
+            "judges_added_intervals" => Planted::JudgesAddedIntervals,
             "settles_with_fallback" => Planted::SettlesWithFallback,
             "mr_from_srgb" => Planted::MrFromSrgb,
             "applies_image_gamma" => Planted::AppliesImageGamma,
@@ -958,6 +1007,8 @@ impl Planted {
             "ies_peak_normalized" => Planted::IesPeakNormalized,
             "cascade_unsnapped" => Planted::CascadeUnsnapped,
             "cascade_filter_in_texels" => Planted::CascadeFilterInTexels,
+            "sun_shadow_acne" => Planted::SunShadowAcne,
+            "sun_shadow_dropped_at_grazing" => Planted::SunShadowDroppedAtGrazing,
             "cascade_no_penumbra_reach" => Planted::CascadeNoPenumbraReach,
             "local_map_ignores_t" => Planted::LocalMapIgnoresT,
             "local_map_rekeys_on_any_t" => Planted::LocalMapRekeysOnAnyT,
@@ -1049,6 +1100,11 @@ impl Planted {
             "repeats_last_reading" => Planted::RepeatsLastReading,
             "drops_unresolved_frames" => Planted::DropsUnresolvedFrames,
             "ladder_acts_in_budget_run" => Planted::LadderActsInBudgetRun,
+            "reader_counts_every_process" => Planted::ReaderCountsEveryProcess,
+            "judge_ignores_gpu_others" => Planted::JudgeIgnoresGpuOthers,
+            "reader_zero_when_unread" => Planted::ReaderZeroWhenUnread,
+            "judges_time_alone" => Planted::JudgesTimeAlone,
+            "counts_clear_as_written" => Planted::CountsClearAsWritten,
             "times_each_pass_alone" => Planted::TimesEachPassAlone,
             "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
             "holds_input" => Planted::HoldsInput,
@@ -1074,13 +1130,29 @@ impl Planted {
                 Planted::Named(
                     named
                         .chain(particles::PLANTED)
+                        .chain(paint::PLANTED)
                         .chain(frames::PLANTED)
+                        .chain(budget::PLANTED)
+                        .chain(liveview::PLANTED)
+                        .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_scene3d_render::air::PLANTED)
+                        .chain(deep_scene3d_render::colored::PLANTED)
+                        .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
+                        .chain(deep_scene3d_render::volumes::PLANTED)
+                        .chain(deep_scene3d_render::data_volume::PLANTED)
+                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
+                        .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
+                        .chain(deep_canvas_scene3d::bake::PLANTED)
+                        .chain(emission::PLANTED)
+                        .chain(session3::PLANTED)
+                        .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1159,14 +1231,6 @@ impl App {
         Ok(self.window.as_ref().expect("opened above"))
     }
 
-    fn backend_name(&self) -> &'static str {
-        match self.backend {
-            Backend::Noop => "noop",
-            Backend::Gpu if cfg!(target_os = "macos") => "metal",
-            Backend::Gpu => "gpu",
-        }
-    }
-
     fn surface(&mut self) -> Value {
         let backend = self.backend_name();
         let (fps_cap, internal_scale) = (self.decision.fps_cap, self.decision.internal_scale);
@@ -1239,62 +1303,6 @@ impl App {
                 }
             }
             json!({"device_epoch": epoch, "resources": out})
-        })
-    }
-
-    fn buffer(&mut self, call: &Value) -> Value {
-        let size = call["size"].as_u64().unwrap_or(0);
-        let writes: Vec<(u64, Vec<u8>)> = call["writes"]
-            .as_array()
-            .map(|w| {
-                w.iter()
-                    .map(|x| {
-                        let bytes = x["bytes"]
-                            .as_array()
-                            .map(|b| b.iter().map(|v| v.as_u64().unwrap_or(0) as u8).collect())
-                            .unwrap_or_default();
-                        (x["offset"].as_u64().unwrap_or(0), bytes)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        self.worker.run(move |state| {
-            let device = match state.gpu.recover() {
-                Ok(d) => d,
-                Err(e) => return refused("no_device", e),
-            };
-            let d = &device.device;
-            let buffer = d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("deep-gpu buffer call"),
-                size,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
-                mapped_at_creation: false,
-            });
-            for (offset, bytes) in &writes {
-                device.queue.write_buffer(&buffer, *offset, bytes);
-            }
-            let staging = d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("deep-gpu buffer read back"),
-                size,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            let mut encoder = d.create_command_encoder(&Default::default());
-            encoder.copy_buffer_to_buffer(&buffer, 0, &staging, 0, size);
-            device.queue.submit([encoder.finish()]);
-            let (tx, rx) = std::sync::mpsc::channel();
-            staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
-            let _ = deep_gpu::wait::poll(d, "deep-gpu-layer::buffer");
-            if !matches!(rx.try_recv(), Ok(Ok(()))) {
-                return refused("no_read_back", "the buffer didn't map");
-            }
-            let read: Vec<u8> = match staging.slice(..).get_mapped_range() {
-                Ok(data) => data.to_vec(),
-                Err(e) => return refused("no_read_back", e.to_string()),
-            };
-            json!({"size": size, "read": read})
         })
     }
 
@@ -1396,7 +1404,7 @@ fn main() {
     }
     #[cfg(target_os = "macos")]
     {
-        use gpui_apple::metal_renderer::gpu_surfaces::{plant, Planted as Patch};
+        use deep_shell::ui::gpu_surfaces::{plant, Planted as Patch};
         plant(match planted {
             Some(Planted::DividesAlpha) => Patch::DividesAlpha,
             Some(Planted::DrawsSurfacesAfterScene) => Patch::AfterScene,
@@ -1455,8 +1463,18 @@ fn main() {
     } else {
         Path::Copy
     };
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     let mut app = App {
-        cx: window::headless_context(),
+        cx: window::headless_context(gpu),
         worker,
         backend,
         planted,

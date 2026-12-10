@@ -98,7 +98,33 @@ pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
 /// recompiles the items it changes once, on the frame it starts (Variant: an incremental
 /// recompile of the affected items on a switch), and a frame with the same picks loads nothing.
 pub(crate) fn load_at(sched: &mut Scheduler<'_>, session: &mut DocSession, form: &Value, t: i64) {
-    load_columns(sched, session, form, t, t);
+    load_columns(sched, session, form, t, t, None);
+}
+
+#[derive(Default)]
+pub(crate) struct ShownBefore {
+    pub(crate) rows: deep_canvas_motion::rows::Shown,
+    series: deep_canvas_physics::plot::Drawn,
+    pub(crate) number_locales: std::collections::BTreeSet<String>,
+}
+
+fn frame_loads(form: &Value) -> bool {
+    let items = form.get("items").and_then(Value::as_object);
+    let prompts = (items.into_iter().flatten())
+        .any(|(_, i)| deep_canvas_input::actions::prompt_of(i).is_some());
+    prompts
+        || form.get("variants").is_some()
+        || deep_canvas_physics::written::writes(form)
+        || !deep_canvas_scene3d::logic_mesh::skins(form).is_empty()
+}
+
+fn series_drawn<'s>(
+    planted: deep_canvas_physics::Planted,
+    shown: &'s mut BTreeMap<String, ShownBefore>,
+    doc: &str,
+) -> Option<&'s mut deep_canvas_physics::plot::Drawn> {
+    let before = planted.is("series_samples_at_frames");
+    before.then(|| &mut shown.entry(doc.to_string()).or_default().series)
 }
 
 /// [`load_at`], with each instancer column a world's outputs write set to its value at
@@ -109,6 +135,7 @@ fn load_columns(
     form: &Value,
     t: i64,
     columns: i64,
+    drawn: Option<&mut deep_canvas_physics::plot::Drawn>,
 ) {
     let writes = deep_canvas_physics::written::writes(form);
     let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
@@ -117,10 +144,10 @@ fn load_columns(
     }
     let mut shown = at(form, t);
     if writes {
-        deep_canvas_physics::written::write(shown.to_mut(), columns);
+        deep_canvas_physics::written::write(shown.to_mut(), columns, drawn);
     }
     if skins {
-        deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), t);
+        deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), None, t);
     }
     if session.document() != Some(shown.as_ref()) {
         session.load(sched, shown.as_ref());
@@ -193,8 +220,27 @@ impl Hub<'_> {
         self.forms.get(doc).map(|f| self.played(doc, f))
     }
 
+    pub(crate) fn put_form(&mut self, doc: &str, form: Value) -> Option<Value> {
+        self.loads.remove(doc);
+        self.forms.insert(doc.to_string(), form)
+    }
+
     /// Before a frame of `doc` at `t`: the session holds what that frame draws.
     pub(crate) fn load_frame(&mut self, doc: &str, t: i64) {
+        let Some(stored) = self.forms.get(doc) else {
+            return;
+        };
+        let loads = match self.loads.get(doc) {
+            Some(loads) => *loads,
+            None => {
+                let loads = frame_loads(stored);
+                self.loads.insert(doc.to_string(), loads);
+                loads
+            }
+        };
+        if !loads {
+            return;
+        }
         let Some(form) = self.played_form(doc) else {
             return;
         };
@@ -202,18 +248,14 @@ impl Hub<'_> {
             crate::physics::Planted::PreviousColumns,
         ));
         let shown = self.prompted(doc, &form, t);
+        let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
             if let Some(shown) = shown.as_ref().filter(|s| session.document() != Some(*s)) {
                 session.load(&mut self.sched, shown);
             }
             let columns = if previous { session.t() } else { t };
-            load_columns(
-                &mut self.sched,
-                session,
-                shown.as_ref().unwrap_or(&form),
-                t,
-                columns,
-            );
+            let form = shown.as_ref().unwrap_or(&form);
+            load_columns(&mut self.sched, session, form, t, columns, drawn);
         }
     }
 
@@ -230,12 +272,13 @@ impl Hub<'_> {
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
+        let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
             if session.document() != Some(&form) {
                 session.load(&mut self.sched, &form);
             }
             let columns = if previous { session.t() } else { t };
-            load_columns(&mut self.sched, session, &form, t, columns);
+            load_columns(&mut self.sched, session, &form, t, columns, drawn);
         }
     }
 
@@ -365,9 +408,10 @@ impl Hub<'_> {
             return;
         };
         let form = self.prompted(doc, &form, t).unwrap_or(form);
+        let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
             session.load(&mut self.sched, &form);
-            load_at(&mut self.sched, session, &form, t);
+            load_columns(&mut self.sched, session, &form, t, t, drawn);
         }
     }
 }

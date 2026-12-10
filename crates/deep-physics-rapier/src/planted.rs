@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 31] = [
+pub const PLANTED: [&str; 46] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -37,15 +37,42 @@ pub const PLANTED: [&str; 31] = [
     "world_2d_built_on_rapier3d",
     "wind_noise_from_platform_sin",
     "inertia_ignored",
+    "inertia_off_diagonal_dropped",
     "set_applies_both",
     "joint_ignores_frame_b_axis",
     "shapeless_mass_ignored",
+    "inertia_scale_above_zero_only",
+    "inertia_scale_own_centre",
+    "occurrences_rebuild_uses",
+    "take_reads_twice",
+    "motor_cap_held_at_stall",
+    "motor_cap_never_past_stall",
+    "flat_hit_speed_after_solve",
+    "flat_touching_never_cleared",
+    "flat_lookup_per_step",
+    "acceleration_over_frame",
+    "acceleration_across_launch",
+    "island_occurrences_in_finish_order",
+    "nav_reach_drop_both_ways",
+    "active_edges_unclamped",
 ];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped
 /// wind reads the closed function list's `noise`, gradient noise on the integer lattice hash.
 pub(crate) fn noise_from_sin(p: &[f64], seed: u32) -> f64 {
     deep_canvas::ops::sin(p.iter().sum::<f64>() + f64::from(seed))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kit {
+    SoftUnstepped,
+    DragEachSubstep,
+    SpringMassless,
+    SpringHeld,
+    WholeUnderwater,
+    InflateDropped,
+    TearsLate,
+    TearsEarly,
 }
 
 /// What a planted restore leaves out of the checkpoint it loads.
@@ -72,8 +99,8 @@ impl Rapier {
         match how {
             Restore::Whole => {}
             Restore::PosesOnly => {
-                let mut fresh: PhysicsWorld =
-                    bincode::deserialize(&built.state).expect("the built world loads back");
+                let (mut fresh, _): (PhysicsWorld, _) =
+                    crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 for (_, h) in &self.bodies {
                     let (from, to) = (&self.world.bodies[*h], &mut fresh.bodies[*h]);
                     to.set_position(*from.position(), true);
@@ -95,8 +122,8 @@ impl Rapier {
                 }
             }
             Restore::NoCoordinates => {
-                let fresh: PhysicsWorld =
-                    bincode::deserialize(&built.state).expect("the built world loads back");
+                let (fresh, _): (PhysicsWorld, _) =
+                    crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 self.world.multibody_joints = fresh.multibody_joints;
             }
         }

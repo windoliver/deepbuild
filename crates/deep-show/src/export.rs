@@ -12,6 +12,7 @@
 
 mod dieline;
 mod draft;
+mod exr;
 mod feed;
 mod fidelity;
 mod frames;
@@ -186,6 +187,8 @@ pub enum Guard {
     ShareUnescaped,
     ShareEmptyStillAllowed,
     ShareReadsAiField,
+    ExrWritesToneMapped,
+    ExrDepthHalf,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
 }
@@ -314,6 +317,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "share_unescaped" => Planted::Export(G::ShareUnescaped),
         "share_empty_still_allowed" => Planted::Export(G::ShareEmptyStillAllowed),
         "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
+        "exr_writes_tone_mapped" => Planted::Export(G::ExrWritesToneMapped),
+        "exr_depth_half" => Planted::Export(G::ExrDepthHalf),
         other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
     })
 }
@@ -660,6 +665,7 @@ pub enum Span {
     Between(EvalTime, EvalTime),
     Still(EvalTime),
     Marker(String),
+    Asset(String),
     /// #507: each stage's settled still, the pdf handout's pages.
     Stages,
     /// A range form the issue lists that this build does not write, by its name.
@@ -684,11 +690,14 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         Some(Value::String(w)) if w == "stages" => Span::Stages,
         Some(Value::Array(a)) if a.len() == 2 => Span::Between(at(&a[0])?, at(&a[1])?),
         Some(Value::Object(o)) => match (o.get("still"), o.get("ranges"), o.get("frames")) {
-            (Some(Value::Object(st)), _, _) => match (st.get("t"), st.get("marker")) {
-                (Some(t), None) => Span::Still(at(t)?),
-                (None, Some(m)) => Span::Marker(m.as_str()?.to_string()),
-                _ => return None,
-            },
+            (Some(Value::Object(st)), _, _) => {
+                match (st.get("t"), st.get("marker"), st.get("asset")) {
+                    (Some(t), None, None) => Span::Still(at(t)?),
+                    (None, Some(m), None) => Span::Marker(m.as_str()?.to_string()),
+                    (None, None, Some(a)) => Span::Asset(a.as_str()?.to_string()),
+                    _ => return None,
+                }
+            }
             (_, Some(_), _) => Span::Unbuilt("ranges"),
             (_, _, Some(_)) => Span::Unbuilt("frames"),
             _ => return None,

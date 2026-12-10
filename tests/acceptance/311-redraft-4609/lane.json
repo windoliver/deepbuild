@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times 5 runs of 102,000 event validations against 20 µs at p95, judged with each run's cores idle from os.cpus() ticks and its load", "timed": ["budgets.test.ts"] }

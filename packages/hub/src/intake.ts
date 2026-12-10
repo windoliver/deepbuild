@@ -411,21 +411,25 @@ export class Intake implements IntakeService {
 
   // ---- Each pass.
 
-  async due(): Promise<void> {
+  async due(): Promise<boolean> {
     const folds = await this.folds();
+    let pending = false;
     if (!this.restored) {
       this.restored = true;
       for (const f of folds.values()) if (!f.applied && !f.refused) await this.again(f);
     }
     const now = this.o.now();
     for (const f of folds.values()) {
+      pending ||= !f.applied && !f.refused;
       if (!f.applied || !f.ask || !f.brief) continue;
+      pending ||= f.held.size < f.brief.held.length || !!f.brief.every;
       for (const [i, h] of f.brief.held.entries()) {
         if (f.held.has(i) || (h.due !== null && Date.parse(h.due) > now)) continue;
         await this.hold(f, i, h);
       }
       if (f.brief.every && f.made && !f.made.repo) await this.tick(f, now);
     }
+    return pending;
   }
   /**
    * A repeat job's schedule on this pass (the passes never overlap): a run open on the record that this hub isn't

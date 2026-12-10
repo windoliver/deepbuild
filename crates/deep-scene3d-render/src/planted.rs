@@ -1,6 +1,10 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
-use crate::{ao, cull, dof, fill, flare, local, local_tone, mirror, surface, water};
+use crate::{
+    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, motion, shafts, surface,
+    volumes, water,
+};
+use deep_gpu::counted::CountedView as _;
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -14,6 +18,7 @@ pub struct Planted {
     pub keeps_mirror: bool,
     /// #2516: the main loop, uniform directions, or endpoints alone instead of visibility.
     pub ao: ao::Planted,
+    pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
@@ -30,6 +35,8 @@ pub struct Planted {
     pub absolute_positions: bool,
     /// #431: a material operator's `sample_grad` takes implicit derivatives.
     pub sample_grad_implicit: bool,
+    pub cull_ignores_offset_max: bool,
+    pub ids_without_offset: bool,
     /// #431: the opaque scene's copy is taken after the see-through parts draw.
     pub backdrop_after_see_through: bool,
     /// The output pass encodes its result twice.
@@ -67,9 +74,14 @@ pub struct Planted {
     pub local_tone: local_tone::Planted,
     /// #166: the water's wrong program.
     pub water: water::Planted,
+    pub shafts: shafts::Planted,
+    pub volumes: volumes::Planted,
+    pub data_volume: crate::data_volume::Planted,
     /// #421: opaque solids submitted in an order that turns over each frame, ties left to the
     /// depth test.
     pub ties_by_submission: bool,
+    pub ties_rank_on_set_change: bool,
+    pub ties_new_map_each_frame: bool,
     /// #421: a spot's lumens spread over its cone, cd = lm ÷ 2π(1 − cos outer).
     pub spot_counts_cone: bool,
     /// #421: status outlines drawn through the tone map.
@@ -89,8 +101,11 @@ pub struct Planted {
     pub drops_clouds: bool,
     /// #422: a cascade's map reused while the scene's solid count holds.
     pub cascade_cache_keeps_stale: bool,
+    pub key_shadow_keeps_stale: bool,
     /// #422: the environment prefiltered one roughness mip per frame from the session's first.
     pub prefilter_over_frames: bool,
+    pub prefilter_fast_always: bool,
+    pub atmosphere_tables_every_frame: bool,
     /// #503: a video background's frame prefiltered into the environment, keyed per frame.
     pub video_background_prefiltered: bool,
     /// #1174: screen-size labels draw in the geometry pass at the internal size, before the
@@ -107,6 +122,7 @@ pub struct Planted {
     pub ids_ignore_mask: bool,
     /// #424: a cutaway clips the color pass alone, never the shadow passes.
     pub cuts_color_only: bool,
+    pub probe_grid_no_visibility: bool,
     /// #1173: the geometry pass draws one sample a pixel, as the base drew it.
     pub single_sample: bool,
     /// #1173: each frame's resolve blends in half of the previous frame's.
@@ -120,6 +136,8 @@ pub struct Planted {
     pub local: local::Planted,
     /// #1634: the fill lights' wrong programs.
     pub fill: fill::Planted,
+    pub captures: captures::Planted,
+    pub colored: crate::colored::Planted,
     /// #484: the cull's wrong programs.
     pub cull: cull::Plants,
     /// #484: the object-ID pass writes a row's place in the compacted list.
@@ -138,6 +156,9 @@ pub struct Planted {
     pub uploads_every_transform: bool,
     /// #1903: the warm-up at check makes a pipeline for each item, keyed by item, not by feature set.
     pub warms_per_item: bool,
+    pub texture_per_frame: bool,
+    pub sampler_per_frame: bool,
+    pub view_per_frame: bool,
     /// #537: a terrain overlay keeps the grid it holds when a frame seeks to another step.
     pub overlay_keeps_grid_on_seek: bool,
     pub cover_keeps_planar_uv: bool,
@@ -166,4 +187,36 @@ pub struct Planted {
     /// #3507: the overdraw view's count of what the geometry pass shades leaves the depth test
     /// out.
     pub shaded_count_skips_depth_test: bool,
+}
+
+impl Planted {
+    pub(crate) fn per_frame(&self, d: &deep_gpu::counted::Wgpu, kept: &mut Option<wgpu::Texture>) {
+        if self.texture_per_frame {
+            texture(d);
+        }
+        if self.sampler_per_frame {
+            d.create_sampler(&wgpu::SamplerDescriptor::default());
+        }
+        if self.view_per_frame {
+            let kept = kept.get_or_insert_with(|| texture(d));
+            kept.counted_view(&Default::default());
+        }
+    }
+}
+
+fn texture(d: &deep_gpu::counted::Wgpu) -> wgpu::Texture {
+    d.create_texture(&wgpu::TextureDescriptor {
+        label: Some("planted per frame"),
+        size: wgpu::Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
 }

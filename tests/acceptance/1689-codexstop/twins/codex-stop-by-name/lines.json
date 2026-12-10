@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": ["        if (session && !meta.watchOnly && stopTurnRead(meta.agent, meta.fields) === 'payload.turn_id') await this.judging.codexStop(meta, data, live).catch(() => undefined);"],
+      "wrong": ["        if (session && meta.agent === 'codex' && !meta.watchOnly && stopTurnRead(meta.agent, meta.fields) === 'payload.turn_id') await this.judging.codexStop(meta, data, live).catch(() => undefined);"]
+    }
+  ]
+}

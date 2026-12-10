@@ -36,7 +36,7 @@ pass. A missing TLC (no `tla2tools.jar`, or no Java runtime that runs) fails wit
 On the reference Mac (the GPUI tests are INCONCLUSIVE off macOS):
 
 ```
-cargo test --locked -p deep-text --test acceptance_4428 -- --test-threads 1
+cargo test --locked -p deep-marks-render --test acceptance_4428 -- --test-threads 1
 npx vitest run --root tests/acceptance/4428 --no-file-parallelism
 ```
 

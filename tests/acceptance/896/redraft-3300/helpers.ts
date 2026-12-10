@@ -14,6 +14,10 @@ export * from '../helpers.ts';
  * is the same on every Mac.
  */
 export const LOAD_AT_REST = 1;
+/** A made-up run's idle cores over it, in thousandths of a core: four, at rest. judgeLimit reads a run with under one core idle,
+ * or none read, as loaded (#4609); `node benchmarks/canvas.mjs judge` reads them as `idle` (canvas-judge.mjs `idleOf`).
+ */
+export const IDLE_AT_REST = 4000;
 
 const CPU_STAGES = STAGES.filter((s) => s !== 'gpu');
 
@@ -37,11 +41,11 @@ export function settledReading(make: (run: number, k: number) => Made): JsonObje
   return { task: SETTLED.id, fingerprint: referenceFingerprint('release'), items: ITEMS, patches: PATCHES,
     runs: five((run) => {
       const s = samples(run, (k) => make(run, k));
-      return { p95_ms: percentile(s.map((x) => x['ms'] as number), 0.95), samples: s, loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST };
+      return { p95_ms: percentile(s.map((x) => x['ms'] as number), 0.95), samples: s, loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST, idle: IDLE_AT_REST };
     }) };
 }
 /** A patch-dirty reading on boards of `sizes` whose sample `k` of a run is `make(run, items, k)`; every run at rest. */
 export function dirtyReading(make: (run: number, items: number, k: number) => Made, sizes: number[] = [SMALL, ITEMS]): JsonObject {
   return { task: DIRTY.id, fingerprint: referenceFingerprint('release'), patches: PATCHES,
-    runs: five((run) => ({ boards: sizes.map((items) => ({ items, samples: samples(run, (k) => make(run, items, k)) })), loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST })) };
+    runs: five((run) => ({ boards: sizes.map((items) => ({ items, samples: samples(run, (k) => make(run, items, k)) })), loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST, idle: IDLE_AT_REST })) };
 }

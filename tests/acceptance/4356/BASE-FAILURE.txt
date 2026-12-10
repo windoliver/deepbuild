@@ -1,0 +1,52 @@
+The #4356 suite run once at base commit 51a747be4a96a6e66dc52c3587e975cb1af45972 (no implementation of #4356), on
+December 3, 2026, on macOS 27.2 arm64 (shared; 1-minute load about 10 while it ran), Node 26.14.0, vitest 5.0.5,
+cargo and rustc 1.99.1. The debug deep-physics was built first through scripts/lease: the first try got no build grant
+in 30 min and printed INCONCLUSIVE; the second got one and finished (exit 0).
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4356 --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 5 failed (5); Tests 13 failed | 1 passed (14); 3.8 s. Every right test that reads a new read fails
+because the base refuses the read at check: angular_velocity and joint_velocity are no read of its list
+(physics.missing_field at outputs/<id>/read), so each bake answers ok: false; AC4's refusal fails because the base's
+code is physics.missing_field, not out_of_range. Every planted test fails because the base's runner doesn't know the
+planted name and answers {"ok":false,"code":"bad_input"} with exit 2. The one that passes is AC5's merge-base test
+(worlds that use neither new read keep the base's step hashes and bake bytes), which holds at the base by
+construction: its literal values were taken from these same calls on this base's build. None fails at an import, in a
+build or at a timeout; none is BLOCKED or INCONCLUSIVE.
+
+Before this run the fixtures were probed at the base through the bodies' own states (bake bodies, deg/s and m/s): the
+torque spin-up reads angular z 114.595 at 1 s; the rolling ball's |v| / (|w| (pi/180) r) reads 0.99994 at 1 s; the
+separate hinge reads 90.000 deg/s, the articulated 89.928 deg/s and the slider 1.5000 m/s from 0.5 s on, while their
+joint_coordinate reads 44.2 deg, 44.1 deg and 0.74 m at 0.5 s; the ramp crosses 45 deg/s between steps 94 and 95
+(0.785 s, the step fraction 0.245); and a seek of the three-joint world with the old reads restores step 119 and gives
+playing's step hash and samples at step 120 exactly. No implementation of the new reads was modelled, so that a right
+program passes the right tests and each twin is caught is argued from these readings, not run. No file was run a
+second time; no test, helper or fixture changed after the run.
+
+Each failing test and its first lines (cut at 260 characters):
+   FAIL  ac1-angular-velocity.test.ts > AC1 #4356.5462c2f8 angular_velocity reads a body's spin in deg/s > AC1 #4356.5462c2f8 a body of inertia [0.5, 0.5, 0.5] under a constant (0, 0, 1) N·m torque from rest reads angular_velocity (0, 0, 114.59) deg/s within 1%
+  AssertionError: spin: the bake is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["spin"],"path":"outputs/spin/read","actual":"angular_velocity","t":null,"what":"outputs/spin needs a read: on
+   FAIL  ac1-angular-velocity.test.ts > AC1 #4356.5462c2f8 angular_velocity reads a body's spin in deg/s > AC1 #4356.5462c2f8 an expr over angular_velocity and velocity on a sphere of radius 0.5 m rolling at 1 s reads |v| / (|ω| · (π / 180) · r) = 1.00 withi
+  AssertionError: ratio: the bake is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["ratio"],"path":"outputs/ratio/reads/w/read","actual":"angular_velocity","t":null,"what":"outputs/ratio/read
+   FAIL  ac1-angular-velocity.test.ts > AC1 #4356.5462c2f8 angular_velocity reads a body's spin in deg/s > AC1 #4356.5462c2f8 (planted: angular_velocity_in_rad) a backend reading angular_velocity in rad/s fails the spin-up and the rolling ratio
+  AssertionError: deep-physics --planted angular_velocity_in_rad exits 0; stdout: {"ok":false,"code":"bad_input"}
+   FAIL  ac2-joint-velocity.test.ts > AC2 #4356.21aebe74 joint_velocity reads a driven hinge's and slider's speed > AC2 #4356.21aebe74 a separate and an articulated hinge driven at 90 deg/s read joint_velocity 90 deg/s within 1%, and a slider driven at 1.5 m/s r
+  AssertionError: spin_speed: the bake is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["spin_speed"],"path":"outputs/spin_speed/read","actual":"joint_velocity","t":null,"what":"outputs/spin_
+   FAIL  ac2-joint-velocity.test.ts > AC2 #4356.21aebe74 joint_velocity reads a driven hinge's and slider's speed > AC2 #4356.21aebe74 (planted: joint_velocity_reads_coordinate) a backend returning joint_coordinate for joint_velocity fails on every joint
+  AssertionError: deep-physics --planted joint_velocity_reads_coordinate exits 0; stdout: {"ok":false,"code":"bad_input"}
+   FAIL  ac2-joint-velocity.test.ts > AC2 #4356.21aebe74 joint_velocity reads a driven hinge's and slider's speed > AC2 #4356.21aebe74 (planted: joint_velocity_reads_zero) a backend returning 0 for joint_velocity fails on every joint
+  AssertionError: deep-physics --planted joint_velocity_reads_zero exits 0; stdout: {"ok":false,"code":"bad_input"}
+   FAIL  ac3-crossing.test.ts > AC3 #4356.eb8f4074 crossings watch joint_velocity > AC3 #4356.eb8f4074 a joint_velocity output with crossings: [45] on a hinge spinning up from 0 to 90 deg/s writes one crossing occurrence, direction 1, at the step-interpolated fl
+  AssertionError: rate: the bake is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["rate"],"path":"outputs/rate/read","actual":"joint_velocity","t":null,"what":"outputs/rate needs a read: one
+   FAIL  ac3-crossing.test.ts > AC3 #4356.eb8f4074 crossings watch joint_velocity > AC3 #4356.eb8f4074 (planted: joint_velocity_crossing_at_step) a backend writing the crossing at the flick of the step it ends in fails the step-interpolated flick
+  AssertionError: deep-physics --planted joint_velocity_crossing_at_step exits 0; stdout: {"ok":false,"code":"bad_input"}
+   FAIL  ac4-refused.test.ts > AC4 #4356.c6be19d5 joint_velocity is refused on a joint other than a hinge or slider > AC4 #4356.c6be19d5 joint_velocity on a fixed joint and on a ball joint is refused at check with out_of_range, naming the output
+  AssertionError: fixed: no out_of_range issue names outputs/tie_speed/from or outputs/tie_speed/read; issues: [{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["tie_speed"],"path":"outputs/tie_speed/read","actual":"joint_vel
+   FAIL  ac4-refused.test.ts > AC4 #4356.c6be19d5 joint_velocity is refused on a joint other than a hinge or slider > AC4 #4356.c6be19d5 (planted: joint_velocity_on_any_joint) a backend accepting joint_velocity on any joint fails on both
+  AssertionError: deep-physics --planted joint_velocity_on_any_joint exits 0; stdout: {"ok":false,"code":"bad_input"}
+   FAIL  ac5-seek-and-unchanged.test.ts > AC5 #4356.b833eaf2 a seek equals playing, and worlds without the new reads keep the merge base's hashes and bytes > AC5 #4356.b833eaf2 a seek to 1 s of a world reading angular_velocity and joint_velocity matches playing
+  AssertionError: played: the bake is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["spin_speed"],"path":"outputs/spin_speed/read","actual":"joint_velocity","t":null,"what":"outputs/spin_spee
+   FAIL  ac5-seek-and-unchanged.test.ts > AC5 #4356.b833eaf2 a seek equals playing, and worlds without the new reads keep the merge base's hashes and bytes > AC5 #4356.b833eaf2 (planted: joint_velocity_from_last_step) a backend reading joint_velocity from a prev
+  AssertionError: deep-physics --planted joint_velocity_from_last_step exits 0; stdout: {"ok":false,"code":"bad_input"}
+   FAIL  ac5-seek-and-unchanged.test.ts > AC5 #4356.b833eaf2 a seek equals playing, and worlds without the new reads keep the merge base's hashes and bytes > AC5 #4356.b833eaf2 (planted: step_hash_holds_joint_velocity) a backend hashing each joint's velocity int
+  AssertionError: deep-physics --planted step_hash_holds_joint_velocity exits 0; stdout: {"ok":false,"code":"bad_input"}

@@ -1,0 +1,12 @@
+{
+  "packages/adapters/src/transcripts.ts": [
+    {
+      "find": [
+        "              const tool = tools.get(String(block.tool_use_id));"
+      ],
+      "wrong": [
+        "              const tool = tools.get(String(block.tool_use_id)) === 'Bash' ? 'Read' : tools.get(String(block.tool_use_id));"
+      ]
+    }
+  ]
+}

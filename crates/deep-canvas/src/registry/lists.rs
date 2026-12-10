@@ -158,6 +158,28 @@ pub struct EntryDef {
     pub name: String,
     pub value: Value,
     pub since: String,
+    pub description: Option<String>,
+}
+
+impl EntryDef {
+    pub fn new(registry: &str, name: &str, value: Value, since: &str) -> Self {
+        EntryDef {
+            registry: registry.into(),
+            name: name.into(),
+            value,
+            since: since.into(),
+            description: None,
+        }
+    }
+}
+
+impl super::Registrar {
+    pub fn entry_described(&mut self, text: &str) -> &mut Self {
+        if let Some(e) = self.entries.last_mut() {
+            e.description = Some(text.into());
+        }
+        self
+    }
 }
 
 /// One rule's result on one entry.
@@ -172,7 +194,7 @@ pub struct RuleResult {
 }
 
 /// A kit's result on one entry: every rule's.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct KitResult {
     pub entry: String,
     pub rules: Vec<RuleResult>,
@@ -278,7 +300,7 @@ pub fn unisolated(def: &RegistryDef) -> Vec<&'static str> {
 }
 
 /// An entry after the seal or the pack check: where it came from and its kit's result.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SealedEntry {
     pub name: String,
     pub registry: String,
@@ -294,6 +316,7 @@ pub struct SealedEntry {
     pub kit: KitResult,
     /// Its fixture on its planted twin, for a registry whose entries carry one.
     pub twin: Option<KitResult>,
+    pub description: Option<String>,
 }
 
 impl SealedEntry {
@@ -310,6 +333,9 @@ impl SealedEntry {
         }
         if let Some(t) = &self.twin {
             out["twin_result"] = t.to_json();
+        }
+        if let Some(d) = &self.description {
+            out["description"] = json!(d);
         }
         out
     }
@@ -786,6 +812,7 @@ pub(super) fn seal(
             digest,
             kit,
             twin,
+            description: e.description,
         });
     }
     // Every step a pass compiles from resolves in `gpu.step@1`.

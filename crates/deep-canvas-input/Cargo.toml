@@ -15,3 +15,7 @@ deep-canvas = { path = "../deep-canvas" }
 # A control's smoothing and the follow channels it feeds are motion's follow (#489), read here.
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[dev-dependencies]
+# Issue #4394: the font folder's reader for the tests that shape text.
+deep-fonts = { path = "../deep-fonts" }

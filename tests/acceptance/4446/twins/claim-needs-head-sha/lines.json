@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": ["      const sent = isObj(params.arguments) ? params.arguments : {};"],
+      "wrong": [
+        "      const sent = isObj(params.arguments) ? params.arguments : {};",
+        "      if (tool === 'deep_claim' && typeof sent.commit !== 'string') throw refuse('missing_field', '/params/arguments/commit', 'Give commit: the full SHA git rev-parse HEAD prints.', '');"
+      ]
+    }
+  ]
+}

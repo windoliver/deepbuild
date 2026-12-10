@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/packs.ts": [
+    {
+      "find": [
+        "  shipped(canvas?: Canvas): Promise<Obj[]> {"
+      ],
+      "wrong": [
+        "  private firstRelease?: Promise<Obj[]>;",
+        "  shipped(canvas?: Canvas): Promise<Obj[]> { return canvas ? (this.firstRelease ??= this.shippedEachTime(canvas)) : (this.firstRelease ?? this.shippedEachTime()); }",
+        "  private shippedEachTime(canvas?: Canvas): Promise<Obj[]> {"
+      ]
+    }
+  ]
+}

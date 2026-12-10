@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: model.test.ts runs TLC under the Java that JAVA names, with the tla2tools.jar that TLA2TOOLS names, on formal/tla/LeaseKernel.tla and each of its .cfg files", "timed": [], "slow": ["model.test.ts"] }

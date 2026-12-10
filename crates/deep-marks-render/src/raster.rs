@@ -20,13 +20,13 @@ use deep_canvas_marks::data;
 use deep_canvas_marks::light;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::Verb;
-use deep_canvas_marks::scene::{self, Mark, Planted, Record, Rgb};
-use deep_canvas_marks::scene::{Blend, Drawn, Scope};
+use deep_canvas_marks::scene::{self, Blend, Drawn, Mark, Planted, Record, Rgb, Scope};
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
     bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
     stroke, Canvas, Scopes,
 };
+use deep_shell::ui::label::{shape as shape_label, Label};
 use serde_json::{json, Map, Value};
 use vello_cpu::kurbo::{Affine, Cap, RoundedRect, Shape};
 use vello_cpu::peniko::{Fill as FillRule, FontData, ImageAlphaType};
@@ -95,14 +95,14 @@ pub(crate) struct Anim {
 
 /// The host a text's layout asks for shaped strings and a counter's other strings.
 struct Host<'a> {
-    label: &'a deep_text_gpui::Label,
+    label: &'a Label,
     anim: &'a Anim,
     id: &'a str,
 }
 
 impl deep_canvas_marks::animator::Host for Host<'_> {
     fn shape(&mut self, text: &str) -> Arc<deep_text::Shaped> {
-        deep_text_gpui::shape(&deep_text_gpui::Label {
+        shape_label(&Label {
             text: text.to_string(),
             ..self.label.clone()
         })
@@ -252,7 +252,7 @@ pub(crate) struct Painter<'a, C> {
     pub(crate) store: Option<&'a std::path::Path>,
     /// The decoded images kept across frames; `None` decodes each image the painter draws.
     pub(crate) kept: Option<&'a RefCell<asset::Kept>>,
-    scopes: Scopes,
+    pub(crate) scopes: Scopes,
     pub(crate) zoom: f64,
     spans_apart: bool,
     /// Each text@1 item drawn, and each row of a text mark set (`<set>#<row key>`, #397): what
@@ -264,7 +264,7 @@ pub(crate) struct Painter<'a, C> {
 
 /// The planted run: each span the runs cut the text into shaped on its own, the pieces set side
 /// by side, so nothing kerns across a span's edge.
-fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_text::Shaped {
+fn shaped_apart(label: &Label, runs: &[scene::TextRun]) -> deep_text::Shaped {
     let text = label.text.as_str();
     let starts = deep_text::unicode::grapheme_starts(text);
     let mut cuts: Vec<usize> = runs
@@ -281,7 +281,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
         ..deep_text::Shaped::default()
     };
     for pair in cuts.windows(2) {
-        let piece = deep_text_gpui::shape(&deep_text_gpui::Label {
+        let piece = shape_label(&Label {
             text: text[byte(pair[0])..byte(pair[1])].to_string(),
             spans: Vec::new(),
             ..label.clone()
@@ -304,7 +304,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
 /// and `y` are its origin as the run places it: (#1215) in a vertical run its column's axis at the
 /// top of its place, with how it stands there, `upright` or `turned`.
 pub(crate) fn glyph_row(g: &deep_text::Glyph, role: Option<&str>, lang: Option<&str>) -> Value {
-    let font = deep_text::face_of(&g.font).map(|f| format!("crates/deep-text/fonts/{}", f.file));
+    let font = deep_text::face_of(&g.font).map(|f| crate::face_path(f.file));
     let mut row = json!({
         "font": font, "size": g.size, "id": g.id, "x": g.origin[0], "y": g.origin[1],
         "grapheme": g.grapheme, "role": role, "lang": lang,
@@ -357,8 +357,8 @@ impl<C: Glyphs> Painter<'_, C> {
         Ok(())
     }
 
-    fn text(&mut self, label: &deep_text_gpui::Label, origin: [f64; 2], color: Rgb) {
-        let shaped = deep_text_gpui::shape(label);
+    fn text(&mut self, label: &Label, origin: [f64; 2], color: Rgb) {
+        let shaped = shape_label(label);
         self.glyphs(&shaped, origin, (None, color), (&[], None));
     }
 
@@ -636,7 +636,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 let shaped = if self.spans_apart && !runs.is_empty() {
                     std::sync::Arc::new(shaped_apart(&label, runs))
                 } else {
-                    deep_text_gpui::shape(&label)
+                    shape_label(&label)
                 };
                 let anim = self.anim.clone();
                 let params = anim
@@ -947,7 +947,7 @@ pub(crate) fn preshape(req: &Request) {
                 if req.snaps_weight {
                     label.weight = deep_text::fonts::static_weight(label.family, label.weight);
                 }
-                deep_text_gpui::shape(&label);
+                shape_label(&label);
             }
         }
     }
@@ -994,7 +994,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         bare.retain(|_, i| i["kind"] != "label@1");
         let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
-        let board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
+        let mut board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
         board.draw(&mut bare, crate::graphs::Placer::Honest);
         items = bare;
     }
@@ -1287,49 +1287,6 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     deep_marks_vello::image(out, size, 1.0, &Default::default())
 }
 
-/// #140: `marks` alone over transparent black at `size` px and zoom 1, as `draw` paints them with
-/// no ground and no status marks; straight alpha.
-pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
-        .ok_or_else(|| refused("not_written", "picture"))
-}
-
-/// #506: `marks` over transparent black at `size` px and zoom 1, moved by `shift` px, their
-/// images read from `store` (flat: `<64 hex>`), as the raster draws them: premultiplied alpha.
-pub(crate) fn premultiplied(
-    marks: &[&scene::Drawn],
-    size: [u32; 2],
-    shift: [f64; 2],
-    store: Option<&std::path::Path>,
-) -> Result<image::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    p.store = store;
-    p.ctx.set_transform(Affine::translate((shift[0], shift[1])));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(
-        size[0],
-        size[1],
-        pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied),
-    )
-    .ok_or_else(|| refused("not_written", "picture"))
-}
-
 /// Every look role a document names, in black: geometry needs the outline, never its colors.
 fn any_roles(value: &Value, palette: &mut scene::Palette) {
     match value {
@@ -1536,35 +1493,6 @@ pub fn geometry(
     }
 }
 
-/// `crosshair`: a series' crosshair at `x` u, snapped to the nearest raw row by time (#399).
-pub fn crosshair(doc: &Map<String, Value>, item: &str, x: f64) -> Value {
-    let run = || -> Result<Value, Value> {
-        let s = doc
-            .get("items")
-            .and_then(|i| i.get(item))
-            .filter(|i| i["kind"] == "series@1")
-            .ok_or_else(|| refused("ref_unresolved", "item"))?;
-        let d = deep_canvas_marks::data::decimated(item, s, deep_canvas_marks::data::Decimate::M4)
-            .map_err(|r| refused(r.code, &r.path))?;
-        let b = &s["params"]["box"];
-        let pos = s
-            .pointer("/at/pos/0")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        let (bx, bw) = (
-            b[0].as_f64().unwrap_or(0.0) + pos,
-            b[2].as_f64().unwrap_or(0.0),
-        );
-        let (t0, t1) = d.window;
-        let at = t0 + (x - bx) / bw.max(f64::MIN_POSITIVE) * (t1 - t0);
-        let row = d.nearest(at).ok_or_else(|| refused("out_of_range", "x"))?;
-        Ok(json!({"ok": true, "row": row, "t": d.t[row], "v": d.v[row]}))
-    };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
-}
-
 /// Verbs moved by `by` as #373's sub-paths: one per move, its verb names, its points and whether
 /// it closes.
 fn subpaths_of(verbs: &[Verb], by: [f64; 2]) -> Vec<Value> {
@@ -1631,11 +1559,15 @@ pub(crate) fn clock_ms() -> f64 {
 }
 
 mod composite;
+mod crosshair;
 mod glyphs;
 mod path_answer;
+mod pictures;
 mod timing;
 use composite::composite;
+pub use crosshair::crosshair;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
+pub(crate) use pictures::{picture, premultiplied};
 use timing::mix_ms;
 pub use timing::rank_ms;

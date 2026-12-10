@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::Planted;
 use serde_json::{json, Value};
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 10] = [
+pub const PLANTED: [&str; 15] = [
     "slope_limit_ignored",
     "checkpoint_drops_vertical",
     "kit_passes_excluded",
@@ -27,6 +27,11 @@ pub const PLANTED: [&str; 10] = [
     "corner_one_wall_at_a_time",
     "characters_against_last_step",
     "approach_moves_standing",
+    "platform_no_carry",
+    "platform_carry_after_move",
+    "platform_leave_adds_once",
+    "checkpoint_drops_stands_on",
+    "platform_carry_by_tangential_velocity",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -34,6 +39,14 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
     run.twin = match name {
         "kit_passes_excluded" => {
             run.kit_planted = Planted::CountsExcludedPassed;
+            return true;
+        }
+        "acceleration_over_frame" => {
+            run.acceleration = deep_canvas_physics::reading::Planted::OverFrame;
+            return true;
+        }
+        "acceleration_across_launch" => {
+            run.acceleration = deep_canvas_physics::reading::Planted::AcrossInputs;
             return true;
         }
         "slope_limit_ignored" => Twin::SlopeIgnored,
@@ -45,6 +58,11 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "corner_one_wall_at_a_time" => Twin::EachWallAlone,
         "characters_against_last_step" => Twin::StalePoses,
         "approach_moves_standing" => Twin::StandingGivesWay,
+        "platform_no_carry" => Twin::NoCarry,
+        "platform_carry_after_move" => Twin::CarryLate,
+        "platform_leave_adds_once" => Twin::LeaveOnce,
+        "checkpoint_drops_stands_on" => Twin::CheckpointWithoutStandsOn,
+        "platform_carry_by_tangential_velocity" => Twin::CarryTangential,
         _ => return false,
     };
     true
@@ -56,7 +74,11 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
 pub(super) fn readings(
     b: &Rapier,
     w: &World,
-    joints: &[deep_canvas_physics::backend::JointState],
+    (joints, inputs): (
+        &[deep_canvas_physics::backend::JointState],
+        Option<&Vec<deep_canvas_physics::backend::Input>>,
+    ),
+    read: Option<&deep_canvas_physics::backend::State>,
     t: &mut super::Trace,
 ) -> Vec<CharacterState> {
     let walkers = b.characters();
@@ -72,7 +94,15 @@ pub(super) fn readings(
             e.1.push([f64::from(u8::from(on)), 0.0]);
         }
     }
-    deep_canvas_physics::reading::take(b, w, joints, &walkers, &mut t.values);
+    if let Some(s) = read {
+        deep_canvas_physics::reading::take(
+            s,
+            w,
+            (joints, &walkers),
+            (&mut t.change, inputs.map_or(&[][..], Vec::as_slice)),
+            &mut t.values,
+        );
+    }
     walkers
 }
 
@@ -87,7 +117,8 @@ pub(super) fn with_character(
     if let Some(c) = walkers.iter().find(|c| c.id == id) {
         let touching: Vec<Value> = c.touching.iter().map(|r| shape_use(w, r)).collect();
         state["character"] = json!({"wants": c.wants, "vertical": c.vertical, "grounded": c.grounded,
-                                    "sliding": c.sliding, "crouched": c.crouched, "touching": touching});
+                                    "sliding": c.sliding, "crouched": c.crouched, "touching": touching,
+                                    "stands_on": c.stands_on, "carried": c.carried});
     }
     state
 }

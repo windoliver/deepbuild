@@ -71,6 +71,7 @@ export interface StartSpec {
    * one, the run is stopped and its exit names the limit.
    */
   limits?: { memory_mb: number; file_mb: number };
+  awake?: true;
 }
 /** A run stopped at one of its limits: which, its value (`max`) and, for memory, the reading that passed it, all in MiB. */
 export interface LimitStop { limit: 'memory_mb' | 'file_mb'; max: number; reading?: number }
@@ -127,7 +128,7 @@ export type Plant = 'kept-in-service-cgroup' | 'sandbox-left-to-caller' | 'stops
   // #2399's: a filter's refusals never recorded, one kept per operation whatever the target, and a set kept without the run.
   | 'egress-refusals-unrecorded' | 'egress-refusal-once-per-operation' | 'egress-refusals-seen-without-run'
   // #3220's: a scan that keeps a run's first sample as its peak.
-  | 'scan-keeps-first-sample' | 'stops-by-command-line' | 'unread-unheld-at-low-integrity';
+  | 'scan-keeps-first-sample' | 'stops-by-command-line' | 'unread-unheld-at-low-integrity' | 'unread-unheld-as-you';
 /**
  * What a run used, read only off the supervisor's scan of its tree (#3220): the highest sum of its processes' memory one
  * scan read, in MiB, and the CPU seconds they used. A tree no scan read, as a run in a sandbox of its own, has neither:
@@ -166,6 +167,7 @@ export interface SupervisorOptions {
   crash?: 'start-recorded' | 'spawned';
 }
 export interface Supervisor extends Host {
+  readonly holdsAwake: boolean;
   read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
   cleanup(run: string): Promise<Cleanup>;
@@ -181,6 +183,6 @@ export interface Supervisor extends Host {
   follow(run: string, pgid: number): void;
   unfollow(run: string): Promise<Used | undefined>;
   /** While an unblock ask is open or a key is out of its pool: ticks the asks core, reads what the record gained (an answer, a default) and acts on it. */
-  tick(): Promise<void>;
+  tick(): Promise<boolean | void>;
   close(): Promise<void>;
 }

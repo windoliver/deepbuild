@@ -138,28 +138,32 @@ impl RowList {
     }
 }
 
-pub fn shown_params(program: &crate::program::Program, item: &str, t: i64) -> Option<Value> {
+#[derive(Default)]
+pub struct Shown(std::collections::BTreeMap<String, i64>);
+
+impl Shown {
+    fn latest(&mut self, item: &str, t: i64) -> i64 {
+        let latest = self.0.entry(item.to_string()).or_insert(t);
+        *latest = (*latest).max(t);
+        *latest
+    }
+}
+
+pub fn shown_params(
+    program: &crate::program::Program,
+    item: &str,
+    t: i64,
+    shown: &mut Shown,
+) -> Option<Value> {
     let rows = program.rows.iter().find(|r| r.item == item)?;
     let keeps = program.options.planted == crate::program::Planted::ChartKeepsRowsOnSeek;
     let mut drawn = json!({"params": {}});
-    rows.write(&mut drawn, if keeps { rows.latest_shown(t) } else { t });
+    rows.write(&mut drawn, if keeps { shown.latest(item, t) } else { t });
     Some(drawn["params"].take())
 }
 
 pub fn sets(program: &crate::program::Program) -> Vec<&str> {
     program.rows.iter().map(|r| r.item.as_str()).collect()
-}
-
-static LATEST_SHOWN: std::sync::Mutex<std::collections::BTreeMap<String, i64>> =
-    std::sync::Mutex::new(std::collections::BTreeMap::new());
-
-impl RowList {
-    pub(crate) fn latest_shown(&self, t: i64) -> i64 {
-        let mut shown = LATEST_SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-        let latest = shown.entry(self.item.clone()).or_insert(t);
-        *latest = (*latest).max(t);
-        *latest
-    }
 }
 
 impl Source {

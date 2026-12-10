@@ -4,6 +4,7 @@ pub struct Renderer {
     pub(super) planted: Planted,
     /// The buffer #1903's planted `uploads_every_transform` writes every item's transform into.
     pub(super) planted_transforms: Option<wgpu::Buffer>,
+    pub(super) planted_kept: Option<wgpu::Texture>,
     /// The diagnostic views' pipelines (#427), made on first use.
     pub(super) diag: Option<Box<diag::Pipes>>,
     /// Motion blur by velocity (#419): its pipelines, and this frame's pass when it blurs.
@@ -46,6 +47,7 @@ pub struct Renderer {
     pub(super) lights_generation: u64,
     /// The key sun's cascades (#422).
     pub(super) cascaded: Cascaded,
+    pub(super) colored: crate::colored::Colored,
     /// The local lights' shadow maps (#446).
     pub(super) locals: local::Locals,
     /// What a shadow frame's `light.w` holds: −1, or −2 to pancake its near plane.
@@ -55,6 +57,8 @@ pub struct Renderer {
     /// The terrain overlays' cells (#537).
     pub(super) tints: tint::Store,
     pub(super) covers: cover::Store,
+    pub(super) grids: crate::grids::Store,
+    pub(super) reflections: captures::Reflections,
     /// The projected insets (#506), and the unlit ones' pass with the clip-to-world matrix it
     /// reads, made when one draws.
     pub(super) insets: inset::Store,
@@ -108,6 +112,8 @@ pub struct Renderer {
     /// Each solid's rank by ID (#421), ranked again each frame (#450); and which way the planted
     /// ties_by_submission submits this frame.
     pub(super) ties: crate::ties::Ties,
+    pub(super) spare_draws: Vec<(String, String, String, u32)>,
+    pub(super) draw_key: (String, Shape),
     pub(super) flip: bool,
     pub(super) tone_buffer: wgpu::Buffer,
     /// What each per-frame uniform last uploaded (#1903).
@@ -116,9 +122,9 @@ pub struct Renderer {
     /// What the passes after the finish cover this frame (their layer, which the view holds), as
     /// the output pass's undithered mask; one clear texel with none (#418).
     pub(super) covered: (Option<std::sync::Arc<[u8]>>, wgpu::TextureView),
-    pub(super) mesh_pipeline: wgpu::RenderPipeline,
+    pub(super) mesh_pipeline: lanes::Made,
     /// The opaque material solids' pipelines culling back faces, and front faces (mirrored).
-    pub(super) mesh_culled: [wgpu::RenderPipeline; 2],
+    pub(super) mesh_culled: [lanes::Made; 2],
     /// The solids' pipeline in a frame with a capped cutaway, its caps at their plane's depth,
     /// compiled the first time one draws; and whether this frame has one (#424).
     pub(super) cut_pipeline: Option<wgpu::RenderPipeline>,
@@ -181,6 +187,13 @@ pub struct Renderer {
     /// #465: the flare's passes, made when a frame first has a flare, and whether this frame has.
     pub(super) flarer: Option<Box<flare::Flarer>>,
     pub(super) flaring: bool,
+    pub(super) shafter: Option<Box<shafts::Pass>>,
+    pub(super) shafting: bool,
+    pub(super) volumer: Option<Box<volumes::Pass>>,
+    pub(super) data_volumer: Option<Box<crate::data_volume::Pass>>,
+    pub(super) volumes_off: bool,
+    pub(super) froxel_region: Option<([u32; 2], u32)>,
+    pub(super) hidden_puffs: Vec<String>,
     /// #468: the depth of field's passes, made when a frame first has one, and whether this
     /// frame has.
     pub(super) doffer: Option<Box<dof::Dofer>>,
@@ -301,9 +314,9 @@ impl Renderer {
 
 /// The pass that draws thin lines and outlines at full size after the upscale (#386).
 pub(super) struct Outlines {
-    pub(super) pipeline: wgpu::RenderPipeline,
+    pub(super) pipeline: lanes::Made,
     /// The screen-size labels' pass after the upscale, over the same frame and depth (#1174).
-    pub(super) labels: wgpu::RenderPipeline,
+    pub(super) labels: lanes::Made,
     pub(super) layout: wgpu::BindGroupLayout,
     /// The camera over the full-size slot, and over the internal size (the planted programs').
     pub(super) display: wgpu::Buffer,

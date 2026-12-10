@@ -1,0 +1,23 @@
+{
+  "packages/hub/src/wiki-build.ts": [
+    {
+      "find": [
+        "        if (agent === 'codex' || agent === 'claude-code') homes.set(agent, [...(homes.get(agent) ?? []), cwd].sort());"
+      ],
+      "wrong": [
+        "        if (agent === 'codex' || agent === 'claude-code' || agent === 'pi') homes.set(agent, [...(homes.get(agent) ?? []), cwd].sort());"
+      ]
+    }
+  ],
+  "tests/agent-name-branches.json": [
+    {
+      "find": [
+        "    \"packages/hub/src/wiki-build.ts agent === 'codex'\": 1,"
+      ],
+      "wrong": [
+        "    \"packages/hub/src/wiki-build.ts agent === 'codex'\": 1,",
+        "    \"packages/hub/src/wiki-build.ts agent === 'pi'\": 1,"
+      ]
+    }
+  ]
+}

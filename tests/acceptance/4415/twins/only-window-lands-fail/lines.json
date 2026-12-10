@@ -1,0 +1,16 @@
+{
+  "packages/hub/src/landing.ts": [
+    {
+      "find": [
+        "export function onlyWindow(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {"
+      ],
+      "wrong": [
+        "export function onlyWindow(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {",
+        "  const open = j.requirements.filter((q) => q.outcome !== 'PASS');",
+        "  return j.outcome !== 'PASS' && open.length > 0 && open.every((q) => q.settled_by === 'budget-window');",
+        "}",
+        "function heldByWindow(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {"
+      ]
+    }
+  ]
+}

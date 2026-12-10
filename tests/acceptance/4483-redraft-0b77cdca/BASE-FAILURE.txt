@@ -1,0 +1,448 @@
+The #4483 criterion 1 redraft (#4483.0b77cdca) run once at base commit 6616e1fa6 (nothing of #4483 implemented), on
+2026-12-03 from 23:27Z, on a Mac17,10 (Apple M5 Max, 18 cores), macOS 27.2 (26B8119, arm64), on battery power, Low
+Power Mode off, thermal state nominal, Node v26.14.0 (the machine's default; the .nvmrc's 24.22.0 is installed under
+fnm but wasn't on the run's PATH), vitest 5.0.5, after npm ci, npm run build --workspaces and node
+packages/supervisor/build-helper.mjs, each under a build grant. spawns.test.ts ran under a test grant, latency.test.ts
+under a timed grant, each twin's run under a test grant. node node_modules/typescript/bin/tsc -p
+tests/acceptance/4483-redraft-0b77cdca/tsconfig.json: exit 0, no diagnostics. The checkout is shown as <checkout>,
+every home folder as ~.
+
+Result: spawns.test.ts 9 failed, 1 passed (the same tests, at the same assertions, as the first draft's base run);
+latency.test.ts 6 skipped INCONCLUSIVE (on battery; open-files-under-dir also because this user's processes held
+109,104 to 109,134 open files, past 15,000: colima's VM held 99,519 of them), none passed or failed. Then each
+criterion-1 twin laid over the base fails "pid 1 is alive by EPERM", which passes at the base.
+
+
+=========== spawns
+# 2026-12-03T23:27:11Z node v26.14.0 load { 52.16 59.14 110.41 }
+
+ RUN  v5.0.5 <checkout>
+
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl 42ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group members name a started group's leader, spawning no ps, lsof or sysctl 33ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl 43ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl 1283ms
+   → expected [ [ '/usr/sbin/lsof', '-n', …(4) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl 9ms
+   → expected [ …(2) ] to deeply equal []
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl 29ms
+   → expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []
+ ✓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 2ms
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca pid 1's run token, which this user can't read, is unknown (undefined), never none (null) 3ms
+   → expected null to be undefined
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the C helpers are retired > #4483.0b77cdca packages/supervisor/native/helper.c and helper-linux.c are gone 1ms
+   → expected [ 'helper.c', 'helper-linux.c' ] to deeply equal []
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca no process the reads start runs ps, lsof or sysctl either > #4483.0b77cdca under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer 1089ms
+   → expected [ …(6) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pid=,ppid=,pgid=,lstart=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:21:29
+     19|     const pid = await startSleeper();
+     20|     const whole = await spawnsDuring(() => table());
+     21|     expect(whole.forbidden).toEqual([]);
+       |                             ^
+     22|     expect(whole.value.get(pid)).toMatchObject({ pid, ppid: process.pi…
+     23|     expect(whole.value.get(pid)!.start).not.toBe('');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group members name a started group's leader, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pid=,pgid=,stat=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:33:28
+     31|     const pid = await startSleeper();
+     32|     const read = await spawnsDuring(() => groupMembers(pid));
+     33|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     34|     expect(read.value).toEqual([pid]);
+     35|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pgid=,cputime=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:40:28
+     38|     const pid = await startSleeper();
+     39|     const read = await spawnsDuring(() => groupCpu(pid));
+     40|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     41|     expect(typeof read.value).toBe('string');
+     42|     expect(read.value).not.toBe('');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/usr/sbin/lsof', '-n', …(4) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/lsof",
++     "-n",
++     "-P",
++     "-w",
++     "-F",
++     "pcn",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:50:30
+     48|       const pid = await startSleeper({ cwd: dir });
+     49|       const read = await spawnsDuring(() => openUnder(dir));
+     50|       expect(read.forbidden).toEqual([]);
+       |                              ^
+     51|       expect(read.value.map((p) => p.pid)).toContain(pid);
+     52|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-E",
++     "-ww",
++     "-o",
++     "command=",
++     "-p",
++     "27663",
++   ],
++   [
++     "/bin/ps",
++     "-E",
++     "-ww",
++     "-o",
++     "command=",
++     "-p",
++     "27664",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:62:28
+     60|     const bare = await startSleeper();
+     61|     const read = await spawnsDuring(async () => [await tokenOf(holder)…
+     62|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     63|     expect(read.value).toEqual([hashOf(TOKEN), null]);
+     64|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+AssertionError: expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/sysctl",
++     "-n",
++     "kern.memorystatus_vm_pressure_level",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:68:28
+     66|   it(`${C1} memory pressure, as a deep lease's wait reads it, spawns n…
+     67|     const read = await spawnsDuring(() => memoryPressureThroughTheQueu…
+     68|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     69|     expect(read.value.status).toBe('waiting');
+     70|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+AssertionError: expected null to be undefined
+
+- Expected:
+undefined
+
++ Received:
+null
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:82:30
+     80|
+     81|   it(`${C1} pid 1's run token, which this user can't read, is unknown …
+     82|     expect(await tokenOf(1)).toBeUndefined();
+       |                              ^
+     83|   });
+     84| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the C helpers are retired > #4483.0b77cdca packages/supervisor/native/helper.c and helper-linux.c are gone
+AssertionError: expected [ 'helper.c', 'helper-linux.c' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "helper.c",
++   "helper-linux.c",
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:88:121
+     86| describe(`${C1} the C helpers are retired`, () => {
+     87|   it(`${C1} packages/supervisor/native/helper.c and helper-linux.c are…
+     88|     expect(['helper.c', 'helper-linux.c'].filter((name) => existsSync(…
+       |                                                                                                                         ^
+     89|   });
+     90| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca no process the reads start runs ps, lsof or sysctl either > #4483.0b77cdca under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+AssertionError: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#4483.0b77cdca the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl: Error: spawn EPERM",
++   "#4483.0b77cdca group members name a started group's leader, spawning no ps, lsof or sysctl: AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []",
++   "#4483.0b77cdca group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl: AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []",
++   "#4483.0b77cdca open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl: Error: spawn EPERM",
++   "#4483.0b77cdca the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl: AssertionError: expected [ …(2) ] to deeply equal []",
++   "#4483.0b77cdca memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl: AssertionError: expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []",
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:109:129
+    107|       const ran = results.filter((t) => t.status !== 'skipped' && t.st…
+    108|       expect(ran.length, 'the denied run ran the six reads').toBe(6);
+    109|       expect(ran.filter((t) => t.status !== 'passed').map((t) => `${t.…
+       |                                                                                                                                 ^
+    110|     } finally {
+    111|       rmSync(dir, { recursive: true, force: true });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  9 failed | 1 passed (10)
+   Start at  16:09:08
+   Duration  2.96s (tests 93%, transform 4%, import 2%)
+
+exit 1
+
+=========== latency
+# 2026-12-03T23:27:12Z node v26.14.0 load { 56.23 59.87 110.37 }
+
+ RUN  v5.0.5 <checkout>
+
+stdout | tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca the process table of every process answers within 1 ms at p95
+#4483.0b77cdca INCONCLUSIVE: table() p95 (ms) of five runs 49.700, 39.608, 23.461, 25.356, 41.230 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 17.7/17.7, 17.7/17.7, 17.7/17.7, 17.7/17.2, 17.2/17.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca the process table of every process answers within 1 ms at p95 5613ms [INCONCLUSIVE: table() p95 (ms) of five runs 49.700, 39.608, 23.461, 25.356, 41.230 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 17.7/17.7, 17.7/17.7, 17.7/17.7, 17.7/17.2, 17.2/17.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")]
+stdout | tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca group members answer within 1 ms at p95
+#4483.0b77cdca INCONCLUSIVE: groupMembers(pgid) p95 (ms) of five runs 33.075, 31.866, 31.190, 34.182, 38.490 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 17.2/17.2, 17.2/17.2, 17.2/16.5, 16.5/16.5, 16.5/16.5, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca group members answer within 1 ms at p95 5801ms [INCONCLUSIVE: groupMembers(pgid) p95 (ms) of five runs 33.075, 31.866, 31.190, 34.182, 38.490 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 17.2/17.2, 17.2/17.2, 17.2/16.5, 16.5/16.5, 16.5/16.5, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")]
+stdout | tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca group CPU answers within 1 ms at p95
+#4483.0b77cdca INCONCLUSIVE: groupCpu(pgid) p95 (ms) of five runs 38.560, 46.579, 44.970, 44.276, 32.575 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 16.5/16.5, 16.5/18.1, 18.1/18.1, 18.1/18.1, 18.1/18.1, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; load 18.146484375 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca group CPU answers within 1 ms at p95 6604ms [INCONCLUSIVE: groupCpu(pgid) p95 (ms) of five runs 38.560, 46.579, 44.970, 44.276, 32.575 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 16.5/16.5, 16.5/18.1, 18.1/18.1, 18.1/18.1, 18.1/18.1, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; load 18.146484375 at a run's start or end is above the 18 cores)]
+stdout | tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca open-files-under-dir answers within 20 ms at p95 on macOS while this user's processes hold at most 15,000 open files, and within 1 ms on Linux
+#4483.0b77cdca INCONCLUSIVE: openUnder(dir) p95 (ms) of five runs 701.570, 698.312, 807.168, 818.164, 734.008 over 3/3/3/3/3 calls against 20, this user's processes' open files at each run's start and end 109129/109132, 109134/109112, 109118/109104, 109114/109116, 109115/109122 against at most 15000, one-minute load at each run's start and end 17.6/17.6, 17.6/17.0, 17.0/17.0, 17.0/16.2, 16.2/16.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: this user's processes held more than 15000 open files, or the count can't be read, at a run's start or end; judged alone, the runs read INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca open-files-under-dir answers within 20 ms at p95 on macOS while this user's processes hold at most 15,000 open files, and within 1 ms on Linux 13653ms [INCONCLUSIVE: openUnder(dir) p95 (ms) of five runs 701.570, 698.312, 807.168, 818.164, 734.008 over 3/3/3/3/3 calls against 20, this user's processes' open files at each run's start and end 109129/109132, 109134/109112, 109118/109104, 109114/109116, 109115/109122 against at most 15000, one-minute load at each run's start and end 17.6/17.6, 17.6/17.0, 17.0/17.0, 17.0/16.2, 16.2/16.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: this user's processes held more than 15000 open files, or the count can't be read, at a run's start or end; judged alone, the runs read INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")]
+stdout | tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca the run-token read answers within 1 ms at p95
+#4483.0b77cdca INCONCLUSIVE: tokenOf(pid) p95 (ms) of five runs 1.734, 3.661, 1.845, 1.491, 1.521 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 16.2/16.2, 16.2/16.2, 16.2/16.2, 16.2/16.2, 16.2/16.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca the run-token read answers within 1 ms at p95 416ms [INCONCLUSIVE: tokenOf(pid) p95 (ms) of five runs 1.734, 3.661, 1.845, 1.491, 1.521 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 16.2/16.2, 16.2/16.2, 16.2/16.2, 16.2/16.2, 16.2/16.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac")]
+stdout | tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca memory pressure, as a deep lease's wait reads it afresh each time, answers within 1 ms at p95
+#4483.0b77cdca INCONCLUSIVE: HeavyQueue.wait (memory pressure) p95 (ms) of five runs 3.415, 3.262, 3.776, 3.368, 3.153 over 10/10/10/10/10 calls against 1, one-minute load at each run's start and end 16.2/14.7, 14.7/13.4, 13.4/11.4, 11.4/15.4, 15.4/26.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; load 26.150390625 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/latency.test.ts > #4483.0b77cdca each of the six reads answers within 1 ms at p95 on the reference Mac, open-files-under-dir on macOS within 20 ms while this user's processes hold at most 15,000 open files > #4483.0b77cdca memory pressure, as a deep lease's wait reads it afresh each time, answers within 1 ms at p95 52898ms [INCONCLUSIVE: HeavyQueue.wait (memory pressure) p95 (ms) of five runs 3.415, 3.262, 3.776, 3.368, 3.153 over 10/10/10/10/10 calls against 1, one-minute load at each run's start and end 16.2/14.7, 14.7/13.4, 13.4/11.4, 11.4/15.4, 15.4/26.2, on Mac17,10 Apple M5 Max, power battery, Low Power Mode false, thermal nominal, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; load 26.150390625 at a run's start or end is above the 18 cores)]
+
+ Test Files  1 passed (1)
+      Tests  6 skipped (6)
+   Start at  16:06:13
+   Duration  85.45s (tests 100%)
+
+exit 0
+
+=========== twins
+
+# Twin eperm-reads-absent laid over the base's packages/supervisor/src/procs.ts (twins/eperm-reads-absent/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts -t EPERM --reporter=verbose
+ packages/supervisor/src/procs.ts | 1 +
+ 1 file changed, 1 insertion(+)
+
+ RUN  v5.0.5 <checkout>
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group members name a started group's leader, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 7ms
+   → expected [ false, false, false, false ] to deeply equal [ true, true, false, false ]
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the C helpers are retired > #4483.0b77cdca packages/supervisor/native/helper.c and helper-linux.c are gone
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca no process the reads start runs ps, lsof or sysctl either > #4483.0b77cdca under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl
+AssertionError: expected [ false, false, false, false ] to deeply equal [ true, true, false, false ]
+
+- Expected
++ Received
+
+  [
+-   true,
+-   true,
++   false,
++   false,
+    false,
+    false,
+  ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:78:24
+     76|     const read = await spawnsDuring(() => [processAlive(1), alive(1), …
+     77|     expect(read.forbidden).toEqual([]);
+     78|     expect(read.value).toEqual([true, true, false, false]);
+       |                        ^
+     79|   });
+     80|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 skipped (10)
+   Start at  16:31:02
+   Duration  307ms (tests 35%, transform 34%, import 27%, setup 3%, worker 1%)
+
+exit 1
+
+# Twin liveness-asks-ps laid over the base's packages/supervisor/src/procs.ts (twins/liveness-asks-ps/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts -t EPERM --reporter=verbose
+ packages/supervisor/src/procs.ts | 1 +
+ 1 file changed, 1 insertion(+)
+
+ RUN  v5.0.5 <checkout>
+
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group members name a started group's leader, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the six reads answer with zero ps, lsof or sysctl spawns > #4483.0b77cdca memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+ × tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 18ms
+   → expected [ [ '/bin/ps', '-p', '1' ], …(3) ] to deeply equal []
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca the C helpers are retired > #4483.0b77cdca packages/supervisor/native/helper.c and helper-linux.c are gone
+ ↓ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca no process the reads start runs ps, lsof or sysctl either > #4483.0b77cdca under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts > #4483.0b77cdca unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.0b77cdca another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-p', '1' ], …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-p",
++     "1",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "1",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "92722",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "92722",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts:77:28
+     75|     const gone = await reapedPid();
+     76|     const read = await spawnsDuring(() => [processAlive(1), alive(1), …
+     77|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     78|     expect(read.value).toEqual([true, true, false, false]);
+     79|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 skipped (10)
+   Start at  16:48:25
+   Duration  497ms (transform 47%, tests 29%, import 21%, setup 2%, worker 1%)
+
+exit 1
+done

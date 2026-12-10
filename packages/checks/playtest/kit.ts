@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fail, Finding } from '@deepbuild/conformance';
 import type { CheckResult, CheckRunnerFill, Fixture, PlantedFill, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { runAccess, VIEWS, type AccessInput, type View } from './access.ts';
+import { MEASURING, runAgree, type AgreeInput, type Measuring } from './agree.ts';
 import type { PlayIface } from './iface.ts';
 import { goalSteps, startOf, type Judged } from './judge.ts';
 import { OWN, PLANTED, runReach, type Cell, type ReachInput, type Runner } from './reach.ts';
@@ -234,4 +236,89 @@ export function reachKit(replica: (plant: string | null) => Play): SlotKitImpl<R
   ];
   const rules = Object.values(REACH_RULES).map(({ id, rule }) => ({ id, rule }));
   return { slot: SLOT, fills: 'one', revision: 1, rules, fixtures: reachFixtures(), planted, clean: () => [fill(OWN)], generate: () => [], judge: reachJudge };
+}
+
+const ACCESS_SLOT = 'check.kind@1';
+const ACCESS_RULES: SlotRule[] = [{ id: 'colors-in-every-view', rule: 'Sides stay the look\'s data distance apart as seen and under deuteranopia, protanopia and tritanopia, or access.color names both sides and the view.' }];
+export interface AccessFill extends CheckRunnerFill { kind: 'access.game' }
+
+function* accessJudge(fill: AccessFill, c: SlotCase): Generator<() => unknown, void, unknown> {
+  const want = (c.expected as { outcome: string }).outcome;
+  const r = (yield () => fill.run(c.input as never, CTX)) as CheckResult;
+  if (r.outcome !== want) throw fail(ACCESS_RULES[0]!.rule, ['access.color'], `${c.id} reported ${r.outcome}, not ${want}`);
+}
+
+export function accessKit(replica: (plant: string | null) => Play): SlotKitImpl<AccessFill> {
+  const fill = (views: readonly View[]): AccessFill => ({
+    slot: ACCESS_SLOT, revision: 1, kind: 'access.game',
+    run: async (spec) => runAccess((spec as unknown as { play: AccessInput }).play, replica(null), views),
+  });
+  const planted: PlantedFill<AccessFill>[] = [
+    { name: 'access_color_as_seen_only', message: 'passed sides told apart only as seen', codes: ['access.color'], breaks: 'colors-in-every-view', fill: fill(['seen']) },
+  ];
+  return { slot: ACCESS_SLOT, fills: 'one', revision: 1, rules: ACCESS_RULES, fixtures: [], planted, clean: () => [fill(VIEWS)], generate: () => [], judge: accessJudge };
+}
+
+interface AgreeData { pieces: Record<string, { piece: Record<string, unknown>; files: Record<string, string> }>; play: PlayIface; expect: AgreeInput['expect'] }
+const agreeData = (): AgreeData => JSON.parse(readFileSync(new URL('./fixtures/agree.json', import.meta.url), 'utf8')) as AgreeData;
+
+export function agreePieces(): Record<string, { piece: Record<string, unknown>; assets: Record<string, string> }> {
+  return Object.fromEntries(Object.entries(agreeData().pieces).map(([name, { piece, files }]) => [name, {
+    piece, assets: Object.fromEntries(Object.entries(files).map(([sha, file]) => [sha, readFileSync(new URL(`./fixtures/${file}`, import.meta.url)).toString('base64')])),
+  }]));
+}
+
+const AGREE_RULES = {
+  frame: { id: 'unit-frame', rule: 'A move is measured in the self unit\'s own frame at the run\'s start: y along its heading and x to its right.', code: 'controls.axis', message: 'measured moves in world axes' },
+  baseline: { id: 'net-of-baseline', rule: 'Every run is measured net of a baseline of the same steps with no entry.', code: 'controls.rate', message: 'measured moves without the baseline' },
+  expected: { id: 'every-action-expected', rule: 'A declared action the locked brief gives no expectation makes the check BLOCKED, naming the action, never PASS.', code: 'BLOCKED', message: 'passed an action the brief gives no expectation' },
+} as const;
+interface AgreeSpec { kind: 'controls.agree'; runner: string; inputs: string[]; depth: string; oracle: 'code'; contract: null; agree: AgreeInput; brief: { agree: AgreeInput }; play: PlaytestInput }
+interface AgreeExpected { outcome: 'passed' | 'missing'; rule: keyof typeof AGREE_RULES }
+export interface AgreeFill extends CheckRunnerFill { kind: 'controls.agree' }
+
+function agreeFixtures(): Fixture[] {
+  const d = agreeData();
+  const spec = (piece: string, expect: AgreeInput['expect']): AgreeSpec => {
+    const agree: AgreeInput = { playtest: 'kit', hold: 60, expect };
+    return {
+      kind: 'controls.agree', runner: 'deep.canvas.play', inputs: [], depth: 'journey', oracle: 'code', contract: null, agree, brief: { agree },
+      play: { piece: `${piece}@1`, play: d.play, bots: [{ policy: { keys: {} } }], runs: 1, seed: 940, span: { steps: 60 }, goals: [] },
+    };
+  };
+  const { jump: _jump, ...unjumped } = d.expect;
+  const fixture = (id: string, s: AgreeSpec, expected: AgreeExpected): Fixture => ({ id, input: { spec: s } as never, expected: expected as never });
+  return [
+    fixture('space-heading-90', spec('agree-space', d.expect), { outcome: 'passed', rule: 'frame' }),
+    fixture('space-conveyor', spec('agree-conveyor', d.expect), { outcome: 'passed', rule: 'baseline' }),
+    fixture('space-jump-unexpected', spec('agree-space', unjumped), { outcome: 'missing', rule: 'expected' }),
+  ];
+}
+
+function* agreeJudge(fill: AgreeFill, c: SlotCase): Generator<() => unknown, void, unknown> {
+  const { spec } = c.input as unknown as { spec: AgreeSpec };
+  const ex = c.expected as unknown as AgreeExpected;
+  const r = (yield () => fill.run(spec as never, CTX)) as CheckResult;
+  if (r.outcome === ex.outcome) return;
+  const rule = AGREE_RULES[ex.rule];
+  const unexpected = Object.keys(spec.play.play?.actions ?? {}).filter((a) => !spec.agree.expect[a]);
+  const why = ex.outcome === 'missing' ? `the action${unexpected.length === 1 ? '' : 's'} ${unexpected.join(', ')} the brief gives no expectation` : r.failures.map((f) => f.message).join('; ');
+  throw fail(rule.message, [rule.code], `the fixture ${c.id} reported ${r.outcome}, where ${ex.outcome} is right: ${why}`);
+}
+
+export function agreeKit(replica: (plant: string | null) => Play): SlotKitImpl<AgreeFill> {
+  const fill = (measuring: Measuring): AgreeFill => ({
+    slot: SLOT, revision: 1, kind: 'controls.agree',
+    run: async (spec) => {
+      const s = spec as unknown as AgreeSpec;
+      return runAgree(s.agree, s.brief?.agree, s.play, replica(null), measuring);
+    },
+  });
+  const planted: PlantedFill<AgreeFill>[] = [
+    { name: 'world-axes', message: AGREE_RULES.frame.message, codes: [AGREE_RULES.frame.code], breaks: AGREE_RULES.frame.id, fill: fill({ ...MEASURING, frame: 'world' }) },
+    { name: 'skips-baseline', message: AGREE_RULES.baseline.message, codes: [AGREE_RULES.baseline.code], breaks: AGREE_RULES.baseline.id, fill: fill({ ...MEASURING, baseline: false }) },
+    { name: 'passes-unexpected', message: AGREE_RULES.expected.message, codes: [AGREE_RULES.expected.code], breaks: AGREE_RULES.expected.id, fill: fill({ ...MEASURING, unexpected: 'passed' }) },
+  ];
+  const rules = Object.values(AGREE_RULES).map(({ id, rule }) => ({ id, rule }));
+  return { slot: SLOT, fills: 'one', revision: 1, rules, fixtures: agreeFixtures(), planted, clean: () => [fill(MEASURING)], generate: () => [], judge: agreeJudge };
 }

@@ -1,5 +1,0 @@
-{
-  "failures": {
-    "tests/acceptance/166/physics.test.ts › #166.59c5001c a wake behind a floating body reads the physics output; one behind a logic array is refused › #166.59c5001c a wake behind an item a logic array moves is refused at check, naming the item": "fails on main fdab407a4: since #265, which reads a wake behind a logic-moved item from the logic bake instead of refusing it (the owner's call on the line #265 reopened); a blind redraft against the amended Material: water line (#3010, added 2026-11-21)"
-  }
-}

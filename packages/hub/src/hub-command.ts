@@ -4,6 +4,7 @@ import { lacksConsole, rerunWithHiddenConsole } from './hidden-console.js';
 import { installedRoot, real } from './paths.js';
 import { promoteCommand } from './promote.js';
 import { hubStatus, startHub, stopHub } from './service.js';
+import { relaunchWithoutIdleCollections } from './settle.js';
 
 const USAGE = `Usage: deep hub run [--root <folder>] [--safe]
        deep hub start [--root <folder>]
@@ -27,7 +28,10 @@ export async function hubCommand(args: readonly string[], cli: string): Promise<
     return 2;
   }
   switch (command) {
-    case 'run': return lacksConsole() ? rerunWithHiddenConsole() : (await import('./server.js')).runHub({ ...(root ? { root } : {}), safe });
+    case 'run':
+      if (lacksConsole()) return rerunWithHiddenConsole();
+      relaunchWithoutIdleCollections();
+      return (await import('./server.js')).runHub({ ...(root ? { root } : {}), safe });
     case 'start': return startHub({ cli, ...(root ? { root } : {}) });
     case 'status': return hubStatus(root ? { root } : {});
     case 'stop':

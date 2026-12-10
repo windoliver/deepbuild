@@ -1,0 +1,67 @@
+#1908's acceptance tests at the base, 63fc64847 (main), on this Mac, 2026-12-08, Node 22.22.1, cargo 1.99.1,
+cargo-semver-checks 0.51.0, every cargo step under scripts/throttle.mjs build --wait 30 with CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0 and CARGO_TARGET_DIR=~/i1908/target (target/debug of the checkout linked there,
+so canvas-kit.mjs, which builds into target/, used the same folder). node_modules from npm ci --ignore-scripts.
+Output trimmed to the relevant lines; the home folder is written ~.
+
+Summary
+- touched-crates.test.mjs (#1908.2296f9bd): FAILS at the base, at its assertion: the change touches no crate.
+- api-surface.test.mjs (#1908.9335b950): FAILS at the base, at its assertion: api-surface reports no removed item.
+- blend-order.test.mjs (#1908.9d7ba11e): FAILS at the base, at its assertion: no new test fails on a reorder.
+- canvas-kit.test.mjs (#1908.2296f9bd): the file was not run at the base; its command, node scripts/canvas-kit.mjs,
+  was, under the same throttle, and the kit's verdict is FAIL (module marks2d, part schedule). So the file fails at
+  the base on main's own kit failure, not on anything this issue changes; an implementation is held to it too, and
+  it passes only once marks2d's schedule case passes (or the owner says otherwise). Twin: none was written; the base
+  failure is the wrong program here.
+No twins.json: each test fails at the base at its assertion. Planted programs that would fail each test after an
+implementation lands: api-surface - a change that also removes or changes a used public item (its word occurs
+beyond its definition) or adds one (a lint not *_missing); blend-order - the product's agreement test deleted or made
+to compare nothing; touched-crates - any failing unit test in a crate the change edits; canvas-kit - any module FAIL.
+
+Lane timing: on this loaded machine blend-order took 32 min 46 s and the kit 39 min 41 s (cold builds of the
+canvas crates and deep-show in a fresh target folder), both past the proof lanes' 20 min a file. Warm runs are
+expected shorter; not measured. api-surface took 6 min 17 s, touched-crates 2 s at the base.
+
+=== touched-crates.test.mjs
+$ node --test tests/acceptance/1908/touched-crates.test.mjs
+not ok 1 - \#1908.2296f9bd the tests of every crate the change touches (files changed between the merge base with origin/main and this checkout) pass
+  error: "the change touches no crate between the merge base 63fc64847 and this checkout, so no crate's tests ran; the issue deletes dead items from crates"
+# pass 0
+# fail 1
+real	0m1.914s
+
+=== api-surface.test.mjs
+$ node --test tests/acceptance/1908/api-surface.test.mjs
+not ok 1 - \#1908.9335b950 scripts/api-surface.mjs over the change (the merge base with origin/main as HEAD, this checkout's files as the tree) reports exactly the removed items, each a public item with no occurrence beyond its definition at the merge base, and no other change
+  error: |-
+    scripts/api-surface.mjs reports no removed item between the merge base 63fc64847 and this checkout (exit 0): the issue's dead public items in the semver-checked crates (eight, as the issue counts them) are still there or were not removed
+      PASS api: the extension API equals its committed report; cargo-semver-checks finds no public change in deep-canvas, deep-canvas-cells, deep-canvas-drawn, deep-canvas-effects, deep-canvas-export, deep-canvas-graph, deep-canvas-input, deep-canvas-loop, deep-canvas-marks, deep-canvas-media, deep-canvas-motion, deep-canvas-physics, deep-canvas-popup, deep-canvas-record, deep-canvas-sandbox, deep-canvas-scene3d, deep-canvas-seams, deep-canvas-sheet, deep-canvas-test-modules, deep-canvas-vector, deep-hook
+# pass 0
+# fail 1
+real	6m16.876s
+
+=== blend-order.test.mjs
+$ node --test tests/acceptance/1908/blend-order.test.mjs
+not ok 1 - \#1908.9d7ba11e a planted reorder of either blend-mode list ...
+  error: |-
+    a reorder of one blend-mode list fails no test the merge base 63fc64847 lacks:
+      deep_canvas_marks::scene::Blend::ALL (("multiply", Blend::Multiply), and ("screen", Blend::Screen), swapped): no new test fails; the tests that fail are [], [] already fail unplanted (cargo test exit 0, -p deep-canvas -p deep-canvas-marks)
+# pass 0
+# fail 1
+real	32m46.449s
+
+This run was made before one correction: the search for a test the merge base already has looked only under crates/,
+so the MODES reorder's failing test was counted as new and only the Blend::ALL line was reported. A test that is an
+existing [[test]] under tests/acceptance (defined outside crates/) is the likely one; the run's cargo output was not
+kept, so its name is not known. The file now searches every .rs file of the merge base's tree. Not rerun after the
+correction (the coordinator asked for the report); after it, the base outcome can only add the MODES line, since the
+Blend::ALL reorder failed no test at all (cargo test exit 0, failed []): the base still fails at the same assertion.
+
+=== canvas-kit.test.mjs's command
+$ node scripts/throttle.mjs build -- node scripts/canvas-kit.mjs   (crates/deep-show/kit-ledger.json restored after)
+marks2d: FAIL {"code":"failed_case","module":"marks2d","part":"schedule","case":"schedule:marks2d"}
+canvas kit: FAIL over core, building, cells, data, effects, export, graph, input, logic, look, loop, marks2d, media, motion, net, physics, popup, record, sandbox, scene3d, sheet, text, vector (seed 138)
+real	39m40.619s
+
+Not run: canvas-kit.test.mjs itself (its command was run directly, above); blend-order.test.mjs after its correction;
+no warm-target timings.

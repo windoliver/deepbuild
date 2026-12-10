@@ -5,6 +5,10 @@ use crate::device;
 use crate::session::{Planted, Session};
 
 pub const KIND: &str = "device";
+
+pub fn description(name: &str) -> Option<&'static str> {
+    (name == KIND).then_some("A control that reads a class of device, a pen, touches, motion or MIDI, beside the keyboard control that does the same job when no such device is there.")
+}
 const CLASS: &str = "midi@1";
 const KEYBOARD: &str =
     "its fallback, a control the keyboard operates, which the piece reads for the same job";

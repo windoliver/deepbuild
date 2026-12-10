@@ -87,6 +87,7 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
             },
         );
         let body = Operator {
+            offset_max: None,
             id: key.clone(),
             kind: Kind::Pass,
             about: op.about.clone(),
@@ -97,6 +98,7 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
             textures: BTreeMap::new(),
             instances: BTreeMap::new(),
             blend: graph::Blend::Replace,
+            blended: BTreeSet::new(),
             declared: None,
             fallback: op.fallback,
             cost: None,
@@ -351,7 +353,7 @@ fn check_inner(
         } else {
             None
         };
-        if let (Some(why), None) = (why, &ctx.inexact) {
+        if let (Some(why), None, false) = (why, &ctx.inexact, op.blended.contains(name)) {
             ctx.inexact = Some(Why::Input(path.clone(), why));
         }
         ctx.types.insert(name.clone(), input.ty.clone());
@@ -450,8 +452,9 @@ fn check_inner(
         return Err(issues);
     }
     let mut scope = BTreeSet::new();
-    // A light response runs inside the light loop, where pixels diverge (#485).
-    let answers = op.inputs.values().any(|i| i.from == From::Port);
+    // A light response runs in the light loop, where pixels diverge (#485); a filter doesn't (#487).
+    let answers =
+        !op.outputs.contains_key("filter") && op.inputs.values().any(|i| i.from == From::Port);
     let order = ctx
         .graph(&op.steps, &mut scope, 0, 1, answers)
         .map_err(|e| vec![e])?;
@@ -570,6 +573,13 @@ fn check_inner(
             "a pass writes color",
         ));
     }
+    if op.outputs.contains_key(crate::graph::VERTEX_OFFSET) && op.offset_max.is_none() {
+        issues.push(Issue::at_path(
+            "operator.offset_max_missing",
+            "offset_max",
+            format!("{} writes vertex_offset with no offset_max, which bounds it and grows its item's bounds", op.id),
+        ));
+    }
     if !issues.is_empty() {
         return Err(issues);
     }
@@ -579,12 +589,9 @@ fn check_inner(
         Class::SameMachine
     }
     .max(floor);
-    // State a stepped operator carries between frames repeats only on the machine that stepped
-    // it, whatever its steps are (#252).
     let class = match op.stepped {
         Some(_) if options.carried_exact => Class::Exact,
-        Some(_) => class.max(Class::SameMachine),
-        None => class,
+        _ => class,
     };
     if let Some(d) = op.declared {
         if d < class && !options.declared_class {
@@ -632,8 +639,9 @@ fn check_inner(
     {
         return Err(issues.clone());
     }
-    let estimate =
-        ctx.weight * crate::table::ns_per_unit() + f64::from(ctx.fetches) * NS_PER_FETCH + extra;
+    let estimate = ctx.weight * crate::table::ns_per_unit(options.table)
+        + f64::from(ctx.fetches) * NS_PER_FETCH
+        + extra;
     match op.cost {
         None if op.origin != Origin::Shipped => {
             return Err(vec![Issue::at_path(

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::particles::draws::{Draws, Ribbon};
 use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::pack;
@@ -20,9 +21,10 @@ use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
 
 use crate::effects::{item_pos, item_seed, Seeding};
-use crate::view3d::write_named;
+use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
+pub(crate) mod light_fn;
 pub(crate) mod stepped;
 pub(crate) use stepped::PLANTED;
 
@@ -51,11 +53,16 @@ pub(crate) fn evaluate_sourced(
     }
     let mut scene =
         deep_canvas_scene3d::scene::evaluate_sourced(doc, t, look, labels, assets, outlines)
-            .map_err(|r| crate::touches::refusal(refused(r.code, r.path), outlines.memo))?;
+            .map_err(|r| match deep_canvas_scene3d::volume::window_refusal(&r) {
+                Some(issue) => issue,
+                None => crate::touches::refusal(refused(r.code, r.path), outlines.memo),
+            })?;
     if let Some(memo) = kept {
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
     follow_effects(&mut scene, doc)?;
+    crate::emission::attach(&mut scene, doc, assets, outlines.planted)?;
+    light_fn::attach(&mut scene, doc, t, assets, outlines.planted)?;
     if doc["planted"] == shared::NORMALS_BY_SCALE {
         shared::normals_by_scale(&mut scene, doc);
     }
@@ -172,7 +179,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     if crate::flows2d::any(&doc) {
         return crate::flows2d::answer(&doc, call, app.planted);
     }
-    crate::physics::bake(&mut doc, &Value::Null, &BTreeMap::new())?;
+    crate::physics::bake(&mut doc, &Value::Null, &mut BTreeMap::new(), None)?;
     let (plants, flags, every) = plants(app.planted);
     // The rules that read the document alone refuse it before anything evaluates.
     let early: Vec<_> = rule::issues(&doc, every)
@@ -523,7 +530,12 @@ pub(crate) fn meshes(
 /// The check's refusal of a document's particles before anything draws: `{"code": "refused",
 /// "issues": [...]}`, as a checked document is refused; else the document the view's operators
 /// are built from, its stepped particles lowered to theirs (#853).
-pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, Value> {
+pub(crate) fn refuse(
+    app: &App,
+    call: &Value,
+    doc: &mut Value,
+    assets: &BTreeMap<String, std::path::PathBuf>,
+) -> Result<(Value, BTreeMap<String, Image>), Value> {
     let hz = call["fps"]
         .as_u64()
         .unwrap_or(60)
@@ -538,9 +550,10 @@ pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, 
         return Err(json!({"code": "refused", "issues": issues_json(&errors)}));
     }
     let operators = stepped::operators(doc, app.planted)?;
-    stepped::bake(app, call, doc, &operators)?;
-    stepped::publish(app, doc, &operators);
-    Ok(operators)
+    let images = crate::effects::operator_images(&operators, assets)?;
+    stepped::bake(app, call, doc, &operators, &images)?;
+    stepped::publish(app, doc, &operators, &images);
+    Ok((operators, images))
 }
 
 #[cfg(test)]

@@ -16,6 +16,9 @@ export const p95 = (xs) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1,
 export const RUNS = 5;
 /** Each run's load at its start and end, as `judge` gives them to judgeLimit (#2870). */
 export const loadsOf = (measured) => measured.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
+export const idleOf = (measured) => measured.map((r) => r.idle);
+export const othersOf = (measured) => measured.map((r) => r.gpu_others);
+export const gpuTime = (name) => /gpu(_p95)?_ms$/.test(name);
 export const BOARD_ITEMS = 10_000;
 export const DIRTY_BOARDS = [1_000, BOARD_ITEMS];
 
@@ -93,6 +96,7 @@ export const EFFICIENCY = {
   'canvas-gpu-draw-finish': { draw_finish_p95_ms: (r) => r.draw_finish_p95_ms }, // #3617 (benchmarks/draw-finish.mjs)
   'canvas-particle-landing': { landing_operator_ms: (r) => r.landing_operator_ms, landing_storage_bytes: (r) => r.landing_storage_bytes },
   'canvas-reading-lens': { lens_gpu_ms: (r) => r.lens_gpu_ms, lens_cpu_ms: (r) => r.lens_cpu_ms },
+  'canvas-battlefield': { battlefield_gpu_ms: (r) => r.battlefield_gpu_ms, battlefield_cpu_ms: (r) => r.battlefield_cpu_ms },
 };
 export const COUNTS = new Set(['summary_tokens', 'page_rows', 'frames', 'upload_bytes_per_item', 'indexed_target_bytes', 'still_steps', 'idle_steps', 'still_maps', 'still_code_steps', 'idle_work', 'frame_expansions', 'forest_draws_per_variant_material', 'light_lists_bytes', 'checkpoint_50_bytes', 'landing_storage_bytes', 'no_mode_cells_drawn']);
 /** Targets that are floors, each reading at or above its limit (#184's multiple of real time). */
@@ -102,9 +106,9 @@ export const FLOORS = new Set(['fixture_realtime_x']);
  * readings mirrored about it, 2 × limit − reading (0 past twice the floor): five at or above the floor pass, five under it
  * by more than the margin fail, the same fraction of the limit, and the verdict keeps the readings themselves.
  */
-export function judgeFloor({ limit, runs, fingerprint, loads }) {
+export function judgeFloor({ limit, runs, fingerprint, loads, idle }) {
   const mirrored = runs.map((v) => (Number.isFinite(v) && v >= 0 ? Math.max(0, 2 * limit - v) : NaN));
-  const verdict = { ...judgeLimit({ limit, runs: mirrored, fingerprint, loads }), limit, runs };
+  const verdict = { ...judgeLimit({ limit, runs: mirrored, fingerprint, loads, idle }), limit, runs };
   const under = (what) => `${what} under ${limit} by more than the ${(verdict.margin * 100).toFixed(1)}% margin`;
   if (verdict.status === 'BLOCKED') verdict.reason = `a floor is judged on five readings taken after warm-up, got ${JSON.stringify(runs)}`;
   else if (verdict.status === 'FAIL') verdict.reason = under('all five runs are');
@@ -115,8 +119,8 @@ export function judgeFloor({ limit, runs, fingerprint, loads }) {
 export const DRAW_PARTS = ['encode', 'submit', 'gpu', 'wait'];
 
 /** #3617 AC5: load at or above the core count (>=) reads INCONCLUSIVE for canvas-gpu-draw-finish. */
-export function judgeDrawFinish({ limit, runs, fingerprint, loads }) {
-  const verdict = judgeLimit({ limit, runs, fingerprint, loads });
+export function judgeDrawFinish({ limit, runs, fingerprint, loads, idle }) {
+  const verdict = judgeLimit({ limit, runs, fingerprint, loads, idle });
   if (verdict.status === 'BLOCKED' || verdict.status === 'INCONCLUSIVE') return verdict;
   const cores = availableParallelism();
   const readings = Array.isArray(loads) ? loads.flatMap((load) => [load?.start, load?.end]) : [];
@@ -142,9 +146,9 @@ const grouped = (n) => n.toLocaleString('en-US');
 /** What a failed target names, run by run: the frame and the nodes it ran, a reply's size, the frames drawn, the pipelines. */
 export const named = {
   settled_p95_ms: (runs) => runs.map((r, i) => {
-    const worst = r.samples.reduce((a, s) => (s.ms > a.ms ? s : a));
+    const worst = r.samples.reduce((a, s) => ((s.ms ?? Infinity) > (a.ms ?? Infinity) ? s : a));
     const ran = Object.entries(worst.ran).map(([op, n]) => `${op} ${n}`).join(', ');
-    return `run ${i + 1}: patch ${worst.patch} settled in frame ${worst.frame} after ${worst.ms.toFixed(3)} ms${costliest(worst)}, a frame that ran ${ran}`;
+    return `run ${i + 1}: patch ${worst.patch} settled in frame ${worst.frame} after ${worst.ms === null ? 'a pass with no GPU reading' : `${worst.ms.toFixed(3)} ms`}${costliest(worst)}, a frame that ran ${ran}`;
   }),
   // The operator that built the most marks for one patch on the larger board.
   cpu_growth: (runs) => runs.map((r, i) => {

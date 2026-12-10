@@ -245,8 +245,12 @@ mod input_bytes;
 pub use input_bytes::*;
 mod options;
 pub use options::Options;
+mod mat_outputs;
+mod procedural;
+pub mod vertex;
+use mat_outputs::mat_output_ty;
+pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
 
-/// A uniform slot's value as its declared type.
 fn unslot(expr: &str, t: &Ty) -> String {
     match t {
         Ty::V(_, 1) => format!("{expr}.x"),
@@ -479,49 +483,7 @@ impl W<'_> {
             }
             return;
         }
-        if name == "cells" {
-            // Its ports, each a value of its own: f1, f2, id and center.
-            if !self.globals.contains("fn deep_cells") {
-                self.globals.push_str(CELLS);
-            }
-            let f = crate::check::seeded_fields(s).expect("checked");
-            let (jitter, metric) = crate::check::cell_fields(s).expect("checked");
-            let (p, n) = match self.arg_ty(s, "p") {
-                Ty::V(_, 3) => (self.arg_as(s, "p", &Ty::V(Sc::F32, 3)), 3),
-                _ => (
-                    format!(
-                        "vec3<f32>({}, 0.0)",
-                        self.arg_as(s, "p", &Ty::V(Sc::F32, 2))
-                    ),
-                    2,
-                ),
-            };
-            let seed = self.arg_as(s, "seed", &Ty::U32);
-            let all = ident(id);
-            self.line(&format!(
-                "let {all}: DeepCells = deep_cells({p}, {n}u, {seed}, {}, {}u, vec3<u32>({}u, {}u, {}u));",
-                lit(&serde_json::json!(jitter), &Ty::F32),
-                metric.code(),
-                f.period[0],
-                f.period[1],
-                f.period[2]
-            ));
-            let center = if n == 3 { "center" } else { "center.xy" };
-            for (port, ty, field) in [
-                ("f1", "f32", "f1"),
-                ("f2", "f32", "f2"),
-                ("id", "u32", "id"),
-                (
-                    "center",
-                    if n == 3 { "vec3<f32>" } else { "vec2<f32>" },
-                    center,
-                ),
-            ] {
-                self.line(&format!(
-                    "let {}: {ty} = {all}.{field};",
-                    ident(&key(id, Some(port)))
-                ));
-            }
+        if self.procedural(id, s, name) {
             return;
         }
         if name == "spline" {
@@ -1009,6 +971,8 @@ impl W<'_> {
             "position" => "g.position_world".into(),
             "tangent" => "g.tangent".into(),
             "uv0" => "g.uv0".into(),
+            "surface.curvature" => "g.curvature".into(),
+            "surface.pointiness" => "g.pointiness".into(),
             "count_ones" => un(self, "countOneBits"),
             "first_leading_bit" => un(self, "firstLeadingBit"),
             "first_trailing_bit" => un(self, "firstTrailingBit"),
@@ -1372,75 +1336,10 @@ pub const MAT_GEOM: &str = "struct MatGeom {
     uv0: vec2<f32>,
     position_world: vec3<f32>,
     tangent: vec4<f32>,
+    curvature: f32,
+    pointiness: f32,
 };
 ";
-
-/// What a material operator's function gives, with `wrote` the bit flags of the outputs it wrote
-/// (not `set`, a WGSL reserved word): see [`MAT_OUTPUTS`]. The renderer keeps the material's own
-/// value for every output not set.
-pub const MAT_OUT: &str = "struct MatOut {
-    base: vec4<f32>,
-    emission: vec4<f32>,
-    mr: vec4<f32>,
-    wrote: vec4<u32>,
-    normal: vec4<f32>,
-    coat_normal: vec4<f32>,
-    coat: vec4<f32>,
-    specular: vec4<f32>,
-    sheen: vec4<f32>,
-    lobes: vec4<f32>,
-    aniso: vec4<f32>,
-};
-";
-
-/// Each material output: the bit it sets in `MatOut.wrote` and the line that stores its value
-/// `{v}` in `MatOut`. `base` is (base color, alpha); `mr` (metallic, roughness, specular level,
-/// occlusion); `coat` (coat, coat roughness, sheen, sheen roughness); `specular` (specular color,
-/// diffuse roughness); `sheen` (sheen color, iridescence thickness in nm); `lobes`
-/// (translucency, transmission, subsurface); `aniso` (anisotropy's strength and rotation in deg);
-/// `normal` and `coat_normal` in tangent space (#486).
-pub const MAT_OUTPUTS: &[(&str, u32, &str)] = &[
-    ("base_color", 1, "o.base = vec4<f32>({v}, o.base.w);"),
-    ("alpha", 2, "o.base.w = {v};"),
-    ("emission", 4, "o.emission = vec4<f32>({v}, 0.0);"),
-    ("metallic", 8, "o.mr.x = {v};"),
-    ("roughness", 16, "o.mr.y = {v};"),
-    ("specular_level", 32, "o.mr.z = {v};"),
-    ("occlusion", 64, "o.mr.w = {v};"),
-    ("normal", 128, "o.normal = vec4<f32>({v}, 0.0);"),
-    ("coat_normal", 256, "o.coat_normal = vec4<f32>({v}, 0.0);"),
-    ("coat", 512, "o.coat.x = {v};"),
-    ("coat_roughness", 1024, "o.coat.y = {v};"),
-    ("sheen", 2048, "o.coat.z = {v};"),
-    ("sheen_roughness", 4096, "o.coat.w = {v};"),
-    (
-        "specular_color",
-        8192,
-        "o.specular = vec4<f32>({v}, o.specular.w);",
-    ),
-    ("diffuse_roughness", 16384, "o.specular.w = {v};"),
-    ("sheen_color", 32768, "o.sheen = vec4<f32>({v}, o.sheen.w);"),
-    ("iridescence_thickness", 65536, "o.sheen.w = {v};"),
-    ("translucency", 131_072, "o.lobes.x = {v};"),
-    ("transmission", 262_144, "o.lobes.y = {v};"),
-    ("subsurface", 524_288, "o.lobes.z = {v};"),
-    (
-        "anisotropy",
-        1_048_576,
-        "o.aniso = vec4<f32>({v}, 0.0, 0.0);",
-    ),
-];
-
-/// The type a material output is stored as: the core's or scene3d's entry of `gpu.output@1`.
-fn mat_output_ty(name: &str) -> Ty {
-    let ty = deep_canvas::registry::core_lists::output_type("material", name)
-        .or_else(|| deep_canvas_scene3d::gpu::output_type(name));
-    match ty {
-        Some("vec3<f32>") => Ty::V(Sc::F32, 3),
-        Some("vec2<f32>") => Ty::V(Sc::F32, 2),
-        _ => Ty::F32,
-    }
-}
 
 /// Renames whole identifiers in WGSL text: `map` is (from, to).
 fn rename(text: &str, map: &[(&str, &str)]) -> String {
@@ -1527,7 +1426,14 @@ pub fn responses(c: &Checked, options: Options, beside: &str) -> String {
         prologue(&mut w);
         let (e, t) = w.arg(&r.op.outputs[name]);
         w.line(&format!("return {};", cast(&e, &t, &Ty::V(Sc::F32, 3))));
-        for helper in [CELLS, HOMOGRAPHY, COLOR, deep_canvas::blend::WGSL] {
+        for helper in [
+            CELLS,
+            HOMOGRAPHY,
+            COLOR,
+            deep_canvas::blend::WGSL,
+            procedural::FEATURE3,
+            procedural::PROCEDURAL,
+        ] {
             if w.globals.contains(helper) && !beside.contains(helper) && !m.contains(helper) {
                 m.push_str(helper);
             }
@@ -1566,7 +1472,10 @@ fn vs(@builtin(vertex_index) vi: u32) -> HOut {
 fn fs(in: HOut) -> @location(0) vec4<f32> {
     let uv = in.pos.xy * op_frame.size.zw;
     let n = normalize(vec3<f32>(uv * 2.0 - 1.0, 1.0));
-    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0)));
+    let r2 = dot(uv * 2.0 - 1.0, uv * 2.0 - 1.0);
+    let sq = sqrt(r2 + 1.0);
+    let h = (r2 + 2.0) / (2.0 * sq * sq * sq);
+    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0)));
     return vec4<f32>(o.base.xyz + o.emission.xyz, 1.0);
 }
 ",

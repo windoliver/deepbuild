@@ -79,3 +79,21 @@ it('a file a plug-in puts as evidence is on the record as evidence.stored, by it
   const stored = (await record.read({ after: 0, limit: 10_000 })).filter((e) => e.kind === 'evidence.stored').map((e) => e.data as { sha256: string; origin: string });
   expect(stored.map((d) => [d.sha256, d.origin])).toEqual([[sha, 'agent']]);
 }, 60_000);
+
+it('a disabled package has no load result: what its last load returned goes with it (#4479)', async () => {
+  const dir = temp();
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+  closing.push(record, supervisor);
+  mkdirSync(join(dir, 'home'));
+  const h = await openExtensionHost({ record, supervisor, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), release: [], now: Date.now, asks });
+  closing.push(h);
+  await h.ready();
+  const p = await h.install({ from: pkgOf('test/plug', 'export default async function () { return { loaded: true }; }\n'), builtBy: null });
+  expect((await h.check(p)).passed).toBe(true);
+  expect((await h.load(p)).status).toBe('loaded');
+  expect(h.loadResult('test/plug')).toEqual({ loaded: true });
+  await h.disable('test/plug');
+  expect(h.loadResult('test/plug')).toBeUndefined();
+}, 60_000);

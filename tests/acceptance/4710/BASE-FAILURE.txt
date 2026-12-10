@@ -1,0 +1,43 @@
+#4710's blind suite at base 2c6e26588 (Merge pull request #4671), run once on 2026-12-04 on macOS (load average about 56) in a fresh
+GitHub clone with npm ci, the workspaces built and deep-drive built, Node 24, cargo 1.99.1:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/4710 --no-file-parallelism --testTimeout=600000
+
+The Return test fails at its assertion for the issue's reason (three session.note calls with the words, request ids -1, -2,
+-3, not one); the box-send control passes, as the issue says. Output, home prefix redacted to ~/:
+
+
+ RUN  v5.0.5 ~/mac-runs/i4710/repo/tests/acceptance/4710
+
+ ❯ send.test.ts (2 tests | 1 failed) 3938ms
+   ❯ #4710.c0501fcd one Return in the box on a session's page sends its words to the hub once (2)
+     × #4710.c0501fcd: a click on box-draft, "hello there" typed and one Return (act press enter) make exactly one hub call carrying the words 3626ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  send.test.ts > #4710.c0501fcd one Return in the box on a session's page sends its words to the hub once > #4710.c0501fcd: a click on box-draft, "hello there" typed and one Return (act press enter) make exactly one hub call carrying the words
+AssertionError: one Return on session/1462e55a-7c1d-4f3e-9b2a-000000000001 made 3 hub calls carrying "hello there", not one: [{"method":"session.note","params":{"session":"1462e55a-7c1d-4f3e-9b2a-000000000001","text":"hello there","request":"box-1800000000100-1"}},{"method":"session.note","params":{"session":"1462e55a-7c1d-4f3e-9b2a-000000000001","text":"hello there","request":"box-1800000000100-2"}},{"method":"session.note","params":{"session":"1462e55a-7c1d-4f3e-9b2a-000000000001","text":"hello there","request":"box-1800000000100-3"}}]: expected 3 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 3
+
+ ❯ send.test.ts:39:125
+     37|   it(`${CRITERION}: a click on box-draft, "${WORDS}" typed and one Ret…
+     38|     const sent = await wordsSentBy((r) => r.press('enter'));
+     39|     expect(sent.length, `one Return on ${PAGE} made ${sent.length} hub…
+       |                                                                                                                             ^
+     40|   }, 30 * MIN);
+     41|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  01:06:01
+   Duration  4.32s (tests 93%, transform 6%, import 1%)
+
+exit 1

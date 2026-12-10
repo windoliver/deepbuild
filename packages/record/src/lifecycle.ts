@@ -28,6 +28,18 @@ const bare = (v: unknown): string | null => (typeof v === 'string' ? v.replace(/
 /** move.refused@1's bound on a name: an object named by long text is cut, never left to fail its commit. */
 const cap = (text: string): string => (text.length > 8192 ? text.slice(0, 8192) : text);
 
+const CORE_POOLS = new Set(['cpu.slot', 'mem']);
+const LIVE = "state IN ('held', 'stale')";
+export const isNewLease = (subject: string | null, event: string, read: ReadRow): boolean => subject === `lease:${event}` && read('SELECT 1 AS taken FROM leases WHERE id = ?', subject) === undefined;
+export function liveLeaseOfHolder(data: JsonValue, subject: string | null, event: string, read: ReadRow): Record<string, unknown> | undefined {
+  const d: Obj = isObj(data) ? data : {};
+  const r = isObj(d.resource) ? d.resource : {};
+  if (isNewLease(subject, event, read)) return undefined;
+  const same = `host IS ? AND kind IS ? AND key IS ? AND holder IS ? AND ${LIVE}`;
+  const named = subject?.startsWith('lease:') ? read(`SELECT id, state FROM leases WHERE id = ? AND ${same}`, subject, r.host, r.kind, r.key, d.holder) : undefined;
+  return named ?? read(`SELECT id, state FROM leases WHERE ${same} ORDER BY rowid DESC LIMIT 1`, r.host, r.kind, r.key, d.holder);
+}
+
 const TABLES = new Map<string, Machine>(machines().map((t) => [t.id.replace(/\.machine@\d+$/, ''), t]));
 const table = (object: string): Machine => {
   const t = TABLES.get(object);
@@ -48,6 +60,13 @@ const GUARDS: Readonly<Record<string, (e: Moving, row: Record<string, unknown>, 
     const proof = isObj(e.data) && Array.isArray(e.data.proof) ? e.data.proof : [];
     if (!proof.length) return e.writer === 'core' || e.writer === row.holder;
     return proof.every((id) => typeof id === 'string' && read('SELECT 1 AS found FROM events WHERE id = ? AND log_pos < ?', id, e.log_pos) !== undefined);
+  },
+  no_other_holder: (e, _row, read) => {
+    const d: Obj = isObj(e.data) ? e.data : {};
+    const r = isObj(d.resource) ? d.resource : {};
+    if (typeof d.units === 'number' || CORE_POOLS.has(String(r.kind))) return true;
+    const conflicting = d.mode === 'shared' ? " AND mode = 'exclusive'" : '';
+    return read(`SELECT 1 AS found FROM leases WHERE host IS ? AND kind IS ? AND key IS ? AND holder IS NOT ? AND ${LIVE}${conflicting} LIMIT 1`, r.host, r.kind, r.key, d.holder) === undefined;
   },
 };
 // Every guard of a table the record gates means something here.
@@ -85,9 +104,8 @@ function targets(e: Moving, read: ReadRow): Target[] {
     case 'lease.denied': {
       // One holder's lease of one resource. A key no one holds, or held by another holder, is a new lease.
       const r = isObj(d.resource) ? d.resource : {};
-      const row = read("SELECT holder, state FROM leases WHERE kind = ? AND key = ? AND state IN ('held', 'stale')", r.kind, r.key);
-      const own = row !== undefined && row.holder === d.holder && e.kind !== 'lease.denied';
-      return [{ table: 'lease', object: `lease:${String(r.kind)}/${String(r.key)}`, state: own ? String(row.state) : table('lease').initial, row: { holder: d.holder } }];
+      const own = e.kind === 'lease.denied' ? undefined : liveLeaseOfHolder(d, e.subject, e.id, read);
+      return [{ table: 'lease', object: `lease:${String(r.kind)}/${String(r.key)}`, state: own ? String(own.state) : table('lease').initial, row: { holder: d.holder } }];
     }
     case 'open_item.opened':
     case 'open_item.closed': {

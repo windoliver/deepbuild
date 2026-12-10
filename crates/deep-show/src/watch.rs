@@ -1,11 +1,11 @@
 //! `deep-show live` with a `live` object (#140, criteria 2, 4 and 8; the #140 view README, "deep-show
 //! live: the live options"): the app's real, shown window drawing the first document's panel as
-//! `screen` draws it, paced by the display seam's macOS backend, the display link through GPUI.
+//! `screen` draws it, paced by the display seam's macOS backend, deep-shell's display link.
 //!
 //! The frame clock here is the one the design gives (canvas primitives: Frame clock and
 //! scheduler): it arms a frame only on a commit or when the last frame's `valid_until` has come,
 //! and asks for no display-link callback while idle. At each frame's latch it predicts the
-//! presentation time, evaluates the document at it and draws; the GPUI patch's presentation
+//! presentation time, evaluates the document at it and draws; deep-shell's presentation
 //! feedback (Frame callback and presentation feedback) reports the drawable's presented time,
 //! which also keeps the clock's vsync phase and pipeline depth. Every display-link callback the
 //! clock asks for and every frame it arms is a wakeup, stamped on the host clock.
@@ -17,7 +17,6 @@
 //! frames. It answers one line and exits.
 
 use std::cell::RefCell;
-use std::ffi::{c_char, CStr};
 use std::io::Write;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -25,17 +24,15 @@ use std::time::Duration;
 
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
-use gpui_apple::metal_renderer::presentation;
-use gpui_kit::*;
-use gpui_macos::frame_link;
+use deep_shell::ui::*;
+use deep_shell::ui::{frame_link, presentation};
+use objc2::msg_send;
 use objc2::runtime::AnyObject;
-use objc2::{msg_send, sel};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub, Planted, Scenario, Startup};
 use crate::idle::{self, Asked, By, Track, Usage};
-use crate::live::{nodes, AxNode, Node, STRIP};
+use crate::live::{ax_node, nodes, ns_view, read_tree, Node, STRIP};
 use crate::shared::FLICKS;
 use crate::window::bounds;
 use crate::window::refused;
@@ -257,6 +254,7 @@ struct State {
     watch_usage: [Option<(i64, Usage)>; 2],
     /// The window's NSWindow, so its state is read without updating (and redrawing) the window.
     ns_window: *mut AnyObject,
+    armed: bool,
 }
 
 /// Where a window is in showing the document.
@@ -459,7 +457,7 @@ fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderImage>> {
         *w = u32::to_le((v & 0xff00_ff00) | ((v >> 16) & 0xff) | ((v & 0xff) << 16));
     }
     let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(frame)])))
+    Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
 }
 
 /// Arms the frame `seq`: `left` display-link callbacks, each a wakeup, the last notifying the
@@ -469,6 +467,7 @@ fn arm(window: &mut Window, state: Rc<RefCell<State>>, seq: u64, left: u32) {
         let view = {
             let mut st = state.borrow_mut();
             st.clock.wakeups.push((host_ns(), seq));
+            st.armed = left > 1;
             st.view
         };
         if left > 1 {
@@ -522,7 +521,8 @@ impl Render for View {
                 let _ = st.ladder.frame(0.0, cpu_ms, &limits, false, false);
                 let each_vsync =
                     st.settled && st.hub.scenario.planted == Some(Planted::ArmsEachVsync);
-                if st.moves_after(t) || each_vsync {
+                if (st.moves_after(t) || each_vsync) && !st.armed {
+                    st.armed = true;
                     let per_frame = if each_vsync { 1 } else { st.clock.per_frame };
                     arm(window, state.clone(), seq + 1, per_frame);
                 }
@@ -550,18 +550,7 @@ impl Render for View {
             },
         )
         .size_full();
-        let nodes = ax.into_iter().map(|n| {
-            let b = n.bounds;
-            AxNode {
-                node: n,
-                style: StyleRefinement::default(),
-            }
-            .absolute()
-            .left(b.origin.x)
-            .top(b.origin.y)
-            .w(b.size.width)
-            .h(b.size.height)
-        });
+        let nodes = ax.into_iter().map(ax_node);
         div()
             .size_full()
             .relative()
@@ -582,15 +571,6 @@ impl Render for View {
             .child(painted)
             .children(nodes)
     }
-}
-
-/// The window's NSView, through GPUI's AppKit handle.
-fn ns_view(window: &Window) -> Option<*mut AnyObject> {
-    let handle = HasWindowHandle::window_handle(window).ok()?;
-    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-        return None;
-    };
-    Some(handle.ns_view.as_ptr().cast())
 }
 
 /// The window's NSWindow, through GPUI's AppKit handle; null without one.
@@ -629,92 +609,6 @@ fn occlusion_visible(window: &Window) -> bool {
     }
 }
 
-/// An Objective-C object's text: an NSString's own, anything else's `description`.
-///
-/// SAFETY: `obj` is null or a live Objective-C object.
-unsafe fn text_of(obj: *mut AnyObject) -> Option<String> {
-    if obj.is_null() {
-        return None;
-    }
-    let text: *mut AnyObject = msg_send![&*obj, description];
-    if text.is_null() {
-        return None;
-    }
-    let utf8: *const c_char = msg_send![&*text, UTF8String];
-    (!utf8.is_null()).then(|| CStr::from_ptr(utf8).to_string_lossy().into_owned())
-}
-
-/// An accessibility attribute of `obj` read as an assistive client asks it, if it answers it.
-///
-/// SAFETY: `obj` is a live Objective-C object.
-unsafe fn ax_text(obj: &AnyObject, attribute: objc2::runtime::Sel) -> Option<String> {
-    let answers: bool = msg_send![obj, respondsToSelector: attribute];
-    if !answers {
-        return None;
-    }
-    let value: *mut AnyObject = msg_send![obj, performSelector: attribute];
-    text_of(value)
-}
-
-/// The elements under `obj`, depth first, one row for each with a non-empty identifier
-/// (README: `tree`).
-///
-/// SAFETY: `obj` is a live Objective-C object.
-unsafe fn ax_rows(obj: &AnyObject, out: &mut Vec<Value>, depth: u32) {
-    if let Some(id) = ax_text(obj, sel!(accessibilityIdentifier)).filter(|i| !i.is_empty()) {
-        let mut row = json!({
-            "id": id,
-            "role": ax_text(obj, sel!(accessibilityRole)).unwrap_or_default(),
-            "name": ax_text(obj, sel!(accessibilityLabel))
-                .filter(|n| !n.is_empty())
-                .or_else(|| ax_text(obj, sel!(accessibilityTitle)))
-                .unwrap_or_default(),
-        });
-        if let Some(sub) = ax_text(obj, sel!(accessibilitySubrole)) {
-            row["subrole"] = json!(sub);
-        }
-        if let Some(value) = ax_text(obj, sel!(accessibilityValue)) {
-            row["value"] = json!(value);
-        }
-        out.push(row);
-    }
-    if depth > 32 {
-        return;
-    }
-    let answers: bool = msg_send![obj, respondsToSelector: sel!(accessibilityChildren)];
-    if !answers {
-        return;
-    }
-    let children: *mut AnyObject = msg_send![obj, accessibilityChildren];
-    if children.is_null() {
-        return;
-    }
-    let count: usize = msg_send![&*children, count];
-    for i in 0..count {
-        let child: *mut AnyObject = msg_send![&*children, objectAtIndex: i];
-        if !child.is_null() {
-            ax_rows(&*child, out, depth + 1);
-        }
-    }
-}
-
-/// The window's accessibility tree read back through NSAccessibility, in process: the elements
-/// under the NSWindow, as an assistive client walks them.
-pub(crate) fn read_tree(window: &Window) -> Vec<Value> {
-    let mut rows = Vec::new();
-    if let Some(view) = ns_view(window) {
-        // SAFETY: the view is alive while the GPUI window is, and so is its NSWindow; this runs
-        // on the main thread.
-        unsafe {
-            let ns_window: *mut AnyObject = msg_send![&*view, window];
-            if !ns_window.is_null() {
-                ax_rows(&*ns_window, &mut rows, 0);
-            }
-        }
-    }
-    rows
-}
-
 fn print_and_quit(reply: Value, cx: &mut App) {
     presentation::set_hook(None);
     frame_link::set_hook(None);
@@ -740,6 +634,9 @@ fn wait_visible(window: &mut Window, state: Rc<RefCell<State>>, frames: u32) {
         };
         let view = {
             let mut st = state.borrow_mut();
+            if st.ns_window.is_null() {
+                st.ns_window = ns_window(window);
+            }
             if let Some(next) = next {
                 st.stage = next;
             }
@@ -854,14 +751,14 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
         pending_input: None,
         track: None,
         ns_window: std::ptr::null_mut(),
+        armed: false,
         watch_usage: [None, None],
     }));
     let window_size = size(
         px((panel[0] + panel[2]) as f32),
         px((panel[1] + panel[3]) as f32 + STRIP),
     );
-    gpui_kit::application().run(move |cx| {
-        gpui_kit::init(cx);
+    deep_shell::ui::application().run(move |cx| {
         let view_state = state.clone();
         let opened = cx.open_window(
             WindowOptions {
@@ -885,17 +782,15 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
             |window, cx| {
                 let st = view_state.clone();
                 let tracked = view_state.clone();
-                view_state.borrow_mut().ns_window = ns_window(window);
-                window
-                    .observe_window_visibility(move |_, window, _| {
+                wait_visible(window, st, SHOW_FRAMES);
+                cx.new(|cx| {
+                    cx.observe_window_visibility(window, move |_, _, window, _| {
                         if let Some(track) = tracked.borrow_mut().track.as_mut() {
                             track.note(host_ns(), window_state(window));
                             track.focus(window_focused(window));
                         }
                     })
                     .detach();
-                wait_visible(window, st, SHOW_FRAMES);
-                cx.new(|cx| {
                     let focus = view_state.clone();
                     cx.observe_window_activation(window, move |_, window, _| {
                         if let Some(track) = focus.borrow_mut().track.as_mut() {
@@ -924,9 +819,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     .and_then(|d| d.uuid().ok())
                     .map(|u| u.to_string())
                     .unwrap_or_default();
-                let refresh = window
-                    .refresh_interval(cx)
-                    .or_else(|| display.as_ref().and_then(|d| d.refresh_interval()));
+                let refresh = window.refresh_interval(cx);
                 (uuid, refresh)
             })
             .unwrap_or_default();
@@ -1048,7 +941,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                 state.borrow_mut().watch_usage[0] = Some((start, idle::usage()));
                 let state = state.clone();
                 let timer = cx.background_executor().clone();
-                cx.spawn(async move |_| {
+                cx.spawn(async move {
                     let wait = start + ms as i64 * 1_000_000 - host_ns();
                     if wait > 0 {
                         timer.timer(Duration::from_nanos(wait as u64)).await;

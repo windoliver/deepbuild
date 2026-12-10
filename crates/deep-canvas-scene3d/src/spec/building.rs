@@ -595,7 +595,12 @@ pub fn all() -> Vec<Spec> {
 
 /// The spec of `kind`.
 pub fn of(kind: &str) -> Option<Spec> {
+    if kind == crate::flow3d::KIND {
+        return Some(crate::flow3d::spec());
+    }
     of_scene3d(kind)
         .or_else(|| of_building(kind))
         .or_else(|| (kind == crate::inset::KIND).then(crate::inset::schema))
+        .or_else(|| (kind == crate::bars::KIND).then(crate::bars::spec))
+        .or_else(|| (kind == crate::volume::KIND).then(crate::volume::schema))
 }

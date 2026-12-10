@@ -21,6 +21,8 @@ deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
+# #1635: a sky in any HDR format the probe reads, through its decoder's exact paths, for sun_from.
+deep-hdr = { path = "../deep-hdr" }
 deep-text = { path = "../deep-text" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #419: a fixture world's step hashes.
@@ -28,4 +30,10 @@ sha2 = "0.10"
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline"] }
 
 [dev-dependencies]
+# Issue #4394: the font folder's reader for the tests that shape text.
+deep-fonts = { path = "../deep-fonts" }
 deep-canvas-media = { path = "../deep-canvas-media" }
+
+[[test]]
+name = "acceptance_4868_compiles"
+path = "../../tests/acceptance/4868/compiles.rs"

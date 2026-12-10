@@ -9,16 +9,21 @@ import { packageDigest } from './digest.js';
 
 type Texts = Record<string, string>;
 type FixtureFile = string | { base64: string };
-interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts }
+type Rows = Record<string, Record<string, Record<string, JsonValue>[]>>;
+interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts; rows?: Rows }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
-  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean }>; tables?: string };
-  outputs: Record<string, { media?: string }>;
+  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
+  outputs: Record<string, { media?: string; when?: string }>;
   key: string[];
   output_checks: string[];
+  input_checks?: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
+  runner?: boolean;
+  outside?: boolean;
 }
+export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
 export interface Weight { name: string; sha256: string }
 /**
@@ -31,6 +36,7 @@ export interface JobTool {
   tool: string; params: Schema; run: { dir: string; entry: string } | { url: string } | { core: true }; qualification: unknown; cost?: { usd: number };
   weights?: Weight[]; needs?: string[];
   outputs?: string[];
+  terms?: { identifiers: 'keep' };
 }
 /**
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
@@ -48,9 +54,22 @@ export type JobBytes = Record<string, Uint8Array | Uint8Array[]>;
 /** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
 export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>): JobBytes {
   const file = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
-  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map(file) : file(t)]));
+  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map((x) => kept(inputs[n]?.keep, file(x))) : kept(inputs[n]?.keep, file(t))]));
   for (const [n, d] of Object.entries(inputs)) if (d.many && !bytes[n]) bytes[n] = [];
   return bytes;
+}
+export function kept(keep: Keep | undefined, file: Uint8Array): Uint8Array {
+  if (!keep) return file;
+  let doc: unknown;
+  try { doc = JSON.parse(Buffer.from(file).toString('utf8')); } catch { doc = undefined; }
+  if (!isPlain(doc)) throw Error(`the input is no JSON object, and its kind reads only the ${Object.keys(keep).join(', ')} its keep rule keeps`);
+  const out: Record<string, unknown> = { ...doc };
+  for (const [map, rule] of Object.entries(keep)) {
+    const members = out[map];
+    if (!isPlain(members)) continue;
+    out[map] = Object.fromEntries(Object.entries(members).filter(([, m]) => isPlain(m) && Object.entries(rule).every(([field, values]) => values.includes(m[field] as string))));
+  }
+  return new TextEncoder().encode(JSON.stringify(out));
 }
 /** The inputs as a tool reads them on stdin: each file's bytes in base64, a list as a list. */
 export function encodedInputs(inputs: JobBytes): Record<string, string | string[]> {
@@ -116,7 +135,7 @@ export function paramsOf(schema: Schema, value: unknown): Record<string, JsonVal
 
 /** Whether a tool's own params schema holds `params`, a kind's canonical ones (#3035): a fixture runs on the tools that take its params. */
 export function takes(schema: Schema, params: Record<string, JsonValue>): boolean {
-  return registry([{ name: 'params', schema: checkable(schema) as Schema }]).validate('params', params).ok;
+  return registry([{ name: 'params', schema: checkable({ additionalProperties: true, ...schema }) as Schema }]).validate('params', params).ok;
 }
 
 /** A kind as `deep.registerJob` declares it, or an Error naming what isn't so. */
@@ -125,17 +144,28 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const fixtures = isPlain(k.qualification) && Array.isArray(k.qualification.fixtures) ? k.qualification.fixtures : [];
   // A kind whose params hold everything it reads, such as typeset (#220), declares no inputs.
   if (!isPlain(k.schema) || !isPlain(k.schema.params) || !isPlain(k.schema.inputs)) throw Error(`the job kind ${kind} declares no params schema and inputs`);
-  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many}}, many true or false`);
+  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean') && (i.reencode === undefined || typeof i.reencode === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many, reencode}}, many and reencode true or false`);
+  const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
+  if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
+  const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
+  for (const [name, o] of Object.entries(k.outputs)) {
+    const when = isPlain(o) ? o.when : undefined;
+    if (when !== undefined && (typeof when !== 'string' || !['boolean', 'object'].includes(String(flags[when]?.type)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, and ${JSON.stringify(when)} names none`);
+  }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);
   if (!Array.isArray(k.key) || KEY_PARTS.some((p) => !k.key!.includes(p)) || k.key.some((p) => !KEY_PARTS.includes(p))) throw Error(`the job kind ${kind}'s key is hash(tool@version, params, input hashes): its key lists tool, params and inputs`);
   if (!Array.isArray(k.output_checks) || !k.output_checks.every((c) => typeof c === 'string' && c)) throw Error(`the job kind ${kind} lists its output checks by check kind`);
+  if (k.input_checks !== undefined && !(Array.isArray(k.input_checks) && k.input_checks.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists its input checks by check kind`);
   const core = isPlain(k.qualification) ? k.qualification.core : undefined;
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
-  if (!fixtures.length && core === undefined) throw Error(`the job kind ${kind} declares no qualification fixtures`);
+  if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
+  if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
+  if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   for (const f of fixtures as Partial<JobFixture>[]) {
     if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !texts(f.expect)) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs (as text or {base64}) and expected outputs as text`);
+    if (f.rows !== undefined && !(isPlain(f.rows) && Object.values(f.rows).every((o) => isPlain(o) && Object.values(o).every((l) => Array.isArray(l) && l.every(isPlain))))) throw Error(`the job kind ${kind}'s qualification fixture ${f.name}'s rows are {output: {field: [entry]}}`);
     try {
       paramsOf(k.schema.params, f.params);
     } catch (e) {
@@ -174,6 +204,7 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   }
   if (!isPlain(t.params)) throw Error(`${t.tool} declares no params schema`);
   if (t.cost !== undefined && !(isPlain(t.cost) && typeof t.cost.usd === 'number' && t.cost.usd >= 0)) throw Error(`${t.tool}'s cost is {usd}, a price per run`);
+  if (t.terms !== undefined && !(isPlain(t.terms) && t.terms.identifiers === 'keep' && Object.keys(t.terms).length === 1)) throw Error(`${t.tool}'s terms are {identifiers: "keep"}, for a tool whose provider's terms forbid altering identifiers in what it makes`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
   return plain(t) as unknown as JobTool;
 }

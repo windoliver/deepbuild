@@ -61,6 +61,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-buffer"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -121,6 +130,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpufeatures"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -131,13 +149,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "crypto-common"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
+name = "ctor"
+version = "1.0.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
+dependencies = [
+ "link-section",
+ "linktime-proc-macro",
+]
+
+[[package]]
 name = "deep-canvas"
 version = "0.0.0"
 dependencies = [
  "blake3",
  "libm",
+ "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "unicode-normalization",
 ]
 
@@ -163,9 +201,10 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
+ "deep-fonts",
  "deep-text",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "taffy",
  "unicase",
  "unicode-normalization",
@@ -190,7 +229,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-text",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "vello_cpu",
 ]
 
@@ -200,6 +239,15 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "serde_json",
+]
+
+[[package]]
+name = "deep-fonts"
+version = "0.0.0"
+dependencies = [
+ "ctor",
+ "deep-text",
+ "memmap2",
 ]
 
 [[package]]
@@ -214,6 +262,7 @@ dependencies = [
  "parley",
  "parley_data",
  "parley_engine",
+ "sha2 0.11.1",
  "skrifa",
  "unicode-security",
  "vello_cpu",
@@ -225,8 +274,18 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
- "block-buffer",
- "crypto-common",
+ "block-buffer 0.10.4",
+ "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.1",
+ "crypto-common 0.2.2",
 ]
 
 [[package]]
@@ -350,6 +409,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 dependencies = [
  "foldhash",
+]
+
+[[package]]
+name = "hybrid-array"
+version = "0.4.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+dependencies = [
+ "typenum",
 ]
 
 [[package]]
@@ -523,6 +591,18 @@ name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+
+[[package]]
+name = "link-section"
+version = "0.19.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39c29a617ce3df32c08497bdc1ab6e2376e0b17948ac166a2fbe5977c5954cd9"
+
+[[package]]
+name = "linktime-proc-macro"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e57c38c1e860fd37c604281cdfb1dd2216977fd76a50f85ba2f388ef3219616"
 
 [[package]]
 name = "litemap"
@@ -736,8 +816,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "digest",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -802,8 +893,6 @@ dependencies = [
 [[package]]
 name = "taffy"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "639627c87f43b9181c811f40a6296409e093a17bc761214cba3c15df74f86b99"
 dependencies = [
  "arrayvec",
  "serde",
@@ -1022,29 +1111,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[patch.unused]]
-name = "accesskit_macos"
-version = "0.26.3"
-
-[[patch.unused]]
-name = "citationberg"
-version = "0.7.0"
-source = "git+https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2f237d25e1dfdedac3f3d1494c496c52d"
+name = "fontdb"
+version = "0.23.0"
 
 [[patch.unused]]
 name = "glamx"
 version = "0.3.1"
 
 [[patch.unused]]
-name = "gpui-pre"
-version = "0.3.14"
+name = "mikktspace"
+version = "0.3.0"
 
 [[patch.unused]]
-name = "gpui-pre-apple"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-macos"
-version = "0.3.14"
+name = "nalgebra"
+version = "0.35.0"
 
 [[patch.unused]]
 name = "parry2d"
@@ -1053,14 +1133,6 @@ version = "0.31.1"
 [[patch.unused]]
 name = "parry3d"
 version = "0.31.1"
-
-[[patch.unused]]
-name = "quickjs-jit-runtime"
-version = "0.14.1"
-
-[[patch.unused]]
-name = "quickjs-jit-stdlib"
-version = "0.14.1"
 
 [[patch.unused]]
 name = "rapier2d"
@@ -1075,9 +1147,9 @@ name = "symphonia-codec-vorbis"
 version = "0.6.1"
 
 [[patch.unused]]
-name = "mitex-spec"
-version = "0.2.7"
+name = "tiny-skia"
+version = "0.11.4"
 
 [[patch.unused]]
-name = "mitex-spec-gen"
-version = "0.2.7"
+name = "wasmi"
+version = "1.1.0"

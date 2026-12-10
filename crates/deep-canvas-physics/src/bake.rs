@@ -9,6 +9,8 @@ use deep_canvas::registry::{BuildSet, Registry};
 use deep_canvas::schedule::canonical;
 use serde_json::{json, Map, Value};
 
+pub mod read;
+
 /// One crate of the build as cargo resolved it: its version and resolved features.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {

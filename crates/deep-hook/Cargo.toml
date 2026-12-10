@@ -53,6 +53,8 @@ plant-every-string-a-path = []
 # delete reader that counts every host as remote, loopback included (AC7).
 plant-delete-fail-open = []
 plant-delete-ignores-host = []
+# The planted wrong program for #4395's AC2: a rules.bin read whatever rules.json digest it carries.
+plant-stale-rules-bin = []
 
 # busy_disk runs its tests in turn without libtest, so a run on a disk that wasn't busy enough reads INCONCLUSIVE (#2179).
 [[test]]

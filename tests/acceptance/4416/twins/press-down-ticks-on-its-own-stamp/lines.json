@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/src/arming.rs": [
+    {
+      "find": [
+        "    pub fn press_down(&mut self, press: Press) -> Outcome {"
+      ],
+      "wrong": [
+        "    pub fn press_down(&mut self, press: Press) -> Outcome {",
+        "        self.tick(press.t);"
+      ]
+    }
+  ]
+}

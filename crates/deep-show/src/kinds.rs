@@ -711,6 +711,7 @@ fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
         "camera@1" => "the camera a 3D view looks through",
         "series@1" => "rows in typed columns over time, drawn as a line or candles, decimated per pixel column",
         "score.music@1" => "original music written as data: instruments and timed notes, looped or split into stems",
+        "anim.layer@1" => "one animation layer on a rig, stacked by order over the layers below it, masked, muted or soloed",
         "test.slab@3" => "a fixture box with a label and a corner radius, kept for migration tests",
         "test.rect@1" => "a fixture rectangle from its top-left corner, with an sRGB fill",
         "test.dot@1" => "a fixture disc about its position in 3D, with an sRGB fill",
@@ -988,6 +989,12 @@ fn one_shape(e: &mut Value, row: &Value, sealed: &Sealed, planted: Option<Plante
     }
     o.entry("available").or_insert(json!(pass && !retired));
     let registry = row["name"].as_str().unwrap_or_default();
+    if registry == deep_canvas_input::kit::REGISTRY {
+        let fields = crate::forms::of_control(o["name"].as_str().unwrap_or_default());
+        if !fields.is_empty() {
+            o.insert("fields".into(), json!(fields));
+        }
+    }
     if planted == Some(Planted::CountsGeneratedSentence) && !o.contains_key("description") {
         let from = o.get("module").and_then(Value::as_str).unwrap_or("core");
         o.insert(

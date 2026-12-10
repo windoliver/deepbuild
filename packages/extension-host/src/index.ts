@@ -3,6 +3,7 @@
 // schedules, notices and sends (#365), live readings and series (#262), and the host's kit.
 export { API as EXTENSION_API, type ApiMethod } from '../runtime/deep.mjs';
 export { packageDigest } from './digest.js';
+export { kept } from './job-kinds.js';
 export { type SetAside } from './aside.js';
 export { installedIds } from './host-shared.js';
 export {

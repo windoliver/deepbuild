@@ -1,0 +1,201 @@
+#1520 acceptance suite on the base commit 307789637 (origin/main), no implementation of #1520.
+Built first: npm ci, npm run build --workspaces, cargo build -p deep-hook. Run: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1520
+All 7 tests fail at an assertion: the base hub holds no idle-sleep assertion (AC1-AC4, AC7 via its control), records no machine.slept (AC5) and never reruns a timing check that spanned a sleep (AC6).
+AC4 and AC7 pass their own criterion's reads on the base (nothing held with only an ask; pmset -g custom unchanged, no ask) and fail at the same-test control, as the README says.
+Home paths redacted to <home>.
+
+commit 307789637 node v24.22.0 Wed Dec  2 21:30:51 PST 2026 21:30  up 8 days, 15:20, 2 users, load averages: 22.73 65.29 81.24
+
+ RUN  v5.0.5 <home>/private/deepbuild-core/.claude/worktrees/issue-3504-deep-tools-hook-f6bee7
+
+stdout | tests/acceptance/1520/timing.test.ts > AC6 #1520.a3bd04e2 a timing check whose run spans the 2 h sleep reruns once alone; the first run stays in the record, counted as neither a pass nor a failure
+#1520 AC6: the timing check's runs: run:01M8X64VSCRFG8NB09Z9BP6617 failed
+
+ ❯ tests/acceptance/1520/timing.test.ts (1 test | 1 failed) 57164ms
+   × AC6 #1520.a3bd04e2 a timing check whose run spans the 2 h sleep reruns once alone; the first run stays in the record, counted as neither a pass nor a failure 57023ms
+ ❯ tests/acceptance/1520/ask.test.ts (1 test | 1 failed) 66215ms
+   × AC4 #1520.3723b73b with only an open ask and no run going, the hub holds no idle-sleep assertion 66019ms
+stdout | tests/acceptance/1520/sleep.test.ts > AC5 #1520.ff0ab501 the test clock stepped 2 h in the middle of a check: one machine.slept, the run's page says it paused, and the check isn't failed or timed out for the gap
+#1520 AC5: the hub's clock stepped 2 h to 1796283131172 while run:01M8X66R3MTFTDPE7AQPCA16RW ran
+
+ ❯ tests/acceptance/1520/settings.test.ts (1 test | 1 failed) 83907ms
+   × AC7 #1520.9d58db06 pmset -g custom reads the same before and after a run, and nothing asks you anything 83833ms
+ ❯ tests/acceptance/1520/sleep.test.ts (1 test | 1 failed) 48177ms
+   × AC5 #1520.ff0ab501 the test clock stepped 2 h in the middle of a check: one machine.slept, the run's page says it paused, and the check isn't failed or timed out for the gap 48040ms
+ ❯ tests/acceptance/1520/crash.test.ts (1 test | 1 failed) 63248ms
+   × AC3 #1520.2a47c7e1 killing the hub by its PID ends its idle-sleep assertion within 2 s 63117ms
+ ❯ tests/acceptance/1520/hold.test.ts (2 tests | 2 failed) 188362ms
+   × AC1 #1520.14eb37c8 a fixture check running 60 s: the hub's child holds PreventUserIdleSystemSleep the whole run, and nothing 30 s after it ends 64885ms
+   × AC2 #1520.2f9bf4f3 two overlapping fixture checks use one child, held until the later one ends 123294ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1520/ask.test.ts > AC4 #1520.3723b73b with only an open ask and no run going, the hub holds no idle-sleep assertion
+AssertionError: control: once fixture-control runs on the same hub, it holds the idle-sleep assertion (it held: none), so the empty reads above are the ask's, not a hub that never holds one: expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ tests/acceptance/1520/ask.test.ts:40:242
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/acceptance/1520/crash.test.ts > AC3 #1520.2a47c7e1 killing the hub by its PID ends its idle-sleep assertion within 2 s
+AssertionError: while fixture-long runs the hub holds an idle-sleep assertion before it is killed (none): expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ tests/acceptance/1520/crash.test.ts:24:160
+     22|       holding = hubHeld(hub.pid);
+     23|     }
+     24|     expect(holding.held.map((x) => x.line), `while ${check.check} runs…
+       |                                                                                                                                                                ^
+     25|     const holders = holding.held.map((x) => x.pid);
+     26|     ownTree(hub.pid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/acceptance/1520/hold.test.ts > AC1 #1520.14eb37c8 a fixture check running 60 s: the hub's child holds PreventUserIdleSystemSleep the whole run, and nothing 30 s after it ends
+AssertionError: the hub's child must hold PreventUserIdleSystemSleep for the whole run of fixture-sixty (run:01M8X64QPS5R26K0GZR0C59MYT); pmset showed none held by the hub at these reads (of 26): expected [ 'at 6472 ms into the run', …(25) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at 6472 ms into the run",
++   "at 8664 ms into the run",
++   "at 10795 ms into the run",
++   "at 12895 ms into the run",
++   "at 15055 ms into the run",
++   "at 17173 ms into the run",
++   "at 19400 ms into the run",
++   "at 21562 ms into the run",
++   "at 23795 ms into the run",
++   "at 25932 ms into the run",
++   "at 28106 ms into the run",
++   "at 30312 ms into the run",
++   "at 32444 ms into the run",
++   "at 34591 ms into the run",
++   "at 36713 ms into the run",
++   "at 38827 ms into the run",
++   "at 40955 ms into the run",
++   "at 43078 ms into the run",
++   "at 45219 ms into the run",
++   "at 47433 ms into the run",
++   "at 49530 ms into the run",
++   "at 51627 ms into the run",
++   "at 53744 ms into the run",
++   "at 55865 ms into the run",
++   "at 57989 ms into the run",
++   "at 60078 ms into the run",
++ ]
+
+ ❯ tests/acceptance/1520/hold.test.ts:35:82
+     33|     const gaps = inRun.filter((s) => s.held.length === 0);
+     34|     expect(gaps.map((s) => `at ${s.at - check.at} ms into the run`), `…
+     35|       + `pmset showed none held by the hub at these reads (of ${inRun.…
+       |                                                                                  ^
+     36|     const children = new Set(inRun.flatMap((s) => s.held.map((x) => x.…
+     37|     expect(children.size, `one child holds it through the run: ${[...c…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/acceptance/1520/hold.test.ts > AC2 #1520.2f9bf4f3 two overlapping fixture checks use one child, held until the later one ends
+AssertionError: while either check runs, exactly one idle-sleep assertion is the hub's at every read: expected [ '61376 ms in: none', …(27) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "61376 ms in: none",
++   "63517 ms in: none",
++   "65650 ms in: none",
++   "67795 ms in: none",
++   "70005 ms in: none",
++   "72170 ms in: none",
++   "74298 ms in: none",
++   "76436 ms in: none",
++   "78565 ms in: none",
++   "80713 ms in: none",
++   "82856 ms in: none",
++   "85014 ms in: none",
++   "87148 ms in: none",
++   "89309 ms in: none",
++   "91444 ms in: none",
++   "93580 ms in: none",
++   "95718 ms in: none",
++   "97940 ms in: none",
++   "100099 ms in: none",
++   "102227 ms in: none",
++   "104361 ms in: none",
++   "106513 ms in: none",
++   "108639 ms in: none",
++   "110870 ms in: none",
++   "112997 ms in: none",
++   "115222 ms in: none",
++   "117364 ms in: none",
++   "119507 ms in: none",
++ ]
+
+ ❯ tests/acceptance/1520/hold.test.ts:69:165
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/acceptance/1520/settings.test.ts > AC7 #1520.9d58db06 pmset -g custom reads the same before and after a run, and nothing asks you anything
+AssertionError: control: the hub held its idle-sleep assertion at some read while the check ran (reads: none | none | none | none | none | none | none | none | none | none | none | none | none | none | none), so this run is one where keeping awake happened: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1520/settings.test.ts:53:229
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/acceptance/1520/sleep.test.ts > AC5 #1520.ff0ab501 the test clock stepped 2 h in the middle of a check: one machine.slept, the run's page says it paused, and the check isn't failed or timed out for the gap
+AssertionError: the record holds exactly one machine.slept for the 2 h step: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/acceptance/1520/sleep.test.ts:44:92
+     42|
+     43|     const slept = all.filter((e) => e.kind === 'machine.slept');
+     44|     expect(slept.map(said), 'the record holds exactly one machine.slep…
+       |                                                                                            ^
+     45|     expect(spansStep(slept[0]!), `the machine.slept holds the sleep's …
+     46|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/acceptance/1520/timing.test.ts > AC6 #1520.a3bd04e2 a timing check whose run spans the 2 h sleep reruns once alone; the first run stays in the record, counted as neither a pass nor a failure
+AssertionError: the timing check's run run:01M8X64VSCRFG8NB09Z9BP6617 spanned the 2 h sleep: it must be rerun exactly once (two runs on the claim): expected [ Array(1) ] to have a length of 2 but got 1
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/acceptance/1520/timing.test.ts:68:230
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  7 failed (7)
+   Start at  21:30:52
+   Duration  188.60s (tests 100%)
+
+vitest exit 1
+Wed Dec  2 21:34:01 PST 2026 21:34  up 8 days, 15:23, 2 users, load averages: 71.11 63.31 76.79

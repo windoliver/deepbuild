@@ -1,0 +1,333 @@
+# #4689 acceptance suite, run on the base 74cdf84fb12c6848ec2eb46220af0fd90f207dd3 (this checkout, no implementation).
+# Date 2026-12-04T06:43Z; macOS (darwin arm64); node v24.22.0; 12 cores (availableParallelism 12);
+# load (vm.loadavg) at start { 12.82 14.07 13.13 }, at end { 10.96 13.52 12.96 }. Neither decides anything: every
+# scene plants 4 cores, their idle share and the load in the process under test (plants/counters.mjs).
+# Command: PATH=~/.nvm/versions/node/v24.22.0/bin:$PATH node --test tests/acceptance/4689/*.test.mjs   exit 1
+# Home paths read ~, the system temp folder <tmp>.
+#
+# 3 tagged tests fail at their assertions, each because the base sets a timing failure apart by the load:
+# - #4689.a33d20f8 (classify.test.mjs): classify receives idleSince's reading (1500, read over the block from the
+#   planted counters) where the base takes a load, so it reads 1500 above the 4 cores and sets the failure apart
+#   ("set apart, expected counted as a failure"); the 0.5-idle case reads set apart, as expected, for the same reason.
+# - #4689.47564402, 1.5 cores idle beside load 200 (watch.test.mjs): the tick reads the planted load 200 above the
+#   planted 4 cores and prints INCONCLUSIVE ... unmeasured at load 200.0; landings stay open ("set apart, not counted
+#   as a failure").
+# - #4689.47564402, 0.5 cores idle beside load 0.5: the tick reads load 0.5 below the cores, repeats the failure alone
+#   and pauses landings naming the test ("counted as a failure, not set apart").
+# No test fails by an import error, a missing file or a TypeError.
+# The 4 plant tests (classify-plant.test.mjs, watch-plant.test.mjs) pass: at the base they show nothing on their own,
+# since the base already reads the load; they are the planted twin that reads the load, for the change.
+
+✔ a planted classify reading the load in place of the idle cores fails the classify case: 1.5 cores idle beside a load of 200 is counted as a failure (356.97675ms)
+✔ a planted classify reading the load in place of the idle cores fails the classify case: 0.5 cores idle beside a load of 0.5 is set apart (335.578458ms)
+✖ #4689.a33d20f8 a timing failure in affected.mjs's classify with 1.5 cores idle beside a load of 200 counts as a failure; one with 0.5 cores idle beside a load of 0.5 is set apart (1195.386292ms)
+✔ a planted main watch whose idle reading is made from the load fails the main watch case: 1.5 cores idle beside a load of 200 is counted as a failure (5052.157041ms)
+✔ a planted main watch whose idle reading is made from the load fails the main watch case: 0.5 cores idle beside a load of 0.5 is set apart (18137.567084ms)
+✖ #4689.47564402 a planted landing that slows a listed timing test, ticked by main-watch.mjs with 1.5 cores idle beside a load of 200 over its run, reads it as counted as a failure (5058.5395ms)
+✖ #4689.47564402 a planted landing that slows a listed timing test, ticked by main-watch.mjs with 0.5 cores idle beside a load of 0.5 over its run, reads it as set apart (18120.65275ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 4
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23242.827208
+
+✖ failing tests:
+
+test at tests/acceptance/4689/classify.test.mjs:5:1
+✖ #4689.a33d20f8 a timing failure in affected.mjs's classify with 1.5 cores idle beside a load of 200 counts as a failure; one with 0.5 cores idle beside a load of 0.5 is set apart (1195.386292ms)
+  AssertionError [ERR_ASSERTION]: classify judged the timing failure by something other than the idle cores read over the block:
+  1.5 cores idle beside a load of 200: set apart, expected counted as a failure
+  idle read 1500 thousandths over the block, planted 1.5 of 4 cores beside a load of 200
+  {
+    "known": [],
+    "fresh": [],
+    "unsure": [
+      {
+        "id": "tests/acceptance/9689/timed.test.mjs > stays within its budget",
+        "state": "INCONCLUSIVE",
+        "message": "a timing budget, unmeasured at load 1500"
+      }
+    ]
+  }
+  0.5 cores idle beside a load of 0.5: set apart, expected set apart
+  idle read 500 thousandths over the block, planted 0.5 of 4 cores beside a load of 0.5
+  {
+    "known": [],
+    "fresh": [],
+    "unsure": [
+      {
+        "id": "tests/acceptance/9689/timed.test.mjs > stays within its budget",
+        "state": "INCONCLUSIVE",
+        "message": "a timing budget, unmeasured at load 500"
+      }
+    ]
+  }
+  + actual - expected
+  
+    {
+      '0.5 cores idle beside a load of 0.5': 'set apart',
+  +   '1.5 cores idle beside a load of 200': 'set apart'
+  -   '1.5 cores idle beside a load of 200': 'counted as a failure'
+    }
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/loving-varahamihira-0cffc4/tests/acceptance/4689/classify.test.mjs:8:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { '1.5 cores idle beside a load of 200': 'set apart', '0.5 cores idle beside a load of 0.5': 'set apart' },
+    expected: { '1.5 cores idle beside a load of 200': 'counted as a failure', '0.5 cores idle beside a load of 0.5': 'set apart' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4689/watch.test.mjs:6:3
+✖ #4689.47564402 a planted landing that slows a listed timing test, ticked by main-watch.mjs with 1.5 cores idle beside a load of 200 over its run, reads it as counted as a failure (5058.5395ms)
+  AssertionError [ERR_ASSERTION]: the main watch's tick read tests/timed.test.mjs › stays within its budget's failure with 1.5 cores idle beside a load of 200 as set apart, not counted as a failure
+  planted 1.5 of 4 cores idle beside a load of 200
+  exit 0
+  stdout:
+  RUN main-watch: the unit and lint lanes on main at 90b4b36951
+  RUN unit
+  ✖ stays within its budget (2501.4935ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 0
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 2560.014792
+  
+  ✖ failing tests:
+  
+  test at tests/timed.test.mjs:4:1
+  ✖ stays within its budget (2501.4935ms)
+    AssertionError [ERR_ASSERTION]: work took 2501 ms against a budget of 1000 ms
+        at TestContext.<anonymous> (file://<tmp>/deep-4689-watch-hE9tYZ/home/.deepbuild/main-watch/166b0381e37a9ca3/tree/tests/timed.test.mjs:8:10)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  RUN lint
+  all 1 entries of known-failures.json: each listed failure names an open issue, added within the last 14 days, and each lint file and skipped test is in the tree
+  PASS lint (0.51 s)
+  FAIL unit: tests/timed.test.mjs › stays within its budget: work took 2501 ms against a budget of 1000 ms
+    Fix: Repair the behavior named by the failing test.
+    Elapsed: 3.08 s
+  SETTLED main-watch: 0 of 0 suites on main at 90b4b36951
+  INCONCLUSIVE main-watch: INCONCLUSIVE tests/timed.test.mjs › stays within its budget: a timing budget, unmeasured at load 200.0 above 4 cores on main at 90b4b36951, so this run isn't a clean one
+  landings open
+  
+  stderr:
+  
+  status after: landings open
+  + actual - expected
+  
+  + 'set apart'
+  - 'counted as a failure'
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/loving-varahamihira-0cffc4/tests/acceptance/4689/watch.test.mjs:8:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'set apart',
+    expected: 'counted as a failure',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4689/watch.test.mjs:6:3
+✖ #4689.47564402 a planted landing that slows a listed timing test, ticked by main-watch.mjs with 0.5 cores idle beside a load of 0.5 over its run, reads it as set apart (18120.65275ms)
+  AssertionError [ERR_ASSERTION]: the main watch's tick read tests/timed.test.mjs › stays within its budget's failure with 0.5 cores idle beside a load of 0.5 as counted as a failure, not set apart
+  planted 0.5 of 4 cores idle beside a load of 0.5
+  exit 0
+  stdout:
+  RUN main-watch: the unit and lint lanes on main at 582745596d
+  RUN unit
+  ✖ stays within its budget (2501.437125ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 0
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 2548.020833
+  
+  ✖ failing tests:
+  
+  test at tests/timed.test.mjs:4:1
+  ✖ stays within its budget (2501.437125ms)
+    AssertionError [ERR_ASSERTION]: work took 2501 ms against a budget of 1000 ms
+        at TestContext.<anonymous> (file://<tmp>/deep-4689-watch-Rxd329/home/.deepbuild/main-watch/b2fc942f0fd9fbad/tree/tests/timed.test.mjs:8:10)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  RUN lint
+  all 1 entries of known-failures.json: each listed failure names an open issue, added within the last 14 days, and each lint file and skipped test is in the tree
+  PASS lint (0.47 s)
+  FAIL unit: tests/timed.test.mjs › stays within its budget: work took 2501 ms against a budget of 1000 ms
+    Fix: Repair the behavior named by the failing test.
+    Elapsed: 3.11 s
+  SETTLED main-watch: 0 of 0 suites on main at 582745596d
+  RUN main-watch
+  ✖ stays within its budget (2501.386959ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 0
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 2550.564542
+  
+  ✖ failing tests:
+  
+  test at tests/timed.test.mjs:4:1
+  ✖ stays within its budget (2501.386959ms)
+    AssertionError [ERR_ASSERTION]: work took 2501 ms against a budget of 1000 ms
+        at TestContext.<anonymous> (file://<tmp>/deep-4689-watch-Rxd329/home/.deepbuild/main-watch/b2fc942f0fd9fbad/tree/tests/timed.test.mjs:8:10)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  FAIL main-watch: tests/timed.test.mjs › stays within its budget: work took 2501 ms against a budget of 1000 ms
+    Fix: Repair the behavior named by the failing test.
+    Elapsed: 2.91 s
+  RUN main-watch
+  ✖ stays within its budget (2501.357709ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 0
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 2547.66075
+  
+  ✖ failing tests:
+  
+  test at tests/timed.test.mjs:4:1
+  ✖ stays within its budget (2501.357709ms)
+    AssertionError [ERR_ASSERTION]: work took 2501 ms against a budget of 1000 ms
+        at TestContext.<anonymous> (file://<tmp>/deep-4689-watch-Rxd329/home/.deepbuild/main-watch/b2fc942f0fd9fbad/tree/tests/timed.test.mjs:8:10)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  FAIL main-watch: tests/timed.test.mjs › stays within its budget: work took 2501 ms against a budget of 1000 ms
+    Fix: Repair the behavior named by the failing test.
+    Elapsed: 2.91 s
+  RUN main-watch
+  ✖ stays within its budget (2501.607333ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 0
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 2548.949209
+  
+  ✖ failing tests:
+  
+  test at tests/timed.test.mjs:4:1
+  ✖ stays within its budget (2501.607333ms)
+    AssertionError [ERR_ASSERTION]: work took 2501 ms against a budget of 1000 ms
+        at TestContext.<anonymous> (file://<tmp>/deep-4689-watch-Rxd329/home/.deepbuild/main-watch/b2fc942f0fd9fbad/tree/tests/timed.test.mjs:8:10)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  FAIL main-watch: tests/timed.test.mjs › stays within its budget: work took 2501 ms against a budget of 1000 ms
+    Fix: Repair the behavior named by the failing test.
+    Elapsed: 2.94 s
+  FAIL main-watch: tests/timed.test.mjs › stays within its budget fails on main at 582745596d on every repeat; landings paused
+  FAIL main-watch: tests/timed.test.mjs › stays within its budget fails on main, and no landing since the last clean run (none yet) caused it
+  RUN main-watch: an attempt on #9900 with claude
+  {"type":"result","subtype":"success","is_error":false,"result":"stand-in agent: I changed nothing"}
+  RUN main-watch
+  ✖ stays within its budget (2501.486917ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 0
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 2550.443875
+  
+  ✖ failing tests:
+  
+  test at tests/timed.test.mjs:4:1
+  ✖ stays within its budget (2501.486917ms)
+    AssertionError [ERR_ASSERTION]: work took 2501 ms against a budget of 1000 ms
+        at TestContext.<anonymous> (file://<tmp>/deep-4689-watch-Rxd329/home/.deepbuild/main-watch/b2fc942f0fd9fbad/tree/tests/timed.test.mjs:8:10)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  FAIL main-watch: tests/timed.test.mjs › stays within its budget: work took 2501 ms against a budget of 1000 ms
+    Fix: Repair the behavior named by the failing test.
+    Elapsed: 2.95 s
+  ASK main-watch: #9901 for tests/timed.test.mjs › stays within its budget; landings stay paused
+  landings paused: main is red: tests/timed.test.mjs › stays within its budget
+  
+  stderr:
+  
+  status after: landings paused: main is red: tests/timed.test.mjs › stays within its budget (#9900)
+  + actual - expected
+  
+  + 'counted as a failure'
+  - 'set apart'
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/loving-varahamihira-0cffc4/tests/acceptance/4689/watch.test.mjs:8:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'counted as a failure',
+    expected: 'set apart',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

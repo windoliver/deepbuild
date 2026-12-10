@@ -34,6 +34,7 @@ struct Slot {
     state: SlotState,
     /// The frame the slot holds, once a render began in it.
     frame: Option<u64>,
+    generation: u64,
     /// The size it was drawn at, so a frame from before a resize is never shown after it.
     size: [u32; 2],
     /// GPUI command buffers that sampled the slot and haven't completed.
@@ -65,6 +66,7 @@ pub enum Mark {
     Dropped { frame: u64, slot: usize },
     /// No slot was free, so the frame was skipped.
     Skipped { frame: u64 },
+    Abandoned { frame: u64, slot: usize },
 }
 
 pub struct Ring {
@@ -73,6 +75,9 @@ pub struct Ring {
     size: [u32; 2],
     record: Vec<Mark>,
     recording: bool,
+    begun: u64,
+    newest_shown: u64,
+    unfinished_in_commit_order: Vec<u64>,
     /// The planted handoff that releases a shown slot when GPUI's frame is submitted, before its
     /// command buffer completes.
     releases_early: bool,
@@ -85,6 +90,7 @@ impl Ring {
         let slot = Slot {
             state: SlotState::Free,
             frame: None,
+            generation: 0,
             size,
             sampled_by: BTreeSet::new(),
             retiring: false,
@@ -95,6 +101,9 @@ impl Ring {
             size,
             record: Vec::new(),
             recording: false,
+            begun: 0,
+            newest_shown: 0,
+            unfinished_in_commit_order: Vec::new(),
             releases_early: false,
         }
     }
@@ -138,6 +147,10 @@ impl Ring {
         self.slots[slot].state
     }
 
+    pub fn frame(&self, slot: usize) -> Option<u64> {
+        self.slots[slot].frame
+    }
+
     /// The window's new size. A slot drawn at the old size is never shown again; the renderer
     /// reallocates each slot lazily, when it next begins a render in it.
     pub fn resize(&mut self, size: [u32; 2]) {
@@ -160,9 +173,11 @@ impl Ring {
         };
         let stale = self.slots[i].size != self.size;
         let size = self.size;
+        self.begun += 1;
         let slot = &mut self.slots[i];
         slot.state = SlotState::Rendering;
         slot.frame = Some(frame);
+        slot.generation = self.begun;
         slot.size = size;
         self.mark(Mark::Drawn { frame, slot: i });
         Some((i, stale))
@@ -186,6 +201,13 @@ impl Ring {
         }
     }
 
+    pub fn failed(&mut self, slot: usize) {
+        if self.slots[slot].state == SlotState::Rendering {
+            let frame = self.slots[slot].frame.unwrap_or_default();
+            self.mark(Mark::Abandoned { frame, slot });
+        }
+    }
+
     /// A render that never reached the GPU (a lost device) gives its slot back.
     pub fn abandon(&mut self, slot: usize) {
         if self.slots[slot].state == SlotState::Rendering {
@@ -195,21 +217,23 @@ impl Ring {
         }
     }
 
-    /// The UI thread's latch: shows the newest ready slot, if it's newer than the one on screen,
-    /// and returns the slot to draw this frame with the frame it holds. Older ready slots are
-    /// freed unseen; the slot it replaces retires until GPUI is done reading it.
+    /// The UI thread's latch: shows the last-begun ready slot if it began after every slot shown
+    /// before, and returns the slot to draw this frame with its frame. Other ready slots are freed
+    /// unseen; the slot it replaces retires until GPUI is done reading it.
     pub fn latch(&mut self) -> Option<(usize, u64)> {
         let newest = (0..self.slots.len())
             .filter(|&i| self.slots[i].state == SlotState::Ready)
-            .max_by_key(|&i| self.slots[i].frame);
-        if let Some(n) = newest {
-            for i in 0..self.slots.len() {
-                if i != n && self.slots[i].state == SlotState::Ready {
-                    let frame = self.slots[i].frame.unwrap_or_default();
-                    self.slots[i].state = SlotState::Free;
-                    self.mark(Mark::Dropped { frame, slot: i });
-                }
+            .max_by_key(|&i| self.slots[i].generation)
+            .filter(|&i| self.slots[i].generation > self.newest_shown);
+        for i in 0..self.slots.len() {
+            if Some(i) != newest && self.slots[i].state == SlotState::Ready {
+                let frame = self.slots[i].frame.unwrap_or_default();
+                self.slots[i].state = SlotState::Free;
+                self.mark(Mark::Dropped { frame, slot: i });
             }
+        }
+        if let Some(n) = newest {
+            self.newest_shown = self.slots[n].generation;
             if let Some(old) = self.shown.replace(n) {
                 self.slots[old].retiring = true;
                 self.free_if_done(old);
@@ -235,6 +259,9 @@ impl Ring {
     /// A GPUI frame command buffer that samples `slot` was committed.
     pub fn sampled(&mut self, slot: usize, buffer: u64) {
         self.slots[slot].sampled_by.insert(buffer);
+        if !self.unfinished_in_commit_order.contains(&buffer) {
+            self.unfinished_in_commit_order.push(buffer);
+        }
         let frame = self.slots[slot].frame.unwrap_or_default();
         self.mark(Mark::Sampled {
             frame,
@@ -250,14 +277,18 @@ impl Ring {
         }
     }
 
-    /// That command buffer completed: each retiring slot it was the last reader of is released.
+    /// It and every buffer committed before it completed (ADR 0084): their retiring slots free.
     pub fn completed(&mut self, buffer: u64, gpu_ns: u64) {
-        let mut any = false;
-        for i in 0..self.slots.len() {
-            any |= self.slots[i].sampled_by.remove(&buffer);
-        }
-        if !any {
+        let Some(at) = self
+            .unfinished_in_commit_order
+            .iter()
+            .position(|&b| b == buffer)
+        else {
             return;
+        };
+        let done: Vec<u64> = self.unfinished_in_commit_order.drain(..=at).collect();
+        for s in &mut self.slots {
+            s.sampled_by.retain(|b| !done.contains(b));
         }
         self.mark(Mark::Completed { buffer, gpu_ns });
         for i in 0..self.slots.len() {
@@ -275,19 +306,24 @@ impl Ring {
     }
 }
 
-/// What a fence record shows went wrong, if anything: a slot drawn into while on screen or still
-/// read by GPUI, a slot released before every command buffer that sampled it completed, or a frame
-/// shown before its GPU work was done.
+/// What a fence record shows went wrong: a slot drawn into while shown or read, released before its
+/// readers completed, a frame shown before its GPU work was done or after a later render, or a
+/// frame skipped while a replaced slot GPUI finished reading is still held.
 pub fn audit(record: &[Mark], slots: usize) -> Result<(), String> {
     #[derive(Clone, Default)]
     struct Seen {
         on_screen: bool,
+        retiring: bool,
         done: bool,
         frame: u64,
+        generation: u64,
         readers: BTreeSet<u64>,
     }
     let mut seen = vec![Seen::default(); slots];
-    let mut open: BTreeSet<u64> = BTreeSet::new();
+    let mut open: Vec<u64> = Vec::new();
+    let mut begun = 0;
+    let mut newest: Option<(u64, u64)> = None;
+    let mut shown: Option<usize> = None;
     for (n, mark) in record.iter().enumerate() {
         match *mark {
             Mark::Drawn { frame, slot } => {
@@ -297,8 +333,10 @@ pub fn audit(record: &[Mark], slots: usize) -> Result<(), String> {
                         "mark {n}: frame {frame} drawn into slot {slot} while it is on screen"
                     ));
                 }
+                begun += 1;
                 *s = Seen {
                     frame,
+                    generation: begun,
                     ..Seen::default()
                 };
             }
@@ -310,16 +348,31 @@ pub fn audit(record: &[Mark], slots: usize) -> Result<(), String> {
                         "mark {n}: frame {frame} shown from slot {slot} before its GPU work was done"
                     ));
                 }
+                if let Some((_, later)) = newest.filter(|(g, _)| *g > s.generation) {
+                    return Err(format!(
+                        "mark {n}: frame {frame} shown from slot {slot} after frame {later}, a later render"
+                    ));
+                }
+                newest = Some((s.generation, frame));
                 s.on_screen = true;
+                s.retiring = false;
+                if let Some(old) = shown.replace(slot).filter(|&old| old != slot) {
+                    seen[old].retiring = true;
+                }
             }
             Mark::Sampled { slot, buffer, .. } => {
                 seen[slot].readers.insert(buffer);
-                open.insert(buffer);
+                if !open.contains(&buffer) {
+                    open.push(buffer);
+                }
             }
             Mark::Completed { buffer, .. } => {
-                open.remove(&buffer);
+                let done: Vec<u64> = match open.iter().position(|&b| b == buffer) {
+                    Some(at) => open.drain(..=at).collect(),
+                    None => vec![buffer],
+                };
                 for s in &mut seen {
-                    s.readers.remove(&buffer);
+                    s.readers.retain(|b| !done.contains(b));
                 }
             }
             Mark::Released { slot } => {
@@ -330,9 +383,20 @@ pub fn audit(record: &[Mark], slots: usize) -> Result<(), String> {
                     ));
                 }
                 s.on_screen = false;
+                s.retiring = false;
             }
             Mark::Dropped { slot, .. } => seen[slot].on_screen = false,
-            Mark::Skipped { .. } => {}
+            Mark::Abandoned { .. } => {}
+            Mark::Skipped { frame } => {
+                if let Some(slot) = seen
+                    .iter()
+                    .position(|s| s.on_screen && s.retiring && s.readers.is_empty())
+                {
+                    return Err(format!(
+                        "mark {n}: frame {frame} skipped while slot {slot} is held after GPUI finished reading it"
+                    ));
+                }
+            }
         }
     }
     Ok(())
@@ -378,6 +442,94 @@ mod tests {
         assert_eq!(r.latch(), Some((b, 2)));
         assert_eq!(r.state(a), SlotState::Free);
         audit(&r.take_record(), 3).unwrap();
+    }
+
+    #[test]
+    fn an_older_render_done_late_never_replaces_a_newer_frame_on_screen() {
+        let mut r = ring();
+        let (a, _) = r.begin(1).unwrap();
+        let (b, _) = r.begin(2).unwrap();
+        r.gpu_done(b);
+        assert_eq!(r.latch(), Some((b, 2)));
+        r.gpu_done(a);
+        assert_eq!(r.latch(), Some((b, 2)));
+        assert_eq!(r.on_screen(), Some(2));
+        assert_eq!(r.state(a), SlotState::Free);
+        audit(&r.take_record(), 3).unwrap();
+    }
+
+    #[test]
+    fn the_audit_names_an_older_render_shown_after_a_newer_one() {
+        let record = [
+            Mark::Drawn { frame: 1, slot: 0 },
+            Mark::Drawn { frame: 2, slot: 1 },
+            Mark::GpuDone { frame: 2, slot: 1 },
+            Mark::Shown { frame: 2, slot: 1 },
+            Mark::GpuDone { frame: 1, slot: 0 },
+            Mark::Shown { frame: 1, slot: 0 },
+        ];
+        let err = audit(&record, 3).unwrap_err();
+        assert!(
+            err.contains("frame 1 shown from slot 0 after frame 2, a later render"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_lost_completion_frees_its_slot_once_a_later_buffer_completes() {
+        let mut r = Ring::new(2, [8, 8]);
+        r.record(true);
+        let (a, _) = r.begin(1).unwrap();
+        r.gpu_done(a);
+        r.latch();
+        r.sampled(a, 10);
+        let mut buffer = 11;
+        let mut skipped = 0;
+        for frame in 2..1_002 {
+            let Some((slot, _)) = r.begin(frame) else {
+                skipped += 1;
+                continue;
+            };
+            r.gpu_done(slot);
+            let (shown, _) = r.latch().unwrap();
+            r.sampled(shown, buffer);
+            r.completed(buffer, 0);
+            buffer += 1;
+        }
+        assert_eq!(skipped, 0, "frames skipped behind a lost completion");
+        audit(&r.take_record(), 2).unwrap();
+    }
+
+    #[test]
+    fn the_audit_names_a_frame_skipped_while_a_slot_gpui_finished_with_is_held() {
+        let record = [
+            Mark::Drawn { frame: 1, slot: 0 },
+            Mark::GpuDone { frame: 1, slot: 0 },
+            Mark::Shown { frame: 1, slot: 0 },
+            Mark::Sampled {
+                frame: 1,
+                slot: 0,
+                buffer: 10,
+            },
+            Mark::Drawn { frame: 2, slot: 1 },
+            Mark::GpuDone { frame: 2, slot: 1 },
+            Mark::Shown { frame: 2, slot: 1 },
+            Mark::Sampled {
+                frame: 2,
+                slot: 1,
+                buffer: 11,
+            },
+            Mark::Completed {
+                buffer: 11,
+                gpu_ns: 0,
+            },
+            Mark::Skipped { frame: 3 },
+        ];
+        let err = audit(&record, 2).unwrap_err();
+        assert!(
+            err.contains("frame 3 skipped while slot 0 is held after GPUI finished reading it"),
+            "{err}"
+        );
     }
 
     #[test]

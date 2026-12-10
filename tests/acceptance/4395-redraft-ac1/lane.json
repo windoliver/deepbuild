@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: latency.test.mjs seeds a 30-day record of 100,000 events under /tmp/dh4395a1-*, starts a hub of its own on it and times 200 inbox.read and sessions.read calls a round over five rounds, with the projection indexes in place and dropped, judged at 2 ms p95 and 10x with each run's load", "timed": ["latency.test.mjs"] }

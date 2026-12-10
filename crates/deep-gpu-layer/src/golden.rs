@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
-use crate::{refused, view3d, App, Planted};
+use crate::{frame_guard, refused, view3d_args, App, Planted};
 
 /// Pooled mean FLIP at most this passes.
 pub const MEAN: f64 = 0.01;
@@ -72,14 +72,9 @@ fn rgba(bytes: &[u8]) -> Option<image::RgbaImage> {
     image::load_from_memory(bytes).ok().map(|i| i.to_rgba8())
 }
 
-/// Distinct colors a frame must hold before a similarity counts (#1399).
-const COLORS: usize = 32;
-/// The share of a frame's pixels that must differ from its modal color (#1399).
-const OFF_MODAL: f64 = 0.05;
-
-/// A frame no comparison counts on: dark (98% of its pixels at luma 0.06 or under), or flat
-/// (#1399: under 32 distinct colors, or under 5% of its pixels off its modal color), so two
-/// matching blank frames never pass.
+/// A frame no comparison counts on: dark (98% of its pixels at luma 0.06 or under), or under the
+/// golden's floor of distinct colors and share off its modal color (#1399), so two matching blank
+/// frames never pass.
 fn blank(img: &image::RgbaImage) -> bool {
     let total = f64::from(img.width() * img.height());
     let dark = img
@@ -89,14 +84,10 @@ fn blank(img: &image::RgbaImage) -> bool {
                 <= 0.06
         })
         .count();
-    let mut colors = std::collections::HashMap::<[u8; 4], u32>::new();
-    for p in img.pixels() {
-        *colors.entry(p.0).or_default() += 1;
-    }
-    let modal = colors.values().copied().max().unwrap_or(0);
+    let held = frame_guard::held(img.as_raw());
     dark as f64 >= 0.98 * total
-        || colors.len() < COLORS
-        || total - f64::from(modal) < OFF_MODAL * total
+        || held.colors < frame_guard::COLORS
+        || held.off_modal < frame_guard::OFF_MODAL
 }
 
 /// `decide`: your blessing records the PNG as the fixture's golden under this run's fingerprint;
@@ -173,7 +164,7 @@ fn drawn(app: &mut App, out: &str, view3d: &Value) -> Option<String> {
     v["capture"] = json!([0]);
     v["frames"] = json!(1);
     canonical(&mut v);
-    let reply = view3d::call(app, out, &v);
+    let reply = view3d_args::call(app, out, &v);
     let hash = reply["frames"][0]["final"].as_str()?;
     Some(
         Path::new(out)
@@ -250,7 +241,7 @@ fn state_golden(
     v["frames"] = json!(1);
     v["read"] = json!([key]);
     canonical(&mut v);
-    let reply = view3d::call(app, out, &v);
+    let reply = view3d_args::call(app, out, &v);
     let read = &reply["frames"][0]["read"][key];
     let class = read["class"].as_str().unwrap_or("same_machine");
     let snapshot = read["file"]

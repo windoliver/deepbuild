@@ -24,8 +24,35 @@ export const SIDE_CLIMB = 2;
 export const lockedSide = (side: SideForm): SideForm & { climb: number; feel: Feel } => ({ ...side, climb: side.climb ?? SIDE_CLIMB, feel: { ...SIDE_FEEL, ...side.feel } });
 export const SIDE_REFUSES = 'reads another form of the play interface, and this one declares the side form';
 
+export interface Box3 { min: [number, number, number]; max: [number, number, number] }
+export interface SpaceForm {
+  units: { pos: Name; yaw?: Name; pitch?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  nav: string;
+  regions?: Record<string, Box3>;
+  move: string;
+  turn: string;
+  rate: number;
+  links?: { jump?: string; wall?: string; open?: Name };
+  combat?: { fire?: string; sight?: { shapes?: string; eye?: number; centre?: number } };
+}
+export const SPACE_REFUSES = 'reads the grid form of the play interface, and this one declares the space form';
+export interface VehicleForm {
+  units: { pos: Name; yaw?: Name; speed?: Name; alive?: Name; self?: number };
+  body: string;
+  regions?: Record<string, Box3>;
+  throttle: string;
+  brake: string;
+  steer: string;
+  steer_full: number;
+  reset?: string;
+}
+export const VEHICLE_REFUSES = 'reads another form of the play interface, and this one declares the vehicle form';
+export const inBox = (b: Box3, p: number[]): boolean => [0, 1, 2].every((k) => p[k]! >= b.min[k]! && p[k]! <= b.max[k]!);
+
 export interface PlayIface {
   side?: SideForm;
+  space?: SpaceForm;
+  vehicle?: VehicleForm;
   grid?: { cells: Name; size: [number, number]; floor?: Name; [k: string]: unknown };
   units?: { cell?: Name; hp?: Name; side?: Name; alive?: Name; self?: number };
   turn?: Name;
@@ -56,6 +83,15 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
   for (const k of ['turn', 'accepted', 'refused'] as const) if (play[k] !== undefined) out.push({ name: k, at: play[k]! });
   for (const group of [play.rewards, play.values]) for (const [k, v] of Object.entries(group ?? {})) out.push({ name: k, at: v });
   for (const k of ['hp', 'side', 'alive'] as const) if (play.units?.[k] !== undefined) out.push({ name: k, at: play.units[k]!, row: me });
+  const seen = new Set(out.map((d) => d.name));
+  for (const form of [play.side?.units, play.space?.units, play.vehicle?.units]) {
+    for (const k of ['pos', 'facing', 'yaw', 'pitch', 'speed', 'alive', 'side', 'hp'] as const) {
+      const at = (form as Record<string, Name | undefined> | undefined)?.[k];
+      if (at === undefined || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ name: k, at, row: form?.self ?? 0 });
+    }
+  }
   if (play.units?.cell !== undefined) out.push({ name: 'cell', at: play.units.cell });
   if (play.grid?.cells !== undefined) out.push({ name: 'cells', at: play.grid.cells });
   if (play.grid?.floor !== undefined) out.push({ name: 'floor', at: play.grid.floor });
@@ -131,8 +167,11 @@ export function outOfRange(values: unknown[], range: [number, number]): { step: 
   for (let k = 0; k < values.length; k++) {
     const list = Array.isArray(values[k]) ? (values[k] as unknown[]) : [values[k]];
     for (let row = 0; row < list.length; row++) {
-      const v = Number(list[row] ?? NaN);
-      if (!Number.isFinite(v) || v < range[0] || v > range[1]) return { step: k, row, value: v };
+      const cells = list[row];
+      for (const coordinate of Array.isArray(cells) && cells.length > 0 ? (cells as unknown[]) : [Array.isArray(cells) ? undefined : cells]) {
+        const v = Number(coordinate ?? NaN);
+        if (!Number.isFinite(v) || v < range[0] || v > range[1]) return { step: k, row, value: v };
+      }
     }
   }
   return undefined;
@@ -278,6 +317,70 @@ export function goalTest(when: string, play: PlayIface | undefined): { reads: st
     reads: [...new Set(ids.map((id) => where(id).path))],
     at: (values, k) => holds((last?.values === values ? last : (last = { values, at: boundTo(tree, where, values) })).at(k)),
   };
+}
+
+export function regionTest(when: { region: string; unit?: number }, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean } {
+  const space = play?.space;
+  if (!space) throw Error(`the goal's region ${when.region} is a space interface's, and this play interface declares no space form`);
+  const box = space.regions?.[when.region];
+  if (!box) throw Error(`the goal reaches the region ${when.region}, which the space form doesn't declare`);
+  const path = pathOf(space.units.pos);
+  const row = when.unit ?? space.units.self ?? 0;
+  return {
+    reads: [path],
+    at: (values, k) => {
+      const units = values[path]?.[k];
+      const p = !Array.isArray(units) ? undefined : Array.isArray(units[0]) ? units[row] : row === 0 ? units : undefined;
+      return Array.isArray(p) && inBox(box, p.map(Number));
+    },
+  };
+}
+
+export interface Laps { ends: number[]; passed: { gate: string; step: number }[] }
+
+const unitAt = (units: unknown, row: number): number[] | undefined => {
+  const p = !Array.isArray(units) ? undefined : Array.isArray(units[0]) ? units[row] : row === 0 ? units : undefined;
+  return Array.isArray(p) ? p.map(Number) : undefined;
+};
+
+export function gateTest(when: { gates: string[]; laps?: number; unit?: number }, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean; laps: (values: Values) => Laps } {
+  const vehicle = play?.vehicle;
+  if (!vehicle) throw Error(`a goal of gates is the vehicle form's, and this play interface declares ${play?.space ? 'the space form' : play?.side ? 'the side form' : play?.grid ? 'the grid form' : 'no vehicle form'}`);
+  if (!when.gates.length) throw Error('a goal of gates names at least one gate');
+  const boxes = when.gates.map((g) => {
+    const box = vehicle.regions?.[g];
+    if (!box) throw Error(`the goal passes the gate ${g}, which the vehicle form's regions don't declare`);
+    return box;
+  });
+  const laps = when.laps ?? 1;
+  if (!(Number.isInteger(laps) && laps >= 1)) throw Error(`a goal of gates counts 1 lap or more, not ${laps}`);
+  const path = pathOf(vehicle.units.pos);
+  const row = when.unit ?? vehicle.units.self ?? 0;
+  const seen = new WeakMap<object, Laps>();
+  const lapsOf = (values: Values): Laps => {
+    const list = values[path] ?? [];
+    const known = seen.get(list);
+    if (known) return known;
+    const out: Laps = { ends: [], passed: [] };
+    let next = 0;
+    let inside = false;
+    for (let k = 0; k < list.length; k++) {
+      const p = unitAt(list[k], row);
+      const now = p !== undefined && inBox(boxes[next]!, p);
+      if (now && !inside) {
+        out.passed.push({ gate: when.gates[next]!, step: k });
+        next += 1;
+        if (next === boxes.length) {
+          out.ends.push(k);
+          next = 0;
+        }
+        inside = p !== undefined && inBox(boxes[next]!, p);
+      } else inside = now;
+    }
+    seen.set(list, out);
+    return out;
+  };
+  return { reads: [path], at: (values, k) => (lapsOf(values).ends[laps - 1] ?? Infinity) <= k, laps: lapsOf };
 }
 
 export interface RuleTest { reads: string[]; over: (values: Values) => { at: (k: number) => boolean; named: (k: number) => Record<string, number> } }

@@ -16,9 +16,10 @@ use deep_canvas_physics::kit::{self, Planted};
 use serde_json::{json, Value};
 
 use super::Run;
+use crate::planted::Kit;
 use crate::{Rapier, Twin};
 
-/// A test backend's caps: Rapier's, without soft bodies, which no fixture tests yet.
+/// A test backend's caps: Rapier's, without soft bodies.
 const TEST_CAPS: Caps = Caps {
     claims: &["ccd"],
     ..RAPIER3D
@@ -92,7 +93,7 @@ const fn test(name: &'static str, twin: Twin, caps: &'static Caps) -> TestBacken
 
 /// #191's test backends by name, and #251's, #182's, #2241's, #2243's, #2308's, #2310's and
 /// #1931's.
-pub const TEST_BACKENDS: [TestBackend; 19] = [
+pub const TEST_BACKENDS: [TestBackend; 24] = [
     test("friction_average", Twin::FrictionAverage, &TEST_CAPS),
     test("no_joint_limits", Twin::NoJointLimits, &TEST_CAPS),
     test("restitution_min", Twin::RestitutionMin, &TEST_CAPS),
@@ -126,6 +127,15 @@ pub const TEST_BACKENDS: [TestBackend; 19] = [
     test("no_length_unit", Twin::None, &NO_LENGTH_CAPS),
     // #1931: Rapier as a candidate that claims the three force laws.
     test("claims_force_laws", Twin::None, &LAWS_CAPS),
+    test("double_inertia", Twin::InertiaTwice, &TEST_CAPS),
+    test("no_friction", Twin::FrictionZero, &TEST_CAPS),
+    test("angular_damping_005", Twin::AngularDamped, &TEST_CAPS),
+    test("no_gyroscopic", Twin::GyroscopicOff, &TEST_CAPS),
+    test(
+        "sensor_drops_sleepers",
+        Twin::SensorDropsSleeping,
+        &TEST_CAPS,
+    ),
 ];
 
 /// The test backend named `name`, in a `test-backends` build only.
@@ -138,22 +148,81 @@ pub fn test_backend(name: &str) -> Option<&'static TestBackend> {
 
 /// The planted programs this file runs: two planted kits, two planted backend wrappers over Rapier
 /// and the planted recipe.
-pub const PLANTED: [&str; 5] = [
+pub const PLANTED: [&str; 18] = [
     "kit_runs_excluded",
+    "kit_without_soft_body_fixtures",
+    "soft_never_steps",
+    "drag_per_substep",
+    "spring_without_mass",
+    "buoyancy_whole_sphere",
+    "balloon_drops_inflate",
+    "tear_at_twice_strain",
+    "tear_at_half_strain",
+    "spring_held_over_substeps",
     "kit_admits_unfixtured",
     "pair_filter_default",
     "swept_collision_off",
     "recipe_leaves_ccd_off",
+    "kit_runs_every_rate_at_120",
+    "kit_keeps_120_free_fall_answer",
+    "bounce_halved_at_60",
+    "validate_warns_at_no_rate",
 ];
+
+const HALVED_CAPS: Caps = Caps {
+    rate_misses: &[
+        ("bounce_max", 60, "half its bounce"),
+        ("bounce_min", 60, "half its bounce"),
+        ("bounce_average", 60, "half its bounce"),
+        ("bounce_geometric", 60, "half its bounce"),
+        ("bounce_multiply", 60, "half its bounce"),
+        ("bounce_min", 240, "4.7% under its answer"),
+        ("bounce_multiply", 240, "6.1% under its answer"),
+        ("ccd/bounce_min", 60, "half its bounce"),
+        ("first_contact_time", 240, "1.6 steps late"),
+        ("first_contact_time", 480, "1.3 steps late"),
+        ("turntable", 60, "0.10 m off its circle"),
+        (
+            "character/sliding_50",
+            480,
+            "sliding false at its first step",
+        ),
+        ("inverse_square_orbit", 60, "1.3% off its radius"),
+        ("friction_static_rest", 60, "19.3 m of slide where it rests"),
+        (
+            "friction_static_slope_30",
+            60,
+            "6.8 m of slide where it rests",
+        ),
+        ("friction_static_launch", 60, "18.8% past its answer"),
+        ("spin_long_axis", 480, "0.17% fast"),
+    ],
+    ..RAPIER3D
+};
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
 pub fn planted(name: &str, run: &mut Run) -> bool {
     match name {
         "kit_runs_excluded" => run.kit_planted = Planted::RunsExcluded,
         "kit_admits_unfixtured" => run.kit_planted = Planted::AdmitsUnfixtured,
+        "kit_without_soft_body_fixtures" => run.kit_planted = Planted::WithoutSoft,
         "pair_filter_default" => run.twin = Twin::DefaultPairFilter,
         "swept_collision_off" => run.twin = Twin::NoSweep,
         "recipe_leaves_ccd_off" => run.leave_ccd_off = true,
+        "kit_runs_every_rate_at_120" => run.kit_planted = Planted::EveryRateAt120,
+        "kit_keeps_120_free_fall_answer" => run.kit_planted = Planted::KeepsFreeFallAnswer,
+        "bounce_halved_at_60" | "validate_warns_at_no_rate" => {
+            (run.twin, run.caps) = (Twin::BounceHalvedAt60, HALVED_CAPS);
+            run.rates_quiet = name == "validate_warns_at_no_rate";
+        }
+        "soft_never_steps" => run.twin = Twin::Kit(Kit::SoftUnstepped),
+        "drag_per_substep" => run.twin = Twin::Kit(Kit::DragEachSubstep),
+        "spring_without_mass" => run.twin = Twin::Kit(Kit::SpringMassless),
+        "buoyancy_whole_sphere" => run.twin = Twin::Kit(Kit::WholeUnderwater),
+        "balloon_drops_inflate" => run.twin = Twin::Kit(Kit::InflateDropped),
+        "tear_at_twice_strain" => run.twin = Twin::Kit(Kit::TearsLate),
+        "tear_at_half_strain" => run.twin = Twin::Kit(Kit::TearsEarly),
+        "spring_held_over_substeps" => run.twin = Twin::Kit(Kit::SpringHeld),
         _ => return false,
     }
     true
@@ -169,7 +238,26 @@ fn fixtures(planted: Planted) -> Vec<kit::Fixture> {
     if planted == Planted::WithoutLaws {
         all.retain(|f| !f.caps.iter().any(|c| LAWS.contains(c)));
     }
+    if planted == Planted::WithoutSoft {
+        all.retain(|f| !f.caps.contains(&"soft_bodies"));
+    }
     all
+}
+
+fn rates(call: &Value) -> Option<Vec<f64>> {
+    call.get("rates")?
+        .as_array()?
+        .iter()
+        .map(Value::as_f64)
+        .collect()
+}
+
+fn rated(planted: Planted, call: &Value) -> Vec<kit::Fixture> {
+    let mut held = fixtures(planted);
+    if rates(call).is_some() {
+        held.push(kit::rates::ccd_bounce());
+    }
+    held
 }
 
 impl Run {
@@ -206,13 +294,22 @@ impl Run {
                 reply
             }
             "behavior_fixtures" => {
-                let held = fixtures(self.kit_planted);
+                let held = rated(self.kit_planted, call);
                 json!({"ok": true, "fixtures": held.iter().map(kit::Fixture::json).collect::<Vec<_>>()})
+            }
+            "behavior_kit"
+                if rates(call)
+                    .is_some_and(|r| r.iter().any(|x| !kit::rates::RATES.contains(x))) =>
+            {
+                json!({"ok": false, "code": "bad_input", "what": format!("the kit runs at {:?} Hz only", kit::rates::RATES)})
             }
             "behavior_kit" => {
                 let new = || -> Box<dyn Backend> { Box::new(self.backend()) };
-                let held = fixtures(self.kit_planted);
-                let mut reply = kit::run(&new, &held, self.kit_planted).json();
+                let held = rated(self.kit_planted, call);
+                let mut reply = match rates(call) {
+                    Some(r) => kit::rates::run(&new, &held, &r, self.kit_planted).json(),
+                    None => kit::run(&new, &held, self.kit_planted).json(),
+                };
                 reply["ok"] = json!(true);
                 reply["target"] = json!(self.build.target);
                 reply

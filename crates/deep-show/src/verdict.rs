@@ -20,6 +20,8 @@ use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
 mod changes;
+mod missing;
+use missing::{missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -42,6 +44,7 @@ const HONEST: &str = "honest_numbers";
 const DETERMINISM: &str = "document.determinism";
 /// The core's check of pack kinds' rules (#202).
 const KIND_RULES: &str = "kind_rules";
+const PLUGIN_CHECK_KINDS: [(&str, &str); 1] = [("asset.import", "deepbuild/asset-tools")];
 
 /// The verdicts a claim can get, worst first: the claim's is the worst of its requirements'.
 const WORST_FIRST: [&str; 5] = ["INVALID", "BLOCKED", "FAIL", "INCONCLUSIVE", "PASS"];
@@ -86,18 +89,6 @@ pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
-}
-
-/// The check's `pack_missing` notices: a pack version the document names and this build lacks.
-fn missing_packs(notices: &[Notice]) -> impl Iterator<Item = &Notice> {
-    notices.iter().filter(|n| n.code == "pack_missing")
-}
-
-/// Why checks are BLOCKED, one row per missing pack version with its instances (#1958).
-fn missing_rows(notices: &[Notice]) -> Vec<Value> {
-    missing_packs(notices)
-        .map(|n| json!({"code": "pack_missing", "pack": n.actual["pack"], "version": n.actual["version"], "ids": n.ids}))
-        .collect()
 }
 
 /// `doc` without the items `skipped`: what the frame evaluates and draws, so the rest of a
@@ -368,7 +359,7 @@ impl<'a> Hub<'a> {
                         row
                     }
                     _ => self.judge(
-                        &with_brief_sweeps(r, c.brief.as_ref()),
+                        &c.provenance_of(with_brief_sweeps(r, c.brief.as_ref())),
                         &docs,
                         missing,
                         &read,
@@ -883,6 +874,8 @@ impl<'a> Hub<'a> {
             let mut b = json!({"code": "module_missing", "kind": kind, "ids": []});
             if let Some(m) = sealed.module_of_check(&kind) {
                 b["module"] = json!(m);
+            } else if let Some((_, p)) = PLUGIN_CHECK_KINDS.iter().find(|(k, _)| *k == kind) {
+                b["plugin"] = json!(p);
             }
             return done(row, "BLOCKED", vec![b]);
         }
@@ -1077,6 +1070,21 @@ impl<'a> Hub<'a> {
                             map.insert("planted".into(), json!(p));
                         }
                     }
+                    if kind == deep_logic::provenance::KIND {
+                        input["rebuilds"] = match (
+                            input["claim"]["repo"].as_str(),
+                            input["claim"]["commit"].as_str(),
+                        ) {
+                            (Some(repo), Some(commit)) => {
+                                deep_logic::provenance::readings(&checked.lowered, repo, commit)
+                            }
+                            _ => Value::Null,
+                        };
+                        let planted = self.scenario.logic_planted.as_ref();
+                        if planted.is_some_and(|p| p.provenance_passes_sourceless) {
+                            input["planted"] = json!("provenance_passes_sourceless");
+                        }
+                    }
                     if kind == MIX_LOUDNESS {
                         match self.media.mix_read.get(doc) {
                             Some(Ok(read)) => input["loudness"] = read.clone(),
@@ -1182,6 +1190,8 @@ impl<'a> Hub<'a> {
                     }
                     results.extend(out.results.into_iter().map(in_doc));
                     blocked.extend(out.blocked.into_iter().map(in_doc));
+                    refused.extend(out.refused.into_iter().map(in_doc));
+                    elsewhere.extend(out.inconclusive.into_iter().map(in_doc));
                 } else {
                     raised.extend(run_check(
                         self,
@@ -1227,6 +1237,7 @@ impl<'a> Hub<'a> {
             && !self.planted(Planted::OwnRuleCountsAsCover);
         if !refused.is_empty() && blocked.is_empty() {
             row.insert("issues".into(), Value::Array(issues));
+            row.extend((!results.is_empty()).then(|| ("results".into(), Value::Array(results))));
             return done(row, "INVALID", refused);
         }
         if !unbounded.is_empty() && blocked.is_empty() && !errors {

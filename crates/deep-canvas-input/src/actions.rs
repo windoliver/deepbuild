@@ -6,8 +6,8 @@ use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
 use crate::keys::{bound_by, chord_label, pad_glyph, Bound, Layout};
-use crate::look::{Lock, Sums, RELEASE_KEY};
-use crate::pads::{pulled, Reading, Stick, STICKS, TRIGGERS};
+use crate::look::{Lock, Motion, Sums, RELEASE_KEY};
+use crate::pads::{pulled, Reading, Stick, PRECISIONS, SHAPES, STICKS, TRIGGERS};
 
 pub const KIND: &str = "actions";
 pub const SHARED_CHORD: &str = "actions.chord";
@@ -17,11 +17,17 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 8] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
+    "actions_toggle_releases_on_let_go",
+    "pad_backend_scales_coarse",
+    "stick_radial_zeroes_each_axis",
+    "stick_fine_writes_each_frame",
+    "look_backend_marks_accelerated_raw",
 ];
+const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +57,7 @@ pub struct Spec {
     pub contexts: Vec<(String, Vec<usize>)>,
     pub context: Option<String>,
     pub bindings: Option<String>,
+    pub toggle: Option<String>,
     pub sticks: [Option<Stick>; 2],
     pub triggers: [Option<f64>; 2],
     pub look: Option<Vec<String>>,
@@ -179,6 +186,8 @@ impl Spec {
                 dead_zone,
                 outer: fields.get("outer").and_then(Value::as_f64),
                 curve: fields.get("curve").and_then(Value::as_f64),
+                radial: fields.get("shape").and_then(Value::as_str) == Some(SHAPES[1]),
+                fine: fields.get("precision").and_then(Value::as_str) == Some(PRECISIONS[1]),
             })
         };
         let trigger = |name: &str| zone("triggers", name, 0.05).map(|(_, dead_zone)| dead_zone);
@@ -187,6 +196,7 @@ impl Spec {
             contexts,
             context: field("context"),
             bindings: field("bindings"),
+            toggle: field("toggle").filter(|path| path != "none"),
             sticks: STICKS.map(stick),
             triggers: TRIGGERS.map(trigger),
             look: crate::look::buttons(control),
@@ -203,6 +213,11 @@ impl Spec {
         context
             .filter(|c| *c < self.contexts.len())
             .ok_or((value, step))
+    }
+
+    pub fn toggled(&self, doc: &Value, action: usize, t: i64) -> bool {
+        let slot = array(doc, self.toggle.as_ref()).and_then(|a| element_at(a, action, t));
+        self.actions[action].release && slot.is_some_and(|(value, _)| value as i64 == 1)
     }
 
     fn sharing(&self, action: usize) -> impl Iterator<Item = usize> + '_ {
@@ -328,7 +343,7 @@ pub fn controls(doc: &Value) -> Vec<Spec> {
         .collect()
 }
 
-fn prompt_of(item: &Value) -> Option<&str> {
+pub fn prompt_of(item: &Value) -> Option<&str> {
     let text = item
         .pointer("/params/text")
         .filter(|_| item["kind"] == "text@1")?;
@@ -469,6 +484,10 @@ fn between(v: Option<&Value>, low: f64, high: f64) -> bool {
     v.is_none_or(|v| v.as_f64().is_some_and(|n| n >= low && n <= high))
 }
 
+fn one_of(v: Option<&Value>, names: &[&str]) -> bool {
+    v.is_none_or(|v| v.as_str().is_some_and(|n| names.contains(&n)))
+}
+
 fn written_as(doc: &Value, path: &str, count: usize) -> bool {
     let Some((item, name)) = path.split_once('.') else {
         return false;
@@ -543,6 +562,8 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
             between(s.get("dead_zone"), 0.0, 1.0)
                 && between(s.get("outer"), f64::EPSILON + dead_zone, 1.0)
                 && between(s.get("curve"), 1.0, f64::MAX)
+                && one_of(s.get("shape"), &SHAPES)
+                && one_of(s.get("precision"), &PRECISIONS)
         });
         let mut triggers = named("triggers").into_iter().flatten();
         let pull_fits = triggers.all(|(_, t)| between(t.get("dead_zone"), 0.0, 1.0));
@@ -551,7 +572,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 && between(a.pointer("/key_repeat/rate"), f64::MIN_POSITIVE, f64::MAX)
         });
         if !shaped || !repeated || !pull_fits {
-            let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1 and a curve of 1 or more; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
+            let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1, a curve of 1 or more, a shape of axis or radial and a precision of coarse or fine; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
             out.push(Issue::error(
                 "out_of_range",
                 &spec.id,
@@ -567,6 +588,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 spec.bindings.as_ref(),
                 spec.actions.len() * SLOTS,
             ),
+            ("toggle", spec.toggle.as_ref(), spec.actions.len()),
         ];
         for (field, path, count) in read {
             let named = path.map(|path| source(baked, sources, &spec.id, &at(field), path));
@@ -638,29 +660,38 @@ struct Down {
 #[derive(Clone, Copy, Debug, Default)]
 struct Axis<T> {
     written: T,
-    at: Option<i64>,
-    waiting: Option<(T, u32)>,
+    last: Option<i64>,
+    open: Option<(i64, T, u32)>,
 }
 
 impl<T: Copy + PartialEq> Axis<T> {
-    fn read(&mut self, value: T, t: i64, step: Option<i64>, serial: u32) -> bool {
-        let now = step.map(|len| t.div_euclid(len));
-        if value == self.written {
-            self.waiting = None;
-        } else if now.is_some() && now == self.at {
-            self.waiting = Some((value, serial));
-        } else {
-            (self.written, self.at, self.waiting) = (value, now, None);
-            return true;
-        }
-        false
+    fn read(&mut self, value: T, t: i64, step: Option<i64>, serial: u32) -> Option<(i64, T, u32)> {
+        let Some(len) = step else {
+            let changed = value != self.written;
+            self.written = value;
+            return changed.then_some((t, value, serial));
+        };
+        let at = step_at_or_after(t, len);
+        let at = match self.last == Some(at) {
+            true => at + len,
+            false => at,
+        };
+        self.open = Some((at, value, serial));
+        self.closed(|at| at <= t)
     }
 
     fn due(&mut self, t: i64, step: Option<i64>) -> Option<(i64, T, u32)> {
-        let (len, at) = (step?, self.at?);
-        let (value, serial) = self.waiting.filter(|_| t.div_euclid(len) > at)?;
-        (self.written, self.at, self.waiting) = (value, Some(at + 1), None);
-        Some(((at + 1) * len, value, serial))
+        step?;
+        self.closed(|at| at < t)
+    }
+
+    fn closed(&mut self, past: impl Fn(i64) -> bool) -> Option<(i64, T, u32)> {
+        let (at, value, serial) = self.open.filter(|(at, ..)| past(*at))?;
+        self.open = None;
+        self.last = Some(at);
+        let changed = value != self.written;
+        self.written = value;
+        changed.then_some((at, value, serial))
     }
 }
 
@@ -695,6 +726,7 @@ pub struct Live {
     down: BTreeSet<String>,
     held: Vec<Held>,
     downs: Vec<Down>,
+    latched: Vec<(usize, usize)>,
     away: Vec<String>,
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
@@ -702,6 +734,7 @@ pub struct Live {
     lock: Lock,
     looks: Sums,
     planted: Option<&'static str>,
+    frame: Option<i64>,
 }
 
 impl Live {
@@ -719,11 +752,28 @@ impl Live {
             down: BTreeSet::new(),
             held: Vec::new(),
             downs: Vec::new(),
+            latched: Vec::new(),
             away: Vec::new(),
             pending: Vec::new(),
             lock: Lock::default(),
             looks: Sums::default(),
             planted: None,
+            frame: None,
+        }
+    }
+
+    pub fn framed(self, frame: i64) -> Live {
+        Live {
+            frame: Some(frame),
+            ..self
+        }
+    }
+
+    fn stick_step(&self, spec: &Spec, stick: usize) -> Option<i64> {
+        let fine = spec.sticks[stick].is_some_and(|shape| shape.fine);
+        match fine && self.planted == Some(PLANTED[6]) {
+            true => self.frame,
+            false => spec.step,
         }
     }
 
@@ -833,20 +883,30 @@ impl Live {
         out
     }
 
-    pub fn motion(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+    pub fn motion(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
         match self.lock.delivers() {
-            true => self.look(px, t, serial),
+            true => self.look(motion, t, serial),
             false => self.due(t),
         }
     }
 
-    pub fn look(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
-        let closed = self.looks.add(&self.specs, px, t, serial);
+    pub fn look(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
+        let motion = match self.planted == Some(PLANTED[7]) {
+            true => Motion {
+                raw: true,
+                ..motion
+            },
+            false => motion,
+        };
+        let closed = self.looks.add(&self.specs, motion, t, serial);
         self.pending.extend(closed);
         self.due(t)
     }
 
     pub fn due(&mut self, t: i64) -> Vec<Wrote> {
+        let stick_steps: Vec<[Option<i64>; 2]> = (self.specs.iter())
+            .map(|spec| [0, 1].map(|stick| self.stick_step(spec, stick)))
+            .collect();
         let Live {
             specs,
             held,
@@ -859,7 +919,7 @@ impl Live {
         pending.extend(looks.before(specs, t));
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
-                if let Some((at, pair, serial)) = axis.due(t, spec.step) {
+                if let Some((at, pair, serial)) = axis.due(t, stick_steps[c][stick]) {
                     pending.push(Wrote {
                         t: at,
                         control: spec.id.clone(),
@@ -889,17 +949,38 @@ impl Live {
         ready
     }
 
-    fn press(&mut self, pressed: Vec<(usize, usize, Bound)>, t: i64, serial: u32) -> Vec<Wrote> {
+    fn press(
+        &mut self,
+        doc: &Value,
+        pressed: Vec<(usize, usize, Bound)>,
+        t: i64,
+        serial: u32,
+    ) -> Vec<Wrote> {
         let mut out = Vec::new();
         for (control, action, by) in pressed {
             let spec = &self.specs[control];
+            if let Some(at) = self.latched.iter().position(|l| *l == (control, action)) {
+                self.latched.remove(at);
+                out.push(Wrote {
+                    t,
+                    control: spec.id.clone(),
+                    value: json!({"release": action}),
+                    serial,
+                });
+                continue;
+            }
             out.push(Wrote {
                 t,
                 control: spec.id.clone(),
                 value: json!({"action": action, "repeat": 0}),
                 serial,
             });
-            let held = spec.actions[action].release;
+            let toggled = spec.toggled(doc, action, t);
+            if toggled {
+                self.latched.push((control, action));
+            }
+            let held =
+                spec.actions[action].release && (!toggled || self.planted == Some(PLANTED[3]));
             let each_step = (spec
                 .step
                 .filter(|_| held && self.planted == Some(PLANTED[2])))
@@ -968,8 +1049,26 @@ impl Live {
                 Some((control, action, by))
             })
             .collect();
-        out.extend(self.press(pressed, t, serial));
+        out.extend(self.press(doc, pressed, t, serial));
         out
+    }
+
+    fn shaped(&self, shape: Stick, raw: [f64; 2]) -> [i32; 2] {
+        match self.planted {
+            Some(p) if p == PLANTED[4] && shape.fine => {
+                let coarse = Stick {
+                    fine: false,
+                    ..shape
+                };
+                coarse.shaped(raw).map(|v| v * COARSE_TO_FINE)
+            }
+            Some(p) if p == PLANTED[5] => Stick {
+                radial: false,
+                ..shape
+            }
+            .shaped(raw),
+            _ => shape.shaped(raw),
+        }
     }
 
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
@@ -997,16 +1096,20 @@ impl Live {
                         Some((control, action, by))
                     })
                     .collect();
-                out.extend(self.press(pressed, t, serial));
+                out.extend(self.press(doc, pressed, t, serial));
             }
             Reading::Stick { stick, raw } => {
                 for (c, spec) in self.specs.iter().enumerate() {
-                    let Some(pair) = spec.sticks[stick].map(|shape| shape.shaped(raw)) else {
+                    let Some(shape) = spec.sticks[stick] else {
                         continue;
                     };
-                    if self.sticks[c][stick].read(pair, t, spec.step, serial) {
+                    let pair = self.shaped(shape, raw);
+                    let step = self.stick_step(spec, stick);
+                    if let Some((at, pair, serial)) =
+                        self.sticks[c][stick].read(pair, t, step, serial)
+                    {
                         out.push(Wrote {
-                            t,
+                            t: at,
                             control: spec.id.clone(),
                             value: tilted(stick, pair),
                             serial,
@@ -1021,9 +1124,11 @@ impl Live {
                     else {
                         continue;
                     };
-                    if self.triggers[c][trigger].read(value, t, spec.step, serial) {
+                    if let Some((at, value, serial)) =
+                        self.triggers[c][trigger].read(value, t, spec.step, serial)
+                    {
                         out.push(Wrote {
-                            t,
+                            t: at,
                             control: spec.id.clone(),
                             value: pull(trigger, value),
                             serial,
@@ -1090,6 +1195,14 @@ mod tests {
         assert_eq!(live.pad(&doc, &tilt(1.0), 12 * STEP + 1, 4), []);
         assert_eq!(live.pad(&doc, &tilt(0.5), 12 * STEP + 2, 5), []);
         assert_eq!(live.due(14 * STEP), []);
+        assert_eq!(live.pad(&doc, &tilt(0.75), 14 * STEP + 1, 6), []);
+        assert_eq!(live.due(15 * STEP), []);
+        let at_its_step = live.pad(&doc, &tilt(1.0), 15 * STEP, 7);
+        assert_eq!(
+            values(&at_its_step),
+            [json!({"stick": "left", "x": 64, "y": 0})]
+        );
+        assert_eq!((at_its_step[0].t, at_its_step[0].serial), (15 * STEP, 7));
     }
 
     #[test]
@@ -1136,6 +1249,51 @@ mod tests {
             [64, 67, 70]
         );
         assert_eq!(live.due(90 * STEP), []);
+    }
+
+    #[test]
+    fn a_toggled_sprint_releases_at_the_next_press_and_an_untoggled_one_at_its_let_go() {
+        let control = |toggle: Value| {
+            json!({"kind": "actions", "toggle": toggle,
+                "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}})
+        };
+        let run = |slot: i64, planted: Option<&str>| {
+            let arrays = json!({"rules.toggle": written(1, &[(0, 0, slot)])});
+            let doc = piece(control(json!("rules.toggle")), arrays);
+            let mut live = Live::of(&doc).planted(planted);
+            let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
+            out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
+            out.extend(live.key(&doc, "ShiftLeft", true, 300 * STEP, 3));
+            out.iter()
+                .map(|w| (w.t / STEP, w.value.clone()))
+                .collect::<Vec<_>>()
+        };
+        let (press, release) = (json!({"action": 0, "repeat": 0}), json!({"release": 0}));
+        assert_eq!(run(1, None), [(100, press.clone()), (300, release.clone())]);
+        assert_eq!(
+            run(0, None),
+            [
+                (100, press.clone()),
+                (110, release.clone()),
+                (300, press.clone())
+            ]
+        );
+        assert_eq!(
+            run(1, Some(PLANTED[3])),
+            [(100, press), (110, release.clone()), (300, release)]
+        );
+    }
+
+    #[test]
+    fn a_toggle_of_none_is_no_toggle_and_the_check_takes_it() {
+        let control = json!({"kind": "actions", "toggle": "none",
+            "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}});
+        let doc = piece(control, json!({}));
+        assert_eq!(check(&doc, &[]).len(), 0);
+        let mut live = Live::of(&doc);
+        let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
+        out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
+        assert_eq!(out.len(), 2);
     }
 
     #[test]
@@ -1247,6 +1405,7 @@ mod tests {
                 rules: Vec::new(),
             },
             twin: None,
+            description: None,
         };
         assert_eq!(
             check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,
@@ -1257,6 +1416,35 @@ mod tests {
         assert_eq!(
             check(&piece(narrow, json!({})), &[])[0].code,
             "out_of_range"
+        );
+        let unshaped = json!({"kind": "actions", "sticks": {"left": {"shape": "round"}}});
+        assert_eq!(
+            check(&piece(unshaped, json!({})), &[])[0].code,
+            "out_of_range"
+        );
+        let fine = json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}});
+        assert_eq!(check(&piece(fine, json!({})), &[]), []);
+    }
+
+    #[test]
+    fn a_fine_radial_stick_reads_its_fields_and_writes_its_pair() {
+        let doc = piece(
+            json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}}),
+            json!({}),
+        );
+        let mut live = Live::of(&doc);
+        let wrote = live.pad(
+            &doc,
+            &Reading::Stick {
+                stick: 0,
+                raw: [0.3, 0.05],
+            },
+            0,
+            1,
+        );
+        assert_eq!(
+            values(&wrote),
+            [json!({"stick": "left", "x": 9_830, "y": 1_638})]
         );
     }
 

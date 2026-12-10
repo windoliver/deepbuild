@@ -1,4 +1,8 @@
-use super::BuildSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
+
+use super::{BuildSet, Fixture};
 
 pub(super) const KNOWN_MODULES: &[(&str, BuildSet)] = &[
     ("text", BuildSet::Core),
@@ -27,3 +31,24 @@ pub(super) const KNOWN_MODULES: &[(&str, BuildSet)] = &[
     ("loop", BuildSet::Full),
     ("popup", BuildSet::Full),
 ];
+
+pub(super) fn fixtures_kept<'a>(
+    name: &'a str,
+    fixtures: &'a [Fixture],
+    missing_optional: &'a BTreeMap<&str, BTreeSet<&str>>,
+) -> impl Iterator<Item = (String, Fixture)> + 'a {
+    let missing = missing_optional.get(name);
+    let needs_missing = move |f: &&Fixture| {
+        (f.document
+            .pointer("/requires/modules")
+            .and_then(Value::as_object))
+        .is_some_and(|m| {
+            m.keys()
+                .any(|k| missing.is_some_and(|s| s.contains(k.as_str())))
+        })
+    };
+    fixtures
+        .iter()
+        .filter(move |f| !needs_missing(f))
+        .map(move |f| (name.to_string(), f.clone()))
+}

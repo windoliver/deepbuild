@@ -3,7 +3,7 @@
 //! refuses what no graph may carry, shader text in a field first among them; [`crate::check`]
 //! does the rest.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
@@ -524,6 +524,7 @@ pub struct Operator {
     /// A compute operator's instances outputs (#484).
     pub instances: BTreeMap<String, InstancesOut>,
     pub blend: Blend,
+    pub blended: BTreeSet<String>,
     pub declared: Option<Class>,
     pub fallback: Fallback,
     /// ns per pixel (material, pass) or per element (compute).
@@ -552,6 +553,7 @@ pub struct Operator {
     /// operator of its own over its ports and the operator's value inputs. A default named, or
     /// none, leaves the core's own shading.
     pub responses: BTreeMap<String, Operator>,
+    pub offset_max: Option<f64>,
 }
 
 /// The fields an operator may carry; anything else is refused, and a field that carries code is
@@ -582,13 +584,14 @@ const FIELDS: &[&str] = &[
     // A material's light responses (#485).
     "light",
     "ambient",
+    "offset_max",
 ];
 /// Fields that hold a program's text in other engines' formats.
 const CODE_FIELDS: &[&str] = &[
     "wgsl", "glsl", "hlsl", "msl", "shader", "code", "spirv", "program", "fragment", "vertex",
 ];
 /// An op's own literal fields, which its args may hold beside its ports.
-pub(crate) const LITERAL_FIELDS: &[&str] = &[
+pub const LITERAL_FIELDS: &[&str] = &[
     "value",
     "type",
     "to",
@@ -609,6 +612,12 @@ pub(crate) const LITERAL_FIELDS: &[&str] = &[
     "quad",
     "jitter",
     "metric",
+    "feature",
+    "stops",
+    "axis",
+    "profile",
+    "phase",
+    "scale",
 ];
 /// The look's status roles: no operator reads or writes one (Status guard).
 pub const STATUS_ROLES: &[&str] = &[
@@ -625,36 +634,46 @@ pub const STATUS_ROLES: &[&str] = &[
 
 /// The texture input a `backdrop@1` step reads (#431): the copy of the opaque scene that
 /// transmission samples, the core's target `backdrop`.
+pub const VERTEX_OFFSET: &str = "vertex_offset";
+
+fn refs(s: &Step, out: &mut Vec<String>) {
+    let mut args: Vec<&Arg> = s.args.values().collect();
+    out.extend(s.when.clone());
+    if let Some(b) = &s.body {
+        args.extend(b.accumulate.iter().map(|(_, _, a)| a));
+        args.extend(b.stop_if.iter());
+        for inner in b.steps.values() {
+            args.extend(inner.args.values());
+            out.extend(inner.when.clone());
+        }
+    }
+    for a in args {
+        if let Arg::Ref(name, _) = a {
+            out.push(name.clone());
+        }
+    }
+}
+
+pub fn reached(op: &Operator, from: &Arg) -> BTreeSet<String> {
+    let mut todo = Vec::new();
+    if let Arg::Ref(name, _) = from {
+        todo.push(name.clone());
+    }
+    let mut seen = BTreeSet::new();
+    while let Some(name) = todo.pop() {
+        if let Some(s) = op.steps.get(&name) {
+            if seen.insert(name) {
+                refs(s, &mut todo);
+            }
+        }
+    }
+    seen
+}
+
 pub const BACKDROP_INPUT: &str = "backdrop__";
 
 /// The slots a `spline@1`'s table takes in the input buffer: 16 of coefficients, 4 of x.
 pub const SPLINE_SLOTS: u32 = 20;
-
-/// The input a `spline@1 {points}` step reads its table from, named by its points, so equal
-/// splines share one.
-pub fn spline_input(points: &Value) -> String {
-    let h = points.to_string().bytes().fold(0x811c_9dc5u32, |h, b| {
-        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-    });
-    format!("spline__{h:08x}")
-}
-
-/// A spline's table as its input holds it: each piece's coefficients, then the points' x four
-/// to a slot.
-pub fn spline_slots(points: &Value) -> Option<Vec<[f64; 4]>> {
-    let pts = deep_canvas::steps::spline_points(points).ok()?;
-    let mut slots = vec![[0.0; 4]; SPLINE_SLOTS as usize];
-    for (k, c) in deep_canvas::steps::spline_table(&pts)
-        .into_iter()
-        .enumerate()
-    {
-        slots[k] = c;
-    }
-    for (k, p) in pts.iter().enumerate() {
-        slots[16 + k / 4][k % 4] = p[0];
-    }
-    Some(slots)
-}
 
 /// The input a `role@1 {name}` step reads its color from.
 pub fn role_input(name: &str) -> String {
@@ -1051,8 +1070,12 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
     })
 }
 
+mod blend;
+pub use blend::{blend_in, frame_color};
 mod read;
 pub use read::*;
+mod spline;
+pub use spline::{spline_input, spline_slots};
 mod uses;
 pub use uses::called_from;
 use uses::{function_kind_misses, kind_word};

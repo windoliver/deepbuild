@@ -26,6 +26,14 @@ fn main() {
         PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it")).join("kit-ledger.json");
     std::fs::write(out, text).expect("the ledger is written");
 
+    let spikes = dir.join("../../spikes/302");
+    println!("cargo:rerun-if-changed={}", spikes.display());
+    let spike = spikes.join("record.json");
+    let record = std::fs::read_to_string(&spike).unwrap_or_else(|_| "{}".into());
+    let out =
+        PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it")).join("look-spike.json");
+    std::fs::write(out, record).expect("the look spike's record is written");
+
     // The profile's own name: Cargo builds `dev` into `debug` and every other profile into a
     // folder of its name, three levels above OUT_DIR (`<profile>/build/<package>/out`).
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it"));
@@ -192,7 +200,7 @@ fn hex(bytes: impl AsRef<[u8]>) -> String {
 /// workspace's `.gitignore` names), and the workspace's `Cargo.lock`, each file by its path and
 /// its bytes. A rebuild from changed sources is another build; one from the same sources is the
 /// same build. Issue #3299: the script reruns when one of those files changes or goes, never for
-/// a file it doesn't read, so the typings gpui-shell writes into a panel folder rebuild nothing.
+/// a file it doesn't read, so the module a panel load writes into a panel folder rebuilds nothing.
 /// Cargo watches a folder only whole, ignored files and all, so a file added where no file it
 /// reads names it (a crate's new `build.rs`, which cargo finds by itself) reruns the script only
 /// with the next change to one it reads; until then the binary carries the digest it had.

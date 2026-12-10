@@ -6,9 +6,11 @@
 //! asked for when the last one's `valid_until` has passed on the display's clock (Transport), so a still document
 //! draws once. A revision the view can't evaluate or draw gives its reason, which the panel shows in the layer's place.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use deep_canvas::camera::Offsets;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
@@ -22,12 +24,12 @@ use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
-use deep_gpu::device::{Backend, Gpu};
+use deep_gpu::device::Gpu;
 use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
-use gpui_kit::{px, size, Bounds, Pixels, Window};
+use deep_shell::ui::{px, size, App, AsyncWindowContext, Bounds, Pixels, Task, Window};
 use serde_json::{json, Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
@@ -144,10 +146,13 @@ struct Told {
     /// When the frame drawn last changes next, on the view's clock; none for a still one.
     valid_until: Option<i64>,
     t: Option<i64>,
+    took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
     #[cfg(feature = "canvas-fixture")]
     times: Vec<(u64, i64)>,
+    #[cfg(feature = "canvas-fixture")]
+    finished: Vec<(u64, Instant)>,
 }
 
 /// The panel's side of one layer's view.
@@ -159,31 +164,41 @@ pub struct SceneView {
     session: Session,
     /// Frames asked for, the room the last was asked for in px, and whether the view holds a revision no frame
     /// was asked for yet.
-    asked: u64,
+    asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    wake_at: Option<(i64, Task<()>)>,
     /// #2494's fixture: the frame the last paint latched.
     #[cfg(feature = "canvas-fixture")]
     pub(crate) latched: Option<u64>,
+    #[cfg(feature = "canvas-fixture")]
+    pub(crate) latched_at: i64,
 }
 
 impl SceneView {
     /// A view whose documents and assets are read from `evidence`; its render thread ends with it.
     pub fn new(evidence: PathBuf) -> SceneView {
+        SceneView::on(evidence, None)
+    }
+
+    fn on(evidence: PathBuf, gpu: Option<Arc<Gpu>>) -> SceneView {
         let (asks, asked) = mpsc::channel();
         let told = Arc::new(Mutex::new(Told::default()));
         let theirs = told.clone();
         SceneView {
             asks,
             told,
-            render: std::thread::spawn(move || render(evidence, asked, theirs)),
+            render: std::thread::spawn(move || render(evidence, gpu, asked, theirs)),
             clock: (Instant::now(), 0),
             session: Session::default(),
-            asked: 0,
+            asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            wake_at: None,
             #[cfg(feature = "canvas-fixture")]
             latched: None,
+            #[cfg(feature = "canvas-fixture")]
+            latched_at: 0,
         }
     }
 
@@ -226,9 +241,9 @@ impl SceneView {
     }
 
     /// Paints the newest ready slot in `bounds`, from its top left at the size its frame fits there, and returns
-    /// the frame it holds. A frame that is due is asked for, one at a time, and while one is under way, not shown
-    /// yet or still to come, the window draws again.
-    pub fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) -> Option<u64> {
+    /// the frame it holds. A frame that is due is asked for, one at a time, and while one is under way or not shown
+    /// yet, the window draws again. One still to come wakes the window at its time.
+    pub fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> Option<u64> {
         let told = lock(&self.told).clone();
         let side = |i: usize| px(told.size[i] as f32 / window.scale_factor());
         let fitted = Bounds {
@@ -238,7 +253,7 @@ impl SceneView {
         let shown = (told.ui.as_ref()).and_then(|ui| crate::gpu_view::paint(ui, fitted, window));
         #[cfg(feature = "canvas-fixture")]
         {
-            self.latched = shown;
+            (self.latched, self.latched_at) = (shown, self.t());
         }
         if told.reason.is_some() && !self.fresh {
             return shown;
@@ -248,22 +263,77 @@ impl SceneView {
         let room = [device(bounds.size.width), device(bounds.size.height)];
         let t = self.t();
         let playing = self.session.playhead.is_none();
-        let under_way = self.asked > told.answered;
+        let under_way = self.asked.get() > told.answered;
         let stale = match playing {
             true => told.valid_until.is_some_and(|v| v <= t),
             false => told.t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
         if due && !under_way {
-            (self.fresh, self.room, self.asked) = (false, room, self.asked + 1);
+            (self.fresh, self.room) = (false, room);
+            self.asked.set(self.asked.get() + 1);
             let offsets = self.session.offsets;
             let _ = self.asks.send(Ask::Frame { t, room, offsets });
         }
-        let moving = playing && told.valid_until.is_some();
-        if due || under_way || moving || shown.unwrap_or(0) != told.drawn {
+        let draws_again = due || under_way || shown.unwrap_or(0) != told.drawn;
+        #[cfg(feature = "canvas-fixture")]
+        let draws_again = match crate::canvas_fixture::view_plant() {
+            Some("arms_every_refresh") => true,
+            Some("waits_for_its_timer") => draws_again && shown.is_none(),
+            _ => draws_again,
+        };
+        if draws_again {
+            self.wake_at = None;
             window.request_animation_frame();
+        } else if let Some(until) = told.valid_until.filter(|_| playing) {
+            self.sleep_until(until, t, told.took, window, cx);
         }
         shown
+    }
+
+    fn sleep_until(&mut self, until: i64, t: i64, took: Duration, window: &Window, cx: &App) {
+        if self.wake_at.as_ref().is_some_and(|(at, _)| *at == until) {
+            return;
+        }
+        let flicks = (until - t).max(0) as u128;
+        let wake = Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64);
+        #[cfg(feature = "canvas-fixture")]
+        let wake = match crate::canvas_fixture::view_plant() {
+            Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
+            _ => wake,
+        };
+        let lead = took * 2
+            + window
+                .refresh_interval(cx)
+                .unwrap_or(Duration::from_millis(17));
+        let ask = wake.saturating_sub(lead);
+        let (asks, asked, room, offsets) = (
+            self.asks.clone(),
+            self.asked.clone(),
+            self.room,
+            self.session.offsets,
+        );
+        let view = window.current_view();
+        let now = Instant::now();
+        let woken = window.spawn(cx, async move |cx| {
+            until_instant(cx, now + ask).await;
+            asked.set(asked.get() + 1);
+            let _ = asks.send(Ask::Frame {
+                t: until,
+                room,
+                offsets,
+            });
+            until_instant(cx, now + wake).await;
+            if let Some(view) = view {
+                let _ = cx.update(|_, cx| cx.notify(view));
+            }
+        });
+        self.wake_at = Some((until, woken));
+    }
+
+    #[cfg(feature = "canvas-fixture")]
+    pub(crate) fn finished(&self) -> Vec<(u64, Instant)> {
+        lock(&self.told).finished.clone()
     }
 
     #[cfg(feature = "canvas-fixture")]
@@ -284,6 +354,20 @@ impl SceneView {
     }
 }
 
+async fn until_instant(cx: &AsyncWindowContext, at: Instant) {
+    loop {
+        let left = at.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let step = match left < Duration::from_millis(2) {
+            true => left,
+            false => left.mul_f64(0.8),
+        };
+        cx.background_executor().timer(step).await;
+    }
+}
+
 /// A view, what it shares with its renderer, and the effects of its post stage.
 type Opened = (
     View,
@@ -293,8 +377,11 @@ type Opened = (
 );
 
 /// The view on the app's device: three slots handed off zero copy, drawn by scene3d's render module.
-fn open() -> Result<Opened, String> {
-    let gpu = GPU.get_or_init(|| Gpu::open(Backend::Gpu)).clone()?;
+fn open(gpu: Option<Arc<Gpu>>) -> Result<Opened, String> {
+    let gpu = match gpu {
+        Some(gpu) => gpu,
+        None => GPU.get_or_init(deep_shell::ui::device::gpu).clone()?,
+    };
     let (module, shared) = Module3::new(Default::default());
     // #1719: the post stage render-back draws its frame through.
     let fx = Arc::new(Mutex::new(Effects::new(
@@ -483,8 +570,13 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
 
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
 /// the view go.
-fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) {
-    let (mut view, shared, fx, over) = match open() {
+fn render(
+    evidence: PathBuf,
+    gpu: Option<Arc<Gpu>>,
+    asks: mpsc::Receiver<Ask>,
+    told: Arc<Mutex<Told>>,
+) {
+    let (mut view, shared, fx, over) = match open(gpu) {
         Ok(opened) => opened,
         Err(why) => {
             lock(&told).reason = Some(why.into());
@@ -520,6 +612,7 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
             }
         };
         frame += 1;
+        let started = Instant::now();
         // The frame at `t`: evaluated as render-back evaluates it, drawn into a free slot and waited for here, never
         // on the UI thread. With no free slot the frame is skipped.
         let drawn = scene.as_ref().map_err(Reason::clone).and_then(|held| {
@@ -536,10 +629,18 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
             let next = (Arc::new(frame_at.scene), frame_at.look);
             lock(&shared).next = Some(next.clone());
             let drawn = view.render(frame)?;
+            #[cfg(feature = "canvas-fixture")]
+            if let Some(d) = &drawn {
+                let mut told = lock(&told);
+                told.times.push((d.frame, t));
+                let kept = told.times.len().saturating_sub(8);
+                told.times.drain(..kept);
+            }
             if let Some(d) = &drawn {
                 view.wait_done(d.slot);
                 #[cfg(feature = "canvas-fixture")]
                 {
+                    lock(&told).finished.push((d.frame, Instant::now()));
                     slots.retain(|(_, slot, _)| *slot != d.slot);
                     slots.push((d.frame, d.slot, d.size));
                     // The planted view reads every frame it draws back, as `draw_offscreen` does.
@@ -565,16 +666,11 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
         });
         let mut told = lock(&told);
         told.answered += 1;
+        told.took = started.elapsed();
         match drawn {
             Ok((drawn, valid_until)) => {
                 if let Some((frame, size)) = drawn {
                     (told.drawn, told.size, told.t) = (frame, size, Some(t));
-                    #[cfg(feature = "canvas-fixture")]
-                    {
-                        told.times.push((frame, t));
-                        let kept = told.times.len().saturating_sub(8);
-                        told.times.drain(..kept);
-                    }
                 }
                 told.valid_until = valid_until;
             }
@@ -587,6 +683,10 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
 #[cfg(test)]
 mod tests {
     use super::{fitted, held, lacks};
+    use deep_gpu::counted::Reading;
+    use deep_gpu::device::{Backend, Gpu};
+    use deep_shell::ui::{bounds, point, px, rgb, size, Hsla, Offscreen, Paint, Primitive};
+    use deep_shell::Band;
     use serde_json::{json, Value};
 
     /// A scene the view holds every module for, with `more` written over its fields.
@@ -688,6 +788,93 @@ mod tests {
         assert_eq!(plain, drawn(false, 0), "a still frame draws the same twice");
         assert_ne!(plain, drawn(true, 0), "the sun's shadow draws nothing");
         assert_ne!(plain, drawn(false, 400), "the particles draw nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
+        let evidence: Value =
+            serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
+                .expect("the #1903 evidence");
+        let doc = &evidence["scene"];
+        let dir = std::env::temp_dir().join(format!("deep-4632-app-{}", std::process::id()));
+        let sha = "b".repeat(64);
+        let kept = dir.join(&sha[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+        let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+        let mut view = super::SceneView::on(dir.clone(), Some(gpu.clone()));
+        view.show(&sha);
+        let room = [0, 1].map(|i| doc["size"][i].as_u64().expect("its size") as u32);
+        let counted = || gpu.device().device.counts().read();
+        let device = gpu.device();
+        let mut shell = Offscreen::on(&device.device, &device.queue, room);
+        let atlas = deep_text::Atlas::new();
+        let whole = bounds(
+            point(px(0.), px(0.)),
+            size(px(room[0] as f32), px(room[1] as f32)),
+        );
+        let veil: Hsla = rgb(0x808080).into();
+        let veiled = Paint::Quad {
+            background: Hsla { a: 0.1, ..veil },
+            gradient: None,
+            border_color: veil,
+            border: Default::default(),
+            radii: Default::default(),
+        };
+        let mut frames: Vec<Reading> = Vec::new();
+        for k in 0..300u64 {
+            let began = counted();
+            let t = (k as u128 * super::FLICKS / 60) as i64;
+            let offsets = Default::default();
+            view.asks
+                .send(super::Ask::Frame { t, room, offsets })
+                .expect("the render thread runs");
+            let start = std::time::Instant::now();
+            while super::lock(&view.told).answered <= k {
+                assert!(start.elapsed().as_secs() < 60, "frame {k} answered");
+                std::thread::yield_now();
+            }
+            let told = super::lock(&view.told).clone();
+            assert_eq!(told.reason, None, "frame {k} is drawn");
+            assert_eq!(told.drawn, k + 1, "frame {k} has its own slot");
+            let (shown, _) = (told.ui.expect("the view's side").latch())
+                .unwrap_or_else(|| panic!("frame {k} is ready to show"));
+            let surface = Paint::Surface {
+                id: shown.id(),
+                view: shown.view().clone(),
+            };
+            let scene = [surface, veiled.clone()].map(|paint| Primitive {
+                band: Band::Canvas,
+                bounds: whole,
+                clip: whole,
+                paint,
+            });
+            shell.render(&scene, 1., &atlas, rgb(0xFFFFFF).into());
+            frames.push(counted().since(began));
+        }
+        let rows: Vec<Value> = (frames.iter().enumerate())
+            .map(|(k, m)| {
+                json!({"frame": k, "textures": m.textures, "samplers": m.samplers,
+                "texture_views": m.texture_views, "waits": m.waits, "ui_waits": m.ui_waits})
+            })
+            .collect();
+        let proof = std::env::temp_dir().join("deep-4632-proof");
+        std::fs::create_dir_all(&proof).expect("the proof folder");
+        let written = json!({"frames": rows}).to_string();
+        std::fs::write(proof.join("app-every-pass-300.json"), written).expect("the readings");
+        let made = (frames.iter().enumerate().skip(1))
+            .find(|(_, m)| m.textures + m.samplers > 0)
+            .map(|(k, m)| {
+                format!(
+                    "frame {k} makes {} textures, {} samplers",
+                    m.textures, m.samplers
+                )
+            });
+        assert_eq!(
+            made, None,
+            "every frame after the first makes 0 textures and 0 samplers"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

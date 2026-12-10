@@ -156,6 +156,7 @@ pub(crate) struct Compiled {
     pub(crate) table: Option<crate::constraint::PathRead>,
     /// #2500: where a reach aims in its target text's own space, at a line's or token's box.
     pub(crate) aim: Option<[f64; 2]>,
+    pub(crate) writes: Vec<usize>,
 }
 
 /// A placement's write: one clip channel into one bound item's slots, after its target's delay.
@@ -274,6 +275,7 @@ pub enum Planted {
     SliderEntriesIgnored,
     /// #504: a stage's shot that cuts to its pose at its entry, never gliding.
     StageShotCuts,
+    ConstraintBuildsVectorPerFrame,
 }
 
 impl Planted {
@@ -578,6 +580,18 @@ fn authored(item: &Value, path: &[impl AsRef<str>], width: usize, out: &mut [f64
     }
 }
 
+static COMPILED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn compiled() -> u64 {
+    COMPILED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static EVALUATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn evaluated() -> u64 {
+    EVALUATED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Program {
     /// Compiles `doc`: reads its motion, then gives every target its slots.
     pub fn compile(doc: &Map<String, Value>) -> Result<Program, Refused> {
@@ -586,6 +600,7 @@ impl Program {
 
     /// [`Program::compile`] with the input track, the view and a planted program.
     pub fn compile_with(doc: &Map<String, Value>, options: Options) -> Result<Program, Refused> {
+        COMPILED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         crate::held::check(doc)?;
         // #504: a played form carries its input track inline; it is the track every read takes.
         let mut options = options;
@@ -826,32 +841,7 @@ impl Program {
             items_json,
             doc.get("controls").and_then(Value::as_object),
         )?;
-        for driver in &motion.drivers {
-            let path = format!("drivers/{}", driver.id);
-            let mut vars = Vec::new();
-            for (name, target) in &driver.vars {
-                let var = match program.world_read(&target.owner, &target.field) {
-                    Some(world) => Var::World(world.0, world.1),
-                    None => Var::Slot(program.slot(items_json, &target.owner, target, 1)),
-                };
-                vars.push((name.as_str(), var));
-            }
-            let slot = program.slot(items_json, &driver.target.owner, &driver.target, 1);
-            program.mark_written(slot);
-            // A driver with inputs, a hard range or a fallback compiles through the core, whose
-            // interval form the range check reads and which takes the fallback.
-            let r1 =
-                driver.inputs.is_empty() && driver.range.is_none() && driver.fallback.is_none();
-            let ops = match compile_ops(&driver.expr, &vars).filter(|_| r1) {
-                Some(ops) => ops,
-                None => {
-                    let core = program.core_driver(doc, driver, &vars, &path)?;
-                    program.cores.push(core);
-                    vec![Op::Core(program.cores.len() - 1)]
-                }
-            };
-            program.drivers.push((slot, ops));
-        }
+        program.compile_drivers(doc, items_json, &motion)?;
         // A lag evaluates the chain again at another time, so a lagged slot is never one a lagging
         // driver writes: that chain would evaluate itself without end.
         let lags = |program: &Program, d: usize| match program.drivers[d].1.as_slice() {
@@ -974,6 +964,7 @@ impl Program {
                 chain,
                 table,
                 aim,
+                writes: Vec::new(),
             });
         }
         let mut at = std::collections::BTreeMap::new();
@@ -986,6 +977,9 @@ impl Program {
             .iter()
             .filter_map(|(child, parent)| Some((index(child)?, index(parent)?)))
             .collect();
+        for k in 0..program.constraints.len() {
+            program.constraints[k].writes = program.constraint_slots(k).1;
+        }
         program.staggered = program.build_staggers();
         program.refuse_second_writers(doc)?;
         program.refuse_look_ahead()?;
@@ -1001,6 +995,7 @@ impl Program {
                 program.base[field.slot] = v;
             }
         }
+        program.refuse_drivers_out_of_range()?;
         // #493: the shots read the compiled program: their framing bounds its writers' forms.
         program.shots = crate::shots::Plan::compile(doc, &program)?.map(Arc::new);
         program.betweens =
@@ -1983,6 +1978,7 @@ impl Program {
     /// [`Program::evaluate`] without child-of parenting: each item's own transform, as the
     /// scheduler's motion operator writes it and the core composes it with its parent's.
     pub fn evaluate_local(&self, t: i64, validity: Validity, state: &mut State) {
+        EVALUATED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.run(t, validity, state, |_, _, _| {});
     }
 
@@ -2210,6 +2206,11 @@ impl Program {
             }
         }
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
+    }
+
+    pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
+        let (doc_t, _) = self.position(t);
+        self.next_change(t, doc_t, Validity::Full, Default::default())
     }
 
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`
@@ -2642,6 +2643,8 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 }
 
 mod groups;
+mod parent;
+use parent::parent_to;
 
 impl Program {
     /// Whether an evaluation may write any slot in `slots` beyond its base: a channel, a
@@ -2942,29 +2945,4 @@ fn evaluate_ops(ops: &[Op], slots: &[f64], world: impl Fn(usize, usize) -> f64) 
         }
     }
     stack[0]
-}
-
-/// Child-of parenting (canvas primitives: Constraint, R1 `child_of`): the child's transform,
-/// scaled, then turned about z by the parent's and moved by its position, so the child rides its
-/// parent. Rotation and scale compose, as the transform order says.
-fn parent_to(slots: &mut [f64], child: usize, parent: usize) {
-    let (p, c) = (parent * TRANSFORM, child * TRANSFORM);
-    let mut pt = [0.0; TRANSFORM];
-    pt.copy_from_slice(&slots[p..p + TRANSFORM]);
-    let (p_pos, p_rot, p_scale) = (&pt[0..3], &pt[3..6], &pt[6..9]);
-    let ch = &mut slots[c..c + TRANSFORM];
-    let (x, y) = (ch[0] * p_scale[0], ch[1] * p_scale[1]);
-    let (cos, sin) = if p_rot[2] == 0.0 {
-        (1.0, 0.0)
-    } else {
-        let a = deep_canvas::ops::rad(p_rot[2]);
-        (deep_canvas::ops::cos(a), deep_canvas::ops::sin(a))
-    };
-    ch[2] = p_pos[2] + ch[2] * p_scale[2];
-    ch[0] = p_pos[0] + x * cos - y * sin;
-    ch[1] = p_pos[1] + x * sin + y * cos;
-    for k in 0..3 {
-        ch[3 + k] += p_rot[k];
-        ch[6 + k] *= p_scale[k];
-    }
 }
