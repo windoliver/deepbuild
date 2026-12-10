@@ -1,0 +1,115 @@
+#3030 criterion 4, blind redraft: each file's run at the base, f982cff48a ("Merge pull request #5180 …"), on 2026-12-10 UTC.
+
+Command, one test grant for both files in turn (lane.json: alone):
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/3030-redraft-ac4 --no-file-parallelism --testTimeout=600000
+An earlier request for query.test.mjs alone got no test grant in 60 min (both test slots held by other sessions' suites): not run.
+
+Both files fail for the reason the criterion names: the base prices none of the 13 passes, so each reads 0 ms in deep_query's
+cost, and the showpiece at full screen is presented, under its class, since nothing charges those passes.
+
+A reading taken before the suite ran, the same scenario run once through the base's deep-show (probe, not a test): the
+scene's totals at each size. At 3456 × 2234 the base estimates 5.64 ms of GPU and 216 MB, under the showpiece's 10 ms and
+512 MB, from geometry, output and shadow alone.
+  SIZE [ 960, 600 ] status 0 
+  OUTCOME presented issues [] notices undefined
+  COST totals {"cpu_ms":0.2974922799999999,"gpu_ms":0.5701393995999999,"gpu_mb":16.128,"decoded_mb":0} coverage {"complete":true,"rows_total":41,"rows_shown":41,"cut":[]} next undefined
+  SIZE [ 3456, 2234 ] status 0 
+  OUTCOME presented issues [] notices undefined
+  COST totals {"cpu_ms":0.2974922799999999,"gpu_ms":5.644961570838401,"gpu_mb":216.179712,"decoded_mb":0} coverage {"complete":true,"rows_total":41,"rows_shown":41,"cut":[]} next undefined
+
+---- vitest output ----
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3030-5aa86f/agent-ab8d97ca55ed7d975/tests/acceptance/3030-redraft-ac4
+
+stdout | query.test.mjs > AC4 deep_query cost on the scene with every pass on > AC4 lists each of the 13 passes with the GPU time and memory the estimate charged it, and none of the 13 reads 0
+AC4 query: totals {"cpu_ms":0.2974922799999999,"gpu_ms":0.5701393995999999,"gpu_mb":16.128,"decoded_mb":0}; pass rows scene3d.output 0.22392894559999998 ms 6.912 MB; scene3d.geometry 0.211763144 ms 9.216 MB; scene3d.shadow 0.0288 ms 0 MB; scene3d.ao 0 ms 0 MB; scene3d.cascade 0 ms 0 MB; scene3d.colored 0 ms 0 MB; scene3d.cull 0 ms 0 MB; scene3d.data_volume 0 ms 0 MB; scene3d.depth_pyramid 0 ms 0 MB; scene3d.dof 0 ms 0 MB; scene3d.flare 0 ms 0 MB; scene3d.froxels 0 ms 0 MB; scene3d.inset_unlit 0 ms 0 MB; scene3d.inset_view 0 ms 0 MB; scene3d.light_clusters 0 ms 0 MB; scene3d.local_shadow 0 ms 0 MB; scene3d.local_tone 0 ms 0 MB; scene3d.mirror 0 ms 0 MB; scene3d.object_id 0 ms 0 MB; scene3d.shafts 0 ms 0 MB; scene3d.volumes 0 ms 0 MB; scene3d.water 0 ms 0 MB
+
+ ❯ query.test.mjs (1 test | 1 failed) 3152ms
+   ❯ AC4 deep_query cost on the scene with every pass on (1)
+     × AC4 lists each of the 13 passes with the GPU time and memory the estimate charged it, and none of the 13 reads 0 2143ms
+stdout | refusal.test.mjs > AC4 a showpiece document that only its passes put over its class > AC4 the every-pass scene at full screen on a reference display is refused over_budget, naming one of the 13 passes among its top three
+AC4 refusal: outcome presented; over_budget undefined
+
+ ❯ refusal.test.mjs (1 test | 1 failed) 3042ms
+   ❯ AC4 a showpiece document that only its passes put over its class (1)
+     × AC4 the every-pass scene at full screen on a reference display is refused over_budget, naming one of the 13 passes among its top three 2118ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  query.test.mjs > AC4 deep_query cost on the scene with every pass on > AC4 lists each of the 13 passes with the GPU time and memory the estimate charged it, and none of the 13 reads 0
+AssertionError: the cost query:
+  scene3d.cull reads 0 ms of GPU time
+  scene3d.depth_pyramid reads 0 ms of GPU time
+  scene3d.light_clusters reads 0 ms of GPU time
+  scene3d.ao reads 0 ms of GPU time
+  scene3d.cascade reads 0 ms of GPU time
+  scene3d.local_shadow reads 0 ms of GPU time
+  scene3d.mirror reads 0 ms of GPU time
+  scene3d.water reads 0 ms of GPU time
+  scene3d.dof reads 0 ms of GPU time
+  scene3d.inset_view reads 0 ms of GPU time
+  scene3d.inset_unlit reads 0 ms of GPU time
+  scene3d.flare reads 0 ms of GPU time
+  scene3d.local_tone reads 0 ms of GPU time: expected [ …(13) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scene3d.cull reads 0 ms of GPU time",
++   "scene3d.depth_pyramid reads 0 ms of GPU time",
++   "scene3d.light_clusters reads 0 ms of GPU time",
++   "scene3d.ao reads 0 ms of GPU time",
++   "scene3d.cascade reads 0 ms of GPU time",
++   "scene3d.local_shadow reads 0 ms of GPU time",
++   "scene3d.mirror reads 0 ms of GPU time",
++   "scene3d.water reads 0 ms of GPU time",
++   "scene3d.dof reads 0 ms of GPU time",
++   "scene3d.inset_view reads 0 ms of GPU time",
++   "scene3d.inset_unlit reads 0 ms of GPU time",
++   "scene3d.flare reads 0 ms of GPU time",
++   "scene3d.local_tone reads 0 ms of GPU time",
++ ]
+
+ ❯ query.test.mjs:43:71
+     41|       console.log(`AC4 query: totals ${brief(cost.totals)}; pass rows …
+     42|       const failures = costRowsFailures(shown, cost);
+     43|       expect(failures, `the cost query:\n  ${failures.join('\n  ')}`).…
+       |                                                                       ^
+     44|     } finally {
+     45|       removeFolder(evidence);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  refusal.test.mjs > AC4 a showpiece document that only its passes put over its class > AC4 the every-pass scene at full screen on a reference display is refused over_budget, naming one of the 13 passes among its top three
+AssertionError: the refusal:
+  the every-pass showpiece at 3456 × 2234 is presented, not refused
+  no over_budget issue: []: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the every-pass showpiece at 3456 × 2234 is presented, not refused",
++   "no over_budget issue: []",
++ ]
+
+ ❯ refusal.test.mjs:34:68
+     32|       console.log(`AC4 refusal: outcome ${String(shown.outcome)}; over…
+     33|       const failures = refusalFailures(shown);
+     34|       expect(failures, `the refusal:\n  ${failures.join('\n  ')}`).toE…
+       |                                                                    ^
+     35|     } finally {
+     36|       removeFolder(evidence);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  19:33:16
+   Duration  6.47s (tests 99%)
+
+exit 1

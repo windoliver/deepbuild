@@ -8,6 +8,13 @@
       "note": "",
       "reason": "retired with the owner's approval on #906's PR: answers-redraft/ac2.test.ts is AC2's hub-side test",
       "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "cargo -p deep-replica --test acceptance_327_card › ac13_three_presented_one_refused_one_answer_and_one_undo_produce_exactly_those_rows",
+      "note": "",
+      "reason": "retired by #1844: the first draft's AC13 undoes a plain taste answer from its receipt, which #1844 removes (a receipt draws Undo only where the hub can undo, and the hub's ask.undo refuses a plain answer), so no right program can pass it; tests/acceptance/327-redraft-ac13-a/ and tests/acceptance/327-redraft-ac13-b/ undo a held yes and are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (327-redraft-ac13-a and 327-redraft-ac13-b, 2026-12-09)",
+      "redraft": "tests/acceptance/327-redraft-ac13-a/usage.rs"
     }
   ]
 }

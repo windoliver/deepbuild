@@ -1,0 +1,49 @@
+# #2706 redraft b (AC4) at the base, 4741255c3a (2ea1a09a30 plus the first blind suite), before any implementation.
+# Home folders are written as ~, temp folders as <tmp>.
+#
+# Type-check: npx tsc -p tests/acceptance/2706-redraft-b/tsconfig.json -> exit 0, no errors.
+#
+# Environment for every run: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<tmp>/target-2706-base
+# CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0.
+
+## node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2706-redraft-b lease.test.ts
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2706-5b8216/agent-aac9b7e7b441c7d7d/tests/acceptance/2706-redraft-b
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+exit 0
+# Passed: with a live process holding a lease file, timeUnderTheLease read INCONCLUSIVE, drew nothing, carried no number,
+# named the holder's PID and left its lease. It holds test code to its rule, so it passes at the base as expected.
+
+## node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2706-redraft-b cost.test.ts
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2706-5b8216/agent-aac9b7e7b441c7d7d/tests/acceptance/2706-redraft-b
+ ❯ cost.test.ts (2 tests | 1 failed) 13ms
+     × AC4 #2706.ccfc84de the soft shadows Cost line carries, in place of its 0.2 to 0.4 ms estimate, the p50 and p95 of every timed pass of one recorded run of the castle at 1080p that the base's judge counts 5ms
+ FAIL  cost.test.ts > … > AC4 #2706.ccfc84de the soft shadows Cost line carries, in place of its 0.2 to 0.4 ms estimate, …
+AssertionError: the contact shadow estimate "0.2 to 0.4 ms" is gone: expected '**Cost:** About 32 to 48 extra shadow…' not to contain '0.2 to 0.4 ms'
+Received: "**Cost:** About 32 to 48 extra shadow-map fetches per pixel per shadowed light, roughly 0.5 to 1 ms at 1080p for the sun; contact shadows about 16 depth fetches per pixel, 0.2 to 0.4 ms (estimates). Budget class: figure, work product, showpiece, export."
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+exit 1
+# Failed as expected: the base's Cost line still carries the estimate. Passed: the planted twin (a planted record on a
+# reference Mac at rest backs a line carrying its readings; with no idle readings it fails naming "the cores weren't
+# read"; with run 3 shared by another GPU job at 0.40 it fails naming "run 3's gpu_others is 0.40" and the job).
+
+## deep-gpu at the base, under a build grant (the shared target folder; it waited on the other job's lock first)
+## node scripts/throttle.mjs build --wait 120 -- scripts/lease cargo build --locked --bin deep-gpu
+    Finished `dev` profile [unoptimized] target(s) in 50m 36s
+exit 0
+
+## node scripts/throttle.mjs timed --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2706-redraft-b timing.test.ts
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2706-5b8216/agent-aac9b7e7b441c7d7d/tests/acceptance/2706-redraft-b
+ ❯ timing.test.ts (1 test | 1 failed) 44292ms
+     × AC4 #2706.ccfc84de the prepass and the march with ao off, and the prepass, the march and the blur with ao on at 8 samples, are timed from GPU timestamps read after the frame on the castle at 1080p with a contact shadow on the sun, as p50 and p95 over five runs after warm-up under the GPU lease, and recorded only when the base's judge counts every run by its idle cores and the GPU's other users 18170ms
+AssertionError: INCONCLUSIVE: scripts/benchmark.mjs judgeLimit doesn't count these runs, so they carry no number: INCONCLUSIVE: run 1's gpu_others is 0.06, most by <another app's GPU helper process>: over the line of 0.05, another process's GPU work is in the time, so the run doesn't count; this is not a pass
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+exit 1
+# INCONCLUSIVE, not a pass, and no number: the warm-up and five runs drew, every kept frame of both settings timed the
+# named passes from wgpu-profiler (ao off: scene3d.ao_prepass and scene3d.ao; ao on at 8 samples: those and
+# scene3d.ao_blur), and the base's judge found the machine a reference Mac (Mac17,10) on mains power, Low Power Mode
+# off, thermal state nominal, with at least one core idle in every run; it read INCONCLUSIVE only because another app's
+# GPU work was 0.06 of run 1, over the line of 0.05. Nothing was recorded in docs/evidence/2706/. Not run again
+# (AGENTS.md, Delivery: no rerun to finish), so the Cost line test still has no record behind it here.
