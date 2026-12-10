@@ -26,7 +26,7 @@
   "crates/deep-app/src/bound.rs": 24,
   "crates/deep-app/src/brand.rs": 15,
   "crates/deep-app/src/canvas.rs": 17,
-  "crates/deep-app/src/canvas_fixture.rs": 37,
+  "crates/deep-app/src/canvas_fixture.rs": 36,
   "crates/deep-app/src/capture.rs": 36,
   "crates/deep-app/src/card.rs": 113,
   "crates/deep-app/src/card/look.rs": 12,
