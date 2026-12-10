@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use super::{join, Material, Reader, Soft, World};
 
-pub const MOST_PAIRS: usize = 64;
+const MOST_PAIRS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pair {
@@ -14,7 +14,7 @@ pub struct Pair {
 }
 
 impl Pair {
-    pub fn key(&self) -> (&str, &str) {
+    fn key(&self) -> (&str, &str) {
         let [a, b] = &self.between;
         (a.min(b), a.max(b))
     }

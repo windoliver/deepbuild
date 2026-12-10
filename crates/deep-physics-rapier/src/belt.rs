@@ -32,8 +32,8 @@ pub(crate) struct Belts {
     pub ended: Option<Vec<(ColliderHandle, ColliderHandle, bool)>>,
 }
 
-/// `c` as a belt carrying at `speed` m/s; under the planted wrapper without the hook, `c` as it
-/// is. #2317: `anew`, `c` under the hook whatever its speed, so no pair it is in keeps its points.
+/// `c` as a belt at `speed` m/s (planted no-hook wrapper: as is); `anew` (#2317), always hooked;
+/// `paired` (#4232), its material's row number, marked for `reach` to hook it near a partner.
 pub(crate) fn carrying(
     c: ColliderBuilder,
     (speed, still, paired): (f64, Option<f64>, u32),
