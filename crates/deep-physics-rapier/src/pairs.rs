@@ -117,7 +117,10 @@ pub(crate) fn reach(world: &mut PhysicsWorld, rows: &Rows) {
             }
             let parents = (world.colliders[a.0].parent(), world.colliders[b.0].parent());
             let apart = parents.0.is_none() || parents.0 != parents.1;
-            if apart && rows.cell(a.1, b.1).is_some() && a.2.intersects(&b.2) {
+            let moving =
+                |p: Option<RigidBodyHandle>| p.is_some_and(|b| !world.bodies[b].is_fixed());
+            let either = moving(parents.0) || moving(parents.1);
+            if apart && either && rows.cell(a.1, b.1).is_some() && a.2.intersects(&b.2) {
                 (on[i], on[j]) = (true, true);
             }
         }
