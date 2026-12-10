@@ -557,6 +557,13 @@
       "redraft": "tests/acceptance/5086-redraft-a/"
     },
     {
+      "id": "tests/acceptance/3526/app-taste-cards.test.ts › AC6 #3526.7714021b unaccounted after the taste cards in one app run › AC6 #3526.7714021b: after 200 taste cards in one app run, unaccounted is within 10 MB of its value at the start",
+      "note": "",
+      "reason": "retired by #3526's blind redraft: the first draft reads unaccounted once before the replica's first frame and once after the last card, so it counts the headless renderer's bring-up on the first capture and the device memory the system takes back seconds after the last draw (about 400 MB, on the merge base and the change alike); the redraft reads it at rest on both sides and fails a 22.9 MB ungauged texture",
+      "approval": "none in words: proposed in PR for #3526 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/3526-redraft-ac6/unaccounted.test.ts"
+    },
+    {
       "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_sample_beyond_f32_range_is_rejected",
       "note": "",
       "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",

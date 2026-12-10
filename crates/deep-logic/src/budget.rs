@@ -174,6 +174,7 @@ pub fn fixed_now() -> Value {
 /// nothing and every machine fails the same steps.
 pub const METERING: &str = include_str!("../metering.json");
 
+// fixed: the metering record's readings, from metering.json or the record given at start
 static RECORD: OnceLock<Vec<Value>> = OnceLock::new();
 
 fn readings_of(record: Value) -> Result<Vec<Value>, String> {

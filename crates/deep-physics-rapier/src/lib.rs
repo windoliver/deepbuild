@@ -77,6 +77,7 @@ pub use vehicle::Plant as VehiclePlant;
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
 /// made, by method, `query`'s by kind (`query.ray`), which `backend_calls` answers.
 #[cfg(feature = "test-count-calls")]
+// cache: entries one per backend method name, bytes a name and a count each
 pub static CALLS: std::sync::Mutex<BTreeMap<&str, u32>> = std::sync::Mutex::new(BTreeMap::new());
 
 /// Counts one backend-interface call in the test backend; nothing in a shipped build.

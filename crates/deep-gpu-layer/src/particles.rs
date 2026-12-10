@@ -255,12 +255,14 @@ fn v3(v: [f64; 3]) -> Value {
 }
 
 /// The frames this process drew, s, in order: the planted inherit reads them.
+// cache: entries one per frame the planted inherit draws, bytes 8 each
 static DRAWN: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
 static VIEW_HZ: AtomicU32 = AtomicU32::new(60);
 
 /// #265: where each item's anchor stood at each frame this process drew, with the frame's time
 /// in s, in order: the planted `anchor_kept_from_frame` reads them.
+// cache: entries one per item the planted anchor draws, bytes 32 a frame it draws each
 static ANCHORED: Mutex<Anchors> = Mutex::new(BTreeMap::new());
 
 /// Each item's anchor at each frame drawn: the frame's time in s and where the anchor stood.
@@ -496,7 +498,9 @@ pub(crate) fn frame(
         report: Map::new(),
     };
     shared::frame(settings, doc, scene, t, &mut view).map_err(|r| refusal(&r))?;
-    DRAWN.lock().unwrap_or_else(|e| e.into_inner()).push(t);
+    if planted == Some(Planted::InheritPreviousFrame) {
+        DRAWN.lock().unwrap_or_else(|e| e.into_inner()).push(t);
+    }
     Ok((!view.asked.is_empty()).then_some(Value::Object(view.report)))
 }
 

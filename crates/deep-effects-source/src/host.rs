@@ -6,8 +6,10 @@ use deep_canvas_effects::table::Override;
 
 type Reader = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+// cache: entries 1, bytes the last call's asset paths
 static READER: RwLock<Option<Reader>> = RwLock::new(None);
 static TABLE: RwLock<Option<&'static Override>> = RwLock::new(None);
+// cache: entries one per op table version the calls send, bytes one table each
 static TABLES: Mutex<Vec<&'static Override>> = Mutex::new(Vec::new());
 
 pub fn set_reader(r: Reader) {
@@ -27,6 +29,7 @@ fn interned(t: Override) -> &'static Override {
     if let Some(t) = held.iter().find(|h| ***h == t) {
         return t;
     }
+    // cache: entries one per op table version the calls send, bytes one table each
     let t: &'static Override = Box::leak(Box::new(t));
     held.push(t);
     t

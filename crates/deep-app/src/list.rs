@@ -478,6 +478,7 @@ thread_local! {
     /// The last reading of the record, by its `log_pos`, the second it was read at and whether the record before the
     /// reads was folded (#2026): a frame reads it once.
     #[allow(clippy::type_complexity)]
+    // cache: entries 1, bytes one reading of the record's asks and sessions
     static READ: std::cell::RefCell<Option<ReadAt>> = const { std::cell::RefCell::new(None) };
 }
 

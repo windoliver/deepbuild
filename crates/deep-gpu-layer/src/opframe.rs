@@ -449,7 +449,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
             for r in &recs {
                 let used =
                     r.record_passes(&mut enc, &mut Untimed, set.as_ref().map(|s| (&s.set, at)));
-                spans.push((r.mark, at, used));
+                spans.push((r.mark.clone(), at, used));
                 at += used;
             }
             // On Metal a timestamp at the end of the encoder's last pass reads 0: one more pass.

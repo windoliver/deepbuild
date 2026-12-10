@@ -62,6 +62,7 @@ impl Step {
 
 /// Every row of the list, in the order setup runs them.
 fn list() -> &'static [Step] {
+    // fixed: the setup steps, read on first use
     static LIST: OnceLock<Vec<Step>> = OnceLock::new();
     LIST.get_or_init(|| {
         let list: Value = serde_json::from_str(include_str!("../../../contracts/setup-steps.json"))
@@ -140,6 +141,7 @@ pub fn price_page(agent: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+// fixed: your login shell's PATH, read once
 static LOGIN: OnceLock<String> = OnceLock::new();
 
 /// Your login shell's PATH, read once off the UI thread for the rows found on it; until then, the app's own.
@@ -398,8 +400,10 @@ enum Disk {
 thread_local! {
     static DISK: Cell<Option<Disk>> = const { Cell::new(None) };
     /// The line under Set up, read with the disk, since a frame draws it.
+    // cache: entries 1, bytes the line under Set up
     static REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     /// The rows setup will run here, read with the disk while setup hasn't finished (#1100).
+    // cache: entries one per setup step, bytes those steps and whether each is done
     static PLAN: std::cell::RefCell<Vec<(Step, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
