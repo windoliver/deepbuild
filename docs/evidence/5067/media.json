@@ -22,5 +22,17 @@
     "bytes": 205875,
     "sha256": "62e2273b4441c11aebdea4388dc7ce2a7bd058621039ddc747ede63c168f5104",
     "commit": "986f84478a643dd08aeb4842a6f34d63a9c60628"
+  },
+  {
+    "name": "fixed-dark.png",
+    "bytes": 197399,
+    "sha256": "0202c61cd1c0166914ac25a74b6d9565c6455873b46cffb9475a7e549cbf814f",
+    "commit": "0d2a3afc6794a791a74f76de60545c4f0ce7139d"
+  },
+  {
+    "name": "fixed-light.png",
+    "bytes": 197747,
+    "sha256": "426b37e07034aa65f14b310b597b25fc63fde96d017978a158d3456fb2df842b",
+    "commit": "0d2a3afc6794a791a74f76de60545c4f0ce7139d"
   }
 ]
