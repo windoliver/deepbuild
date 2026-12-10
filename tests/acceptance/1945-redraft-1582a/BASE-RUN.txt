@@ -1,0 +1,11 @@
+1945-redraft-1582a at base f982cff48a: NOT RUN (INCONCLUSIVE). The throttle gave no grant.
+
+The run was queued at 2026-12-10T00:55:43Z through the throttle:
+
+    node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1945-redraft-1582a
+
+It had no grant and no vitest child at 01:33Z. By then this job's testing had passed AGENTS.md's one-hour cap, which began at 23:13Z and counts the waits for grants. So I stopped the request by its own PID before vitest started. No case of root-plan.test.ts ran. That includes AC1, AC2 and the root-plan-runs-agent-path twin case, and none of them is proven here. The Lima VM deep-fedora was Running.
+
+To run it:
+
+    node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1945-redraft-1582a

@@ -1,0 +1,15 @@
+1606-redraft-1582a at base f982cff48a: PASS, 4 of 4 cases in channels.test.ts (AC2; AC3 at 0640 and 0604; AC4's scan; AC4's logs-channel-header twin case). Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1606-redraft-1582a
+
+---- run-1606.log ----
+started 2026-12-10T00:05:03Z
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/1606-redraft-1582a
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  16:27:30
+   Duration  47.23s (tests 98%, transform 2%)
+
+exit=0 ended 2026-12-10T00:28:17Z load: { 17.35 15.91 15.77 } cores: 18
+

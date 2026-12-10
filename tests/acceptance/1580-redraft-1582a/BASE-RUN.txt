@@ -1,0 +1,15 @@
+1580-redraft-1582a at base f982cff48a: PASS, 3 of 3 cases (plan.test.ts AC1, take-over.test.ts AC3, words.test.ts AC4; vitest's default reporter names no case when all pass). Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1580-redraft-1582a
+
+---- run-1580.log ----
+started 2026-12-09T23:37:17Z
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/1580-redraft-1582a
+
+
+ Test Files  3 passed (3)
+      Tests  3 passed (3)
+   Start at  16:04:35
+   Duration  27.53s (tests 91%, transform 6%, import 3%)
+
+exit=0 ended 2026-12-10T00:05:03Z load: { 29.34 20.46 20.04 } cores: 18
+
