@@ -187,9 +187,17 @@ pub struct Planted {
     /// #3507: the overdraw view's count of what the geometry pass shades leaves the depth test
     /// out.
     pub shaded_count_skips_depth_test: bool,
+    pub cutout_spread: u32,
 }
 
 impl Planted {
+    pub(crate) fn cutout(&self, source: String) -> String {
+        source.replace(
+            "const CUTOUT_PLANT: u32 = 0u;",
+            &format!("const CUTOUT_PLANT: u32 = {}u;", self.cutout_spread),
+        )
+    }
+
     pub(crate) fn per_frame(&self, d: &deep_gpu::counted::Wgpu, kept: &mut Option<wgpu::Texture>) {
         if self.texture_per_frame {
             texture(d);
