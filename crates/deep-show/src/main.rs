@@ -367,6 +367,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "close" => return Some(Call::Close(doc()?)),
         "session_table" => return Some(Call::SessionTable),
+        "review_kit" | "kit_run" => return review::parse_call(name, c).map(Call::Review),
         "encode_qualify" => return Some(Call::EncodeQualify(c.get("tool")?.as_str()?.to_string())),
         "frame_hash" | "frame_planes" => {
             let frames = c.get("frames")?.as_array()?.iter().map(|f| {
@@ -877,9 +878,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     }
     if let Some(a) = audio::parse_call(name, c) {
         return Some(Call::Audio(Box::new(a)));
-    }
-    if let Some(r) = review::parse_call(name, c) {
-        return Some(Call::Review(Box::new(r)));
     }
     let via = via(name, c)?;
     let body = match (c.get("document"), c.get("patch"), c.get("undo")) {

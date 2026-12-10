@@ -27,13 +27,13 @@ pub(crate) enum ReviewCall {
     Run,
 }
 
-pub(crate) fn parse_call(name: &str, c: &Map<String, Value>) -> Option<ReviewCall> {
+pub(crate) fn parse_call(name: &str, c: &Map<String, Value>) -> Option<Box<ReviewCall>> {
     match name {
-        "review_kit" => Some(ReviewCall::Kit(match c.get("add") {
+        "review_kit" => Some(Box::new(ReviewCall::Kit(match c.get("add") {
             None => Vec::new(),
             Some(add) => add.as_array()?.clone(),
-        })),
-        "kit_run" => Some(ReviewCall::Run),
+        }))),
+        "kit_run" => Some(Box::new(ReviewCall::Run)),
         _ => None,
     }
 }
@@ -275,15 +275,10 @@ impl Hub<'_> {
             .frames
             .iter()
             .map(|f| {
-                let numbers: Vec<Value> = f
-                    .shot
-                    .items
-                    .iter()
-                    .map(|n| json!({"n": n.n, "id": n.id}))
-                    .collect();
+                let view = f.shot.view.as_ref();
                 json!({"id": f.id, "sha256": f.shot.snapshot["sha256"], "w": f.shot.snapshot["w"],
-                    "h": f.shot.snapshot["h"], "id_view": f.shot.view.as_ref().map(|v| v["sha256"].clone()),
-                    "document": f.document, "numbers": numbers})
+                    "h": f.shot.snapshot["h"], "id_view": view.map(|v| v["sha256"].clone()),
+                    "document": f.document, "numbers": view.map(|v| v["numbers"].clone())})
             })
             .collect();
         json!({"kit": {"sha256": checked.sha256, "frames": frames, "pairs": checked.pairs}, "refused": checked.refused})
