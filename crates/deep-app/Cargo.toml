@@ -141,12 +141,13 @@ deep-canvas = { path = "../deep-canvas" }
 # Issue #327: the image you attach is kept by its SHA-256; the click token is one too (the version already in the tree).
 sha2 = "0.10"
 # Issue #1454: the app signs its answers as the device you paired (the version already in the tree).
-ed25519-dalek = "3"
-# Issue #883: a notification gives the default's time as a clock time in your time zone (the version already in the tree).
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ring = "0.17"
+# Issue #883: a notification gives the default's time as a clock time in your time zone, which the C library's
+# localtime reads (#4980). Issue #1434: the chrome fixture's idle reading (package-idle wakeups) and frame timing (thread
+# CPU time). The versions already in the tree.
+libc = "0.2"
 # Issue #1808: a row's title reads in the direction of its first strong character, and one cut short ends at a whole
 # character (the versions already in the tree).
-unicode-bidi = "0.3"
 unicode-segmentation = "1"
 
 # The menu-bar count: the shell has no status item. Versions already in the tree.
@@ -185,9 +186,6 @@ raw-window-handle = "0.6"
 # output (one MP4), and the sample buffers its frames arrive in.
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "SCContentSharingPicker", "SCRecordingOutput", "SCShareableContent", "SCStream", "bitflags", "block2", "dispatch2", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer"] }
-# Issue #1434: the chrome fixture's idle reading (package-idle wakeups) and frame timing (thread CPU time). The versions
-# already in the tree.
-libc = "0.2"
 # Issue #140: the color seam tags every Metal layer the app presents through, a surface wgpu
 # configures among them (the versions already in the tree).
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }

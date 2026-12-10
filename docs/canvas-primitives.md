@@ -1937,7 +1937,7 @@ For: every change the panel makes: checked like an agent's, undone by writer, ne
 - `widest: string | the bound value's range`
 - `paint`; `on_curve: path ID` (optional)
 - `runs: [{from, to: grapheme index, role, font: role, weight: u16, style: normal | italic, size: u, tracking: u, shift: sub | super | u, underline: bool, strike: bool}] ≤ 1,024 = []` (styled spans; what a run doesn't set stays the item's)
-- `template: string` (optional, in place of `text`: each `{path}` shows the evaluated value at that path, such as `{data/k}` or `{items/race#period/by}`, at its own precision)
+- `template: string` (optional, in place of `text`: each `{path}` shows the evaluated value at that path, such as `{data/k}` or `{items/race#period/by}`, at its own precision; `{path:.n}` shows a number at that path to n decimals, rounded, and never as −0, so `{value:.1}` shows 114.59436798095703 as 114.6, while a string shows as written)
 - `reveal: {mode: fade | write, order: reading | seeded, progress: channel 0..1, emits: bool = false}` (optional; with `emits`, each unit's reveal time compiles at check into the occurrence list `<item>.reveal`)
 - `reading: none | lens = none`; `lens: {zoom: f32 = 2, radius: px = 72, card_size: px = the look's minimum}` (on a text item in an inset on a part's face; its blocks are the lines of its source, each `<id>#line:n`)
 
@@ -5422,7 +5422,7 @@ For: a game's third-person follow camera, its death view and its overview, and a
 - `role: eyebrow | title | caption | readout | hint`
 - `font: role`; `template: string over bound values and drivers`; `runs: [{text, role}]`; `max_width: px`; `show: expression` (false at t: it draws nothing at t)
 - In an overlay an `exaggerate` names, the slots `{factor}` and `{shown_at}` read that exaggeration's factor and its part's `shown_at` (Honest numbers: lengths)
-- In an overlay a physics output's `to` names, the slot `{value}` reads what that output writes at the frame, and `{value/i}` its part i (Physics output)
+- In an overlay a physics output's `to` names, the slot `{value}` reads what that output writes at the frame, and `{value/i}` its part i (Physics output); `{value:.n}` and `{value/i:.n}` show them to n decimals (Text `text@1`, `template`)
 - `controls: [control ID]`
 - `leader: {to: ID[#anchor], line: role = ink, width: px = 1.5, dash: bool = false, end: dot | arrow | none = dot, elbow: none | horizontal = horizontal, gap: px = 4}` (optional: a callout's line to the part it names)
 - `hide: off_frame | never = off_frame` (with a leader, or on an overlay anchored to an item's point)

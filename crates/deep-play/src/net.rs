@@ -288,9 +288,9 @@ impl Logic {
         self.plant = plant;
     }
 
-    pub fn worlds_ring(&mut self, full: bool, skips_wake: bool) {
+    pub fn worlds_ring(&mut self, full: bool, plant: deep_physics_rapier::RingPlant) {
         if let Some(w) = self.worlds.as_mut() {
-            w.ring(full, skips_wake);
+            w.ring(full, plant);
         }
     }
 

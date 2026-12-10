@@ -46,7 +46,6 @@
   "tests/acceptance/1119/twins/path-keyed-copy",
   "tests/acceptance/1120/twins/without-dependents",
   "tests/acceptance/1121/twins/mac-only-dependency",
-  "tests/acceptance/1121/twins/sbin-lsof",
   "tests/acceptance/1121/twins/umask-spool-folder",
   "tests/acceptance/1121/twins/x86-nofollow",
   "tests/acceptance/1122/twins/mac-pass-wins",
