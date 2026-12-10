@@ -1,0 +1,18 @@
+{
+  "commit": "edc7c9e67c639d230715049ee31f9a96a6babbbe",
+  "samples": [
+    { "path": "Models/Box/glTF-Binary/Box.glb", "sha256": "ed52f7192b8311d700ac0ce80644e3852cd01537e4d62241b9acba023da3d54e", "size": 1664 },
+    { "path": "Models/BoxAnimated/glTF-Binary/BoxAnimated.glb", "sha256": "ad0d18d9a21df0d7c2bd3890e60ce69d60d39a55d9b82bacea7e77ac9e583839", "size": 11944 },
+    { "path": "Models/NodeVisibilityTest/glTF-Binary/NodeVisibilityTest.glb", "sha256": "05410fe9afbe945caa0e78e88fc83a2ef28fabea5d1d42b8182219fce5f7d833", "size": 25904 },
+    { "path": "Models/SimpleInstancing/glTF-Binary/SimpleInstancing.glb", "sha256": "1c9425627481346a8c226118f7000db7cd7f80198e9f54331f8b664d16726f3f", "size": 7356 },
+    { "path": "Models/RiggedSimple/glTF-Binary/RiggedSimple.glb", "sha256": "3a79dabb67bb0cd598a18d08b954d9d357c27c30672f82ef5d3f4e7fe6ca3401", "size": 15104 },
+    { "path": "Models/CesiumMan/glTF-Binary/CesiumMan.glb", "sha256": "b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9", "size": 438044 },
+    { "path": "Models/Fox/glTF-Binary/Fox.glb", "sha256": "d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7", "size": 162852 },
+    { "path": "Models/BrainStem/glTF-Binary/BrainStem.glb", "sha256": "ddda3a53b5c9771f992463034a430340ba2bac571e5869c723f7cba4976e9174", "size": 3194848 },
+    { "path": "Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb", "sha256": "09371b34608116de5842d23abe260bf11acf3e1554daf334a647eb566eee5c49", "size": 369980 },
+    { "path": "Models/VirtualCity/glTF-Binary/VirtualCity.glb", "sha256": "de6666bd842a44cba92fb25a5da9080459a36e045fbc0fd1fd85b830124561fe", "size": 3085416 },
+    { "path": "Models/AnimatedColorsCube/glTF-Binary/AnimatedColorsCube.glb", "sha256": "995bb9db5bd011b64bc9fc2235c60e5455e2931e509db5e715b4d20afc5ba71e", "size": 15184 },
+    { "path": "Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb", "sha256": "214ee56160a50dbf22543a1d66dbf860986e87f0efac3d89feac1359d0e6aeab", "size": 6752 },
+    { "path": "Models/CubeVisibility/glTF-Binary/CubeVisibility.glb", "sha256": "a4a2863c99bf6f2f008558c995ad176979f920bd235190970fb02e1142faac41", "size": 3284 }
+  ]
+}
