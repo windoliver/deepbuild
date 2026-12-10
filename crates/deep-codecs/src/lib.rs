@@ -1122,6 +1122,13 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
                 let mut v = r.json();
                 v["source"] = json!(source);
                 v["transcoder"] = json!(maps::TRANSCODER);
+                let (sha, role) = (sha256(data), job.s("role"));
+                let cut = cutoff.map_or("none".into(), |c| c.to_string());
+                v["key"] = json!(format!(
+                    "{sha}:{}:{cut}:{bc}:{}",
+                    role.unwrap_or_default(),
+                    maps::TRANSCODER
+                ));
                 v
             }
             Err(e) => json!({"error": e.to_string()}),

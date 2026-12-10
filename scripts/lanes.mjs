@@ -424,6 +424,11 @@ export const releaseLanes = [
     fix: 'Fix the piece each new corpus failure names, or record your decision in contracts/corpus-decisions.json: fixed once it passes again, or accepted with a reviewed break file quoting its diff line and a workaround.',
   },
   {
+    name: 'tool versions',
+    commands: [[process.execPath, 'scripts/tool-versions.mjs', 'check'], [process.execPath, 'scripts/tool-versions.mjs', 'lint']],
+    fix: 'Under FAIL, review what the new version changed and add contracts/tool-breaks/<tool>.txt naming the tool, from, to and a bound per measure; under INCONCLUSIVE, give the kind a delta measure for the output named.',
+  },
+  {
     // #429's calibration run: deep-gpu's calibrate call times every shipped operator and the fixture graphs, each in
     // its own pass, five runs after warm-up on the reference Mac, and passes only with every estimate within 25% of
     // its measured p95; a failed run holds composed graphs, and the planted halved noise weight must fail it.
