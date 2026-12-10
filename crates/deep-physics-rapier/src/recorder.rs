@@ -57,6 +57,10 @@ struct StateFilter {
     hints: Shadow,
     forces: Shadow,
     skipped: Vec<bool>,
+    frame: u32,
+    pair_count: Option<usize>,
+    pairs_kept: Option<usize>,
+    locs_kept: Option<usize>,
     every: bool,
     plant: RingPlant,
 }
@@ -179,6 +183,15 @@ const CONTACT_NODES: [&str; 4] = ["narrow_phase", "contact_graph", "graph", "nod
 const EDGES: [&str; 4] = ["narrow_phase", "contact_graph", "graph", "edges"];
 const HINTS: [&str; 2] = ["narrow_phase", "pair_solver_hints"];
 const FORCES: [&str; 2] = ["narrow_phase", "force_event_pos"];
+const PAIR_MAP: [&str; 2] = ["broad_phase", "pairs"];
+const LOCS: [&str; 3] = ["islands", "persistent", "contact_link_locs"];
+
+fn pick(marks: &[bool]) -> Choice<'_> {
+    match marks.iter().any(|m| *m) {
+        true => Choice::Marked(marks),
+        false => Choice::Kept(marks.len()),
+    }
+}
 
 impl Filter for StateFilter {
     fn choose(&self, path: &[&'static str]) -> Choice<'_> {
@@ -205,13 +218,17 @@ impl Filter for StateFilter {
         } else if path == PERSISTENT {
             Choice::Marked(&self.persistent)
         } else if path == EDGES {
-            Choice::Marked(&self.edges)
+            pick(&self.edges)
         } else if path == CONTACT_NODES {
-            Choice::Marked(&self.contact_nodes.marks)
+            pick(&self.contact_nodes.marks)
         } else if path == HINTS {
-            Choice::Marked(&self.hints.marks)
+            pick(&self.hints.marks)
         } else if path == FORCES {
-            Choice::Marked(&self.forces.marks)
+            pick(&self.forces.marks)
+        } else if path == PAIR_MAP {
+            self.pairs_kept.map_or(Choice::Every, Choice::Kept)
+        } else if path == LOCS {
+            self.locs_kept.map_or(Choice::Every, Choice::Kept)
         } else {
             Choice::Every
         }
@@ -298,7 +315,9 @@ impl StateFilter {
         }
         self.splits = splits;
         let locs = w.islands.contact_link_locs();
+        self.locs_kept = Some(locs.len());
         if fresh || self.locs[..] != locs[..] {
+            self.locs_kept = None;
             for i in 0..locs.len().max(self.locs.len()) {
                 let (was, now) = (self.locs.get(i).copied(), locs.get(i).copied());
                 if fresh || was != now {
@@ -382,6 +401,12 @@ impl StateFilter {
     }
 
     fn mark_edges(&mut self, w: &PhysicsWorld, fresh: bool, woken: &[RigidBodyHandle]) {
+        let (frame, mut found) = w.broad_phase.pair_frames();
+        let (count, since) = (found.len(), frame.wrapping_sub(self.frame));
+        let new = found.any(|f| f.wrapping_sub(self.frame).wrapping_sub(1) < since);
+        let same = !fresh && !new && Some(count) == self.pair_count;
+        (self.frame, self.pair_count) = (frame, Some(count));
+        self.pairs_kept = same.then_some(count);
         let (nodes, links, hints, forces) = w.narrow_phase.contact_graph_words();
         self.contact_nodes.compare(nodes, fresh);
         let ends = &mut self.ends;

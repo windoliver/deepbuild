@@ -177,6 +177,11 @@ impl BroadPhaseBvh {
     /// length unit (see [`Self::adaptive_change_detection_margin`]).
     const ADAPTIVE_CHANGE_DETECTION_CAP: Real = 0.25;
 
+    /// DeepBuild patch (windoliver/deepbuild#5184): the update frame now, and the frame each pair was found at, which a filtered rollback checkpoint reads to tell the pair set unchanged.
+    pub fn pair_frames(&self) -> (u32, impl ExactSizeIterator<Item = u32> + '_) {
+        (self.frame_index, self.pairs.values().copied())
+    }
+
     /// Initializes a new empty broad-phase.
     pub fn new() -> Self {
         Self::default()
