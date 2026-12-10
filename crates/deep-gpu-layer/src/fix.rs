@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas::budget::Limits;
-use deep_canvas::cost::{self, Coefficients};
+use deep_canvas::cost;
 use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::over_class::{self, ASK_OVER, MOST};
 use serde_json::{json, Map, Value};
@@ -123,10 +123,10 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
             .expect("the subject covers pixels")
     };
 
-    let coefficients = Coefficients::reference();
+    let coefficients = &sealed().costs;
     let predict = |doc: &Value| match args.meter.as_ref().and_then(|s| s.predicted(doc)) {
         Some(ms) => ms,
-        None => cost::estimate(doc, sealed(), &coefficients).gpu_ms,
+        None => cost::estimate(doc, sealed(), coefficients).gpu_ms,
     };
     let predicted_base = predict(&doc);
     let (found, mut not_tried) =

@@ -66,7 +66,7 @@ A TLA+ model of answering asks on their page (#4438): the card arming in the win
 
 - `CardAlwaysArmsOnCompactWindow`: a card shown for its arm interval is armed, in a window 600 pt tall as in one 960 pt tall. Its header and its options block keep their height and its body scrolls between them, so card and box fit the page (`crates/deep-app/src/card.rs`, `page_card`).
 - `NoFocusTugOfWar`: the keyboard is where you last put it (card, box or list). A frame never takes it back for the card once you moved it. Opening an ask, by you or by the page moving on after a receipt, gives its card the keyboard (#1462).
-- `UndoWiredAndFlowAdvances`: Undo on an answer the hub can take back (a held yes) opens the ask again at the hub (`ask.undo`), and an answered card's receipt keeps the page 10 s and any hold, then the next open ask opens ([0057](../../docs/adr/0057-an-answered-cards-receipt-keeps-its-page-ten-seconds.md)). Undo on a plain answer takes back only the card's receipt, as the hub refuses to reopen one.
+- `UndoWiredAndFlowAdvances`: Undo on an answer the hub can take back (a held yes) opens the ask again at the hub (`ask.undo`), and an answered card's receipt keeps the page 10 s and any hold, then the next open ask opens ([0057](../../docs/adr/0057-an-answered-cards-receipt-keeps-its-page-ten-seconds.md)). A plain answer's receipt has no Undo, as the hub refuses to reopen one (#1844).
 
 `AnswerAndUndoFlow.cfg` is the app's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
 

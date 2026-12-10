@@ -6,13 +6,17 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::drawn::View;
+#[cfg(target_os = "macos")]
 use deep_canvas_marks::scene::Type;
+#[cfg(target_os = "macos")]
 use deep_canvas_motion::eval;
+#[cfg(target_os = "macos")]
 use deep_canvas_motion::program::Program;
 use deep_groups_render::drawn::Page;
 use deep_groups_render::frame2::{self, Frames2};
 use serde_json::{json, Map, Value};
 
+#[cfg(target_os = "macos")]
 use crate::frames::Painted;
 use crate::hub::Hub;
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
@@ -120,6 +124,7 @@ impl Hub<'_> {
     /// its SHA-256, or `None` inside when it can't be drawn (a machine with no GPU draws none,
     /// never a plain one). `None` for a document the look draws in its roles alone, and one with
     /// 3D writer layers or shots, which draw as before.
+    #[cfg(target_os = "macos")]
     pub(crate) fn drawn_png(
         &mut self,
         doc: &str,
@@ -168,6 +173,7 @@ impl Hub<'_> {
 
     /// That frame's pixels: its items on the GPU, then the caption and the status marks over
     /// them as every frame draws them, in the evidence store as a `display_only` PNG.
+    #[cfg(target_os = "macos")]
     #[allow(clippy::too_many_arguments)]
     fn drawn_rgba(
         &mut self,

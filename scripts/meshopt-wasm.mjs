@@ -40,6 +40,11 @@ try {
     writeFileSync(join(engine, dir, `${name}-NOTICE.txt`), notice(what));
     console.log(`${join(engine, dir, `${name}.wasm`)} ${statSync(join(engine, dir, `${name}.wasm`)).size} bytes`);
   }
+  const vendor = join(engine, 'check/vendor');
+  mkdirSync(vendor, { recursive: true });
+  copyFileSync(join(src, 'js/meshopt_decoder.mjs'), join(vendor, 'meshopt_decoder.mjs'));
+  writeFileSync(join(vendor, 'meshopt-NOTICE.txt'), `meshopt_decoder.mjs is js/meshopt_decoder.mjs of meshoptimizer ${MESHOPT.tag} (${MESHOPT.url}, commit ${MESHOPT.commit}), its decoder with the WebAssembly it embeds as built upstream, copied unchanged by scripts/meshopt-wasm.mjs.\n\n${readFileSync(join(src, 'LICENSE.md'), 'utf8')}`);
+  console.log(`${join(vendor, 'meshopt_decoder.mjs')} ${statSync(join(vendor, 'meshopt_decoder.mjs')).size} bytes`);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

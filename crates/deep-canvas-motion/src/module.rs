@@ -464,7 +464,7 @@ fn reads_moving(doc: &Value, item: &Value) -> bool {
         .unwrap_or_default()
         .into_iter()
         .any(|p| match p {
-            deep_canvas::template::Part::Slot(s) => {
+            deep_canvas::template::Part::Slot(s, _) => {
                 s.starts_with("controls/")
                     || s.starts_with("assemblies/")
                     || (s.starts_with("data/") && written(s))
@@ -484,7 +484,7 @@ fn counter_data<'a>(doc: &'a Value, item: &Value) -> Option<&'a str> {
 fn data_slots(template: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for part in deep_canvas::template::parts(template).unwrap_or_default() {
-        if let deep_canvas::template::Part::Slot(slot) = part {
+        if let deep_canvas::template::Part::Slot(slot, _) = part {
             if let Some(name) = slot
                 .strip_prefix("data/")
                 .filter(|n| !out.iter().any(|o| o == n))
@@ -508,7 +508,7 @@ fn keyed_data(doc: &Value, item: &Value) -> Vec<(String, String)> {
     let channels = doc.get("channels").and_then(Value::as_object);
     let mut out = Vec::new();
     for part in parts {
-        let deep_canvas::template::Part::Slot(slot) = part else {
+        let deep_canvas::template::Part::Slot(slot, _) = part else {
             continue;
         };
         let Some(name) = slot.strip_prefix("data/") else {
@@ -656,7 +656,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         .iter()
         .flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default())
     {
-        let deep_canvas::template::Part::Slot(slot) = slot else {
+        let deep_canvas::template::Part::Slot(slot, _) = slot else {
             continue;
         };
         if let Some(name) = slot.strip_prefix("data/") {

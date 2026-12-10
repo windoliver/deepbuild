@@ -22,7 +22,6 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
-#[cfg(target_os = "macos")]
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
@@ -145,10 +144,10 @@ impl<'a> Hub<'a> {
         let mut passes = Map::new();
         let mut costs = Map::new();
         let mut cost = |name: &str, module: &str| {
-            let terms = reference.terms.get(name).copied().unwrap_or_default();
+            let terms = reference.listed(name).unwrap_or_else(|| json!({}));
             costs.insert(
                 name.to_string(),
-                json!({"module": module, "terms": terms.to_json(), "fingerprint": reference.fingerprint,
+                json!({"module": module, "terms": terms, "fingerprint": reference.fingerprint,
                        "benchmark": {"task": "canvas-costs", "case": name}}),
             );
         };

@@ -60,8 +60,9 @@ export class HubCanvas {
    * Each shown document's newest revision for the app, the last presented last, each with its place in what was presented
    * (#1866): what an app takes as it connects, and what one that fell behind has missed.
    */
-  private readonly presented = new Map<string, { n: number; revision: Obj }>();
+  private readonly presented = new Map<string, { n: number; revision: Obj; atScale: Map<number, Obj> }>();
   private presentations = 0;
+  private appScale = 1;
   /** Every revision presented since an open app last asked: what its next `canvas.drawn` takes. Nothing while none is open. */
   private untaken: Obj[] = [];
   private untakenFrom = 0;
@@ -331,7 +332,7 @@ export class HubCanvas {
     const claims = this.worldFile.read().claims;
     const ofHub = typeof call.claim === 'string' && !(isObj(claims) && call.claim in claims) ? call.claim : undefined;
     if (ofHub) { const { claim: _claim, ...rest } = call; call = rest; }
-    const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call }, arrived);
+    const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call, scale: this.appScale }, arrived);
     const reply = game.assets.length ? { ...drawn, assets: game.assets } : drawn;
     // In the canvas core's order: the record's order is the one a restart opens the document in (#1721).
     if (presented) await (this.recording = this.recording.catch(() => undefined).then(() => this.recordRevision(as, presented, reply)));
@@ -470,7 +471,7 @@ export class HubCanvas {
         hash, layer: String(p.layer), thread: writer.kind === 'agent' ? writer.id : null,
       } as JsonValue,
     });
-    this.present({ doc: p.doc, rev: p.rev, rect: p.rect, layers: p.layers, session });
+    this.present({ doc: p.doc, rev: p.rev, rect: p.rect, scale: p.scale, layers: p.layers, session });
     if (writer.kind === 'agent') await this.plantedFigure(String(p.doc), Number(p.rev), hash);
     await this.staleOnRevision(String(p.doc), { rev: Number(p.rev), hash });
   }
@@ -582,10 +583,25 @@ export class HubCanvas {
       this.untakenFrom = this.presentations;
     }
     const doc = String(revision.doc);
+    const held = this.presented.get(doc);
+    const atScale = held && held.revision.rev === revision.rev ? held.atScale : new Map<number, Obj>();
+    atScale.set(Number(revision.scale), revision);
     this.presented.delete(doc);
-    this.presented.set(doc, { n: ++this.presentations, revision });
+    this.presented.set(doc, { n: ++this.presentations, revision, atScale });
     if (this.appOpen()) this.untaken.push(revision);
     else this.untakenFrom = this.presentations;
+  }
+
+  private async scaledTo(scale: unknown): Promise<void> {
+    const rasterizesEachDrawn = this.options.plant === 'deep-show-rasterizes-each-drawn';
+    if (scale === undefined || (scale === this.appScale && !rasterizesEachDrawn)) return;
+    if (typeof scale !== 'number' || !(scale >= 1 && scale <= 4)) throw refuse('type', '/params/scale', "Give scale as the display scale of the app's window, 1 to 4.", scale);
+    this.appScale = scale;
+    for (const [doc, { revision, atScale }] of [...this.presented]) {
+      const held = rasterizesEachDrawn ? undefined : atScale.get(scale);
+      const again = held ?? (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale })).presented;
+      if (again) this.present({ doc: again.doc, rev: again.rev, rect: again.rect, scale: again.scale, layers: again.layers, session: revision.session });
+    }
   }
 
   /**
@@ -594,6 +610,7 @@ export class HubCanvas {
    */
   async drawnBy(params: Obj, context: CallContext): Promise<Obj> {
     await this.recordRefused(params.refused);
+    await this.scaledTo(params.scale);
     this.appSeen = Date.now();
     const app = context.conn ?? 0;
     const from = this.drawnUpTo.get(app) ?? -1;

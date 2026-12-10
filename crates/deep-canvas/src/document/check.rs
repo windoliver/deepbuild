@@ -528,10 +528,9 @@ fn module_checks(
         let Some(text) = kind_text(item) else {
             continue;
         };
-        let registered = by_kind.entry(text).or_insert_with(|| {
+        let Some(registered) = by_kind.entry(text).or_insert_with(|| {
             crate::kinds::parse_kind(text).map(|(full, _)| sealed.item_rules(&full))
-        });
-        let Some(registered) = registered else {
+        }) else {
             continue;
         };
         for (module, raised) in registered.raised(lowered, id, item, planted, &sealed.services) {
@@ -583,6 +582,7 @@ fn module_checks(
                 issues.push(issue);
             }
         }
+        issues.extend(registered.issues(lowered, id, item, planted));
         for c in registered.costs.iter() {
             let ms = c(item);
             if ms > 0.0 {

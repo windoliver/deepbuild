@@ -13,8 +13,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU32;
-use std::sync::Arc;
+use std::sync::{atomic::AtomicU32, Arc};
 use std::time::Instant;
 
 use deep_canvas::document::{
@@ -53,6 +52,7 @@ pub enum Planted {
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
     PricesPixelsAlone,
+    ChargesEveryPass,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -524,6 +524,7 @@ pub enum Planted {
     PluginCodePerFrame,
     TwoCallsOnOneDocument,
     CheckBesidePatch,
+    BesidePanics,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -720,7 +721,6 @@ pub struct Row {
     pub(crate) back: Option<back::Back>,
 }
 
-/// A document's current revision among `revisions`.
 pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
@@ -1338,7 +1338,6 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply, or the render-back it leaves to draw.
     pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
@@ -1632,6 +1631,7 @@ impl<'a> Hub<'a> {
             Call::Ring(r) => self.ring_call(r),
             Call::Capture(c) => self.capture_call(c),
             Call::Media(m) => self.media_call(m),
+            Call::Review(r) => self.review_call(r),
             Call::Gate(g) => self.gate_call(g),
             Call::Present(p) => self.present_call(p),
             Call::Mix(m) => self.mix_call(m),

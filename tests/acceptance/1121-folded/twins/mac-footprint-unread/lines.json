@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/lists_1477.rs": [
+    {
+      "find": [
+        "    Some(out[2 + 7])"
+      ],
+      "wrong": [
+        "    None"
+      ]
+    }
+  ]
+}

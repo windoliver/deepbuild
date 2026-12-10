@@ -5,7 +5,8 @@ use deep_canvas_scene3d::look::Look3;
 use deep_gpu::meter::Rung;
 use serde_json::Value;
 
-use super::{open_of, pair, stub_of, Args, Event, Moved, Purpose, Reports, MOVED_SHAPES};
+use super::{pair, stub_of, Args, Event, Moved, Open, Purpose, Reports, MOVED_SHAPES};
+use crate::liveview::surface_of;
 use crate::refused;
 
 pub(super) fn parse(call: &Value, out: &str) -> Result<Args, Value> {
@@ -223,5 +224,24 @@ pub(super) fn parse(call: &Value, out: &str) -> Result<Args, Value> {
             .filter_map(Value::as_u64)
             .collect(),
         out: out.to_string(),
+    })
+}
+
+fn open_of(v: &Value, windows: &[String]) -> Option<Open> {
+    Some(Open {
+        window: match v.get("window") {
+            None | Some(Value::Null) => 0,
+            Some(w) => windows
+                .iter()
+                .position(|id| Some(id.as_str()) == w.as_str())?,
+        },
+        session: v["session"].as_str()?.to_string(),
+        writer: v["writer"].as_str()?.to_string(),
+        doc: PathBuf::from(v["doc"].as_str()?),
+        size: match v.get("size") {
+            None | Some(Value::Null) => None,
+            Some(s) => Some(pair(s)?),
+        },
+        surface: surface_of(v.get("surface")).ok()?,
     })
 }

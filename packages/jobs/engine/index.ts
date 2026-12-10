@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { plain } from './check/decode.mjs';
 import { checkCompressed, checkFrames, checkLevels } from './check/mesh.mjs';
+import { held } from './check/shading.mjs';
 import { checkColor, checkDecode, checkGltf, checkPacked } from './check/textures.mjs';
 
 const MESH = { media: 'model/gltf-binary' };
@@ -54,12 +56,15 @@ const ENCODE = {
   additionalProperties: false,
 };
 const COMPRESS = { type: 'object', properties: { mesh: { type: 'string', enum: ['none', 'meshopt', 'draco'], default: 'meshopt' }, quantize: { type: 'boolean', default: false } }, additionalProperties: false };
+const GLTFPACK = { type: 'object', properties: { mesh: { type: 'string', enum: ['none', 'meshopt'] }, quantize: { type: 'boolean' } }, additionalProperties: false };
+const DRACO = { type: 'object', properties: { mesh: { type: 'string', enum: ['draco'] }, quantize: { const: false } }, additionalProperties: false };
 
 const fixture = (name: string) => ({ base64: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)).toString('base64') });
 const expected = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
-interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]> } }
-type Found = string[] | Promise<string[]>;
+interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]>; plant?: string } }
+type Judged = string[] | { found: string[]; readings: Record<string, number> };
+type Found = Judged | Promise<Judged>;
 const bytes = (v: unknown): Buffer => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
 const files = (v: unknown): Buffer[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map((x) => Buffer.from(String(x), 'base64'));
 const decoded = (o: Record<string, string> = {}): Record<string, Buffer> => Object.fromEntries(Object.entries(o).map(([n, b]) => [n, Buffer.from(b, 'base64')]));
@@ -67,21 +72,24 @@ const lists = (o: Record<string, string | string[]> = {}): Record<string, Buffer
 
 function check(deep: any, name: string, file: string, run: (params: any, spec: Spec) => Found): Promise<void> {
   return deep.registerCheck(name, async (spec: Spec) => {
-    let found: string[];
+    let judged: Judged;
     try {
       if (!spec?.job?.params) throw Error('the job\'s params are missing');
-      found = await run(spec.job.params, spec);
+      judged = await run(spec.job.params, spec);
     } catch (e) {
-      found = [`${name} can't read the job: ${e instanceof Error ? e.message : String(e)}`];
+      judged = [`${name} can't read the job: ${e instanceof Error ? e.message : String(e)}`];
     }
+    const found = Array.isArray(judged) ? judged : judged.found;
     return {
-      outcome: found.length ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null,
+      outcome: found.length ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null, ...(!Array.isArray(judged) && { readings: judged.readings }),
       failures: found.map((message) => ({ test: name, file, line: 1, stack: null, assertion: true, message })),
     };
   });
 }
 
 export default async function (deep: any): Promise<void> {
+  await check(deep, 'simplify.shading', 'check/shading.mjs', (_p, s) => held('simplify', [['mesh', bytes(s.job?.inputs?.mesh)]], [['lods', bytes(s.outputs?.lods), true]], s.job?.plant));
+  await check(deep, 'compress.shading', 'check/shading.mjs', async (_p, s) => held('compress', [['mesh', await plain(bytes(s.job?.inputs?.mesh))]], [['mesh', await plain(bytes(s.outputs?.mesh))]], s.job?.plant));
   await check(deep, 'simplify.levels', 'check/mesh.mjs', (p, s) => checkLevels(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
   await check(deep, 'tangents.frame', 'check/mesh.mjs', (p, s) => checkFrames(p, decoded(s.outputs)));
   await check(deep, 'pack.channels', 'check/textures.mjs', (p, s) => checkPacked(p, lists(s.job?.inputs), decoded(s.outputs)));
@@ -91,16 +99,19 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
 
   const kinds = [
-    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.levels'], tool: 'meshoptimizer@1.3.0', dir: 'simplify',
-      fixture: { name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } } },
-    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['tangents.frame'], tool: 'mikktspace@1.0.0', dir: 'tangents',
-      fixture: { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } } },
-    { kind: 'pack', params: PACK, inputs: Object.fromEntries(MAP_NAMES.map((m) => [m, PNG])), outputs: { orm: { media: 'image/png' }, mask_map: { media: 'image/png' }, receipt: JSON_OUT }, checks: ['pack.channels'], tool: 'deep-pack@1.0.0', dir: 'pack',
-      fixture: { name: 'grey', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { metallic: [fixture('grey.png')], roughness: [fixture('grey.png')] }, expect: { receipt: expected('pack.receipt.json') } } },
-    { kind: 'texture.encode', params: ENCODE, inputs: Object.fromEntries(TEXTURES.map((m) => [m, { ...PNG, reencode: true }])), outputs: { ...Object.fromEntries(TEXTURES.map((m) => [m, { media: 'image/ktx2' }])), receipt: JSON_OUT }, checks: ['texture.encode.color', 'texture.encode.gltf', 'texture.encode.decode'], tool: 'ktx@4.4.2', dir: 'ktx',
-      fixture: { name: 'grey', params: { mips: false }, inputs: { base_color: [fixture('grey.png')] }, expect: { receipt: expected('ktx.receipt.json') } } },
-    { kind: 'compress', params: COMPRESS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['compress.mesh'], tool: 'gltfpack@1.3.0', dir: 'gltfpack',
-      fixture: { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('compress.receipt.json') } } },
+    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels'], tools: [{ tool: 'meshoptimizer@1.3.0', dir: 'simplify' }],
+      fixtures: [{ name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } }] },
+    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['tangents.frame'], tools: [{ tool: 'mikktspace@1.0.0', dir: 'tangents' }],
+      fixtures: [{ name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } }] },
+    { kind: 'pack', params: PACK, inputs: Object.fromEntries(MAP_NAMES.map((m) => [m, PNG])), outputs: { orm: { media: 'image/png' }, mask_map: { media: 'image/png' }, receipt: JSON_OUT }, checks: ['pack.channels'], tools: [{ tool: 'deep-pack@1.0.0', dir: 'pack' }],
+      fixtures: [{ name: 'grey', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { metallic: [fixture('grey.png')], roughness: [fixture('grey.png')] }, expect: { receipt: expected('pack.receipt.json') } }] },
+    { kind: 'texture.encode', params: ENCODE, inputs: Object.fromEntries(TEXTURES.map((m) => [m, { ...PNG, reencode: true }])), outputs: { ...Object.fromEntries(TEXTURES.map((m) => [m, { media: 'image/ktx2' }])), receipt: JSON_OUT }, checks: ['texture.encode.color', 'texture.encode.gltf', 'texture.encode.decode'], tools: [{ tool: 'ktx@4.4.2', dir: 'ktx' }],
+      fixtures: [{ name: 'grey', params: { mips: false }, inputs: { base_color: [fixture('grey.png')] }, expect: { receipt: expected('ktx.receipt.json') } }] },
+    { kind: 'compress', params: COMPRESS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['compress.shading', 'compress.mesh'], tools: [{ tool: 'gltfpack@1.3.0', dir: 'gltfpack', params: GLTFPACK }, { tool: 'draco3d@1.5.9', dir: 'draco', params: DRACO }],
+      fixtures: [
+        { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('compress.receipt.json') } },
+        { name: 'grid-draco', params: { mesh: 'draco' }, inputs: { mesh: fixture('grid.glb') }, expect: {} },
+      ] },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, {
@@ -108,8 +119,8 @@ export default async function (deep: any): Promise<void> {
       outputs: k.outputs,
       key: ['tool', 'params', 'inputs'],
       output_checks: k.checks,
-      qualification: { fixtures: [k.fixture] },
+      qualification: { fixtures: k.fixtures },
     });
-    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: k.dir, entry: 'run.mjs' }, qualification: { same_bytes: false } });
+    for (const t of k.tools) await deep.registerJobTool(k.kind, { tool: t.tool, params: 'params' in t ? t.params : k.params, run: { dir: t.dir, entry: 'run.mjs' }, qualification: { same_bytes: false } });
   }
 }

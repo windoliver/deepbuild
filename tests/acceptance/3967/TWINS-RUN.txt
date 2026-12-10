@@ -1,0 +1,28 @@
+Planted twins of tests/acceptance/3967, run at the base f982cff48a, Mac17,10, Dec 9, 2026.
+
+The issue names two wrong programs (criterion 4); ac4-planted.test.ts is their test:
+
+| Twin | Fails | Through the product |
+| --- | --- | --- |
+| hdr_tags_bt709 | criterion 1 | the bt2020_pq export of the ramp must answer {outcome: "failed", code: "export.color_tag_mismatch", expected: {primaries: 9, transfer: 16, matrix: 9}, actual: {primaries: 1, transfer: 1, matrix: 1}} and leave nothing at out; criterion 1's judgment (hdrDeliveryFailures) then fails on it |
+| hdr_video_clamps | criterion 2 | the PQ and HLG input videos must decode (not be refused), with the 1,000 cd/m² band at no more than 1.0; criterion 2's judgment (highlightFailures) then fails naming that band |
+
+Command:
+
+  DEEP_BIN_DIR=~/<worktree>/target/acc3967/debug NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3967 --no-file-parallelism --testTimeout=3600000 \
+    ac4-planted.test.ts
+
+Output (exit 1, 2 failed):
+
+  × AC4 #3967.cf4fe788 planted hdr_tags_bt709: the bt2020_pq export fails with export.color_tag_mismatch, expected 9-16-9 and actual 1-1-1, leaving nothing at out
+    AssertionError: the ramp's pq-planted export: the planted program `hdr_tags_bt709` isn't in this binary:
+    deep-show run --planted hdr_tags_bt709 answered {"ok":false,"code":"bad_input"}
+  × AC4 #3967.cf4fe788 planted hdr_video_clamps: the PQ and HLG videos decode with their 1,000 cd/m² band at no more than 1.0, failing criterion 2
+    AssertionError: the pq-planted media_decode as rgba32f: the planted program `hdr_video_clamps` isn't in this
+    binary: deep-show run --planted hdr_video_clamps answered {"ok":false,"code":"bad_input"}
+
+At the base both twins can only read bad_input: the names don't exist until the implementation adds them, so this run
+shows the test refuses a binary without them, not that the twins fail criteria 1 and 2. That proof is the
+implementation's: with the twins built in, ac4-planted.test.ts must pass (each twin failing its criterion through the
+product), while ac1-hdr-export.test.ts and ac2-hdr-decode.test.ts pass on the shipped program.

@@ -114,7 +114,7 @@ pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
-    PostFrame, Profiler, Shared, LIGHT, PYRAMID_NS_PER_PX,
+    PostFrame, Profiler, Shared, LIGHT,
 };
 pub use crate::op::{
     fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
@@ -185,7 +185,7 @@ fn shader(planted: &Planted) -> String {
     if planted.ids_by_compacted_place {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
-    captures::planted_source(source, planted.captures)
+    planted.cutout(captures::planted_source(source, planted.captures))
 }
 
 deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
@@ -5067,16 +5067,8 @@ impl Renderer {
         self.bind_lent(device);
         self.sky = scene.sky.as_ref().is_some_and(|s| s.draws_background());
         self.prepare_puffs(device, scene);
-        if self.sky && self.sky_pipeline.is_none() {
-            self.sky_pipeline = Some(backdrop::sky_pipeline(
-                &device.device,
-                self.families.samples,
-                &self.scene_module,
-                &self.solid_layout,
-                self.planted.forward_z,
-            ));
-            self.compiled += 1;
-            self.names.push(SKY_PASS);
+        if self.sky {
+            self.compile_sky(device);
         }
         let shader = (self.families.samples, self.planted.forward_z);
         let view = (&camera, internal);
@@ -6526,7 +6518,10 @@ impl Renderer {
         let mut declared = match (&self.pyramid, self.counts.pyramid) {
             (Some(p), true) => vec![(
                 cull::PYRAMID_PASS,
-                f64::from(PYRAMID_NS_PER_PX) * f64::from(p.size[0]) * f64::from(p.size[1]) / 1e6,
+                deep_canvas_scene3d::passes::PYRAMID.ns_per_px
+                    * f64::from(p.size[0])
+                    * f64::from(p.size[1])
+                    / 1e6,
             )],
             _ => Vec::new(),
         };

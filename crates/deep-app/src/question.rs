@@ -39,6 +39,7 @@ mod row;
 mod typed;
 pub use row::Row;
 mod took;
+mod undo;
 
 /// The card's least size, in window points, tall enough for a batch of four with its switches (it draws about 525
 /// tall): a slot smaller than this, or than the card as drawn, never arms.
@@ -164,6 +165,7 @@ struct Receipt {
     /// A yes to steps that can't be undone, which the hub holds before they start (#1101).
     held: Option<Held>,
     closed: Option<closed::Closed>,
+    taken: bool,
 }
 
 /// The hub's hold on a yes, as the receipt counts it down (#1101): the asks whose steps wait, when they start, and
@@ -309,6 +311,7 @@ impl Controller {
                     ran: false,
                 }),
                 closed: None,
+                taken: true,
             });
         }
         if defaulted {
@@ -683,6 +686,10 @@ impl Controller {
             rows.push(Row::Text(crate::plain::PLANTED_PR_LINE.to_owned()));
         }
         if let Some(receipt) = &self.receipt {
+            if !receipt.taken && !crate::plain::planted("refused-keeps-answered") {
+                rows.push(Row::Text(copy::fill("question.sending", &[&receipt.says])));
+                return rows;
+            }
             // A yes the hub holds counts down with Undo; once its steps ran, they can't be taken back (#1101).
             match (&receipt.closed, &receipt.held, self.counted()) {
                 (Some(closed), ..) => {
@@ -702,7 +709,7 @@ impl Controller {
                 }
                 _ => {
                     rows.push(Row::Text(copy::fill("question.answered", &[&receipt.says])));
-                    rows.push(Row::Undo);
+                    rows.extend(self.undoable().then_some(Row::Undo));
                 }
             }
             for (_, question) in &receipt.also {
@@ -1249,39 +1256,6 @@ impl Controller {
         Did::Nothing
     }
 
-    /// Whether the receipt offers Undo: it shows, and no step it held has started (#1101).
-    fn undoable(&self) -> bool {
-        self.receipt
-            .as_ref()
-            .is_some_and(|receipt| match &receipt.closed {
-                Some(closed) => closed.undo,
-                None => {
-                    !receipt.held.as_ref().is_some_and(|held| held.ran)
-                        || crate::plain::planted("receipt-keeps-undo")
-                }
-            })
-    }
-
-    /// Takes back the answer the receipt shows. Inside the hub's hold it asks the hub to withdraw the yes (#1101).
-    fn undo_answer(&mut self, t: u64, now: u64) -> Did {
-        if self.undo_default(now) {
-            return Did::Undone;
-        }
-        if self
-            .receipt
-            .as_ref()
-            .is_some_and(|receipt| receipt.held.is_some())
-            && !crate::plain::planted("undo-clears-receipt-only")
-        {
-            self.undos.push(json!({ "ask": self.model.ask }));
-        }
-        self.receipt = None;
-        self.send_waiting = None;
-        self.machine.undo(t);
-        self.record("undone", now);
-        Did::Undone
-    }
-
     /// The app is leaving with the card up: nothing is written. The planted shell answers with the default.
     pub fn exit(&mut self, events: &[Value], now: u64) {
         if self.faults.answers_on_exit {
@@ -1371,6 +1345,7 @@ impl Controller {
                 ran: false,
             }),
             closed: None,
+            taken: false,
         });
     }
 
@@ -1445,6 +1420,7 @@ impl Controller {
             also: Vec::new(),
             held: None,
             closed: None,
+            taken: false,
         });
     }
 

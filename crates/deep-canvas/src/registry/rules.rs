@@ -10,6 +10,8 @@ pub type PlantedRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<Raised>;
 
 pub type HostRule = fn(&Value, &str, &Value, &Services) -> Vec<Raised>;
 
+pub type IssueRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<crate::document::Issue>;
+
 #[derive(Clone, Default)]
 pub struct Services(BTreeMap<TypeId, Arc<dyn Any + Send + Sync>>);
 
@@ -38,6 +40,11 @@ impl Registrar {
 
     pub fn host_rule(&mut self, kind: &str, rule: HostRule) -> &mut Self {
         self.host_rules.push((kind.into(), rule));
+        self
+    }
+
+    pub fn issue_rule(&mut self, kind: &str, rule: IssueRule) -> &mut Self {
+        self.issue_rules.push((kind.into(), rule));
         self
     }
 }
@@ -89,6 +96,7 @@ pub struct ItemRules<'s> {
     rules: Vec<(&'s SealedModule, Rule)>,
     planted: Vec<(&'s SealedModule, PlantedRule)>,
     host: Vec<(&'s SealedModule, HostRule)>,
+    issues: Vec<IssueRule>,
     pub costs: Vec<Cost>,
 }
 
@@ -98,6 +106,11 @@ impl Sealed {
             rules: self.rules_for(full),
             planted: self.planted_rules_for(full),
             host: self.host_rules_for(full),
+            issues: (self.modules.iter())
+                .flat_map(|m| m.shapes.issue_rules.iter())
+                .filter(|(k, _)| k == full)
+                .map(|(_, rule)| *rule)
+                .collect(),
             costs: self.costs_for(full),
         }
     }
@@ -116,5 +129,17 @@ impl<'s> ItemRules<'s> {
         let planted = (self.planted.iter()).map(|&(m, rule)| (m, rule(doc, id, item, planted)));
         let host = (self.host.iter()).map(|&(m, rule)| (m, rule(doc, id, item, services)));
         rules.chain(planted).chain(host).collect()
+    }
+
+    pub fn issues(
+        &self,
+        doc: &Value,
+        id: &str,
+        item: &Value,
+        planted: Option<&str>,
+    ) -> Vec<crate::document::Issue> {
+        (self.issues.iter())
+            .flat_map(|rule| rule(doc, id, item, planted))
+            .collect()
     }
 }
