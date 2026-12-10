@@ -85,25 +85,29 @@
       "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 a command the hub refuses shows the hub's reason in the window within 1 s",
       "note": "",
       "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
-      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin",
+      "retired": true
     },
     {
       "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 wrong program: an opener that only logs (plant-opener-only-logs) fails, naming the command",
       "note": "",
       "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
-      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin",
+      "retired": true
     },
     {
       "id": "tests/acceptance/4437-redraft-workflows/workflows.test.ts › AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed › AC4 answering the opening ask, answering the push, writing to a session's agent, running a plug-in command and changing each ⌘, preference each complete in two interactions or fewer",
       "note": "",
       "reason": "overruled by #4437's later blind redrafts: its one failing check expects words typed on a session's page to reach the hub's box (box.say), written at d26dfa8e4 before #4436 made them steer that session (session.note); every other workflow in it passes on the work. tests/acceptance/4437-redraft-workflows-2/ (6/6) and tests/acceptance/4437-redraft-workflows-3/ (whose own failure is ruled separately) pass on that workflow.",
-      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved"
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved",
+      "redraft": "tests/acceptance/4437-redraft-workflows-2/"
     },
     {
       "id": "tests/acceptance/4437-redraft-workflows-3/workflows.test.ts › AC4 #4437.d23ca11b Every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown › AC4 with the board plug-in installed, Refresh board chosen in ⌘K only drafts it in the box and runs on Return, and its page opens from ⌘K into the page region of a list | page window",
       "note": "",
       "reason": "overruled by the owner: it requires Return in the box on a drafted `run Refresh board` to call command.run at once; the owner kept the approval card the issue's scope allows, so Return sends the draft to the hub's box (box.say) and the command runs once its card is approved. tests/acceptance/4437-redraft-workflows-2/ (6/6) and packages/hub/test/box-command.test.ts prove that path; the rest of this test (the ⌘K choice writes nothing and drafts the command; Board: alpha opens list | page) passes on the work.",
-      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved"
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved",
+      "redraft": "tests/acceptance/4437-redraft-workflows-2/"
     },
     {
       "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
@@ -506,31 +510,36 @@
       "id": "cargo -p deep-physics-rapier --test acceptance_4234 › acceptance_4234::ac7_worlds_with_no_contact_force_output_bake_the_merge_bases_step_hashes_and_bytes",
       "note": "",
       "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
-      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)",
+      "retired": true
     },
     {
       "id": "cargo -p deep-physics-rapier --test acceptance_4294 › acceptance_4294::ac7_worlds_with_no_contact_friction_output_bake_the_merge_bases_step_hashes_and_bytes",
       "note": "",
       "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
-      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)",
+      "retired": true
     },
     {
       "id": "cargo -p deep-physics-rapier --test acceptance_4235 › world_without_acceleration_bakes_the_merge_base_bytes",
       "note": "",
       "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. The record also holds its bake `key`, which folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), so #4039's vendor accessors moved it too; #4039's session found that build's records otherwise byte-identical to its merge base's. On #5183's ruling, #4235's sixth criterion pins these bytes to #4235's own merge base build, where they were proven at merge, and no later build is held to them. It still runs and reads as LISTED.",
-      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)"
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)",
+      "retired": true
     },
     {
       "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft4 › acceptance_4235_redraft4::a_world_with_no_acceleration_output_bakes_the_merge_bases_bytes",
       "note": "",
       "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. The record also holds its bake `key`, which folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), so #4039's vendor accessors moved it too; #4039's session found that build's records otherwise byte-identical to its merge base's. On #5183's ruling, #4235's sixth criterion pins these bytes to #4235's own merge base build, where they were proven at merge, and no later build is held to them. It still runs and reads as LISTED.",
-      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)"
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)",
+      "retired": true
     },
     {
       "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft5 › acceptance_4235_redraft5::ac6_a_world_with_no_acceleration_output_bakes_the_merge_base_bytes",
       "note": "",
       "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. The record also holds its bake `key`, which folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), so #4039's vendor accessors moved it too; #4039's session found that build's records otherwise byte-identical to its merge base's. On #5183's ruling, #4235's sixth criterion pins these bytes to #4235's own merge base build, where they were proven at merge, and no later build is held to them. It still runs and reads as LISTED.",
-      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)"
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)",
+      "retired": true
     },
     {
       "id": "tests/acceptance/4379/ac4-rigid-checkpoint.test.ts › #4379.c0ff1c74 a rigid world's checkpoint is 5x smaller and 5x faster than full-world bincode 1 + base64/JSON › #4379.c0ff1c74 a 200-box pile's checkpoint is at least 5x smaller and its roundtrip at least 5x faster than the merge base's, restoring the same state",
@@ -564,7 +573,8 @@
       "id": "tests/acceptance/272/ac04-shapes.test.ts › #272.e0699554 shapes: true writes the world's static shapes as static.shapes@1, the same bytes on both triples, which its validator checks › #272.e0699554 a world with a static mesh shape fails the job with shapes: true, naming the shape",
       "note": "",
       "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
-      "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)"
+      "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)",
+      "retired": true
     },
     {
       "id": "tests/acceptance/5086/ac1-kind-params.test.ts › AC1 #5086.0fba8e28 deep_job {op: list} names each installed job kind's params with their types, read from the kind's own params schema › AC1 #5086.0fba8e28 a copy of asset-tools whose navigate params gain a field is listed with that field and its type",
