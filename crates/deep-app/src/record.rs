@@ -6,7 +6,7 @@
 //! last `log_pos`.
 //!
 //! Issue #1141: it keeps what the app shows, the record folded as events arrive ([`Table`]), not the events: a view
-//! that needs the record's history reads it from the hub when it opens ([`history`]).
+//! that needs the record's history reads the events the fold kept for it ([`history`], #1578), never the hub.
 //!
 //! Issue #994: the reader can start before the hub does. [`HubWatch`] keeps trying on its schedule and says when the
 //! hub isn't answering, and a refused read counts the same as no answer. The app's notification setting goes to the
@@ -35,6 +35,9 @@ mod tail;
 pub use tail::take_events_scanned;
 pub use tail::Tail;
 mod opening;
+mod worker;
+pub use worker::{call, call_off};
+use worker::{Hub, Step};
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
@@ -83,7 +86,7 @@ pub const SHOW_FOR: u64 = 400;
 /// The record as of one start ID and one `log_pos`.
 #[derive(Clone, Debug, Default)]
 pub struct View {
-    /// The hub start ID the view was read under.
+    /// The hub's resume ID the view was read under: its start ID, from a hub that names none.
     pub start: String,
     /// The `log_pos` the view reflects.
     pub log_pos: u64,
@@ -162,8 +165,9 @@ impl View {
 
     /// Folds the record up to the view's `log_pos` into its table, read from the hub a page at a time. The reads
     /// already reflect those events, so nothing else of the view takes them, and the notifier never sees them as new.
-    fn fold_before(&mut self, client: &mut HubClient) -> Result<(), HubError> {
-        let mut after = 0;
+    fn fold_before(&mut self, client: &mut HubClient) -> Result<Vec<Value>, HubError> {
+        let (mut after, mut kept) = (0, Vec::new());
+        let mut keeps = crate::kinds::Keeps::default();
         while after < self.log_pos {
             let page = client.call("events.read", json!({ "after": after, "limit": PAGE }))?;
             // The page's events are read where they are (#2661).
@@ -171,15 +175,18 @@ impl View {
             for event in events {
                 after = event["log_pos"].as_u64().unwrap_or(after);
                 if after > self.log_pos {
-                    return Ok(());
+                    return Ok(kept);
                 }
                 self.before(event);
+                if keeps.keeps(event) {
+                    kept.push(event.clone());
+                }
             }
             if !more(&page, events.len()) {
                 break;
             }
         }
-        Ok(())
+        Ok(kept)
     }
 
     /// The rows Needs you draws, oldest first. With the hub's list (#1463) they are the asks it holds, read no second
@@ -434,7 +441,9 @@ pub struct RecordReader {
     checks: bool,
     /// Whether the hub has taken the app's hello on any connect so far (#3481).
     greeted: bool,
-    kept: Option<Rc<Vec<Value>>>,
+    kept: Vec<Value>,
+    out: Option<std::sync::mpsc::Sender<Step>>,
+    start: String,
 }
 
 impl RecordReader {
@@ -480,12 +489,25 @@ impl RecordReader {
             return Ok(());
         };
         let seeded = std::mem::take(&mut self.view.table);
-        if let Err(error) = self.view.fold_before(client) {
-            self.view.table = seeded;
-            return Err(error);
+        match self.view.fold_before(client) {
+            Ok(kept) => self.kept = kept,
+            Err(error) => {
+                self.view.table = seeded;
+                return Err(error);
+            }
         }
         self.owed = false;
+        self.tell(|reader| {
+            let (table, threads) = (reader.view.table.clone(), reader.view.threads.clone());
+            Step::Folded(Box::new(table), threads, std::mem::take(&mut reader.kept))
+        });
         Ok(())
+    }
+
+    fn tell(&mut self, step: impl FnOnce(&mut Self) -> Step) {
+        if let Some(out) = self.out.clone() {
+            let _ = out.send(step(self));
+        }
     }
 
     pub fn view(&self) -> View {
@@ -546,20 +568,17 @@ impl RecordReader {
         let mut client = HubClient::connect(&self.socket)?;
         if self.checks {
             let covered = client.covers_app();
-            OLDER.with(|older| {
-                *older.borrow_mut() = match &covered {
-                    Err(HubError::Older(screen)) => Some(screen.clone()),
-                    _ => None,
-                }
-            });
+            *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = match &covered {
+                Err(HubError::Older(screen)) => Some(screen.clone()),
+                _ => None,
+            };
             covered?;
         }
         client.hello_app(token.trim())?;
         self.greeted = true;
-        let start = client.hello["start"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
+        let id = |key| client.hello[key].as_str().map(str::to_owned);
+        self.start = id("start").unwrap_or_default();
+        let start = id("resume").unwrap_or_else(|| self.start.clone());
         let mut seeded = false;
         if start != self.view.start {
             let mut inbox = client.call("inbox.read", json!({}))?;
@@ -578,7 +597,7 @@ impl RecordReader {
             // until the record before the read is folded, so Needs you never waits on the history (#2026).
             let rows = inbox["rows"].as_array().filter(|_| self.folds);
             seeded = rows.is_some();
-            self.kept = None;
+            self.kept.clear();
             self.view = View {
                 start,
                 log_pos: inbox["log_pos"].as_u64().unwrap_or(0),
@@ -587,6 +606,7 @@ impl RecordReader {
                 ..View::default()
             };
             self.owed = self.folds;
+            self.tell(|reader| Step::Read(Box::new(reader.view.clone()), reader.owed));
         }
         client.call("stream.subscribe", json!({ "after": self.view.log_pos }))?;
         self.client = Some(client);
@@ -630,7 +650,7 @@ impl RecordReader {
                 "events.read",
                 json!({ "after": self.view.log_pos, "limit": PAGE }),
             )?;
-            if page["start"].as_str() != Some(self.view.start.as_str()) {
+            if page["start"].as_str() != Some(self.start.as_str()) {
                 // A new start: the reads are redone.
                 self.view.start.clear();
                 self.client = None;
@@ -644,6 +664,7 @@ impl RecordReader {
                 }
             }
             self.view.log_pos = self.view.log_pos.max(page["log_pos"].as_u64().unwrap_or(0));
+            self.tell(|reader| Step::At(reader.view.log_pos));
             if !full {
                 return Ok(());
             }
@@ -651,41 +672,8 @@ impl RecordReader {
     }
 
     fn applied(&mut self, event: Value) {
-        if let Some(kept) = self.kept.as_mut() {
-            Rc::make_mut(kept).push(event.clone());
-        }
+        self.tell(|_| Step::Event(event.clone()));
         self.view.apply(event);
-    }
-
-    fn kept(&mut self) -> Option<Rc<Vec<Value>>> {
-        if self.kept.is_none() {
-            self.kept = self.history().ok().map(Rc::new);
-        }
-        self.kept.clone()
-    }
-
-    /// The record's events up to the view's `log_pos`, oldest first, read from the hub a page at a time.
-    fn history(&mut self) -> Result<Vec<Value>, HubError> {
-        if self.client.is_none() {
-            self.connect()?;
-        }
-        let client = self.client.as_mut().expect("connected");
-        let (mut events, mut after) = (Vec::new(), 0);
-        loop {
-            let mut page = client.call("events.read", json!({ "after": after, "limit": PAGE }))?;
-            let read = taken(&mut page);
-            let full = more(&page, read.len());
-            for event in read {
-                after = event["log_pos"].as_u64().unwrap_or(after);
-                if after > self.view.log_pos {
-                    return Ok(events);
-                }
-                events.push(event);
-            }
-            if !full {
-                return Ok(events);
-            }
-        }
     }
 }
 
@@ -700,7 +688,7 @@ fn taken(page: &mut Value) -> Vec<Value> {
 /// Where the one reader reads: the hub's socket in the app, or a record the replica feeds event by event, which it
 /// holds whole.
 enum Source {
-    Hub(Box<RecordReader>),
+    Hub(Box<Hub>),
     Local(Box<View>, Rc<Vec<Value>>, LocalHub),
 }
 
@@ -768,7 +756,7 @@ fn standing() -> (String, u64, u64, bool) {
 /// the read gave, and the fold moves no `log_pos`, so what is drawn from the record is read again once it lands.
 pub fn folded() -> bool {
     READER.with(|cell| match cell.borrow().as_ref() {
-        Some(Source::Hub(reader)) => !reader.owed,
+        Some(Source::Hub(hub)) => !hub.owed,
         _ => true,
     })
 }
@@ -861,18 +849,19 @@ pub fn deliver(event: Value, cx: &mut deep_shell::ui::App) {
 /// The one screen the window shows while the hub it reached is older than the app (#41): which side is older, and
 /// the one step that fixes it. `None` once a hub covers the app, or before any hub answered.
 pub fn older() -> Option<String> {
-    OLDER.with(|older| older.borrow().clone())
+    OLDER.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+// cache: entries 1, bytes one older-hub screen's words
+static OLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 thread_local! {
-    // cache: entries 1, bytes one older-hub screen's words
-    static OLDER: RefCell<Option<String>> = const { RefCell::new(None) };
     static READER: RefCell<Option<Source>> = const { RefCell::new(None) };
 }
 
 /// Makes `reader` the app's one record reader: every view reads what it holds.
 pub fn install(reader: RecordReader) {
-    READER.with(|cell| *cell.borrow_mut() = Some(Source::Hub(Box::new(reader))));
+    READER.with(|cell| *cell.borrow_mut() = Some(Source::Hub(Box::new(Hub::start(reader)))));
 }
 
 /// Makes a record held in memory the one reader's, its events applied in order: the replica's record.
@@ -910,7 +899,7 @@ pub fn feed(event: Value) {
 /// Handles what the hub sends within `timeout`; a record held in memory has nothing to wait for.
 pub fn poll(timeout: Duration) -> Result<(), HubError> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(reader)) => reader.poll(timeout),
+        Some(Source::Hub(hub)) => hub.poll(timeout),
         Some(Source::Local(_, _, LocalHub::Refuses)) => Err(HubError::Refused(json!({}))),
         _ => Ok(()),
     })
@@ -919,7 +908,7 @@ pub fn poll(timeout: Duration) -> Result<(), HubError> {
 /// Whether the record has been read (#1461): a place with nothing read yet says "reading", never 0 or empty.
 pub fn read_yet() -> bool {
     READER.with(|cell| match cell.borrow().as_ref() {
-        Some(Source::Hub(reader)) => reader.client.is_some() || reader.view.log_pos > 0,
+        Some(Source::Hub(hub)) => hub.up || hub.view.log_pos > 0,
         Some(Source::Local(_, _, hub)) => *hub != LocalHub::Slow,
         None => false,
     })
@@ -928,7 +917,7 @@ pub fn read_yet() -> bool {
 /// Whether the one reader holds a connection to the hub.
 pub fn connected() -> bool {
     READER.with(|cell| match cell.borrow().as_ref() {
-        Some(Source::Hub(reader)) => reader.client.is_some(),
+        Some(Source::Hub(hub)) => hub.up && !hub.silent,
         Some(Source::Local(_, _, hub)) => *hub == LocalHub::Answers,
         None => false,
     })
@@ -958,7 +947,7 @@ pub fn set_local_hub(hub: LocalHub) {
 pub fn with_view<R>(read: impl FnOnce(&View) -> R) -> Option<R> {
     READER.with(|cell| {
         cell.borrow().as_ref().map(|source| match source {
-            Source::Hub(reader) => read(&reader.view),
+            Source::Hub(hub) => read(&hub.view),
             Source::Local(view, ..) => read(view),
         })
     })
@@ -967,23 +956,9 @@ pub fn with_view<R>(read: impl FnOnce(&View) -> R) -> Option<R> {
 /// Takes the events the notifier reads that the one reader applied since they were last taken.
 pub fn take_unseen() -> Vec<Value> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(reader)) => std::mem::take(&mut reader.view.unseen),
+        Some(Source::Hub(hub)) => std::mem::take(&mut hub.view.unseen),
         Some(Source::Local(view, ..)) => std::mem::take(&mut view.unseen),
         None => Vec::new(),
-    })
-}
-
-/// One call to the hub on the one reader's connection; `None` when no hub is connected or it refused.
-pub fn call(method: &str, params: Value) -> Option<Value> {
-    // #1498: a replica's copy of the hub hosts the canvas core a session's page reads, in place of a socket.
-    if let Some(local) =
-        crate::hub::local().filter(|_| matches!(method, "canvas.user" | "agents.read"))
-    {
-        return local(method, &params).ok();
-    }
-    READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(reader)) => reader.client.as_mut()?.call(method, params).ok(),
-        _ => None,
     })
 }
 
@@ -1033,11 +1008,11 @@ pub fn mark_read(id: &str) {
     });
 }
 
-/// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: read from
-/// the hub when the view asks, or the record held in memory. Empty when the hub can't be read.
+/// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: those the
+/// reader's fold kept ([`crate::kinds::Keeps`], #1578), or the record held in memory. Empty until the fold lands.
 pub fn history() -> Vec<Value> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(reader)) => reader.kept().map_or_else(Vec::new, |kept| kept.to_vec()),
+        Some(Source::Hub(hub)) => hub.kept.to_vec(),
         Some(Source::Local(_, record, _)) => record.to_vec(),
         None => Vec::new(),
     })
@@ -1048,8 +1023,8 @@ pub fn numbers() -> Result<Value, HubError> {
 }
 
 pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {
-    let kept = READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(reader)) => reader.kept(),
+    let kept = READER.with(|cell| match cell.borrow().as_ref() {
+        Some(Source::Hub(hub)) => Some(hub.kept.clone()),
         Some(Source::Local(_, record, _)) => Some(record.clone()),
         None => None,
     });
