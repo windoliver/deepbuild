@@ -105,11 +105,7 @@ fn wrapped(s: &mut Steps, o: &str, at: &str, wrap: [Wrap; 2]) -> String {
     };
     let u = axis(0, "x");
     let v = axis(1, "y");
-    s.add(
-        format!("{o}_wrapped"),
-        "compose@1",
-        json!({"x": u, "y": v}),
-    )
+    s.add(format!("{o}_wrapped"), "compose@1", json!({"x": u, "y": v}))
 }
 
 fn written(s: &mut Steps, o: &str, texel: &str, p: &Value, map: &Value) -> String {
@@ -149,14 +145,26 @@ fn written(s: &mut Steps, o: &str, texel: &str, p: &Value, map: &Value) -> Strin
         "anisotropy" => {
             let lane = |s: &mut Steps, pick: &str| {
                 let c = s.lane(o, texel, pick);
-                let twice = s.add(id(&format!("{pick}_twice")), "mul@1", json!({"a": c, "b": 2.0}));
-                s.add(id(&format!("{pick}_signed")), "sub@1", json!({"a": twice, "b": 1.0}))
+                let twice = s.add(
+                    id(&format!("{pick}_twice")),
+                    "mul@1",
+                    json!({"a": c, "b": 2.0}),
+                );
+                s.add(
+                    id(&format!("{pick}_signed")),
+                    "sub@1",
+                    json!({"a": twice, "b": 1.0}),
+                )
             };
             let dx = lane(s, "x");
             let dy = lane(s, "y");
             let b = s.lane(o, texel, "z");
             let turn = s.add(id("turn"), "atan2@1", json!({"y": dy, "x": dx}));
-            let deg = s.add(id("deg"), "mul@1", json!({"a": turn, "b": 180.0 / std::f64::consts::PI}));
+            let deg = s.add(
+                id("deg"),
+                "mul@1",
+                json!({"a": turn, "b": 180.0 / std::f64::consts::PI}),
+            );
             let rotation = s.add(
                 id("rotation"),
                 "add@1",
@@ -167,7 +175,11 @@ fn written(s: &mut Steps, o: &str, texel: &str, p: &Value, map: &Value) -> Strin
                 "mul@1",
                 json!({"a": b, "b": num("/anisotropy/strength", 0.0)}),
             );
-            s.add(id("value"), "compose@1", json!({"x": strength, "y": rotation}))
+            s.add(
+                id("value"),
+                "compose@1",
+                json!({"x": strength, "y": rotation}),
+            )
         }
         "iridescence_thickness" => {
             let least = map.get("minimum").and_then(Value::as_f64).unwrap_or(100.0);
@@ -178,7 +190,11 @@ fn written(s: &mut Steps, o: &str, texel: &str, p: &Value, map: &Value) -> Strin
         }
         _ => {
             let r = s.lane(o, texel, "x");
-            s.add(id("value"), "mul@1", json!({"a": r, "b": num(factor(o), 0.0)}))
+            s.add(
+                id("value"),
+                "mul@1",
+                json!({"a": r, "b": num(factor(o), 0.0)}),
+            )
         }
     }
 }

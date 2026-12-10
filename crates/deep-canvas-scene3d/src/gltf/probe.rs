@@ -89,7 +89,12 @@ pub fn import_ids(doc: &Value) -> Result<Vec<String>, Fault> {
         .map_or(&[][..], Vec::as_slice);
     let mut parent: Vec<Option<usize>> = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        for c in n.get("children").and_then(Value::as_array).into_iter().flatten() {
+        for c in n
+            .get("children")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let c = c
                 .as_u64()
                 .map(|c| c as usize)
@@ -225,7 +230,10 @@ fn maps_pointer(doc: &Value, pointer: &str, kept: &[(usize, String, &str)]) -> b
                     .unwrap_or(texture);
                 return kept.iter().any(|(k, i, _)| *k == m && i == input);
             }
-            match rest.strip_prefix("extensions/").and_then(|e| e.split_once('/')) {
+            match rest
+                .strip_prefix("extensions/")
+                .and_then(|e| e.split_once('/'))
+            {
                 Some((e, key)) => {
                     let read = READ.contains(&e) || LOBES.contains(&e);
                     read && reads(e) && !key.contains('/') && !key.ends_with("Texture")
@@ -311,7 +319,11 @@ fn probed(
 ) -> Result<Value, Refusal> {
     let (doc, bin) = split(bytes).map_err(|f| refusal_of(&f))?;
     if let Some((m, p)) = splats(&doc) {
-        return Err(refuse("splat_kind", format!("/meshes/{m}/primitives/{p}"), splat_what(m, p)));
+        return Err(refuse(
+            "splat_kind",
+            format!("/meshes/{m}/primitives/{p}"),
+            splat_what(m, p),
+        ));
     }
     let admitted = unread_required(&doc).filter(|_| planted("admits_required_extension"));
     if let Some((i, e)) = unread_required(&doc).filter(|_| admitted.is_none()) {
@@ -321,21 +333,35 @@ fn probed(
             format!("the file requires {e}, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it"),
         ));
     }
-    let list = |k: &str| doc.get(k).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let list = |k: &str| {
+        doc.get(k)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    };
     let ids = import_ids(&doc).map_err(|f| refusal_of(&f))?;
     let mut ext = Vec::new();
     for (i, b) in list("buffers").iter().enumerate() {
         ext.push(match b.get("uri").and_then(Value::as_str) {
-            Some(uri) if !uri.starts_with("data:") => Some(read(&format!("{sha}/{uri}")).ok_or_else(|| {
-                refuse("out_of_range", format!("/buffers/{i}"), format!("buffer {i}'s {uri} isn't resolved by hash"))
-            })?),
+            Some(uri) if !uri.starts_with("data:") => {
+                Some(read(&format!("{sha}/{uri}")).ok_or_else(|| {
+                    refuse(
+                        "out_of_range",
+                        format!("/buffers/{i}"),
+                        format!("buffer {i}'s {uri} isn't resolved by hash"),
+                    )
+                })?)
+            }
             _ => None,
         });
     }
     let mut rows: Vec<Vec<Vec<f64>>> = Vec::new();
     for (i, a) in list("accessors").iter().enumerate() {
         let w = width(a.get("type").and_then(Value::as_str)).ok_or_else(|| {
-            refuse("out_of_range", format!("/accessors/{i}"), format!("accessor {i}'s type"))
+            refuse(
+                "out_of_range",
+                format!("/accessors/{i}"),
+                format!("accessor {i}'s type"),
+            )
         })?;
         let read = accessor_in(&doc, &bin, &ext, i, w).map_err(|f| {
             let r = refusal_of(&f);
@@ -346,7 +372,11 @@ fn probed(
     let rows_of = |i: Option<u64>, what: &str| -> Result<&Vec<Vec<f64>>, Refusal> {
         let i = i.ok_or_else(|| refusal_of(&format!("{what} names no accessor")))?;
         rows.get(i as usize).ok_or_else(|| {
-            refuse("out_of_range", format!("/accessors/{i}"), format!("{what} names accessor {i}, which the file doesn't hold"))
+            refuse(
+                "out_of_range",
+                format!("/accessors/{i}"),
+                format!("{what} names accessor {i}, which the file doesn't hold"),
+            )
         })
     };
     let mut meshes = Vec::new();
@@ -362,9 +392,18 @@ fn probed(
         {
             primitives += 1;
             let here = format!("/meshes/{m}/primitives/{p}");
-            let at = |k: &str| prim.pointer(&format!("/attributes/{k}")).and_then(Value::as_u64);
+            let at = |k: &str| {
+                prim.pointer(&format!("/attributes/{k}"))
+                    .and_then(Value::as_u64)
+            };
             let positions = rows_of(at("POSITION"), &format!("primitive {m}/{p}'s POSITION"))
-                .map_err(|r| if r.path.is_empty() { refuse(r.code, here.clone(), r.what) } else { r })?;
+                .map_err(|r| {
+                    if r.path.is_empty() {
+                        refuse(r.code, here.clone(), r.what)
+                    } else {
+                        r
+                    }
+                })?;
             let n = positions.len();
             vertices += n;
             for (name, a) in prim
@@ -372,7 +411,14 @@ fn probed(
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
-                .chain(prim.get("targets").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).flatten())
+                .chain(
+                    prim.get("targets")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_object)
+                        .flatten(),
+                )
             {
                 let r = rows_of(a.as_u64(), &format!("primitive {m}/{p}'s {name}"))?;
                 if r.len() != n {
@@ -392,7 +438,9 @@ fn probed(
                         refuse(r.code, format!("/accessors/{i}"), r.what)
                     })?;
                     if !planted("trusts_count") {
-                        if let Some((row, v)) = read.iter().enumerate().find(|(_, v)| **v as usize >= n) {
+                        if let Some((row, v)) =
+                            read.iter().enumerate().find(|(_, v)| **v as usize >= n)
+                        {
                             return Err(refuse("out_of_range", format!("/accessors/{i}"),
                                 format!("accessor {i}'s index {v} at row {row} is at or past primitive {m}/{p}'s {n} vertices")));
                         }
@@ -422,10 +470,17 @@ fn probed(
         _ => {
             let children: BTreeSet<u64> = list("nodes")
                 .iter()
-                .flat_map(|n| n.get("children").and_then(Value::as_array).into_iter().flatten())
+                .flat_map(|n| {
+                    n.get("children")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                })
                 .filter_map(Value::as_u64)
                 .collect();
-            json!((0..list("nodes").len() as u64).filter(|i| !children.contains(i)).collect::<Vec<_>>())
+            json!((0..list("nodes").len() as u64)
+                .filter(|i| !children.contains(i))
+                .collect::<Vec<_>>())
         }
     };
     let im = import_from(&doc, &bin, sha, &roots, read).map_err(|f| {
@@ -436,9 +491,22 @@ fn probed(
         }
     })?;
     for (i, (_, b)) in im.images.iter().enumerate() {
-        image(b).map_err(|why| refuse("unreadable_image", format!("/images/{i}"), format!("image {i}: {why}")))?;
+        image(b).map_err(|why| {
+            refuse(
+                "unreadable_image",
+                format!("/images/{i}"),
+                format!("image {i}: {why}"),
+            )
+        })?;
     }
-    let mut report = report(&doc, sha, &ids, &im, meshes, [triangles, vertices, primitives]);
+    let mut report = report(
+        &doc,
+        sha,
+        &ids,
+        &im,
+        meshes,
+        [triangles, vertices, primitives],
+    );
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
     }
@@ -490,8 +558,10 @@ fn report(
         .nodes
         .iter()
         .filter(|n| !n.instances.is_empty())
-        .map(|n| json!({"node": n.id, "rows": n.instances.len(),
-                        "world": n.instances.iter().map(column_major).collect::<Vec<_>>()}))
+        .map(|n| {
+            json!({"node": n.id, "rows": n.instances.len(),
+                        "world": n.instances.iter().map(column_major).collect::<Vec<_>>()})
+        })
         .collect();
     let animations: Vec<Value> = im
         .animations
@@ -510,7 +580,11 @@ fn report(
         .dropped
         .iter()
         .map(|(m, input)| json!({"material": m, "input": input}))
-        .chain(im.dropped_primitives.iter().map(|(p, input)| json!({"primitive": p, "input": input})))
+        .chain(
+            im.dropped_primitives
+                .iter()
+                .map(|(p, input)| json!({"primitive": p, "input": input})),
+        )
         .collect();
     let kept: Vec<Value> = im
         .kept

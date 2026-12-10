@@ -12,6 +12,8 @@ mod albedo;
 pub mod ao;
 mod backdrop;
 mod band_masks;
+mod buffer_entry;
+pub(crate) use buffer_entry::buffer_entry;
 pub mod captures;
 /// The shadow maps' pipelines for each caster kind the frame draws into them (#432, #2888):
 /// the opaque and mask-alpha casters', for the sun's maps and the local maps, each made the first
@@ -145,6 +147,7 @@ const IDS_MS: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Uint;
 pub const FORWARD_FAR: f64 = 10_000.0;
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("thin_film.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("local_lit.wgsl"),
@@ -1027,23 +1030,6 @@ pub(crate) fn texture_entry() -> wgpu::BindGroupLayoutEntry {
             sample_type: wgpu::TextureSampleType::Float { filterable: false },
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
-        },
-        count: None,
-    }
-}
-
-pub(crate) fn buffer_entry(
-    binding: u32,
-    visibility: wgpu::ShaderStages,
-    ty: wgpu::BufferBindingType,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty,
-            has_dynamic_offset: false,
-            min_binding_size: None,
         },
         count: None,
     }

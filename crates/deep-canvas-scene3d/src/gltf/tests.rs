@@ -222,9 +222,7 @@ fn a_required_extension_the_import_doesnt_read_is_refused_naming_it() {
 
 #[test]
 fn a_lobe_texture_on_uv1_is_dropped_and_not_drawn_by_the_operator() {
-    let (mut doc, bin) = split(&tetrahedron())
-        .map(|(d, b)| (d, b.to_vec()))
-        .unwrap();
+    let (mut doc, bin) = split(&tetrahedron()).map(|(d, b)| (d, b.to_vec())).unwrap();
     doc["buffers"][0]["uri"] = json!(format!(
         "data:application/octet-stream;base64,{}",
         deep_canvas::base64::encode(&bin)
@@ -248,10 +246,17 @@ fn a_lobe_texture_on_uv1_is_dropped_and_not_drawn_by_the_operator() {
         im.dropped,
         [
             (0, "KHR_materials_clearcoat/clearcoatTexture".to_string()),
-            (0, "KHR_materials_clearcoat/clearcoatRoughnessTexture".to_string()),
+            (
+                0,
+                "KHR_materials_clearcoat/clearcoatRoughnessTexture".to_string()
+            ),
         ]
     );
     let op = lobe_operator(&im.materials[0]).expect("the coat normal map's operator");
-    let outputs: Vec<&String> = op["params"]["outputs"].as_object().unwrap().keys().collect();
+    let outputs: Vec<&String> = op["params"]["outputs"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
     assert_eq!(outputs, ["coat_normal"]);
 }
