@@ -169,7 +169,6 @@ fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
-/// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
@@ -313,7 +312,6 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     })
 }
 
-/// A call's backend: one of the kit's.
 fn backend(c: &Map<String, Value>) -> Option<String> {
     let b = c.get("backend")?.as_str()?;
     kit::BACKENDS.contains(&b).then(|| b.to_string())
