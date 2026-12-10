@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 12] = [
+pub(crate) const PLANTED: [&str; 15] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -35,6 +35,9 @@ pub(crate) const PLANTED: [&str; 12] = [
     "texture_per_frame",
     "sampler_per_frame",
     "view_per_frame",
+    "mask_cutoff_fixed",
+    "mask_spread_by_level",
+    "mask_hash_by_pixel",
 ];
 
 pub use deep_scene3d_render::status::lock;
@@ -50,11 +53,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             _ => 0,
         },
         ao: match p {
-            Some(Planted::AoMainLoop) => deep_scene3d_render::ao::Planted::Main,
-            Some(Planted::AoUniformHemisphere) => deep_scene3d_render::ao::Planted::Uniform,
-            Some(Planted::AoFullRadius) => deep_scene3d_render::ao::Planted::FullRadius,
-            Some(Planted::AoMainPattern) => deep_scene3d_render::ao::Planted::MainPattern,
-            Some(Planted::AoNoSampleIndex) => deep_scene3d_render::ao::Planted::NoSampleIndex,
+            Some(Planted::Ao(a)) => a,
             _ => deep_scene3d_render::ao::Planted::None,
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
@@ -248,6 +247,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             .iter()
             .position(|q| p == Some(*q))
             .map_or(0, |i| (1 << 26) << i),
+        cutout_spread: PLANTED[12..]
+            .iter()
+            .position(|&q| p == Some(Planted::Named(q)))
+            .map_or(0, |k| k as u32 + 1),
         ..msaa_planted(p)
     }
 }

@@ -9,6 +9,7 @@ pub(super) fn planted_costs(scenario: &Scenario, costs: &Coefficients) -> Option
             Some(costs.scaled(machine_factor(scenario.machine.as_ref())))
         }
         Some(Planted::PricesPixelsAlone) => Some(costs.pixels_alone()),
+        Some(Planted::ChargesEveryPass) => Some(costs.every_pass_charged()),
         _ => None,
     }
 }

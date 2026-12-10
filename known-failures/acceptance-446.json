@@ -1,0 +1,5 @@
+{
+  "failures": {
+    "tests/acceptance/446/point-cache.test.ts › AC2 #446.1a955ffe a point light's map is reused until something in its range changes › AC2 #446.1a955ffe the house by day and at night reports per-pass GPU timings, issues no shadow pass while still, equals a clean rebuild, and by day the sun comes through its glass": "fails on main 2ea1a09a30: the house's sunlit pool under the left window reads 23.7 nits for 2,700.9 with the house's contact shadow on, and 2,700.0 with it off; 23.7 is 2,700 × (1.5 ÷ 16)², the march's second step finding the floor's own depth since #448 started it 1.2 mm off the surface (#5256, added 2026-12-10)"
+  }
+}

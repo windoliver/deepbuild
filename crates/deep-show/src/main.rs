@@ -312,6 +312,7 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     })
 }
 
+/// A call's backend: one of the kit's.
 fn backend(c: &Map<String, Value>) -> Option<String> {
     let b = c.get("backend")?.as_str()?;
     kit::BACKENDS.contains(&b).then(|| b.to_string())
@@ -365,6 +366,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "close" => return Some(Call::Close(doc()?)),
         "session_table" => return Some(Call::SessionTable),
+        "review_kit" | "kit_run" => return review::parse_call(name, c).map(Call::Review),
         "encode_qualify" => return Some(Call::EncodeQualify(c.get("tool")?.as_str()?.to_string())),
         "frame_hash" | "frame_planes" => {
             let frames = c.get("frames")?.as_array()?.iter().map(|f| {
@@ -1199,7 +1201,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1370,6 +1372,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
                 "prices_pixels_alone" => Planted::PricesPixelsAlone,
+                "charges_every_pass" => Planted::ChargesEveryPass,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -1453,6 +1456,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
+                "beside_panics" => Planted::BesidePanics,
                 other => terminal::planted(other)?,
             }),
         },
@@ -1621,11 +1625,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         installed,
         plugin_entries,
         gallery: optional(input.get("gallery"), |g| Some(PathBuf::from(g.as_str()?)))?,
-        review_model: optional(input.get("review_model"), |m| {
-            m.get("name")?.as_str()?;
-            m.get("replies")?.as_array()?;
-            Some(m.clone())
-        })?,
+        review_model: review::model(input.get("review_model"))?,
         corpus_runs,
         sessions,
         processes,
@@ -2319,7 +2319,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         }
     }
     let mut registry = assemble(build_set(), held)
-        .with_costs(costs)
+        .with_costs(kit::modules::priced(costs))
         .timed(clock_ns);
     if let Some(StartPlanted::Seal(fault)) = planted {
         registry = registry.plant(fault);
@@ -2531,8 +2531,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let stdin = io::stdin();
-    let mut lines = stdin.lock().lines();
+    let mut lines = io::stdin().lock().lines();
     if command == "canvas" {
         // A line that is not UTF-8 was read to its end: it is one that can't be read.
         let next = || match lines.next()? {

@@ -1,6 +1,6 @@
 //! #157: the stream op's decoder. One VideoToolbox session is fed samples in decode order with
 //! asynchronous decompression, at most `DEPTH` in flight, and each picture is kept as the decoder
-//! gave it: in its own pixel format ('420v', '420f'), or 'y416' for ProRes 4444, never converted.
+//! gave it: in its own pixel format ('420v', '420f'), 'x420' past 8 bits, or 'y416' for ProRes 4444.
 
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex};
@@ -136,7 +136,7 @@ pub struct Decoder {
 
 impl Decoder {
     /// A session for a track whose sample entry is `fourcc` with configuration box `config`:
-    /// H.264 and HEVC in the decoder's own format, ProRes 4444 ('ap4h') as 'y416'.
+    /// H.264 and HEVC in the decoder's own format or 'x420' past 8 bits, ProRes 4444 as 'y416'.
     pub fn open(
         fourcc_: [u8; 4],
         config: Option<&([u8; 4], Vec<u8>)>,
@@ -172,9 +172,14 @@ impl Decoder {
                 return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
             }
             let fd = Cf(fd);
-            let y416 = i32_number(fourcc(b"y416") as i32);
-            let attrs = (codec == fourcc(b"ap4h"))
-                .then(|| dict(&[(kCVPixelBufferPixelFormatTypeKey, y416.0)]));
+            let wide = crate::color::depth(&fourcc_, config) > 8;
+            let format = match (codec == fourcc(b"ap4h"), wide) {
+                (true, _) => Some(b"y416"),
+                (false, true) => Some(b"x420"),
+                (false, false) => None,
+            };
+            let format = format.map(|f| i32_number(fourcc(f) as i32));
+            let attrs = (format.as_ref()).map(|f| dict(&[(kCVPixelBufferPixelFormatTypeKey, f.0)]));
             let slot: Box<Slot> = Box::default();
             let cb = DecodeCallback {
                 callback: on_image,

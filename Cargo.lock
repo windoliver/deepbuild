@@ -1999,6 +1999,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-shading-job"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-loop",
+ "deep-canvas-scene3d",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-shell"
 version = "0.0.0"
 dependencies = [

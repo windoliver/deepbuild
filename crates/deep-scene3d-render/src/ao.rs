@@ -20,7 +20,7 @@ pub const BLUR: &str = "scene3d.ao_blur";
 
 const SHADER: &str = include_str!("ao.wgsl");
 
-/// #2516's wrong estimators, selected only by the proof binary's --planted argument.
+/// #2516's wrong estimators and #2706's wrong blurs, selected only by the binary's --planted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Planted {
     #[default]
@@ -30,6 +30,9 @@ pub enum Planted {
     FullRadius,
     MainPattern,
     NoSampleIndex,
+    ContactBlur,
+    StaleBlur,
+    ContactSkipsBlur,
 }
 
 fn shader(planted: Planted) -> String {
@@ -40,7 +43,6 @@ fn shader(planted: Planted) -> String {
         source
     };
     match planted {
-        Planted::None => SHADER.into(),
         Planted::MainPattern => swap(
             "let k = ao.steps.y * ao.opts.x + i;\n    let u = k * R2_STEP + h * PIXEL_SHIFT + vec2<u32>(0x80000000u);\n    return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;",
             "let r2 = vec2<f32>(0.7548776662, 0.5698402910);\n    return fract(fract(vec2<f32>(0.5) + f32(h) * r2) + f32(i) * r2);",
@@ -59,6 +61,7 @@ fn shader(planted: Planted) -> String {
             }
             source
         }
+        _ => SHADER.into(),
     }
 }
 
@@ -112,6 +115,9 @@ pub struct Passes {
     targets: Option<Targets>,
     /// The look's ao this frame, with its targets' size.
     on: Option<(Ao, [u32; 2])>,
+    draws_blur: bool,
+    reads_blur: bool,
+    blurred_once: bool,
     /// Changes whenever the bind group the solids draw with changes, so their batches encode
     /// again.
     pub generation: u64,
@@ -246,6 +252,9 @@ impl Passes {
             pipes: None,
             targets: None,
             on: None,
+            draws_blur: false,
+            reads_blur: false,
+            blurred_once: false,
             generation: 0,
         }
     }
@@ -257,7 +266,7 @@ impl Passes {
     /// The bind group the solids draw with this frame.
     pub fn shade(&self) -> &wgpu::BindGroup {
         match (&self.on, &self.targets) {
-            (Some((a, _)), Some(t)) if a.strength <= 0.0 => &t.shade_raw,
+            (Some(_), Some(t)) if !self.reads_blur => &t.shade_raw,
             (Some(_), Some(t)) => &t.shade,
             _ => &self.off,
         }
@@ -352,6 +361,13 @@ impl Passes {
             names.extend([PREPASS, OCCLUSION, BLUR]);
             compiled = 3;
         }
+        let blurs = ao.strength > 0.0;
+        let (draws, reads) = match planted {
+            Planted::ContactBlur => (true, true),
+            Planted::StaleBlur => (blurs || !self.blurred_once, true),
+            Planted::ContactSkipsBlur => (blurs && contact.is_none(), blurs && contact.is_none()),
+            _ => (blurs, blurs),
+        };
         let ao_size = if ao.half {
             [size[0].div_ceil(2), size[1].div_ceil(2)]
         } else {
@@ -360,10 +376,13 @@ impl Passes {
         if self.targets.as_ref().is_none_or(|t| t.size != ao_size) {
             self.targets = Some(deep_gpu::alloc::outside(|| self.targets_at(d, ao_size)));
             self.generation += 1;
-        } else if was.is_none() {
+        } else if was.is_none() || reads != self.reads_blur {
             self.generation += 1;
         }
         self.on = Some((ao, ao_size));
+        self.draws_blur = draws;
+        self.reads_blur = reads;
+        self.blurred_once |= draws;
         let u = AoUniform {
             clip: mat(clip),
             inv: mat(&invert(clip)),
@@ -451,13 +470,13 @@ impl Passes {
 
     /// This frame's passes, ready to record on any thread; `None` with ao off.
     pub fn frame(&self, frame: &wgpu::BindGroup, solids: Vec<Solids>) -> Option<Frame> {
-        let (Some((ao, _)), Some(t), Some(p)) = (&self.on, &self.targets, &self.pipes) else {
+        let (Some(_), Some(t), Some(p)) = (&self.on, &self.targets, &self.pipes) else {
             return None;
         };
         Some(Frame {
             prepass: p.prepass.clone(),
             occlusion: p.occlusion.clone(),
-            blur: (ao.strength > 0.0).then(|| p.blur.clone()),
+            blur: self.draws_blur.then(|| p.blur.clone()),
             depth: t.depth.clone(),
             normal: t.normal.clone(),
             raw: t.raw.clone(),

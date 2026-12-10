@@ -13,4 +13,4 @@ Status: accepted (#1843, the owner's ruling of 2026-12-02: "Keep receipt, then m
 - **A hold still keeps the page while it counts down**, and the move waits for it.
 - **The last ask's receipt is unchanged:** it keeps its page and the keyboard goes to the list (#1807). Whether another ask is open is read again when the 10 s end: if none is by then, the receipt is the last one and stays.
 - **An ask answered elsewhere is unchanged:** its card stays until you move (#1806).
-- **Undo inside the 10 s drops the timer**, whether it opens the ask again in the record (a held yes) or only takes the card's receipt back (a plain answer); a later answer starts a new one.
+- **Undo inside the 10 s drops the timer**, and opens the ask again in the record (a held yes or a default); a later answer starts a new one. A plain answer's receipt has no Undo, since the hub can't undo it (#1844).
