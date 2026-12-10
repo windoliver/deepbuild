@@ -215,12 +215,46 @@ pub struct HubClient {
     pending: VecDeque<Value>,
     /// What a read that timed out had of its line so far.
     partial: String,
+    wait: Duration,
+}
+
+const SOON: Duration = Duration::from_secs(1);
+static CALLS: std::sync::Mutex<Option<HubClient>> = std::sync::Mutex::new(None);
+
+pub fn call_soon(method: &str, params: Value, queues: bool) -> Option<Result<Value, HubError>> {
+    let mut kept = match CALLS.try_lock() {
+        Ok(kept) => kept,
+        Err(std::sync::TryLockError::Poisoned(kept)) => kept.into_inner(),
+        Err(_) if queues => CALLS.lock().unwrap_or_else(|e| e.into_inner()),
+        Err(_) => return None,
+    };
+    let wait = if queues {
+        Duration::from_secs(10)
+    } else {
+        SOON
+    };
+    let reply = match kept.take().map_or_else(|| HubClient::app_within(wait), Ok) {
+        Ok(mut client) => {
+            client.wait = wait;
+            let reply = client.call(method, params);
+            if matches!(reply, Ok(_) | Err(HubError::Refused(_))) {
+                *kept = Some(client);
+            }
+            reply
+        }
+        Err(error) => Err(error),
+    };
+    Some(reply)
 }
 
 impl HubClient {
     pub fn connect(path: &Path) -> Result<Self, HubError> {
+        Self::connect_within(path, Duration::from_secs(10))
+    }
+
+    fn connect_within(path: &Path, wait: Duration) -> Result<Self, HubError> {
         let stream = Socket::connect(path)?;
-        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        stream.set_read_timeout(Some(wait))?;
         let writer = stream.try_clone()?;
         let mut client = HubClient {
             reader: BufReader::new(stream),
@@ -229,6 +263,7 @@ impl HubClient {
             ids: 0,
             pending: VecDeque::new(),
             partial: String::new(),
+            wait,
         };
         client.hello = client.read()?;
         if client.hello.get("hello").and_then(Value::as_str) != Some("deep-hub") {
@@ -241,7 +276,7 @@ impl HubClient {
     }
 
     fn read(&mut self) -> Result<Value, HubError> {
-        self.read_within(Duration::from_secs(10))?
+        self.read_within(self.wait)?
             .ok_or_else(|| HubError::Io(io::ErrorKind::TimedOut.into()))
     }
 
@@ -304,9 +339,13 @@ impl HubClient {
 
     /// A connection of its own to the hub at its address, as the app.
     pub fn app() -> Result<Self, HubError> {
+        Self::app_within(Duration::from_secs(10))
+    }
+
+    fn app_within(wait: Duration) -> Result<Self, HubError> {
         let socket = address();
         let token = std::fs::read_to_string(token(&socket))?;
-        let mut client = HubClient::connect(&socket)?;
+        let mut client = HubClient::connect_within(&socket, wait)?;
         client.hello_app(token.trim())?;
         Ok(client)
     }
