@@ -1,14 +1,16 @@
 {
   "id": "deepbuild/engine",
   "version": "1.0.0",
-  "digest": "d1:4454104bab8f3cfd7611dc48c4d7b90a99c773ae4e666ec5022de6a942b86707",
+  "digest": "d1:971b6f50dabcb52291dc3a630968accddb9df08545dbbdb4fa9fae357138bff5",
   "checks": [
+    "simplify.shading",
     "simplify.levels",
     "tangents.frame",
     "pack.channels",
     "texture.encode.color",
     "texture.encode.gltf",
     "texture.encode.decode",
+    "compress.shading",
     "compress.mesh"
   ],
   "jobs": [
