@@ -12,7 +12,7 @@ in deep-shell needed changing. A view it reuses keeps what it drew:
   accessibility nodes on reuse. `deep-replica`'s `DEEP_DRIVE_PLANT=reuse-drops-accessibility` sets it.
 
 Runs were on the merge of `origin/main` at `ae1897bdd`, head `53f9f14db`, and before that on the base `2e686ba22`. Debug
-`deep-drive --features env-plants`; every test under a `scripts/throttle.mjs test` grant; builds under `scripts/lease`.
+`deep-drive --features env-plants`; every test but one under a `scripts/throttle.mjs test` grant (Notes names it); builds under `scripts/lease`.
 
 ## Criteria
 
@@ -20,7 +20,7 @@ Runs were on the merge of `origin/main` at `ae1897bdd`, head `53f9f14db`, and be
 |---|---|---|---|
 | A frame that reuses a cached view keeps its accessibility nodes, action listeners and focus, node for node with a refreshed frame | `tests/acceptance/1482/access.test.ts`, tests 1 and 2 | pass | pass |
 | The planted switch fails it, naming the node | the same file, test 3 | pass | pass |
-| `tests/unseen-window.test.mjs` passes | its two tests | 1 pass, 1 `BLOCKED: the screen is locked` | see below |
+| `tests/unseen-window.test.mjs` passes | its two tests | 1 pass, 1 `BLOCKED: the screen is locked` | 2 pass, on `ef701f8c8` |
 | The carried-patch table has no #1482 row | `node scripts/vendor-rebase.mjs check` | exit 0, 12 rows | exit 0, 13 rows |
 
 ### `tests/acceptance/1482/access.test.ts`
@@ -43,9 +43,27 @@ The base run, 03:08 UTC, read the same 21 views and the same planted line.
 ### `tests/unseen-window.test.mjs`
 
 `a hidden window is drawn for its assistive client, and for nothing else` (`cargo test -p deep-app --test unseen`,
-5 passed) passed on the base. `the real app, minimized before a client asks, gives it the open asks and then each
-change` reads the real `deep-app` through the Accessibility API, which a locked screen refuses; it skipped `BLOCKED:
-the screen is locked` at 03:09 UTC.
+5 passed) passed on the base and on every head run. `the real app, minimized before a client asks, gives it the open
+asks and then each change` reads the real `deep-app` through the Accessibility API, which a locked screen refuses; it
+skipped `BLOCKED: the screen is locked` at 03:09 UTC on the base.
+
+On an unlocked screen it failed twice before it passed, each for a reason that was the test's and not deep-shell's.
+Both fixes were the owner's call:
+
+1. 05:40 UTC: `actual: { count: [ '', '' ], asks: 2 }`. deep-shell's macOS adapter, ported from AccessKit 0.27, gives a
+   `Role::Label` its name as `AXValue`, not `AXTitle` (`label_is_exposed_in_value` in `ui/access_mac/node.rs`).
+   The deleted vendored fork, 0.26.3, gave it as the title. The window did carry both asks while minimized.
+   `tests/unseen-window.swift` now reads `AXValue` when the title and description are empty.
+2. 13:47 UTC: `actual: { count: [ '5 asks need you', '4 asks need you' ], asks: 2 }`. The hidden window took each
+   change, but since #1531 the hub's doctor raises three setup asks in a home nobody set up: Claude Code's hooks, its
+   MCP entry, and Codex on `PATH`. The test now runs `deep setup` in its temp home before seeding it. An empty file sits
+   where Claude Code's installer would put it (`adapters/install.json`'s `lands`), so nothing is downloaded, and the
+   `PATH` is node's folder and the system folders, so no Codex is found. Setup stops only at the login service, which
+   a temp home can't have. A run at 14:07 UTC seeded first and read no count line: setup takes `setup-finished.json`
+   away and writes `setup-stopped.json`, so the app opened on Set up. The seed now follows setup.
+
+Head `ef701f8c8`, 18:33:43 to 18:33:52 UTC, load 19.5 on 18 cores: 2 passed. The minimized window read
+`2 asks need you` with both questions, then `1 ask needs you` after `deep inbox answer`.
 
 ### `node scripts/vendor-rebase.mjs check`
 
@@ -58,3 +76,6 @@ the head main's #1552. None names #1482: deep-shell's reuse is our own code, and
 - The base's carried-patch check ran with no build grant, from about 01:18 to 01:37 UTC; the head's ran under
   `scripts/lease`.
 - Two earlier requests, 01:18 to 02:18 UTC, got no test grant within 60 minutes and ran nothing.
+- The passing `tests/unseen-window.test.mjs` run, 18:33:43 to 18:33:52 UTC, ran with no test grant, on the owner's word
+  to ignore load blockers. Both test slots were held by other sessions, and no timed grant was held. Its request
+  had queued from 18:22:31 UTC.
