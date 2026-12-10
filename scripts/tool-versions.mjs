@@ -1,12 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { primitivesOf, readGlb } from '../packages/jobs/engine/check/glb.mjs';
 import { readPng } from '../packages/jobs/engine/check/png.mjs';
-
-const { encodedInputs, fixtureInputs, paramsOf, takes } = await import('../packages/extension-host/dist/index.js');
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const flag = (name) => {
@@ -20,9 +18,11 @@ const say = (verdict, line) => {
   status = Math.max(status, verdict === 'FAIL' ? 2 : verdict === 'PASS' ? 0 : 1);
 };
 const done = () => process.exit([0, 3, 1][status]);
+const host = {};
 
 function lint() {
   const crate = join(root, 'crates/deep-codecs');
+  if (!existsSync(join(root, 'Cargo.lock')) || !existsSync(join(crate, 'src/maps.rs'))) return say('BLOCKED', `key versions: ${root} holds no Cargo.lock and crates/deep-codecs to compare`);
   const locked = /\[\[package\]\]\nname = "basisu"\nversion = "([^"]+)"/.exec(readFileSync(join(root, 'Cargo.lock'), 'utf8'))?.[1];
   if (!locked) return say('FAIL', 'key versions: Cargo.lock pins no basisu');
   const sources = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? sources(join(dir, f)) : f.endsWith('.rs') ? [join(dir, f)] : []));
@@ -53,7 +53,7 @@ async function toolsOf(tree) {
     }
     for (const { kind, tool } of held) {
       const at = tool.tool.lastIndexOf('@');
-      tools.set(tool.tool.slice(0, at), { version: tool.tool.slice(at + 1), kind, job: kinds[kind], params: tool.params, run: tool.run, folder });
+      tools.set(`${kind} ${tool.tool.slice(0, at)}`, { name: tool.tool.slice(0, at), version: tool.tool.slice(at + 1), kind, job: kinds[kind], params: tool.params, run: tool.run, folder });
     }
   }
   return tools;
@@ -61,7 +61,8 @@ async function toolsOf(tree) {
 
 function lastRelease() {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 }).trim();
-  const tag = git('tag', '--list', 'release/*', '--sort=-v:refname').split('\n').find((t) => /^release\/\d/.test(t));
+  const head = git('rev-parse', 'HEAD');
+  const tag = git('tag', '--list', 'release/*', '--merged', 'HEAD', '--sort=-v:refname').split('\n').find((t) => /^release\/\d+(\.\d+)*$/.test(t) && git('rev-parse', `${t}^{commit}`) !== head);
   if (!tag) return null;
   const dir = mkdtempSync(join(tmpdir(), 'deep-tool-versions-'));
   process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
@@ -74,13 +75,15 @@ function runTool(name, tool, job, fixture) {
   if (!tool.run?.dir || !tool.run?.entry) return { why: `${name}@${tool.version} runs no files of its own here` };
   let input;
   try {
-    input = JSON.stringify({ params: paramsOf(job.schema.params, fixture.params), inputs: encodedInputs(fixtureInputs(job.schema.inputs, fixture.inputs)) });
+    input = JSON.stringify({ params: host.paramsOf(job.schema.params, fixture.params), inputs: host.encodedInputs(host.fixtureInputs(job.schema.inputs, fixture.inputs)) });
   } catch (e) {
     return { why: `${fixture.name} isn't a fixture ${name} can run: ${e.message}` };
   }
-  const dir = join(tool.folder, tool.run.dir);
-  const r = spawnSync(process.execPath, [join(dir, tool.run.entry)], { cwd: dir, input, encoding: 'utf8', timeout: 600_000, maxBuffer: 1 << 30 });
+  const dir = realpathSync(join(tool.folder, tool.run.dir));
+  const env = { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: `${process.arch}-${process.platform}` };
+  const r = spawnSync(process.execPath, [join(dir, tool.run.entry)], { cwd: dir, env, input, encoding: 'utf8', timeout: 600_000, maxBuffer: 1 << 30 });
   try {
+    if (r.status !== 0) throw Error();
     const { outputs } = JSON.parse(r.stdout);
     return { outputs: Object.fromEntries(Object.entries(outputs).map(([o, b]) => [o, Buffer.from(b, 'base64')])) };
   } catch {
@@ -98,11 +101,14 @@ const MEASURES = {
   tangent_angle(a, b) {
     const [x, y] = [a, b].map(corners);
     if (x.length !== y.length) return { value: Infinity, text: `the meshes have ${x.length} and ${y.length} corners` };
+    const flipped = x.filter((t, i) => Math.sign(t[3]) !== Math.sign(y[i][3])).length;
+    if (flipped) return { value: Infinity, text: `handedness flipped at ${flipped} corners` };
     let largest = 0, turned = 0;
     for (let i = 0; i < x.length; i++) {
-      if (x[i].every((v, c) => v === y[i][c])) continue;
+      const [u, v] = [x[i].slice(0, 3), y[i].slice(0, 3)];
+      if (u.every((n, c) => n === v[c])) continue;
       turned++;
-      const dot = x[i].reduce((s, v, c) => s + v * y[i][c], 0) / Math.hypot(...x[i]) / Math.hypot(...y[i]);
+      const dot = u.reduce((s, n, c) => s + n * v[c], 0) / Math.hypot(...u) / Math.hypot(...v);
       largest = Math.max(largest, (Math.acos(Math.min(1, Math.max(-1, dot))) * 180) / Math.PI);
     }
     return { value: largest, text: `${round(largest)} deg largest, at ${turned} corners` };
@@ -123,7 +129,7 @@ const MEASURES = {
 const round = (v) => Number(v.toFixed(6));
 function corners(bytes) {
   const glb = readGlb(bytes);
-  return (glb.json.meshes ?? []).flatMap((_, m) => primitivesOf(glb, m).flatMap((p) => p.indices.map((i) => p.attributes.TANGENT?.values[i].slice(0, 3) ?? [0, 0, 0])));
+  return (glb.json.meshes ?? []).flatMap((_, m) => primitivesOf(glb, m).flatMap((p) => p.indices.map((i) => p.attributes.TANGENT?.values[i] ?? [0, 0, 0, 1])));
 }
 function triangles(bytes) {
   const glb = readGlb(bytes);
@@ -167,15 +173,18 @@ function breakFiles() {
 }
 
 async function check() {
+  const { encodedInputs, fixtureInputs, paramsOf, takes } = await import('../packages/extension-host/dist/index.js');
+  Object.assign(host, { encodedInputs, fixtureInputs, paramsOf });
   let last = flag('last') && { dir: flag('last'), tag: flag('last') };
   if (!last) last = lastRelease();
   if (!last) return say('BLOCKED', 'tool versions: there is no last release: no release/<version> tag and no --last; no tool was compared');
   const [before, now] = [await toolsOf(last.dir), await toolsOf(root)];
   const breaks = breakFiles();
-  const changed = [...now].filter(([name, t]) => before.has(name) && before.get(name).version !== t.version);
+  const changed = [...now].filter(([key, t]) => before.has(key) && before.get(key).version !== t.version);
   if (!changed.length) say('PASS', `tool versions: no job tool's version differs from ${last.tag}'s`);
-  for (const [name, tool] of changed) {
-    const old = before.get(name);
+  for (const [key, tool] of changed) {
+    const { name } = tool;
+    const old = before.get(key);
     const head = `tool versions: ${name} ${old.version} -> ${tool.version}: `;
     const fixtures = (tool.job?.qualification?.fixtures ?? []).filter((f) => { try { return takes(tool.params, paramsOf(tool.job.schema.params, f.params)); } catch { return true; } });
     const delta = tool.job?.delta ?? {};
