@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
 
-use crate::device::{Backend, Device};
+#[cfg(target_os = "macos")]
+use crate::device::Backend;
+use crate::device::Device;
 
 const UNCLAIMED: usize = 64;
 
