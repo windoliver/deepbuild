@@ -200,9 +200,21 @@ fn a_required_extension_the_import_doesnt_read_is_refused_naming_it() {
         let fault = import(&file, "", 0, &|_| None).err().expect("a refusal");
         assert_eq!(code(&fault), "extension_required", "{fault}");
         assert!(fault.starts_with("params/sha256: "), "{fault}");
-        assert!(fault.contains(unread) && fault.contains("convert"), "{fault}");
-        assert_eq!(mesh(&file, &json!(0)).err().as_deref(), Some(fault.as_str()));
-        assert!(import(&tetrahedron_listing("extensionsUsed", unread), "", 0, &|_| None).is_ok());
+        assert!(
+            fault.contains(unread) && fault.contains("convert"),
+            "{fault}"
+        );
+        assert_eq!(
+            mesh(&file, &json!(0)).err().as_deref(),
+            Some(fault.as_str())
+        );
+        assert!(import(
+            &tetrahedron_listing("extensionsUsed", unread),
+            "",
+            0,
+            &|_| None
+        )
+        .is_ok());
     }
     let read = tetrahedron_listing("extensionsRequired", "KHR_mesh_quantization");
     assert!(import(&read, "", 0, &|_| None).is_ok());

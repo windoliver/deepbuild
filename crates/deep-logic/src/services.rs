@@ -9,14 +9,14 @@
 
 use std::fmt;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::Arc;
 
 use deep_sandbox_wasmtime::Import;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
-use crate::piece::{Item, PAGE, align8, clash, h64, refusal};
+use crate::piece::{align8, clash, h64, refusal, Item, PAGE};
 
 /// A service's answers to `requests` (each `request` bytes) for the step at `t` flicks: each
 /// request's result, `result` bytes, in order; Err names why it couldn't answer.

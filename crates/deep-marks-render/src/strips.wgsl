@@ -3,7 +3,7 @@
 
 struct View {
     size: vec2<f32>,
-    pad: vec2<f32>,
+    shift: vec2<f32>,
 }
 
 struct Paint {
@@ -45,12 +45,17 @@ fn vs_strip(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
     let x = f32(select(x0, x1, corner.x == 1u));
     let y = f32(y0 + corner.y * rows);
     var out: Strip;
-    out.pos = vec4(x / view.size.x * 2.0 - 1.0, 1.0 - y / view.size.y * 2.0, 0.0, 1.0);
+    let at = vec2(x, y) + view.shift;
+    out.pos = vec4(at.x / view.size.x * 2.0 - 1.0, 1.0 - at.y / view.size.y * 2.0, 0.0, 1.0);
     out.x0 = x0;
     out.y0 = y0;
     out.alpha = s.z;
     out.paint = s.w;
     return out;
+}
+
+fn on_canvas(s: Strip) -> vec2<f32> {
+    return s.pos.xy - view.shift;
 }
 
 fn coverage(s: Strip) -> f32 {
@@ -59,12 +64,13 @@ fn coverage(s: Strip) -> f32 {
     }
     if (s.alpha & 0x80000000u) != 0u {
         let r = rects[s.alpha & 0x7fffffffu];
-        let p = floor(s.pos.xy);
+        let p = floor(on_canvas(s));
         let c = clamp(min(r.zw, p + 1.0) - max(r.xy, p), vec2(0.0), vec2(1.0));
         return floor(c.x * c.y * 255.0 + 0.5) / 255.0;
     }
-    let col = u32(s.pos.x) - s.x0;
-    let row = u32(s.pos.y) - s.y0;
+    let c = on_canvas(s);
+    let col = u32(c.x) - s.x0;
+    let row = u32(c.y) - s.y0;
     let idx = s.alpha + col * 4u + row;
     return f32((alphas[idx >> 2u] >> ((idx & 3u) * 8u)) & 0xffu) / 255.0;
 }
@@ -274,7 +280,7 @@ fn painted(p: Paint, at: vec2<f32>) -> vec4<f32> {
 
 @fragment
 fn fs_strip(s: Strip) -> @location(0) vec4<f32> {
-    return painted(paints[s.paint], s.pos.xy) * coverage(s);
+    return painted(paints[s.paint], on_canvas(s)) * coverage(s);
 }
 
 fn unpremultiply(c: vec3<f32>, a: f32) -> vec3<f32> {
@@ -462,7 +468,7 @@ fn fs_pop(s: Strip) -> @location(0) vec4<f32> {
     let at = vec2<i32>(s.pos.xy);
     var src = textureLoad(image, at, 0) * p.color.x;
     if p.k.z != 0u {
-        src = src * textureLoad(mask, at, 0).r;
+        src = src * textureLoad(mask, vec2<i32>(on_canvas(s)), 0).r;
     }
     let bg = textureLoad(backdrop, at, 0);
     let res = compose(blend(src, bg, p.k.x), bg, p.k.y);

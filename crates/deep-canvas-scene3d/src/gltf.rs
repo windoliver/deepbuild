@@ -525,7 +525,10 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             m.tangents = tangents;
         }
         if colors.len() == m.positions.len() && !colors.is_empty() {
-            for (k, name) in ["color.r", "color.g", "color.b", "color.a"].iter().enumerate() {
+            for (k, name) in ["color.r", "color.g", "color.b", "color.a"]
+                .iter()
+                .enumerate()
+            {
                 let encode = |v: f64| match k {
                     3 => v,
                     _ => deep_canvas::color::srgb_encode(v),
