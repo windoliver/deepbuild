@@ -66,6 +66,7 @@ mod merge;
 mod op_transition;
 mod opframe;
 mod others;
+mod over_limit;
 mod paint;
 mod parity;
 mod particles;
@@ -1133,6 +1134,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)
+                        .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
@@ -1150,6 +1152,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
