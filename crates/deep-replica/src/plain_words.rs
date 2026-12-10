@@ -102,30 +102,28 @@ mod lane {
             .unwrap_or(0)
             + 60_000;
         let mut shown = notifications(&events);
-        let first = home("rows")?;
-        let printed_first = seeded(&first, &fixtures.join("plain-words.rows.jsonl"), None)
-            .and_then(|_| printed(&first))
-            .map_err(|why| format!("deep can't print the fixture run: {why}"));
-        let _ = std::fs::remove_dir_all(first.parent().unwrap_or(&first));
-        shown.extend(printed_first?);
-        let second = home("states")?;
+        let root = home("runs")?;
         let lines = every
             .iter()
             .map(Value::to_string)
             .collect::<Vec<_>>()
             .join("\n");
-        let second_run = std::fs::write(second.join("every-state.jsonl"), lines)
-            .map_err(|why| why.to_string())
-            .and_then(|_| seeded(&second, &second.join("every-state.jsonl"), Some(now)))
-            .and_then(|text| Fixture::parse(&text))
-            .map_err(|why| format!("the hub can't write the second run's rows: {why}"))
+        let runs = seeded(&root, &fixtures.join("plain-words.rows.jsonl"), None)
+            .map_err(|why| format!("deep can't print the fixture run: {why}"))
+            .and_then(|_| {
+                std::fs::write(root.join("every-state.jsonl"), lines)
+                    .map_err(|why| why.to_string())
+                    .and_then(|_| seeded(&root, &root.join("every-state.jsonl"), Some(now)))
+                    .and_then(|text| Fixture::parse(&text))
+                    .map_err(|why| format!("the hub can't write the second run's rows: {why}"))
+            })
             .and_then(|recorded| {
-                let lines = printed(&second)
-                    .map_err(|why| format!("deep can't print the second run: {why}"))?;
+                let lines =
+                    printed(&root).map_err(|why| format!("deep can't print the runs: {why}"))?;
                 Ok((recorded, lines))
             });
-        let _ = std::fs::remove_dir_all(second.parent().unwrap_or(&second));
-        let (recorded, lines) = second_run?;
+        let _ = std::fs::remove_dir_all(root.parent().unwrap_or(&root));
+        let (recorded, lines) = runs?;
         shown.extend(lines);
 
         let mut cx = deep_replica::headless_context();
