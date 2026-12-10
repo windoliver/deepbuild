@@ -1,0 +1,54 @@
+Base commit: 1c55869618feab0f3be243530e77e1e0ed6185f5 (origin/main, detached)
+Run in this worktree at the base, which holds only these test files (uncommitted).
+Machine: Mac17,10, macOS 27.2 arm64, 18 cores, Node v26.14.0, vitest 5.0.5, rustc 1.99.1 (58cf8f9c3 2026-10-13)
+CARGO_TARGET_DIR=<worktree>/target, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0
+
+Result: INCONCLUSIVE. The suite did not run at the base: the throttle gave no test grant in two 30-minute waits, and
+the hour a change's testing may take was spent. It was not run bare.
+
+== Build
+scripts/lease cargo build --locked --bin deep-text --bin deep-canvas-render
+2026-12-10, finished in 13m 52s, exit 0.
+
+== Run 1
+node scripts/throttle.mjs test --wait 30 -- env NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target npx vitest run --root tests/acceptance/1496 --no-file-parallelism --testTimeout=600000
+2026-12-10T22:36:44Z to 23:06:44Z, one-minute load 64.72 before, 60.98 after
+INCONCLUSIVE no grant: no test grant came within 30 min
+exit 3
+
+== Run 2 (the same command)
+2026-12-10T23:06:56Z to 23:38:18Z, one-minute load 62.59 before, 82.98 after
+INCONCLUSIVE no grant: no test grant came within 30 min
+exit 3
+
+== Type check
+npx tsc -p tests/acceptance/1496/tsconfig.json: exit 0, no diagnostics.
+
+== What the base binaries answer (one probe of the built base binaries, not a run of these tests)
+- deep-canvas-render check and raster of 한국어 텍스트 in the clean look: refused,
+  {"ok":false,"code":"text.glyph_missing", issues naming {"item":"text","grapheme":"한"}, then 국, …}. No base face
+  maps any letter of the seven fixtures (each face's character map read test-side), so every fixture is refused.
+- deep-canvas-render look {"list":"shipped"}: clean, notebook_pencil, chalk, dark_math; each fallback list is
+  ["cjk","arabic","emoji"].
+- deep-text graphemes of क्षमा करें: breaks [3,5,6,7,10], so क्ष is already one grapheme at the base.
+- raster glyph rows carry font, id, grapheme, role, advance, outline (glyph frame, y down) and transform; runs style
+  rows by grapheme ("accent", "muted"); hit answers {"item":"text","index":0} and texts.text.carets one a boundary.
+- The planted font folder works at the base: a copy of deep-canvas-render beside a fonts folder whose
+  NotoSansArabic-Regular.ttf has its GSUB, GPOS and GDEF tags renamed draws مساحة in 5 glyphs (6 with the real face)
+  under planted "font_skips_digest", and answers {"ok":false,"code":"font_refused","file":"NotoSansArabic-Regular.ttf"}
+  without it.
+
+== Expected at the base, once a grant comes
+- ac1-scripts.test.ts: all three fail. Check and raster refuse every fixture with text.glyph_missing; every shipped
+  look passes the fallback-order assertions but check refuses the fixtures; the twin finds no face that holds the
+  first script grapheme, so there is no face to take off.
+- ac2-shaping.test.ts: all three fail. The graphemes reading passes ([3,5,6,7,10]) but raster refuses the Hindi,
+  Thai and Hebrew fixtures; the twin can't find the face that draws क्ष.
+- ac3-atlas.test.ts: both fail; render and raster refuse each fixture.
+- ac4-clusters.test.ts: all four fail; raster refuses the Hindi text, and deep-text fit sets it in Inter's .notdef,
+  so the fit check's cut isn't the canvas's.
+- ac5-thai-fit.test.ts: the main test fails (raster refuses the Thai sentence); the planted cut passes, naming the
+  cluster, as the twin is built test-side.
+- ac6-licenses.test.ts: both fail; no bundled face holds the seven scripts, and there is no new face to plant.
+- ac7-size.test.ts: the main test fails before bundling the app, since no face deep-text fonts lists holds any of the
+  seven scripts; the budget test passes.
