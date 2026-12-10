@@ -52,6 +52,7 @@ pub enum Planted {
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
     PricesPixelsAlone,
+    ChargesEveryPass,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,

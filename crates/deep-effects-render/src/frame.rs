@@ -1228,7 +1228,7 @@ impl Post for Shared {
                 "effects",
                 2,
                 vec!["linear", "depth"],
-                0.05,
+                deep_canvas_effects::module::passes::STROKES_NS_PER_PX as f32,
             ),
             pass(SPARKS, "effects", 3, vec!["linear", "depth"], 0.05),
             // #508: the film effects' emission, after the particles, and a plume's haze after the
@@ -1244,7 +1244,13 @@ impl Post for Shared {
             pass(OUTLINE, "effects", 4, vec!["linear", "ids"], 0.06),
             Pass {
                 writes: Vec::new(),
-                ..pass(CHECKS, "effects", 4, vec!["linear"], 0.01)
+                ..pass(
+                    CHECKS,
+                    "effects",
+                    4,
+                    vec!["linear"],
+                    deep_canvas_effects::module::passes::CHECKS_NS_PER_PX as f32,
+                )
             },
             pass(GLOW, "bloom", 0, vec!["linear"], 0.25),
             pass(HAZE, "bloom", 1, vec!["linear"], ns(HAZE)),
