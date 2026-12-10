@@ -1,3 +1,7 @@
 [
-  { "from": "Agents: MCP servers and skills", "to": "Agents", "by": "#1461" }
+  { "from": "Agents: MCP servers and skills", "to": "Agents", "by": "#1461" },
+  { "from": "How each agent reaches DeepBuild", "to": "How agents connect", "by": "#1464" },
+  { "from": "Asks you answered, those that took their default and those decided for you show here once one is settled.", "to": "Nothing decided yet", "by": "#1464" },
+  { "from": "Asks you answered, those that took their default and those decided for you show here once one is settled.", "to": "The hub isn't answering since 08:00", "by": "#1464" },
+  { "from": "diff: e4404801e7da", "to": "diff: origin/cart-fix, a pull request", "by": "#1464" }
 ]

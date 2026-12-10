@@ -75,6 +75,11 @@ impl ColliderSet {
         }
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): the colliders changed since the last step, which a filtered rollback checkpoint marks.
+    pub fn modified_handles(&self) -> &[ColliderHandle] {
+        &self.modified_colliders
+    }
+
     /// Fetch the set of colliders modified since the last call to
     /// `take_modified`
     ///

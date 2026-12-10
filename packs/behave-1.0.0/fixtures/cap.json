@@ -1,0 +1,85 @@
+{
+  "name": "cap",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "b36a782cb499043ec8ba01cceaeebcf1e54b881c36b4eb9706434a4199873502",
+      "writes": {
+        "seen": {
+          "type": "i32",
+          "count": 256
+        },
+        "age": {
+          "type": "i32",
+          "count": 256
+        },
+        "mem": {
+          "type": "f64",
+          "count": 768
+        },
+        "count": {
+          "type": "i32"
+        },
+        "flips": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 8,
+  "expect": {
+    "arrays": {
+      "0": {
+        "count": [
+          32
+        ]
+      },
+      "1": {
+        "count": [
+          32
+        ]
+      },
+      "2": {
+        "count": [
+          32
+        ]
+      },
+      "3": {
+        "count": [
+          32
+        ]
+      },
+      "4": {
+        "count": [
+          32
+        ]
+      },
+      "5": {
+        "count": [
+          32
+        ]
+      },
+      "6": {
+        "count": [
+          32
+        ]
+      },
+      "7": {
+        "count": [
+          32
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "64 agents and 4 targets, every pair in range and cone, under a cap of 32 rays a step: each step asks exactly 32, never all 256 at once."
+}

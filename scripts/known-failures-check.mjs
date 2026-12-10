@@ -91,15 +91,17 @@ const names = (source, name) => source.split('\n').some((line) => [...line.match
 /** Where a skip's test is: its files the tree holds, and whether one names it; null for an ID this check can't place. */
 function place(id) {
   const [runner, ...path] = id.split(' › '), name = path.at(-1) ?? '';
-  const files = (runner.startsWith('cargo ') ? cargoFiles(runner) : [runner])?.filter((file) => existsSync(join(ROOT, file)));
+  const wired = (file) => [file, ...[...read(file).matchAll(/^#\[path = "(.+)"\]/gm)].map(([, path]) => posix.normalize(posix.join(posix.dirname(file), path)))];
+  const files = (runner.startsWith('cargo ') ? cargoFiles(runner)?.flatMap((file) => (existsSync(join(ROOT, file)) ? wired(file) : [file])) : [runner])?.filter((file) => existsSync(join(ROOT, file)));
   if (!files) return null;
   if (!runner.startsWith('cargo ')) return { files, found: files.some((file) => names(read(file), name)) };
   // libtest names a test by its fn's path; a custom harness (`harness = false`) prints a name its source spells out.
   const leaf = name.split('::').at(-1), fn = /^\w+$/.test(leaf) && new RegExp(`\\bfn ${leaf}\\s*\\(`);
   return { files, found: files.some((file) => (fn && fn.test(read(file))) || read(file).includes(JSON.stringify(name))) };
 }
-for (const { id, reason = '', redraft } of skips) {
+for (const { id, reason = '', redraft, retired } of skips) {
   if (redraft && !existsSync(join(ROOT, redraft))) problems.push(`FAIL known-failures.json: skips ${id}: its redraft ${redraft} is not in the tree`);
+  if (retired !== undefined && retired !== true) problems.push(`FAIL known-failures.json: skips ${id}: its retired is ${JSON.stringify(retired)}, not true`);
   const where = place(id);
   if (!where) {
     problems.push(`INCONCLUSIVE known-failures.json: skips ${id}: this check can't place a cargo test named so`);

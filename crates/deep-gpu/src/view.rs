@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::device::{Device, Gpu};
-use crate::encode::{Encode, Pool};
+use crate::encode::{Encode, Job, Pool};
+use crate::failed::{self, Check, FailedBuffer, PlantedBuffer};
 use crate::render::{self, PassQuery, RenderModule, Target};
 use crate::ring::{Mark, Ring, SlotState};
 use crate::stamps::Stamps;
@@ -19,6 +20,9 @@ use crate::surface::{allocate, Handoff, Path, Shown};
 use crate::upload::Uploads;
 
 const MAX_TIMED_PASSES: u32 = 16;
+pub const REPEATED_FAILURES: u32 = 3;
+
+pub type PlantedJob = Arc<dyn Fn(&Device) -> Job + Send + Sync>;
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -154,6 +158,23 @@ pub struct DrawParts {
     pub wait: Duration,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameFailed {
+    pub frame: u64,
+    pub slot: usize,
+    pub buffer: FailedBuffer,
+}
+
+impl FrameFailed {
+    pub fn describe(&self, view: &str) -> String {
+        format!(
+            "view {view} frame {}: {}",
+            self.frame,
+            self.buffer.describe()
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrawTimes {
     pub total: Duration,
@@ -243,6 +264,13 @@ pub struct View {
     /// leaves a slot whose resize failed rendering.
     failing_resizes: u32,
     resize_leaves_rendering: bool,
+    submitted: Vec<Option<(u64, u64)>>,
+    failed: Vec<Option<FailedBuffer>>,
+    awaiting: Vec<Option<u64>>,
+    failed_frames: Vec<FrameFailed>,
+    failed_in_a_row: u32,
+    planted_buffers: Vec<(u64, Vec<PlantedBuffer>)>,
+    planted_jobs: Vec<(u64, PlantedJob)>,
 }
 
 impl View {
@@ -290,6 +318,13 @@ impl View {
             done_while_held: vec![false; n],
             failing_resizes: 0,
             resize_leaves_rendering: false,
+            submitted: vec![None; n],
+            failed: vec![None; n],
+            awaiting: vec![None; n],
+            failed_frames: Vec::new(),
+            failed_in_a_row: 0,
+            planted_buffers: Vec::new(),
+            planted_jobs: Vec::new(),
             config,
         })
     }
@@ -367,11 +402,14 @@ impl View {
         {
             let mut ring = lock(&self.ui.ring);
             for (slot, f) in self.in_flight.iter_mut().enumerate() {
-                if f.take().is_some() {
+                if f.take().is_some() || self.awaiting[slot].take().is_some() {
                     ring.abandon(slot);
                 }
             }
         }
+        self.submitted.fill(None);
+        self.failed.fill(None);
+        self.failed_in_a_row = 0;
         self.device = device;
         for q in &mut self.slot_queries {
             *q = None;
@@ -442,11 +480,13 @@ impl View {
                 self.reallocate(slot)?;
             }
         }
+        self.release_when_stuck();
         let Some((slot, _)) = lock(&self.ui.ring).begin(frame) else {
             return Ok(None);
         };
         self.held[slot] = std::mem::take(&mut self.hold_next);
         self.done_while_held[slot] = false;
+        self.failed[slot] = None;
         let size = self.config.size;
         if self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
             // A failed allocation gives its slot back (#1413): on a healthy device the next
@@ -472,7 +512,7 @@ impl View {
         };
         let settling = self.uploads.flush(&self.device.queue);
         let mut raw_layers = self.module.layers(&self.device, &target);
-        let jobs = if raw_layers.len() == 1 && self.plan.len() == 1 {
+        let mut jobs = if raw_layers.len() == 1 && self.plan.len() == 1 {
             let (name, job) = raw_layers.pop().expect("one layer");
             if name != self.plan[0] {
                 lock(&self.ui.ring).abandon(slot);
@@ -497,7 +537,17 @@ impl View {
             keyed.sort_by_key(|(at, _)| *at);
             keyed.into_iter().map(|(_, job)| job).collect()
         };
+        jobs.extend(
+            self.planted_jobs
+                .iter()
+                .filter(|(at, _)| *at == frame)
+                .map(|(_, job)| job(&self.device)),
+        );
         let before_pool = Instant::now();
+        let first = failed::last_submission(&self.device);
+        if let Some((_, buffers)) = self.planted_buffers.iter().find(|(at, _)| *at == frame) {
+            failed::plant_next_submission(&self.device, buffers);
+        }
         let (encodes, pool_encode, pool_submit) =
             self.pool
                 .run_timed(&self.device.device, &self.device.queue, jobs);
@@ -542,6 +592,7 @@ impl View {
             (encode, submit, submit_end)
         };
         self.in_flight[slot] = Some(epoch);
+        self.submitted[slot] = Some((first, failed::last_submission(&self.device)));
         self.render_done[slot] = None;
         self.times[slot] = None;
         self.draw_times[slot] = None;
@@ -571,7 +622,13 @@ impl View {
             match done {
                 Done::Render => self.render_done[slot] = Some(at),
                 Done::All => {
+                    self.claim_failures();
                     self.in_flight[slot] = None;
+                    if self.failed[slot].is_some() {
+                        self.abandon_failed(slot);
+                        continue;
+                    }
+                    self.failed_in_a_row = 0;
                     let render_done = self.render_done[slot].unwrap_or(at);
                     if let Some(storage) = self.storage[slot].as_ref() {
                         if storage.finish(&self.device).is_err() {
@@ -601,9 +658,97 @@ impl View {
                     } else {
                         lock(&self.ui.ring).gpu_done(slot);
                     }
+                    if let Some((_, last)) = self.submitted[slot] {
+                        self.release_failed(|at| at < last);
+                    }
                 }
             }
         }
+    }
+
+    fn claim_failures(&mut self) {
+        if failed::check() == Check::TrustsWorkDone {
+            return;
+        }
+        let ranges: Vec<(usize, (u64, u64))> = (0..self.submitted.len())
+            .filter(|&slot| self.in_flight[slot].is_some())
+            .filter_map(|slot| self.submitted[slot].map(|range| (slot, range)))
+            .collect();
+        if ranges.is_empty() {
+            return;
+        }
+        let of = |submission: u64| {
+            ranges
+                .iter()
+                .find(|(_, (after, last))| submission > *after && submission <= *last)
+                .map(|(slot, _)| *slot)
+        };
+        for buffer in failed::claim(&self.device, |s| of(s).is_some()) {
+            let slot = of(buffer.submission).expect("claimed for a slot");
+            let frame = lock(&self.ui.ring).frame(slot).unwrap_or_default();
+            self.failed_frames.push(FrameFailed {
+                frame,
+                slot,
+                buffer: buffer.clone(),
+            });
+            self.failed[slot].get_or_insert(buffer);
+        }
+    }
+
+    fn abandon_failed(&mut self, slot: usize) {
+        self.pending_draw[slot] = None;
+        self.failed_in_a_row += 1;
+        let mut ring = lock(&self.ui.ring);
+        ring.failed(slot);
+        if failed::check() == Check::FreesAbandonedAtOnce {
+            ring.abandon(slot);
+        } else {
+            self.awaiting[slot] = self.submitted[slot].map(|(_, last)| last);
+        }
+        drop(ring);
+        if self.failed_in_a_row >= REPEATED_FAILURES {
+            self.failed_in_a_row = 0;
+            self.device.force_loss();
+        }
+    }
+
+    fn release_failed(&mut self, before: impl Fn(u64) -> bool) {
+        let mut ring = lock(&self.ui.ring);
+        for (slot, awaiting) in self.awaiting.iter_mut().enumerate() {
+            if awaiting.is_some_and(&before) {
+                *awaiting = None;
+                ring.abandon(slot);
+            }
+        }
+    }
+
+    fn release_when_stuck(&mut self) {
+        let stuck = self.awaiting.iter().any(Option::is_some)
+            && self.in_flight.iter().all(Option::is_none)
+            && !self.ui.states().contains(&SlotState::Free);
+        if !stuck {
+            return;
+        }
+        self.device.queue.submit(std::iter::empty());
+        if crate::wait::poll(&self.device.device, "view::release_when_stuck").is_ok() {
+            self.release_failed(|_| true);
+        }
+    }
+
+    pub fn failure(&self, slot: usize) -> Option<&FailedBuffer> {
+        self.failed[slot].as_ref()
+    }
+
+    pub fn take_failed_frames(&mut self) -> Vec<FrameFailed> {
+        std::mem::take(&mut self.failed_frames)
+    }
+
+    pub fn plant_buffers(&mut self, plants: Vec<(u64, Vec<PlantedBuffer>)>) {
+        self.planted_buffers = plants;
+    }
+
+    pub fn plant_jobs(&mut self, jobs: Vec<(u64, PlantedJob)>) {
+        self.planted_jobs = jobs;
     }
 
     /// Off the UI thread: waits until `slot`'s frame is done (the virtual clock's wait for the
@@ -695,6 +840,13 @@ impl View {
 
     /// The bytes a slot holds now, as the shell samples them.
     pub fn read(&self, slot: usize) -> Option<Vec<u8>> {
+        if self.failed[slot].is_some() {
+            return None;
+        }
+        self.read_ignoring_status(slot)
+    }
+
+    pub fn read_ignoring_status(&self, slot: usize) -> Option<Vec<u8>> {
         self.storage[slot].as_ref().map(|s| s.read())
     }
 }

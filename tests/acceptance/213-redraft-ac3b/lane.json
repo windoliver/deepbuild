@@ -1,0 +1,1 @@
+{ "alone": true, "why": "it builds deep-show (a cold debug build takes many minutes) and bakes logic items beside a physics world through deep-show run" }

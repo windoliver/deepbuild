@@ -947,8 +947,19 @@ pub(crate) fn captured(
             }),
         );
     }
-    if !args.read.is_empty() {
-        let (keys, fx2, dir) = (args.read.clone(), fx.clone(), out.to_string());
+    let done: Vec<String> = frame
+        .get("read")
+        .and_then(Value::as_object)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    let keys: Vec<String> = args
+        .read
+        .iter()
+        .filter(|k| !done.contains(k))
+        .cloned()
+        .collect();
+    if !keys.is_empty() {
+        let (fx2, dir) = (fx.clone(), out.to_string());
         let models = crate::video::models(evaluated);
         let read = app.worker.run(move |state| -> Result<Value, Value> {
             let device = state.gpu.device();
@@ -976,7 +987,13 @@ pub(crate) fn captured(
             }
             Ok(Value::Object(m))
         })?;
-        frame.insert("read".into(), read);
+        let mut all = frame
+            .get("read")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        all.extend(read.as_object().cloned().unwrap_or_default());
+        frame.insert("read".into(), Value::Object(all));
     }
     if args.targets.contains("checks") && !noop {
         let fx2 = fx.clone();

@@ -66,6 +66,7 @@ pub enum Mark {
     Dropped { frame: u64, slot: usize },
     /// No slot was free, so the frame was skipped.
     Skipped { frame: u64 },
+    Abandoned { frame: u64, slot: usize },
 }
 
 pub struct Ring {
@@ -146,6 +147,10 @@ impl Ring {
         self.slots[slot].state
     }
 
+    pub fn frame(&self, slot: usize) -> Option<u64> {
+        self.slots[slot].frame
+    }
+
     /// The window's new size. A slot drawn at the old size is never shown again; the renderer
     /// reallocates each slot lazily, when it next begins a render in it.
     pub fn resize(&mut self, size: [u32; 2]) {
@@ -193,6 +198,13 @@ impl Ring {
             s.state = SlotState::Free;
             self.mark(Mark::GpuDone { frame, slot });
             self.mark(Mark::Dropped { frame, slot });
+        }
+    }
+
+    pub fn failed(&mut self, slot: usize) {
+        if self.slots[slot].state == SlotState::Rendering {
+            let frame = self.slots[slot].frame.unwrap_or_default();
+            self.mark(Mark::Abandoned { frame, slot });
         }
     }
 
@@ -374,6 +386,7 @@ pub fn audit(record: &[Mark], slots: usize) -> Result<(), String> {
                 s.retiring = false;
             }
             Mark::Dropped { slot, .. } => seen[slot].on_screen = false,
+            Mark::Abandoned { .. } => {}
             Mark::Skipped { frame } => {
                 if let Some(slot) = seen
                     .iter()

@@ -216,6 +216,38 @@
       }
     ]
   },
+  "static.shapes@2": {
+    "program": "696c505f10eec22f81e5b0b6b4b8fa24db3648d7c117d2c48ee06de82792062d",
+    "twins": [
+      {
+        "asset": "b69b774ce5e23b6dac5e496491a543461fa0875f4aba4a5d4af97198c4af0cce",
+        "valid": false,
+        "offset": 324
+      },
+      {
+        "asset": "5dc52df26e08b333309007a6e2c93dcb1253237163815f5e444c64cc4aaa8af2",
+        "valid": false,
+        "offset": 76
+      },
+      {
+        "asset": "cf43574f34aa40dc702a413194be9597662701bdd8805a357e31bfb318c5a259",
+        "valid": false,
+        "offset": 536
+      },
+      {
+        "asset": "2d46691a561574d54d6288029af784e90cf1cbecc662bb7e09c9e1882027bcf3",
+        "valid": false,
+        "offset": 256
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "6165415fd32424ff4d71ebb14b0ed0c53cc53b326a21734d651015e1d6830f89",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
   "pages@1": {
     "program": "a9db9ac7e18feafbb4daa721d7d88cfdf1eea72367634b3518784ea27ef704ef",
     "twins": [
@@ -245,6 +277,28 @@
     "fixtures": [
       {
         "asset": "d658e11221f3ced4e3f592d3221330b385b32305b4f0819e37cc769a91015c83",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
+  "bt.tree@1": {
+    "program": "bf0f7050cf2e44dfcff0a04a35144291afad9f0c62560c98bb3092e85bee0cd0",
+    "twins": [
+      {
+        "asset": "d5588e789a7a6b0adff7db855f31722c92b41bb03824da0fec230b1c85457687",
+        "valid": false,
+        "offset": 528
+      },
+      {
+        "asset": "04d052d6e8285308fde89a738075449a43a02da6123c9b3492a0ec4216a0759a",
+        "valid": false,
+        "offset": 84
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "0f1e0c4b64c579d07e529f2741e27a5e5af63182af29d448aa8358f9f2783731",
         "valid": true,
         "offset": null
       }

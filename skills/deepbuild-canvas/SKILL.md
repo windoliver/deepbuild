@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 87203ee5a8f02c4d91373248d6b85508eb8e3a80d7887bca4a3d3b66fde8857e; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a)
+## Kinds (module set 87203ee5a8f02c4d91373248d6b85508eb8e3a80d7887bca4a3d3b66fde8857e)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -115,6 +115,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - test.rect@1: w: number u [0, 100000] = 100; h: number u [0, 100000] = 100; fill: [r: u8, g: u8, b: u8] | {role} = [255,255,255]
 - test.dot@1: radius: number m [0, 1000] = 0.1; fill: [r: u8, g: u8, b: u8] | {role} = [255,255,255]
 - score.music@1: instruments: {ID → {source: sampled {library, preset} | pluck {preset, overrides} | synth {preset} | {type, preset}, stem?: name, bass?: bool}}; events: {ID → {at: time | flick, inst: ID, pitch: name | f32, dur: f32 | text, vel?: 0..1, pan?, gain?: dB, attack?, release?, bend?, vib?, strum?: s}}; loop: {from: text, to: text} (each a bar:beat); stems: {name → sha256}
+- anim.layer@1: target: item ID; order: text; blend: replace | add | multiply | mix; influence: 0..1 | {keys: {ID → {t: time, value: 0..1}}} | text; mute: bool; solo: bool; mask: [text]; placements: [{clip: ID, slots: {name → ID}, start: time}]
 - test.defaults@1: count: number u [0, 100] = 1; pace: slow | fast = "slow"; reach: [x: u, y: u, z: u] = [1,2,3]; tint: {r: 0..1, g: 0..1, b: 0..1} = {"b":0,"g":0.5,"r":1}
 - arch.wall@1: a: [m, m] m; b: [m, m] m; thickness: m m = 0.2; height: m m = 2.7; justify: center | left | right = "center"; outside: left | right | none = "none"; cut_height: m m = 1.2; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}
 - arch.opening@1: wall: wall ID; type: door | window = "door"; at_along: m m = 0; width: m m = 0.9; height: m m = 2.1; sill: m m = 0; swing: in | out = "in"; hinge: left | right = "left"; open: 0..1 = 0; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}
@@ -130,6 +131,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - gpu.material@1: about: string ≤ 400 (chars); inputs: {name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed}); steps: {step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256; source: {wgsl: asset ID}; outputs: {name → step ID | number | bool | [number | bool] | {from?, texture?, texture3d?, storage?, readback?, instances?}} (blend: replace | over | add | multiply | screen); determinism: exact | same_machine | live_only; cost: {ns_per_px?: f32, ns_per_element?: f32}; resolution: full | half | quarter | {of: <input>, scale: ratio}; fallback: none | look; uses: [<operator>@<major>]; origin: shipped | pack | composed; chain: effects | finish; order: key (fractional); applies_to: view | collection; elements: u32 ≤ 1048576 | {from: <op>.<output>, max: u32 ≤ 1048576}; workgroup: 64 | 128 | 256 | [8, 8] | [16, 16]; after: [operator ID]; fuse: pixel_wise | none; offset_max: m
 - gpu.pass@1: about: string ≤ 400 (chars); inputs: {name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed}); steps: {step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256; source: {wgsl: asset ID}; outputs: {name → step ID | number | bool | [number | bool] | {from?, texture?, texture3d?, storage?, readback?, instances?}} (blend: replace | over | add | multiply | screen); determinism: exact | same_machine | live_only; cost: {ns_per_px?: f32, ns_per_element?: f32}; resolution: full | half | quarter | {of: <input>, scale: ratio}; fallback: none | look; uses: [<operator>@<major>]; origin: shipped | pack | composed; chain: effects | finish; order: key (fractional); applies_to: view | collection; elements: u32 ≤ 1048576 | {from: <op>.<output>, max: u32 ≤ 1048576}; workgroup: 64 | 128 | 256 | [8, 8] | [16, 16]; after: [operator ID]; fuse: pixel_wise | none; offset_max: m
 - gpu.compute@1: about: string ≤ 400 (chars); inputs: {name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed}); steps: {step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256; source: {wgsl: asset ID}; outputs: {name → step ID | number | bool | [number | bool] | {from?, texture?, texture3d?, storage?, readback?, instances?}} (blend: replace | over | add | multiply | screen); determinism: exact | same_machine | live_only; cost: {ns_per_px?: f32, ns_per_element?: f32}; resolution: full | half | quarter | {of: <input>, scale: ratio}; fallback: none | look; uses: [<operator>@<major>]; origin: shipped | pack | composed; chain: effects | finish; order: key (fractional); applies_to: view | collection; elements: u32 ≤ 1048576 | {from: <op>.<output>, max: u32 ≤ 1048576}; workgroup: 64 | 128 | 256 | [8, 8] | [16, 16]; after: [operator ID]; fuse: pixel_wise | none; offset_max: m
+- paint.layer@1: onto: [item ID]; density: px per m; size: 2048 | 4096; stamps: {list: <logic>.occurrences, kind}; shapes: [shape name]
 - graph@1: graph: {nodes: [{id: ID, w: u, h: u, group?: ID, item?: item ID}], edges: [{id: ID, a: node ID, b: node ID, min_len?: u16}]}; layout: {algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; a layout that mixes takes no algo or seed); memory: {node ID → [rank: u32, order: u32, x: u, y: u]}; groups: box | none; layouts: {layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own); route: {mode?: name, clearance?: u}; flow: {unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit, or m per unit for a flow.flow3d ribbon; with it, each node is as tall as its larger flow and each edge a band value × scale wide)
 - logic@1: program: asset ID; debug: asset ID; step_rate: Hz; clock: fixed | on_input; due: name; open: name; finish: name; reads: [control ID | reading ID | path]; writes: {name → {type, count?: u32, interpolate?, unit?}}; emits: {kind → {fields, max_per_step?: u16, always_visible?: bool, offset?: bool}}; fires: {world → [input ID]}; budget: {fuel?: integer, memory?: number, stack?: number}; checkpoint: {every?: integer, budget?: bytes}; assets: [asset ID | {gen: <pack>.<provider>, params}]; links: [{name, asset: asset ID}]; saves: {slots?: integer, request?: name, ends?: name, migrate?}; carry: {request: name, out: [name]}; carry_in: {arrays: {name → {type, count?: u32}}, accepts: [sha256]}; profile: {arrays: {name → {type, count?: u32}}, request: name}; settings: {name → number}; preview: {reads?: [control ID | path], writes?: {name → {type, count?: u32}}}; services: {service@major → {max_per_step: u16}}; mirrors: [{array: path, at: name}]; fog: {grid: <logic>.<name> (i32, two bits a player), size: [cols, rows], origin?: [x, z], cell?: m}; pages: {max: u32, slots: u16, moves?: u8, lead?: u8, init?: zero | {asset: asset ID} | {gen: <pack>.<provider>, params}, written_max?: integer, web_max?: integer}; parallel: {blocks: u8, out?: [{at: name, stride: integer}], scratch?: [{at: name, bytes: integer}], fuel?: integer}; process: {kinds: [name]}; circuit: {nodes: [name], parts: [{id, kind, …}]}; lanes: {graph: {paths: [path ID], two_way?: [path ID], speed: {path ID → m/s}, bays: {name → [x, y]}, join?: m}, vehicle: {length, width, gap, speed, accel, decel, lift?: {max, speed}}}; separation: {movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}; source: {paths: [path], build: {toolchain: text, lockfile: path, target: text, command: [text]}} (paths and the lockfile are repo paths; toolchain is name@version; target is wasm32-unknown-unknown); wasm: text (the program's bytes, which the hub inlines)
 - world.cells@1: cell_size: m; anchor: <logic ID>.<vec3>; load_radius: u16; unload_radius: u16; max_resident_cells: u16; cells: {cell → {doc: sha256, bounds: [[x, y, z], [x, y, z]]}} (a cell's key is "[cx,cz]", two whole numbers)
@@ -208,7 +210,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### data.layout@1
 
-- fn.table@1, nav.graph@1, nav.graph@2, nav.graph@3, pages@1, table.layout@1, streams@1
+- fn.table@1, nav.graph@1, nav.graph@2, nav.graph@3, nav.graph@4, static.shapes@1, static.shapes@2, pages@1, table.layout@1, streams@1
 
 ### device.class@1
 
@@ -240,7 +242,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### logic.service@1
 
-- physics.cast@1
+- physics.cast@1, physics.query_sync@1
 
 ### mark@1
 

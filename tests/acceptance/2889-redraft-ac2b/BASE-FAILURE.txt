@@ -1,0 +1,30 @@
+Base run of tests/acceptance/2889-redraft-ac2b at f982cff48a, Dec 9: NOT RUN (INCONCLUSIVE), no build grant.
+
+The build the tests need waited 30 minutes for a grant and never started (12:37 to 13:07 PST):
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The wait passed the brief's 20 minutes, so per the brief only the type-check ran, and vitest did not:
+
+$ npx tsc -p tests/acceptance/2889-redraft-ac2b/tsconfig.json
+tsc exit 0
+
+Neither test has run at the base, so neither has been seen to fail there. Below is what the base code says they should
+read. It is read from the code, not observed:
+
+- The charged-total test: at the base `calibrate` has no `recorded` field. It ignores the field and tries to time the
+  shipped and fixture graphs on the noop device. If that device writes no pass timestamps, calibrate refuses
+  (`crates/deep-gpu-layer/src/calibrate.rs`: `refused("no_timestamps", ...)`), and the test should fail at "calibrate
+  answers the recorded run, not a refusal". I did not check whether the noop device has timestamps. If it answers,
+  its rows are the shipped and fixture graphs, and the test should fail at "calibrate's graphs hold a row for
+  recorded.overlapping@1".
+- The twin: `--planted adds_whole_intervals` is not a planted name at the base (`Planted::parse` in
+  `crates/deep-gpu-layer/src/main.rs` gives `bad_input()`). It should fail at
+  "deep-gpu run --backend noop --planted adds_whole_intervals exits 0".
+
+Rerun with:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/2889-redraft-ac2b --testTimeout=600000
