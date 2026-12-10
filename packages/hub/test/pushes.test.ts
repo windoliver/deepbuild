@@ -117,3 +117,23 @@ it("the real hub pushes the app a server written into the agents' folder, on the
     sock.destroy();
   });
 }, 60_000);
+
+it('a terminal subscription that ends while its first read waits is pushed nothing and read no more', async () => {
+  let reads = 0;
+  let answer: (grid: Obj) => void = () => undefined;
+  const played: ((call: Obj) => void)[] = [];
+  const pushed: string[] = [];
+  const pushes = new Pushes({
+    agents: () => ({}), watched: () => ({ read: [], run: [] }), feed: () => 0, push: (sub) => pushed.push(sub),
+    played: (listener) => played.push(listener),
+    cells: () => { reads += 1; return reads === 1 ? new Promise<Obj>((done) => { answer = done; }) : Promise.resolve(grid(['$ ls', '', ''], reads)); },
+  });
+  const subscribing = pushes.subscribeTerminal('app:9', 's9');
+  pushes.unsubscribe('app:9');
+  answer(grid(['$', '', ''], 1));
+  await subscribing;
+  for (const listener of played) listener({ call: 'terminal_open', terminal: 't9' });
+  await sleep(10);
+  expect(reads, 'the ended subscription is read no more').toBe(1);
+  expect(pushed).toEqual([]);
+});

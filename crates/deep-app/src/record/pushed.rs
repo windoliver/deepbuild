@@ -148,3 +148,83 @@ pub fn pushed_at() -> u64 {
 pub fn model(key: &str) -> Option<Value> {
     PUSHED.with(|pushed| pushed.borrow().models.get(key).cloned())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    use serde_json::{json, Value};
+
+    use super::{model, poll, PUSHED};
+    use crate::hub::HubClient;
+
+    fn stand_in(name: &str, answer: fn(usize, &str) -> Vec<Value>) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("dh5014{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("hub.sock");
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut writer = stream.try_clone().unwrap();
+            writeln!(writer, "{}", json!({ "v": 1, "hello": "deep-hub" })).unwrap();
+            for (n, line) in BufReader::new(stream).lines().enumerate() {
+                let said: Value = serde_json::from_str(&line.unwrap()).unwrap();
+                for out in answer(n, said["id"].as_str().unwrap_or_default()) {
+                    writeln!(writer, "{out}").unwrap();
+                }
+            }
+        });
+        socket
+    }
+
+    fn agents_after_subscribing(socket: &PathBuf) -> Option<Value> {
+        let client = HubClient::connect(socket).expect("the stand-in hub's hello");
+        PUSHED.with(|pushed| {
+            let mut pushed = pushed.borrow_mut();
+            pushed.client = Some(client);
+            pushed.call("agents.subscribe", json!({}));
+        });
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until && model("agents") != Some(json!({ "x": 3 })) {
+            poll(true);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        model("agents")
+    }
+
+    #[test]
+    fn a_push_that_comes_before_its_subscribe_reply_is_applied_after_the_model_it_changes() {
+        let socket = stand_in("early", |_, id| {
+            vec![
+                json!({ "id": id, "agents": { "x": 3 } }),
+                json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 1 } } }),
+            ]
+        });
+        assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
+    }
+
+    #[test]
+    fn a_subscription_the_hub_cuts_off_is_subscribed_again_on_the_same_connection() {
+        let socket = stand_in("cut", |n, id| match n {
+            0 => vec![
+                json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 1 } } }),
+                json!({ "id": id, "error": { "code": "fell_behind" } }),
+            ],
+            _ => vec![json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 3 } } })],
+        });
+        assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
+    }
+
+    #[test]
+    fn a_subscribe_the_hub_refused_is_asked_again_on_the_same_connection() {
+        let socket = stand_in("refused", |n, id| match n {
+            0 => vec![json!({ "id": id, "error": { "code": "busy" } })],
+            _ => vec![json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 3 } } })],
+        });
+        assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
+    }
+}
