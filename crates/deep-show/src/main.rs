@@ -169,7 +169,6 @@ fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
-/// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
@@ -1373,6 +1372,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
                 "prices_pixels_alone" => Planted::PricesPixelsAlone,
+                "charges_every_pass" => Planted::ChargesEveryPass,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -1456,6 +1456,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
+                "beside_panics" => Planted::BesidePanics,
                 other => terminal::planted(other)?,
             }),
         },
@@ -2318,7 +2319,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         }
     }
     let mut registry = assemble(build_set(), held)
-        .with_costs(costs)
+        .with_costs(kit::modules::priced(costs))
         .timed(clock_ns);
     if let Some(StartPlanted::Seal(fault)) = planted {
         registry = registry.plant(fault);
@@ -2530,8 +2531,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let stdin = io::stdin();
-    let mut lines = stdin.lock().lines();
+    let mut lines = io::stdin().lock().lines();
     if command == "canvas" {
         // A line that is not UTF-8 was read to its end: it is one that can't be read.
         let next = || match lines.next()? {

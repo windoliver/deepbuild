@@ -1,0 +1,26 @@
+#1553 base run, at f982cff48a (the merge base) plus the suite's commits, 2026-12-09, this Mac (load average about 70 on 18 cores)
+
+Built first, each under scripts/lease (PATH=/opt/homebrew/opt/rustup/bin first):
+- npm ci --no-audit --no-fund, npm run build --workspaces: exit 0
+- cargo build --locked --bin deep-show: exit 0
+- cargo build --locked --release -p deep-app --bin deep-app --features canvas-fixture: exit 0
+- node node_modules/typescript/bin/tsc -p tests/acceptance/1553/tsconfig.json: exit 0, no diagnostics
+
+deep-hook was copied, not built: `scripts/lease cargo build --locked -p deep-hook` got no build grant in its 8 minutes (exit 3), and the hub won't start without it (a first run at 13:49 stopped every hub test at "no deep-hook is built under <checkout>/target"). The binary at target/debug/deep-hook was copied from the #1553 job's own checkout, built from the same sources as this base for these crates. `cargo tree --locked --offline -p deep-hook -e normal,build --prefix none | grep ^deep-` here gives deep-contracts, deep-hook and deep-local-socket only, and the change touches none of them. The copy's sha256 is 9f5a25a8ca3e913a0d61422e7b9d01b537dec8c675b961b43559c57f1183f680.
+
+Run: node scripts/throttle.mjs test --wait 50 -- npx vitest run --root tests/acceptance/1553 --no-file-parallelism
+14:21 to 14:53 (the grant took most of it), vitest 5.0.5, exit 1: Test Files 4 failed (4), Tests 6 failed | 1 passed (7)
+
+Per test:
+- ac1-texels "an app at scale 2 takes a picture of 800 × 600 texels …": FAILED, BLOCKED before the criterion's assertion. The canvas core refuses the suite's document:
+    AssertionError: BLOCKED: the document is presented: {"rev":1, … "issues":[{"check":"document.validate","code":"role_unresolved","severity":"error","ids":[],"path":"items/line/params/paint/fill/role: text","actual":null,"what":"marks2d.frame can't evaluate this", …}], … "outcome":"refused", …}: expected 'refused' to be 'presented'
+- ac2-move "the panel following the hub paints a 400 × 300 picture within 500 ms …": FAILED, BLOCKED, the same refusal.
+- ac2-move "a planted panel that keeps its scale 2 picture after the move fails …": FAILED, BLOCKED, the same refusal.
+- ac3-once "a revision an app takes at scales 2, 1, 2, 1, 2 is rasterized once …": FAILED, BLOCKED, the same refusal.
+- ac3-once "a planted hub whose canvas core rasterizes the revision at every canvas.drawn …": FAILED, BLOCKED: the base hub refuses the plant name at its start:
+    Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=deep-show-rasterizes-each-drawn: … Error: DEEP_HUB_PLANT=deep-show-rasterizes-each-drawn names no planted program
+- ac4-taste "one person's taste call … reads PASS in scripts/taste.mjs": FAILED at its assertion, as intended at the base:
+    AssertionError: INCONCLUSIVE: git tracks no taste record for #1553; record one person's call naming merge-base-scale-2.png and change-scale-2.png by SHA-256: expected 0 to be greater than 0
+- ac4-taste "a planted record made by an agent, unapproved, reads INCONCLUSIVE and never PASS": PASSED.
+
+Not proven: criteria 1 to 3 were not seen failing at their own assertions. The suite's document fills its one-point line with the role `text`, which the base's canvas core doesn't resolve (role_unresolved), so every test that shows it stops BLOCKED at the show. That is a fault of this suite, not of the base, and the test files are left unchanged here: it needs a blind redraft that fills the line with a role the look holds, such as `muted`, the role #393's rect builder defaults to and the base's own rect@1 examples fill with (crates/deep-show/src/kinds.rs); not tried here.
