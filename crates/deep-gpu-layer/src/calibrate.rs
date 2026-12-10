@@ -601,7 +601,14 @@ fn verdict(rows: Vec<Value>, outside: Outside) -> Value {
     })
 }
 
-fn recorded_graph(g: &Value) -> Option<(&str, usize, f64, Vec<Vec<[f64; 2]>>)> {
+struct RecordedGraph<'a> {
+    name: &'a str,
+    stages: usize,
+    estimate: f64,
+    runs: Vec<Vec<[f64; 2]>>,
+}
+
+fn recorded_graph(g: &Value) -> Option<RecordedGraph<'_>> {
     let pair = |p: &Value| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]);
     let run = |r: &Value| r.as_array()?.iter().map(pair).collect::<Option<Vec<_>>>();
     let stages = usize::try_from(g["stages"].as_u64()?)
@@ -612,19 +619,25 @@ fn recorded_graph(g: &Value) -> Option<(&str, usize, f64, Vec<Vec<[f64; 2]>>)> {
         .iter()
         .map(run)
         .collect::<Option<Vec<_>>>()?;
-    let whole_frames = |r: &Vec<[f64; 2]>| !r.is_empty() && r.len() % stages == 0;
-    (!runs.is_empty() && runs.iter().all(whole_frames)).then_some((
-        g["name"].as_str()?,
+    let whole_frames = |r: &Vec<[f64; 2]>| !r.is_empty() && r.len().is_multiple_of(stages);
+    (!runs.is_empty() && runs.iter().all(whole_frames)).then_some(RecordedGraph {
+        name: g["name"].as_str()?,
         stages,
-        g["estimate_ns"].as_f64()?,
+        estimate: g["estimate_ns"].as_f64()?,
         runs,
-    ))
+    })
 }
 
 fn recorded(planted: Option<Planted>, graphs: &[Value]) -> Value {
     let (mut rows, mut outside) = (Vec::new(), Outside::default());
     for g in graphs {
-        let Some((name, stages, estimate, runs)) = recorded_graph(g) else {
+        let Some(RecordedGraph {
+            name,
+            stages,
+            estimate,
+            runs,
+        }) = recorded_graph(g)
+        else {
             return refused(
                 "bad_input",
                 "a recorded graph is {name, stages, estimate_ns, runs: [[[begin_ns, end_ns], …]]}, each run whole frames of `stages` passes",
