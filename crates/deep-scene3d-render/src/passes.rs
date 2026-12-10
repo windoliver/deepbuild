@@ -46,7 +46,12 @@ pub(super) fn resolve_pipelines(
     };
     let accumulate =
         accumulates.then(|| full_screen("previous_fs", target(LINEAR, Some(blend)), None));
-    let first = first_sample.then(|| full_screen("first_sample_fs", target(LINEAR, None), None));
+    let color_entry = if first_sample {
+        "first_sample_fs"
+    } else {
+        "color_fs"
+    };
+    let color = (samples > 1).then(|| full_screen(color_entry, target(LINEAR, None), None));
     let resolve = full_screen(
         "resolve_fs",
         target(IDS, None),
@@ -58,7 +63,7 @@ pub(super) fn resolve_pipelines(
             bias: Default::default(),
         }),
     );
-    (resolve, accumulate, first)
+    (resolve, accumulate, color)
 }
 
 /// The geometry pass into `drawn`'s multisampled targets, then the pass resolving their object
@@ -124,27 +129,17 @@ pub(super) fn geometry_pass<'a>(
     crop: Option<[u32; 4]>,
 ) {
     let color = &drawn.color.0;
-    let resolve_target = drawn
-        .color
-        .1
-        .as_ref()
-        .filter(|_| drawn.first_sample.is_none());
-    // A resolved color is all that's kept of the multisampled one.
-    let color_store = match resolve_target {
-        Some(_) => wgpu::StoreOp::Discard,
-        None => wgpu::StoreOp::Store,
-    };
     deep_gpu::alloc::outside(|| {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(GEOMETRY_PASS),
             color_attachments: &[
                 Some(wgpu::RenderPassColorAttachment {
                     view: color,
-                    resolve_target,
+                    resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                        store: color_store,
+                        store: wgpu::StoreOp::Store,
                     },
                 }),
                 Some(wgpu::RenderPassColorAttachment {
@@ -190,7 +185,7 @@ pub(super) fn geometry_pass<'a>(
             pass.draw(0..6, 0..*count);
         }
         drop(pass);
-        if let (Some((pipeline, bind)), Some(linear)) = (&drawn.first_sample, &drawn.color.1) {
+        if let (Some((pipeline, bind)), Some(linear)) = (&drawn.color_resolve, &drawn.color.1) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(RESOLVE_PASS),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {

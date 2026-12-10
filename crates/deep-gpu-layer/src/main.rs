@@ -79,6 +79,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -1201,10 +1202,6 @@ pub struct App {
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
-}
-
 impl App {
     /// The app's planted program as the compositor's render crate names it (#1561).
     pub(crate) fn composed(&self) -> Option<deep_groups_render::Planted> {
@@ -1436,6 +1433,16 @@ fn main() {
     if let Some(n) = fail_reopen {
         worker.run(move |state| state.gpu.fail_reopens(n));
     }
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
     }
@@ -1462,16 +1469,6 @@ fn main() {
         Path::ZeroCopy
     } else {
         Path::Copy
-    };
-    let gpu = match worker.call(|state| state.gpu.clone()) {
-        Ok(gpu) => gpu,
-        Err(reason) => {
-            println!(
-                "{}",
-                json!({"ok": false, "code": "no_device", "reason": reason})
-            );
-            std::process::exit(1);
-        }
     };
     let mut app = App {
         cx: window::headless_context(gpu),

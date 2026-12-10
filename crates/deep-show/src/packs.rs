@@ -52,9 +52,11 @@ thread_local! {
     /// Each version this process admitted, by its ID and folder, with its manifest (#1720): the
     /// canvas side builds its store afresh for every call, and a version's check runs once, not on
     /// each. The hub stages a pack in a folder named by its digest, so a folder never changes.
+    // cache: entries one per admitted pack version not yet swept, bytes their manifests and packs
     static ADMITTED: RefCell<HashMap<(String, PathBuf), (Value, Pack)>> = RefCell::new(HashMap::new());
     /// The logic module's check of each version's libraries and interfaces, by its manifest's hash
     /// (#3044): it compiles and runs every fixture, seconds a pack, which each call paid again.
+    // cache: entries one per pack version's manifest checked, bytes each check's reply
     static LIB_CHECKS: RefCell<HashMap<String, Value>> = RefCell::new(HashMap::new());
 }
 
@@ -597,10 +599,23 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
             .module_planted
             .as_deref()
             .filter(|p| deep_canvas_motion::cues::planted(p))
-            .map(|p| &*Box::leak(p.to_string().into_boxed_str())),
+            .map(planted_expander),
         counts_after_expanding: module == Some(PLANTED[0]),
         copies_items_per_nested: module == Some(PLANTED[1]),
     }
+}
+
+fn planted_expander(name: &str) -> &'static str {
+    // cache: entries one per planted expander name the scenarios name, bytes those names
+    static NAMED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut named = NAMED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(kept) = named.iter().find(|n| **n == name) {
+        return kept;
+    }
+    // cache: entries one per planted expander name the scenarios name, bytes those names
+    let kept = &*Box::leak(name.to_string().into_boxed_str());
+    named.push(kept);
+    kept
 }
 
 /// #202's planted expander: an instance's inputs walked through a std hash map, whose order a
@@ -608,6 +623,7 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
 /// until the order differs from the previous walk's, which three inputs would match by chance.
 fn walk_in_hash_order(inputs: serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
     thread_local! {
+        // cache: entries 1, bytes the last walk's input names
         static LAST: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let last = LAST.with(|l| l.borrow().clone());

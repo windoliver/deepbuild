@@ -317,13 +317,24 @@ pub fn open_doc(
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
     let hooks = effects::operator_hooks(app.planted);
+    let sky = holds_sky(doc);
     let doc = doc.clone();
     let on = On::of(app);
-    open_with(&on, size, timings, with_stage, samples, move |fx| {
+    let opened = open_with(&on, size, timings, with_stage, samples, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
         fx.op_images = images;
-    })
+    })?;
+    if sky {
+        compile_sky(app)?;
+    }
+    Ok(opened)
+}
+
+fn holds_sky(doc: &Value) -> bool {
+    doc["items"]
+        .as_object()
+        .is_some_and(|items| items.values().any(|item| item["kind"] == "sky@1"))
 }
 
 /// What a session runs on: the render thread, the handoff its slots take, the backend and the
@@ -484,6 +495,17 @@ pub fn core_targets(app: &mut App, want: deep_scene3d_render::targets::Want) -> 
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             lock(&s.shared).setup(&device, move |renderer, _| renderer.core.want = want);
+            Ok(())
+        })
+        .map_err(|e| refused("no_session", e))
+}
+
+fn compile_sky(app: &mut App) -> Result<(), Value> {
+    app.worker
+        .run(move |state| -> Result<(), String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            lock(&s.shared).setup(&device, |renderer, device| renderer.compile_sky(device));
             Ok(())
         })
         .map_err(|e| refused("no_session", e))

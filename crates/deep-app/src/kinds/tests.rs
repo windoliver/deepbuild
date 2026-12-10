@@ -648,3 +648,20 @@ fn the_scope_counts_the_other_open_asks_with_the_same_key() {
         "Answering saves it for this task"
     );
 }
+
+#[test]
+fn the_fold_keeps_the_tool_events_of_a_session_with_a_plan_and_no_others() {
+    let mut keeps = Keeps::default();
+    let mut kept = |event: Value| keeps.keeps(&event);
+    assert!(kept(
+        json!({"kind": "ask.created", "id": "A", "session": "s1"})
+    ));
+    assert!(!kept(json!({"kind": "tool.before", "session": "s1"})));
+    assert!(kept(
+        json!({"kind": "plan.proposed", "writer": "core", "data": {"ask": "ask:A"}})
+    ));
+    assert!(kept(json!({"kind": "tool.before", "session": "s1"})));
+    assert!(kept(json!({"kind": "tool.after", "session": "s1"})));
+    assert!(!kept(json!({"kind": "tool.before", "session": "s2"})));
+    assert!(!kept(json!({"kind": "machine.slept"})));
+}

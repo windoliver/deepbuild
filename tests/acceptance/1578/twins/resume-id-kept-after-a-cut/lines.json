@@ -1,0 +1,21 @@
+{
+  "packages/hub/src/resume-id.ts": [
+    {
+      "find": [
+        "  if (!existsSync(ledger)) return undefined;",
+        "  const { generation, next, stopped } = metaOf(ledger);",
+        "  return stopped ? { generation, next } : undefined;"
+      ],
+      "wrong": ["  return existsSync(ledger) && !metaOf(ledger) ? undefined : { generation: 0, next: 0 };"]
+    }
+  ],
+  "packages/hub/src/server.ts": [
+    {
+      "find": ["    this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;"],
+      "wrong": [
+        "    this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;",
+        "    keepResumeId(this.root.dir, this.root.ledger, this.resume);"
+      ]
+    }
+  ]
+}
