@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: unaccounted.test.ts builds deep-drive with env-plants under a build grant into target/debug and runs it twice, one replica process after another, each opening 200 taste cards with a 1 MiB picture, capturing each picture and reading the process's footprint after each", "slow": ["unaccounted.test.ts"] }

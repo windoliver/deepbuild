@@ -710,3 +710,10 @@ fn text_end(text: &str, offset: usize) -> usize {
     }
     end
 }
+
+impl KindRow {
+    pub(super) fn of(name: &str, entry: Value, example: Option<String>) -> Self {
+        let entry = deep_canvas_scene3d::building::rules::listed(name, entry);
+        KindRow { entry, example }
+    }
+}

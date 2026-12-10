@@ -407,7 +407,7 @@ struct Maps {
     // bit 1 for a terrain plate's horizon table (#1381).
     has: vec4<u32>,
     // x: the normal map's scale; y: the occlusion strength; z: the alpha cutoff (mask);
-    // w: the alpha mode's coverage from the base color factor alone.
+    // w: the base color map's filter taps.
     values: vec4<f32>,
 };
 
@@ -2421,7 +2421,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         var cutoff = ALPHA_CUTOFF;
         if (in.flags & MAPS) != 0u {
             m = mapped(in, geometric, m.s, g);
-            cutoff = maps.values.z;
+            cutoff = mask_cutoff(in, g);
         }
         m.s = overlaid(m.s, in, local_n, geometric);
         // A material operator's normal replaces the mapped one, its coat's bends the coat alone,

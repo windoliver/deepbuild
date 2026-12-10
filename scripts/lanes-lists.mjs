@@ -539,6 +539,7 @@ timed.push('tests/acceptance/2892/first-frame.test.ts');
 alone.push('tests/acceptance/172-redraft-2892/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/210-redraft-2892/');
 alone.push('tests/acceptance/192/packs-redraft-2892/');
 byHand.push('tests/acceptance/172/hashes.test.ts', 'tests/acceptance/1490/picks.test.ts');
+byHand.push('tests/acceptance/490-redraft-2/opening.test.ts');
 byHand.push('tests/acceptance/192/packs/outside.test.ts', 'tests/acceptance/210/ac6-web-export.test.ts');
 alone.push('tests/acceptance/1041/');
 alone.push('tests/acceptance/1045/');
@@ -1337,6 +1338,8 @@ redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/accepta
 byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
+redrafted['tests/acceptance/1578/card.test.ts'] = 'tests/acceptance/1578-redraft-card-1/';
+byHand.push('tests/acceptance/1578/card.test.ts');
 
 const redrafted4382 = {
   'tests/acceptance/2661/ac6-canvas-record.test.mjs': 'tests/acceptance/2661-ac6-redraft-4382/',
@@ -1378,3 +1381,11 @@ redrafted['tests/acceptance/4037/ac2-step-and-non-manifold.test.ts'] = 'tests/ac
 byHand.push('tests/acceptance/4037/ac2-step-and-non-manifold.test.ts');
 redrafted['tests/acceptance/1870/panel-placeholder.test.ts'] = 'tests/acceptance/1870-redraft-ac3a/';
 byHand.push('tests/acceptance/1870/panel-placeholder.test.ts');
+const redrafted3227 = [...['ask', 'findings', 'idview', 'review', 'session', 'shots', 'stable'].map((name) => [`tests/acceptance/456/${name}.test.ts`, 'tests/acceptance/456-redraft-3227/']), ['tests/acceptance/457/ac9-budgets.test.ts', 'tests/acceptance/457-redraft-3227/']];
+Object.assign(redrafted, Object.fromEntries(redrafted3227));
+byHand.push(...redrafted3227.map(([path]) => path));
+const redrafted1582 = [['65', ['proofs', 'routes', 'sends', 'redraft-1580/answers', 'redraft-1579-ac11/sends', 'redraft-1579/answers', 'redraft-1579/proof', 'redraft-1579/proofs']],
+  ['1580', ['plan', 'take-over', 'words']], ['1583', ['channel']], ['1606', ['channels']], ['1945', ['root-plan']], ['3252', ['surfaces']]]
+  .flatMap(([suite, files]) => files.map((file) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1582b/`]));
+Object.assign(redrafted, Object.fromEntries(redrafted1582));
+byHand.push(...redrafted1582.map(([path]) => path));

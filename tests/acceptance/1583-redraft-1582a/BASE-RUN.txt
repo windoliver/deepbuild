@@ -1,0 +1,15 @@
+1583-redraft-1582a at base f982cff48a: PASS, 7 of 7 cases in channel.test.ts (vitest's default reporter, which names no case when all pass). Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1583-redraft-1582a
+
+---- run-1583.log ----
+started 2026-12-09T23:13:42Z
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/1583-redraft-1582a
+
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  15:37:10
+   Duration  7.25s (tests 93%, transform 5%, import 2%)
+
+exit=0 ended 2026-12-09T23:37:17Z load: { 5.64 12.54 19.04 } cores: 18
+

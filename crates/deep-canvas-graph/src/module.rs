@@ -200,6 +200,17 @@ fn register(
         "oracles": ["analytic"],
         "codes": ["unknown_kind"],
     }));
+    let mut flows = board();
+    flows["title"] = json!("Flows");
+    flows["items"]["flow"]["params"]["flow"] = json!({"unit": "W", "scale": 2});
+    for (edge, value) in [4, 3, 1, 3].into_iter().enumerate() {
+        flows["items"]["flow"]["params"]["graph"]["edges"][edge]["value"] = json!(value);
+    }
+    r.fixture("flows", flows, None).sidecar(json!({
+        "checks": [{"kind": "document.validate"}],
+        "oracles": ["analytic"],
+        "codes": ["unknown_kind"],
+    }));
     // #399: a parent's two children tie in their rank, listed out of ID order, so only a layout
     // that breaks the tie by ID places them as the reference does.
     r.fixture("tie", tie_board(), None).sidecar(json!({

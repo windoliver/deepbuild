@@ -48,6 +48,7 @@ struct Language {
     entries: HashMap<&'static str, (Entry, Option<&'static str>)>,
 }
 
+// fixed: the app's copy tables, parsed on first use
 static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
     TABLES
         .iter()
@@ -67,6 +68,7 @@ fn parse(
     text: &'static str,
 ) -> Result<HashMap<&'static str, (Entry, Option<&'static str>)>, String> {
     let json: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    // fixed: the copy tables' keys and strings, leaked once while LANGUAGES is parsed
     let leak = |s: &str| -> &'static str { Box::leak(s.to_owned().into_boxed_str()) };
     let Value::Object(map) = json else {
         return Err("a table is an object of keys".into());
@@ -133,6 +135,7 @@ fn source_hash(english: &Value) -> String {
 }
 
 /// The hash of each source entry, by key.
+// fixed: the hash of each English entry, computed on first use
 static SOURCE_HASHES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let source: Value = serde_json::from_str(TABLES[0].1).expect("copy/en.json is JSON");
     source
@@ -268,8 +271,13 @@ fn entry_in(at: usize, key: &'static str) -> Option<&'static Entry> {
 /// The planted translation of `key` in the language at `at`: each of its strings repeated until it holds at least twice
 /// as many characters as its English, and at least twice.
 fn twice(at: usize, key: &'static str) -> Option<&'static Entry> {
+    // cache: entries one per copy key per language, bytes a key and an entry reference each
     static TWICE: LazyLock<Mutex<HashMap<(usize, &'static str), &'static Entry>>> =
         LazyLock::new(Mutex::default);
+    let mut cache = TWICE.lock().ok()?;
+    if let Some(made) = cache.get(&(at, key)) {
+        return Some(*made);
+    }
     let languages = &*LANGUAGES;
     let (Some((shown, _)), Some((english, _))) = (
         languages[at].entries.get(key),
@@ -279,6 +287,7 @@ fn twice(at: usize, key: &'static str) -> Option<&'static Entry> {
     };
     let long = |s: &'static str, english: &str| -> &'static str {
         let (n, want) = (s.chars().count().max(1), 2 * english.chars().count());
+        // cache: entries one per string of a copy key per language, bytes twice its English each
         Box::leak(s.repeat(want.div_ceil(n).max(2)).into_boxed_str())
     };
     let made = match (shown, english) {
@@ -302,10 +311,10 @@ fn twice(at: usize, key: &'static str) -> Option<&'static Entry> {
                 .unwrap_or(""),
         )),
     };
-    let mut cache = TWICE.lock().ok()?;
     Some(
         *cache
             .entry((at, key))
+            // cache: entries one per copy key per language, bytes one repeated entry each
             .or_insert_with(|| Box::leak(Box::new(made))),
     )
 }
@@ -327,6 +336,7 @@ pub fn hub(said: &str) -> String {
 
 /// One sentence of the hub's read as a `hub.` entry: the entry with the most English of its own first.
 fn hub_one(said: &str) -> Option<String> {
+    // fixed: the English hub. entries, sorted on first use
     static HUB: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| {
         let mut hub: Vec<(&'static str, &'static str)> = LANGUAGES[0]
             .entries

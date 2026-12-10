@@ -52,6 +52,7 @@ pub fn panel_name(application: &str, panel: &str) -> &'static str {
 }
 
 fn intern(name: &str) -> &'static str {
+    // cache: entries one per slot the mounted panels declare, bytes those slots' dock names
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let mut names = NAMES
         .get_or_init(|| Mutex::new(HashSet::new()))
@@ -60,6 +61,7 @@ fn intern(name: &str) -> &'static str {
     if let Some(interned) = names.get(name) {
         return interned;
     }
+    // cache: entries one per slot the mounted panels declare, bytes those slots' dock names
     let interned: &'static str = Box::leak(name.to_owned().into_boxed_str());
     names.insert(interned);
     interned

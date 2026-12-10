@@ -126,6 +126,7 @@ fn types(bytes: &[u8]) -> Types {
 thread_local! {
     /// Each program compiled once per page, by its bytes: the player's one thread compiles a
     /// program the first time a world opens it.
+    // cache: entries one per program and size the bundle runs, bytes those programs and modules
     static MODULES: RefCell<HashMap<Vec<u8>, WebAssembly::Module>> = RefCell::new(HashMap::new());
 }
 

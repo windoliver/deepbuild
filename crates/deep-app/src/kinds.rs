@@ -227,6 +227,44 @@ pub fn hold(events: &[Value], handle: &str) -> Option<Hold> {
     hold
 }
 
+#[derive(Default)]
+pub struct Keeps {
+    asked: std::collections::HashMap<String, String>,
+    planned: std::collections::HashSet<String>,
+}
+
+impl Keeps {
+    pub fn keeps(&mut self, event: &Value) -> bool {
+        let kind = event["kind"].as_str().unwrap_or_default();
+        let session = event["session"].as_str();
+        if let ("ask.created", Some(session)) = (kind, session) {
+            self.asked.insert(states::handle(event), session.to_owned());
+        }
+        let planned = event["data"]["ask"]
+            .as_str()
+            .filter(|_| kind == "plan.proposed");
+        if let Some(session) = planned.and_then(|ask| self.asked.get(ask)) {
+            self.planned.insert(session.clone());
+        }
+        let family = kind.split('.').next().unwrap_or_default();
+        match family {
+            "tool" => session.is_some_and(|session| self.planned.contains(session)),
+            _ => KEPT.contains(&family) || KEPT_SESSION.contains(&kind),
+        }
+    }
+}
+
+const KEPT: [&str; 11] = [
+    "ask", "approval", "plan", "decision", "landing", "commit", "run", "deadline", "default",
+    "doc", "task",
+];
+const KEPT_SESSION: [&str; 4] = [
+    "session.start",
+    "session.end",
+    "session.gone",
+    "session.archived",
+];
+
 /// The ask.created event of `handle`.
 pub fn find<'a>(events: &'a [Value], handle: &str) -> Option<&'a Value> {
     events

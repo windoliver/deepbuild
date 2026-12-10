@@ -133,6 +133,7 @@ pub struct ChromeOperator {
     pub plan: Plan,
 }
 
+// fixed: the shipped chrome operators, which the app registers once
 static OPERATORS: Mutex<Option<HashMap<String, Arc<ChromeOperator>>>> = Mutex::new(None);
 
 pub fn register_operator(name: &str, operator: ChromeOperator) {

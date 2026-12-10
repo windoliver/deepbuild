@@ -27,6 +27,7 @@ static DECODE_MS: AtomicU64 = AtomicU64::new(0);
 static ON_ASK: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
+    // cache: entries one per frame drawn in the scenario's run_ms, bytes each frame's start and painted slots
     static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
 }
 

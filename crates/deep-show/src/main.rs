@@ -367,6 +367,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "close" => return Some(Call::Close(doc()?)),
         "session_table" => return Some(Call::SessionTable),
+        "review_kit" | "kit_run" => return review::parse_call(name, c).map(Call::Review),
         "encode_qualify" => return Some(Call::EncodeQualify(c.get("tool")?.as_str()?.to_string())),
         "frame_hash" | "frame_planes" => {
             let frames = c.get("frames")?.as_array()?.iter().map(|f| {
@@ -1201,7 +1202,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1623,11 +1624,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         installed,
         plugin_entries,
         gallery: optional(input.get("gallery"), |g| Some(PathBuf::from(g.as_str()?)))?,
-        review_model: optional(input.get("review_model"), |m| {
-            m.get("name")?.as_str()?;
-            m.get("replies")?.as_array()?;
-            Some(m.clone())
-        })?,
+        review_model: review::model(input.get("review_model"))?,
         corpus_runs,
         sessions,
         processes,
@@ -1729,6 +1726,7 @@ fn live(startup: &'static Startup, line: &str) -> Value {
             live::show(&mut hub)
         }
         Some(options) => match watch::parse(options, call) {
+            // fixed: the live run's scenario, from the one line it reads
             Some(options) => watch::run(Box::leak(Box::new(scenario)), startup, options),
             None => bad_input(),
         },
@@ -2485,6 +2483,7 @@ fn main() {
     let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
+        // fixed: the process's startup, sealed once before the first line
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),
         Err(err) => {
             let mut line = json!({

@@ -11,6 +11,7 @@
 
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_shell::ui::RenderImage;
 use serde_json::{json, Value};
 
@@ -201,11 +202,28 @@ pub fn pinned_doc(pin: &Value) -> Option<&str> {
         .filter(|doc| doc.starts_with("doc:"))
 }
 
+static MANIFESTS_HELD: Gauge = Gauge::new(
+    "MANIFESTS", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    Place::Heap,
+    256,
+    1_048_576,
+);
+static DECODED_HELD: Gauge = Gauge::new(
+    "DECODED", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    Place::Heap,
+    256,
+    67_108_864,
+);
+
 thread_local! {
-    /// Each manifest read, by its hash: the store holds content by hash, so a manifest never changes.
-    static MANIFESTS: RefCell<HashMap<String, Vec<Listed>>> = RefCell::new(HashMap::new());
-    /// Each picture decoded, by its hash, for the card to draw.
-    static DECODED: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::new(HashMap::new());
+    // cache: entries 256, bytes 1_048_576
+    static MANIFESTS: RefCell<Kept<String, Vec<Listed>>> = RefCell::new(Kept::new(&MANIFESTS_HELD));
+    // cache: entries 256, bytes 67_108_864
+    static DECODED: RefCell<Kept<String, Option<Arc<RenderImage>>>> = RefCell::new(Kept::new(&DECODED_HELD));
+}
+
+fn listed_bytes(listed: &[Listed]) -> u64 {
+    (listed.len() * (std::mem::size_of::<Listed>() + 64)) as u64
 }
 
 /// The file the evidence store holds under `sha256`.
@@ -224,7 +242,9 @@ pub fn of(events: &[Value], ask: &Value) -> Vec<Listed> {
         return Vec::new();
     };
     MANIFESTS.with(|kept| {
-        if let Some(listed) = kept.borrow().get(manifest) {
+        let mut kept = kept.borrow_mut();
+        kept.turn();
+        if let Some(listed) = kept.get(&manifest.to_owned()) {
             return listed.clone();
         }
         let listed = stored(manifest)
@@ -232,8 +252,8 @@ pub fn of(events: &[Value], ask: &Value) -> Vec<Listed> {
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .map(|manifest| listed(&manifest))
             .unwrap_or_default();
-        kept.borrow_mut()
-            .insert(manifest.to_owned(), listed.clone());
+        kept.insert(manifest.to_owned(), listed.clone(), listed_bytes(&listed));
+        kept.evict();
         listed
     })
 }
@@ -241,7 +261,8 @@ pub fn of(events: &[Value], ask: &Value) -> Vec<Listed> {
 /// A manifest's pictures, kept as if the store had been read.
 #[cfg(test)]
 pub(crate) fn keep(manifest: &str, listed: Vec<Listed>) {
-    MANIFESTS.with(|kept| kept.borrow_mut().insert(manifest.to_owned(), listed));
+    let bytes = listed_bytes(&listed);
+    MANIFESTS.with(|kept| kept.borrow_mut().insert(manifest.to_owned(), listed, bytes));
 }
 
 /// A manifest's pictures; one with an entry that names no hash and size lists none.
@@ -264,18 +285,34 @@ fn listed(manifest: &Value) -> Vec<Listed> {
         .unwrap_or_default()
 }
 
-/// A picture as GPUI paints it, decoded from the evidence store once; `None` for one that doesn't decode.
+/// Starts a card's draw: the pictures it draws stay held while it draws them, and those drawn before may go.
+pub fn turn() {
+    DECODED.with(|decoded| decoded.borrow_mut().turn());
+}
+
+/// A picture as GPUI paints it, decoded from the evidence store while it stays held; `None` for one that doesn't decode.
 pub fn image(sha256: &str) -> Option<Arc<RenderImage>> {
     DECODED.with(|decoded| {
-        decoded
-            .borrow_mut()
-            .entry(sha256.to_owned())
-            .or_insert_with(|| decode(sha256))
-            .clone()
+        let mut decoded = decoded.borrow_mut();
+        let key = sha256.to_owned();
+        if let Some(image) = decoded.get(&key) {
+            return image.clone();
+        }
+        let (image, bytes) =
+            decode(sha256).map_or((None, 0), |(image, bytes)| (Some(image), bytes));
+        decoded.insert(key.clone(), image.clone(), bytes);
+        let evicted = decoded.evict();
+        match evicted.into_iter().find_map(|(_, held)| held) {
+            Some(held) if crate::plain::planted("decoded-gives-evicted") => {
+                decoded.insert(key, Some(held.clone()), bytes);
+                Some(held)
+            }
+            _ => image,
+        }
     })
 }
 
-fn decode(sha256: &str) -> Option<Arc<RenderImage>> {
+fn decode(sha256: &str) -> Option<(Arc<RenderImage>, u64)> {
     let bytes = std::fs::read(stored(sha256)?).ok()?;
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
@@ -288,5 +325,9 @@ fn decode(sha256: &str) -> Option<Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::shell::frame(rgba)])))
+    let bytes = rgba.len() as u64;
+    Some((
+        Arc::new(RenderImage::new([image::shell::frame(rgba)])),
+        bytes,
+    ))
 }

@@ -917,6 +917,7 @@ fn keys_value(v: &mut View<'_>) -> Result<(), OpError> {
 
 thread_local! {
     /// The planted twin's kept key index, by item.
+    // cache: entries one per test.kit.keys item the planted twin steps, bytes an ID and an index each
     static KEPT: std::cell::RefCell<BTreeMap<String, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
@@ -1168,6 +1169,7 @@ pub fn sneak() -> Module {
 // the two run in.
 
 thread_local! {
+    // cache: entries 1, bytes the item ID a test-kit-order build's operator a last ran on
     static LAST_A: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 

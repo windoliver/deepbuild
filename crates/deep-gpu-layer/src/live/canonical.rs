@@ -190,13 +190,13 @@ pub(super) fn render_canonical(
     let mut operators: Vec<Value> = Vec::new();
     let mut seen = BTreeSet::new();
     for m in &timer.marks[..timer.n] {
-        if seen.insert(m.name) {
-            let res = if m.name == "test.burn" {
+        if seen.insert(&*m.name) {
+            let res = if &*m.name == "test.burn" {
                 resolution
             } else {
                 1.0
             };
-            operators.push(json!({"operator": m.name, "resolution": res}));
+            operators.push(json!({"operator": &*m.name, "resolution": res}));
         }
     }
     let claims = plants.planted == Some(Planted::ClaimsMsaaOverSingleSample);

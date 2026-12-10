@@ -8,7 +8,7 @@ use super::super::events::{
 };
 use super::super::geometry::{Pixels, Point};
 use super::super::keys::{Action, KeyContext, Keystroke, Matched, Modifiers};
-use super::{DispatchNode, FocusId, Window};
+use super::{AccessNode, DispatchNode, FocusId, Window};
 
 impl Window {
     pub fn on_mouse_event<E: 'static>(
@@ -326,6 +326,16 @@ impl Window {
             .into(),
             cx,
         );
+    }
+
+    pub fn press_access_node(&mut self, node: &AccessNode, cx: &mut App) {
+        self.access_press = Some(node.path.clone());
+        self.simulate_click(node.bounds.center(), Modifiers::none(), cx);
+        self.access_press = None;
+    }
+
+    pub fn pressed_by_name(&self) -> bool {
+        self.access_press.is_some()
     }
 
     pub fn simulate_keystrokes(&mut self, keystrokes: &str, cx: &mut App) {

@@ -17,6 +17,7 @@ mod occluded;
 mod paths;
 mod pixels;
 pub mod review;
+pub mod review_kit;
 pub mod scale;
 mod scene;
 pub mod uv;

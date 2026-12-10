@@ -933,6 +933,7 @@ impl hub::Hub<'_> {
             forms: self.forms,
             loads: BTreeMap::new(),
             compares: self.compares,
+            layer_pictures: self.layer_pictures,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,
