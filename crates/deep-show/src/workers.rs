@@ -59,7 +59,7 @@ pub fn set_priority(priority: Priority) {
 
 /// The machine's performance cores: on Apple silicon the first performance level's physical
 /// cores, elsewhere every core the process may use.
-fn performance_cores() -> usize {
+pub(crate) fn performance_cores() -> usize {
     #[cfg(target_os = "macos")]
     {
         let mut n: libc::c_int = 0;

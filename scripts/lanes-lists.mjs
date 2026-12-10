@@ -1337,6 +1337,8 @@ redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/accepta
 byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
+redrafted['tests/acceptance/1578/card.test.ts'] = 'tests/acceptance/1578-redraft-card-1/';
+byHand.push('tests/acceptance/1578/card.test.ts');
 
 const redrafted4382 = {
   'tests/acceptance/2661/ac6-canvas-record.test.mjs': 'tests/acceptance/2661-ac6-redraft-4382/',
@@ -1376,3 +1378,5 @@ Object.assign(redrafted, Object.fromEntries(redrafted4688RefMacs.map((path) => [
 byHand.push(...redrafted4688RefMacs);
 redrafted['tests/acceptance/4037/ac2-step-and-non-manifold.test.ts'] = 'tests/acceptance/4037/redraft-ac2-a/';
 byHand.push('tests/acceptance/4037/ac2-step-and-non-manifold.test.ts');
+redrafted['tests/acceptance/1870/panel-placeholder.test.ts'] = 'tests/acceptance/1870-redraft-ac3a/';
+byHand.push('tests/acceptance/1870/panel-placeholder.test.ts');

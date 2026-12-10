@@ -1039,7 +1039,7 @@ impl Shipped {
             Some((on, at)) if on == id => at,
             _ => now_ms(),
         };
-        if !self.kept.takes_press(id, at) {
+        if !window.pressed_by_name() && !self.kept.takes_press(id, at) {
             return;
         }
         self.rows = SidebarRows {
@@ -1059,11 +1059,12 @@ impl Shipped {
 
     /// Reads the Agents page's model; a changed one draws.
     fn read_agents(&mut self, cx: &mut Context<Self>) {
-        let page = crate::record::call("agents.read", json!({}));
-        if page.is_some() && page != self.agents {
-            self.agents = page;
-            cx.notify();
-        }
+        crate::record::call_off(self, "agents.read", json!({}), cx, |this, page, cx| {
+            if page.is_some() && page != this.agents {
+                this.agents = page;
+                cx.notify();
+            }
+        });
     }
 
     /// Opens the Terminal tab of `session`'s page on what the hub's canvas core holds for it.
@@ -1183,22 +1184,6 @@ impl Shipped {
             tab.outline = outline;
         }
         cx.notify();
-    }
-
-    /// Reads the open tab's grid; a new revision draws.
-    fn read_terminal(&mut self, cx: &mut Context<Self>) {
-        let Some(tab) = self.terminal.as_mut() else {
-            return;
-        };
-        let call = json!({"call": {"call": "cells", "session": tab.session, "tab": "terminal"}});
-        let screen = crate::record::call("canvas.user", call)
-            .as_ref()
-            .and_then(cells::Screen::from_reply);
-        let revision = |screen: &Option<cells::Screen>| screen.as_ref().map(|s| s.revision);
-        if revision(&screen) != revision(&tab.screen) {
-            tab.screen = screen;
-            cx.notify();
-        }
     }
 }
 
@@ -1994,8 +1979,8 @@ impl Render for Shipped {
                 let planted_nothing = crate::plain::planted("hub-down-nothing-needs-you")
                     && matches!(empty, crate::empties::Empty::Unreachable { .. });
                 let mut drawn: Vec<AnyElement> = Vec::new();
-                // #3282's planted list draws its topmost ask row's time 0 wide.
-                let mut plant_left = crate::plain::planted("ask-time-0-wide");
+                // Planted top ask rows: time 0 wide (#3282); word too, or title past its slot (#5067).
+                let mut plants = crate::rows::AskPlants::read();
                 // What's drawn above the rows that scroll: Needs you's heading and what goes under it.
                 let mut heading_ends = None;
                 for (n, item) in items.iter().enumerate() {
@@ -2082,14 +2067,8 @@ impl Render for Shipped {
                                 still: cx.reduce_motion(),
                                 width: self.list_room.get().map(|area| area.width),
                             };
-                            let mut drawn_row =
-                                RowDrawn::of(row, selected, ring, shape, now, window);
+                            let mut drawn_row = plants.of(row, selected, ring, shape, now, window);
                             drawn_row.place = place(n);
-                            if row.id.starts_with("ask:")
-                                && std::mem::replace(&mut plant_left, false)
-                            {
-                                drawn_row.timed = false;
-                            }
                             drawn.push(self.row_in_view(row, drawn_row, window, cx));
                         }
                     }

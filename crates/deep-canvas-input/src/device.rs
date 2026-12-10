@@ -3,7 +3,6 @@ use serde_json::{json, Map, Value};
 use crate::track::{Device, Entry, Track, Writer};
 
 pub const REGISTRY: &str = "device.class@1";
-pub const MODULE_CAP: usize = 128;
 pub const PLUGIN_CAP: usize = 256;
 pub const MOST_PER_STEP: u64 = 16;
 pub const MOST_WAITING: usize = 64;

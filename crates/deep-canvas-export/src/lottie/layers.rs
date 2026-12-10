@@ -7,7 +7,7 @@ use deep_canvas_marks::relations::{own_box, place_of, placed, Point};
 use deep_canvas_motion::curve::Extrapolate;
 use serde_json::{json, Map, Value};
 
-use super::holds::{self, blend_mode, DRAWN};
+use super::holds::{blend_mode, DRAWN};
 use super::keys::{self, num, Made, Prop};
 use super::{shapes, text, Ctx, Plant, Warning};
 
@@ -592,11 +592,6 @@ pub fn world_box(item: &Value) -> Option<[f64; 4]> {
     let params = item.get("params").and_then(Value::as_object)?;
     let local = own_box(kind, params)?;
     Some(placed(local, place_of(item, Some(local))))
-}
-
-#[allow(dead_code)]
-pub fn listed_kind(kind: &str) -> bool {
-    holds::HELD.contains(&kind) || DRAWN.contains(&kind)
 }
 
 /// The times (export frames) of the keys that move items `ids`, when every channel on them holds

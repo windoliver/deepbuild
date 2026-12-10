@@ -2,6 +2,8 @@ use serde_json::Value;
 
 use super::{refuse, Refused};
 
+pub mod number_marks;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Notation {
     #[default]
@@ -40,6 +42,11 @@ fn raised(unit: &str) -> String {
 pub struct Marks {
     pub group: char,
     pub decimal: char,
+    pub primary: usize,
+    pub secondary: usize,
+    pub minimum_grouping: usize,
+    pub percent_before: &'static str,
+    pub percent_after: &'static str,
 }
 
 impl Default for Marks {
@@ -50,25 +57,29 @@ impl Default for Marks {
 
 impl Marks {
     pub fn of(locale: &str) -> Marks {
-        let language = locale
-            .split(['-', '_'])
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        match language.as_str() {
-            "de" | "es" | "it" | "nl" | "pt" | "da" | "id" | "tr" => Marks {
-                group: '.',
-                decimal: ',',
-            },
-            "fr" | "nb" | "sv" | "fi" | "cs" | "pl" | "ru" | "uk" => Marks {
-                group: '\u{202f}',
-                decimal: ',',
-            },
-            _ => Marks {
-                group: ',',
-                decimal: '.',
-            },
+        number_marks::lookup(locale).marks
+    }
+
+    fn grouped(&self, int: &str) -> String {
+        let digits: Vec<char> = int.chars().collect();
+        let n = digits.len();
+        if self.primary == 0 || n < self.primary + self.minimum_grouping {
+            return int.to_string();
         }
+        let mut cuts = Vec::new();
+        let mut at = self.primary;
+        while at < n {
+            cuts.push(n - at);
+            at += self.secondary.max(1);
+        }
+        let mut out = String::new();
+        for (i, c) in digits.into_iter().enumerate() {
+            if cuts.contains(&i) {
+                out.push(self.group);
+            }
+            out.push(c);
+        }
+        out
     }
 }
 
@@ -142,9 +153,16 @@ impl Format {
                 "—".into()
             };
         };
+        let mut prefix = "";
         let (body, suffix) = match self.notation {
             Notation::Fixed => (self.digits(n.abs(), self.precision), String::new()),
-            Notation::Percent => (self.digits(n.abs() * 100.0, self.precision), "%".into()),
+            Notation::Percent => {
+                prefix = self.marks.percent_before;
+                (
+                    self.digits(n.abs() * 100.0, self.precision),
+                    self.marks.percent_after.into(),
+                )
+            }
             Notation::Compact => self.compact(n.abs()),
             Notation::Duration => (self.duration(n.abs()), String::new()),
             Notation::Clock => {
@@ -170,7 +188,7 @@ impl Format {
             (None, _) => String::new(),
         };
         let more = if self.ellipsis { "…" } else { "" };
-        format!("{sign}{body}{suffix}{unit}{more}")
+        format!("{sign}{prefix}{body}{suffix}{unit}{more}")
     }
 
     fn digits(&self, v: f64, precision: Option<u32>) -> String {
@@ -183,13 +201,11 @@ impl Format {
             Some((i, f)) => (i.to_string(), Some(f.to_string())),
             None => (body, None),
         };
-        let mut grouped = String::new();
-        for (i, c) in int.chars().enumerate() {
-            if !self.ungrouped && i > 0 && (int.len() - i) % 3 == 0 {
-                grouped.push(self.marks.group);
-            }
-            grouped.push(c);
-        }
+        let grouped = if self.ungrouped {
+            int
+        } else {
+            self.marks.grouped(&int)
+        };
         match frac {
             Some(frac) => format!("{grouped}{}{frac}", self.marks.decimal),
             None => grouped,
@@ -228,8 +244,9 @@ impl Format {
         if seconds < 60.0 {
             let p = self.precision.unwrap_or(1);
             let mut text = self.digits(seconds, Some(p));
-            if self.precision.is_none() && text.ends_with(&format!("{}0", self.marks.decimal)) {
-                text.truncate(text.len() - 2);
+            let zero = format!("{}0", self.marks.decimal);
+            if self.precision.is_none() && text.ends_with(&zero) {
+                text.truncate(text.len() - zero.len());
             }
             return format!("{text} s");
         }
