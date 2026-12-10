@@ -107,7 +107,7 @@
   "crates/deep-show/src/kit/manifest.rs": 33,
   "crates/deep-show/src/kit/migration.rs": 29,
   "crates/deep-show/src/kit/mod.rs": 79,
-  "crates/deep-show/src/kit/modules.rs": 65,
+  "crates/deep-show/src/kit/modules.rs": 63,
   "crates/deep-show/src/kit/modules/pointer.rs": 6,
   "crates/deep-show/src/kit/order.rs": 29,
   "crates/deep-show/src/kit/repair.rs": 47,
