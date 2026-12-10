@@ -148,7 +148,6 @@ ring = "0.17"
 libc = "0.2"
 # Issue #1808: a row's title reads in the direction of its first strong character, and one cut short ends at a whole
 # character (the versions already in the tree).
-unicode-bidi = "0.3"
 unicode-segmentation = "1"
 
 # The menu-bar count: the shell has no status item. Versions already in the tree.

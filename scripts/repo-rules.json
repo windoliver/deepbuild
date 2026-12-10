@@ -254,10 +254,6 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #1431: the gauges the app's long-lived caches keep, for its footprint's reading."
         },
-        "unicode-bidi": {
-          "spec": "^0.3",
-          "why": "Issue #1808: a row's title reads in the direction of its first strong character; the version already in the tree."
-        },
         "unicode-segmentation": {
           "spec": "^1",
           "why": "Issue #1808: a title cut short ends at a whole character; the version already in the tree."
