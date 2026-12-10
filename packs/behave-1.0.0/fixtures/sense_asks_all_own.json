@@ -1,0 +1,61 @@
+{
+  "name": "sense_asks_all_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "e76acc8bddd0c2438eb4200bb3f6cc66964fa502d5f5ae0d47db672ad6706f87",
+      "writes": {
+        "seen": {
+          "type": "i32",
+          "count": 1
+        },
+        "age": {
+          "type": "i32",
+          "count": 1
+        },
+        "mem": {
+          "type": "f64",
+          "count": 3
+        },
+        "count": {
+          "type": "i32"
+        },
+        "flips": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "sense_asks_all@1.0.0",
+          "asset": "c96c8e71e070c8e0a9fa9777e64b3645add84b0c18ef15b253c0c115e5ab6127"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 300,
+  "expect": {
+    "arrays": {
+      "181": {
+        "seen": [
+          0
+        ]
+      },
+      "182": {
+        "seen": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "sense_asks_all by its own name: a target walking in at 1 m/s from 13.005 m is first seen at step 182, the step after it first reads 10 m or less."
+}

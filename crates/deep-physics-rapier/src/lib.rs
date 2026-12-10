@@ -30,6 +30,7 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
     PhysicsWorld::default()
 }
 
+mod active_edges;
 mod articulated;
 mod belt;
 pub mod bound;
@@ -44,6 +45,7 @@ mod exact_ray;
 mod follow;
 mod forces;
 pub mod fp;
+mod frame;
 mod glb;
 mod hits;
 mod inputs;
@@ -55,17 +57,22 @@ mod motor_caps;
 mod occurrences;
 mod pairs;
 pub mod planted;
+pub use recorder::{Recorder, Saved};
+mod recorder;
 mod resolved;
 mod rigid_shapes;
 pub mod runner;
 pub mod scene;
 pub mod seam;
+mod segments;
 pub mod shapes;
 mod soft;
 pub mod source;
+mod twin;
 mod vehicle;
 pub use resolved::{build, build_2d};
 use rigid_shapes::{centred, shared};
+pub use twin::Twin;
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
@@ -101,136 +108,6 @@ fn by_ulps(x: f32, ulps: i64) -> f32 {
     (0..ulps.unsigned_abs()).fold(x, |v, _| if ulps > 0 { v.next_up() } else { v.next_down() })
 }
 
-/// #523's planted wrong programs (its Proof: the flywheel, disc and hanging-body fixtures with
-/// their planted twins), each one criterion's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Twin {
-    #[default]
-    None,
-    /// A hinge's `joint_coordinate` is its angle wrapped at ±180°, with no turn count.
-    CoordinateWraps,
-    /// A restored checkpoint keeps no turn count.
-    CheckpointDropsTurns,
-    FlatHitAfterSolve,
-    FlatTouchingKept,
-    FlatLookupPerStep,
-    /// The backend caps as before but writes no `fault {kind: speed_cap}`.
-    SpeedCapSilent,
-    FollowKeepsRotation,
-    FollowSetsOutright,
-    FollowNormalizes,
-    /// A joint's force is its impulse over the whole step, not the substep it came from.
-    ForcePerStep,
-    /// A kinematic solve that ends its iteration cap past its tolerance reports success.
-    SolveCapSuccess,
-    /// #191's test backends, each wrong one way: friction combined by the average and
-    /// restitution by the minimum whatever the world declares; joint limits skipped; `query()`
-    /// blind to collision groups; gravity 2% strong; swept collision off for the whole world; and
-    /// sensors left on the engine's default pair filter, which skips kinematic–static pairs.
-    FrictionAverage,
-    RestitutionMin,
-    BounceHalvedAt60,
-    NoJointLimits,
-    QueryIgnoresGroups,
-    GravityOff2,
-    NoSweep,
-    DefaultPairFilter,
-    /// #182's wrong character controllers: one that climbs steps a quarter higher than its step
-    /// height; one that ignores snap; one whose ground distance is 0.001 m; a character stepped
-    /// as a plain kinematic body; one that keeps its upward speed under a ceiling; one that
-    /// takes a launch only on the ground; a place that keeps its vertical speed; a crouch that
-    /// stands on release; one that resolves each wall of a corner alone; a checkpoint that
-    /// leaves out each character's vertical speed; and one that climbs under 45° whatever the
-    /// body's slope limit.
-    StepsHigher,
-    IgnoresSnap,
-    GroundNear,
-    PlainKinematic,
-    KeepsUpward,
-    LaunchGroundedOnly,
-    PlaceKeepsVertical,
-    StandsOnRelease,
-    EachWallAlone,
-    CheckpointWithoutVertical,
-    SlopeIgnored,
-    /// #2309's: a check that holds `solver.contact_hz` to a quarter of (step rate × substeps), as
-    /// it holds a joint's spring; a contact with a static body held at the same frequency as any
-    /// other; and a world that writes no `contact_hz` held at 30 Hz whatever its step.
-    ContactsAtAQuarter,
-    StaticContactSame,
-    Contact30,
-    /// #2240's wrong wrappers: one that reads `centre_of_mass` and leaves the weight where the
-    /// shapes put it; and one that moves the weight and adds a parallel-axis term to the shapes'
-    /// inertia.
-    CentreIgnored,
-    CentreParallelAxis,
-    /// #2035's wrong drawing across a place: outputs that blend; ones that hold the position but
-    /// blend the rotation; ones that hold a vehicle's chassis but blend its wheels; and a seek
-    /// whose restored run keeps no cut.
-    PlaceBlends,
-    PlaceBlendsRotation,
-    PlaceBlendsWheels,
-    RestoreForgetsPlace,
-    /// #2239's: a wrapper that drops each body's `ccd`, so none starts a sweep of another body.
-    DropsBodyCcd,
-    /// #2241's wrong belts: a wrapper that leaves the contact hook out; one that applies a
-    /// belt's speed along world +X, however its shape use is turned; and one that takes it
-    /// along level ground, not in the contact's plane.
-    BeltWithoutHook,
-    BeltAlongWorldX,
-    BeltAlongLevel,
-    /// #2243's wrong wrappers: one that leaves each moved character body's pose stale until the
-    /// engine's step, so every character body moves against the last step's poses; and one
-    /// whose walker passes into a character body that wants no move, which its own controller
-    /// then moves out of the way.
-    StalePoses,
-    StandingGivesWay,
-    NoCarry,
-    CarryLate,
-    LeaveOnce,
-    CheckpointWithoutStandsOn,
-    CarryTangential,
-    /// #2098's: a check that lets a 2D world through to Rapier in 3D, where it goes on to be
-    /// built; a wind whose gusts read the platform's sin, not the integer lattice hash; and a
-    /// wrapper that reads a body's `inertia` and keeps its shapes'.
-    FlatOnRapier3d,
-    WindNoiseFromSin,
-    InertiaIgnored,
-    InertiaOffDiagonalDropped,
-    /// #2310's wrong wrappers: one that builds every articulated joint as a separate one; one
-    /// that drops an articulated joint's limits; and one that leaves every articulated joint at
-    /// coordinate 0, whatever its two bodies' poses. And the wrapper under its planted check,
-    /// which builds nothing for an articulated joint the engine's trees can't take.
-    LinksSeparate,
-    LinksWithoutLimits,
-    LinksAtZero,
-    TreeCountsOnly,
-    IgnoresFrameBAxis,
-    ShapelessMassIgnored,
-    Small(runner::contact::Small),
-    /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
-    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; one
-    /// without the cutoff; and a check that admits a held central force at any substeps.
-    LawFallsAsR,
-    LawHoldsQvb,
-    LawTakesBv,
-    LawWithoutTwo,
-    LawWithoutCutoff,
-    SubstepsAdmitted,
-    SlidingHeldByStatic,
-    RestingHeldByKinetic,
-    SlipFromEndState,
-    PairRowsIgnored,
-    EveryPairHooked,
-    InertiaTwice,
-    FrictionZero,
-    AngularDamped,
-    GyroscopicOff,
-    SensorDropsSleeping,
-    Kit(planted::Kit),
-    Breaks(breakable::Plant),
-}
-
 /// A Rapier world behind the backend interface.
 #[derive(Default)]
 pub struct Rapier {
@@ -246,6 +123,7 @@ pub struct Rapier {
     /// Each collider's shape use.
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
     exact: std::collections::HashSet<ColliderHandle>,
+    edges: active_edges::Edges,
     parts: seam::Parts,
     step: u64,
     /// The planted twin (#2009 Proof): restore skips the version comparison.
@@ -322,6 +200,7 @@ pub struct Rapier {
     pub threads: usize,
     pub finish_order: bool,
     carry: (Vec<u128>, Vec<u128>),
+    touched: Option<recorder::Touched>,
 }
 
 /// #189's test builds of the physics implementation: a document's every world built as if it
@@ -724,13 +603,12 @@ impl Rapier {
     }
 
     fn state_bytes(&self) -> Vec<u8> {
-        self.state_bytes_of(bincode::serialize(&self.world).expect("a Rapier world serializes"))
+        self.state_bytes_of(frame::rigid(&self.world, self.breaks.all.is_empty()))
     }
 
     fn seeded_state_bytes(&self) -> Vec<u8> {
-        let bytes = bincode::serialize(&self.world).expect("a Rapier world serializes");
         let mut seeded: PhysicsWorld =
-            bincode::deserialize(&bytes).expect("a Rapier world deserializes");
+            frame::decode(&frame::encode(&self.world)).expect("a Rapier world decodes");
         if seeded.impulse_joints.is_empty() {
             seeded.detect_collisions(&(), &());
         } else {
@@ -742,7 +620,7 @@ impl Rapier {
                 seeded.broad_phase.set_aabb(&params, h, aabb);
             }
         }
-        self.state_bytes_of(bincode::serialize(&seeded).expect("a Rapier world serializes"))
+        self.state_bytes_of(frame::rigid(&seeded, self.breaks.all.is_empty()))
     }
 
     fn state_bytes_of(&self, world: Vec<u8>) -> Vec<u8> {
@@ -1108,6 +986,7 @@ impl Backend for Rapier {
         if !out.is_empty() {
             return Err(out);
         }
+        self.edges = active_edges::Edges::of(&mut self.world, &self.uses, w);
         self.lanes = lanes::Lanes::of(self, w)?.map(Box::new);
         Ok(())
     }
@@ -1157,7 +1036,12 @@ impl Backend for Rapier {
             // the rest in them, which a debug build refuses; so a world with a joint seeds only
             // its broad phase's boxes, and its first step finds its contacts.
             if self.world.impulse_joints.is_empty() {
-                self.world.detect_collisions(&belts, &());
+                self.note_touched();
+                let hooks = active_edges::Hooks {
+                    edges: &self.edges,
+                    belts: &belts,
+                };
+                self.world.detect_collisions(&hooks, &());
             } else {
                 let params = self.world.integration_parameters;
                 let enabled = self.world.colliders.iter().filter(|(_, c)| c.is_enabled());
@@ -1184,7 +1068,12 @@ impl Backend for Rapier {
         if std::mem::take(&mut self.cold) {
             self.world.integration_parameters.warmstart_coefficient = 0.0;
         }
-        let torn = self.soft.step(&mut self.world, &belts, &mut self.solved);
+        self.note_touched();
+        let hooks = active_edges::Hooks {
+            edges: &self.edges,
+            belts: &belts,
+        };
+        let torn = self.soft.step(&mut self.world, &hooks, &mut self.solved);
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
         if self.twin == Twin::SlipFromEndState {
@@ -1218,14 +1107,6 @@ impl Backend for Rapier {
         let faults = self.nan_faults();
         self.last.extend(faults);
         self.hold_coordinates_after_step();
-        // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
-        // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
-        // and a seek from any checkpoint pass through the same states.
-        if self.soft.has_any() && self.step.is_multiple_of(self.checkpoint_every.max(1)) {
-            let (last, cp) = (std::mem::take(&mut self.last), self.checkpoint());
-            self.restore(&cp)?;
-            self.last = last;
-        }
         Ok(())
     }
 
@@ -1372,8 +1253,7 @@ impl Backend for Rapier {
             return restored;
         }
         let whole = self.breaks.whole(&cp.state).unwrap_or_default();
-        let mut rest = &whole[..];
-        let unread = |e: bincode::Error| {
+        let unread = |e: String| {
             Box::new(refusal(
                 CHECKPOINT_REFUSED,
                 "checkpoint/state".into(),
@@ -1385,23 +1265,12 @@ impl Backend for Rapier {
             ))
         };
         if let Some(f) = &mut self.flat {
-            f.world = bincode::deserialize_from(&mut rest).map_err(unread)?;
+            (f.world, _) = frame::world_of(&whole).map_err(unread)?;
             (f.step, f.last) = (cp.step, Vec::new());
             return Ok(());
         }
-        let world: PhysicsWorld = bincode::deserialize_from(&mut rest).map_err(unread)?;
-        self.world = world;
-        let rest = self.vehicles.restore(rest);
-        let rest = self.soft.restore(rest);
-        let rest = self.breaks.restore(rest, &mut self.uses);
-        let rest = self.characters_of(rest);
-        let rest = self.strengths_of(rest);
-        self.grabs = Rapier::grabs_of(rest);
-        self.step = cp.step;
-        self.last.clear();
-        if self.twin == Twin::CheckpointDropsTurns {
-            self.drop_turns();
-        }
+        let (world, rest): (PhysicsWorld, _) = frame::rigid_of(&whole).map_err(unread)?;
+        self.load_world(world, rest, cp.step);
         Ok(())
     }
 

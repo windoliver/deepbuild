@@ -103,6 +103,7 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "seam_up_normal_everywhere" => Some(Seam::FloorNormal),
         "seam_contacts_name_first_part" => Some(Seam::FirstPart),
         "seam_lint_one_body" => Some(Seam::OneBody),
+        "active_edges_unclamped" => Some(Seam::Untreated),
         _ => None,
     };
     if let Some(seam) = seam {

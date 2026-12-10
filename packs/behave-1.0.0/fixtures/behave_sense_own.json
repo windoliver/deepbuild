@@ -1,0 +1,61 @@
+{
+  "name": "behave_sense_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "a67fa85af0b3c2a814fed04c505fde03690a1a189a3a2768ebca7210e6c802cd",
+      "writes": {
+        "seen": {
+          "type": "i32",
+          "count": 1
+        },
+        "age": {
+          "type": "i32",
+          "count": 1
+        },
+        "mem": {
+          "type": "f64",
+          "count": 3
+        },
+        "count": {
+          "type": "i32"
+        },
+        "flips": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "behave.sense@1.0.0",
+          "asset": "252ca3a62848ba57bc742f970861b8625c9e54f385e85c2eaa4abcf23f9578c0"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 300,
+  "expect": {
+    "arrays": {
+      "181": {
+        "seen": [
+          0
+        ]
+      },
+      "182": {
+        "seen": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "behave.sense by its own name: a target walking in at 1 m/s from 13.005 m is first seen at step 182, the step after it first reads 10 m or less."
+}

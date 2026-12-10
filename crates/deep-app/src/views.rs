@@ -29,12 +29,14 @@ use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text}
 
 mod context_menu;
 mod decided_page;
+mod keyboard;
 mod layout;
 mod read;
 mod regions;
 mod rules_page;
 mod terminal;
 use decided_page::decided_page;
+use keyboard::{item_at, keyboard_id};
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
@@ -1612,36 +1614,6 @@ fn keyboard_rows(items: &[crate::list::Item]) -> Vec<ListRow> {
     rows
 }
 
-/// The id the keyboard reaches `item` by: a row's own, a project's heading's `project:<project>` (#1462).
-fn keyboard_id(item: &crate::list::Item) -> Option<String> {
-    match item {
-        crate::list::Item::Row(row) => Some(row.id.clone()),
-        crate::list::Item::Heading { id, .. } if id != crate::list::HEADING => {
-            let name = id.strip_prefix("heading:")?;
-            Some(format!(
-                "project:{}",
-                crate::list::project_id((name != "none").then_some(name))
-            ))
-        }
-        crate::list::Item::Heading { .. } => None,
-    }
-}
-
-/// Where the list's keyboard row `on` is among `items`: a row by its id, a project's heading by `project:<project>`.
-fn item_at(items: &[crate::list::Item], on: &str) -> Option<usize> {
-    items
-        .iter()
-        .position(|item| match (item, on.strip_prefix("project:")) {
-            (crate::list::Item::Heading { id, .. }, Some(project)) => {
-                id.strip_prefix("heading:").is_some_and(|name| {
-                    crate::list::project_id((name != "none").then_some(name)) == project
-                })
-            }
-            (item, None) => item.id() == on,
-            _ => false,
-        })
-}
-
 /// A project's heading (#1461) and, inside it, the row the keyboard reaches it by, `project:<project>`, which opens
 /// the project's page (#1462).
 fn project_heading(
@@ -2022,8 +1994,8 @@ impl Render for Shipped {
                 let planted_nothing = crate::plain::planted("hub-down-nothing-needs-you")
                     && matches!(empty, crate::empties::Empty::Unreachable { .. });
                 let mut drawn: Vec<AnyElement> = Vec::new();
-                // #3282's planted list draws its topmost ask row's time 0 wide.
-                let mut plant_left = crate::plain::planted("ask-time-0-wide");
+                // Planted top ask rows: time 0 wide (#3282); word too, or title past its slot (#5067).
+                let mut plants = crate::rows::AskPlants::read();
                 // What's drawn above the rows that scroll: Needs you's heading and what goes under it.
                 let mut heading_ends = None;
                 for (n, item) in items.iter().enumerate() {
@@ -2110,14 +2082,8 @@ impl Render for Shipped {
                                 still: cx.reduce_motion(),
                                 width: self.list_room.get().map(|area| area.width),
                             };
-                            let mut drawn_row =
-                                RowDrawn::of(row, selected, ring, shape, now, window);
+                            let mut drawn_row = plants.of(row, selected, ring, shape, now, window);
                             drawn_row.place = place(n);
-                            if row.id.starts_with("ask:")
-                                && std::mem::replace(&mut plant_left, false)
-                            {
-                                drawn_row.timed = false;
-                            }
                             drawn.push(self.row_in_view(row, drawn_row, window, cx));
                         }
                     }
