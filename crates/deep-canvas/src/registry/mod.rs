@@ -599,7 +599,11 @@ pub struct Pass {
     pub shader: &'static str,
     /// The `gpu.step@1` steps it compiles from, each resolved at the seal (#200).
     pub steps: Vec<String>,
+    pub declared: Option<crate::cost::Terms>,
+    pub on: Option<PassOn>,
 }
+
+pub type PassOn = fn(&Value, &Value) -> bool;
 
 /// A document check kind a canvas module registers, which joins the core's in the document
 /// check registry `check.kind.doc@1`: its run over a whole document, on request, and the codes
@@ -1001,7 +1005,23 @@ impl Registrar {
             kind: String::new(),
             shader: "",
             steps: Vec::new(),
+            declared: None,
+            on: None,
         });
+        self
+    }
+
+    pub fn pass_declares(&mut self, terms: Option<crate::cost::Terms>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.declared = terms;
+        }
+        self
+    }
+
+    pub fn pass_on(&mut self, on: Option<PassOn>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.on = on;
+        }
         self
     }
 

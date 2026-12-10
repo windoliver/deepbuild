@@ -1377,6 +1377,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
                 "prices_pixels_alone" => Planted::PricesPixelsAlone,
+                "charges_every_pass" => Planted::ChargesEveryPass,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -2323,7 +2324,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         }
     }
     let mut registry = assemble(build_set(), held)
-        .with_costs(costs)
+        .with_costs(kit::modules::priced(costs))
         .timed(clock_ns);
     if let Some(StartPlanted::Seal(fault)) = planted {
         registry = registry.plant(fault);

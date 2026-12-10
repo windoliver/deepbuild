@@ -33,6 +33,7 @@ fn reference_build(sealed: &Sealed, interface: &str) -> Option<Sealed> {
         })
         .collect();
     crate::assemble(sealed.build_set, held)
+        .with_costs(sealed.costs.clone())
         .seal()
         .ok()
         .map(|s| s.lend(deep_effects_source::front_end()))

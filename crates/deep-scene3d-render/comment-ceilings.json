@@ -50,7 +50,7 @@
   "crates/deep-scene3d-render/src/mesh.rs": 26,
   "crates/deep-scene3d-render/src/mirror.rs": 34,
   "crates/deep-scene3d-render/src/mirror.wgsl": 8,
-  "crates/deep-scene3d-render/src/module.rs": 104,
+  "crates/deep-scene3d-render/src/module.rs": 102,
   "crates/deep-scene3d-render/src/motion.rs": 52,
   "crates/deep-scene3d-render/src/motion.wgsl": 27,
   "crates/deep-scene3d-render/src/oit.rs": 18,
