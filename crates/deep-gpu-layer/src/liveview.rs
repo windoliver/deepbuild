@@ -28,6 +28,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::memory;
 use deep_gpu::meter::{Rung, MAX_PASSES};
+use deep_gpu::side::{later, settle, Later};
 use deep_gpu::stamps::{span, Stamps};
 use deep_gpu::surface::{allocate, Handoff, Path};
 use deep_scene3d_render::created::Created;
@@ -44,19 +45,6 @@ pub const RESOLVES_IN_FRAME: &str = "resolves_in_pass_encoder";
 pub const SLOTS: u32 = 3;
 pub const PLACEHOLDER: &str = "surface.placeholder";
 
-/// The placeholder a view shows while its device is lost (#1413), drawn on the CPU since no
-/// device can: BGRA, two greys in diagonal stripes, so it is never blank or flat.
-pub fn placeholder_picture(size: [u32; 2]) -> Vec<u8> {
-    let (w, h) = (size[0] as usize, size[1] as usize);
-    let mut bgra = vec![0; w * h * 4];
-    for (i, px) in bgra.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (i % w, i / w);
-        let grey = if (x + y) / 16 % 2 == 0 { 96 } else { 148 };
-        px.copy_from_slice(&[grey, grey, grey, 255]);
-    }
-    bgra
-}
-
 #[cfg(feature = "test-meter")]
 const SHADER: &str = include_str!("effects.wgsl");
 
@@ -70,7 +58,7 @@ pub struct Kit {
     #[cfg_attr(not(feature = "test-meter"), allow(dead_code))]
     pub sampler: wgpu::Sampler,
     /// Frame history's resolve (#173).
-    pub history: deep_scene3d_render::history::Kit,
+    pub history: Later<deep_scene3d_render::history::Kit>,
     /// Adds an effect target into the linear target.
     #[cfg(feature = "test-meter")]
     pub composite: wgpu::RenderPipeline,
@@ -138,6 +126,11 @@ pub fn compile_upscale(device: &Device) -> Upscale {
     Upscale::new(device)
 }
 
+pub fn upscale_lane(device: &Device) -> Later<Arc<Upscale>> {
+    let d = device.device.clone();
+    later(move || Arc::new(Upscale::on(&d)))
+}
+
 impl Kit {
     pub fn new(device: &Device) -> Kit {
         let d = &device.device;
@@ -172,7 +165,10 @@ impl Kit {
         #[cfg(feature = "test-meter")]
         let module = shader(device);
         Kit {
-            history: deep_scene3d_render::history::Kit::new(device),
+            history: {
+                let d = device.device.clone();
+                later(move || deep_scene3d_render::history::Kit::new(&d))
+            },
             #[cfg(feature = "test-meter")]
             composite: pipeline(
                 device,
@@ -600,6 +596,7 @@ impl View {
                 Content::Flat(_) => false,
             };
             renderer.log.warming = false;
+            settle();
             (slots, renderer, frames, prepared)
         });
         Ok(View {
@@ -698,6 +695,7 @@ impl View {
             self.renderer.prepare(device, scene, look);
         }
         self.renderer.log.warming = false;
+        settle();
         self.renderer.forget_encodings();
         self.prepared = false;
     }
@@ -817,6 +815,13 @@ impl View {
         }
     }
 
+    pub fn counts(&self) -> Option<crate::flat::Counts> {
+        match &self.frames {
+            Content::Flat(flat) => Some(flat.counts()),
+            Content::Scene(_) => None,
+        }
+    }
+
     /// The slot's pixels, BGRA rows top-down, after its frame finished.
     pub fn pixels(&self) -> Option<Vec<u8>> {
         Some(self.slots[self.shown?].read())
@@ -887,7 +892,7 @@ impl View {
             // #467: a 2D frame that draws what the view last drew records nothing.
             Content::Flat(flat) if !drawing.canonical && drawing.rung != Rung::Placeholder => {
                 let still = flat
-                    .still(t)
+                    .still(t, &drawing.offsets)
                     .map_err(|(code, path)| Refused { code, path })?;
                 if still && self.shown.is_some() {
                     return Ok(false);
@@ -970,7 +975,15 @@ impl View {
                 };
                 let below = below.map(|up| (up, surface));
                 flat.draw(
-                    device, t, self.size, &slot_view, encoder, timer, session, below,
+                    device,
+                    t,
+                    self.size,
+                    &slot_view,
+                    encoder,
+                    timer,
+                    session,
+                    below,
+                    &drawing.offsets,
                 )
                 .map_err(|(code, path)| Refused { code, path })?;
                 self.after(encoder, slot);

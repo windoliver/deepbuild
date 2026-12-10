@@ -578,7 +578,6 @@ byHand.push('tests/acceptance/508/ac1-skill.live.test.ts');
 alone.push('tests/acceptance/213/', 'tests/acceptance/213-oracle/');
 timed.push('tests/acceptance/213/ac8-budgets.test.ts');
 alone.push('tests/acceptance/213-redraft-ac3/');
-byHand.push('tests/acceptance/213/ac3-trap-fuel.test.ts');
 alone.push('tests/acceptance/463/');
 timed.push('tests/acceptance/463/ac2-budgets.test.ts');
 alone.push('tests/acceptance/233/', 'tests/acceptance/233-oracle/');
@@ -674,6 +673,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4440/focused.test.ts', 'tests/acceptance/4440/redraft-ac4-focused/'],
   ['tests/acceptance/4440/menubar.test.ts', 'tests/acceptance/4440/redraft-ac3-menubar/'],
   ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
+  ['tests/acceptance/5130/ac1-lwo-winding.test.ts', 'tests/acceptance/5130-redraft-a/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -823,6 +823,8 @@ redrafted['tests/acceptance/4370/lockfile.test.mjs'] = 'tests/acceptance/4370-re
 byHand.push('tests/acceptance/4370/lockfile.test.mjs');
 redrafted['tests/acceptance/303/outside.test.ts'] = 'tests/acceptance/303/outside-redraft.test.ts';
 byHand.push('tests/acceptance/303/outside.test.ts');
+redrafted['tests/acceptance/2889/recorded.test.ts'] = 'tests/acceptance/2889-redraft-ac2a/';
+byHand.push('tests/acceptance/2889/recorded.test.ts');
 redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
 byHand.push('tests/acceptance/303/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
@@ -1374,3 +1376,5 @@ Object.assign(redrafted, Object.fromEntries(redrafted4688RefMacs.map((path) => [
 byHand.push(...redrafted4688RefMacs);
 redrafted['tests/acceptance/4037/ac2-step-and-non-manifold.test.ts'] = 'tests/acceptance/4037/redraft-ac2-a/';
 byHand.push('tests/acceptance/4037/ac2-step-and-non-manifold.test.ts');
+redrafted['tests/acceptance/1870/panel-placeholder.test.ts'] = 'tests/acceptance/1870-redraft-ac3a/';
+byHand.push('tests/acceptance/1870/panel-placeholder.test.ts');

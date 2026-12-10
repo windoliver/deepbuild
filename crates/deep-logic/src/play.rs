@@ -193,7 +193,8 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 .filter_map(move |(_, o)| {
                     let read = o.get("read")?.as_str()?;
                     let from = o.get("from")?.as_str()?;
-                    let vehicle = doc.pointer(&format!("/bodies/{from}/kind")) == Some(&json!("vehicle"));
+                    let vehicle =
+                        doc.pointer(&format!("/bodies/{from}/kind")) == Some(&json!("vehicle"));
                     (matches!(read, "grounded" | "sliding" | "crouched")
                         || (vehicle && VEHICLE_READS.contains(&read)))
                     .then(|| format!("{w}.{from}.{read}"))
@@ -320,8 +321,13 @@ fn policy(
         {
             let (Some(t), Some(v)) = (
                 k.get(0).and_then(Value::as_f64),
-                k.get(1)
-                    .filter(|v| v.is_number() || v.is_string() || v.get("stick").is_some() || v.get("dx").is_some() || v.get("release").is_some()),
+                k.get(1).filter(|v| {
+                    v.is_number()
+                        || v.is_string()
+                        || v.get("stick").is_some()
+                        || v.get("dx").is_some()
+                        || v.get("release").is_some()
+                }),
             ) else {
                 return Err(bad("keys are [t, value] pairs"));
             };
@@ -999,9 +1005,12 @@ pub fn play_bound(
                         Act::Stick(a, given) => acts.push((a, Some(*given))),
                         Act::Hold(a, Hold::Press) => acts.push((a, None)),
                         Act::Hold(a, Hold::Release) => {
-                            let pressed = gesture(&controls, &iface.actions[a], [a as i32, 0, 0], plants);
+                            let pressed =
+                                gesture(&controls, &iface.actions[a], [a as i32, 0, 0], plants);
                             acts.extend(pressed.into_iter().map(|g| match g {
-                                Given::Action { tag: 0, of, values } => (a, Some(Given::Action { tag: 3, of, values })),
+                                Given::Action { tag: 0, of, values } => {
+                                    (a, Some(Given::Action { tag: 3, of, values }))
+                                }
                                 other => (a, Some(other)),
                             }));
                         }

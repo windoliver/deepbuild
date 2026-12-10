@@ -1,0 +1,17 @@
+{
+  "crates/deep-canvas-motion/src/doc/channel_of/layer_of.rs": [
+    {
+      "find": ["        if layer.mute || (!layer.solo && solo.contains(&layer.target)) {"],
+      "wrong": ["        if !layer.solo && solo.contains(&layer.target) {"]
+    },
+    {
+      "find": ["    let id = format!(\"{}.{i}\", layer.id);"],
+      "wrong": [
+        "    if layer.mute {",
+        "        p.insert(\"influence\".into(), json!(1e-4));",
+        "    }",
+        "    let id = format!(\"{}.{i}\", layer.id);"
+      ]
+    }
+  ]
+}

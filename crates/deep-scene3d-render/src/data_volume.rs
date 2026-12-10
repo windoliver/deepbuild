@@ -54,8 +54,9 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
-fn uniform(v: &Volume, d: &Data, planted: Planted) -> DataUniform {
+fn uniform(v: &Volume, d: &Data, slices_alone: bool, planted: Planted) -> DataUniform {
     let mut u = DataUniform::zeroed();
+    let mode = if slices_alone { 2 } else { u8::from(d.max) };
     u.center = v4(v.center, f64::from(d.steps));
     u.ax = v4(v.axes[0], d.size[0] / 2.0);
     u.ay = v4(v.axes[1], d.size[1] / 2.0);
@@ -64,7 +65,7 @@ fn uniform(v: &Volume, d: &Data, planted: Planted) -> DataUniform {
         d.dims[0] as f32,
         d.dims[1] as f32,
         d.dims[2] as f32,
-        f32::from(u8::from(d.max)),
+        f32::from(mode),
     ];
     u.window = [
         d.window[0] as f32,
@@ -219,6 +220,7 @@ impl Pass {
         &mut self,
         device: &Device,
         drawn: &[(&Volume, &Data)],
+        slices_alone: bool,
         planted: Planted,
     ) {
         self.slots.truncate(drawn.len());
@@ -246,7 +248,7 @@ impl Pass {
                 }
             }
             let s = &self.slots[k];
-            let u = uniform(v, d, planted);
+            let u = uniform(v, d, slices_alone, planted);
             deep_gpu::alloc::outside(|| {
                 device
                     .queue

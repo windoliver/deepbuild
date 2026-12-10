@@ -152,7 +152,7 @@ fn kind_tag(k: LightKind) -> u8 {
 }
 
 pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    deep_canvas::canon::hex(b)
 }
 
 pub fn inputs(scene: &Scene, p: &Probe, g: &Irradiance, omit_content: bool) -> Inputs {
