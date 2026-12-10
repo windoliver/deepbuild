@@ -81,13 +81,17 @@ pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Behave>, Val
             let state = t["state"]
                 .as_u64()
                 .ok_or_else(|| bad("behave.trees.state is an address"))?;
-            Ok(Tree { bytes, state: state as usize })
+            Ok(Tree {
+                bytes,
+                state: state as usize,
+            })
         })
         .collect::<Result<Vec<_>, Value>>()?;
     let sense = match d.get("sense") {
         None => None,
         Some(s) => {
-            let level = Level::of(asset(item, &s["shapes"], "sense.shapes")?).map_err(|e| bad(&format!("behave.sense.shapes: {e}")))?;
+            let level = Level::of(asset(item, &s["shapes"], "sense.shapes")?)
+                .map_err(|e| bad(&format!("behave.sense.shapes: {e}")))?;
             let num = |p: &str| {
                 s.pointer(p)
                     .and_then(Value::as_f64)
@@ -107,9 +111,16 @@ pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Behave>, Val
     };
     let chosen = match d.get("chosen") {
         None => None,
-        Some(c) => Some((name(c.get("leaf"), "chosen.leaf")?, name(c.get("target"), "chosen.target")?)),
+        Some(c) => Some((
+            name(c.get("leaf"), "chosen.leaf")?,
+            name(c.get("target"), "chosen.target")?,
+        )),
     };
-    Ok(Some(Behave { trees, sense, chosen }))
+    Ok(Some(Behave {
+        trees,
+        sense,
+        chosen,
+    }))
 }
 
 pub(crate) fn run_seed(seed: u64, run: u64) -> i64 {
@@ -130,7 +141,9 @@ pub(crate) fn reach(
     let seed = match params.get("seed") {
         None => piece.seed as u64,
         Some(Value::String(s)) => s.parse().map_err(|_| bad("behave.reach.seed is a u64"))?,
-        Some(v) => v.as_u64().ok_or_else(|| bad("behave.reach.seed is a u64"))?,
+        Some(v) => v
+            .as_u64()
+            .ok_or_else(|| bad("behave.reach.seed is a u64"))?,
     };
     let mut entered: Vec<Vec<Vec<bool>>> = judged
         .iter()
@@ -177,7 +190,9 @@ struct Pair {
 
 pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result<Value, Value> {
     let (Some(s), Some((leaf, target)), Some(tree)) = (&b.sense, &b.chosen, b.trees.first()) else {
-        return Ok(json!({"verdict": "BLOCKED", "fails": [], "why": "sense.agree reads behave's trees, sense and chosen"}));
+        return Ok(
+            json!({"verdict": "BLOCKED", "fails": [], "why": "sense.agree reads behave's trees, sense and chosen"}),
+        );
     };
     let at = |name: &str, ty: &str| {
         item.write(name)
@@ -185,11 +200,23 @@ pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result
             .map(|e| (e.offset as usize, e.size as usize))
             .ok_or_else(|| bad(&format!("behave names {name}, a {ty} write array")))
     };
-    let (pos, facing, targets) = (at(&s.agents, "vec3")?, at(&s.facing, "vec3")?, at(&s.targets, "vec3")?);
+    let (pos, facing, targets) = (
+        at(&s.agents, "vec3")?,
+        at(&s.facing, "vec3")?,
+        at(&s.targets, "vec3")?,
+    );
     let (leaf, target) = (at(leaf, "i32")?, at(target, "i32")?);
-    let n = (pos.1 / 24).min(facing.1 / 24).min(leaf.1 / 4).min(target.1 / 4);
+    let n = (pos.1 / 24)
+        .min(facing.1 / 24)
+        .min(leaf.1 / 4)
+        .min(target.1 / 4);
     let m = targets.1 / 24;
-    let mut pairs: Vec<Pair> = (0..n * m).map(|_| Pair { seen: false, lost: None }).collect();
+    let mut pairs: Vec<Pair> = (0..n * m)
+        .map(|_| Pair {
+            seen: false,
+            lost: None,
+        })
+        .collect();
     let mut last: Option<Vec<u8>> = None;
     let mut fails = Vec::new();
     let mut player = bake::Player::new(rec, item);
@@ -205,7 +232,9 @@ pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result
                     let d = [to[0] - eye[0], to[1] - eye[1], to[2] - eye[2]];
                     let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                     let f = (face[0] * face[0] + face[1] * face[1] + face[2] * face[2]).sqrt();
-                    let inside = dist == 0.0 || (d[0] * face[0] + d[1] * face[1] + d[2] * face[2]) / (dist * f) >= s.cone;
+                    let inside = dist == 0.0
+                        || (d[0] * face[0] + d[1] * face[1] + d[2] * face[2]) / (dist * f)
+                            >= s.cone;
                     let reach = if p.seen { s.lose } else { s.radius };
                     let seen = dist <= reach && inside && !s.level.blocks(eye, to);
                     if seen {
@@ -236,6 +265,7 @@ pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result
     Ok(json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails}))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn judge(
     piece: &Rc<Piece>,
     piece_v: &Value,
@@ -250,10 +280,16 @@ pub(crate) fn judge(
         .items
         .iter()
         .enumerate()
-        .filter_map(|(i, item)| declared(piece_v, item).transpose().map(|b| b.map(|b| (i, b))))
+        .filter_map(|(i, item)| {
+            declared(piece_v, item)
+                .transpose()
+                .map(|b| b.map(|b| (i, b)))
+        })
         .collect::<Result<_, _>>()?;
     let mut put = |id: &str, rule: &str, v: Value| {
-        let e = out.entry(id.to_string()).or_insert_with(|| json!({"rules": {}}));
+        let e = out
+            .entry(id.to_string())
+            .or_insert_with(|| json!({"rules": {}}));
         if !e.get("rules").is_some_and(Value::is_object) {
             e["rules"] = json!({});
         }
@@ -261,7 +297,10 @@ pub(crate) fn judge(
     };
     if let Some(params) = rules.get("behave.reach") {
         let judged: Vec<(usize, &Behave)> = declared.iter().map(|(i, b)| (*i, b)).collect();
-        for ((i, _), v) in judged.iter().zip(reach(piece, entries, planted, steps, params, &judged)?) {
+        for ((i, _), v) in judged
+            .iter()
+            .zip(reach(piece, entries, planted, steps, params, &judged)?)
+        {
             put(&piece.items[*i].id, "behave.reach", v);
         }
     }
