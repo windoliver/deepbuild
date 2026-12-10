@@ -1,6 +1,7 @@
+use deep_shell::ui::prelude::FluentBuilder as _;
 use deep_shell::ui::{
-    canvas, div, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, Styled, Window,
+    canvas, div, px, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
 };
 
 use super::{look, shown, PAGE};
@@ -110,14 +111,22 @@ impl Render for AskPage {
                 .children(card),
             !ended,
         );
+        let fixed = crate::plain::planted("ask-page-fixed-lane");
         let lane = match evidence {
             Some(evidence) => div()
                 .size_full()
                 .flex()
-                .child(div().flex_1().min_w_0().h_full().child(evidence))
                 .child(
                     div()
-                        .flex_none()
+                        .flex_1()
+                        .min_w(if fixed { px(0.) } else { sizes().page_min / 2. })
+                        .h_full()
+                        .child(evidence),
+                )
+                .child(
+                    div()
+                        .when(fixed, |lane| lane.flex_none())
+                        .min_w_0()
                         .h_full()
                         .w(sizes().lane + sizes().space(4) * 2.)
                         .child(lane),
