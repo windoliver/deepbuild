@@ -2,11 +2,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, CHECK, MINUTE, YOU, closed, describeItem, events, inTime, inboxRow, live, Mcp, ofKind, openInNeedsYou, paseoAgent, permission, refusalsOf, said, sleep, turnStarts, waitFor,
+  AC, CHECK, MINUTE, YOU, closed, describeItem, events, inTime, inboxRow, live, Mcp, ofKind, openInNeedsYou, paseoAgent, permission, refusalsOf, said, turnStarts, waitFor,
 } from '../../65/helpers.ts';
 import type { Provider } from '../../65/fixtures/providers.ts';
 import { phoneOf } from '../../65/redraft-1579/helpers.ts';
-import { cleanup, world } from '../helpers.ts';
+import { cleanup, settledWithin, world } from '../helpers.ts';
 
 afterEach(cleanup, 120_000);
 
@@ -46,7 +46,7 @@ describe(`Proof of #65: ${AC[1]} ${AC[2]} ${AC[3]}`, () => {
     chat.give({ thread_key: ask, answer: 'approve', account: YOU });
     const refused = await waitFor(async () => (await refusalsOf(w, ask))[0], 30_000, `the hub's refusal of chat's approve of ${ask}`);
     expect(String(refused.data.reason), 'it points to the trusted path').toMatch(/trusted path/i);
-    expect(await Promise.race([held.reply, sleep(5000).then(() => 'none')]), 'the push waits for your answer on the trusted path').toBe('none');
+    expect(await settledWithin(held.reply, 5000) ?? 'none', 'the push waits for your answer on the trusted path').toBe('none');
     expect(openInNeedsYou(await inboxRow(w, ask)), 'the push ask is still open in Needs you').toBe(true);
   });
 });

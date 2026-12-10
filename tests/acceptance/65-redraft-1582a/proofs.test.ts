@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AC, MINUTE, events, inboxRow, ofKind, openInNeedsYou, said, sleep, waitFor, type Ev, type World } from '../65/helpers.ts';
-import { cleanup, world } from './helpers.ts';
+import { AC, MINUTE, events, inboxRow, ofKind, openInNeedsYou, said, waitFor, within, type Ev, type World } from '../65/helpers.ts';
+import { answerCounted, cleanup, world } from './helpers.ts';
 
 const CHOICE = { source: 'deep_ask.choice', question: 'Keep the cache in SQLite or in plain files?' } as const;
 const refused = async (w: World, thread: string): Promise<Ev[]> => (await events(w)).filter((e) => e.kind === 'channel.refused' && (e.subject === thread || e.data.thread_key === thread));
@@ -23,7 +23,7 @@ describe(`${AC[5]} A planted channel that returns an answer marked as signed by 
     const r = await firstRefusal(w, ask, 'the unlinked account');
     expect(r.data.field, `the refusal names the account link: ${said([r])}`).toBe('account_link_id');
     expect(String(r.data.reason), 'the refusal names the link the hub doesn\'t hold').toContain('U-stranger');
-    await sleep(3000);
+    await within(3000, () => answerCounted(w, ask));
     await countedNothing(w, ask);
   });
 });
@@ -37,7 +37,7 @@ describe(`${AC[8]} A text message carries only a link, and an "I did it" from a 
     await waitFor(() => email.latest(task), MINUTE, `${task} in email`);
     email.give({ thread_key: task, answer: 'done' });
     await firstRefusal(w, task, 'the unproven "I did it"');
-    await sleep(3000);
+    await within(3000, () => answerCounted(w, task));
     await countedNothing(w, task);
   });
 });

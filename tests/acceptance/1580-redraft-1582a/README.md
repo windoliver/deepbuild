@@ -28,7 +28,7 @@ None of these cases names a `DEEP_HUB_PLANT` or a planted package, so there is n
 
 ## Wait ratchet
 
-`node scripts/wait-ratchet.mjs` reports two new findings. Both are the `sleep(2000)` after a refusal, which I copied from the originals: one in `plan.test.ts` and one in `words.test.ts`. Their ceilings belong in `scripts/wait-ceilings.json`, which is outside this folder, so I did not set them.
+There are no fixed waits here. In `plan.test.ts` and `words.test.ts`, the originals' `sleep(2000)` after a refusal is now #65's `within(2000, …)`. It waits for the unwanted `ask.answered` and returns early if one appears. After that comes the same check that nothing counted.
 
 ## Run
 

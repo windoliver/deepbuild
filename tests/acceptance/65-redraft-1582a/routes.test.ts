@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, MINUTE, SECOND, WHERE, advance, deliveriesOf, describeItem, inTime, live, sha256, sleep, waitFor, type Route, type SeedAsk,
+  AC, MINUTE, SECOND, WHERE, advance, deliveriesOf, describeItem, inTime, live, sha256, waitFor, within, type Route, type SeedAsk,
 } from '../65/helpers.ts';
 import type { Provider } from '../65/fixtures/providers.ts';
 import { cleanup, world } from './helpers.ts';
@@ -51,7 +51,7 @@ describe(`${AC[7]} An unseen urgent item moves to the next channel after its wai
     const [ask] = w.asks as [string];
     const { paseo, chat } = w.providers as Record<'paseo' | 'chat', Provider>;
     await waitFor(() => paseo.latest(ask), MINUTE, `${ask} on the phone`);
-    await sleep(10 * SECOND);
+    await within(10 * SECOND, () => chat.latest(ask));
     expect(chat.latest(ask), `chat got ${ask} before its wait: ${describeItem(chat.latest(ask))}`).toBeUndefined();
     await advance(w, 5 * MINUTE + SECOND);
     const since = Date.now();
@@ -63,7 +63,7 @@ describe(`${AC[7]} An unseen urgent item moves to the next channel after its wai
     const [push, choice] = w.asks as [string, string];
     const { paseo, chat } = w.providers as Record<'paseo' | 'chat', Provider>;
     await waitFor(() => paseo.latest(push), MINUTE, `the urgent ${push} on the phone in quiet hours`);
-    await sleep(15 * SECOND);
+    await within(15 * SECOND, () => chat.latest(choice));
     expect(chat.latest(choice), `quiet hours let the choice through: ${describeItem(chat.latest(choice))}`).toBeUndefined();
     await advance(w, 8 * 60 * MINUTE + MINUTE);
     const since = Date.now();

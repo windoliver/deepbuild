@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, MINUTE, YOU, advance, closed, describeItem, live, ofKind, rpc, sleep, waitFor, type Line, type World, type WorldOptions,
+  AC, MINUTE, YOU, advance, closed, describeItem, live, ofKind, rpc, waitFor, within, type Line, type World, type WorldOptions,
 } from '../../65/helpers.ts';
 import { hubOf } from '../../65/redraft-1579/helpers.ts';
 import { signNew } from '../../1579/helpers.ts';
@@ -44,13 +44,16 @@ describe(`${AC[11]} An ask answered in the app while its chat card is still bein
     const reply = await appAnswer(w, ask, 'files');
     expect(reply.error, `the app's answer counts: ${JSON.stringify(reply)}`).toBeUndefined();
     await waitFor(() => closed(chat.latest(ask)), 30_000, `chat's card for ${ask} closed after the app's answer`);
-    await sleep(2000);
+    const closing = chat.delivered(ask).length;
+    await within(2000, () => chat.delivered(ask).length > closing);
     const cards = chat.delivered(ask).length;
     const answers = await ofKind(w, 'ask.answered', ask);
     const decisions = (await ofKind(w, 'decision.created')).filter((e) => e.data.ask === ask);
     const press = chat.give({ thread_key: ask, answer: 'sqlite', account: YOU });
     await waitFor(() => press.picked(), 30_000, 'the chat channel taking the press');
-    await sleep(5000);
+    await within(5000, async () => chat.delivered(ask).length !== cards
+      || (await ofKind(w, 'ask.answered', ask)).length !== answers.length
+      || (await ofKind(w, 'decision.created')).filter((e) => e.data.ask === ask).length !== decisions.length);
     expect(chat.delivered(ask).length, `chat: the closed card changed after the press: ${describeItem(chat.latest(ask))}`).toBe(cards);
     expect((await ofKind(w, 'ask.answered', ask)).map((e) => e.data.answer), 'the answer stands').toEqual(answers.map((e) => e.data.answer));
     expect((await ofKind(w, 'decision.created')).filter((e) => e.data.ask === ask).length, 'no decision changed').toBe(decisions.length);

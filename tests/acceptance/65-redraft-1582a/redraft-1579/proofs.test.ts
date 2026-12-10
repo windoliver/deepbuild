@@ -1,9 +1,9 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { AC, MINUTE, events, inboxRow, ofKind, openInNeedsYou, rpc, said, sleep, waitFor, type Ev, type World } from '../../65/helpers.ts';
+import { AC, MINUTE, events, inboxRow, ofKind, openInNeedsYou, rpc, said, waitFor, within, type Ev, type World } from '../../65/helpers.ts';
 import type { Provider } from '../../65/fixtures/providers.ts';
 import type { Phone } from '../../65/redraft-1579/fixtures/phone.ts';
 import { phoneOf } from '../../65/redraft-1579/helpers.ts';
-import { cleanup, world } from '../helpers.ts';
+import { answerCounted, cleanup, world } from '../helpers.ts';
 
 const CHOICE = { source: 'deep_ask.choice', question: 'Keep the cache in SQLite or in plain files?' } as const;
 const refused = async (w: World, thread: string): Promise<Ev[]> => (await events(w)).filter((e) => e.kind === 'channel.refused' && (e.subject === thread || e.data.thread_key === thread));
@@ -26,7 +26,7 @@ describe(`${AC[5]} A planted channel that returns an answer marked as signed by 
     const r = await firstRefusal(w, ask, 'the forged signature');
     expect(r.data.field, `the refusal names the signature: ${said([r])}`).toBe('signature');
     expect(String(r.data.reason), 'the refusal names the paired device whose key didn\'t sign it').toContain(phone.device);
-    await sleep(3000);
+    await within(3000, () => answerCounted(w, ask));
     await countedNothing(w, ask);
   });
 });
@@ -47,7 +47,7 @@ describe(`${AC[15]} After the test phone is unpaired, an answer signed by its ke
     const r = await firstRefusal(w, ask, 'the unpaired key\'s answer');
     expect(r.data.field, `the refusal names the device: ${said([r])}`).toBe('device');
     expect(String(r.data.reason), 'the refusal names the unpaired device').toContain(phone.device);
-    await sleep(3000);
+    await within(3000, () => answerCounted(w, ask));
     await countedNothing(w, ask);
   });
 });

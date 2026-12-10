@@ -1,3 +1,5 @@
+AFTER "test(#1582): redraft a waits for events, not time": no twin was rerun. The runs below are of 1bc63b74b8. The fix changed the files holding every twin case named below. The changed files' own rerun got no test grant within the hour (see BASE-RUN.txt), so no twin was queued after it.
+
 65-redraft-1582a twins, each run once at base f982cff48a with DEEP_HUB_PLANT=<name> and a -t filter on its case.
 Command: DEEP_HUB_PLANT=<name> node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/65-redraft-1582a -t "<case>" <file>
 

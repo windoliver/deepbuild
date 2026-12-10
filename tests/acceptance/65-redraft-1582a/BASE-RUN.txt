@@ -1,3 +1,9 @@
+AFTER "test(#1582): redraft a waits for events, not time": the changed files NOT RUN (INCONCLUSIVE).
+Changed: helpers.ts (adds settledWithin and answerCounted), answers.test.ts, proofs.test.ts, routes.test.ts, sends.test.ts, redraft-1580/answers.test.ts, redraft-1579-ac11/sends.test.ts, redraft-1579/answers.test.ts, redraft-1579/proof.test.ts, redraft-1579/proofs.test.ts. Each fixed wait became a wait for its event, bounded by the same window.
+The rerun of these files was queued through the throttle at 2026-12-10T02:02Z:
+    node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root <folder> <files>
+At 03:03Z it still had no test grant. The table held one test grant, taken at 01:36Z, with 33 requests in line. AGENTS.md caps testing a change at one hour, grant waits included, so I stopped the request by its own PID before vitest started. The changed files are unproven after this change. The run below is of the commit before it, 1bc63b74b8.
+
 65-redraft-1582a at base f982cff48a: 21 PASS, 1 INCONCLUSIVE, 1 FAIL of 23 cases.
 - PASS (21): answers.test.ts AC2 and AC3 unsigned; proofs.test.ts AC5 and AC8; routes.test.ts AC6, AC7 x2 and AC14; sends.test.ts AC11, AC12 and AC13; redraft-1580/answers.test.ts AC3; redraft-1579-ac11/sends.test.ts AC11 x2; redraft-1579/answers.test.ts AC1 and AC10; redraft-1579/proofs.test.ts AC5, AC15 and AC16 x3.
 - INCONCLUSIVE (1, the one skip): budgets.test.ts AC9. Its judge skips off the reference Mac (tests/acceptance/40's environmentProblem), and this machine (Mac17,10, Apple M5 Max, 64 GiB) is no reference Mac, so it reads INCONCLUSIVE here whatever the time is. The original uses the same judge (not run here).

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, agentEnvironment, carried, connect, eventsOf, filesHolding, formsIn, HANDLE, MINUTE, octal, sleep, statuses,
+  AC, agentEnvironment, carried, connect, eventsOf, filesHolding, formsIn, HANDLE, MINUTE, octal, statuses,
   STORE_KEY, TOKEN, within, type ChannelWorld, type Line,
 } from '../1606/helpers.ts';
 import { channelWorld, cleanup } from './helpers.ts';
@@ -60,7 +60,7 @@ describe(`${AC[3]} A channels file readable by group or others is refused, namin
     const out: string[] = [];
     for (const mode of [0o640, 0o604]) {
       const w = await channelWorld({ mode });
-      await sleep(10_000);
+      await within(10_000, () => carried(w).length > 0);
       out.push(...refusedFailures(w, mode));
       await cleanup();
     }

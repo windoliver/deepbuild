@@ -29,7 +29,7 @@ The twin is the last case in the table, so the run that produces `BASE-RUN.txt` 
 
 ## Wait ratchet
 
-`node scripts/wait-ratchet.mjs` reports one new finding in `channels.test.ts`: AC3's ten-second `sleep` on each refused file, copied from the original. Its ceiling belongs in `scripts/wait-ceilings.json`, which is outside this folder, so I did not set it.
+There are no fixed waits here. AC3 used to sleep ten seconds on each refused file. It now calls #1606's own `within(10_000, …)`, which waits for the unwanted event, a provider call that carries the token, before making the same checks.
 
 ## Run
 

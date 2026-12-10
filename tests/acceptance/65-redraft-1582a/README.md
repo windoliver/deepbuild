@@ -51,12 +51,11 @@ Each case keeps its world, its steps, its ids, the criterion IDs in its title, a
 ## Decisions
 
 - The real providers are not named in these files. The text says "the chat app's real API" and so on.
-- The helpers here add no sleeps: they wait through #65's `waitFor` and `within`. The copied steps keep the originals' sleeps, so `node scripts/wait-ratchet.mjs` lists 17 findings in this folder. By file:
-  - `sends.test.ts`: 4
-  - `routes.test.ts`, `proofs.test.ts`, `redraft-1579-ac11/sends.test.ts`, `redraft-1579/answers.test.ts` and `redraft-1579/proofs.test.ts`: 2 each
-  - `answers.test.ts`, `redraft-1579/proof.test.ts` and `redraft-1580/answers.test.ts`: 1 each
-
-  Their ceilings belong in `scripts/wait-ceilings.json`, which is outside these folders, so I did not edit it.
+- No file here has a fixed wait, so `node scripts/wait-ratchet.mjs` names none of them. Each sleep in the originals' steps became a wait for an event, and the window stays the same length:
+  - **Nothing should happen in the window.** This covers a refused answer counting, chat getting an item early, calls after a conflict, a closed ask, chat resending, and a press changing a closed card. These cases wait through #65's `within` for that unwanted state, for the original's number of seconds. They then make the original's checks.
+  - **Waits for the session's reply.** `settledWithin` in `helpers.ts` waits for the reply through #65's `within`, bounded by the original's time.
+  - **AC10's "C in the app 2 s later".** C is still sent 2 s after B. That gap is now a bounded wait for a second answer, which no hub should record before C.
+  - **AC13's 5 s after the phone goes silent.** This is now a bounded wait for chat to be sent a card twice.
 - `press-after-close-counts` is a `lines.json` source twin. Running it means editing source outside these folders, so it is recorded as not run.
 
 ## At the base

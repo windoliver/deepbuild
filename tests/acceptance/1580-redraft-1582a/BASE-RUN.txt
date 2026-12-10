@@ -1,3 +1,9 @@
+AFTER "test(#1582): redraft a waits for events, not time": the changed files NOT RUN (INCONCLUSIVE).
+Changed: plan.test.ts, words.test.ts. Each fixed wait became a wait for its event, bounded by the same window.
+The rerun of these files was queued through the throttle at 2026-12-10T02:02Z:
+    node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root <folder> <files>
+At 03:03Z it still had no test grant. The table held one test grant, taken at 01:36Z, with 33 requests in line. AGENTS.md caps testing a change at one hour, grant waits included, so I stopped the request by its own PID before vitest started. The changed files are unproven after this change. The run below is of the commit before it, 1bc63b74b8.
+
 1580-redraft-1582a at base f982cff48a: PASS, 3 of 3 cases (plan.test.ts AC1, take-over.test.ts AC3, words.test.ts AC4; vitest's default reporter names no case when all pass). Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1580-redraft-1582a
 
 ---- run-1580.log ----

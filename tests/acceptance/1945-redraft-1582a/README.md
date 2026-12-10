@@ -28,14 +28,12 @@ The twin is the last case in the table, so the run that produces `BASE-RUN.txt` 
 
 ## Wait ratchet
 
-`node scripts/wait-ratchet.mjs` lists four new findings in `helpers.ts`. All four are waits copied from the original:
+The helpers here have no fixed waits. Four waits in the copy changed form:
 
-- `startHub`'s ready timer
-- its stop loop
-- `approveHostAsks`'s poll
-- the wait for the provider's first request
-
-Their ceilings belong in `scripts/wait-ceilings.json`, which is outside this folder, so I did not set them.
+- `startHub`'s ready timer only bounds the wait for the ready line or the hub's exit, so it carries a `// deadline:` marker.
+- The stop loop now uses #65's `within`, which waits for the hub's exit and gathers its process tree on each poll.
+- `approveHostAsks` now polls the record with #65's `waitFor` every second until an ask is due, in place of a `setInterval`. It keeps the original's two-second wait and its rules for which asks it answers.
+- The wait for the provider's first request is now #65's `waitFor`.
 
 ## Run
 

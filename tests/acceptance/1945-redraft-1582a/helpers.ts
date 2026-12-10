@@ -4,9 +4,10 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from
 import { join } from 'node:path';
 import { afterAll } from 'vitest';
 import {
-  aliasOf, allowOf, alive, answerOf, askCreated, childEnv, CLI, deep, events, HostSide, hide, NODE, own, parse, planOf, Provider, q, redact, Relay, REPO, run, shown, sleep, tempDir,
+  aliasOf, allowOf, alive, answerOf, askCreated, childEnv, CLI, deep, events, HostSide, hide, NODE, own, parse, planOf, Provider, q, redact, Relay, REPO, run, shown, tempDir,
   type Hub, type Line, type TestUser, type Vm, type World, type WorldOptions,
 } from '../1945/helpers.ts';
+import { waitFor, within } from '../65/helpers.ts';
 import { channelPackage } from '../65-redraft-1582a/channels.ts';
 
 const closers: (() => Promise<void>)[] = [];
@@ -127,6 +128,7 @@ async function startHub(home: string, env: Record<string, string | undefined>): 
   const keep = (d: string) => { if (size < 32_000_000) { output.push(d); size += d.length; } };
   child.stderr!.setEncoding('utf8').on('data', keep);
   const ready = await new Promise<Line | undefined>((resolve) => {
+    // deadline: the hub's ready line or its exit ends this wait; three minutes turns a hub that never starts into BLOCKED
     const timer = setTimeout(() => resolve(undefined), 180_000);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       keep(d);
@@ -139,8 +141,7 @@ async function startHub(home: string, env: Record<string, string | undefined>): 
   closers.push(async () => {
     const tree = treeOf(hub.pid);
     if (!signal(hub.pid, 'SIGTERM')) return;
-    const deadline = Date.now() + 20_000;
-    while (alive(hub.pid) && Date.now() < deadline) { for (const [pid, start] of treeOf(hub.pid)) tree.set(pid, start); await sleep(100); }
+    await within(20_000, () => { for (const [pid, start] of treeOf(hub.pid)) tree.set(pid, start); return !alive(hub.pid); });
     if (alive(hub.pid)) signal(hub.pid, 'SIGKILL');
     stopTree(tree);
   });
@@ -149,30 +150,36 @@ async function startHub(home: string, env: Record<string, string | undefined>): 
 }
 
 function approveHostAsks(w: World, approve: (created: Line, plan: Line | undefined) => boolean): void {
+  let open = true;
   let pos = 0;
-  let busy = false;
+  let all: Line[] = [];
   const seen = new Map<string, number>();
-  const timer = setInterval(() => {
-    if (busy) return;
-    busy = true;
-    void (async () => {
-      const all = await events(w);
-      for (const e of all) if (e.kind === 'ask.created' && Number(e.log_pos) > pos && !seen.has(`ask:${String(e.id)}`)) seen.set(`ask:${String(e.id)}`, Date.now());
-      pos = Math.max(pos, ...all.map((e) => Number(e.log_pos)));
-      for (const [ask, at] of seen) {
-        if (at === 0 || Date.now() - at < 2000) continue;
-        seen.set(ask, 0);
-        const created = askCreated(all, ask);
-        const plan = planOf(all, ask);
-        const text = `${JSON.stringify(created?.data ?? {})} ${JSON.stringify(plan?.data ?? {})}`;
-        const option = allowOf(created);
-        if (!created || !option || !text.includes(w.alias) || answerOf(all, ask) || [...w.skip].some((s) => text.includes(s)) || !approve(created, plan)) continue;
-        const r = await deep(w, ['inbox', 'answer', ask, option]);
-        w.answered.push({ ask, question: String(created?.data.question ?? '').slice(0, 200), option, code: r.code });
-      }
-    })().catch(() => undefined).finally(() => { busy = false; });
-  }, 1000);
-  closers.push(async () => clearInterval(timer));
+  const due = (): string[] => [...seen].filter(([, at]) => at !== 0 && Date.now() - at >= 2000).map(([ask]) => ask);
+  const read = async (): Promise<boolean> => {
+    all = await events(w);
+    for (const e of all) if (e.kind === 'ask.created' && Number(e.log_pos) > pos && !seen.has(`ask:${String(e.id)}`)) seen.set(`ask:${String(e.id)}`, Date.now());
+    pos = Math.max(pos, ...all.map((e) => Number(e.log_pos)));
+    return !open || due().length > 0;
+  };
+  const answerDue = async (): Promise<void> => {
+    for (const ask of due()) {
+      seen.set(ask, 0);
+      const created = askCreated(all, ask);
+      const plan = planOf(all, ask);
+      const text = `${JSON.stringify(created?.data ?? {})} ${JSON.stringify(plan?.data ?? {})}`;
+      const option = allowOf(created);
+      if (!created || !option || !text.includes(w.alias) || answerOf(all, ask) || [...w.skip].some((s) => text.includes(s)) || !approve(created, plan)) continue;
+      const r = await deep(w, ['inbox', 'answer', ask, option]);
+      w.answered.push({ ask, question: String(created?.data.question ?? '').slice(0, 200), option, code: r.code });
+    }
+  };
+  void (async () => {
+    while (open) {
+      const ready = await waitFor(() => read().catch(() => false), 60_000, 'a host ask due for an answer', 1000).catch(() => false);
+      if (ready && open) await answerDue().catch(() => undefined);
+    }
+  })();
+  closers.push(async () => { open = false; });
 }
 
 export async function openWorld(vm: Vm, o: WorldOptions): Promise<World> {
@@ -213,9 +220,8 @@ export async function openWorld(vm: Vm, o: WorldOptions): Promise<World> {
     mkdirSync(packages, { mode: 0o700 });
     const r = await deep(w, ['install', channelPackage('chat', packages)], 600_000);
     if (r.code !== 0) throw Error(`BLOCKED: deep install of the chat channel exited ${r.code}: ${redact(shown(r))}`);
-    for (const deadline = Date.now() + 300_000; !provider.got.length; await sleep(500)) {
-      if (Date.now() > deadline) throw Error('BLOCKED: the chat channel, installed, never called its provider');
-    }
+    await waitFor(() => provider!.got.length > 0, 300_000, 'the chat channel calling its provider', 500)
+      .catch(() => { throw Error('BLOCKED: the chat channel, installed, never called its provider'); });
   }
   approveHostAsks(w, o.approve ?? (() => true));
   return w;
