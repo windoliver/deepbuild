@@ -379,7 +379,11 @@ pub fn interfaces() -> Vec<(String, String, Value)> {
     packs()
         .iter()
         .flat_map(|p| {
-            let pack = format!("{}@{}", p["name"].as_str().unwrap_or_default(), p["version"].as_str().unwrap_or_default());
+            let pack = format!(
+                "{}@{}",
+                p["name"].as_str().unwrap_or_default(),
+                p["version"].as_str().unwrap_or_default()
+            );
             let judged = judged[&pack].clone();
             p["interfaces"]
                 .as_object()
@@ -407,10 +411,19 @@ pub fn judged_now() -> Value {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|i| (i["label"].as_str().unwrap_or_default().to_string(), i["judged"].clone()))
+            .map(|i| {
+                (
+                    i["label"].as_str().unwrap_or_default().to_string(),
+                    i["judged"].clone(),
+                )
+            })
             .collect();
         out.insert(
-            format!("{}@{}", p["name"].as_str().unwrap_or_default(), p["version"].as_str().unwrap_or_default()),
+            format!(
+                "{}@{}",
+                p["name"].as_str().unwrap_or_default(),
+                p["version"].as_str().unwrap_or_default()
+            ),
             json!(judged),
         );
     }
@@ -429,14 +442,21 @@ mod tests {
         let now = super::judged_now();
         if std::env::var_os("DEEP_FIRST_PARTY_WRITE").is_some() {
             let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/first_party_judged.json");
-            std::fs::write(path, format!("{}\n", serde_json::to_string_pretty(&now).unwrap())).unwrap();
+            std::fs::write(
+                path,
+                format!("{}\n", serde_json::to_string_pretty(&now).unwrap()),
+            )
+            .unwrap();
         }
         let recorded: serde_json::Value = serde_json::from_str(super::JUDGED).unwrap();
         assert_eq!(recorded, now);
         for (pack, interfaces) in now.as_object().unwrap() {
             for (name, judged) in interfaces.as_object().unwrap() {
                 for j in judged.as_array().unwrap() {
-                    assert!(j["fails"].is_string(), "{pack}'s {name}: each planted library fails a fixture: {j}");
+                    assert!(
+                        j["fails"].is_string(),
+                        "{pack}'s {name}: each planted library fails a fixture: {j}"
+                    );
                 }
             }
         }

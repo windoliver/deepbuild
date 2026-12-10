@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::camera::Offsets;
 use deep_canvas_marks::drawn;
 use deep_canvas_marks::scene::{self, Drawn, Fill, Mark, Palette, Record, Type};
 use deep_canvas_motion::eval;
@@ -23,7 +24,7 @@ use deep_gpu::surface::FORMAT;
 use deep_groups_render::frame2;
 use deep_marks_render::gpu::{Options, Vello2d};
 use deep_scene3d_render::surface::{self, Low, Surface, Upscale, SHARPEN_PASS, UPSCALE_PASS};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::drawn::Page;
 use crate::groups::{self, Clock, Groups};
@@ -33,8 +34,66 @@ use crate::Planted;
 /// The pass a 2D view's frame is timed as.
 pub const FLAT_PASS: &str = "flat";
 
+pub const DRAWS_OLD_CAMERA: &str = "draws_old_camera";
+pub const REBUILDS_MARKS_EACH_FRAME: &str = "rebuilds_marks_each_frame";
+pub const CULLS_NOTHING: &str = "culls_nothing";
+pub const REUSES_MOVED_RASTER: &str = "reuses_moved_raster";
+pub const PLANTED: [&str; 4] = [
+    DRAWS_OLD_CAMERA,
+    REBUILDS_MARKS_EACH_FRAME,
+    CULLS_NOTHING,
+    REUSES_MOVED_RASTER,
+];
+
 /// A frame's marks, and where each writer layer's marks end.
 type Marks = (Vec<Drawn>, Vec<usize>);
+
+type Pose = [f64; 3];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Place {
+    zoom: f64,
+    at: [i64; 2],
+    exact: [f64; 2],
+    size: [u32; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Cut {
+    version: u64,
+    place: Place,
+    marks: usize,
+    margin: u32,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Counts {
+    evaluated: usize,
+    uploaded: u64,
+    encoded: usize,
+    margin: u32,
+}
+
+impl Counts {
+    pub fn report(&self, row: &mut Value) {
+        row["evaluated"] = json!(self.evaluated);
+        row["uploaded_bytes"] = json!(self.uploaded);
+        row["encoded"] = json!(self.encoded);
+        row["margin"] = json!(self.margin);
+    }
+}
+
+fn margin_of(size: [u32; 2]) -> u32 {
+    size[0].max(size[1]).div_ceil(2)
+}
+
+fn pose_of(offsets: &Offsets) -> Pose {
+    [offsets.pan[0], offsets.pan[1], offsets.zoom]
+}
+
+fn meets(b: [f64; 4], r: [f64; 4]) -> bool {
+    b[0] <= r[0] + r[2] && r[0] <= b[0] + b[2] && b[1] <= r[1] + r[3] && r[1] <= b[1] + b[3]
+}
 
 /// A 2D document's frames, from its evaluated items at t.
 pub struct Flat {
@@ -55,8 +114,16 @@ pub struct Flat {
     reused: bool,
     /// `--planted reuse_drops_page`: such a frame draws with no page.
     drops_page: bool,
-    /// #467: the marks the view last drew, on their page; a frame with the same draws nothing.
-    shown: Option<(Vec<Drawn>, Option<Page>)>,
+    evaluated_at: Option<i64>,
+    version: u64,
+    composited: bool,
+    shown: Option<(u64, Pose)>,
+    cut: Option<Cut>,
+    shifted: bool,
+    counts: Counts,
+    evaluated: usize,
+    wrong: Option<&'static str>,
+    raster: Option<([i64; 2], [f64; 2])>,
     /// #161: the frame's targets below internal scale 1, and the compositor's wrong program.
     low: Option<Low>,
     plant: Option<deep_groups_render::Planted>,
@@ -209,7 +276,19 @@ impl Flat {
             last: None,
             reused: false,
             drops_page: planted == Some(Planted::ReuseDropsPage),
+            evaluated_at: None,
+            version: 0,
+            composited: false,
             shown: None,
+            cut: None,
+            shifted: false,
+            counts: Counts::default(),
+            evaluated: 0,
+            wrong: match planted {
+                Some(Planted::Named(name)) => PLANTED.into_iter().find(|p| *p == name),
+                _ => None,
+            },
+            raster: None,
             low: None,
             plant: planted.and_then(Planted::composed),
         };
@@ -219,27 +298,38 @@ impl Flat {
 
     /// The frame at `t`: the ground, then every layer's marks in order, as its camera places
     /// them; a look's paper is the ground in the ground mark's place.
-    fn frame(&mut self, t: i64) -> Result<&[Drawn], (&'static str, String)> {
+    fn frame(&mut self, t: i64) -> Result<(), (&'static str, String)> {
+        let rebuilds = self.wrong == Some(REBUILDS_MARKS_EACH_FRAME);
+        let valid = self.evaluated_at.is_some_and(|at| at <= t)
+            && self.state.valid_until.is_none_or(|v| t < v);
+        if valid && self.last.is_some() && !rebuilds {
+            return Ok(());
+        }
         self.program
             .evaluate(t, eval::Validity::Full, &mut self.state);
+        self.evaluated_at = Some(t);
         let mut items = eval::items(&self.doc, &self.program, &self.state);
+        self.evaluated += items.len();
         let look = (&self.palette, &self.ty);
-        self.page = frame2::placed(&self.doc, &mut items, look, self.page.as_ref())
+        let page = frame2::placed(&self.doc, &mut items, look, self.page.as_ref())
             .map_err(|r| (r.code, r.path))?;
-        let reused = self.last.as_ref().and_then(|(before, (marks, ends))| {
-            let moves = moved(before, &items)?;
-            let marks = marks
-                .iter()
-                .map(|d| {
-                    let id = d.mark.item().split('#').next().unwrap_or_default();
-                    match moves.get(id) {
-                        Some(by) => d.translated(*by),
-                        None => Some(d.clone()),
-                    }
-                })
-                .collect::<Option<Vec<Drawn>>>()?;
-            Some((marks, ends.clone(), !moves.is_empty()))
-        });
+        let page_changed = page != self.page;
+        self.page = page;
+        let reused =
+            (self.last.as_ref().filter(|_| !rebuilds)).and_then(|(before, (marks, ends))| {
+                let moves = moved(before, &items)?;
+                let marks = marks
+                    .iter()
+                    .map(|d| {
+                        let id = d.mark.item().split('#').next().unwrap_or_default();
+                        match moves.get(id) {
+                            Some(by) => d.translated(*by),
+                            None => Some(d.clone()),
+                        }
+                    })
+                    .collect::<Option<Vec<Drawn>>>()?;
+                Some((marks, ends.clone(), !moves.is_empty()))
+            });
         let (marks, ends) = match reused {
             // The same items again are the same frame, reused or laid out as it was.
             Some((marks, ends, moved)) => {
@@ -251,8 +341,14 @@ impl Flat {
                 self.build(&items, t)?
             }
         };
-        let (_, (marks, _)) = self.last.insert((items, (marks, ends)));
-        Ok(marks)
+        let same =
+            !page_changed && (self.last.as_ref()).is_some_and(|(_, (before, _))| *before == marks);
+        if !same || rebuilds {
+            self.version += 1;
+            self.composited = groups::composited(marks.iter());
+        }
+        self.last = Some((items, (marks, ends)));
+        Ok(())
     }
 
     fn build(&self, items: &Map<String, Value>, t: i64) -> Result<Marks, (&'static str, String)> {
@@ -295,15 +391,43 @@ impl Flat {
         self.reused
     }
 
+    pub fn counts(&self) -> Counts {
+        self.counts
+    }
+
     /// #467: whether the frame at `t` draws the same marks the view last drew, on the same page,
     /// so the view keeps its last frame and records nothing (a still item costs nothing per
     /// frame).
-    pub fn still(&mut self, t: i64) -> Result<bool, (&'static str, String)> {
-        let shown = self.shown.take();
-        let same = shown.as_ref().map(|(marks, _)| marks.as_slice()) == Some(self.frame(t)?)
-            && shown.as_ref().is_some_and(|(_, page)| *page == self.page);
-        self.shown = shown;
-        Ok(same)
+    pub fn still(&mut self, t: i64, offsets: &Offsets) -> Result<bool, (&'static str, String)> {
+        self.frame(t)?;
+        let settled = !self.shifted || self.wrong == Some(REUSES_MOVED_RASTER);
+        Ok(settled && self.shown == Some((self.version, pose_of(self.seen(offsets)))))
+    }
+
+    fn seen<'a>(&self, offsets: &'a Offsets) -> &'a Offsets {
+        static OWN: Offsets = Offsets {
+            azimuth: 0.0,
+            elevation: 0.0,
+            zoom: 1.0,
+            pan: [0.0; 3],
+        };
+        if self.wrong == Some(DRAWS_OLD_CAMERA) {
+            &OWN
+        } else {
+            offsets
+        }
+    }
+
+    fn place(&self, size: [u32; 2], scale: f64, offsets: &Offsets) -> Place {
+        let centre = [0, 1].map(|i| self.doc["size"][i].as_f64().unwrap_or(0.0) / 2.0);
+        let z = offsets.zoom;
+        let exact = [0, 1].map(|i| (centre[i] * (1.0 - z) - offsets.pan[i] * z) * scale);
+        Place {
+            zoom: scale * z,
+            at: exact.map(|v| v.round() as i64),
+            exact,
+            size,
+        }
     }
 
     /// Records the frame at `t` into `slot`, `size` px, timed by `timer` as `session`'s. With
@@ -320,6 +444,7 @@ impl Flat {
         timer: &mut Timer,
         session: usize,
         below: Option<(&Upscale, Surface)>,
+        offsets: &Offsets,
     ) -> Result<(), (&'static str, String)> {
         let mut vello = self
             .vello
@@ -339,15 +464,24 @@ impl Flat {
             _ => slot.clone(),
         };
         let size = internal;
-        let marks = self.frame(t)?.to_vec();
-        self.shown = Some((marks.clone(), self.page.clone()));
+        self.frame(t)?;
+        let offsets = self.seen(offsets);
+        let pose = pose_of(offsets);
+        let place = self.place(size, zoom, offsets);
+        let moving = self.shown.is_some_and(|(_, p)| p != pose);
+        self.shown = Some((self.version, pose));
+        let uploaded = vello.uploaded_bytes();
+        self.counts.evaluated = std::mem::take(&mut self.evaluated);
         // A look's paper and relief draw in the compositor, as a composited group does.
         let on_paper = frame2::on_paper(self.page.as_ref());
         // `--planted reuse_drops_page`: a reused frame goes to Vello GPU alone, which has no page.
         let paged = !(self.reused && self.drops_page);
         let i = timer.start(FLAT_PASS, session);
         let (begin, end) = timer.bracket(i);
-        let drawn = if paged && (on_paper || groups::composited(marks.iter())) {
+        let drawn = if paged && (on_paper || self.composited) {
+            self.shifted = false;
+            self.cut = None;
+            self.counts.margin = 0;
             // The compositor submits as it goes, so the frame's first stamp goes ahead of it.
             let mut first = device.device.create_command_encoder(&Default::default());
             mark_pass(&mut first, target, begin);
@@ -357,21 +491,33 @@ impl Flat {
             // No pass of a group runs in a frame Vello draws alone.
             self.groups.iter_mut().for_each(|g| g.ran.clear());
             mark_pass(encoder, target, begin);
-            vello.draw(
-                &device.device,
-                &device.queue,
-                encoder,
-                marks.iter(),
-                size,
-                target,
-                Options {
-                    zoom,
-                    ..Options::default()
-                },
-            )
+            let cut = (self.cut).filter(|c| {
+                c.version == self.version && c.place.zoom == place.zoom && c.place.size == size
+            });
+            let to = self.moved_raster(place).unwrap_or(place.at);
+            let by = cut.and_then(|c| {
+                let by = [0, 1].map(|i| i32::try_from(to[i] - c.place.at[i]).ok());
+                Some([by[0]?, by[1]?])
+            });
+            self.shifted = moving
+                && by.is_some_and(|by| {
+                    vello.shift(&device.device, &device.queue, encoder, (target, size), by)
+                });
+            match (cut, by) {
+                (Some(c), Some(by)) if self.shifted => {
+                    self.counts.encoded = c.marks;
+                    self.counts.margin = c.margin + by[0].unsigned_abs().max(by[1].unsigned_abs());
+                    Ok(())
+                }
+                _ => {
+                    self.raster = None;
+                    self.cut_afresh(device, &mut vello, encoder, (target, size), place)
+                }
+            }
         };
         mark_pass(encoder, target, end);
         timer.end(i);
+        self.counts.uploaded = vello.uploaded_bytes() - uploaded;
         // Each operator a group's pass named ran in this frame: a pass row under its name, so a
         // frame that dispatches one says so, and a still canvas, which draws no frame, none.
         for op in self.groups.iter().flat_map(|g| g.ran.clone()) {
@@ -396,6 +542,69 @@ impl Flat {
 }
 
 impl Flat {
+    fn moved_raster(&mut self, place: Place) -> Option<[i64; 2]> {
+        if self.wrong != Some(REUSES_MOVED_RASTER) {
+            return None;
+        }
+        let (at, exact) = (self.raster).unwrap_or((self.cut?.place.at, self.cut?.place.exact));
+        let moved = [0, 1].map(|i| at[i] + (place.exact[i] - exact[i]).round() as i64);
+        self.raster = Some((moved, place.exact));
+        Some(moved)
+    }
+
+    fn cut_afresh(
+        &mut self,
+        device: &Device,
+        vello: &mut Vello2d,
+        encoder: &mut wgpu::CommandEncoder,
+        (target, size): (&wgpu::TextureView, [u32; 2]),
+        place: Place,
+    ) -> Result<(), serde_json::Value> {
+        let Some((_, (marks, _))) = &self.last else {
+            return Ok(());
+        };
+        let margin = margin_of(size);
+        let m = f64::from(margin);
+        let view = [
+            -m,
+            -m,
+            f64::from(size[0]) + 2.0 * m,
+            f64::from(size[1]) + 2.0 * m,
+        ];
+        let at = place.at.map(|v| v as f64);
+        let z = place.zoom;
+        let culls = self.wrong != Some(CULLS_NOTHING);
+        let kept: Vec<&Drawn> = marks
+            .iter()
+            .filter(|d| {
+                let [x, y, w, h] = d.extent();
+                !culls || meets([x * z + at[0], y * z + at[1], w * z, h * z], view)
+            })
+            .collect();
+        self.counts.encoded = kept.len();
+        self.counts.margin = margin;
+        self.cut = Some(Cut {
+            version: self.version,
+            place,
+            marks: kept.len(),
+            margin,
+        });
+        vello.draw(
+            &device.device,
+            &device.queue,
+            encoder,
+            kept.iter().copied(),
+            size,
+            target,
+            Options {
+                zoom: z,
+                at,
+                margin,
+                ..Options::default()
+            },
+        )
+    }
+
     /// The last frame through the group compositor, each writer layer alone.
     #[allow(clippy::too_many_arguments)]
     fn composed(
@@ -421,6 +630,7 @@ impl Flat {
         let clock = Clock::of(&self.doc, t);
         let mut layer = frame2::layer(&slices, size, clock, &self.roles, self.page.as_ref());
         layer.options.zoom = zoom;
+        self.counts.encoded = marks.len();
         layer.planted = self.plant;
         let groups = self
             .groups

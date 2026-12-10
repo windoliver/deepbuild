@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen, as first.test.ts launches the real deep-app and both files start a real hub and draw in app replicas, as #1808's and #3282's suites do" }

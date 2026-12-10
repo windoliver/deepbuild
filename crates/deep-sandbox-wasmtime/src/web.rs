@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use deep_canvas_sandbox::rewrite::{
-    Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES, locate, offsets,
+    locate, offsets, Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES,
 };
-use deep_canvas_sandbox::trap::{Trap, raised};
+use deep_canvas_sandbox::trap::{raised, Trap};
 use js_sys::{Array, BigInt, Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};

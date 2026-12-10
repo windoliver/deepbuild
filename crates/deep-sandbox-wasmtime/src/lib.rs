@@ -21,9 +21,9 @@ use std::cell::UnsafeCell;
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{mpsc, OnceLock};
-use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -402,8 +402,7 @@ impl Program {
                 .ok_or_else(|| format!("nothing answers the import {}.{}", i.module(), i.name()))?;
             externs.push(Extern::Func(hosted(&mut store, import)));
         }
-        let instance =
-            Instance::new(&mut store, module, &externs).map_err(|e| format!("{e:#}"))?;
+        let instance = Instance::new(&mut store, module, &externs).map_err(|e| format!("{e:#}"))?;
         Ok(Runner {
             backend: Backend::Optimized(Optimized {
                 engine: engine.clone(),
