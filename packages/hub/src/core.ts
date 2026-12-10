@@ -379,11 +379,11 @@ export class Core {
   private stepped = 0;
 
   /**
-   * `asking` hears the sessions with an ask still to deliver whenever that set changes, so the event loop holds a stop
-   * only where an answer may come back through it (#19: right after install no stop is held for anything else);
+   * `asking` hears the sessions with an ask still to deliver whenever that set changes, and those in a repo whose checks
+   * you approved, so a stop is held for its line only there (#19, #1833: right after install, only for an answer);
    * `acking` hears a session with a message typed mid-turn to acknowledge, so its next tool call's hook is held (#340); `forgot` one the core forgot (#1866).
    */
-  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, caught?: boolean) => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
+  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, caught?: boolean) => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
     this.options = { ...options, forge: options.forge ?? 'https://api.github.com' };
     this.wireHookServices();
     this.wireWorkServices();
@@ -683,7 +683,8 @@ export class Core {
       this.state.appended(input, connection.session);
       this.beats.wakeAll();
       this.work?.wake();
-      if (kind.startsWith('ask.') || kind === 'card.taken_over' || kind.startsWith('delivery.') || kind === 'session.start' || kind === 'session.end') this.askingSoon();
+      if (kind === 'decision.created') this.approvals.clear();
+      if (kind.startsWith('ask.') || kind === 'card.taken_over' || kind.startsWith('delivery.') || kind === 'session.start' || kind === 'session.end' || kind === 'decision.created') this.askingSoon();
       if (kind === 'verdict.made') this.github?.verdicts();
       fixRecords.appended(kind, data);
       // A deep_wait or deep_run waiting on what this event settles reads it again now, and answers before the
@@ -2113,10 +2114,21 @@ export class Core {
     const judged = [...this.state.live].filter(([id, l]) => l.judged || this.judging.nudgeable.has(id)).map(([id]) => id).sort();
     // A session whose cut-off turn started a send with no recorded end has its tool calls held for the gate (#85).
     const resend = [...this.delivery.unknownSends].filter(([, sends]) => sends.size).map(([id]) => id).sort();
-    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}|${this.siblings.paths.any}`;
+    const approved = (await Promise.all([...this.state.live].map(async ([id, l]) => ((await this.approvedOf(id, l.cwd)) ? [id] : [])))).flat().sort();
+    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}|${this.siblings.paths.any}|${approved.join(' ')}`;
     if (key === this.askingSent) return;
     this.askingSent = key;
-    this.asking(sessions, judged, resend, this.cantRun, this.siblings.paths.any);
+    this.asking(sessions, judged, resend, this.cantRun, this.siblings.paths.any, approved);
+  }
+  private approvals = new Map<string, Promise<boolean>>();
+  private approvedOf(session: string, cwd: string): Promise<boolean> {
+    const key = `${this.state.sessionHosts.get(session) ?? ''}\n${cwd}`;
+    let known = this.approvals.get(key);
+    if (!known) {
+      if (this.approvals.size >= 256) this.approvals.delete(this.approvals.keys().next().value!);
+      this.approvals.set(key, known = this.judging.approvedIn(session, cwd).catch(() => false));
+    }
+    return known;
   }
 
   /**

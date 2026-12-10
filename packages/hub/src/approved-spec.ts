@@ -73,6 +73,10 @@ async function approveSpec(record: Pick<RecordStore, 'keep' | 'append'>, connect
   await record.append(connection, { v: 1, id: ulid(now()), kind: 'decision.created', ts: now(), data: { key, scope: `repo:${key.slice(0, 32)}`, answer: `approved in ${await topOf(folder)}`, ask }, evidence });
 }
 
+export async function specApproved(folder: string, record: Pick<RecordStore, 'raw'>): Promise<boolean> {
+  return ((await record.raw(`SELECT 1 FROM events WHERE kind = 'decision.created' AND writer = 'core' AND json_extract(data, '$.key') = ? LIMIT 1`, [await keyOf(folder)])) as unknown[]).length > 0;
+}
+
 /** The revision kept for the repo `folder` is in, with the blob id its bytes have there; undefined for a repo with none. */
 async function keptSpec(record: Pick<RecordStore, 'raw' | 'resolve'>, folder: string): Promise<(Revision & { kept: Kept }) | undefined> {
   const rows = (await record.raw(`SELECT evidence, json_extract(data, '$.answer') AS answer FROM events WHERE kind = 'decision.created' AND writer = 'core' AND json_extract(data, '$.key') = ? ORDER BY log_pos DESC`, [await keyOf(folder)])) as { evidence: string | null; answer: string }[];
