@@ -37,8 +37,8 @@
   "crates/deep-canvas-motion/src/program.rs": [
     {
       "finding": "a static item",
-      "count": 1,
-      "why": "COMPILED, the count of program compiles in the process, which #4868's acceptance test reads through compiled() to show a frame compiles its document once; no frame draws it and no check reads it. The owner accepted it on 2026-12-06: \"Accept them\"."
+      "count": 2,
+      "why": "COMPILED, the count of program compiles in the process, which #4868's acceptance test reads through compiled() to show a frame compiles its document once; no frame draws it and no check reads it. The owner accepted it on 2026-12-06: \"Accept them\". EVALUATED, the count of Program::evaluate_local calls in the process, which deep-show's frame reply reads through evaluated() for #2659's one-evaluation-per-frame check; no frame draws it and no check reads it."
     }
   ],
   "crates/deep-canvas-scene3d/src/scene/scattered.rs": [
@@ -72,6 +72,13 @@
       "finding": "a target predicate",
       "count": 1,
       "why": "provide is exported for the web player alone (#172), as fonts.rs has it."
+    }
+  ],
+  "crates/deep-canvas-marks/src/scene/format/number_marks.rs": [
+    {
+      "finding": "a static item",
+      "count": 3,
+      "why": "ROWS, the CLDR number-marks table parsed once from its include_str! text: a memo of a pure function. PLANTED_NOW (a thread_local!, two findings), the planted wrong marks a document's planted field names for the length of one counter read, which #2057's blind tests plant to prove their checks fail; it is set and restored around that read, and no other frame sees it."
     }
   ]
 }
