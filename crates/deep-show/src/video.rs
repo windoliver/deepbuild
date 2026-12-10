@@ -75,7 +75,6 @@ pub struct Frame {
 pub struct Cache {
     streams: BTreeMap<String, Option<Stream>>,
     frames: BTreeMap<(String, usize), Option<Frame>>,
-    made: usize,
 }
 
 /// The proxy a document's assets list for `sha`, if any.
@@ -141,9 +140,7 @@ impl Hub<'_> {
         if let Some(f) = self.media.video.frames.get(&key) {
             return f.clone();
         }
-        let n = self.media.video.made;
-        self.media.video.made += 1;
-        let out = std::env::temp_dir().join(format!("deep-video-{}-{n}", std::process::id()));
+        let out = std::env::temp_dir().join(crate::evidence::own("deep-video"));
         let f = (|| {
             let path = self.evidence_path(sha)?;
             let job = json!({"op": "decode", "path": path.to_string_lossy(),

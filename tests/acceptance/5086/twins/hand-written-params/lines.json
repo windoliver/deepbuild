@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": [
+        "    return { kinds: this.kinds().map((k) => ({ kind: k.kind, plugin: k.plugin, params: k.descriptor.schema.params, tools: k.tools.map((t) => ({ tool: t.tool, plugin: t.plugin, build: t.build, cost: { usd: t.descriptor.cost?.usd ?? 0 }, same_bytes: this.sameBytes(k.kind, t), triples: Object.keys(this.records(k.kind, t)).sort() })) })) };"
+      ],
+      "wrong": [
+        "    const written: Record<string, JsonValue> = { navigate: { type: 'object', properties: { links: { type: 'object', properties: { drop: { type: 'object', properties: { fall: { type: 'number' } } } } }, tags: { type: 'object' } } } };",
+        "    return { kinds: this.kinds().map((k) => ({ kind: k.kind, plugin: k.plugin, params: written[k.kind] ?? k.descriptor.schema.params, tools: k.tools.map((t) => ({ tool: t.tool, plugin: t.plugin, build: t.build, cost: { usd: t.descriptor.cost?.usd ?? 0 }, same_bytes: this.sameBytes(k.kind, t), triples: Object.keys(this.records(k.kind, t)).sort() })) })) };"
+      ]
+    }
+  ]
+}

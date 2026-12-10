@@ -48,7 +48,7 @@ The infos are of three kinds:
 
 ## Open
 
-- Compress drops the attributes no material reads, so the compressed chest keeps only POSITION and NORMAL. gltfpack runs without `-kv`, and `compress.mesh` doesn't compare attributes. Filed as #5195.
+- Compress drops the attributes no material reads, so the compressed chest keeps only POSITION and NORMAL. gltfpack runs without `-kv`, and `compress.mesh` doesn't compare attributes. Filed as #5195 and fixed there; this chain re-run on the fix is in `docs/evidence/5195/`.
 
 ## To rerun
 

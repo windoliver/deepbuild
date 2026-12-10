@@ -10,6 +10,7 @@ pub mod device;
 pub mod encode;
 #[cfg(target_os = "macos")]
 pub mod export_slot;
+pub mod failed;
 pub mod footprint;
 pub mod frame_budget;
 pub mod frame_checks;

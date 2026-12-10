@@ -88,7 +88,7 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'texture.encode.color', 'check/textures.mjs', (p, s) => checkColor(p, lists(s.job?.inputs), decoded(s.outputs)));
   await check(deep, 'texture.encode.gltf', 'check/textures.mjs', (p, s) => checkGltf(p, lists(s.job?.inputs), decoded(s.outputs)));
   await check(deep, 'texture.encode.decode', 'check/textures.mjs', (p, s) => checkDecode(p, lists(s.job?.inputs), decoded(s.outputs)));
-  await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, decoded(s.outputs)));
+  await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
 
   const kinds = [
     { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.levels'], tool: 'meshoptimizer@1.3.0', dir: 'simplify',

@@ -66,6 +66,7 @@ mod merge;
 mod op_transition;
 mod opframe;
 mod others;
+mod over_limit;
 mod paint;
 mod parity;
 mod particles;
@@ -77,6 +78,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -1133,6 +1135,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)
+                        .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
@@ -1197,10 +1200,6 @@ pub struct App {
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
-}
-
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
 }
 
 impl App {

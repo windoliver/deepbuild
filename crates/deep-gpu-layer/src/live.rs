@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
@@ -31,12 +31,14 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
+use deep_gpu::failed::{self, PlantedBuffer, Status};
 use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
     self, AppMeter, Estimate, Ladder, Reason, Ring, Rung, Shape, Step, MAX_PASSES,
 };
 use deep_gpu::surface::Path;
+use deep_gpu::view::REPEATED_FAILURES;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
@@ -189,7 +191,7 @@ enum Event {
     /// #420's fault fixture: the session's frame is encoded as usual and handed to the queue
     /// only once frame `until` is presented, so it is in flight across the frames between.
     Hold(String, u64),
-    Camera(String, f64),
+    Camera(String, Moved),
     Rung(String, Rung),
     Canonical(String, Purpose, u64, [u32; 2]),
     /// A window shown or hidden, focused or not, from this frame on: the headless window has no
@@ -199,6 +201,7 @@ enum Event {
     /// starts; and the platform's GPU-change notification.
     LoseDevice(Option<String>),
     GpuChange,
+    FailBuffers,
 }
 
 struct Charge {
@@ -290,223 +293,6 @@ fn open_of(v: &Value, windows: &[String]) -> Option<Open> {
     })
 }
 
-fn parse(call: &Value, out: &str) -> Result<Args, Value> {
-    let bad = |what: &str| refused("bad_input", what);
-    let test_build = cfg!(feature = "test-meter");
-    let faults = cfg!(feature = "test-faults");
-    let frames = call["frames"]
-        .as_u64()
-        .filter(|f| *f >= 1)
-        .ok_or_else(|| bad("frames is a count of at least 1"))?;
-    let fps = call
-        .get("fps")
-        .map_or(Some(60), Value::as_u64)
-        .filter(|f| *f >= 1)
-        .ok_or_else(|| bad("fps"))?;
-    let look = Look3::read(&call["look"]).map_err(|e| bad(&format!("look: {e}")))?;
-    let looks = crate::regions::looks_of(call, None)?;
-    let history = if look.history.on() {
-        look.history.window
-    } else {
-        0
-    };
-    let windows = match call.get("windows") {
-        None => vec!["main".to_string()],
-        Some(ws) => {
-            let mut windows: Vec<String> = Vec::new();
-            for w in ws.as_array().into_iter().flatten() {
-                let (Some(id), Some(_display)) = (w["window"].as_str(), w["display"].as_str())
-                else {
-                    return Err(bad("a window is {window, display}"));
-                };
-                if windows.iter().any(|x| x == id) {
-                    return Err(bad("window IDs are distinct"));
-                }
-                windows.push(id.to_string());
-            }
-            if windows.is_empty() {
-                return Err(bad("windows is a list of at least one window"));
-            }
-            windows
-        }
-    };
-    let mut events = Vec::new();
-    for s in call["sessions"]
-        .as_array()
-        .ok_or_else(|| bad("sessions is a list"))?
-    {
-        events.push((
-            1,
-            Event::Open(open_of(s, &windows).ok_or_else(|| {
-                bad("a session is {session, writer, doc, size?, window?, surface?}")
-            })?),
-        ));
-    }
-    for e in call["events"].as_array().into_iter().flatten() {
-        let frame = e["frame"]
-            .as_u64()
-            .ok_or_else(|| bad("an event names its frame"))?;
-        let ev = if let Some(o) = e.get("open") {
-            Event::Open(open_of(o, &windows).ok_or_else(|| bad("open"))?)
-        } else if let Some(s) = e.get("close") {
-            Event::Close(
-                s.as_str()
-                    .ok_or_else(|| bad("close names a session"))?
-                    .to_string(),
-            )
-        } else if let Some(r) = e.get("revise") {
-            let (Some(s), Some(d)) = (r["session"].as_str(), r["doc"].as_str()) else {
-                return Err(bad("revise is {session, doc}"));
-            };
-            Event::Revise(s.to_string(), PathBuf::from(d))
-        } else if let Some(i) = e.get("input") {
-            let (Some(s), Some(c)) = (i["session"].as_str(), i["control"].as_str()) else {
-                return Err(bad("input is {session, control, value}"));
-            };
-            Event::Input(s.to_string(), c.to_string(), i["value"].clone())
-        } else if let Some(h) = e.get("hold") {
-            let (Some(s), Some(until)) = (h["session"].as_str(), h["until"].as_u64()) else {
-                return Err(bad("hold is {session, until}"));
-            };
-            if until <= frame {
-                return Err(bad("a hold ends after its frame"));
-            }
-            Event::Hold(s.to_string(), until)
-        } else if let Some(c) = e.get("camera") {
-            let (Some(s), Some(a)) = (c["session"].as_str(), c["azimuth"].as_f64()) else {
-                return Err(bad("camera is {session, azimuth}"));
-            };
-            Event::Camera(s.to_string(), a)
-        } else if let Some(r) = e.get("rung") {
-            let (Some(s), Some(to)) = (
-                r["session"].as_str(),
-                r["to"].as_str().and_then(Rung::parse),
-            ) else {
-                return Err(bad("rung is {session, to}"));
-            };
-            Event::Rung(s.to_string(), to)
-        } else if let Some(c) = e.get("canonical") {
-            let (Some(s), Some(p), Some(f), Some(size)) = (
-                c["session"].as_str(),
-                c["purpose"].as_str().and_then(Purpose::parse),
-                c["frame"].as_u64(),
-                pair(&c["size"]),
-            ) else {
-                return Err(bad("canonical is {session, purpose, frame, size}"));
-            };
-            Event::Canonical(s.to_string(), p, f, size)
-        } else if let Some(w) = e.get("window_state") {
-            let window = match w.get("window") {
-                None | Some(Value::Null) => Some(0),
-                Some(id) => windows.iter().position(|x| Some(x.as_str()) == id.as_str()),
-            };
-            let flag = |key: &str| match w.get(key) {
-                None => Ok(None),
-                Some(v) => v.as_bool().map(Some).ok_or(()),
-            };
-            let (Some(window), Ok(visible), Ok(focused)) =
-                (window, flag("visible"), flag("focused"))
-            else {
-                return Err(bad(
-                    "window_state is {window?, visible?: bool, focused?: bool}",
-                ));
-            };
-            Event::Window(window, visible, focused)
-        } else if let Some(l) = e.get("lose_device").filter(|_| faults) {
-            Event::LoseDevice(l["during"].as_str().map(str::to_string))
-        } else if e.get("gpu_change").is_some() && faults {
-            Event::GpuChange
-        } else {
-            return Err(bad(
-                "an event is open, close, revise, input, hold, camera, rung, canonical or window_state",
-            ));
-        };
-        events.push((frame, ev));
-    }
-    // Stable: events at one frame keep the order they were listed in.
-    events.sort_by_key(|(f, _)| *f);
-    let mut reports = Reports::default();
-    for r in call["report"].as_array().into_iter().flatten() {
-        match r.as_str() {
-            Some("passes") => reports.passes = true,
-            Some("hashes") => reports.hashes = true,
-            Some("memory") => reports.memory = true,
-            Some("meter") => reports.meter = true,
-            Some("allocs") if test_build => reports.allocs = true,
-            Some("fences") => reports.fences = true,
-            Some("binds") => reports.binds = true,
-            Some("errors") => reports.errors = true,
-            _ => {
-                return Err(bad(
-                    "report holds passes, hashes, memory, allocs, meter, fences, binds or errors",
-                ))
-            }
-        }
-    }
-    let stub = match call.get("stub_meter") {
-        None => None,
-        Some(_) if !test_build => return Err(bad("stub_meter is a test build's")),
-        Some(s) => Some(stub_of(s).ok_or_else(|| bad("stub_meter"))?),
-    };
-    let mut battery = Vec::new();
-    match call.get("stub_battery") {
-        None => {}
-        Some(_) if !test_build => return Err(bad("stub_battery is a test build's")),
-        Some(b) => {
-            for r in b.as_array().ok_or_else(|| bad("stub_battery is a list"))? {
-                let (Some(f), Some(p), Some(state)) = (
-                    r["frame"].as_u64(),
-                    r["percent"].as_f64(),
-                    r["state"].as_str(),
-                ) else {
-                    return Err(bad("a battery reading is {frame, percent, state}"));
-                };
-                battery.push((f, p, state == "discharging"));
-            }
-        }
-    }
-    let fail_pipelines: Vec<String> = match call.get("fail_pipelines") {
-        None => Vec::new(),
-        Some(_) if !test_build => return Err(bad("fail_pipelines is a test build's")),
-        Some(f) => f
-            .as_array()
-            .ok_or_else(|| bad("fail_pipelines is a list of operator items"))?
-            .iter()
-            .filter_map(|x| x.as_str().map(String::from))
-            .collect(),
-    };
-    let mut assets = BTreeMap::new();
-    for (sha, path) in call["assets"].as_object().into_iter().flatten() {
-        assets.insert(
-            sha.clone(),
-            PathBuf::from(path.as_str().ok_or_else(|| bad("an asset is a path"))?),
-        );
-    }
-    Ok(Args {
-        fail_pipelines,
-        calibration: call["calibration"] == true,
-        named: call.get("windows").is_some(),
-        windows,
-        look: crate::flat::CallLook::of(look, call),
-        looks,
-        history,
-        frames,
-        fps,
-        events,
-        reports,
-        stub,
-        battery,
-        assets,
-        capture: call["capture"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_u64)
-            .collect(),
-        out: out.to_string(),
-    })
-}
-
 // ------------------------------------------------------------------------------------------
 // Sessions and revisions.
 
@@ -579,7 +365,7 @@ struct Session {
     ring: Ring,
     change: Option<Pending>,
     drawn: Rung,
-    offsets: Offsets,
+    camera: Camera,
     view_changed: bool,
     over_ops: u32,
     ops_resolution: f64,
@@ -842,22 +628,6 @@ fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
     Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }
 
-/// Whether a channel moves the document's camera: its view then moves, and renders at the
-/// class's scale while moving.
-fn camera_moves(doc: &Value) -> bool {
-    let Some(cam) = doc["camera"].as_str() else {
-        return false;
-    };
-    let prefix = format!("items/{cam}/");
-    doc["channels"].as_object().is_some_and(|c| {
-        c.values().any(|ch| {
-            ch["target"]
-                .as_str()
-                .is_some_and(|t| t.starts_with(&prefix))
-        })
-    })
-}
-
 // ------------------------------------------------------------------------------------------
 // What a frame reports, kept in buffers reserved before the first frame.
 
@@ -884,6 +654,7 @@ struct ViewRow {
     operator_pipelines: usize,
     /// #1561: a 2D document's drawn frame: whether it reused the last frame's marks.
     reused: Option<bool>,
+    flat: Option<([f64; 3], crate::flat::Counts)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -943,6 +714,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
 
 /// A lost device's reopens (#1413): attempts this long after the loss, then the placeholder.
 const REOPEN_AFTER_S: [f64; 3] = [1.0, 2.0, 4.0];
+const REOPEN_WINDOW: Duration = Duration::from_secs(10);
 
 /// The device lost and not yet back: when, the reopens tried, and whether they gave up.
 struct Loss {
@@ -958,6 +730,9 @@ struct Live {
     /// The frame being presented.
     frame: u64,
     loss: Option<Loss>,
+    reopened: Option<(Instant, usize)>,
+    fail_buffers: bool,
+    failed_in_a_row: u32,
     device_losses: u64,
     /// Each reopen: its frame, ms from the loss, whether it opened a device, its thread.
     reopens: Vec<Value>,
@@ -1060,6 +835,9 @@ impl Live {
             device,
             frame: 0,
             loss: None,
+            reopened: None,
+            fail_buffers: false,
+            failed_in_a_row: 0,
             device_losses: 0,
             reopens: Vec::new(),
             writer_errors: Vec::new(),
@@ -1188,7 +966,7 @@ impl Live {
             ring: Ring::default(),
             change: None,
             drawn: Rung::Base,
-            offsets: Offsets::default(),
+            camera: Camera::default(),
             view_changed: false,
             over_ops: 0,
             ops_resolution: 1.0,
@@ -1570,6 +1348,21 @@ impl Live {
         }
     }
 
+    fn give_up_after_last_attempt(&mut self) {
+        let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
+        let Some(loss) = self.loss.as_mut() else {
+            return;
+        };
+        if loss.attempts >= REOPEN_AFTER_S.len() && !loss.gave_up && !tight {
+            loss.gave_up = true;
+            for s in 0..self.sessions.len() {
+                if self.sessions[s].state == State::Live {
+                    self.fail(s, Rung::Placeholder, Reason::DeviceLost);
+                }
+            }
+        }
+    }
+
     /// One reopen of the lost device, off the UI thread: on success every live view rebuilds
     /// from its documents; after the last scheduled attempt fails, every view takes the
     /// placeholder rung, told as `device_lost`, until a GPU change tries again.
@@ -1584,20 +1377,12 @@ impl Live {
             "thread": std::thread::current().name().unwrap_or_default(),
         }));
         let Ok(device) = opened else {
-            let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
             let loss = self.loss.as_mut().expect("checked above");
             loss.attempts += 1;
-            if loss.attempts >= REOPEN_AFTER_S.len() && !loss.gave_up && !tight {
-                loss.gave_up = true;
-                for s in 0..self.sessions.len() {
-                    if self.sessions[s].state == State::Live {
-                        self.fail(s, Rung::Placeholder, Reason::DeviceLost);
-                    }
-                }
-            }
+            self.give_up_after_last_attempt();
             return;
         };
-        self.loss = None;
+        self.reopened = self.loss.take().map(|l| (l.at, l.attempts + 1));
         self.device = device;
         self.kit = Kit::new(&self.device);
         self.results = Cache::new(self.plants.cache);
@@ -1926,10 +1711,10 @@ impl Live {
                             self.holds.push((s, frame, *until));
                         }
                     }
-                    Event::Camera(id, azimuth) => {
+                    Event::Camera(id, moved) => {
                         if let Some(s) = self.find(id) {
                             let ses = &mut self.sessions[s];
-                            ses.offsets.azimuth += azimuth;
+                            ses.camera.moved(*moved);
                             ses.view_changed = true;
                         }
                     }
@@ -1956,6 +1741,7 @@ impl Live {
                     Event::LoseDevice(None) => self.device.force_loss(),
                     Event::LoseDevice(Some(label)) => self.lose_during = Some(label.clone()),
                     Event::GpuChange => self.reopen(),
+                    Event::FailBuffers => self.fail_buffers = true,
                 }
                 next_event += 1;
             }
@@ -1971,11 +1757,16 @@ impl Live {
             // loop tries every frame.
             if self.device.is_lost() && self.loss.is_none() {
                 self.device_losses += 1;
+                let (at, attempts) = self
+                    .reopened
+                    .filter(|(at, _)| at.elapsed() < REOPEN_WINDOW)
+                    .unwrap_or((Instant::now(), 0));
                 self.loss = Some(Loss {
-                    at: Instant::now(),
-                    attempts: 0,
+                    at,
+                    attempts,
                     gave_up: false,
                 });
+                self.give_up_after_last_attempt();
             }
             if let Some(loss) = self.loss.as_ref().filter(|l| !l.gave_up) {
                 let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
@@ -2037,9 +1828,11 @@ impl Live {
                     };
                 let started = Instant::now();
                 let ses = &mut self.sessions[s];
+                let page = (ses.current.as_ref())
+                    .filter(|_| ses.view.as_ref().and_then(|v| v.counts()).is_some());
                 let drawing = Drawing {
                     rung,
-                    offsets: ses.offsets,
+                    offsets: ses.camera.offsets(page.map(|r| &r.doc["size"])),
                     // The climb's full-resolution effects rung (#425) overrides the operator
                     // meter's half resolution.
                     effects_resolution: if rung <= Rung::FullResEffects {
@@ -2122,6 +1915,9 @@ impl Live {
                     .as_ref()
                     .filter(|_| drawn)
                     .and_then(|v| v.reused());
+                let flat = (self.sessions[s].view.as_ref())
+                    .and_then(|v| v.counts())
+                    .map(|c| (self.sessions[s].camera.flat_pose(), c));
                 self.views.push(ViewRow {
                     session: s,
                     binds,
@@ -2138,22 +1934,47 @@ impl Live {
                     created,
                     operator_pipelines,
                     reused,
+                    flat,
                 });
             }
             if self.plants.planted == Some(Planted::Named(crate::liveview::RESOLVES_IN_FRAME)) {
                 timer.planted_resolve_in_frame(&mut encoder);
             }
             let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
+            let sent_after = failed::last_submission(&self.device);
+            if self.fail_buffers {
+                let fails = PlantedBuffer {
+                    label: "fail_buffers".to_string(),
+                    statuses: vec![Status::Error],
+                };
+                failed::plant_next_submission(&self.device, &[fails]);
+            }
             deep_gpu::alloc::outside(|| self.device.queue.submit([encoder.finish()]));
+            let sent_to = failed::last_submission(&self.device);
             for &s in &drew {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
+            let frame_failed =
+                !failed::claim(&self.device, |at| at > sent_after && at <= sent_to).is_empty();
             for &s in &drew {
-                self.fence("gpu_done", Some(s), Some(frame), None);
-                self.fence("present", Some(s), Some(frame), None);
+                if frame_failed {
+                    self.fence("abandon", Some(s), Some(frame), None);
+                } else {
+                    self.fence("gpu_done", Some(s), Some(frame), None);
+                    self.fence("present", Some(s), Some(frame), None);
+                }
             }
-            let presented = (!drew.is_empty()).then(Instant::now);
+            self.failed_in_a_row = if frame_failed {
+                self.failed_in_a_row + 1
+            } else {
+                0
+            };
+            if self.failed_in_a_row >= REPEATED_FAILURES {
+                self.failed_in_a_row = 0;
+                self.device.force_loss();
+            }
+            let presented = (!drew.is_empty() && !frame_failed).then(Instant::now);
             if let Some(at) = presented {
                 let cap = drew
                     .iter()
@@ -2506,7 +2327,7 @@ impl Live {
             let rung = self.sessions[s].drawn;
             if rung == Rung::Placeholder && self.args.capture.contains(&frame) {
                 let size = self.sessions[s].size.unwrap_or([1, 1]);
-                let bgra = crate::liveview::placeholder_picture(size);
+                let bgra = deep_gpu::meter::placeholder_picture(size);
                 if let Ok(name) = crate::view3d_reply::write_final(&self.args.out, &bgra, size) {
                     finals.insert(s.to_string(), json!(name));
                 }
@@ -2666,6 +2487,10 @@ impl Live {
                         }
                         if let Some(reused) = v.reused {
                             o["reused"] = json!(reused);
+                        }
+                        if let Some(([x, y, zoom], c)) = v.flat {
+                            o["camera"] = json!({"pan": [x, y], "zoom": zoom});
+                            c.report(&mut o);
                         }
                         o
                     })
@@ -2844,10 +2669,14 @@ impl Live {
     }
 }
 
+mod camera;
+use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
 mod canonical;
 pub use canonical::*;
+mod args;
 mod stub;
 mod writer;
+use args::parse;
 use stub::stub_of;
 
 #[cfg(test)]

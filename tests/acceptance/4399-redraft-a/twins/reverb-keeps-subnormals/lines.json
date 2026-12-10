@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-media/src/reverb.rs": [
+    {
+      "find": ["const FLUSH_BELOW: f32 = 1e-20;"],
+      "wrong": ["const FLUSH_BELOW: f32 = 0.0;"]
+    }
+  ]
+}
