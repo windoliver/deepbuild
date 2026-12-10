@@ -126,7 +126,7 @@ pub struct Run {
     drops_both_ways: bool,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
-    views: std::cell::RefCell<BTreeMap<String, live::View>>,
+    views: std::sync::Mutex<BTreeMap<String, live::View>>,
 }
 
 /// A refusal as the check's issue (What holds a document to its rules), its IDs the entry its
@@ -498,7 +498,7 @@ impl Run {
             acceleration: deep_canvas_physics::reading::Planted::None,
             drops_both_ways: false,
             #[cfg(not(target_arch = "wasm32"))]
-            views: std::cell::RefCell::default(),
+            views: std::sync::Mutex::default(),
         };
         match planted {
             None => {}
@@ -949,6 +949,22 @@ impl Run {
                 )
             }
             "bake" => self.bake_answer(call, true).map(|(reply, _)| reply),
+            "query_sync" => {
+                let state = call.get("state")?.get("step")?.as_u64()?;
+                let b64 = &base64::engine::general_purpose::STANDARD;
+                let requests = b64.decode(call.get("requests")?.as_str()?).ok()?;
+                let mut l = match self.live(call) {
+                    Ok(l) => l,
+                    Err(e) => return Some(e),
+                };
+                while l.steps < state {
+                    if let Err(e) = l.step() {
+                        return Some(e);
+                    }
+                }
+                let results = crate::cast::query_sync(&l, &requests);
+                Some(json!({"ok": true, "results": b64.encode(results)}))
+            }
             "restore" => {
                 let (world, scene) = match self.subject(call)? {
                     Ok(x) => x,
@@ -1093,7 +1109,7 @@ impl Run {
             "record" => self.recorded(call),
             "query" => self.query(call),
             "reach" => self.reach(call),
-            "built_shapes" | "agree" => self.shaped(call),
+            "built_shapes" | "agree" | "active_edges" => self.shaped(call),
             #[cfg(feature = "test-count-calls")]
             "backend_calls" => {
                 let mut calls = Map::new();
@@ -1451,6 +1467,10 @@ impl Live {
         self.steps = k;
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);
         Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
+    }
+
+    pub fn hash(&self) -> String {
+        golden::step_hash(&self.b.canonical(), &self.b.joints(), self.document.planted)
     }
 
     /// #213: what `q` meets among `groups` in the state the last step left, through the backend

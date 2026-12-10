@@ -14,9 +14,9 @@ use deep_canvas::registry::Sealed;
 #[cfg(feature = "logic")]
 use deep_canvas::schedule::sha256_hex;
 #[cfg(feature = "logic")]
-use deep_logic::piece::{check_in, History, Piece};
+use deep_logic::piece::{History, Piece, check_in};
 #[cfg(feature = "logic")]
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, Record, World, track_of};
 #[cfg(any(feature = "logic", feature = "cells"))]
 use serde_json::json;
 use serde_json::{Map, Value};
@@ -365,7 +365,13 @@ pub fn logic_piece_with(
         planted,
         &mut History::new(),
         read,
-        &crate::cast::services(sealed, form, track, cast_late),
+        &crate::cast::services(
+            sealed,
+            form,
+            track,
+            cast_late,
+            planted.query_sync_reads_live,
+        ),
     )
     .map_err(|r| refused(r.0))?;
     Ok(Some(piece))
