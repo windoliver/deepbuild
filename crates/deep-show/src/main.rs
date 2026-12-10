@@ -1453,6 +1453,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
+                "check_beside_patch" => Planted::CheckBesidePatch,
                 other => terminal::planted(other)?,
             }),
         },
@@ -1727,6 +1729,7 @@ fn live(startup: &'static Startup, line: &str) -> Value {
             live::show(&mut hub)
         }
         Some(options) => match watch::parse(options, call) {
+            // fixed: the live run's scenario, from the one line it reads
             Some(options) => watch::run(Box::leak(Box::new(scenario)), startup, options),
             None => bad_input(),
         },
@@ -2483,6 +2486,7 @@ fn main() {
     let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
+        // fixed: the process's startup, sealed once before the first line
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),
         Err(err) => {
             let mut line = json!({
@@ -2538,10 +2542,8 @@ fn main() {
             Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
             Err(_) => None,
         };
-        canvas_side::serve(startup, next, |reply| {
-            let _ = writeln!(out, "{reply}");
-            let _ = out.flush();
-        });
+        drop(out);
+        canvas_side::serve(startup, next);
         return;
     }
     for line in lines {

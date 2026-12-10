@@ -1,0 +1,14 @@
+At the base commit 14e7fcca3c7d1ea872df36117485e616da5a9923, deep-show built into the checkout's target/:
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs
+✔ an image without sampling drawn larger than its pixels, under each fit and a crop, renders back byte for byte as on the base commit (3235.191667ms)
+✔ an image without sampling drawn translucent, below half its size or at twice the document size, renders back byte for byte as on the base commit (151.676583ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4316.053458
+exit 0

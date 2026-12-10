@@ -143,7 +143,7 @@ impl Groups {
         let mut collections = BTreeMap::new();
         // The target's px per u: a pass's px are px at design size (Pack: fx@1 named operators).
         let zoom = x.options.zoom;
-        let device_bounds = bounds.map(|v| v * zoom);
+        let device_bounds = x.group_seen(bounds);
         for (i, p) in e.passes.iter().enumerate() {
             let at = format!("items/{group}/params/passes/{i}/op");
             let mut graph = pass_graph(&p.op, p.item.as_ref(), &p.params, x.packs)
@@ -169,7 +169,7 @@ impl Groups {
                 let own = placed(stage, &p.params, device_bounds, zoom, x.size, plant);
                 params.insert(id.clone(), own);
                 if x.planted != Some(Planted::GroupPassPastGrow) {
-                    within.insert(id.clone(), px(device_bounds, grow * zoom, x.size));
+                    within.insert(id.clone(), x.group_covers(bounds, grow));
                 }
                 items.insert(id, json!({"kind": "gpu.pass@1", "params": stage}));
             }

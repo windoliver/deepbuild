@@ -31,6 +31,7 @@ use super::events::{
 };
 use super::executor::Dispatcher;
 use super::geometry::{point, px, size, size as size_of, Bounds, Pixels, Point};
+use super::gpu_ledger::Submission;
 use super::held::{texture_bytes, Held, Holder};
 use super::keys::{Keystroke, Modifiers};
 use super::observe::WindowAppearance;
@@ -260,7 +261,7 @@ fn read_back(
         },
         texture.size(),
     );
-    queue.submit([encoder.finish()]);
+    super::gpu_ledger::submit(queue, Submission::ReadBack, encoder.finish(), |_| {});
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     deep_gpu::wait::poll(device, "deep-shell window read-back").ok()?;
@@ -869,7 +870,9 @@ impl Shell {
                     .update_window(id, |w, cx| w.set_appearance(appearance(theme), cx));
             }
             WindowEvent::SurfaceResized(new) => {
-                if let Some(gpu) = &self.gpu {
+                let resized = [new.width.max(1), new.height.max(1)]
+                    != [native.config.width, native.config.height];
+                if let (true, Some(gpu)) = (resized, &self.gpu) {
                     native.config.width = new.width.max(1);
                     native.config.height = new.height.max(1);
                     configure(&native.surface, &gpu.device.device, &native.config);
@@ -1102,10 +1105,10 @@ impl Shell {
                     else {
                         return;
                     };
-                    let center = node.bounds.center();
                     match request.action {
                         accesskit::Action::Click => {
-                            window.simulate_click(center, Modifiers::none(), cx)
+                            let node = node.clone();
+                            window.press_access_node(&node, cx)
                         }
                         accesskit::Action::Focus => {
                             if let Some(focus) = node.focus {
@@ -1147,12 +1150,7 @@ fn present(gpu: &Gpu, native: &mut Native, surface: Option<wgpu::SurfaceTexture>
     #[cfg(target_os = "macos")]
     if super::presentation::reporting() {
         native.window.pre_present_notify();
-        if super::presentation::present(
-            &gpu.device.device,
-            &gpu.device.queue,
-            &native.surface,
-            &native.retained,
-        ) {
+        if super::presentation::present(&native.renderer, &native.surface, &native.retained) {
             native.unshown = false;
         }
         return;
@@ -1181,7 +1179,9 @@ fn present_again(gpu: &Gpu, native: &mut Native) {
                 depth_or_array_layers: 1,
             },
         );
-        gpu.device.queue.submit([encoder.finish()]);
+        native
+            .renderer
+            .commit(Submission::PresentAgain, encoder.finish());
     }
     present(gpu, native, surface);
 }
@@ -1374,6 +1374,7 @@ mod open_urls {
     type Opened = Box<dyn FnMut(Vec<String>)>;
 
     thread_local! {
+        // fixed: the app's open-URLs handler, set once at its start
         static OPENED: RefCell<Option<Opened>> = const { RefCell::new(None) };
     }
 

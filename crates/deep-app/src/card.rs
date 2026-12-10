@@ -102,13 +102,16 @@ pub fn present_question(controller: Controller, window: &mut Window, cx: &mut Ap
 
 thread_local! {
     /// The card the app's window shows, with its ask.
+    // cache: entries 1, bytes the shown card's ask
     static SHOWN: RefCell<Option<(String, Entity<Card>)>> = const { RefCell::new(None) };
     /// The keyboard focus of the card drawn last, which a snapshot reads without the app.
     static FOCUS: RefCell<Option<FocusHandle>> = const { RefCell::new(None) };
     /// The id of the card's control the keyboard is on, which a snapshot reads (#1462).
+    // cache: entries 1, bytes one control's id
     static KEY_AT: RefCell<Option<String>> = const { RefCell::new(None) };
     /// You moved the keyboard off the card (Esc, F6, ⌘K, ⌘N): it no longer takes it back each frame (#1462).
     static LET_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    // cache: entries 1, bytes one ask's words
     static KEPT: RefCell<Option<(String, Option<u64>)>> = const { RefCell::new(None) };
 }
 
@@ -197,9 +200,6 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let Some((mut controller, open)) = presented else {
         return;
     };
-    if open {
-        hand_on::offer(ask, &mut controller);
-    }
     if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
         if let Some(files) = sync_diff(ask) {
             controller.diff_read(files, now);
@@ -216,6 +216,9 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
         );
         card.page = true;
         card.watch(window, cx);
+        if open {
+            card.offer(ask, cx);
+        }
         card
     });
     // An ask opened takes the keyboard to its card, until you move it elsewhere (#1462).
@@ -1197,6 +1200,7 @@ impl Card {
         let s = sizes();
         let count = listed.len();
         let drawn = self.pictures.clone();
+        crate::pictures::turn();
         let pictures = listed
             .into_iter()
             .enumerate()

@@ -150,6 +150,7 @@ impl CountedView for wgpu::Texture {
     }
 }
 
+// cache: entries one per device alive when the last was made, bytes 16 each
 static DEVICES: Mutex<Vec<(u64, std::sync::Weak<Counts>)>> = Mutex::new(Vec::new());
 
 fn devices() -> std::sync::MutexGuard<'static, Vec<(u64, std::sync::Weak<Counts>)>> {

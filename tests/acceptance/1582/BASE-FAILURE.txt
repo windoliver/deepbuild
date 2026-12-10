@@ -1,0 +1,332 @@
+#1582's blind acceptance tests at base f982cff48a, December 9, 2026, on a shared Mac (Node 26.14.0), after npm ci, scripts/lease npm run build --workspaces and scripts/lease cargo build --locked -q -p deep-hook -p deep-evidence, with DEEP_PASEO_CLI the paseo command of @getpaseo/cli 0.17.6 in a scratch folder (no DEEP_PASEO_PHONE, no DEEP_CHANNEL_LIVE):
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1582 --no-file-parallelism --testTimeout=600000
+
+All 16 tests fail at the base, each for the expected reason:
+- AC1 (daemon) and AC2 (in paseo's app, and its planted twin): a real 0.17.6 daemon listens and runs DeepBuild's plugin from packages/paseo, which contributes no needs_you.items subscription.
+- AC1 (phone) and AC5: BLOCKED, no person, no phone, no provider accounts (opt-ins unset).
+- AC2 (the hub's item): the base paseo channel is a device, so the authority ask reaches it answerable, with Push it / Hold the push.
+- AC3 and AC6, the replays and their planted twins: packages/conformance/fixtures/channel/{paseo,slack,resend,twilio}.json don't exist.
+- AC4: the merge base follows the 302: the redirect's target got the channel's calls (Node's fetch turned the POST into a GET).
+
+An earlier run of the same command, before deep-evidence was built, failed the same 16 tests the same way except AC2's hub test, which then saw no item at all: the base hub delivers nothing without target/debug/deep-evidence, so README's Run builds it.
+---
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/tests/acceptance/1582
+
+stderr | paseo.test.ts > AC2 #1582.115d3cf5 An authority ask there has no answer control and names the trusted path. A planted channel that marks it answerable fails, naming the ask > AC2 #1582.115d3cf5 on the pinned paseo, the authority ask shows in paseo's app with no answer control, names the trusted path, and an answer there is not taken
+Subscription failed {
+  err: DaemonRpcError: Request failed: Plugin deepbuild does not contribute subscription needs_you.items requestType=plugin.rpc.subscribe.request code=handler_error
+      at Object.waitForWithCancel [as predicate] (file://<tmp>)
+      at DaemonClient.resolveWaiters (file://<tmp>)
+      at DaemonClient.deliverSessionMessage (file://<tmp>)
+      at DaemonClient.handleSessionMessage (file://<tmp>)
+      at DaemonClient.handleJsonPayload (file://<tmp>)
+      at DaemonClient.handleTransportMessage (file://<tmp>)
+      at Object.deliver (file://<tmp>)
+      at ChunkedTransport.receive (file://<tmp>)
+      at file://<tmp>
+      at file://<tmp> {
+    requestId: '0f559253-7dc6-48fd-8c97-636b0eff7c34',
+    requestType: 'plugin.rpc.subscribe.request',
+    code: 'handler_error',
+    serverId: 'srv_dh15827333de02',
+    userMessage: 'Request failed: Plugin deepbuild does not contribute subscription needs_you.items'
+  }
+}
+
+stderr | paseo.test.ts > AC2 #1582.115d3cf5 An authority ask there has no answer control and names the trusted path. A planted channel that marks it answerable fails, naming the ask > AC2 #1582.115d3cf5 a planted paseo channel that registers as a device puts the authority ask in paseo's app with answer controls, and the check fails naming the ask
+Subscription failed {
+  err: DaemonRpcError: Request failed: Plugin deepbuild does not contribute subscription needs_you.items requestType=plugin.rpc.subscribe.request code=handler_error
+      at Object.waitForWithCancel [as predicate] (file://<tmp>)
+      at DaemonClient.resolveWaiters (file://<tmp>)
+      at DaemonClient.deliverSessionMessage (file://<tmp>)
+      at DaemonClient.handleSessionMessage (file://<tmp>)
+      at DaemonClient.handleJsonPayload (file://<tmp>)
+      at DaemonClient.handleTransportMessage (file://<tmp>)
+      at Object.deliver (file://<tmp>)
+      at ChunkedTransport.receive (file://<tmp>)
+      at file://<tmp>
+      at file://<tmp> {
+    requestId: '05955771-2f07-4ce1-aa53-50fae9426ab9',
+    requestType: 'plugin.rpc.subscribe.request',
+    code: 'handler_error',
+    serverId: 'srv_dh1582d438e6ef',
+    userMessage: 'Request failed: Plugin deepbuild does not contribute subscription needs_you.items'
+  }
+}
+
+stderr | paseo.test.ts > AC1 #1582.e443e5d4 On the pinned paseo and a real phone, an open ask shows in paseo's app, and a choice answered there reaches the session once > AC1 #1582.e443e5d4 on the pinned paseo, an open choice shows in paseo's app with its options, and the choice answered there through needs_you.answer is taken once
+Subscription failed {
+  err: DaemonRpcError: Request failed: Plugin deepbuild does not contribute subscription needs_you.items requestType=plugin.rpc.subscribe.request code=handler_error
+      at Object.waitForWithCancel [as predicate] (file://<tmp>)
+      at DaemonClient.resolveWaiters (file://<tmp>)
+      at DaemonClient.deliverSessionMessage (file://<tmp>)
+      at DaemonClient.handleSessionMessage (file://<tmp>)
+      at DaemonClient.handleJsonPayload (file://<tmp>)
+      at DaemonClient.handleTransportMessage (file://<tmp>)
+      at Object.deliver (file://<tmp>)
+      at ChunkedTransport.receive (file://<tmp>)
+      at file://<tmp>
+      at file://<tmp> {
+    requestId: 'd42d1ba4-484d-4709-8045-997c0f54624d',
+    requestType: 'plugin.rpc.subscribe.request',
+    code: 'handler_error',
+    serverId: 'srv_dh1582cbcf2c21',
+    userMessage: 'Request failed: Plugin deepbuild does not contribute subscription needs_you.items'
+  }
+}
+
+ ❯ paseo.test.ts (5 tests | 5 failed) 37814ms
+   ❯ AC2 #1582.115d3cf5 An authority ask there has no answer control and names the trusted path. A planted channel that marks it answerable fails, naming the ask (3)
+     × AC2 #1582.115d3cf5 the hub hands the paseo channel an authority ask view only, with no options, its summary naming where to answer 3936ms
+     × AC2 #1582.115d3cf5 on the pinned paseo, the authority ask shows in paseo's app with no answer control, names the trusted path, and an answer there is not taken 14175ms
+     × AC2 #1582.115d3cf5 a planted paseo channel that registers as a device puts the authority ask in paseo's app with answer controls, and the check fails naming the ask 10629ms
+   ❯ AC1 #1582.e443e5d4 On the pinned paseo and a real phone, an open ask shows in paseo's app, and a choice answered there reaches the session once (2)
+     × AC1 #1582.e443e5d4 on the pinned paseo, an open choice shows in paseo's app with its options, and the choice answered there through needs_you.answer is taken once 9070ms
+     × AC1 #1582.e443e5d4 on paseo 0.17.6 and a real phone paired to it, the open ask shows in the phone's app and a choice answered there reaches the session once 0ms
+ ❯ redirect.test.ts (1 test | 1 failed) 6709ms
+   ❯ AC4 #1582.e09064eb A channel call answered with a redirect is refused, naming the host. The merge base follows it (1)
+     × AC4 #1582.e09064eb a channel whose api answers 302 to another host has its call refused and thrown, the hub's log names both hosts, and the other host gets no request 6708ms
+ ❯ live.test.ts (1 test | 1 failed) 4ms
+   ❯ AC5 #1582.211f34c8 On a real account of each provider, an ask reaches the chat app, a mailbox and a phone number through the shipped channels; a choice answered in the chat app reaches the session once, and the text message carries only the link (from #1855) (1)
+     × AC5 #1582.211f34c8 on real Slack, Resend and Twilio accounts, the choice reaches all three, the text message is its link alone, and the answer in Slack's thread counts once 3ms
+ ❯ kit.test.ts (9 tests | 9 failed) 7ms
+   ❯ AC3 #1582.4f59451d A replay of the recorded run passes the kit with no phone, and a planted route name fails, naming it (2)
+     × AC3 #1582.4f59451d the shipped paseo channel passes channel@1's kit on paseo's recorded run, with no phone and no network 4ms
+     × AC3 #1582.4f59451d the paseo channel with its delivery route renamed fails the kit on paseo's recorded run, naming the planted route 1ms
+   ❯ AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider (7)
+     × AC6 #1582.675b55bd the shipped chat channel passes channel@1's kit on slack's recorded run with no network 0ms
+     × AC6 #1582.675b55bd the shipped email channel passes channel@1's kit on resend's recorded run with no network 0ms
+     × AC6 #1582.675b55bd the shipped text channel passes channel@1's kit on twilio's recorded run with no network 0ms
+     × AC6 #1582.675b55bd a planted channel declaring paseo that posts to /messages gets no acknowledgement and fails as stalled, naming paseo 0ms
+     × AC6 #1582.675b55bd a planted channel declaring slack that posts to /messages gets no acknowledgement and fails as stalled, naming slack 0ms
+     × AC6 #1582.675b55bd a planted channel declaring resend that posts to /messages gets no acknowledgement and fails as stalled, naming resend 0ms
+     × AC6 #1582.675b55bd a planted channel declaring twilio that posts to /messages gets no acknowledgement and fails as stalled, naming twilio 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  kit.test.ts > AC3 #1582.4f59451d A replay of the recorded run passes the kit with no phone, and a planted route name fails, naming it > AC3 #1582.4f59451d the shipped paseo channel passes channel@1's kit on paseo's recorded run, with no phone and no network
+Error: no recorded run of paseo: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/paseo.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ replayPasses kit.test.ts:16:10
+ ❯ kit.test.ts:26:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/16]⎯
+
+ FAIL  kit.test.ts > AC3 #1582.4f59451d A replay of the recorded run passes the kit with no phone, and a planted route name fails, naming it > AC3 #1582.4f59451d the paseo channel with its delivery route renamed fails the kit on paseo's recorded run, naming the planted route
+Error: no recorded run of paseo: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/paseo.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ kit.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd the shipped chat channel passes channel@1's kit on slack's recorded run with no network
+Error: no recorded run of slack: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/slack.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ replayPasses kit.test.ts:16:10
+ ❯ kit.test.ts:46:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd the shipped email channel passes channel@1's kit on resend's recorded run with no network
+Error: no recorded run of resend: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/resend.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ replayPasses kit.test.ts:16:10
+ ❯ kit.test.ts:46:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd the shipped text channel passes channel@1's kit on twilio's recorded run with no network
+Error: no recorded run of twilio: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/twilio.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ replayPasses kit.test.ts:16:10
+ ❯ kit.test.ts:46:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd a planted channel declaring paseo that posts to /messages gets no acknowledgement and fails as stalled, naming paseo
+Error: no recorded run of paseo: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/paseo.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ kit.test.ts:52:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd a planted channel declaring slack that posts to /messages gets no acknowledgement and fails as stalled, naming slack
+Error: no recorded run of slack: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/slack.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ kit.test.ts:52:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd a planted channel declaring resend that posts to /messages gets no acknowledgement and fails as stalled, naming resend
+Error: no recorded run of resend: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/resend.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ kit.test.ts:52:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/16]⎯
+
+ FAIL  kit.test.ts > AC6 #1582.675b55bd A replay of each recorded run passes channel@1's kit with no network; a planted channel that posts to `/messages` gets no acknowledgement from the recorded provider and is recorded stalled, naming the provider > AC6 #1582.675b55bd a planted channel declaring twilio that posts to /messages gets no acknowledgement and fails as stalled, naming twilio
+Error: no recorded run of twilio: ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ab646a0369e8f7b93/packages/conformance/fixtures/channel/twilio.json is missing
+ ❯ recordedRun kit.test.ts:8:32
+      6| const recordedRun = (provider: Provider): string => {
+      7|   const file = join(RECORDED, `${provider}.json`);
+      8|   if (!existsSync(file)) throw Error(`no recorded run of ${provider}: …
+       |                                ^
+      9|   const text = readFileSync(file, 'utf8');
+     10|   JSON.parse(text);
+ ❯ kit.test.ts:52:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/16]⎯
+
+ FAIL  live.test.ts > AC5 #1582.211f34c8 On a real account of each provider, an ask reaches the chat app, a mailbox and a phone number through the shipped channels; a choice answered in the chat app reaches the session once, and the text message carries only the link (from #1855) > AC5 #1582.211f34c8 on real Slack, Resend and Twilio accounts, the choice reaches all three, the text message is its link alone, and the answer in Slack's thread counts once
+Error: BLOCKED: the live provider run needs a person and real accounts: set DEEP_CHANNEL_LIVE=1 with DEEP_SLACK_TOKEN, DEEP_SLACK_CHANNEL, DEEP_SLACK_USER, DEEP_RESEND_KEY, DEEP_RESEND_FROM, DEEP_RESEND_TO, DEEP_TWILIO_SID, DEEP_TWILIO_TOKEN, DEEP_TWILIO_FROM, DEEP_TWILIO_TO (README, Live runs)
+ ❯ liveSettings world.ts:293:33
+
+ ❯ live.test.ts:19:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯
+
+ FAIL  paseo.test.ts > AC2 #1582.115d3cf5 An authority ask there has no answer control and names the trusted path. A planted channel that marks it answerable fails, naming the ask > AC2 #1582.115d3cf5 the hub hands the paseo channel an authority ask view only, with no options, its summary naming where to answer
+AssertionError: ask:01M9EG6P2J96FMVNACD1DX354B as the hub handed it to the paseo channel: {"thread_key":"ask:01M9EG6P2J96FMVNACD1DX354B","link":"deepbuild://ask/01M9EG6P2J96FMVNACD1DX354B","revision":1,"hub":"ac1e137a862b2bca2ebe4abba941851b471e154d0a0e279f309cba1d6031a893","summary":"Push feature/paseo-channel to origin?","answerable":"answer","options":[{"id":"approve","label":"Push it"},{"id":"decline","label":"Hold the push"}],"plan":{"hash":"47c3a64ee7aedb1009d268b397cf7f78126cc2c88804391fa7dfad7cb474425b","steps":[{"does":"Push feature/paseo-channel to origin?","changes":["effect.push"],"undo":"Revert it","public":true,"cost":0}]},"refused":null}; the hub's log ends (node:90049) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+: expected 'the authority ask ask:01M9EG6P2J96FMV…' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"the authority ask ask:01M9EG6P2J96FMVNACD1DX354B shows with an answer control or without the trusted path: answerable is \"answer\", not \"view\"; it carries 2 answer controls (approve, decline); its summary \"Push feature/paseo-channel to origin?\" doesn't end (answer in the app or on your paired phone)"
+
+ ❯ paseo.test.ts:18:172
+     16|     const ask = w.asks[0]!;
+     17|     const item = await hubItem(w, 'paseo', ask);
+     18|     expect(viewOnlyFailure(item, ask), `${ask} as the hub handed it to…
+       |                                                                                                                                                                            ^
+     19|   });
+     20|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/16]⎯
+
+ FAIL  paseo.test.ts > AC2 #1582.115d3cf5 An authority ask there has no answer control and names the trusted path. A planted channel that marks it answerable fails, naming the ask > AC2 #1582.115d3cf5 on the pinned paseo, the authority ask shows in paseo's app with no answer control, names the trusted path, and an answer there is not taken
+ FAIL  paseo.test.ts > AC2 #1582.115d3cf5 An authority ask there has no answer control and names the trusted path. A planted channel that marks it answerable fails, naming the ask > AC2 #1582.115d3cf5 a planted paseo channel that registers as a device puts the authority ask in paseo's app with answer controls, and the check fails naming the ask
+ FAIL  paseo.test.ts > AC1 #1582.e443e5d4 On the pinned paseo and a real phone, an open ask shows in paseo's app, and a choice answered there reaches the session once > AC1 #1582.e443e5d4 on the pinned paseo, an open choice shows in paseo's app with its options, and the choice answered there through needs_you.answer is taken once
+DaemonRpcError: Request failed: Plugin deepbuild does not contribute subscription needs_you.items requestType=plugin.rpc.subscribe.request code=handler_error
+ ❯ Object.waitForWithCancel [as predicate] ../../../../../../../../..<tmp>
+ ❯ DaemonClient.resolveWaiters ../../../../../../../../..<tmp>
+ ❯ DaemonClient.deliverSessionMessage ../../../../../../../../..<tmp>
+ ❯ DaemonClient.handleSessionMessage ../../../../../../../../..<tmp>
+ ❯ DaemonClient.handleJsonPayload ../../../../../../../../..<tmp>
+ ❯ DaemonClient.handleTransportMessage ../../../../../../../../..<tmp>
+ ❯ Object.deliver ../../../../../../../../..<tmp>
+ ❯ ChunkedTransport.receive ../../../../../../../../..<tmp>
+ ❯ ../../../../../../../../..<tmp>
+ ❯ ../../../../../../../../..<tmp>
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/16]⎯
+
+ FAIL  paseo.test.ts > AC1 #1582.e443e5d4 On the pinned paseo and a real phone, an open ask shows in paseo's app, and a choice answered there reaches the session once > AC1 #1582.e443e5d4 on paseo 0.17.6 and a real phone paired to it, the open ask shows in the phone's app and a choice answered there reaches the session once
+Error: BLOCKED: the phone half needs a person with paseo's app on a real phone: set DEEP_PASEO_PHONE=1 with DEEP_PASEO_CLI and pair the phone when the test prints the pairing link (README, Live runs)
+ ❯ paseo.test.ts:62:36
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/16]⎯
+
+ FAIL  redirect.test.ts > AC4 #1582.e09064eb A channel call answered with a redirect is refused, naming the host. The merge base follows it > AC4 #1582.e09064eb a channel whose api answers 302 to another host has its call refused and thrown, the hub's log names both hosts, and the other host gets no request
+AssertionError: the hub followed the redirect from http://127.0.0.1:61212 to localhost:61211: the redirect's target got GET /landed/redirected/answers, GET /landed/redirected/items, GET /landed/redirected/items, GET /landed/redirected/items, GET /landed/redirected/items, GET /landed/redirected/answers, GET /landed/redirected/answers: expected [ { method: 'GET', …(1) }, …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "method": "GET",
++     "url": "/landed/redirected/answers",
++   },
++   {
++     "method": "GET",
++     "url": "/landed/redirected/items",
++   },
++   {
++     "method": "GET",
++     "url": "/landed/redirected/items",
++   },
++   {
++     "method": "GET",
++     "url": "/landed/redirected/items",
++   },
++   {
++     "method": "GET",
++     "url": "/landed/redirected/items",
++   },
++   {
++     "method": "GET",
++     "url": "/landed/redirected/answers",
++   },
++   {
++     "method": "GET",
++     "url": "/landed/redirected/answers",
++   },
++ ]
+
+ ❯ redirect.test.ts:17:180
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/16]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  16 failed (16)
+   Start at  14:53:49
+   Duration  47.10s (tests 97%, import 3%, transform 1%)
+
+suite exit 1

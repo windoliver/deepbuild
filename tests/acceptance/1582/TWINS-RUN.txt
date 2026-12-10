@@ -1,0 +1,35 @@
+#1582's planted twins at base f982cff48a, December 9, 2026: what this job could run of them before any implementation exists.
+
+The twins are tests of this suite (README, Criteria), not overlays: each runs a planted program through the same check as
+its criterion and passes only when the check catches it. At the base none can pass, since the surfaces they run on don't
+exist yet (BASE-FAILURE.txt). What did run, and what it showed:
+
+AC4 (#1582.e09064eb), the merge base following a redirect: RAN, in BASE-FAILURE.txt's run of redirect.test.ts.
+  The base hub's ctx.fetch followed the 302 from http://127.0.0.1:<port> to localhost:<port>; the target got
+  GET /landed/redirected/answers and GET /landed/redirected/items (the channel's POST, turned into a GET by Node's fetch).
+  The test fails there, as the criterion's "The merge base follows it" asks.
+
+AC2 (#1582.115d3cf5), a planted channel that marks the authority ask answerable: RAN in part.
+  The base paseo channel registers kind 'device', the shape fixtures/device-paseo plants. In BASE-FAILURE.txt's run of
+  the hub test, the hub handed it the authority ask answerable, with Push it / Hold the push and no "(answer in the app
+  or on your paired phone)", and viewOnlyFailure failed naming the ask (ask:01M9EG6P2J96FMVNACD1DX354B).
+  The in-app twin (fixtures/device-paseo through a real 0.17.6 daemon) ran up to the app client and stopped at
+  "Plugin deepbuild does not contribute subscription needs_you.items": NOT RUN past that.
+
+AC3 (#1582.4f59451d), a planted route name, and AC6 (#1582.675b55bd), a planted channel posting to /messages: harness RAN.
+  A scratch probe (not committed) ran this suite's world.ts helpers against the base kit, whose generic fixture answers
+  every path. Its output, as written:
+    paseo device  PASS [] []
+    chat chat  PASS [] []
+    email email  PASS [] []
+    text text  PASS [] []
+    renamed PASS ["POST /messagez 200","GET /answers?after=2 200","POST /messagez 200","GET /answers?after=2 200"]
+    messages PASS ["POST /messages 200 {\"ack\":\"kit-ack-1\",...","GET /answers 200 {\"ack\":\"kit-ack-2\",...","POST /messages 200 {\"ack\":\"kit-ack-1\",..."]
+    restored fetch: fetch failed
+  So shippedFill loads each shipped channel, runKitOffline runs channel@1's kit with nothing reaching the network
+  (and puts fetch back after), and overheard renames a route and sees every reply. At the base the kit passes both
+  planted programs, a renamed route and a /messages channel: the wrong program these twins exist to catch. Their tests
+  fail at the base because the recorded runs (packages/conformance/fixtures/channel/*.json) don't exist yet.
+
+AC1 (#1582.e443e5d4), a second needs_you.answer on the same thread: NOT RUN (no needs_you.answer at the base).
+AC5 (#1582.211f34c8): no planted twin; its live run needs a person and real accounts (BLOCKED).

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the Lima VMs, since machines.test.ts builds deep-show in a checkout on this Mac's deep-ubuntu VM over ssh and exports the lab there; every file also builds deep-show with cargo, and stills.test.ts the merge base's from git archive", "slow": ["machines.test.ts", "stills.test.ts"] }

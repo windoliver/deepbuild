@@ -94,7 +94,7 @@ export interface Ext {
   /** The adapter names it registered. */
   adapters: Set<string>;
   /** The channels it registered (#65), by name, with what each reaches and whether it draws a plan's steps (#1580); their deliver and receive stay with the package. */
-  channels: Map<string, { kind: ChannelKind; steps: boolean }>;
+  channels: Map<string, { kind: ChannelKind; steps: boolean; provider: string | undefined }>;
   /** The state sources it registered (#67), by name; their read, compare, undo and fixture stay with the package. */
   stateSources: string[];
   models: Map<string, RegisteredModel>;

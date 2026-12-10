@@ -106,6 +106,7 @@ pub(crate) fn take_trails(scene: &mut Scene, from: &Scene) {
 
 /// #265: each water's wake samples, newest first with their flicks, as the last frame this
 /// process drew kept them: the planted `wake_keeps_last_frame` draws these.
+// cache: entries one per water the planted wake draws, bytes its last frame's samples each
 static WAKES: Mutex<Wakes> = Mutex::new(BTreeMap::new());
 
 /// Each water's wake samples, newest first: each sample's flicks and place.
@@ -135,6 +136,7 @@ pub(crate) fn plant_wake(scene: &mut Scene, planted: Option<Planted>, t: i64) {
 
 /// #3036: each plate's lowering as the last frame this process drew left it, a share of the depth
 /// a vertex, which the planted `tracks_keep_last_frame` draws from and adds to.
+// cache: entries one per plate the planted tracks draw, bytes a share a vertex each
 static TRACKS: Mutex<BTreeMap<String, Vec<f64>>> = Mutex::new(BTreeMap::new());
 
 /// What the planted `tracks_keep_last_frame` keeps between the frames this process draws.
@@ -203,6 +205,7 @@ pub(crate) fn report(scene: &Scene, asked: Option<&[String]>) -> Option<Value> {
 
 /// The places each whole trail's source stood at every frame this process drew, by line: the
 /// planted `trail_appends_per_frame` draws these.
+// cache: entries one per trail line the planted append draws, bytes 32 a frame it draws each
 static APPENDED: Mutex<BTreeMap<String, Appended>> = Mutex::new(BTreeMap::new());
 /// Each frame's time and the source's place then.
 type Appended = Vec<(i64, [f64; 3])>;

@@ -15,6 +15,7 @@ pub const PLANTED: [&str; 4] = [
     HELPER_SILENT,
 ];
 
+// fixed: how the kit's planted wait ended, run once on first ask
 static PLANTED_END: OnceLock<Option<String>> = OnceLock::new();
 
 pub fn plant(planted: Option<&str>) {

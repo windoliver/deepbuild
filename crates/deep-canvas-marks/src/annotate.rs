@@ -830,5 +830,6 @@ pub fn lower(items: &mut Map<String, Value>, bounds: &mut dyn Bounds, kept: &mut
             }
         }
     }
+    kept.0.retain(|id, _| items.contains_key(id));
     out
 }

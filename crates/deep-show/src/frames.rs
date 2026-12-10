@@ -599,7 +599,7 @@ impl<'a> Hub<'a> {
                     .film_png(&drawing, e.size, sides, doc)
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
                 _ => self
-                    .canonical_png(&drawing, e.size)
+                    .canonical_png(&drawing, document.as_ref().unwrap_or(&Value::Null), e.size)
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
@@ -640,18 +640,20 @@ impl<'a> Hub<'a> {
     pub(crate) fn canonical_png(
         &mut self,
         drawing: &Painted,
+        doc: &Value,
         size: Option<[u16; 2]>,
     ) -> Result<(String, Drawn, [u16; 2]), Unfit> {
-        let (rgba, drawn, size) = self.canonical_rgba(drawing, size, true)?;
+        let (rgba, drawn, size) = self.canonical_rgba(drawing, doc, size, true)?;
         Ok((self.put_png(rgba, size)?, drawn, size))
     }
 
     /// #501: the raster [`Hub::canonical_png`] stores, straight RGBA rows top-down: over the
-    /// look's ground when `opaque`, over nothing otherwise (an export with alpha). A still and an
-    /// export frame are this one function, so each equals the live frame.
+    /// look's ground or paper when `opaque`, else over nothing (an export with alpha). A still
+    /// and an export frame are this one function, so each equals the live frame.
     pub(crate) fn canonical_rgba(
         &mut self,
         drawing: &Painted,
+        doc: &Value,
         size: Option<[u16; 2]>,
         opaque: bool,
     ) -> Result<(Vec<u8>, Drawn, [u16; 2]), Unfit> {
@@ -659,13 +661,11 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
+        let ground = self.ground_of(doc, &drawn, drawing.camera, size, opaque)?;
         let rgba = if self.renderer.caption.is_some() {
             // #502: the caption layer draws over every item and under the status marks.
-            let mut rgba = self.renderer.raster(
-                &drawn.part(drawn.view, true, false),
-                size,
-                self.ground(opaque),
-            );
+            let items = drawn.part(drawn.view, true, false);
+            let mut rgba = ground.raster(&mut self.renderer, &items, size);
             self.caption_over(&mut rgba, size);
             let status = self
                 .renderer
@@ -673,14 +673,9 @@ impl<'a> Hub<'a> {
             snapshot::over(&mut rgba, &status);
             rgba
         } else {
-            self.renderer.raster(&drawn, size, self.ground(opaque))
+            ground.raster(&mut self.renderer, &drawn, size)
         };
         Ok((rgba, drawn, size))
-    }
-
-    /// The look's ground, when the frame is opaque.
-    fn ground(&self, opaque: bool) -> Option<[u8; 3]> {
-        opaque.then(|| self.look.light.get("ground").copied().unwrap_or([255; 3]))
     }
 
     /// A PNG of `rgba` in the evidence store, its SHA-256; a store that takes no write is unfit.
@@ -721,7 +716,6 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-        let ground = self.ground(opaque);
         // #466: a dip's color is a look role, ink unless it names another.
         let role = match &sides.mix {
             Some(crate::film::Mix::Dip { role, .. }) => role.as_str(),
@@ -744,7 +738,14 @@ impl<'a> Hub<'a> {
                 Some((t, def)) => self.print_part(&def, doc, &part, size, t)?,
                 None => None,
             };
-            let mut rgba = printed.unwrap_or_else(|| self.renderer.raster(&part, size, ground));
+            let mut rgba = match printed {
+                Some(rgba) => rgba,
+                None => {
+                    let camera = drawn2d::pose_view(&side.pose, frame);
+                    let ground = self.ground_of(doc, &drawn, Some(camera), size, opaque)?;
+                    ground.raster(&mut self.renderer, &part, size)
+                }
+            };
             if let Some(map) = side.look.as_deref().and_then(|l| self.tone_of(doc, l)) {
                 crate::film::finish(&mut rgba, map);
             }
@@ -951,7 +952,15 @@ impl<'a> Hub<'a> {
                     {
                         Some(hash.clone())
                     }
-                    (None, _, Some(d)) => self.canonical_png(d, None).ok().map(|(sha, _, _)| sha),
+                    (None, _, Some(d)) => {
+                        let doc = self.sessions[&f.doc]
+                            .document()
+                            .cloned()
+                            .unwrap_or_default();
+                        self.canonical_png(d, &doc, None)
+                            .ok()
+                            .map(|(sha, _, _)| sha)
+                    }
                     (None, _, None) => None,
                 };
                 if let Some(hash) = &hash {
@@ -1021,9 +1030,7 @@ impl<'a> Hub<'a> {
     /// #856: the shaped-run cache's runs of `text`: the times this process shaped each one's key,
     /// and the documents whose current revision draws it, each evaluated at its frame.
     pub fn shaped_runs(&mut self, text: &str) -> Value {
-        for shaping in deep_text::cache::take_log() {
-            *self.shapings.entry(shaping.key).or_default() += 1;
-        }
+        self.count_shapings();
         let mut drawn: Vec<(String, Arc<deep_text::Shaped>)> = Vec::new();
         for (doc, session) in self.sessions.iter_mut() {
             let view = session_view(session, &Map::new());

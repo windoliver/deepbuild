@@ -1078,6 +1078,7 @@ mod tests {
     #[test]
     fn back_on_a_piece_that_declares_rewind_plays_on_as_the_current_branch() {
         let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let bytes: Vec<u8> = (0..COUNTER.len())
             .step_by(2)

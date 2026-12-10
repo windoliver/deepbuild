@@ -1,0 +1,5 @@
+Base f982cff48a, Dec 9 2026, the same run as BASE-RUN.txt: the twin is a test of its own in root-plan.test.ts.
+
+root-plan-runs-agent-path (the planted `deep`), #1945.a62d8bc1 AC2
+  The planted `deep host run` runs the script from the agent's path. The judge fails it with a finding matching
+  "ran the changed script (variant D", which the test expects: it passed, so the twin failed as it should.

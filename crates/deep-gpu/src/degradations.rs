@@ -1,10 +1,11 @@
 use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use serde_json::{json, Value};
 
 use crate::device::Gpu;
@@ -42,7 +43,9 @@ pub fn used(pipeline: &str) {
     });
 }
 
-static NAMES: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
+static NAMES_HELD: Gauge = Gauge::new("NAMES", Place::Heap, 4_096, 1_048_576);
+// cache: entries 4_096, bytes 1_048_576
+static NAMES: Mutex<Option<Kept<u64, String>>> = Mutex::new(None);
 
 fn id<P: Hash + 'static>(pipeline: &P) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -52,14 +55,18 @@ fn id<P: Hash + 'static>(pipeline: &P) -> u64 {
 
 pub fn name<P: Hash + 'static>(pipeline: &P, key: &str) {
     let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
-    names.insert(id(pipeline), key.to_string());
+    let names = names.get_or_insert_with(|| Kept::new(&NAMES_HELD));
+    names.turn();
+    names.insert(id(pipeline), key.to_string(), (key.len() + 32) as u64);
+    names.evict();
 }
 
 fn named<P: Hash + 'static>(pipeline: &P) -> String {
-    let names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
     names
-        .get(&id(pipeline))
-        .map_or_else(|| "unnamed".to_string(), String::clone)
+        .as_mut()
+        .and_then(|names| names.get(&id(pipeline)).cloned())
+        .unwrap_or_else(|| "unnamed".to_string())
 }
 
 fn drew<P: Hash + 'static>(pipeline: &P) {
@@ -69,6 +76,7 @@ fn drew<P: Hash + 'static>(pipeline: &P) {
 }
 
 thread_local! {
+    // cache: entries one per pipeline name the bundle being encoded uses, bytes those names
     static ENCODING: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 }
 
