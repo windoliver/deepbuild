@@ -428,7 +428,7 @@ impl Hub<'_> {
             let (rgba, _, size) = match sides {
                 Some(sides) => self.film_rgba(&drawing, size, &sides, doc, (opaque, Some(t)))?,
                 None if opaque => self.printed_frame(doc, t, &drawing, size)?,
-                None => self.canonical_rgba(&drawing, size, opaque)?,
+                None => self.canonical_rgba(&drawing, doc, size, opaque)?,
             };
             (rgba, size)
         };
@@ -456,7 +456,7 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
     ) -> Result<(Vec<u8>, crate::snapshot::Drawn, [u16; 2]), Unfit> {
         let Some(def) = self.print_look(doc, None) else {
-            return self.canonical_rgba(drawing, size, true);
+            return self.canonical_rgba(drawing, doc, size, true);
         };
         let drawn = self
             .renderer
@@ -465,7 +465,7 @@ impl Hub<'_> {
         let Some(mut rgba) =
             self.print_part(&def, doc, &drawn.part(drawn.view, true, false), px, t)?
         else {
-            return self.canonical_rgba(drawing, size, true);
+            return self.canonical_rgba(drawing, doc, size, true);
         };
         self.caption_over(&mut rgba, px);
         let status = self

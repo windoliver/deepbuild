@@ -3,17 +3,117 @@
 //! fill or line, paper, light and the 2D camera draw in `frames` as they do there. A look that
 //! draws a document in its roles alone stays Vello CPU's, as every still does (Render-back).
 
+use std::collections::BTreeMap;
+
+use deep_canvas_marks::drawn::View;
 use deep_canvas_marks::scene::Type;
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
+use deep_groups_render::drawn::Page;
 use deep_groups_render::frame2::{self, Frames2};
-use serde_json::json;
+use serde_json::{json, Map, Value};
 
 use crate::frames::Painted;
 use crate::hub::Hub;
-use crate::snapshot::{self, Unfit};
+use crate::snapshot::{self, Drawn, Renderer, Unfit};
+
+pub(crate) enum Ground {
+    Flat(Option<[u8; 3]>),
+    Sheet(Vec<u8>),
+}
+
+impl Ground {
+    pub(crate) fn raster(self, renderer: &mut Renderer, part: &Drawn, size: [u16; 2]) -> Vec<u8> {
+        match self {
+            Ground::Flat(color) => renderer.raster(part, size, color),
+            Ground::Sheet(mut rgba) => {
+                snapshot::over(&mut rgba, &renderer.raster(part, size, None));
+                rgba
+            }
+        }
+    }
+}
+
+fn seen_at(page: &Page, camera: Option<View>, scale: f64) -> Page {
+    let v = camera.unwrap_or(View::NONE);
+    let view = View {
+        target: v.target,
+        k: v.k * scale,
+        center: v.center.map(|c| c * scale),
+    };
+    let mut page = page.seen_through(Some(&view), Vec::new());
+    if !page.scale_follows {
+        (page.scale, page.zoom) = (1.0 / scale, scale);
+    }
+    page
+}
+
+pub(crate) fn pose_view(pose: &deep_canvas_motion::shots::Pose, frame: [f64; 2]) -> View {
+    View {
+        target: [pose.target[0], pose.target[1]],
+        k: frame[0] / pose.width(),
+        center: frame.map(|side| side / 2.0),
+    }
+}
 
 impl Hub<'_> {
+    fn unit_roles(&self) -> BTreeMap<String, [f64; 3]> {
+        (self.look.light.iter())
+            .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
+            .collect()
+    }
+
+    /// A paper's tooth read from an image is the evidence store's file of that hash.
+    fn tooth_files(&self, from: Option<&str>) -> Map<String, Value> {
+        let mut assets = Map::new();
+        if let Some(sha) = from.filter(|sha| sha.len() == 64 && sha.is_ascii()) {
+            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
+            assets.insert(sha.to_string(), json!(file.to_string_lossy()));
+        }
+        assets
+    }
+
+    pub(crate) fn ground_of(
+        &mut self,
+        doc: &Value,
+        drawn: &Drawn,
+        camera: Option<View>,
+        size: [u16; 2],
+        opaque: bool,
+    ) -> Result<Ground, Unfit> {
+        let flat = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let named = doc.pointer("/look/asset").is_some();
+        let def = (self.look_def.as_ref()).filter(|d| named && d["basis"] == "drawing");
+        let (true, Some(def), Some(map)) = (opaque, def, doc.as_object()) else {
+            return Ok(Ground::Flat(opaque.then_some(flat)));
+        };
+        let refused = |r: deep_canvas_marks::scene::Refused| Unfit {
+            code: r.code,
+            path: r.path,
+        };
+        let look = deep_canvas_marks::drawn::read_look(def, drawn.frame.size).map_err(refused)?;
+        let Some((look, paper)) = look.as_deref().and_then(|l| Some((l, l.paper.as_ref()?))) else {
+            return Ok(Ground::Flat(Some(flat)));
+        };
+        let from = paper.tooth.as_ref().and_then(|t| t.from.as_deref());
+        let assets = self.tooth_files(from);
+        let unfit = |(code, path): (&'static str, String)| Unfit { code, path };
+        let page = frame2::page_of(look, map, &self.unit_roles(), &assets).map_err(unfit)?;
+        if !page.textured() {
+            return Ok(Ground::Flat(self.look.light.get(&paper.role).copied()));
+        }
+        let page = seen_at(&page, camera, drawn.scale(size));
+        let _ = self.gpu3();
+        let gpu = (self.gpu3.as_mut().and_then(Option::as_mut)).ok_or_else(|| Unfit {
+            code: "gpu_unavailable",
+            path: "look/ground".into(),
+        })?;
+        let device = gpu.device().clone();
+        let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
+        let sheet = frames2.sheet_rgba(&device, &page, size.map(u32::from));
+        Ok(sheet.map_err(unfit)?.map_or(Ground::Flat(Some(flat)), Ground::Sheet))
+    }
+
     /// The frame of `doc`'s session at `t` as its look's drawn fields draw it, kept as a PNG:
     /// its SHA-256, or `None` inside when it can't be drawn (a machine with no GPU draws none,
     /// never a plain one). `None` for a document the look draws in its roles alone, and one with
@@ -30,18 +130,9 @@ impl Hub<'_> {
         let map = document.as_object()?;
         let frame = [document["size"][0].as_f64()?, document["size"][1].as_f64()?];
         let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
-        let roles = (self.look.light.iter())
-            .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
-            .collect();
-        // A paper's tooth read from an image is the evidence store's file of that hash.
-        let mut assets = serde_json::Map::new();
-        let tooth = look.paper.as_ref().and_then(|p| p.tooth.as_ref());
-        let from = tooth.and_then(|t| t.from.as_ref());
-        if let Some(sha) = from.filter(|sha| sha.len() == 64 && sha.is_ascii()) {
-            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
-            assets.insert(sha.clone(), json!(file.to_string_lossy()));
-        }
-        let Ok(page) = frame2::page_of(&look, map, &roles, &assets) else {
+        let roles = self.unit_roles();
+        let from = look.paper.as_ref().and_then(|p| p.tooth.as_ref()?.from.as_deref());
+        let Ok(page) = frame2::page_of(&look, map, &roles, &self.tooth_files(from)) else {
             return Some(None);
         };
         if !frame2::drawn_by(&look, &page, map) || deep_canvas_scene3d::scene::has_3d(document) {
