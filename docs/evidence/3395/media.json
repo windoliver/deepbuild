@@ -1,0 +1,50 @@
+[
+  {
+    "name": "fence-after.png",
+    "bytes": 79786,
+    "sha256": "fe367be1ca93d7515455021bafafcc404b8e47820476f7a7bf04ee67773c0981",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "fence-before.png",
+    "bytes": 65759,
+    "sha256": "f4c325155f11a14b0cd519233c4c5faa03bb351511e7cc423925e079989433a0",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "leaf-after.png",
+    "bytes": 25106,
+    "sha256": "3bdc9a1bfcfba45ccf8dac1b9de505fe285c1d46ed0abba55fc5b29ee6f65579",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "leaf-before.png",
+    "bytes": 21716,
+    "sha256": "b656cffba8600c061f60426dfedc9469120b039b9cd63b6bf87f591203f1a537",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "move-after.png",
+    "bytes": 167817,
+    "sha256": "94d07257638cb88a1794f32c5cb10254728c41c95a2e8801566c9ad4320b133d",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "move-before.png",
+    "bytes": 114924,
+    "sha256": "1d01e72580faf391b02fffcbc4a2ab308657655f1166c19e94b2deca0b042b52",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "move-strip-after.png",
+    "bytes": 15965,
+    "sha256": "e60b525e59aba84a12f48fd15b66d87374dcb3fd3911d5d8f892fbaa2c99d7cc",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  },
+  {
+    "name": "move-strip-before.png",
+    "bytes": 14310,
+    "sha256": "376e5290c277a4813f39d81d3b37aa40368a15705955028e4c70c86394d2a9c3",
+    "commit": "034349ed8d69c0b9c2c252a518f81aef903969ec"
+  }
+]

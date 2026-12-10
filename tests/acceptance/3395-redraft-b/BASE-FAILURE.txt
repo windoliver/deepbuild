@@ -1,0 +1,38 @@
+#3395's AC4 and AC7, blind redraft b, at the base commit 2a80f9215503b7f0f1b6c4f3b46b7c67e44e67bd.
+
+Type-check: `npx tsc --noEmit -p tests/acceptance/3395-redraft-b` passes. `scripts/lanes.mjs` lists
+`tests/acceptance/3395-redraft-b/` in `alone`, `ac7-budget.test.ts` in `timed` and `ac4-near.test.ts` in `slow`.
+
+== The suite at the base: not run ==
+
+The one base run (README: Run them, with this tree's own CARGO_TARGET_DIR) waited about 30 minutes for its test grant
+under scripts/throttle.mjs, then spent 33 minutes in its first hook on cold builds: this tree's debug deep-gpu finished,
+and the merge base's, exported to `<target>/acceptance-3395-base/src-2a80f9215503/`, was still compiling at a load of
+about 8. #3257's own pin (b41a1b521, a third cold build) and #3257's suite were still ahead. At the hour AGENTS.md
+gives a test run, grant wait included, the run was stopped by PID (its own process tree only). No test of this folder
+finished: both are INCONCLUSIVE, not run. In the other checkout, whose `target/acceptance-3395-base/` holds the merge
+base's debug and release builds, the merge base's build is a cache hit.
+
+How each test should fail at the base, by reading (not observed). At the base this checkout is the merge base, so each
+test's first comparison with it finds no difference:
+
+  ac4-near  AC4 #3395.aaac5cfc at 33 distances from 256 to 1,024 px across …
+            fails at its first assertion: "this checkout draws the fence square's IDs at 90.5 px across, where the
+            merge base keeps about 11%, byte for byte as the merge base 2a80f9215503 does: it carries no spread
+            cutoff, so comparing it with the merge base shows nothing". The 33 near frames, not reached, would be equal.
+  ac4-near  AC4 #3395.aaac5cfc #3257's acceptance suite is the merge base's unchanged and passes here …
+            tests/acceptance/3257 is the merge base's (git diff empty, nothing untracked); #3257's suite runs once in
+            this checkout and its per-criterion results are printed (this is "what it passes today"); then it fails at
+            the same witness, before the suite's second run in the merge base's tree. By reading #3257's files and the
+            brief: AC3 and AC8 (and AC5's second test) call onReferenceMac, which reads INCONCLUSIVE on every machine
+            since #4609, and AC7 reads INCONCLUSIVE through timingProblem, so AC3, AC5, AC7 and AC8 don't pass today;
+            AC1, AC2, AC4 and AC6's macOS test should, and AC6's Linux test is INCONCLUSIVE without DEEP_LINUX_AARCH64,
+            so AC6 doesn't either. Not observed.
+  ac7-budget  AC7 #3395.35011c5a 1,000 mask cards at 1080p take under 1.1 times …
+            the timed listing holds; then fails at "the 1,000 mask cards' first frame differs from the merge base's, so
+            what is timed is the spread cutoff": both binaries are the merge base. Nothing is built for release and
+            nothing is timed.
+
+Not exercised by any run, so first seen in the verifier's run: the 1,000-card document (its `channels` keying
+`items/cam/params/orbit/distance`, budget class `work_product`), the inner vitest runs' JSON report, and the links into
+the merge base's tree (README: Run them).
