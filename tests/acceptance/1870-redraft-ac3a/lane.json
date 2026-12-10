@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; placeholder.test.ts builds deep-show with cargo and draws the app's window through deep-show screen, whose 3D layer draws on the Metal device; no timing" }

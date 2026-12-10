@@ -174,17 +174,6 @@ fn mean(values: &[[f64; 3]], weights: &[f64]) -> [f64; 3] {
     m.map(|x| x / total)
 }
 
-pub fn grid_mean(
-    c: &Checked,
-    light: &str,
-    shape: Shape,
-    t: f64,
-    images: &BTreeMap<String, &Image>,
-) -> Result<[f64; 3], String> {
-    let (samples, weights) = shape.grid(GRID, GRID);
-    Ok(mean(&filters(c, light, t, images, &samples)?, &weights))
-}
-
 fn divisor(values: &[[f64; 3]], weights: &[f64], flux: bool, by_max: bool) -> f64 {
     if !flux {
         return 1.0;
