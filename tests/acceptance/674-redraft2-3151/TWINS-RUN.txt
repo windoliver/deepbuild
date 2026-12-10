@@ -1,0 +1,76 @@
+The planted wrong program, a temporary edit of the base 14e7fcca3c7d1ea872df36117485e616da5a9923 in this worktree, rebuilt into its target/, run, then reverted:
+
+diff --git a/crates/deep-marks-vello/src/lib.rs b/crates/deep-marks-vello/src/lib.rs
+index 2d3ea6383c..8b3e6f2c45 100644
+--- a/crates/deep-marks-vello/src/lib.rs
++++ b/crates/deep-marks-vello/src/lib.rs
+@@ -798,7 +798,7 @@ pub fn sampler(sampling: ImageSampling) -> ImageSampler {
+     ImageSampler {
+         quality: match sampling {
+             ImageSampling::Nearest => ImageQuality::Low,
+-            ImageSampling::Linear => ImageQuality::Medium,
++            ImageSampling::Linear => ImageQuality::Low,
+             ImageSampling::Cubic => ImageQuality::High,
+         },
+         ..ImageSampler::default()
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs
+✖ an image without sampling drawn larger than its pixels, under each fit and a crop, renders back byte for byte as on the base commit (4057.877708ms)
+✖ an image without sampling drawn translucent, below half its size or at twice the document size, renders back byte for byte as on the base commit (150.128708ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5046.252083
+
+✖ failing tests:
+
+test at tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:20:1
+✖ an image without sampling drawn larger than its pixels, under each fit and a crop, renders back byte for byte as on the base commit (4057.877708ms)
+  AssertionError [ERR_ASSERTION]: checker_fill_at_a_fractional_box: an image without sampling draws differently from the base commit
+  + actual - expected
+  
+  + 'pixel (10, 3) reads rgba(64,64,64,255) where the base commit drew rgba(72,72,72,255)'
+  - null
+  
+      at file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a95e72cfd9af77818/tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:14:12
+      at Array.forEach (<anonymous>)
+      at assertDrawsAsOnTheBaseCommit (file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a95e72cfd9af77818/tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:9:9)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a95e72cfd9af77818/tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:21:3)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'pixel (10, 3) reads rgba(64,64,64,255) where the base commit drew rgba(72,72,72,255)',
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:24:1
+✖ an image without sampling drawn translucent, below half its size or at twice the document size, renders back byte for byte as on the base commit (150.128708ms)
+  AssertionError [ERR_ASSERTION]: translucent_texels_at_opacity_0_6: an image without sampling draws differently from the base commit
+  + actual - expected
+  
+  + 'pixel (12, 4) reads rgba(255,178,178,255) where the base commit drew rgba(254,179,179,255)'
+  - null
+  
+      at file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a95e72cfd9af77818/tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:14:12
+      at Array.forEach (<anonymous>)
+      at assertDrawsAsOnTheBaseCommit (file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a95e72cfd9af77818/tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:9:9)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a95e72cfd9af77818/tests/acceptance/674-redraft2-3151/image-without-sampling.test.mjs:25:3)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'pixel (12, 4) reads rgba(255,178,178,255) where the base commit drew rgba(254,179,179,255)',
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1
