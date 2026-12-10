@@ -72,6 +72,7 @@ memory: () => Pick<SessionMemoryPort, "syncStanding">;
 
 export class HumanAnswers {
  constructor(private readonly options: HumanAnswersOptions) {}
+  private readonly recording = new Map<string, Promise<unknown>>();
 
   /**
    * The revision an answer to an ask is given on, which deep-confirm's signature covers (#880): the commit its session's
@@ -234,6 +235,7 @@ export class HumanAnswers {
       // A hub that takes every answer, the last one written over the first: the planted wrong program.
       if (first && this.options.settings.plant === 'last-writer-wins' && typeof input.option === 'string') {
         await this.options.events.appendCore('ask.answered', { answer: input.option, plan_hash: null, decision: 'none', via: 'card', verified: true, on: (JSON.parse(row.data) as { pinned_to: JsonValue }).pinned_to, token: null, words: null, image: null }, { subject: handle, v: 4 });
+        if (channel) await this.options.events.appendCore('channel.answered', { channel: channel.channel, thread_key: handle, answer: input.option, proof: channel.proof }, { subject: handle });
         return { ask: handle, answer: input.option, scope: null };
       }
       await answered().catch((error: unknown) => { if (!first) throw error; });
@@ -268,7 +270,7 @@ export class HumanAnswers {
     // Your answer differs from the option a provisional ask went on with (#84): the commits made under it go with your answer.
     if (data.provisional === true && chosen && chosen.id !== data.recommended && row.session && this.options.settings.plant !== 'records-switch-only') await this.provisionalSwitched(handle, row.session, data).catch(() => undefined);
     if (this.options.settings.plant === 'why-to-agent') input.words = ((await this.options.services.record.raw(`SELECT json_extract(data, '$.why') AS why FROM events WHERE kind = 'ask.handed' AND subject = ?`, [handle])) as { why: string }[]).map((h) => h.why).join(' ') || input.words;
-    await answered();
+    await (channel ? this.recorded(handle, answered().then(() => this.options.events.appendCore('channel.answered', { channel: channel.channel, thread_key: handle, answer: String(input.option ?? ''), proof: channel.proof }, { subject: handle }))) : answered());
     // "I did it" to a task proved by a spec check runs that check again at once (#323): a claim never passes on it alone.
     if (data.kind === 'unblock' && chosen?.id === 'done' && row.session && typeof data.proves === 'string' && await this.proves((await this.options.services.teardowns.of(data))?.cwd ?? this.options.state().sessions.get(row.session)?.cwd ?? '', data.proves)) {
       void this.didIt(handle, row.session, data).catch((error: unknown) => process.stderr.write(`deep hub: ${handle}'s check did not run again: ${error instanceof Error ? error.message : String(error)}\n`));
@@ -412,8 +414,16 @@ export class HumanAnswers {
     return { overruled: id };
   }
 
-  /** The answer a closed ask took first, and where it came from: the channel that carried it, or the app or deep inbox. */
+  private async recorded(handle: string, both: Promise<unknown>): Promise<void> {
+    const held = Promise.all([this.recording.get(handle), both.catch(() => undefined)]);
+    this.recording.set(handle, held);
+    void held.then(() => { if (this.recording.get(handle) === held) this.recording.delete(handle); });
+    await both;
+  }
+
+  /** The answer a closed ask took first, and where it came from: the channel that carried it, once a channel's answer being recorded has its channel too (#5230), or the app or deep inbox. */
   private async firstAnswer(handle: string): Promise<{ answer: string; where: string } | undefined> {
+    await this.recording.get(handle);
     const [first] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.answer') AS answer, json_extract(data, '$.via') AS via FROM events WHERE kind = 'ask.answered' AND subject = ? ORDER BY log_pos LIMIT 1`, [handle])) as { answer: string; via: string }[];
     if (!first) return undefined;
     const [by] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.channel') AS channel FROM events WHERE kind = 'channel.answered' AND subject = ? AND json_extract(data, '$.answer') = ? ORDER BY log_pos LIMIT 1`, [handle, first.answer])) as { channel: string }[];
