@@ -1,0 +1,25 @@
+# #2676 acceptance tests, written blind at 1c55869618
+
+Run each file alone: `node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/2676/<file>`. The live files need a built checkout (`packages/cli/dist`, `packages/record/dist`, `packages/asks/dist`) and, for ac3, deep-hook as `deep setup` finds it; without them they skip as `BLOCKED: an unbuilt checkout`. Every hub is started from `packages/cli/dist/main.js hub run` on a temp home with #16's 30-day record and the shipped guard entries, and its planted twins are `--import` modules in `plants/` that act only in `hub run`.
+
+| Criterion | Test | Passes when | Planted twin |
+|---|---|---|---|
+| AC1 | `ac1-idle-rounds.test.mjs` | 7 hubs settle 15 s and are read 60 s by `benchmarks/process-reader.mjs` (hub and every child): the median of the 7 rounds' totals is at most 5 wakeups, 1 ms CPU and 2,000,000 instructions a second | `plants/timer-250ms.mjs`, one 250 ms timer that does nothing: the judge must fail with a `wakeups:` line |
+| AC2 | `ac2-no-opens.test.mjs` | over 60 s after 15 s to settle, `plants/opens-counter.mjs`, in the hub and every Node child through NODE_OPTIONS, records no file open and no process start | `plants/reads-settings-each-second.mjs` reads `~/.deepbuild/config.json` each second: the list must name that file |
+| AC3 | `ac3-sessions.test.mjs` | one hub, `deep setup`, 30 stand-in sessions from `benchmarks/hub-sessions.mjs --agent`, each with its `deep mcp` and waiter; read 60 s after 15 s: per session the two make at most 0.2 wakeups a second and under 0.05 ms CPU a second (none the reading shows at 0.1 ms) | the Stop entry's waiter replaced by `plants/waiter-polls-each-second.mjs`: the failure must name the waiter at 1 or more wakeups a second |
+| AC4 | `targets.test.mjs` only | a task beside `hub-idle` holds a process-start limit for a hub with a sandboxed package | open: no live test; loading a sandboxed package needs the extension host's install, not done in the time |
+| AC5 | `ac5-report-stream.test.mjs` | after 15 s to settle the hub keeps a `/usr/bin/log stream` under it; while `/usr/bin/logger` writes 2,000 messages a second, each such stream retires under 1,000,000 instructions a second over 20 s, and none is alive 5 s after the hub stops | `plants/unfiltered-log-stream.mjs` keeps a `log stream` with no predicate: the failure must name that stream and its instructions |
+| AC6 | `ac6-seen.test.mjs` | an ask from the taste row's fixture, with a default and a deadline 60 s ahead, is put on the record before the hub starts; `deep off` is run once the hub answers. `holds.watch` with cause `off` is recorded within 1 s of `gates.json` being written, and `ask.defaulted` for the ask within 1 s of its deadline | `plants/timers-stopped-on-signal.mjs`: on SIGUSR2, sent once the hub answers, every timer the hub set is cleared and new ones never fire; the failure must name the ask that never took its default |
+| AC7 | `ac7-core-share.test.mjs` | on a reference Mac (Mac15,7, Mac15,12, Mac17,10, Mac18,1) at a load under half its cores: over 60 s after 15 s, the hub and every process it keeps use under 0.1% of a core, the hub's own process under 0.5% | `plants/spins-2ms-every-100ms.mjs` (2% of a core): the failure must name the hub's own share. Elsewhere or under load both skip `INCONCLUSIVE` |
+| AC1, AC4, AC5, AC7 targets | `targets.test.mjs` | a task in `benchmarks/tasks/` holds each issue value: 5 / 1 / 2 M; a process-start limit with a sandboxed package; at most 1 M instructions for the stream; 0.1% and 0.5% of a core | the same tasks with every limit ten times over must miss AC1, AC5 and AC7 |
+
+## Bounds and choices
+
+- AC6 "within the time they are seen on the pinned base": this job built no hub at `ccbdefd1f`, so the bound is stated, not read: 1 s for `deep off`, the base's own bound in #2648's suite, and 1 s past the deadline for an ask's default. A new ask, a session that went away and a package's new notice are not timed here; they stay open.
+- AC1's rounds run side by side, 7 hubs at once, so the file fits its time; wakeups and instructions are each process's own counts. CPU reads high under load, so a CPU-only failure under load is INCONCLUSIVE.
+- AC2's counter sees opens and starts made through Node's `fs` and `child_process`; opens in native code, such as SQLite's, are not counted.
+- AC4's comparison with the pinned base and #2649's figure, and AC7's budget window, are not run; AC7 is gated on the model and load instead.
+
+## At the base
+
+`BASE-FAILURE.txt`: the checkout was not built in the time (the build lease never got a grant), so every live test skipped `BLOCKED: an unbuilt checkout`. `targets.test.mjs` fails: `hub-idle` limits the hub's own wakeups at 50 and instructions at 4.5 M, and no task holds the AC4, AC5 or AC7 values; its twin passes. Expected at the base once built, not seen: AC1 fails on wakeups (the audits read 21.8 to 29 a second for the hub alone), AC2 fails naming the files the hub reads four times a second (#2648).
