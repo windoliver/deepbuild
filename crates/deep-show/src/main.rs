@@ -169,7 +169,6 @@ fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
-/// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }

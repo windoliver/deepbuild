@@ -37,9 +37,15 @@ fn a_render_back_that_panics_beside_the_line_ends_the_core_at_once() {
     let board = json!({"format": 1, "profile": "board", "title": "Probe", "description": "A probe.", "size": [320, 200],
         "items": {"back": {"id": "back", "kind": "rect@1", "name": "Backdrop", "order": "a0",
                            "params": {"box": [0, 0, 320, 200], "paint": {"fill": {"role": "ground"}}}}}});
-    let shown = ask(json!({"call": {"call": "deep_show", "session": SESSION, "doc": DOC, "t": "0s",
-        "size": [320, 200], "include": ["issues"], "document": board}}));
-    assert_eq!(shown["reply"]["outcome"], json!("presented"), "the board is presented: {shown}");
+    let shown = ask(
+        json!({"call": {"call": "deep_show", "session": SESSION, "doc": DOC, "t": "0s",
+        "size": [320, 200], "include": ["issues"], "document": board}}),
+    );
+    assert_eq!(
+        shown["reply"]["outcome"],
+        json!("presented"),
+        "the board is presented: {shown}"
+    );
     let back = json!({"call": {"call": "render_back", "session": SESSION, "doc": DOC, "t": 0, "rev": 1, "size": [320, 200]}});
     writeln!(stdin, "{back}").expect("written");
     let sent = Instant::now();
@@ -58,5 +64,9 @@ fn a_render_back_that_panics_beside_the_line_ends_the_core_at_once() {
     }
     std::fs::remove_dir_all(&evidence).ok();
     let status = ended.expect("the core ends within 20 s of a panic beside its line, rather than holding the render-back to the hub's 60 s deadline");
-    assert_eq!(status.code(), Some(101), "the core ends as a panic ends it, with 101");
+    assert_eq!(
+        status.code(),
+        Some(101),
+        "the core ends as a panic ends it, with 101"
+    );
 }

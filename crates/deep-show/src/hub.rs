@@ -721,7 +721,6 @@ pub struct Row {
     pub(crate) back: Option<back::Back>,
 }
 
-/// A document's current revision among `revisions`.
 pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
