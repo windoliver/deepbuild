@@ -582,6 +582,13 @@
       "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
       "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/5086/ac1-kind-params.test.ts › AC1 #5086.0fba8e28 deep_job {op: list} names each installed job kind's params with their types, read from the kind's own params schema › AC1 #5086.0fba8e28 a copy of asset-tools whose navigate params gain a field is listed with that field and its type",
+      "note": "",
+      "reason": "retired by #5086's two blind redrafts: the test grows its copy by finding fixed source text that ends at navigate's shapes field, and #3980 (PR 5136) put a tiled field after it, so on main the copy gains nothing and the test stops at its first assertion. tests/acceptance/5086-redraft-a/ (1 of 1) and tests/acceptance/5086-redraft-b/ (2 of 2) add the field from the installed schema at runtime and pass on 38fdb42f5; each fails at its gained-field assertion with its line-form twin laid.",
+      "approval": "#5086, the design's Dogfooding rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session on 2026-12-09 under the owner's standing words of 12-09 (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/5086-redraft-a/"
     }
   ]
 }
