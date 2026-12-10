@@ -1,4 +1,8 @@
-use serde_json::Value;
+use serde_json::{json, Value};
+
+pub fn refused(code: &str, reason: impl Into<String>) -> Value {
+    json!({"code": code, "reason": reason.into()})
+}
 
 pub(crate) struct Refusal(pub(crate) Value);
 

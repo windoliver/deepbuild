@@ -78,6 +78,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -1200,10 +1201,6 @@ pub struct App {
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
-}
-
 impl App {
     /// The app's planted program as the compositor's render crate names it (#1561).
     pub(crate) fn composed(&self) -> Option<deep_groups_render::Planted> {
@@ -1321,14 +1318,7 @@ fn main() {
     let first = args.next();
     if first.as_deref() == Some("decode-worker") {
         let rest: Vec<String> = args.collect();
-        if let Some([_, name]) = rest.chunks(2).find(|pair| pair[0] == "--planted") {
-            deep_canvas_scene3d::gltf::plant(name);
-        }
-        std::process::exit(deep_codecs::serve_meshes(
-            deep_codecs::DECODE_WORKER,
-            &rest,
-            mesh_probe::probe,
-        ));
+        std::process::exit(mesh_probe::serve(&rest));
     }
     // #149: a copy of this binary started as a film's encode tool.
     if first.as_deref() == Some("encode-tool") {

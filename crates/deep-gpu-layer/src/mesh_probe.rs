@@ -36,7 +36,14 @@ fn bounded(path: &Path) -> Option<Vec<u8>> {
     Some(held)
 }
 
-pub fn probe(job: &Map<String, Value>, image: &dyn Fn(&[u8]) -> Result<(), String>) -> Value {
+pub fn serve(args: &[String]) -> i32 {
+    if let Some([_, name]) = args.chunks(2).find(|pair| pair[0] == "--planted") {
+        gltf::plant(name);
+    }
+    deep_codecs::serve_meshes(deep_codecs::DECODE_WORKER, args, probe)
+}
+
+fn probe(job: &Map<String, Value>, image: &dyn Fn(&[u8]) -> Result<(), String>) -> Value {
     let sha = job
         .get("sha256")
         .and_then(Value::as_str)

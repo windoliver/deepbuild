@@ -445,26 +445,8 @@ pub struct Camera {
     pub far: f64,
 }
 
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn mul(a: Vec3, s: f64) -> Vec3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn normalize(a: Vec3) -> Vec3 {
-    let l = sqrt(dot(a, a));
-    if l > 0.0 {
-        mul(a, 1.0 / l)
-    } else {
-        a
-    }
-}
+mod vec3;
+use vec3::{add, dot, mul, normalize, sub};
 
 impl Camera {
     /// A point in the view's frame: right, up, and depth along the forward axis from the eye,
