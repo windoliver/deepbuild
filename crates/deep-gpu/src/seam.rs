@@ -337,17 +337,15 @@ fn dxc() -> Option<String> {
 #[cfg(windows)]
 pub const DXC: &str = "dxcompiler.dll";
 
-type Kept = std::sync::OnceLock<(wgpu::Instance, wgpu::InstanceFlags)>;
-
 pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
-    static NOOP: Kept = Kept::new();
-    static PRIMARY: Kept = Kept::new();
-    let kept = if backends == wgpu::Backends::NOOP {
-        &NOOP
-    } else {
-        &PRIMARY
-    };
-    kept.get_or_init(|| new_instance(backends)).clone()
+    static NOOP: std::sync::OnceLock<(wgpu::Instance, wgpu::InstanceFlags)> =
+        std::sync::OnceLock::new();
+    if backends == wgpu::Backends::NOOP {
+        return NOOP.get_or_init(|| new_instance(backends)).clone();
+    }
+    let made = new_instance(backends);
+    std::mem::forget(made.0.clone());
+    made
 }
 
 fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
