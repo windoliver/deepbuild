@@ -69,6 +69,8 @@ mod lane {
         flag: Option<String>,
     }
 
+    type Run = (Vec<(Drawn, Value)>, Vec<Shown>);
+
     pub fn run() -> i32 {
         match lane() {
             Ok(failed) => i32::from(failed > 0),
@@ -271,7 +273,7 @@ mod lane {
         fixture: &Fixture,
         now: u64,
         card: bool,
-    ) -> Result<(Vec<(Drawn, Value)>, Vec<Shown>), String> {
+    ) -> Result<Run, String> {
         let events = fixture.events();
         deep_app::record::install_local(events.clone());
         views::set_state(AppState {
