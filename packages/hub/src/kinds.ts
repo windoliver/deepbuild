@@ -17,10 +17,20 @@ import type { TimingReport } from '@deepbuild/verdicts';
 import type { ClaimCheck } from './gate-runner.js';
 import { uncitedSpeeds } from './speed.js';
 import type { KindsOptions, PassRan, RepoOf, ReviewOf, ReviewRound } from './checks-port.js';
+import { readFacts } from '@deepbuild/adapters';
+import { isRecord as isObj } from '@deepbuild/contracts/json';
+import { factsOf } from './socket-adapters.js';
 export type { RepoOf, ReviewOf, ReviewRound } from './checks-port.js';
 
 /** A review pass's run on a claim (#2748): the review's spec with the pass as your wiki holds it, and the IDs of the passes whose scope left them out of this claim's diff. */
 interface PassSpec extends ReviewSpec { pass: PostClosePass; out: string[] }
+
+const REVIEWERS = ['claude-code', 'codex'] as const;
+const readOnlyJobOf = (facts: unknown): string | undefined => (isObj(facts) && isObj(facts.launch) && facts.launch.readOnlyJob !== undefined ? JSON.stringify(facts.launch.readOnlyJob) : undefined);
+const reviewerOf = (agent: string): (typeof REVIEWERS)[number] => {
+  const job = readOnlyJobOf(factsOf(agent));
+  return REVIEWERS.find((reviewer) => job !== undefined && job === readOnlyJobOf(readFacts(`${reviewer}.facts.json`))) ?? 'claude-code';
+};
 
 /** Each route a gate run names a kind by. */
 const ROUTES = {
@@ -269,7 +279,7 @@ class Kinds {
     let answered: string | undefined;
     const ask = async (text: string): Promise<ReviewerAnswer> => {
       // A review pass's job names its task as the issue whose budget covers it (#325).
-      job = await this.o.submit({ kind: 'review', agent: of.agent === 'codex' ? 'codex' : 'claude-code', prompt: text, task: of.task, claim: of.claim, ...(pass && of.task ? { issue: of.task } : {}), deadline_ms: ctx.deadline });
+      job = await this.o.submit({ kind: 'review', agent: reviewerOf(of.agent), prompt: text, task: of.task, claim: of.claim, ...(pass && of.task ? { issue: of.task } : {}), deadline_ms: ctx.deadline });
       // At your reserve the job waits, and the review with it: its check is BLOCKED with the job's cause (#87).
       if (job.state === 'waiting' && job.blocked) {
         waiting = `${job.blocked.cause}${job.blocked.why ? `: ${job.blocked.why}` : ''}`;

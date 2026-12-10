@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use deep_physics_rapier::runner::{Live, Run};
-use deep_physics_rapier::Recorder;
+use deep_physics_rapier::{Recorder, RingPlant};
 use serde_json::{json, Value};
 
 struct One {
@@ -42,7 +42,7 @@ pub struct Worlds {
     /// #280: entries came since the worlds last derived their inputs from the track.
     stale: bool,
     full: bool,
-    skips_wake: bool,
+    plant: RingPlant,
     pub saved: Vec<Value>,
 }
 
@@ -83,7 +83,7 @@ impl Worlds {
             named: Vec::new(),
             stale: false,
             full: false,
-            skips_wake: false,
+            plant: RingPlant::None,
             saved: Vec::new(),
         }))
     }
@@ -136,7 +136,7 @@ impl Worlds {
         let mut w = Worlds::of(&self.doc, track)?;
         if let Some(w) = w.as_mut() {
             w.size = self.size;
-            w.ring(self.full, self.skips_wake);
+            w.ring(self.full, self.plant);
         }
         Ok(w)
     }
@@ -145,8 +145,8 @@ impl Worlds {
         self.size = size;
     }
 
-    pub fn ring(&mut self, full: bool, skips_wake: bool) {
-        (self.full, self.skips_wake) = (full, skips_wake);
+    pub fn ring(&mut self, full: bool, plant: RingPlant) {
+        (self.full, self.plant) = (full, plant);
     }
 
     pub fn awake(&self) -> Value {
@@ -190,10 +190,10 @@ impl Worlds {
     pub fn keep(&mut self, step: i64) {
         let before = deep_logic::budget::cpu_ns();
         for w in &mut self.worlds {
-            let (size, full, skips) = (self.size, self.full, self.skips_wake);
+            let (size, full, plant) = (self.size, self.full, self.plant);
             let ring = w
                 .ring
-                .get_or_insert_with(|| Recorder::new(size, full, skips));
+                .get_or_insert_with(|| Recorder::new(size, full, plant));
             let s = w.live.keep(ring, step);
             self.written += s.bytes;
             self.saved.push(json!({

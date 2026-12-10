@@ -34,6 +34,7 @@ mod layout;
 mod read;
 mod regions;
 mod rules_page;
+mod sidebar_rows;
 mod terminal;
 use decided_page::decided_page;
 use keyboard::{item_at, keyboard_id};
@@ -41,6 +42,7 @@ pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
 use rules_page::rules_page;
+pub use sidebar_rows::SidebarRows;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -482,41 +484,6 @@ struct Renaming {
     session: String,
     input: Entity<deep_shell::ui::input::InputState>,
     _entered: Subscription,
-}
-
-/// The sidebar's open session, drawn in the selected fill with a bar at its leading edge, and the one keyboard focus
-/// is on, drawn with the focus ring (#1003). Each is a session, not a row, so a row that moves keeps them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SidebarRows {
-    pub selected: Option<String>,
-    pub focused: Option<String>,
-}
-
-impl SidebarRows {
-    /// `key` over the sidebar's `sessions` in their order: up and down move the focus ring a row, return or space
-    /// opens the focused session. Whether it changed anything.
-    pub fn key(&mut self, key: &str, sessions: &[String]) -> bool {
-        let Some(last) = sessions.len().checked_sub(1) else {
-            return false;
-        };
-        let at = self
-            .focused
-            .as_ref()
-            .and_then(|f| sessions.iter().position(|s| s == f));
-        let to = match key {
-            "down" => at.map_or(0, |i| (i + 1).min(last)),
-            "up" => at.map_or(0, |i| i.saturating_sub(1)),
-            "enter" | "space" if at.is_some() => {
-                let changed = self.selected != self.focused;
-                self.selected = self.focused.clone();
-                return changed;
-            }
-            _ => return false,
-        };
-        let changed = at != Some(to);
-        self.focused = Some(sessions[to].clone());
-        changed
-    }
 }
 
 thread_local! {

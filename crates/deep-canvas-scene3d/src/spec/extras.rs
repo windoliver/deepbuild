@@ -153,3 +153,15 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
         _ => Vec::new(),
     }
 }
+
+pub(super) fn overrides() -> P {
+    p(
+        "overrides",
+        "{import ID → {base_color?, metallic?, roughness?}}",
+        "",
+        Value::Null,
+        G,
+        Value::Null,
+        Value::Null,
+    )
+}

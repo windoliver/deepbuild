@@ -524,6 +524,7 @@ pub enum Planted {
     PluginCodePerFrame,
     TwoCallsOnOneDocument,
     CheckBesidePatch,
+    BesidePanics,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -720,7 +721,6 @@ pub struct Row {
     pub(crate) back: Option<back::Back>,
 }
 
-/// A document's current revision among `revisions`.
 pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
@@ -1338,7 +1338,6 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply, or the render-back it leaves to draw.
     pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
@@ -1695,7 +1694,6 @@ impl<'a> Hub<'a> {
         let newest = self.revisions.get(&show.doc).and_then(|rows| rows.last());
         let rev = newest.map_or(0, |r| r.rev) + 1;
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
-
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
         let stamped = stamp(
@@ -1928,6 +1926,7 @@ impl<'a> Hub<'a> {
                 &mut reply,
             );
         }
+        self.import_assets(stamped.as_ref(), &mut issues, &mut reply);
         let error = self.issue_reply(&issues, &mut reply);
         if !error {
             if let Some((expansions, _)) = fresh {

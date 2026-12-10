@@ -1,0 +1,12 @@
+{
+  "issue": 5213,
+  "criterion": "AC2",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), by the owner's delegation of taste criteria (AGENTS.md, Delivery); not the owner's own call",
+  "when": "2026-12-10T18:40:00.000Z",
+  "files": {
+    "run.json": "d20d61cd377c8514b65ced3f13d9155940db7660fd639e1d22738044be989717",
+    "sidebar-five-asks.png": "94d5815c9fc9e2c5a0fb37f0ce41dbc6115c0fbc048531a0634450388387763e"
+  },
+  "note": "Judged on the run at main's head with this branch, at the reference window in light. Needs you's eight rows (five asks and the hub's three doctor asks) sit one under another straight below the heading, with no gap under it, and the last row, Claude..., ends clear above the project label. shop sits under the rows with the heading's own space above it, then its five sessions. On the pre-fix base the same world drew a 34 pt gap under Needs you and shop over the last row. Weak point, not a #5213 defect: the ask titles cut to three or four letters beside Pick one and the time in the 260 pt sidebar."
+}

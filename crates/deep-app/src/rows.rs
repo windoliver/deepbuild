@@ -541,7 +541,7 @@ impl RowDrawn {
         };
         // A title that runs right to left from its first strong character reads from its slot's right, beside the
         // state word; the slots keep their sides (#1808).
-        let rtl = unicode_bidi::get_base_direction(title.as_str()) == unicode_bidi::Direction::Rtl;
+        let rtl = deep_text::shape::rtl(title.as_str());
         // Once the list's width is known, the title's room is what the row's other slots leave it (#1808). Beside a long
         // state word at the list's narrowest a session row's time leaves what's drawn, its slot kept in the tree with no
         // width, so the title keeps at least 12 characters. An ask row's time is when its recommended answer applies, so
@@ -884,6 +884,10 @@ pub(crate) fn list_heading(
         .mt(s.space(1))
         .px(s.space(1))
         .flex_none()
+        .when(
+            id != crate::list::HEADING && crate::plain::planted("projects-at-fixed-height"),
+            |h| h.absolute().left_0().right_0().top(s.space(5) * 4.),
+        )
 }
 
 /// The time the views draw by: the virtual clock in a replica, else the system's.

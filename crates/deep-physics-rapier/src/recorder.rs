@@ -50,8 +50,39 @@ struct StateFilter {
     scan: Vec<RigidBodyHandle>,
     seen: Vec<bool>,
     locs: Vec<(u32, u32)>,
+    contact_nodes: Echo<[u32; 4]>,
+    links: Echo<[u32; 6]>,
+    ends: Vec<[ColliderHandle; 2]>,
+    edges: Vec<bool>,
+    hints: Shadow,
+    forces: Shadow,
+    skipped: Vec<bool>,
+    dropped: Vec<bool>,
+    frame: u32,
+    pair_count: Option<usize>,
+    colliders: usize,
+    pairs_kept: Option<usize>,
+    locs_kept: Option<usize>,
     every: bool,
-    skips_wake: bool,
+    plant: RingPlant,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum RingPlant {
+    #[default]
+    None,
+    SkipsWake,
+    SkipsWokenIslandEdges,
+}
+
+impl RingPlant {
+    pub fn named(name: Option<&str>) -> RingPlant {
+        match name {
+            Some("physics_ring_skips_wake") => RingPlant::SkipsWake,
+            Some("physics_ring_skips_woken_island_edges") => RingPlant::SkipsWokenIslandEdges,
+            _ => RingPlant::None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -106,8 +137,14 @@ impl Touched {
                             || rb.user_torque() != Vector::ZERO)
             })
         };
+        let from = self.bodies.len();
         self.bodies
             .extend(w.bodies.modified_handles().iter().filter(changed));
+        for h in &self.bodies[from..] {
+            if let Some(rb) = w.bodies.get(*h).filter(|rb| !rb.is_enabled()) {
+                self.shapes.extend_from_slice(rb.colliders());
+            }
+        }
         self.shapes
             .extend_from_slice(w.colliders.modified_handles());
     }
@@ -138,6 +175,15 @@ impl<T: Clone + PartialEq> Echo<T> {
         }
         self.last.truncate(self.marks.len());
     }
+
+    fn hold(&mut self, now: &impl Iterator) -> bool {
+        let held = now.size_hint() == (self.last.len(), Some(self.last.len()));
+        if held {
+            self.marks.clear();
+            self.marks.resize(self.last.len(), false);
+        }
+        held
+    }
 }
 
 const BODIES: [&str; 3] = ["bodies", "bodies", "items"];
@@ -150,6 +196,19 @@ const PERSISTENT: [&str; 4] = ["islands", "persistent", "islands", "v"];
 const GRAPH: [&str; 3] = ["narrow_phase", "graph_indices", "data"];
 const MASKS: [&str; 2] = ["narrow_phase", "body_solver_color_masks"];
 const PAIRS: [&str; 3] = ["broad_phase", "pair_adjacency", "data"];
+const CONTACT_NODES: [&str; 4] = ["narrow_phase", "contact_graph", "graph", "nodes"];
+const EDGES: [&str; 4] = ["narrow_phase", "contact_graph", "graph", "edges"];
+const HINTS: [&str; 2] = ["narrow_phase", "pair_solver_hints"];
+const FORCES: [&str; 2] = ["narrow_phase", "force_event_pos"];
+const PAIR_MAP: [&str; 2] = ["broad_phase", "pairs"];
+const LOCS: [&str; 3] = ["islands", "persistent", "contact_link_locs"];
+
+fn pick(marks: &[bool]) -> Choice<'_> {
+    match marks.iter().any(|m| *m) {
+        true => Choice::Marked(marks),
+        false => Choice::Kept(marks.len()),
+    }
+}
 
 impl Filter for StateFilter {
     fn choose(&self, path: &[&'static str]) -> Choice<'_> {
@@ -160,21 +219,33 @@ impl Filter for StateFilter {
         } else if path == COLLIDERS {
             Choice::Marked(&self.shapes)
         } else if path == NODES {
-            Choice::Marked(&self.nodes.marks)
+            pick(&self.nodes.marks)
         } else if path == PARENTS {
-            Choice::Marked(&self.parents.marks)
+            pick(&self.parents.marks)
         } else if path == GRAPH {
-            Choice::Marked(&self.graph.marks)
+            pick(&self.graph.marks)
         } else if path == MASKS {
-            Choice::Marked(&self.masks.marks)
+            pick(&self.masks.marks)
         } else if path == PAIRS {
-            Choice::Marked(&self.pairs.marks)
+            pick(&self.pairs.marks)
         } else if path == LEAVES {
             Choice::Marked(&self.leaves)
         } else if path == ISLANDS {
             Choice::Marked(&self.islands)
         } else if path == PERSISTENT {
             Choice::Marked(&self.persistent)
+        } else if path == EDGES {
+            pick(&self.edges)
+        } else if path == CONTACT_NODES {
+            pick(&self.contact_nodes.marks)
+        } else if path == HINTS {
+            pick(&self.hints.marks)
+        } else if path == FORCES {
+            pick(&self.forces.marks)
+        } else if path == PAIR_MAP {
+            self.pairs_kept.map_or(Choice::Every, Choice::Kept)
+        } else if path == LOCS {
+            self.locs_kept.map_or(Choice::Every, Choice::Kept)
         } else {
             Choice::Every
         }
@@ -205,7 +276,13 @@ impl StateFilter {
         self.marked[i] = true;
     }
 
-    fn mark(&mut self, w: &PhysicsWorld, fresh: bool, touched: &Touched) -> (u64, u64) {
+    fn mark(
+        &mut self,
+        w: &PhysicsWorld,
+        fresh: bool,
+        touched: &Touched,
+        woken: &[RigidBodyHandle],
+    ) -> (u64, u64) {
         let n = w.bodies.len().max(self.awake.len());
         self.marked.clear();
         self.fit(n);
@@ -255,7 +332,9 @@ impl StateFilter {
         }
         self.splits = splits;
         let locs = w.islands.contact_link_locs();
+        self.locs_kept = Some(locs.len());
         if fresh || self.locs[..] != locs[..] {
+            self.locs_kept = None;
             for i in 0..locs.len().max(self.locs.len()) {
                 let (was, now) = (self.locs.get(i).copied(), locs.get(i).copied());
                 if fresh || was != now {
@@ -319,11 +398,23 @@ impl StateFilter {
         let (nodes, parents) = tree.node_arrays();
         self.nodes.compare(nodes, fresh);
         self.parents.compare(parents, fresh);
+        let (frame, mut found) = w.broad_phase.pair_frames();
+        let (count, since) = (found.len(), frame.wrapping_sub(self.frame));
+        let new = found.any(|f| f.wrapping_sub(self.frame).wrapping_sub(1) < since);
+        let same = !fresh && !new && Some(count) == self.pair_count;
+        (self.frame, self.pair_count) = (frame, Some(count));
+        self.pairs_kept = same.then_some(count);
+        let steady = same && touched.shapes.is_empty() && w.colliders.len() == self.colliders;
+        self.colliders = w.colliders.len();
         let (graph, masks) = w.narrow_phase.solver_indices();
-        self.graph.compare(graph, fresh);
+        if !(steady && self.graph.hold(&graph)) {
+            self.graph.compare(graph, fresh);
+        }
         self.masks.compare(masks, fresh);
-        self.pairs
-            .compare(w.broad_phase.pair_adjacency().iter(), fresh);
+        let adjacency = w.broad_phase.pair_adjacency().iter();
+        if !(steady && self.pairs.hold(&adjacency)) {
+            self.pairs.compare(adjacency, fresh);
+        }
         self.slots.resize(w.colliders.len(), None);
         self.leaves.clear();
         self.leaves.resize(w.colliders.len(), false);
@@ -334,12 +425,71 @@ impl StateFilter {
                 *slot = now;
             }
         }
+        self.mark_edges(w, fresh, steady, woken);
         (active, changes)
+    }
+
+    fn mark_edges(
+        &mut self,
+        w: &PhysicsWorld,
+        fresh: bool,
+        steady: bool,
+        woken: &[RigidBodyHandle],
+    ) {
+        let (nodes, links, hints, forces) = w.narrow_phase.contact_graph_words();
+        if !(steady && self.contact_nodes.hold(&nodes)) {
+            self.contact_nodes.compare(nodes, fresh);
+        }
+        if !(steady && self.links.hold(&links)) {
+            let ends = &mut self.ends;
+            ends.clear();
+            self.links.compare(
+                links.map(|(c, l)| {
+                    ends.push(c);
+                    l
+                }),
+                fresh,
+            );
+        }
+        self.hints.compare(hints, fresh);
+        self.forces.compare(forces, fresh);
+        let shapes = &self.shapes;
+        let of = |c: &ColliderHandle| {
+            shapes
+                .get(c.into_raw_parts().0 as usize)
+                .copied()
+                .unwrap_or(true)
+        };
+        self.edges.clear();
+        self.edges.extend(
+            self.links
+                .marks
+                .iter()
+                .zip(&self.ends)
+                .map(|(&m, [a, b])| m || of(a) || of(b)),
+        );
+        self.dropped.clear();
+        if self.plant != RingPlant::SkipsWokenIslandEdges {
+            return;
+        }
+        self.skipped.clear();
+        self.skipped.resize(w.colliders.len(), false);
+        for h in woken.iter().chain(&self.risen) {
+            for c in w.bodies.get(*h).map_or(&[][..], |b| b.colliders()) {
+                if let Some(s) = self.skipped.get_mut(c.into_raw_parts().0 as usize) {
+                    *s = true;
+                }
+            }
+        }
+        let skipped = &self.skipped;
+        let skip = |c: &ColliderHandle| skipped.get(c.into_raw_parts().0 as usize) == Some(&true);
+        self.dropped
+            .extend(self.ends.iter().map(|[a, b]| skip(a) || skip(b)));
     }
 }
 
 impl Recorder {
-    pub fn new(size: usize, full: bool, skips_wake: bool) -> Recorder {
+    pub fn new(size: usize, full: bool, plant: RingPlant) -> Recorder {
         Recorder {
             image: Image::default(),
             ring: VecDeque::new(),
@@ -348,7 +498,7 @@ impl Recorder {
             full,
             settle: false,
             filter: StateFilter {
-                skips_wake,
+                plant,
                 ..StateFilter::default()
             },
         }
@@ -382,17 +532,32 @@ impl Recorder {
             self.filter.every = std::mem::replace(&mut self.settle, fresh);
             let mut touched = b.touched.take().unwrap_or_default();
             touched.note(&b.world);
-            let (active, changes) = self.filter.mark(&b.world, fresh, &touched);
+            let woken: Vec<RigidBodyHandle> = match self.filter.plant {
+                RingPlant::SkipsWokenIslandEdges => self
+                    .ring
+                    .iter()
+                    .filter_map(|(_, k, ..)| match k {
+                        Kept::Diff(_, woke) => Some(woke.iter().copied()),
+                        Kept::Whole(_) => None,
+                    })
+                    .flatten()
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let (active, changes) = self.filter.mark(&b.world, fresh, &touched, &woken);
             touched.bodies.clear();
             touched.shapes.clear();
             b.touched = Some(touched);
             saved.active_bodies = active;
             saved.state_changes = changes;
             let after = b.state_bytes_of(Vec::new());
-            let diff = self
+            let mut diff = self
                 .image
                 .record(&b.world, &after, &self.filter)
                 .expect("a Rapier world serializes");
+            if self.filter.dropped.contains(&true) {
+                diff.forget(&EDGES, &self.filter.dropped);
+            }
             saved.active_contacts =
                 diff.count_at(&["narrow_phase", "contact_graph", "graph", "edges"]);
             saved.dirty_constraints =
@@ -434,7 +599,7 @@ impl Recorder {
                 }
                 let whole = self.image.bytes();
                 let r = b.load_whole(&whole, at_step);
-                if self.filter.skips_wake {
+                if self.filter.plant == RingPlant::SkipsWake {
                     for h in &risen {
                         if let Some(rb) = b.world.bodies.get_mut(*h) {
                             rb.wake_up(true);
@@ -442,7 +607,7 @@ impl Recorder {
                     }
                 }
                 self.filter.awake.clear();
-                let _ = self.filter.mark(&b.world, true, &Touched::default());
+                let _ = self.filter.mark(&b.world, true, &Touched::default(), &[]);
                 b.touched = Some(Touched::default());
                 self.settle = true;
                 r

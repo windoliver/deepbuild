@@ -195,7 +195,7 @@ fn shown(doc: &Value) -> Vec<Value> {
                 .pointer(&format!("/items/{overlay}/params/template"))
                 .and_then(Value::as_str);
             for part in t.and_then(|t| template::parts(t).ok()).unwrap_or_default() {
-                let Part::Slot(slot) = part else { continue };
+                let Part::Slot(slot, d) = part else { continue };
                 let Some(v) = SLOTS
                     .contains(&slot)
                     .then(|| template::value_in(doc, overlay, slot))
@@ -216,7 +216,8 @@ fn shown(doc: &Value) -> Vec<Value> {
                             .map_or("shown_at".into(), |a| format!("assemblies/{a}/shown_at"))
                     }
                 };
-                let listed = json!({"item": overlay, "text": v.text, "source": {"path": field}});
+                let text = template::to_decimals(v, d).text;
+                let listed = json!({"item": overlay, "text": text, "source": {"path": field}});
                 if !out
                     .iter()
                     .any(|n: &Value| n["item"] == listed["item"] && n["text"] == listed["text"])
@@ -227,4 +228,20 @@ fn shown(doc: &Value) -> Vec<Value> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disclosure_slot_that_names_its_decimals_lists_its_number_rounded_to_them() {
+        let doc = json!({
+            "drivers": {"swing": {"target": "items/dot/transform",
+                                  "exaggerate": {"factor": 2.345, "disclose": "note"}}},
+            "items": {"note": {"kind": "overlay.text@1",
+                               "params": {"template": "drawn {factor:.1}× real"}}}
+        });
+        assert_eq!(shown(&doc)[0]["text"], "2.3");
+    }
 }

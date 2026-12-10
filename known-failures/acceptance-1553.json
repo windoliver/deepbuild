@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1553/ac1-texels.test.ts › AC1 #1553.632f0758 At display scale 2, a 400 × 300 pt panel's picture is 800 × 600 texels, and its one-point line covers exactly 2 device pixels. The merge base fails with 400 × 300 › AC1 #1553.632f0758 an app at scale 2 takes a picture of 800 × 600 texels for the 400 × 300 pt panel, its one-point line two texels wide",
+      "note": "",
+      "reason": "retired by #1553’s blind redraft: the first draft shows a board whose one-point line fills with the role text, which no look holds, so the canvas core refuses it with role_unresolved at items/line/params/paint/fill/role and this test stops at showOnPanel on the base and on the work alike. tests/acceptance/1553-redraft/ fills the line with ink and keeps the expected values, plants and contracts. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Proven on the base rule (docs/technical-design.md): a check that fails at the base outside its named assertion is dropped and goes back once to the same drafting job, whose redraft runs on the base again (tests/acceptance/1553-redraft/, 2026-12-09)",
+      "redraft": "tests/acceptance/1553-redraft/ac1-texels.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1553/ac2-move.test.ts › AC2 #1553.0b9838ca Moving the window to a display of another scale presents a new picture at that scale within 500 ms. A planted panel that keeps the old one fails, naming both scales › AC2 #1553.0b9838ca the panel following the hub paints a 400 × 300 picture within 500 ms of its window's simulated move from scale 2 to scale 1",
+      "note": "",
+      "reason": "retired by #1553’s blind redraft: the first draft shows a board whose one-point line fills with the role text, which no look holds, so the canvas core refuses it with role_unresolved at items/line/params/paint/fill/role and this test stops at showOnPanel on the base and on the work alike. tests/acceptance/1553-redraft/ fills the line with ink and keeps the expected values, plants and contracts. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Proven on the base rule (docs/technical-design.md): a check that fails at the base outside its named assertion is dropped and goes back once to the same drafting job, whose redraft runs on the base again (tests/acceptance/1553-redraft/, 2026-12-09)",
+      "redraft": "tests/acceptance/1553-redraft/ac2-move.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1553/ac2-move.test.ts › AC2 #1553.0b9838ca Moving the window to a display of another scale presents a new picture at that scale within 500 ms. A planted panel that keeps the old one fails, naming both scales › AC2 #1553.0b9838ca a planted panel that keeps its scale 2 picture after the move fails, naming scale 2 and scale 1",
+      "note": "",
+      "reason": "retired by #1553’s blind redraft: the first draft shows a board whose one-point line fills with the role text, which no look holds, so the canvas core refuses it with role_unresolved at items/line/params/paint/fill/role and this test stops at showOnPanel on the base and on the work alike. tests/acceptance/1553-redraft/ fills the line with ink and keeps the expected values, plants and contracts. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Proven on the base rule (docs/technical-design.md): a check that fails at the base outside its named assertion is dropped and goes back once to the same drafting job, whose redraft runs on the base again (tests/acceptance/1553-redraft/, 2026-12-09)",
+      "redraft": "tests/acceptance/1553-redraft/ac2-move.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1553/ac3-once.test.ts › AC3 #1553.530d8319 A revision seen at both scales rasterizes at most once per scale › AC3 #1553.530d8319 a revision an app takes at scales 2, 1, 2, 1, 2 is rasterized once at scale 2 and once at scale 1, each picture at its scale's size",
+      "note": "",
+      "reason": "retired by #1553’s blind redraft: the first draft shows a board whose one-point line fills with the role text, which no look holds, so the canvas core refuses it with role_unresolved at items/line/params/paint/fill/role and this test stops at showOnPanel on the base and on the work alike. tests/acceptance/1553-redraft/ fills the line with ink and keeps the expected values, plants and contracts. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Proven on the base rule (docs/technical-design.md): a check that fails at the base outside its named assertion is dropped and goes back once to the same drafting job, whose redraft runs on the base again (tests/acceptance/1553-redraft/, 2026-12-09)",
+      "redraft": "tests/acceptance/1553-redraft/ac3-once.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1553/ac3-once.test.ts › AC3 #1553.530d8319 A revision seen at both scales rasterizes at most once per scale › AC3 #1553.530d8319 a planted hub whose canvas core rasterizes the revision at every canvas.drawn fails the bound, naming the count at each scale",
+      "note": "",
+      "reason": "retired by #1553’s blind redraft: the first draft shows a board whose one-point line fills with the role text, which no look holds, so the canvas core refuses it with role_unresolved at items/line/params/paint/fill/role and this test stops at showOnPanel on the base and on the work alike. tests/acceptance/1553-redraft/ fills the line with ink and keeps the expected values, plants and contracts. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Proven on the base rule (docs/technical-design.md): a check that fails at the base outside its named assertion is dropped and goes back once to the same drafting job, whose redraft runs on the base again (tests/acceptance/1553-redraft/, 2026-12-09)",
+      "redraft": "tests/acceptance/1553-redraft/ac3-once.test.ts"
+    }
+  ]
+}

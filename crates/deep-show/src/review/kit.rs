@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
 
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::document::{apply_ops, writer_layer, Writing};
@@ -229,8 +229,8 @@ impl Hub<'_> {
                 continue;
             };
             let clean_id = format!("clean.{k}");
-            if !shown_at.contains_key(&k) {
-                shown_at.insert(k, frames.len());
+            if let Entry::Vacant(at) = shown_at.entry(k) {
+                at.insert(frames.len());
                 frames.push(Shown {
                     id: clean_id.clone(),
                     document: frame.clone(),

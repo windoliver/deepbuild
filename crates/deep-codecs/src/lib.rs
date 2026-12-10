@@ -23,6 +23,7 @@ pub mod hdr_video;
 mod helper;
 mod live;
 pub mod maps;
+mod meshes;
 mod mkv;
 pub mod mov;
 pub mod mp4;
@@ -47,6 +48,7 @@ use std::path::PathBuf;
 use deep_canvas_cells::recording::Converted;
 pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
+pub use meshes::{serve_meshes, MeshProbe};
 pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -1141,6 +1143,10 @@ pub const NEVER_REPLIES: &str = "never_replies";
 /// the planted one that follows URLs; it answers jobs one JSON line at a time and refuses an
 /// encode. The encode tool runs only encodes.
 pub fn serve(role: &str, args: &[String]) -> i32 {
+    served(role, args, None)
+}
+
+fn served(role: &str, args: &[String], meshes: Option<MeshProbe>) -> i32 {
     let mut caps = Caps::default();
     let mut planted = Planted::default();
     for pair in args.chunks(2) {
@@ -1196,6 +1202,19 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
         }
         if allowed && op == "stream" {
             stream::run(&Job { v: &job }, &caps, &planted, &mut pipe);
+            continue;
+        }
+        if let (true, "mesh.probe", Some(probe)) = (allowed, op, meshes) {
+            let check = meshes::image_check(caps);
+            let reply =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| probe(&job, &check)))
+                    .unwrap_or_else(|_| {
+                        refused(
+                            "undecodable",
+                            json!({"why": "the mesh probe failed on the file"}),
+                        )
+                    });
+            pipe.reply_decoded(&reply, None, None);
             continue;
         }
         let mut converted = None;
