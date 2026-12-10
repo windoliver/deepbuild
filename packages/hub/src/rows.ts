@@ -3,6 +3,10 @@
 // app and the replica fold those events, and deep, deep status and deep inbox read the `rows` table they project, from
 // the hub or, with it down, from its database. So every reader holds the same rows, words and order at one log_pos.
 import { basename } from 'node:path';
+import type { JsonValue } from '@deepbuild/contracts';
+import type { Connection, EventInput } from '@deepbuild/record';
+import { activePlant } from './plant.js';
+import { ulid } from './wire.js';
 import { SECTION } from './sections.js';
 import { ISSUE_UNREAD } from './github-source.js';
 import { listed, repoOf, sessionStates, WORDS, type Fact, type Flag, type Query, type Reading } from './status.js';
@@ -189,7 +193,7 @@ export async function buildRows(query: Query, readings: readonly Reading[], open
     const project = projectOf(r.worktree, r.project_id);
     const row: Row = {
       id: `session:${r.id}`, address: `session/${r.id}`, title: titles.get(r.id) ?? AGENTS[r.agent ?? ''] ?? r.agent ?? 'agent', project, session: r.id, agent: r.agent,
-      entry: ENTRY[r.state], word: r.state, why: [r.plain, unread.get(r.id)].filter(Boolean).join(' · '), waits_on: r.waits_on,
+      entry: ENTRY[r.state], word: r.state, why: r.state === 'BLOCKED' && activePlant() === 'blocked-row-pr' ? 'PR #12 is ready for review' : [r.plain, unread.get(r.id)].filter(Boolean).join(' · '), waits_on: r.waits_on,
       since: r.since, actions: [], unread: FIRST_UNREAD.has(r.cause) || FIRST_UNREAD.has(r.state),
       ...(doing.has(r.id) ? { doing: doing.get(r.id)! } : {}), ...(r.host ? { host: r.host } : {}),
     };
@@ -338,6 +342,19 @@ export function settle(before: ReadonlyMap<string, Placed>, built: readonly Row[
     if (!was || content(was) !== content(row) || was.since !== row.since || was.unread !== row.unread || before.get(r.id)!.order !== order) set.push({ order, row });
   }
   return set;
+}
+
+export async function writeRows(record: { raw: Query; append(connection: Connection, event: EventInput): Promise<unknown> }, now: number, jobs: readonly RunningJob[] = []): Promise<void> {
+  const query: Query = (sql, values) => record.raw(sql, values);
+  const readings = await sessionStates(query, now);
+  const open = ((await query("SELECT id FROM asks WHERE status IN ('open', 'later') ORDER BY created, id")) as { id: string }[]).map((a) => `ask:${a.id}`);
+  const built = await buildRows(query, readings, open);
+  const titles = distinctTitles(new Map(built.filter((r) => r.id.startsWith('session:')).map((r) => [r.id, r.title])));
+  let ts = now;
+  for (const p of settle(new Map(), [...built.map((r) => (titles.has(r.id) ? { ...r, title: titles.get(r.id)! } : r)), ...jobs.map(jobRow)], true)) {
+    ts += 1;
+    await record.append({ writer: 'core', actor: 'you', scope: 'you', ...(p.row.session ? { session: p.row.session } : {}) }, { v: p.row.id.startsWith('job:') ? 2 : rowVersion(p.row), id: ulid(ts), kind: 'row.set', ts, data: { listed: true, order: p.order, ...p.row } as unknown as JsonValue });
+  }
 }
 
 /**

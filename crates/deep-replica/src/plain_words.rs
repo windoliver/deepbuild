@@ -1,11 +1,13 @@
-//! Issue #1348: the `plain words` lane. Draws its fixture run in the app's shell, headless on the virtual clock: the
+//! Issue #1348: the `plain words` lane. Draws its fixture runs in the app's shell, headless on the virtual clock: the
 //! page (the sidebar's rows, Needs you and the line), one click on each row and what that click opens, the card one
 //! click on the open ask opens, and every notification the notifier posts as the run's events arrive, the run's end
 //! notice among them. Every string a person sees there is read from the drawn window's text snapshot or the
 //! notification as posted, and judged against `contracts/plain-words.json`: a listed word or a stack trace on the
 //! card, the page, a notification, the end notice or a line bare `deep` prints (#3496) fails it, one line per string,
-//! naming the string and the plain word or the trace. A session's page and `deep status` keep the real names. With
-//! `DEEP_PLAIN_WORDS_DUMP=<file>` it writes every string it read there, by surface, and the page's rows' problems.
+//! naming the string and the plain word or the trace. A session's page and `deep status` keep the real names. Its
+//! second run is a record whose rows the hub writes, so a row in each state of the app's table and with each flag is
+//! drawn and judged, and a state or flag no row reaches fails it by name (#3497). With `DEEP_PLAIN_WORDS_DUMP=<file>`
+//! it writes every string it read, by surface, the page's rows' problems, and each state and flag with its rows.
 //!
 //! `deep-plain-words`: exit 0 when nothing fails, 1 when a string does, 2 when the run can't be drawn.
 
@@ -23,11 +25,15 @@ use deep_fonts as _;
 
 #[cfg(target_os = "macos")]
 mod lane {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
     use deep_app::{
         events::{inbox, Fixture},
         notify::Notifier,
         plain,
         record::View,
+        states,
         views::{self, AppState, Layout},
     };
     use deep_replica::{
@@ -39,17 +45,13 @@ mod lane {
 
     /// The surfaces that use only plain words.
     const PLAIN: [&str; 5] = ["card", "page", "notification", "end_notice", "deep"];
-
-    const SEED: &str = "import { readFileSync } from 'node:fs';
-import { openRecord } from '@deepbuild/record';
-const [ledger, rows] = process.argv.slice(1);
-const record = await openRecord({ path: ledger, now: Date.now });
-for (const line of readFileSync(rows, 'utf8').split('\\n').filter(Boolean)) {
-  const { session_id, event } = JSON.parse(line);
-  await record.append({ writer: event.writer, actor: event.actor, scope: event.scope, session: session_id }, { v: event.v, id: event.id, kind: event.kind, ts: event.ts, data: event.data });
-}
-await record.close();
-";
+    const FLAGS: [&str; 5] = [
+        "interrupted",
+        "retrying",
+        "repeating",
+        "watch-only",
+        "unpushed",
+    ];
 
     struct Shown {
         surface: &'static str,
@@ -57,126 +59,110 @@ await record.close();
         row: Option<String>,
     }
 
+    struct Drawn {
+        id: String,
+        node: String,
+        top: i64,
+        bottom: i64,
+        left: i64,
+        word: String,
+        flag: Option<String>,
+    }
+
     pub fn run() -> i32 {
-        let fixtures = deep_replica::repo_root().join("crates/deep-replica/fixtures");
-        let text: Result<String, String> = [
-            "plain-words.events.jsonl",
-            "plain-words-states.events.jsonl",
-        ]
-        .iter()
-        .map(|name| {
-            std::fs::read_to_string(fixtures.join(name)).map_err(|why| format!("{name}: {why}"))
-        })
-        .collect();
-        let fixture = match text.and_then(|text| Fixture::parse(&text)) {
-            Ok(fixture) => fixture,
+        match lane() {
+            Ok(failed) => i32::from(failed > 0),
             Err(why) => {
-                eprintln!("BLOCKED plain words: the fixture run doesn't load: {why}");
-                return 2;
+                eprintln!("BLOCKED plain words: {why}");
+                2
             }
+        }
+    }
+
+    fn lane() -> Result<usize, String> {
+        let fixtures = deep_replica::repo_root().join("crates/deep-replica/fixtures");
+        let read = |name: &str| {
+            std::fs::read_to_string(fixtures.join(name)).map_err(|why| format!("{name}: {why}"))
         };
+        let fixture = Fixture::parse(&format!(
+            "{}{}",
+            read("plain-words.events.jsonl")?,
+            read("plain-words-states.events.jsonl")?
+        ))
+        .map_err(|why| format!("the fixture run doesn't load: {why}"))?;
+        let every = every_state(&read("plain-words-every-state.events.jsonl")?)?;
         let events = fixture.events();
         let now = events
             .iter()
-            .filter_map(|e| e["ts"].as_u64())
+            .chain(every.iter())
+            .filter_map(|e| e["event"]["ts"].as_u64().or(e["ts"].as_u64()))
             .max()
             .unwrap_or(0)
             + 60_000;
         let mut shown = notifications(&events);
-        match printed(&fixtures.join("plain-words.rows.jsonl")) {
-            Ok(lines) => shown.extend(lines),
-            Err(why) => {
-                eprintln!("BLOCKED plain words: deep can't print the fixture run: {why}");
-                return 2;
-            }
-        }
+        let first = home("rows")?;
+        let printed_first = seeded(&first, &fixtures.join("plain-words.rows.jsonl"), None)
+            .and_then(|_| printed(&first))
+            .map_err(|why| format!("deep can't print the fixture run: {why}"));
+        let _ = std::fs::remove_dir_all(first.parent().unwrap_or(&first));
+        shown.extend(printed_first?);
+        let second = home("states")?;
+        let lines = every
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let second_run = std::fs::write(second.join("every-state.jsonl"), lines)
+            .map_err(|why| why.to_string())
+            .and_then(|_| seeded(&second, &second.join("every-state.jsonl"), Some(now)))
+            .and_then(|text| Fixture::parse(&text))
+            .map_err(|why| format!("the hub can't write the second run's rows: {why}"))
+            .and_then(|recorded| {
+                let lines = printed(&second)
+                    .map_err(|why| format!("deep can't print the second run: {why}"))?;
+                Ok((recorded, lines))
+            });
+        let _ = std::fs::remove_dir_all(second.parent().unwrap_or(&second));
+        let (recorded, lines) = second_run?;
+        shown.extend(lines);
 
         let mut cx = deep_replica::headless_context();
-        deep_app::record::install_local(events.clone());
-        views::set_state(AppState {
-            inbox: inbox(&fixture, fixture.last_log_pos()),
-            now,
-            sessions: fixture.sessions(),
-            held: None,
-        });
-        let mut view = View::default();
-        for event in &events {
-            view.apply(event.clone());
+        let mut drawn = Vec::new();
+        let mut problems = Vec::new();
+        for (fixture, card) in [(&fixture, true), (&recorded, false)] {
+            let (rows, more) = drawn_run(&mut cx, fixture, now, card)?;
+            shown.extend(more);
+            let own = rows
+                .iter()
+                .filter(|row| card && row.0.node.starts_with("session:"));
+            problems.extend(own.map(|row| row.1.clone()));
+            drawn.extend(rows.into_iter().map(|row| row.0));
         }
-        let table = view.table().into_owned();
-        let layout = Layout {
-            sidebar: views::SIDEBAR.into(),
-            center: vec![views::NEEDS_YOU.into(), views::SESSION.into()],
-            active: 0,
-            line: views::LINE.into(),
-            needs_you: views::NEEDS_YOU.into(),
-        };
+        shown.extend(notifications(&recorded.events()));
 
-        // The card: one click on its ask's row in Needs you.
-        let (handle, _) = cx.update(|cx| open_shell(&layout, cx, |_, _| {}));
-        let page = draw(&mut cx, handle);
-        let ask = table.open_asks(None).first().map(|ask| {
-            ask["data"]["question"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
-        });
-        let Some(card) = ask.and_then(|question| clicked(&mut cx, handle, &page, &question)) else {
-            eprintln!(
-                "BLOCKED plain words: the fixture run's page shows no ask whose card a click opens"
-            );
-            return 2;
-        };
-        shown.extend(card.into_iter().map(|text| Shown {
-            surface: "card",
-            text,
-            row: None,
-        }));
-
-        // The page, then one click on each row and what it opens.
-        let (handle, _) = cx.update(|cx| open_shell(&layout, cx, |_, _| {}));
-        let page = draw(&mut cx, handle);
-        let sessions = table.sessions().to_vec();
-        let rows = rows(&page, &sessions);
-        for node in page.flatten() {
-            let Some(text) = node.name.clone().filter(|text| !text.trim().is_empty()) else {
-                continue;
-            };
-            let row = rows.iter().find(|(_, top, bottom, x)| {
-                node.bounds[1] >= *top
-                    && node.bounds[1] < *bottom
-                    && node.bounds[0] >= *x
-                    && node.bounds[0] < sidebar_px()
-            });
-            shown.push(Shown {
-                surface: "page",
-                text,
-                row: row.map(|(session, ..)| session.clone()),
-            });
-        }
-        for (session, ..) in &rows {
-            let title = format!("{} · ", table.title(session));
-            let fresh = cx.update(|cx| open_shell(&layout, cx, |_, _| {})).0;
-            let before = draw(&mut cx, fresh);
-            let Some(detail) = clicked(&mut cx, fresh, &before, &title) else {
-                eprintln!("BLOCKED plain words: no row on the page starts {title:?}");
-                return 2;
-            };
-            for text in detail {
-                shown.push(Shown {
-                    surface: "session_page",
-                    text: text.clone(),
-                    row: None,
-                });
-                shown.push(Shown {
-                    surface: "detail",
-                    text,
-                    row: Some(session.clone()),
-                });
+        let mut failed = judge(&shown);
+        let mut reached: BTreeMap<&str, Vec<&str>> = states::TABLE
+            .iter()
+            .map(|(word, ..)| (*word, Vec::new()))
+            .collect();
+        let mut flagged: BTreeMap<&str, Vec<&str>> =
+            FLAGS.iter().map(|flag| (*flag, Vec::new())).collect();
+        for row in &drawn {
+            if let Some(rows) = reached.get_mut(row.word.as_str()) {
+                rows.push(&row.id);
+            }
+            if let Some(rows) = row.flag.as_deref().and_then(|flag| flagged.get_mut(flag)) {
+                rows.push(&row.id);
             }
         }
-
-        let failed = judge(&shown);
+        for (word, _) in reached.iter().filter(|(_, rows)| rows.is_empty()) {
+            println!("FAIL plain words: no row on the page reads \"{word}\": the run reaches no row in that state of the app's table");
+            failed += 1;
+        }
+        for (flag, _) in flagged.iter().filter(|(_, rows)| rows.is_empty()) {
+            println!("FAIL plain words: no row on the page shows the flag \"{flag}\": the run reaches no row with it");
+            failed += 1;
+        }
         if let Ok(file) = std::env::var("DEEP_PLAIN_WORDS_DUMP") {
             let dump = json!({
                 "shown": shown.iter().map(|item| {
@@ -184,17 +170,12 @@ await record.close();
                     if let Some(row) = &item.row { entry["row"] = json!(row); }
                     entry
                 }).collect::<Vec<_>>(),
-                "rows": rows.iter().map(|(session, ..)| json!({
-                    "id": session,
-                    "problem": plain::problem(&table, session).map(|(happened, next)| json!({"happened": happened, "next": next})),
-                })).collect::<Vec<_>>(),
+                "rows": problems,
+                "states": reached,
+                "flags": flagged,
             });
-            if let Err(why) =
-                std::fs::write(&file, serde_json::to_string_pretty(&dump).expect("JSON"))
-            {
-                eprintln!("BLOCKED plain words: the dump can't be written to {file}: {why}");
-                return 2;
-            }
+            std::fs::write(&file, serde_json::to_string_pretty(&dump).expect("JSON"))
+                .map_err(|why| format!("the dump can't be written to {file}: {why}"))?;
         }
         let plain_count = shown
             .iter()
@@ -204,7 +185,206 @@ await record.close();
             "plain words: {} strings read, {plain_count} on plain surfaces, {failed} failing",
             shown.len()
         );
-        i32::from(failed > 0)
+        Ok(failed)
+    }
+
+    fn every_state(text: &str) -> Result<Vec<Value>, String> {
+        let mut lines = Vec::new();
+        for line in text.lines().filter(|line| !line.trim().is_empty()) {
+            let line: Value = serde_json::from_str(line).map_err(|why| why.to_string())?;
+            let event = &line["event"];
+            let invalid = event["kind"] == "verdict.made" && event["data"]["outcome"] == "INVALID";
+            if (invalid && plain::planted("run-without-invalid"))
+                || (event["kind"] == "commits.unpushed" && plain::planted("run-without-unpushed"))
+            {
+                continue;
+            }
+            lines.push(line);
+        }
+        Ok(lines)
+    }
+
+    fn home(name: &str) -> Result<PathBuf, String> {
+        let home =
+            std::env::temp_dir().join(format!("deep-plain-words-{}-{name}", std::process::id()));
+        let root = home.join(".deepbuild");
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&root).map_err(|why| format!("{}: {why}", root.display()))?;
+        std::fs::write(root.join("setup-finished.json"), "{}")
+            .map_err(|why| format!("{}: {why}", root.display()))?;
+        Ok(root)
+    }
+
+    fn seeded(root: &Path, rows: &Path, now: Option<u64>) -> Result<String, String> {
+        let seeded = std::process::Command::new("node")
+            .current_dir(deep_replica::repo_root())
+            .arg("crates/deep-replica/src/plain_words_seed.mjs")
+            .arg(root.join("ledger.db"))
+            .arg(rows)
+            .arg(now.map(|now| now.to_string()).unwrap_or_default())
+            .arg(json!([{"key": "trailer", "kind": "Render the trailer", "tool": "ffmpeg", "started": now.unwrap_or(0).saturating_sub(300_000)}]).to_string())
+            .output()
+            .map_err(|why| format!("node: {why}"))?;
+        if !seeded.status.success() {
+            return Err(format!(
+                "its rows don't reach a record: {}",
+                String::from_utf8_lossy(&seeded.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&seeded.stdout).into_owned())
+    }
+
+    fn printed(root: &Path) -> Result<Vec<Shown>, String> {
+        let home = root.parent().unwrap_or(root);
+        let mut shown = Vec::new();
+        for (surface, args) in [("deep", &[][..]), ("deep status", &["status"][..])] {
+            let ran = std::process::Command::new("node")
+                .current_dir(home)
+                .env("HOME", home)
+                .arg(deep_replica::repo_root().join("packages/cli/dist/main.js"))
+                .args(args)
+                .output()
+                .map_err(|why| format!("node: {why}"))?;
+            if !matches!(ran.status.code(), Some(0 | 3)) || ran.stdout.is_empty() {
+                return Err(format!(
+                    "{surface} exited {:?}: {}",
+                    ran.status.code(),
+                    String::from_utf8_lossy(&ran.stderr).trim()
+                ));
+            }
+            shown.extend(
+                String::from_utf8_lossy(&ran.stdout)
+                    .lines()
+                    .filter(|line| !line.trim().is_empty())
+                    .map(|line| Shown {
+                        surface,
+                        text: line.to_owned(),
+                        row: None,
+                    }),
+            );
+        }
+        Ok(shown)
+    }
+
+    fn drawn_run(
+        cx: &mut HeadlessAppContext,
+        fixture: &Fixture,
+        now: u64,
+        card: bool,
+    ) -> Result<(Vec<(Drawn, Value)>, Vec<Shown>), String> {
+        let events = fixture.events();
+        deep_app::record::install_local(events.clone());
+        views::set_state(AppState {
+            inbox: inbox(fixture, fixture.last_log_pos()),
+            now,
+            sessions: fixture.sessions(),
+            held: None,
+        });
+        let mut view = View::default();
+        for event in &events {
+            view.apply(event.clone());
+        }
+        let table = view.table().into_owned();
+        let (_, sessions) = deep_app::list::read(&view, now);
+        let layout = Layout {
+            sidebar: views::SIDEBAR.into(),
+            center: vec![views::NEEDS_YOU.into(), views::SESSION.into()],
+            active: 0,
+            line: views::LINE.into(),
+            needs_you: views::NEEDS_YOU.into(),
+        };
+        let mut shown = Vec::new();
+
+        if card {
+            let (handle, _) = cx.update(|cx| open_shell(&layout, cx, |_, _| {}));
+            let page = draw(cx, handle);
+            let ask = table.open_asks(None).first().map(|ask| {
+                ask["data"]["question"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            });
+            let card = ask
+                .and_then(|question| clicked(cx, handle, &page, &question))
+                .ok_or("the fixture run's page shows no ask whose card a click opens")?;
+            shown.extend(card.into_iter().map(|text| Shown {
+                surface: "card",
+                text,
+                row: None,
+            }));
+        }
+
+        let (handle, _) = cx.update(|cx| open_shell(&layout, cx, |_, _| {}));
+        let page = draw(cx, handle);
+        let rows = rows(&page, |node| {
+            if let Some(session) = node.strip_prefix("session:") {
+                let s = sessions.iter().find(|s| s.id == session)?;
+                return Some((
+                    session.to_owned(),
+                    s.word.clone(),
+                    s.flag.as_ref().map(|flag| flag.code.clone()),
+                ));
+            }
+            let word = table
+                .row_of(node)
+                .and_then(|row| row["word"].as_str())
+                .map(str::to_owned);
+            let quiet = node.starts_with("quiet:").then(|| "quiet".to_owned());
+            node.starts_with("job:")
+                .then_some(word)
+                .flatten()
+                .or(quiet)
+                .map(|word| (node.to_owned(), word, None))
+        });
+        for node in page.flatten() {
+            let Some(text) = node.name.clone().filter(|text| !text.trim().is_empty()) else {
+                continue;
+            };
+            let row = rows.iter().find(|row| {
+                node.bounds[1] >= row.top
+                    && node.bounds[1] < row.bottom
+                    && node.bounds[0] >= row.left
+                    && node.bounds[0] < sidebar_px()
+            });
+            shown.push(Shown {
+                surface: "page",
+                text,
+                row: row.map(|row| row.id.clone()),
+            });
+        }
+        for row in rows.iter().filter(|row| row.node.starts_with("session:")) {
+            let title = sessions
+                .iter()
+                .find(|s| s.id == row.id)
+                .map_or_else(|| table.title(&row.id), |s| s.title.clone());
+            let title = format!("{title} · ");
+            let fresh = cx.update(|cx| open_shell(&layout, cx, |_, _| {})).0;
+            let before = draw(cx, fresh);
+            let detail = clicked(cx, fresh, &before, &title)
+                .ok_or_else(|| format!("no row on the page starts {title:?}"))?;
+            for text in detail {
+                shown.push(Shown {
+                    surface: "session_page",
+                    text: text.clone(),
+                    row: None,
+                });
+                shown.push(Shown {
+                    surface: "detail",
+                    text,
+                    row: Some(row.id.clone()),
+                });
+            }
+        }
+        let rows = rows
+            .into_iter()
+            .map(|row| {
+                let problem = plain::problem(&table, &row.id)
+                    .map(|(happened, next)| json!({"happened": happened, "next": next}));
+                let entry = json!({"id": row.id, "problem": problem});
+                (row, entry)
+            })
+            .collect();
+        Ok((rows, shown))
     }
 
     /// The sidebar's right edge in device pixels: a node that starts left of it is the sidebar's.
@@ -282,61 +462,6 @@ await record.close();
         shown
     }
 
-    fn printed(rows: &std::path::Path) -> Result<Vec<Shown>, String> {
-        let repo = deep_replica::repo_root();
-        let home = std::env::temp_dir().join(format!("deep-plain-words-{}", std::process::id()));
-        let root = home.join(".deepbuild");
-        let _ = std::fs::remove_dir_all(&home);
-        let read = (|| {
-            std::fs::create_dir_all(&root).map_err(|why| format!("{}: {why}", root.display()))?;
-            std::fs::write(root.join("setup-finished.json"), "{}")
-                .map_err(|why| format!("{}: {why}", root.display()))?;
-            let seeded = std::process::Command::new("node")
-                .current_dir(&repo)
-                .args(["--input-type=module", "-e", SEED])
-                .arg(root.join("ledger.db"))
-                .arg(rows)
-                .output()
-                .map_err(|why| format!("node: {why}"))?;
-            if !seeded.status.success() {
-                return Err(format!(
-                    "its rows don't reach a record: {}",
-                    String::from_utf8_lossy(&seeded.stderr).trim()
-                ));
-            }
-            let mut shown = Vec::new();
-            for (surface, args) in [("deep", &[][..]), ("deep status", &["status"][..])] {
-                let ran = std::process::Command::new("node")
-                    .current_dir(&home)
-                    .env("HOME", &home)
-                    .arg(repo.join("packages/cli/dist/main.js"))
-                    .args(args)
-                    .output()
-                    .map_err(|why| format!("node: {why}"))?;
-                if !matches!(ran.status.code(), Some(0 | 3)) || ran.stdout.is_empty() {
-                    return Err(format!(
-                        "{surface} exited {:?}: {}",
-                        ran.status.code(),
-                        String::from_utf8_lossy(&ran.stderr).trim()
-                    ));
-                }
-                shown.extend(
-                    String::from_utf8_lossy(&ran.stdout)
-                        .lines()
-                        .filter(|line| !line.trim().is_empty())
-                        .map(|line| Shown {
-                            surface,
-                            text: line.to_owned(),
-                            row: None,
-                        }),
-                );
-            }
-            Ok(shown)
-        })();
-        let _ = std::fs::remove_dir_all(&home);
-        read
-    }
-
     /// The window drawn, as its text snapshot.
     fn draw(cx: &mut HeadlessAppContext, handle: AnyWindowHandle) -> Snapshot {
         cx.update_window(handle, |_, window, cx| {
@@ -348,23 +473,34 @@ await record.close();
         .expect("the window draws")
     }
 
-    /// Each session's row on the page: its session, the top and bottom of what it draws, and its left edge, in device
-    /// pixels. A row starts at the node with its session's ID (#1459, #3495) and runs to the next row's.
-    fn rows(page: &Snapshot, sessions: &[String]) -> Vec<(String, i64, i64, i64)> {
-        let nodes = page.flatten();
-        let mut rows: Vec<(String, i64, i64, i64)> = sessions
+    /// Each row on the page whose node `known` names: a session's, a running job's or a project's quiet sessions'.
+    /// A row starts at its node (#1459, #3495) and runs to the next row's, the last to the line.
+    fn rows(
+        page: &Snapshot,
+        known: impl Fn(&str) -> Option<(String, String, Option<String>)>,
+    ) -> Vec<Drawn> {
+        let mut rows: Vec<Drawn> = page
+            .flatten()
             .iter()
-            .filter_map(|session| {
-                let id = format!("session:{session}");
-                let node = nodes.iter().find(|node| {
-                    node.id.as_deref() == Some(id.as_str()) && node.bounds[0] < sidebar_px()
-                })?;
-                Some((session.clone(), node.bounds[1], line_top(), node.bounds[0]))
+            .filter(|node| node.bounds[0] < sidebar_px())
+            .filter_map(|node| {
+                let id = node.id.as_deref()?;
+                let (row, word, flag) = known(id)?;
+                Some(Drawn {
+                    id: row,
+                    node: id.to_owned(),
+                    top: node.bounds[1],
+                    bottom: line_top(),
+                    left: node.bounds[0],
+                    word,
+                    flag,
+                })
             })
             .collect();
-        rows.sort_by_key(|(_, top, ..)| *top);
+        rows.sort_by_key(|row| row.top);
+        rows.dedup_by(|b, a| a.node == b.node);
         for index in 1..rows.len() {
-            rows[index - 1].2 = rows[index].1;
+            rows[index - 1].bottom = rows[index].top;
         }
         rows
     }
