@@ -670,11 +670,11 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     // turns the bitangent over with the winding.
     let tw = vec3<f32>(dot(r0.xyz, tangent.xyz), dot(r1.xyz, tangent.xyz), dot(r2.xyz, tangent.xyz));
     out.tangent = vec4<f32>(tw, tangent.w * sign(dot(c0, cross(c1, c2))));
-    // #224: a vertex's own color rides in the tangent of a solid that samples no map, which
-    // reads no tangent, its w 2 where a tangent's is ±1 (the 16 inter-stage variables are
-    // taken).
+    // #224: a vertex's own color rides in the tangent of a solid that reads no tangent (one that
+    // samples no map, or whose mesh holds tangents of w 0), its w 2 where a tangent's is ±1 (the
+    // 16 inter-stage variables are taken).
     let tint = tint_of(n4.w);
-    if tint.w > 0.5 && (flags & MAPS) == 0u {
+    if tint.w > 0.5 && ((flags & MAPS) == 0u || tangent.w == 0.0) {
         out.tangent = vec4<f32>(tint.rgb, 2.0);
     }
     return out;

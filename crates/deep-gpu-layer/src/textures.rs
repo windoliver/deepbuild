@@ -49,7 +49,11 @@ impl Default for Made {
 
 /// The decode worker's planted program, from deep-gpu's.
 fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
-    (p == Some(Planted::AppliesImageGamma)).then_some("applies_image_gamma")
+    match p? {
+        Planted::AppliesImageGamma => Some("applies_image_gamma"),
+        Planted::Named(n) if deep_canvas_scene3d::gltf::PLANTED.contains(&n) => Some(n),
+        _ => None,
+    }
 }
 
 /// The job role a map is made for. The planted programs read a metallic-roughness or a normal map
@@ -190,6 +194,15 @@ pub fn listed(
             if let Some(primitive) = left_out.get("primitive") {
                 warnings.push(json!({"item": import["item"], "what": left_out["input"], "primitive": primitive}));
             }
+            if let Some(material) = left_out.get("material") {
+                warnings.push(json!({"item": import["item"], "what": left_out["input"], "material": material}));
+            }
+        }
+        for clip in import["animations"].as_array().into_iter().flatten() {
+            for pointer in clip["dropped"].as_array().into_iter().flatten() {
+                warnings.push(json!({"item": import["item"], "what": "animation_pointer",
+                                     "animation": clip["name"], "pointer": pointer}));
+            }
         }
     }
     if !warnings.is_empty() {
@@ -295,7 +308,26 @@ pub fn imports(
                     .map(|(primitive, input)| json!({"primitive": primitive, "input": input})),
             )
             .collect();
-        out.push(json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped}));
+        let variant = item
+            .pointer("/params/variant")
+            .and_then(Value::as_str)
+            .and_then(|v| im.variants.iter().position(|n| n == v));
+        let primitives: Vec<Value> = im
+            .nodes
+            .iter()
+            .flat_map(|n| {
+                n.primitives.iter().enumerate().map(move |(k, p)| {
+                    json!({"node": n.id, "primitive": k, "material": p.material_under(variant)})
+                })
+            })
+            .collect();
+        let animations: Vec<Value> = im
+            .animations
+            .iter()
+            .map(|a| json!({"name": a.name, "dropped": a.dropped}))
+            .collect();
+        out.push(json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped,
+                        "animations": animations, "primitives": primitives}));
     }
     Ok(out)
 }

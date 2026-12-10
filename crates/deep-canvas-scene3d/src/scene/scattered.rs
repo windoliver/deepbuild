@@ -845,11 +845,18 @@ pub(super) fn asset_scene(
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
             let maps = light::maps(&holder, named, &Map::new(), &material)?;
+            let lobe_maps = drawn
+                .and_then(|m| imported.materials.get(m))
+                .is_some_and(|m| !m.lobes.is_empty());
+            let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
             match &skinned {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
                 Some(_) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                None => h.text(&format!("{sha}#scene{scene_i}#{k}#{p}")),
+                None => h.text(&format!(
+                    "{sha}#scene{scene_i}#{k}#{p}{}",
+                    tint.unwrap_or_default()
+                )),
             };
             let key = h.finish().0;
             let hash = u64::from_le_bytes([
@@ -861,7 +868,7 @@ pub(super) fn asset_scene(
                 light::AlphaMode::Opaque => 1.0,
                 _ => m.base[3],
             });
-            out.push(Solid {
+            let solid = Solid {
                 id: pick,
                 shape: Shape::Built(hash),
                 model: solid_model,
@@ -890,10 +897,43 @@ pub(super) fn asset_scene(
                 batch: 0,
                 row: 0,
                 sway: None,
-            });
+            };
+            match one.is_none() && !node.instances.is_empty() {
+                false => out.push(solid),
+                true => out.extend(node.instances.iter().enumerate().map(|(r, w)| Solid {
+                    id: format!("{id}#{}.{r}", node.id),
+                    model: matmul(model, w),
+                    ..solid.clone()
+                })),
+            }
         }
     }
     Ok((out, lights))
+}
+
+fn vertex_colored(
+    mesh: &mut crate::geom::Mesh,
+    material: Option<&light::Material>,
+    maps: Option<&light::Maps>,
+    lobe_maps: bool,
+) -> Option<String> {
+    let m = material?;
+    let channels = ["color.r", "color.g", "color.b"];
+    if !channels.iter().all(|c| mesh.attributes.contains_key(*c)) {
+        return None;
+    }
+    for (k, c) in channels.iter().enumerate() {
+        for v in mesh.attributes.get_mut(*c).into_iter().flatten() {
+            let linear = deep_canvas::color::srgb_decode(*v) * m.base[k];
+            *v = deep_canvas::color::srgb_encode(linear);
+        }
+    }
+    let reads_tangent =
+        maps.is_some_and(|m| m.normal.is_some()) || m.lobes.anisotropy != 0.0 || lobe_maps;
+    if !reads_tangent {
+        mesh.tangents = vec![[0.0; 4]; mesh.positions.len()];
+    }
+    Some(format!("#tint{:?}{reads_tangent}", &m.base[..3]))
 }
 
 /// A figure lights one item at most (Object: `tone`, "one lit per figure"), and every tone is

@@ -10,14 +10,33 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-static PLANTED: OnceLock<String> = OnceLock::new();
+pub const PLANTED: [&str; 16] = [
+    "admits_required_extension",
+    "instancing_ignored",
+    "instancing_outside_node",
+    "pointers_ignored",
+    "pointers_all_dropped",
+    "matrix_row_major",
+    "trusts_count",
+    "duplicate_names_joined",
+    "renames_segment",
+    "quantized_unnormalized",
+    "drops_iridescence_thickness_texture",
+    "unlit_unread",
+    "basisu_unread",
+    "skips_clearcoat_normal",
+    "variants_ignored",
+    "drops_lobe_texture",
+];
+
+static PLANTED_NOW: OnceLock<String> = OnceLock::new();
 
 pub fn plant(name: &str) {
-    let _ = PLANTED.set(name.to_string());
+    let _ = PLANTED_NOW.set(name.to_string());
 }
 
 pub(super) fn planted(name: &str) -> bool {
-    PLANTED.get().is_some_and(|p| p == name)
+    PLANTED_NOW.get().is_some_and(|p| p == name)
 }
 
 pub struct Refusal {

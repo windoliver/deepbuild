@@ -15,7 +15,7 @@ mod probe;
 mod topology;
 
 pub use operator::lobe_operator;
-pub use probe::{import_ids, plant, probe, Refusal, IMPORTER};
+pub use probe::{import_ids, plant, probe, Refusal, IMPORTER, PLANTED};
 
 /// The largest asset read, bytes.
 pub const MAX_BYTES: usize = 64 << 20;
@@ -1631,6 +1631,9 @@ fn primitive(
             acc.into_iter().map(unit).collect()
         }
     };
+    if normals.len() != positions.len() {
+        return Err(bad("normals that don't match its positions"));
+    }
     let uv = |k: &str| -> Result<Vec<[f64; 2]>, Fault> {
         match attr(k) {
             Some(i) => Ok(accessor_in(doc, bin, ext, i as usize, 2)?

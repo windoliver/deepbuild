@@ -63,6 +63,7 @@ mod marks2d;
 mod marks2d_call;
 mod material_at;
 mod merge;
+mod mesh_probe;
 mod op_transition;
 mod opframe;
 mod others;
@@ -1150,6 +1151,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(deep_canvas_scene3d::gltf::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1319,7 +1321,14 @@ fn main() {
     let first = args.next();
     if first.as_deref() == Some("decode-worker") {
         let rest: Vec<String> = args.collect();
-        std::process::exit(deep_codecs::serve(deep_codecs::DECODE_WORKER, &rest));
+        if let Some([_, name]) = rest.chunks(2).find(|pair| pair[0] == "--planted") {
+            deep_canvas_scene3d::gltf::plant(name);
+        }
+        std::process::exit(deep_codecs::serve_meshes(
+            deep_codecs::DECODE_WORKER,
+            &rest,
+            mesh_probe::probe,
+        ));
     }
     // #149: a copy of this binary started as a film's encode tool.
     if first.as_deref() == Some("encode-tool") {
@@ -1435,6 +1444,7 @@ fn main() {
     }
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
+        deep_canvas_scene3d::gltf::plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU
