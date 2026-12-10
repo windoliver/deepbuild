@@ -1,6 +1,6 @@
-// What an assistive client gets of a window nobody can see (#3232 rests on it). GPUI gives AccessKit a frame's tree, and
-// has it announce, when it draws the frame, and macOS asks for no frame of a covered or minimized window. The carried
-// patch (vendor/gpui-pre, `unseen`) draws such a window for a connected client. crates/deep-app/tests/unseen.rs holds when
+// What an assistive client gets of a window nobody can see (#3232 rests on it). deep-shell gives AccessKit a frame's tree,
+// and has it announce, when it draws the frame, and macOS asks for no frame of a covered or minimized window.
+// crates/deep-shell/src/ui/unseen.rs draws such a window for a connected client. crates/deep-app/tests/unseen.rs holds when
 // it draws and when it doesn't; here the real `deep-app`, on a real hub, is minimized before anything asks for its tree
 // and read from outside its process. It opens one window, for the moment before it is minimized.
 //
@@ -86,12 +86,18 @@ test('the real app, minimized before a client asks, gives it the open asks and t
   if (built.status !== 0) return t.skip(`BLOCKED: deep-app didn't build: ${built.stderr.slice(-600)}`);
 
   const home = join(dir, 'h');
-  const asks = await seed(home);
   const confirm = join(dir, 'confirm.sh');
   writeFileSync(confirm, '#!/bin/sh\nexit 0\n');
   chmodSync(confirm, 0o700);
-  const own = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:DEEP_|XDG_|NODE_OPTIONS$)/.test(key)));
-  const env = { ...own, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), PATH: `${dirname(process.execPath)}:${process.env.PATH}`, LC_ALL: 'C' };
+  const own = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:DEEP_|XDG_|CLAUDE|CODEX|ANTHROPIC_|OPENAI_|NODE_OPTIONS$)/.test(key)));
+  const env = { ...own, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), PATH: `${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, LC_ALL: 'C' };
+  const claudeLands = JSON.parse(readFileSync(join(REPO, 'adapters/install.json'), 'utf8')).agents['claude-code'].darwin.lands;
+  mkdirSync(dirname(join(home, claudeLands)), { recursive: true });
+  writeFileSync(join(home, claudeLands), '');
+  const setUp = spawnSync(process.execPath, [CLI, 'setup'], { cwd: home, env: { ...env, DEEP_HUB_TEST_CONFIRM: confirm }, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 5 * MIN });
+  const setUpSaid = `${setUp.stdout}${setUp.stderr}`;
+  if (setUp.status !== 0 && !setUpSaid.includes('a temp home gets no login service')) return t.skip(`BLOCKED: deep setup didn't set the home up: ${setUpSaid.slice(-600)}`);
+  const asks = await seed(home);
   const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { cwd: REPO, env: { ...env, DEEP_HUB_TEST_CONFIRM: confirm }, stdio: ['ignore', 'pipe', 'ignore'] });
   started.push(hub);
   const ready = await Promise.race([once(hub.stdout, 'data').then(() => true), once(hub, 'exit').then(() => false)]);
