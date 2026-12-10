@@ -777,8 +777,9 @@ impl CanvasSide {
             call => hub.reply_or_back(call),
         };
         let mut reply = reply;
-        if let Call::Input { panel, .. } = &parsed {
-            hub.present_entries(panel, &mut reply, session.as_deref());
+        if let (Call::Input { panel, .. }, hub::Played::Answered(answered)) = (&parsed, &mut reply)
+        {
+            hub.present_entries(panel, answered, session.as_deref());
         }
         query::set_room(None);
         let reply = match reply {
