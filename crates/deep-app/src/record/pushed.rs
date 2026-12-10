@@ -16,6 +16,7 @@ struct Pushed {
     moved: bool,
     retry_at: Option<Instant>,
     refusals: u32,
+    unanswered: HashMap<String, Vec<Value>>,
 }
 
 thread_local! {
@@ -67,9 +68,16 @@ impl Pushed {
         let answer = (self.connected())
             .map(|client| (client.call(method, params.clone()), client.last_id()));
         self.subscriptions.retain(|(held, _, _)| *held != method);
+        let subscriptions = &self.subscriptions;
+        (self.unanswered).retain(|id, _| {
+            subscriptions
+                .iter()
+                .any(|(_, _, held)| held.as_deref() == Some(id.as_str()))
+        });
         let (id, reply) = match answer {
             Some((Ok(reply), id)) => (Some(id), Some(reply)),
             Some((Err(HubError::Io(e)), id)) if e.kind() == io::ErrorKind::TimedOut => {
+                self.unanswered.insert(id.clone(), Vec::new());
                 (Some(id), None)
             }
             _ => (None, None),
@@ -102,6 +110,7 @@ impl Pushed {
 
     fn arrived(&mut self, line: &Value) {
         let id = line.get("id").and_then(Value::as_str);
+        let early = id.and_then(|id| self.unanswered.remove(id));
         if line.get("error").is_some() {
             let mut cut = false;
             for (_, _, held) in &mut self.subscriptions {
@@ -123,6 +132,14 @@ impl Pushed {
             for (method, params) in answered {
                 self.seed(method, &params, reply);
             }
+            for push in early.into_iter().flatten() {
+                self.arrived(&push);
+            }
+            return;
+        }
+        if let (Some(id), Some(mut held)) = (id, early) {
+            held.push(line.clone());
+            self.unanswered.insert(id.to_owned(), held);
             return;
         }
         let keys: Vec<(String, &'static str)> = (self.subscriptions.iter())
@@ -164,6 +181,7 @@ pub(super) fn poll(up: bool) {
                 Ok(None) => return,
                 Err(_) => {
                     pushed.client = None;
+                    pushed.unanswered.clear();
                     for (_, _, id) in &mut pushed.subscriptions {
                         *id = None;
                     }
