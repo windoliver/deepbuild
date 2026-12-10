@@ -378,9 +378,13 @@ fn a_timer_a_background_thread_sets_while_the_main_loop_waits_with_none_due_wake
             kept.set(true);
         })
         .detach();
+    while woken.try_recv().is_ok() {}
     let given_up = Instant::now() + Duration::from_secs(2);
-    while !fired.get() && Instant::now() < given_up {
+    while Instant::now() < given_up {
         dispatcher.run_foreground();
+        if fired.get() {
+            break;
+        }
         let wait = dispatcher.next_timer().map_or_else(
             || given_up.saturating_duration_since(Instant::now()),
             |due| due.saturating_sub(dispatcher.now()),
