@@ -60,6 +60,7 @@ struct StateFilter {
     dropped: Vec<bool>,
     frame: u32,
     pair_count: Option<usize>,
+    colliders: usize,
     pairs_kept: Option<usize>,
     locs_kept: Option<usize>,
     every: bool,
@@ -136,8 +137,14 @@ impl Touched {
                             || rb.user_torque() != Vector::ZERO)
             })
         };
+        let from = self.bodies.len();
         self.bodies
             .extend(w.bodies.modified_handles().iter().filter(changed));
+        for h in &self.bodies[from..] {
+            if let Some(rb) = w.bodies.get(*h).filter(|rb| !rb.is_enabled()) {
+                self.shapes.extend_from_slice(rb.colliders());
+            }
+        }
         self.shapes
             .extend_from_slice(w.colliders.modified_handles());
     }
@@ -397,7 +404,8 @@ impl StateFilter {
         let same = !fresh && !new && Some(count) == self.pair_count;
         (self.frame, self.pair_count) = (frame, Some(count));
         self.pairs_kept = same.then_some(count);
-        let steady = same && touched.shapes.is_empty();
+        let steady = same && touched.shapes.is_empty() && w.colliders.len() == self.colliders;
+        self.colliders = w.colliders.len();
         let (graph, masks) = w.narrow_phase.solver_indices();
         if !(steady && self.graph.hold(&graph)) {
             self.graph.compare(graph, fresh);
