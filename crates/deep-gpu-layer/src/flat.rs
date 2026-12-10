@@ -38,12 +38,23 @@ pub const DRAWS_OLD_CAMERA: &str = "draws_old_camera";
 pub const REBUILDS_MARKS_EACH_FRAME: &str = "rebuilds_marks_each_frame";
 pub const CULLS_NOTHING: &str = "culls_nothing";
 pub const REUSES_MOVED_RASTER: &str = "reuses_moved_raster";
-pub const PLANTED: [&str; 4] = [
+pub const COMPOSES_OLD_CAMERA: &str = "composes_old_camera";
+pub const OFFSETS_MARKS_NOT_GROUP_BOUNDS: &str = "offsets_marks_not_group_bounds";
+pub const PLANTED: [&str; 6] = [
     DRAWS_OLD_CAMERA,
     REBUILDS_MARKS_EACH_FRAME,
     CULLS_NOTHING,
     REUSES_MOVED_RASTER,
+    COMPOSES_OLD_CAMERA,
+    OFFSETS_MARKS_NOT_GROUP_BOUNDS,
 ];
+
+static OWN: Offsets = Offsets {
+    azimuth: 0.0,
+    elevation: 0.0,
+    zoom: 1.0,
+    pan: [0.0; 3],
+};
 
 /// A frame's marks, and where each writer layer's marks end.
 type Marks = (Vec<Drawn>, Vec<usize>);
@@ -405,12 +416,6 @@ impl Flat {
     }
 
     fn seen<'a>(&self, offsets: &'a Offsets) -> &'a Offsets {
-        static OWN: Offsets = Offsets {
-            azimuth: 0.0,
-            elevation: 0.0,
-            zoom: 1.0,
-            pan: [0.0; 3],
-        };
         if self.wrong == Some(DRAWS_OLD_CAMERA) {
             &OWN
         } else {
@@ -486,7 +491,11 @@ impl Flat {
             let mut first = device.device.create_command_encoder(&Default::default());
             mark_pass(&mut first, target, begin);
             device.queue.submit([first.finish()]);
-            self.composed(device, &mut vello, t, size, zoom, target, encoder)
+            let place = match self.wrong {
+                Some(COMPOSES_OLD_CAMERA) => self.place(size, zoom, &OWN),
+                _ => place,
+            };
+            self.composed(device, &mut vello, t, place, target, encoder)
         } else {
             // No pass of a group runs in a frame Vello draws alone.
             self.groups.iter_mut().for_each(|g| g.ran.clear());
@@ -606,14 +615,12 @@ impl Flat {
     }
 
     /// The last frame through the group compositor, each writer layer alone.
-    #[allow(clippy::too_many_arguments)]
     fn composed(
         &mut self,
         device: &Device,
         vello: &mut Vello2d,
         t: i64,
-        size: [u32; 2],
-        zoom: f64,
+        place: Place,
         target: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(), serde_json::Value> {
@@ -628,10 +635,17 @@ impl Flat {
         }
         let slices: Vec<&[Arc<Drawn>]> = layers.iter().map(Vec::as_slice).collect();
         let clock = Clock::of(&self.doc, t);
-        let mut layer = frame2::layer(&slices, size, clock, &self.roles, self.page.as_ref());
-        layer.options.zoom = zoom;
+        let page = self.page.as_ref().map(|p| posed(p, place));
+        let mut layer = frame2::layer(&slices, place.size, clock, &self.roles, page.as_ref());
+        layer.options.zoom = place.zoom;
+        layer.options.at = place.at.map(|v| v as f64);
         self.counts.encoded = marks.len();
-        layer.planted = self.plant;
+        layer.planted = match self.wrong {
+            Some(OFFSETS_MARKS_NOT_GROUP_BOUNDS) => {
+                Some(deep_groups_render::Planted::OffsetsMarksNotGroupBounds)
+            }
+            _ => self.plant,
+        };
         let groups = self
             .groups
             .get_or_insert_with(|| Groups::new(&device.device));
@@ -639,6 +653,16 @@ impl Flat {
         groups.finish(&device.device, encoder, &done, target, FORMAT, false);
         Ok(())
     }
+}
+
+fn posed(page: &Page, place: Place) -> Page {
+    let (z, at) = (place.zoom, place.at.map(|v| v as f64));
+    let through = |(s, o): (f64, [f64; 2])| (s / z, [o[0] - at[0] * s / z, o[1] - at[1] * s / z]);
+    let mut out = page.clone();
+    (out.scale, out.offset) = through((page.scale, page.offset));
+    out.zoom = page.zoom * z;
+    out.world = through(page.world);
+    out
 }
 
 /// An empty pass on `target` that only writes a timestamp, so passes another renderer records

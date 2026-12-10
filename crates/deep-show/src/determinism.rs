@@ -240,7 +240,7 @@ impl Hub<'_> {
         for &t in at_times {
             let (drawing, nodes, ..) = self.evaluate(document, &view, &[t], true)?;
             let pinned = std::mem::replace(&mut self.renderer.raster_2d, settings);
-            let drawn = self.canonical_rgba(&drawing, None, true);
+            let drawn = self.canonical_rgba(&drawing, document, None, true);
             self.renderer.raster_2d = pinned;
             let (rgba, _, _) = drawn.map_err(|u| u.code.to_string())?;
             frames.push(json!({"t": t,

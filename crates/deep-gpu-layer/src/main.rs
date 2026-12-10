@@ -1433,6 +1433,16 @@ fn main() {
     if let Some(n) = fail_reopen {
         worker.run(move |state| state.gpu.fail_reopens(n));
     }
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
     }
@@ -1459,16 +1469,6 @@ fn main() {
         Path::ZeroCopy
     } else {
         Path::Copy
-    };
-    let gpu = match worker.call(|state| state.gpu.clone()) {
-        Ok(gpu) => gpu,
-        Err(reason) => {
-            println!(
-                "{}",
-                json!({"ok": false, "code": "no_device", "reason": reason})
-            );
-            std::process::exit(1);
-        }
     };
     let mut app = App {
         cx: window::headless_context(gpu),

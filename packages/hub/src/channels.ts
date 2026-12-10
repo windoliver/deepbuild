@@ -30,7 +30,7 @@ interface Item {
 }
 /** A plan as a card draws it (#1580): its hash as the asks core holds it, and each step's words, changes, undo and cost. */
 interface CardPlan { hash: string; steps: { does: string; changes: string[]; undo: string; public: boolean; cost: number }[] }
-interface ChannelRequest { method: 'GET' | 'POST'; path: string; body?: unknown }
+interface ChannelRequest { method: 'GET' | 'POST'; path: string; body?: unknown; form?: unknown }
 interface ChannelCtx { settings: Record<string, unknown>; fetch(request: ChannelRequest): Promise<{ status: number; body: unknown }> }
 type ChannelDelivered = { outcome: 'delivered'; ack: string } | { outcome: 'stalled' } | { outcome: 'timed_out' } | { outcome: 'conflict'; conflict: string };
 interface ChannelAnswer { thread_key: string; answer: string; signature?: unknown; account_link_id?: string }
@@ -298,13 +298,22 @@ export class Channels {
         if (url.origin !== new URL(api).origin) throw Error(`a channel calls only its own api, ${new URL(api).origin}`);
         // The token's value, from the store by its handle, goes in this header and nowhere else (#1606).
         const value = await valueOf(tokenOf(name, entry), this.secrets);
-        const headers = { ...(request.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(value !== undefined ? { authorization: `Bearer ${value}` } : {}) };
+        const form = formOf(request.form);
+        const authorization = value === undefined ? undefined : settings.auth === 'basic' ? `Basic ${Buffer.from(`${String(settings.user ?? '')}:${value}`).toString('base64')}` : `Bearer ${value}`;
+        const type = form ? 'application/x-www-form-urlencoded' : request.body !== undefined ? 'application/json' : undefined;
+        const headers = { ...(type ? { 'content-type': type } : {}), ...(authorization ? { authorization } : {}) };
         // The planted wrong program writes each call's headers, the token's included, to the hub's log.
         if (this.deps.plant === 'logs-channel-header') process.stderr.write(`deep hub: channel ${name} ${request.method} ${url.pathname} ${JSON.stringify(headers)}\n`);
         const reply = await fetch(url, {
-          method: request.method, signal: AbortSignal.timeout(FETCH_MS), headers,
-          ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
+          method: request.method, signal: AbortSignal.timeout(FETCH_MS), headers, redirect: 'manual',
+          ...(form ? { body: form } : request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
         });
+        if (reply.status >= 300 && reply.status < 400) {
+          const location = reply.headers.get('location');
+          const host = location ? URL.parse(location, url)?.host || location : 'no host it named';
+          process.stderr.write(`deep hub: channel ${name}: refused a redirect from ${url.origin} to ${host}\n`);
+          throw Error(`${url.origin} answered with a redirect to ${host}, and a channel calls only its own api`);
+        }
         const text = await reply.text();
         let body: unknown = text;
         try { body = JSON.parse(text); } catch { /* text */ }
@@ -510,6 +519,12 @@ export class Channels {
     const t = c.threads.get(thread);
     if (t) t.refused = reason.slice(0, 8192);
   }
+}
+
+function formOf(form: unknown): URLSearchParams | undefined {
+  if (form === undefined) return undefined;
+  if (typeof form !== 'object' || form === null || Object.values(form).some((v) => typeof v !== 'string')) throw Error('a channel posts a form of strings');
+  return new URLSearchParams(form as Record<string, string>);
 }
 
 /** The params a channel answer's signature carries beside `signed`, or {}. */

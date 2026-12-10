@@ -33,6 +33,7 @@ struct Find {
 thread_local! {
     static FIND: RefCell<Option<Find>> = const { RefCell::new(None) };
     /// While the page searched renders: the query, case aside, and the matches counted so far.
+    // cache: entries 1, bytes the find query's characters
     static READING: RefCell<Option<(Vec<char>, usize)>> = const { RefCell::new(None) };
     /// How many more frames may move the lane to the match walked to: where a line not drawn yet is, then the match in
     /// it. At 0 the page keeps its place, whatever draws.

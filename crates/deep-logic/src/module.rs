@@ -509,12 +509,14 @@ thread_local! {
     /// The world the last step on this thread left, with the token of the state it wrote and the
     /// track entries it steps on: a step from that state continues it rather than loading the
     /// state again (#3056), which seeking equals playing makes the same.
+    // cache: entries 1, bytes one world and the track entries it steps on
     static LAST: RefCell<Option<(u64, Vec<Value>, World)>> = const { RefCell::new(None) };
 }
 
 /// The between-step services `logic.step` hands a document's logic items (Logic: between-step
 /// services): the build that links the modules answering them binds them once; with none bound,
 /// an item asking one is refused at check, naming it.
+// fixed: the services binder the build binds, once at start
 static SERVICES: OnceLock<fn(&Value) -> Vec<Service>> = OnceLock::new();
 
 /// Binds the services a document's logic items may ask; only the first call counts.
@@ -524,6 +526,7 @@ pub fn bind_services(bind: fn(&Value) -> Vec<Service>) {
 
 thread_local! {
     /// Checked pieces by the hash of the logic they hold: what each step reads, checked once.
+    // cache: entries 8, bytes eight checked pieces and their keys
     static PIECES: RefCell<BTreeMap<String, Rc<Piece>>> = const { RefCell::new(BTreeMap::new()) };
 }
 

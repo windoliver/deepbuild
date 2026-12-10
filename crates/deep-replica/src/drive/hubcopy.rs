@@ -282,9 +282,9 @@ impl HubCopy {
     }
 
     fn answer(&self, method: &str, params: &Value) -> Result<Value, HubError> {
-        let refused = |path: &str, message: String| {
+        let refused = |path: &str, remediation: String| {
             Err(HubError::Refused(
-                json!({"code": "not_found", "path": path, "message": message}),
+                json!({"code": "not_found", "path": path, "remediation": remediation}),
             ))
         };
         match method {
@@ -293,7 +293,7 @@ impl HubCopy {
             }
             "ask.answer" | "box.say" | "session.note" if *lock(&self.refuses_writes) => {
                 Err(HubError::Refused(
-                    json!({"code": "unavailable", "message": "The hub refused the write."}),
+                    json!({"code": "unavailable", "remediation": "The hub refused the write."}),
                 ))
             }
             "command.run" => refused(
@@ -304,7 +304,7 @@ impl HubCopy {
                 ),
             ),
             "ask.confirm" => Err(HubError::Refused(
-                json!({"code": "confirm", "message": "No one confirms you in a replica."}),
+                json!({"code": "confirm", "remediation": "No one confirms you in a replica."}),
             )),
             "ask.later" => {
                 let ask = params["ask"].as_str().unwrap_or_default().to_owned();
@@ -340,7 +340,7 @@ impl HubCopy {
                     .to_owned();
                 if name.is_empty() {
                     return Err(HubError::Refused(
-                        json!({"code": "type", "path": "/params/name", "message": "Give the session a name."}),
+                        json!({"code": "type", "path": "/params/name", "remediation": "Give the session a name."}),
                     ));
                 }
                 let letters: String = session
@@ -384,7 +384,7 @@ impl HubCopy {
             }
             "find.read" => {
                 let refused =
-                    |why: String| HubError::Refused(json!({"code": "lookup", "message": why}));
+                    |why: String| HubError::Refused(json!({"code": "lookup", "remediation": why}));
                 match lock(&self.lookups).as_mut() {
                     Some(Ok(lookups)) => lookups
                         .ask(params["query"].as_str().unwrap_or_default())

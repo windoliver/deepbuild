@@ -1,0 +1,39 @@
+#3083: where each test stands at the base 2a80f9215 ("Merge pull request #5224").
+
+Run on this Mac (macOS arm64, Mac17,10) at load well above its cores, each file under one build grant of
+scripts/throttle.mjs (the grant came after about 75 minutes of waiting), through scripts/lease, which said "The hub
+isn't answering; set this home up with deep setup ... runs with no lease", so each ran under the throttle's grant alone:
+
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3083 <file> --testTimeout=3600000 --hookTimeout=180000
+
+with DEEP_LINUX_AARCH64=lima-deep-ubuntu (this Mac's deep-ubuntu VM, Ubuntu 26.04 aarch64, reached by an ssh shim first
+on PATH that runs /usr/bin/ssh -F ~/.lima/deep-ubuntu/ssh.config) and DEEP_LINUX_AARCH64_DIR=~/deepbuild-3083-blind in
+the guest (a git clone --depth 1 of 2a80f9215 with refs/player/{figure,game2d,full} fetched, its target seeded from a
+warm one, the system's libvulkan_lvp.so copied into its target/debug/).
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/3083/tsconfig.json (exit 0).
+vitest list --root tests/acceptance/3083 collects 3 tests.
+
+machines.test.ts (RUN, 4,321 s with the cold build of deep-show; the test itself 735 s)
+  AC1 #3083.3cf8783d the lab exported on this Mac and on Linux aarch64 at one commit, in clean homes, is
+  byte-identical — FAILS at the base, as the criterion says it must, at its one assertion:
+    the Linux aarch64 bundle is byte-identical to this Mac's:
+    2df785c24993316aa667dd2992e5c4db99b382c80b8c0c80c08aee7d1865b634.png is only in the first bundle
+    (this Mac's fallback stills: s0 2df785c24993316aa667dd2992e5c4db99b382c80b8c0c80c08aee7d1865b634.png)
+  The first difference is this Mac's fallback still s0, the very file the issue names; both exports ran in clean
+  homes and the Linux checkout was at 2a80f9215 (linuxExport checks it).
+
+stills.test.ts (RUN, 1,850 s with the merge base's cold build from git archive; both tests pass)
+  AC2 #3083.b1a4fdf3 every still the lab's bundle carries, drawn on this Mac, has the merge base's bytes, or each that
+  changes is listed with its reason — PASSES at the base, as it must: at the base this commit is the merge base, so
+  the two builds are one program (this worktree's deep-show and the merge base's from git archive, with the player
+  sets laid in from the repository's objects) and the lab's one fallback still, s0, has the same bytes in both
+  bundles; docs/evidence/3083/changed-stills.json doesn't exist, so nothing is listed. This criterion's wrong program
+  is a change that moves a still and lists nothing, which the base can't be; its twin below is the proof.
+  AC2 #3083.b1a4fdf3 the planted twin — PASSES at the base: a copy of the base's bundle with one byte of s0 changed
+  fails the check unlisted and listed with a blank reason, each failure naming "the still s0", and passes listed with
+  its was/now hashes and a reason.
+
+Not a test result: a first run of machines.test.ts got its grant and stopped before vitest started, because the lease's
+CLI (packages/cli/dist) imported a workspace package not yet built (@deepbuild/verdicts); the four unbuilt packages
+were built (tsc) under the next grant before both files ran.

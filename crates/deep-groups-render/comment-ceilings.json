@@ -8,7 +8,7 @@
   "crates/deep-groups-render/src/indexed.wgsl": 24,
   "crates/deep-groups-render/src/indexed_up.wgsl": 5,
   "crates/deep-groups-render/src/lib.rs": 13,
-  "crates/deep-groups-render/src/lightfx.rs": 38,
+  "crates/deep-groups-render/src/lightfx.rs": 37,
   "crates/deep-groups-render/src/lightfx.wgsl": 56,
   "crates/deep-groups-render/src/paintfx.rs": 15,
   "crates/deep-groups-render/src/paintfx.wgsl": 22,

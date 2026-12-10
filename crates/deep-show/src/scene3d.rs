@@ -412,7 +412,10 @@ impl Gpu3 {
         let Some(sp) = frame.staged.settings.sparks.iter().find(|s| s.item == id) else {
             return ItemPass::default();
         };
-        let label = sp.effect.as_deref().map_or(SPARKS, effect_label);
+        let label = sp
+            .effect
+            .as_deref()
+            .map_or_else(|| Arc::from(SPARKS), effect_label);
         let alone = |fx: &mut Effects| fx.settings.sparks.retain(|s| s.item == id);
         let counted = self.draw_edited(frame, |fx| {
             alone(fx);
@@ -432,7 +435,7 @@ impl Gpu3 {
             Some(pass_ms(&self.device, p))
         });
         lock().profiler = None;
-        let gpu_ms = timed.and_then(|ms| ms.get(label).copied());
+        let gpu_ms = timed.and_then(|ms| ms.get(&*label).copied());
         ItemPass { overdraw, gpu_ms }
     }
 

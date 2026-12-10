@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test builds deep-hook and starts a real hub on it, installs the chat channel in the platform sandbox, and AC3 waits ten seconds on each refused file" }
