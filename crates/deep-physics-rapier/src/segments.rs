@@ -258,12 +258,15 @@ impl<'a> Walk<'a> {
         };
         let at = self.ordinal;
         let same = self.img.seqs.get(at).is_some_and(|s| {
-            at < self.diff.count && s.path == path_hash(&self.path) && s.items.len() == len
+            at < self.diff.count && s.path == path_hash(&self.path) && s.items.len() >= len
         });
         if same {
+            let hint = self.img.seqs[at].hint;
             let mut run = self.open(len);
             run.next = len;
             self.close(run);
+            let s = &mut self.img.seqs[at];
+            s.hint = s.hint.max(hint);
         }
         same
     }
