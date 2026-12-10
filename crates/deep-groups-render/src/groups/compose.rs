@@ -250,7 +250,7 @@ impl Groups {
         let (passed, grow) = self.passes(x, item, e, bounds, &view)?;
         let mix = Mix {
             mode: REPLACE,
-            rect: px(bounds, grow, x.size),
+            rect: x.group_covers(bounds, grow),
             ..Mix::over(&passed, x.size)
         };
         self.composite(x.device, into, mix, x.size);
