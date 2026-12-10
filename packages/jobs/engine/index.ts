@@ -54,6 +54,8 @@ const ENCODE = {
   additionalProperties: false,
 };
 const COMPRESS = { type: 'object', properties: { mesh: { type: 'string', enum: ['none', 'meshopt', 'draco'], default: 'meshopt' }, quantize: { type: 'boolean', default: false } }, additionalProperties: false };
+const GLTFPACK = { type: 'object', properties: { mesh: { type: 'string', enum: ['none', 'meshopt'] }, quantize: { type: 'boolean' } }, additionalProperties: false };
+const DRACO = { type: 'object', properties: { mesh: { type: 'string', enum: ['draco'] }, quantize: { const: false } }, additionalProperties: false };
 
 const fixture = (name: string) => ({ base64: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)).toString('base64') });
 const expected = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -91,16 +93,19 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, decoded(s.outputs)));
 
   const kinds = [
-    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.levels'], tool: 'meshoptimizer@1.3.0', dir: 'simplify',
-      fixture: { name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } } },
-    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['tangents.frame'], tool: 'mikktspace@1.0.0', dir: 'tangents',
-      fixture: { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } } },
-    { kind: 'pack', params: PACK, inputs: Object.fromEntries(MAP_NAMES.map((m) => [m, PNG])), outputs: { orm: { media: 'image/png' }, mask_map: { media: 'image/png' }, receipt: JSON_OUT }, checks: ['pack.channels'], tool: 'deep-pack@1.0.0', dir: 'pack',
-      fixture: { name: 'grey', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { metallic: [fixture('grey.png')], roughness: [fixture('grey.png')] }, expect: { receipt: expected('pack.receipt.json') } } },
-    { kind: 'texture.encode', params: ENCODE, inputs: Object.fromEntries(TEXTURES.map((m) => [m, { ...PNG, reencode: true }])), outputs: { ...Object.fromEntries(TEXTURES.map((m) => [m, { media: 'image/ktx2' }])), receipt: JSON_OUT }, checks: ['texture.encode.color', 'texture.encode.gltf', 'texture.encode.decode'], tool: 'ktx@4.4.2', dir: 'ktx',
-      fixture: { name: 'grey', params: { mips: false }, inputs: { base_color: [fixture('grey.png')] }, expect: { receipt: expected('ktx.receipt.json') } } },
-    { kind: 'compress', params: COMPRESS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['compress.mesh'], tool: 'gltfpack@1.3.0', dir: 'gltfpack',
-      fixture: { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('compress.receipt.json') } } },
+    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.levels'], tools: [{ tool: 'meshoptimizer@1.3.0', dir: 'simplify' }],
+      fixtures: [{ name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } }] },
+    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['tangents.frame'], tools: [{ tool: 'mikktspace@1.0.0', dir: 'tangents' }],
+      fixtures: [{ name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } }] },
+    { kind: 'pack', params: PACK, inputs: Object.fromEntries(MAP_NAMES.map((m) => [m, PNG])), outputs: { orm: { media: 'image/png' }, mask_map: { media: 'image/png' }, receipt: JSON_OUT }, checks: ['pack.channels'], tools: [{ tool: 'deep-pack@1.0.0', dir: 'pack' }],
+      fixtures: [{ name: 'grey', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { metallic: [fixture('grey.png')], roughness: [fixture('grey.png')] }, expect: { receipt: expected('pack.receipt.json') } }] },
+    { kind: 'texture.encode', params: ENCODE, inputs: Object.fromEntries(TEXTURES.map((m) => [m, { ...PNG, reencode: true }])), outputs: { ...Object.fromEntries(TEXTURES.map((m) => [m, { media: 'image/ktx2' }])), receipt: JSON_OUT }, checks: ['texture.encode.color', 'texture.encode.gltf', 'texture.encode.decode'], tools: [{ tool: 'ktx@4.4.2', dir: 'ktx' }],
+      fixtures: [{ name: 'grey', params: { mips: false }, inputs: { base_color: [fixture('grey.png')] }, expect: { receipt: expected('ktx.receipt.json') } }] },
+    { kind: 'compress', params: COMPRESS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['compress.mesh'], tools: [{ tool: 'gltfpack@1.3.0', dir: 'gltfpack', params: GLTFPACK }, { tool: 'draco3d@1.5.9', dir: 'draco', params: DRACO }],
+      fixtures: [
+        { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('compress.receipt.json') } },
+        { name: 'grid-draco', params: { mesh: 'draco' }, inputs: { mesh: fixture('grid.glb') }, expect: {} },
+      ] },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, {
@@ -108,8 +113,8 @@ export default async function (deep: any): Promise<void> {
       outputs: k.outputs,
       key: ['tool', 'params', 'inputs'],
       output_checks: k.checks,
-      qualification: { fixtures: [k.fixture] },
+      qualification: { fixtures: k.fixtures },
     });
-    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: k.dir, entry: 'run.mjs' }, qualification: { same_bytes: false } });
+    for (const t of k.tools) await deep.registerJobTool(k.kind, { tool: t.tool, params: 'params' in t ? t.params : k.params, run: { dir: t.dir, entry: 'run.mjs' }, qualification: { same_bytes: false } });
   }
 }
