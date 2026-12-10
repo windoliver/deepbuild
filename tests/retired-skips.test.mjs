@@ -60,7 +60,7 @@ test('a test its skips entry marks retired with no redraft reads LISTED whether 
 function check(t, files) {
   const cwd = tree(t, files);
   mkdirSync(join(cwd, 'scripts'), { recursive: true });
-  copyFileSync(join(checkout, 'scripts/known-failures-check.mjs'), join(cwd, 'scripts/known-failures-check.mjs'));
+  for (const script of ['known-failures-check.mjs', 'known-lists.mjs']) copyFileSync(join(checkout, 'scripts', script), join(cwd, 'scripts', script));
   return spawnSync(process.execPath, ['scripts/known-failures-check.mjs'], { cwd, encoding: 'utf8' });
 }
 
