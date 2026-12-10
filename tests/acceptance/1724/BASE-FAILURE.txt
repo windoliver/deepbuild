@@ -1,0 +1,16 @@
+#1724 acceptance tests at base 1c55869618: NOT RUN.
+
+Why: this job's worktree at the base holds no node_modules, no packages/cli/dist/main.js, no target/debug/deep-hook
+and no deep-show build. A run needs npm ci, npm run build --workspaces, a leased cargo build of deep-hook and
+deep-show (and, for game.test.ts, #1164's wasm32 rules program and a second deep-show built with
+--features test-leave-out-logic into its own CARGO_TARGET_DIR). Those builds don't fit the job's 30 minutes on the
+shared Mac, so no test was started and no grant was taken. The type-check (npx tsc -p tests/acceptance/1724) was not
+run either: it needs node_modules.
+
+What the base is expected to show, unproven: each file fails before any assertion with a message starting
+"BLOCKED:" naming the missing build (helpers.ts, prerequisites). Once built, the scene run is expected to fail at the
+first call answered with isError or a refusal, naming it ("the scene run fails at call <n>, <name> (<tool>)"). The
+game run's PASS branch and its twin fail BLOCKED on a logic-less core and the BLOCKED branch fails BLOCKED on the
+default core, by design. Whether criteria 3 and 5 already pass at the base once the scene run completes is unknown.
+
+The implementer records the real base run here before verification.
