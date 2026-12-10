@@ -1,5 +1,6 @@
 import net from 'node:net';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { Pushes } from '../src/pushes.js';
@@ -69,6 +70,32 @@ it('an agents subscription pushes only the keys of the model that changed', () =
   hub.pushes.agentsMoved();
   expect(hub.pushed).toEqual([{ sub: 'app:2', frame: { agents: { servers: [{ name: 'probe' }] } } }]);
 });
+
+it('an agents file made after the subscribe is pushed on every later write, not only the one that made it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pushes-'));
+  try {
+    const file = join(dir, 'agents', 'servers.json');
+    const pushed: Obj[] = [];
+    const pushes = new Pushes({
+      agents: () => ({ servers: existsSync(file) ? Object.keys(JSON.parse(readFileSync(file, 'utf8')) as Obj) : [] }),
+      watched: () => ({ read: [file], run: [] }), cells: async () => ({}), played: () => undefined, feed: () => 0,
+      push: (_sub, json) => pushed.push(JSON.parse(json) as Obj),
+    });
+    pushes.subscribeAgents('app:4');
+    const written: Obj = {};
+    const until = async (n: number): Promise<void> => { for (let i = 0; i < 100 && pushed.length < n; i++) await sleep(50); };
+    mkdirSync(join(dir, 'agents'));
+    for (const [n, name] of ['probe-one', 'probe-two', 'probe-three'].entries()) {
+      written[name] = {};
+      writeFileSync(file, JSON.stringify(written));
+      await until(n + 1);
+      expect(pushed.at(-1), `${name} is pushed`).toEqual({ agents: { servers: Object.keys(written) } });
+    }
+    pushes.unsubscribe('app:4');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30_000);
 
 it("the real hub pushes the app a server written into the agents' folder, on the subscribe call's id", async () => {
   await withHub(async (root) => {

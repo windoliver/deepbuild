@@ -36,7 +36,10 @@ export class Pushes {
   private readonly agents = new Map<string, Obj>();
   private readonly terminals = new Map<string, { session: string; grid: Obj }>();
   private readonly feedReads = new Map<string, number>();
-  private readonly files = new FileWatch(() => this.agentsMoved());
+  private readonly files = new FileWatch(() => {
+    this.watchAgents();
+    this.agentsMoved();
+  });
   private listening = false;
   private moving: Promise<void> | undefined;
   private again = false;
@@ -46,8 +49,7 @@ export class Pushes {
   subscribeAgents(sub: string): Obj {
     const model = this.o.agents();
     this.agents.set(sub, model);
-    const { read, run } = this.o.watched();
-    this.files.set(read, run);
+    this.watchAgents();
     return { subscribed: true, agents: model };
   }
 
@@ -67,6 +69,12 @@ export class Pushes {
     this.agents.delete(sub);
     this.terminals.delete(sub);
     if (!this.agents.size) this.files.close();
+  }
+
+  private watchAgents(): void {
+    if (!this.agents.size) return;
+    const { read, run } = this.o.watched();
+    this.files.set(read, run);
   }
 
   agentsMoved(): void {
