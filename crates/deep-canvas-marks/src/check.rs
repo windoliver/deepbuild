@@ -221,7 +221,7 @@ fn text_numbers(doc: &Map<String, Value>, id: &str, item: &Value) -> Vec<Value> 
     if let Some(Value::String(t)) = p.get("template") {
         let slots = deep_canvas::template::parts(t).unwrap_or_default();
         let anchors = slots.iter().filter_map(|part| match part {
-            deep_canvas::template::Part::Slot(slot) => on_anchor(slot),
+            deep_canvas::template::Part::Slot(slot, _) => on_anchor(slot),
             deep_canvas::template::Part::Words(_) => None,
         });
         let anchors: Vec<Value> = anchors.collect();
