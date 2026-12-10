@@ -152,7 +152,7 @@
   "crates/deep-show/src/query.rs": 114,
   "crates/deep-show/src/registries.rs": 43,
   "crates/deep-show/src/retired.rs": 11,
-  "crates/deep-show/src/review.rs": 30,
+  "crates/deep-show/src/review.rs": 29,
   "crates/deep-show/src/ring.rs": 108,
   "crates/deep-show/src/runs.rs": 17,
   "crates/deep-show/src/sandbox.rs": 111,

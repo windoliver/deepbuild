@@ -188,7 +188,7 @@ fn shader(planted: &Planted) -> String {
     if planted.ids_by_compacted_place {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
-    captures::planted_source(source, planted.captures)
+    planted.cutout(captures::planted_source(source, planted.captures))
 }
 
 deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;

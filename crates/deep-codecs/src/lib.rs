@@ -19,6 +19,7 @@ pub mod color;
 mod export;
 mod flac;
 mod hdr;
+pub mod hdr_video;
 mod helper;
 mod live;
 pub mod maps;
@@ -567,6 +568,7 @@ fn decode(
     let out = PathBuf::from(job.s("out").ok_or("a decode names its out folder")?);
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let bgra = job.s("format") == Some("bgra");
+    let linear = job.s("format") == Some("rgba32f");
     let want = job
         .v
         .get("video_frames")
@@ -642,7 +644,9 @@ fn decode(
                         let mut size = [w, h];
                         if !chosen.is_empty() {
                             let wide = planted.is("reads_16bit_planes_as_8bit");
-                            let pictures = video_frames(t, data, &feed, wide)?;
+                            let depth = color::depth(&t.entry.fourcc, t.entry.config.as_ref());
+                            let keep = linear && depth > 8;
+                            let pictures = video_frames(t, data, &feed, wide, keep)?;
                             let over = caps.max_pixels;
                             if pictures.iter().any(|p| (p.width * p.height) as u64 > over) {
                                 return Err(OVER_PIXELS.into());
@@ -655,12 +659,31 @@ fn decode(
                                 // #1488: the planes turned as the track header shows them.
                                 let prores = &t.entry.fourcc == b"ap4h";
                                 let turn = if prores { 0 } else { t.rotation };
-                                let planes = turn::i420(&p.planes, p.width, p.height, turn);
+                                let planes = match keep {
+                                    true => turn::i420_16(&p.planes, p.width, p.height, turn),
+                                    false => turn::i420(&p.planes, p.width, p.height, turn),
+                                };
                                 let (w, h) = turn::size(p.width, p.height, turn);
                                 size = [w, h];
-                                let name = format!("{i}-{k}.{}", if bgra { "bgra" } else { "yuv" });
+                                let ext = match (linear, bgra) {
+                                    (true, _) => "rgba32f",
+                                    (_, true) => "bgra",
+                                    _ => "yuv",
+                                };
+                                let name = format!("{i}-{k}.{ext}");
                                 let matrix = color["matrix"].as_str().unwrap_or("bt709");
                                 let bytes = match bgra {
+                                    _ if linear && prores => {
+                                        return Err("rgba32f frames come from 4:2:0 video".into())
+                                    }
+                                    _ if linear => hdr_video::linear_bytes(
+                                        &planes,
+                                        [w, h],
+                                        if keep { depth } else { 8 },
+                                        color,
+                                        planted.is("hdr_video_clamps"),
+                                    )
+                                    .ok_or("a picture holds fewer samples than its size")?,
                                     // #157: ProRes 4444's 12-bit planes, its alpha straight.
                                     true if prores => color::yuva12_to_bgra(&planes, w, h, matrix),
                                     true => color::i420_to_bgra(
@@ -734,6 +757,7 @@ fn video_frames(
     data: &[u8],
     feed: &[usize],
     wide_read_as_bytes: bool,
+    keep_wide: bool,
 ) -> Result<Vec<apple::Picture>, String> {
     // #157: ProRes has no configuration box.
     let config = t.entry.config.as_ref();
@@ -748,7 +772,11 @@ fn video_frames(
         (t.entry.width, t.entry.height),
         &samples,
         full,
-        (color::depth(&t.entry.fourcc, config), wide_read_as_bytes),
+        (
+            color::depth(&t.entry.fourcc, config),
+            wide_read_as_bytes,
+            keep_wide,
+        ),
     )
 }
 
@@ -758,6 +786,7 @@ fn video_frames(
     data: &[u8],
     feed: &[usize],
     _: bool,
+    _: bool,
 ) -> Result<Vec<Picture>, String> {
     if &t.entry.fourcc != b"av01" {
         return Err(format!("no decoder for {}", codec(&t.entry.fourcc)));
@@ -766,7 +795,13 @@ fn video_frames(
 }
 
 #[cfg(target_arch = "wasm32")]
-fn video_frames(t: &mp4::Track, _: &[u8], _: &[usize], _: bool) -> Result<Vec<Picture>, String> {
+fn video_frames(
+    t: &mp4::Track,
+    _: &[u8],
+    _: &[usize],
+    _: bool,
+    _: bool,
+) -> Result<Vec<Picture>, String> {
     Err(format!("no decoder for {}", codec(&t.entry.fourcc)))
 }
 
@@ -808,7 +843,7 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
         .clamp(0.01, 1.0);
     let gop = job.v.get("gop").and_then(Value::as_u64).unwrap_or(1);
     let (chosen, feed) = video_plan(t, m.timescale, true, None, None);
-    let pictures = video_frames(t, data, &feed, false)?;
+    let pictures = video_frames(t, data, &feed, false, false)?;
     let mut body = Vec::new();
     let mut size = [0usize; 2];
     for (sample, _) in &chosen {
@@ -1436,7 +1471,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_video_sample_past_the_end_of_the_file_reads_as_empty() {
-        let got = video_frames(&track_past_the_end(), &[], &[0], false);
+        let got = video_frames(&track_past_the_end(), &[], &[0], false, false);
         assert!(got.is_err_and(|e| e.starts_with("no decoder for")));
     }
 
