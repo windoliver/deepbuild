@@ -35,9 +35,15 @@ the base at its first assertion on a missing surface (the pack refused for `prog
 
 **Not checked when written.** The suite type-checks (`npx tsc -p tests/acceptance/413/tsconfig.json`), and
 `scripts/repo-rules.mjs` and `scripts/public-text.mjs` name none of its files. Its WebAssembly programs were neither
-assembled nor run: building #544's assembler under `scripts/lease` got no build grant within 20 minutes
-(`INCONCLUSIVE no grant`), and nothing was run bare. The first run of the suite is also the first check of
+assembled nor run: building #544's assembler under `scripts/lease` got no build grant in two waits (20 and 30
+minutes, `INCONCLUSIVE no grant`), and nothing was run bare. The first run of the suite is also the first check of
 `programs.ts`.
+
+**The assembler's lock at the base.** One grant did come, and `cargo build --locked` of `tests/acceptance/544/wat`
+refused to update its `Cargo.lock`: `.cargo/config.toml` patches `wgpu-hal` since 7d36f04af2, and that lock's
+`[[patch.unused]]` rows lack it. Every test here builds that assembler with `--locked` first, so at 1c55869618 the
+suite stops `BLOCKED` on it until the lock takes main's `wgpu-hal` patch row, as 76c5cbb32f did for `mikktspace` and
+`taffy`.
 
 ## Run them
 
