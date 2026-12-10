@@ -896,7 +896,7 @@ For: lamps, fire, sun glints and night cities on an XDR display; product shots w
 - `headroom: f32` (the display's current EDR headroom, which reads 1 until something on screen asks for EDR: read on the UI thread once the HDR surface is on screen, and whenever the display posts a change; the tone map rolls off to it)
 - `surface: {format: RGBA16Float, color_space: extended linear sRGB, edr: true}` (wgpu 30's surface color space on Metal)
 
-**Semantics:** On a display whose potential EDR headroom is above 1, a live view whose 3D writer layer draws first and opaque presents through a surface of its own in extended linear sRGB with EDR on, through wgpu 30's surface color space, and the look's tone map rolls off to the headroom instead of to 1: agx and neutral keep their curves below 0.18 and end their shoulders at the headroom, none clips at it, and filmic stays SDR. So a lamp or a glint shows brighter than paper white while mid-tones keep their SDR values. The headroom is read from the display when the view opens and whenever it changes (brightness, another display, battery), and the next frame follows it. On macOS GPUI owns the window's layer, so the HDR surface is a layer of its own beneath GPUI's, which the GPUI patch leaves clear over the view; the shell, the card, overlays, text and status colors still draw above it at their exact SDR colors. A view that draws 3D over 2D, such as a shadow catcher on paper, stays SDR. Checks, goldens, render-back and exports render SDR and never read the HDR surface, every comparison of a settled live frame with a snapshot runs with hdr off, and HDR video export comes later.
+**Semantics:** On a display whose potential EDR headroom is above 1, a live view whose 3D writer layer draws first and opaque presents through a surface of its own in extended linear sRGB with EDR on, through wgpu 30's surface color space, and the look's tone map rolls off to the headroom instead of to 1: agx and neutral keep their curves below 0.18 and end their shoulders at the headroom, none clips at it, and filmic stays SDR. So a lamp or a glint shows brighter than paper white while mid-tones keep their SDR values. The headroom is read from the display when the view opens and whenever it changes (brightness, another display, battery), and the next frame follows it. On macOS GPUI owns the window's layer, so the HDR surface is a layer of its own beneath GPUI's, which the GPUI patch leaves clear over the view; the shell, the card, overlays, text and status colors still draw above it at their exact SDR colors. A view that draws 3D over 2D, such as a shadow catcher on paper, stays SDR. Checks, goldens, render-back and exports render SDR and never read the HDR surface, every comparison of a settled live frame with a snapshot runs with hdr off; an HDR video export draws its own scene-linear frames (Export: HDR video), never this surface.
 
 **Cost:** 8 B per pixel in the HDR surface's slots instead of 4; the roll-off a few ALU per pixel in the existing tone-mapping pass; nothing on the CPU per frame (estimates)
 
@@ -8823,7 +8823,7 @@ In a document, `ducking` is a map by ID beside `buses`, read by the media module
 - `range: whole | [in, out] | ranges | still {t | marker} | frames | stages`
 - `every_nth: u16 = 1`; `size`; `frame_rate`
 - `purpose: draft | delivery = delivery`
-- `video: {codec: h264 | hevc | hevc_alpha | prores_4444 | png_seq | gif | lottie | pdf, alpha: straight | premultiplied, color: bt709, keyframe_interval, quality}`
+- `video: {codec: h264 | hevc | hevc_alpha | prores_4444 | png_seq | gif | lottie | pdf, alpha: straight | premultiplied, color, keyframe_interval, quality}`
 - `video.quality: draft | standard | master = standard` (the export.fidelity floor: PSNR-Y 35, 40 and 45 dB)
 - An `exr` export, of scene-linear frames with color, depth, normal and ID layers, takes `mattes: [{name, items: [ID] | material: material ID}] ≤ 8`, each written as one half-float layer `matte.<name>`, and its header carries a manifest: each value in the ID layer with its item ID, and each matte's name with its members
 - `pdf {notes: bool = false}` (a handout: one page per stage's settled still, with its notes only when `notes` is true)
@@ -8853,6 +8853,21 @@ An export of a document with a script takes `captions: {profile, files, mode}`. 
 **It can never:** Differ from the settled live frame, except as a path-traced final, which final.match holds to it; leave a partial file; pad audio silently; compare encoded bytes; write flicks as a file timescale; use a GPL encoder; leave the machine with incomplete redaction without your approval; count as evidence for a claim about code; pick the software adapter while a hardware one answers; deliver a frame drawn by a fallback the receipt doesn't name; hand a frame over through memory without the receipt naming the copy
 
 **Lands:** R1 stills, through render-back; R6 video
+
+#### Export: HDR video
+
+**Fields**
+
+- `video.color: bt709 | display_p3 | bt2020_pq | bt2020_hlg = bt709`
+- `video.bit_depth: 8 | 10 = 8`
+- `video.mastering: {max_nits: f32 = 1000, min_nits: f32 = 0.001}`, written for `bt2020_pq`
+- Refused at check: `export.color_unsupported {field, why}`; failed on read: `export.color_tag_mismatch {expected, actual}`
+
+**Semantics:** Export supports 10-bit `display_p3`, `bt2020_pq` and `bt2020_hlg` video delivery verified by an independent decode reader for container `nclx`, mastering metadata and linear luminance parity, while default checks stay BT.709 SDR. A wide color is HEVC through the build's own encode tool, Main10 at 10 bits; `display_p3` also runs at 8 bits, PQ and HLG only at 10, and any other codec, depth or tool is refused at check, naming the field. Its frames are a 3D scene's scene-linear color, 1.0 at 203 cd/m² (BT.2408), turned on the CPU into BT.2020 primaries, the transfer's signal and limited-range 4:2:0 planes, never through the 8-bit tone map; `display_p3` takes the tone-mapped frame into P3 primaries. The container writes `colr nclx` 9-16-9 for PQ, 9-18-9 for HLG and 12-1-1 for P3, and a PQ delivery adds `mdcv` from `mastering` and `clli` from the brightest pixel and brightest frame average. The check reads the delivery in a fresh decode worker: tags other than the color's fail `export.color_tag_mismatch`, naming both; PQ's `mdcv` and `clli` must match; a probe of 32 grey patches from black to the peak, encoded with the delivery's settings, decodes within ±2 10-bit codes; and each frame, drawn again, holds `video.quality`'s PSNR-Y floor at its depth. The decode worker's `rgba32f` format reads a 10-bit PQ or HLG strip as scene-linear values and keeps those above 1.0. `color: bt709` runs the SDR path unchanged.
+
+**It can never:** Tag a stream with another color than it encoded; clamp a decoded HDR value at 1.0; change a `bt709` export's frames or tags
+
+**Lands:** R6
 
 #### Export: glTF
 
