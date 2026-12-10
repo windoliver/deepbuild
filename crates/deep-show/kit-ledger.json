@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "fe0d214564023116238b86ee04db38fa7f9b0ff1d9e630ccd59260cf44d1b9a7",
+    "digest": "b67e5b5326e96205f1e1f69980696f66c1f4b9df1a028861415f3099f3c9b78c",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -135,7 +135,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "7fae6a1e354bd4f648af50262e8d09eade4eecc05f97e0d9045946a0134d612b",
+    "digest": "063fe6f596db4431075ef1661353c8b0763a42c7a5934050fdc21b4c30c60a9f",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -257,7 +257,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "0c3379a6a8d6e64687db4c6093a14a3c46d7f6dab51d0d1eee9f0b4cb1d2c737",
+    "digest": "97d7621b6cdc0b413eaa19959f7b63229c1a6f0fc413b22cf35a6e2344dfef9c",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -310,7 +310,7 @@
   },
   "sandbox": {
     "version": "1.0.0",
-    "digest": "0c842d5a3265e15ef7d3893257552fffcc42de57cf3cb546525e0f2c638ce0b7",
+    "digest": "c11db0f2d8caf60b188419171170bf2aea66360343bcdb0cc82d3cb9c0dea5ec",
     "verdict": "PASS",
     "parts": {
       "clean_rebuild": "PASS",

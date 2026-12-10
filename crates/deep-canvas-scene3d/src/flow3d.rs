@@ -358,6 +358,6 @@ pub fn register(r: &mut Registrar) {
         ],
         &["scene3d.ribbon"],
     )
-    .applies(hangs_a_ribbon)
+    .applies_by_place(hangs_a_ribbon)
     .run(ribbon);
 }

@@ -7,6 +7,26 @@ pub(crate) fn count(name: &str) -> u64 {
     }
 }
 
+pub enum Played {
+    Answered(Value),
+    Drawing(crate::ask::Back),
+}
+
+impl Hub<'_> {
+    pub fn call(&mut self, call: &Call) -> Value {
+        match self.reply_or_back(call) {
+            Played::Answered(reply) => reply,
+            Played::Drawing(back) => self.drawn_back(&back),
+        }
+    }
+
+    pub(crate) fn count_shapings(&mut self) {
+        for shaping in deep_text::cache::take_log() {
+            *self.shapings.entry(shaping.key).or_default() += 1;
+        }
+    }
+}
+
 pub struct PatchCall {
     pub via: Via,
     pub doc: String,

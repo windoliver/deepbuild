@@ -1376,3 +1376,5 @@ Object.assign(redrafted, Object.fromEntries(redrafted4688RefMacs.map((path) => [
 byHand.push(...redrafted4688RefMacs);
 redrafted['tests/acceptance/4037/ac2-step-and-non-manifold.test.ts'] = 'tests/acceptance/4037/redraft-ac2-a/';
 byHand.push('tests/acceptance/4037/ac2-step-and-non-manifold.test.ts');
+redrafted['tests/acceptance/1870/panel-placeholder.test.ts'] = 'tests/acceptance/1870-redraft-ac3a/';
+byHand.push('tests/acceptance/1870/panel-placeholder.test.ts');
