@@ -1,0 +1,27 @@
+ RUN  v5.0.5 ~/dev/claude-worktrees/doneright/github-issue-437-4810e4
+ ❯ packages/jobs/test/unwrap-uv-sets.test.ts (2 tests | 2 failed) 378ms
+   ❯ unwrap output UV sets (2)
+     × planar-unwrap@1.0.0 on a mesh with no uv0 writes TEXCOORD_0 as zeros beside uv1, so its UV sets start at 0 as glTF requires 69ms
+     × xatlas@1.0.0 on a mesh with no uv0 writes TEXCOORD_0 as zeros beside uv1, so its UV sets start at 0 as glTF requires 161ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  packages/jobs/test/unwrap-uv-sets.test.ts > unwrap output UV sets > planar-unwrap@1.0.0 on a mesh with no uv0 writes TEXCOORD_0 as zeros beside uv1, so its UV sets start at 0 as glTF requires
+ FAIL  packages/jobs/test/unwrap-uv-sets.test.ts > unwrap output UV sets > xatlas@1.0.0 on a mesh with no uv0 writes TEXCOORD_0 as zeros beside uv1, so its UV sets start at 0 as glTF requires
+AssertionError: expected [ 1 ] to deeply equal [ +0, 1 ]
+- Expected
++ Received
+  [
+-   0,
+    1,
+  ]
+ ❯ packages/jobs/test/unwrap-uv-sets.test.ts:60:22
+     58|       for (const p of json.meshes.flatMap((m) => m.primitives)) {
+     59|         const sets = Object.keys(p.attributes).filter((k) => k.startsW…
+     60|         expect(sets).toEqual([0, 1]);
+       |                      ^
+     61|         expect(pairs(json, bin, p.attributes.TEXCOORD_0!).flat().every…
+     62|         expect(pairs(json, bin, p.attributes.TEXCOORD_1!).flat().some(…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:00:05
+   Duration  621ms (tests 85%, transform 9%, setup 3%, worker 1%, import 1%)

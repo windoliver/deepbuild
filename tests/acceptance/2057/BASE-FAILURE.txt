@@ -1,0 +1,53 @@
+Base failure run for #2057's blind suite: run i2057b (Spark, 2026-12-09T18:22:17Z), merge base 010bab90b4fd77a1b9aadf9e11deee249c56df2c built with cargo build --locked --bin deep-show, suite as committed in bd25d03f3.
+The same run's head leg (4f145eea0) passed 7 files, 15 tests.
+
+     × AC1 #2057.54afe776 a view in el shows 1.234,5 and a view in es-MX shows 1,234.5
+     ✓ AC1 #2057.54afe776 the merge base's marks, the other way round, fail naming el
+     × AC7 #2057.2a7ff5f1 rebuilding the table from the release's files gives the checked-in bytes, whose header names the release and its sources' sha256
+     × AC7 #2057.2a7ff5f1 a planted hand edit of the de row fails the rebuild check, naming de
+   ✓ AC7 #2057.2a7ff5f1 English output doesn't change by a byte (1)
+     ✓ AC7 #2057.2a7ff5f1 the English strings of 40 numbers across the fixed, percent, compact and duration notations are byte-identical to the merge base's
+     × AC5 #2057.fc75904f nb, sv, fi, cs and ru show 12345.6 with U+00A0 as the group mark and fr with U+202F
+     ✓ AC5 #2057.fc75904f the merge base's U+202F in all six fails naming nb
+     × AC2 #2057.c525c935 es and pl show 1234.5 as 1234,5, and 12345.6 as 12.345,6 in es and 12 345,6 with U+00A0 in pl
+     × AC2 #2057.c525c935 a planted formatter that ignores the minimum grouping digits shows 1.234,5 in es and fails
+     × AC3 #2057.1d96bd0c hi and en-IN show 1234567.8 as 12,34,567.8
+     × AC3 #2057.1d96bd0c a planted formatter that groups by threes shows 1,234,567.8 and fails
+     × AC4 #2057.5ac84dcd 0.25 shows 25% in en, 25 % with U+00A0 in de and %25 in tr
+     ✓ AC4 #2057.5ac84dcd the merge base's 25% in all three fails naming de
+     × AC6 #2057.9a79cf75 qaa shows 1,234.5 and raises one format.locale_fallback {asked: qaa, shown: root} over a 600-frame play; ar-EG shows 1,234.5 and raises one format.digits_latin
+     ✓ AC6 #2057.9a79cf75 the merge base's plays, which raise neither reading, fail
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  7 failed (7)
+      Tests  10 failed | 5 passed (15)
+
+AssertionError: AC1 1234.5 in el and es-MX:
+  el: n shows "1,234.5" (U+0031 U+002C U+0032 U+0033 U+0034 U+002E U+0035), not "1.234,5" (U+0031 U+002E U+0032 U+0033 U+0034 U+002C U+0035)
+  es-MX: n shows "1.234,5" (U+0031 U+002E U+0032 U+0033 U+0034 U+002C U+0035), not "1,234.5" (U+0031 U+002C U+0032 U+0033 U+0034 U+002E U+0035): expected [ …(2) ] to deeply equal []
+AssertionError: AC2 es and pl:
+  es: four shows "1.234,5" (U+0031 U+002E U+0032 U+0033 U+0034 U+002C U+0035), not "1234,5" (U+0031 U+0032 U+0033 U+0034 U+002C U+0035)
+  pl: four shows "1 234,5" (U+0031 U+202F U+0032 U+0033 U+0034 U+002C U+0035), not "1234,5" (U+0031 U+0032 U+0033 U+0034 U+002C U+0035)
+  pl: five shows "12 345,6" (U+0031 U+0032 U+202F U+0033 U+0034 U+0035 U+002C U+0036), not "12 345,6" (U+0031 U+0032 U+00A0 U+0033 U+0034 U+0035 U+002C U+0036): expected [ …(3) ] to deeply equal []
+AssertionError: AC2 the minimum grouping (planted marks_ignore_minimum_grouping): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+AssertionError: AC3 hi and en-IN:
+  hi: n shows "1,234,567.8" (U+0031 U+002C U+0032 U+0033 U+0034 U+002C U+0035 U+0036 U+0037 U+002E U+0038), not "12,34,567.8" (U+0031 U+0032 U+002C U+0033 U+0034 U+002C U+0035 U+0036 U+0037 U+002E U+0038)
+  en-IN: n shows "1,234,567.8" (U+0031 U+002C U+0032 U+0033 U+0034 U+002C U+0035 U+0036 U+0037 U+002E U+0038), not "12,34,567.8" (U+0031 U+0032 U+002C U+0033 U+0034 U+002C U+0035 U+0036 U+0037 U+002E U+0038): expected [ …(2) ] to deeply equal []
+AssertionError: AC3 1234567.8 (planted marks_group_by_threes): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+AssertionError: AC4 en, de and tr:
+  de: p shows "25%" (U+0032 U+0035 U+0025), not "25 %" (U+0032 U+0035 U+00A0 U+0025)
+  tr: p shows "25%" (U+0032 U+0035 U+0025), not "%25" (U+0025 U+0032 U+0035): expected [ …(2) ] to deeply equal []
+AssertionError: AC5 the six locales:
+  nb: n shows "12 345,6" (U+0031 U+0032 U+202F U+0033 U+0034 U+0035 U+002C U+0036), not "12 345,6" (U+0031 U+0032 U+00A0 U+0033 U+0034 U+0035 U+002C U+0036)
+  sv: n shows "12 345,6" (U+0031 U+0032 U+202F U+0033 U+0034 U+0035 U+002C U+0036), not "12 345,6" (U+0031 U+0032 U+00A0 U+0033 U+0034 U+0035 U+002C U+0036)
+  fi: n shows "12 345,6" (U+0031 U+0032 U+202F U+0033 U+0034 U+0035 U+002C U+0036), not "12 345,6" (U+0031 U+0032 U+00A0 U+0033 U+0034 U+0035 U+002C U+0036)
+  cs: n shows "12 345,6" (U+0031 U+0032 U+202F U+0033 U+0034 U+0035 U+002C U+0036), not "12 345,6" (U+0031 U+0032 U+00A0 U+0033 U+0034 U+0035 U+002C U+0036)
+  ru: n shows "12 345,6" (U+0031 U+0032 U+202F U+0033 U+0034 U+0035 U+002C U+0036), not "12 345,6" (U+0031 U+0032 U+00A0 U+0033 U+0034 U+0035 U+002C U+0036): expected [ …(5) ] to deeply equal []
+AssertionError: AC6 the qaa play: the readings the play raised ({"threads":1,"frames":[{"t":0,"ran":11,"allocs":3981,"scheduler_ms":2.5618149999999997,"frame_ms":2.5618149999999997,"settling":false,"json_values":0,"net_ns":0,"solves":{},"remaps":[],"ui_ms":2.749824},{"t":11760000,"ran":0,"allocs":0,"scheduler_ms":0.00392,"frame_ms":0.00392,"settling":false,"json_values":0,"net_ns":0,"solves":{},"r
+AssertionError: AC7 the rebuild: scripts/cldr-number-marks.mjs --check prints one JSON report line; stdout ; stderr node:internal/modules/cjs/loader:1568
+Error: Cannot find module '<base>/scripts/cldr-number-marks.mjs'
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+AssertionError: AC7 the rebuild against planted cldr_table_de_row_edited: scripts/cldr-number-marks.mjs --check prints one JSON report line; stdout ; stderr node:internal/modules/cjs/loader:1568
+Error: Cannot find module '<base>/scripts/cldr-number-marks.mjs'
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []

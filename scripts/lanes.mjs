@@ -870,7 +870,7 @@ export function readRun(results, status, cwd, timed) {
   const { failures = [], passed = [], skips = [], noGrant } = results ?? {};
   const baseline = knownFailures(cwd);
   const { covered, open } = readSkips(skips, baseline.skips, timed);
-  const retired = new Map((baseline.skips ?? []).filter(({ redraft }) => redraft).map(({ id, reason }) => [id, reason]));
+  const retired = new Map((baseline.skips ?? []).filter((entry) => entry.redraft || entry.retired === true).map(({ id, reason }) => [id, reason]));
   const known = failures.filter(({ id, state }) => state === 'FAIL' && (Object.hasOwn(baseline.failures ?? {}, id) || retired.has(id)));
   const listedFailures = new Map(known.map(({ id }) => [id, Object.hasOwn(baseline.failures ?? {}, id) ? baseline.failures[id] : retired.get(id)]));
   const stated = failures.filter(({ state }) => state !== 'FAIL'), unsure = [...stated, ...open];

@@ -13,9 +13,6 @@ use serde_json::{json, Map, Value};
 use crate::arrays::{self, Reader};
 use crate::scene::Refused;
 
-/// The planted reader that takes the previous step's array (#537 criterion 3).
-pub const PREVIOUS_STEP: &str = "line_reads_previous_step";
-
 /// `params` with a 3D line's `fog: bool` (Marks in 3D: true for a line), which a scene's live line
 /// sets false so its color stays its own.
 pub(crate) fn params(mut params: Vec<crate::spec::P>) -> Vec<crate::spec::P> {
