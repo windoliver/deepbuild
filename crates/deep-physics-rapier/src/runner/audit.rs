@@ -91,13 +91,8 @@ impl Rapier {
         let mut deepest: Option<(f64, String, String)> = None;
         let mut parting = vec![0.0f64; written.len()];
         for r in self.parts() {
-            let name = |c: ColliderHandle| {
-                r.uses
-                    .get(&c)
-                    .map(|u| u.body.clone())
-                    .or_else(|| r.soft.owner(&r.world, c).cloned())
-                    .unwrap_or_default()
-            };
+            let name =
+                |c: ColliderHandle| r.uses.get(&c).map(|u| u.body.clone()).unwrap_or_default();
             for pair in r.world.narrow_phase.contact_pairs() {
                 let at = if written.is_empty() {
                     None

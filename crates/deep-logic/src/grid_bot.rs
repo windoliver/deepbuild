@@ -243,10 +243,7 @@ fn space_names(space: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value>
             count: None,
             every: 1,
         };
-        names.push((
-            "links.open".into(),
-            resolve(piece, "links.open", v, open)?,
-        ));
+        names.push(("links.open".into(), resolve(piece, "links.open", v, open)?));
     }
     Ok(names)
 }
@@ -287,7 +284,10 @@ impl Iface {
         if forms.len() > 1 {
             return Err(missing(
                 &forms.join(", "),
-                format!("the interface declares the {} forms, and it takes one", forms.join(" and ")),
+                format!(
+                    "the interface declares the {} forms, and it takes one",
+                    forms.join(" and ")
+                ),
             ));
         }
         if let Some(space) = play.get("space") {

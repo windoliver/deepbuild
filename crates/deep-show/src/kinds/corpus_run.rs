@@ -296,6 +296,7 @@ impl Hub<'_> {
             prompts: Map::new(),
             timings: false,
             corpus: None,
+            host: None,
         });
         let reached = first_holding(&logic, when, held.example.steps as usize);
         let bot_passes = reached.is_some() && play["trap"].is_null();

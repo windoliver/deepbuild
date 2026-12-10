@@ -46,7 +46,7 @@
   "crates/deep-canvas-marks/src/outline_sources.rs": 26,
   "crates/deep-canvas-marks/src/paint.rs": 89,
   "crates/deep-canvas-marks/src/path.rs": 23,
-  "crates/deep-canvas-marks/src/pathops.rs": 173,
+  "crates/deep-canvas-marks/src/pathops.rs": 172,
   "crates/deep-canvas-marks/src/pathops/tests.rs": 11,
   "crates/deep-canvas-marks/src/place.rs": 15,
   "crates/deep-canvas-marks/src/plural.rs": 35,

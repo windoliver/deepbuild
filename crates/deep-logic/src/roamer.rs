@@ -144,7 +144,10 @@ impl Roamer {
             .unwrap_or(0.0)
             .to_radians();
         let (dx, dz) = (to[0] - x, to[1] - z);
-        Some(tilt(-dx * yaw.cos() + dz * yaw.sin(), dx * yaw.sin() + dz * yaw.cos()))
+        Some(tilt(
+            -dx * yaw.cos() + dz * yaw.sin(),
+            dx * yaw.sin() + dz * yaw.cos(),
+        ))
     }
 
     fn write_position(&mut self, world: &mut World, iface: &Iface) {
@@ -153,7 +156,10 @@ impl Roamer {
         let Some((i, name)) = iface.place("units.pos") else {
             return;
         };
-        let Some(at) = world.piece.items[i].write(name).map(|r| r.offset as usize + 24 * self.me) else {
+        let Some(at) = world.piece.items[i]
+            .write(name)
+            .map(|r| r.offset as usize + 24 * self.me)
+        else {
             return;
         };
         let Some(bytes) = world.published[i].get_mut(at..at + 24) else {

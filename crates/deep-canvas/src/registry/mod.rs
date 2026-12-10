@@ -495,7 +495,6 @@ pub struct Operator {
     /// Its own arrays.
     pub writes: Vec<String>,
     pub per: Per,
-    /// The items (or the document) it has a node on; `None` is every item, or the document.
     pub applies: Option<Applies>,
     pub applies_ids: Option<operators::AppliesIds>,
     /// Its body; an operator without one is a shape only and has no node.
@@ -517,50 +516,7 @@ pub struct Operator {
     /// Its CPU time on one item, in ms, from what the item gives it to work on, charged on top of
     /// its coefficients' terms: an operator whose work grows with its item's params (#1417).
     pub cost: Option<Cost>,
-}
-
-impl Operator {
-    /// Runs once per document.
-    pub fn document(&mut self) -> &mut Self {
-        self.per = Per::Document;
-        self
-    }
-
-    /// Has a node only where `applies` says.
-    pub fn applies(&mut self, applies: Applies) -> &mut Self {
-        self.applies = Some(applies);
-        self
-    }
-
-    /// Its body.
-    pub fn run(&mut self, run: Run) -> &mut Self {
-        self.run = Some(run);
-        self
-    }
-
-    /// Isn't thread-safe: runs only on the scheduler's own thread.
-    pub fn serial(&mut self) -> &mut Self {
-        self.serial = true;
-        self
-    }
-
-    /// Its determinism class, as its steps compute it: one of [`CLASSES`].
-    pub fn determinism(&mut self, class: &'static str) -> &mut Self {
-        self.determinism = class;
-        self
-    }
-
-    /// Keys its per-item nodes on `keyed`'s value in place of their item and document.
-    pub fn keyed(&mut self, keyed: Keyed) -> &mut Self {
-        self.keyed = Some(keyed);
-        self
-    }
-
-    /// Its CPU time on an item beyond its coefficients' terms (#1417).
-    pub fn cost(&mut self, cost: Cost) -> &mut Self {
-        self.cost = Some(cost);
-        self
-    }
+    pub by_place: bool,
 }
 
 /// The determinism classes, from the one that holds on every machine to the live view's own.
