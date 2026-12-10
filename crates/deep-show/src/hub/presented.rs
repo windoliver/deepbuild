@@ -1,14 +1,19 @@
 //! Issues #806 and #2494: a presented revision as the hub hands it to the app.
 
-use deep_canvas_marks::look::Status;
-use deep_canvas_marks::scene::Palette;
+use deep_canvas_marks::look::Look;
 
 use super::*;
 
-pub(crate) struct KeptPicture {
-    doc: Value,
-    light: Palette,
-    status: Option<Status>,
+#[derive(Default)]
+pub(crate) struct LayerPictures {
+    look: Option<Look>,
+    kept: BTreeMap<(String, String), KeptPicture>,
+}
+
+struct KeptPicture {
+    rev: u64,
+    hash: String,
+    named: Option<Look>,
     size: [u16; 2],
     bound: Vec<BoundObject>,
     picture: String,
@@ -59,6 +64,13 @@ impl Hub<'_> {
         let rect = self.slot(panel)?;
         let size = snapshot::px([rect[2], rect[3]]);
         let record = self.record();
+        let mut pictures = self.layer_pictures.borrow_mut();
+        if pictures.look.as_ref() != Some(&self.look) {
+            *pictures = LayerPictures {
+                look: Some(self.look.clone()),
+                kept: BTreeMap::new(),
+            };
+        }
         let mut framed = BTreeSet::new();
         let layers: Vec<Value> = self
             .bands()
@@ -105,8 +117,8 @@ impl Hub<'_> {
                 let pictured = flat.filter(|d| {
                     three.is_none() || d["items"].as_object().is_some_and(|i| !i.is_empty())
                 });
-                let look =
-                    (over.as_ref().and_then(|(_, named)| named.as_ref())).unwrap_or(&self.look);
+                let named = over.as_ref().and_then(|(_, named)| named.as_ref());
+                let look = named.unwrap_or(&self.look);
                 // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
                 // kept in the evidence store for the app to draw, by its hash.
                 let picture = pictured.and_then(|d| {
@@ -115,16 +127,17 @@ impl Hub<'_> {
                         None => size,
                     };
                     let bound = bound_objects(d, &record);
+                    let revision = current?;
                     let key = (b.doc.clone()?, b.layer.clone());
-                    let mut pictures = self.layer_pictures.borrow_mut();
                     let unchanged = |k: &&KeptPicture| {
-                        k.doc == *d
-                            && k.light == look.light
-                            && k.status == look.status
+                        !k.hash.is_empty()
+                            && k.rev == revision.rev
+                            && k.hash == revision.hash
                             && k.size == size
                             && k.bound == bound
+                            && k.named.as_ref() == named
                     };
-                    if let Some(kept) = pictures.get(&key).filter(unchanged) {
+                    if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
                     }
                     let mut renderer = Renderer::new();
@@ -141,14 +154,14 @@ impl Hub<'_> {
                     let png = snapshot::png(renderer.raster(&prepared, size, None), size);
                     let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
                     let kept = KeptPicture {
-                        doc: d.clone(),
-                        light: look.light.clone(),
-                        status: look.status.clone(),
+                        rev: revision.rev,
+                        hash: revision.hash.clone(),
+                        named: named.cloned(),
                         size,
                         bound,
                         picture: picture.clone(),
                     };
-                    pictures.insert(key, kept);
+                    pictures.kept.insert(key, kept);
                     Some(picture)
                 });
                 out["doc"] = json!(b.doc);
@@ -160,7 +173,7 @@ impl Hub<'_> {
                 out
             })
             .collect();
-        Some(json!({
+        let mut presented = json!({
             "doc": doc,
             "rev": row.rev,
             "hash": hash,
@@ -170,7 +183,8 @@ impl Hub<'_> {
             "items": items,
             "panel": panel,
             "rect": rect,
-            "layers": layers,
-        }))
+        });
+        presented["layers"] = Value::Array(layers);
+        Some(presented)
     }
 }
