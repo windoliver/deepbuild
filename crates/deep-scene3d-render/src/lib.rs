@@ -5067,16 +5067,8 @@ impl Renderer {
         self.bind_lent(device);
         self.sky = scene.sky.as_ref().is_some_and(|s| s.draws_background());
         self.prepare_puffs(device, scene);
-        if self.sky && self.sky_pipeline.is_none() {
-            self.sky_pipeline = Some(backdrop::sky_pipeline(
-                &device.device,
-                self.families.samples,
-                &self.scene_module,
-                &self.solid_layout,
-                self.planted.forward_z,
-            ));
-            self.compiled += 1;
-            self.names.push(SKY_PASS);
+        if self.sky {
+            self.compile_sky(device);
         }
         let shader = (self.families.samples, self.planted.forward_z);
         let view = (&camera, internal);
