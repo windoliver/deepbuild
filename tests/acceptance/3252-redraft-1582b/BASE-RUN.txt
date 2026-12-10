@@ -1,0 +1,11 @@
+Base f982cff48a, Dec 9 2026, on this Mac, inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>) that ran the 65, 1580, 3252, 3827 and 1945 redrafts one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/3252-redraft-1582b
+
+ ✓ surfaces.test.ts > #3252 AC6 #3252.509d46ea > #3252.509d46ea the receipt, the announced line and the channel's summary of one 30 s hold read the same number 6642ms
+ ✓ surfaces.test.ts > #3252 AC6 #3252.509d46ea > #3252.509d46ea a planted receipt that prints 10 under a 30 s setting (receipt-prints-ten) fails, naming the receipt 4702ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:41:21
+   Duration  12.11s (tests 96%, transform 3%, import 1%)

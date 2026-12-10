@@ -12,7 +12,7 @@
   "benchmarks/canvas-world.mjs": 12,
   "benchmarks/canvas.mjs": 161,
   "benchmarks/catalog.mjs": 15,
-  "benchmarks/channels.mjs": 12,
+  "benchmarks/channels.mjs": 11,
   "benchmarks/cities.mjs": 14,
   "benchmarks/claude-code.mjs": 11,
   "benchmarks/code-film.mjs": 23,
