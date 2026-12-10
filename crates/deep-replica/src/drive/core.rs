@@ -126,8 +126,8 @@ fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn refused(code: &str, message: impl Into<String>) -> Value {
-    json!({"code": code, "message": message.into()})
+fn refused(code: &str, remediation: impl Into<String>) -> Value {
+    json!({"code": code, "remediation": remediation.into()})
 }
 
 /// One event of an `input` call, as the canvas core reads it: a press, a move, a release or a key.
@@ -215,7 +215,7 @@ impl Core {
             id: session.to_owned(),
         };
         let document = stamp(payload, &doc, &writer, session).map_err(|issues| {
-            json!({"code": "bad_doc", "message": "the document names a layer or a writer",
+            json!({"code": "bad_doc", "remediation": "the document names a layer or a writer",
                 "issues": issues.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>()})
         })?;
         let canonical = deep_canvas::document::canonical(&document)

@@ -40,6 +40,7 @@ mod sources;
 mod subset;
 mod web;
 mod web_sound;
+mod wide;
 mod work;
 pub(crate) use web::full_player;
 
@@ -198,7 +199,7 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 21] = [
+const CODEC_PLANTS: [&str; 23] = [
     "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
@@ -221,6 +222,8 @@ const CODEC_PLANTS: [&str; 21] = [
     "reader_pads_last_packet",
     // #1488: every still decoder ignores a photo's EXIF orientation (media::plant_images).
     "decoder_ignores_orientation",
+    "hdr_tags_bt709",
+    "hdr_video_clamps",
 ];
 
 /// #501's wrong programs, #1897's and #157's, by the names their acceptance suites give them.
@@ -428,7 +431,7 @@ impl Hub<'_> {
             let (rgba, _, size) = match sides {
                 Some(sides) => self.film_rgba(&drawing, size, &sides, doc, (opaque, Some(t)))?,
                 None if opaque => self.printed_frame(doc, t, &drawing, size)?,
-                None => self.canonical_rgba(&drawing, size, opaque)?,
+                None => self.canonical_rgba(&drawing, doc, size, opaque)?,
             };
             (rgba, size)
         };
@@ -456,7 +459,7 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
     ) -> Result<(Vec<u8>, crate::snapshot::Drawn, [u16; 2]), Unfit> {
         let Some(def) = self.print_look(doc, None) else {
-            return self.canonical_rgba(drawing, size, true);
+            return self.canonical_rgba(drawing, doc, size, true);
         };
         let drawn = self
             .renderer
@@ -465,7 +468,7 @@ impl Hub<'_> {
         let Some(mut rgba) =
             self.print_part(&def, doc, &drawn.part(drawn.view, true, false), px, t)?
         else {
-            return self.canonical_rgba(drawing, size, true);
+            return self.canonical_rgba(drawing, doc, size, true);
         };
         self.caption_over(&mut rgba, px);
         let status = self
@@ -581,6 +584,9 @@ pub struct Job {
     /// #169: the page's own clips are tagged with their pixels' transfer, sRGB, so a browser
     /// draws them as it draws the page's stills; never read from a request.
     pub srgb: bool,
+    pub color: String,
+    pub bit_depth: u64,
+    pub mastering: Value,
     /// #518: `tool: name@version`, the encode tool that encodes in place of the first qualified
     /// one for the codec, and `brief: {tools}`, the tools the brief pins.
     pub tool: Option<String>,
@@ -630,6 +636,9 @@ impl Default for Job {
             dieline: Value::Null,
             page: Value::Null,
             srgb: false,
+            color: "bt709".into(),
+            bit_depth: 8,
+            mastering: Value::Null,
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
@@ -818,6 +827,18 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .cloned()
             .unwrap_or(Value::Null),
         srgb: false,
+        color: match video.and_then(|v| v.get("color")) {
+            None => "bt709".into(),
+            Some(c) => c.as_str()?.to_string(),
+        },
+        bit_depth: match video.and_then(|v| v.get("bit_depth")) {
+            None => 8,
+            Some(d) => d.as_u64()?,
+        },
+        mastering: video
+            .and_then(|v| v.get("mastering"))
+            .cloned()
+            .unwrap_or(Value::Null),
         tool: crate::optional(c.get("tool"), |t| Some(t.as_str()?.to_string()))?,
         pins: c
             .get("brief")

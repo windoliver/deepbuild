@@ -27,7 +27,7 @@ impl Card {
             if let Err(error) = sent {
                 let _ = card.update(cx, |card, cx| {
                     let refused = match &error {
-                        HubError::Refused(refusal) => refusal["message"].as_str(),
+                        HubError::Refused(refusal) => crate::hub::refusal_words(refusal),
                         _ => None,
                     };
                     card.failed = Some(refused.map_or_else(|| why(&error), str::to_owned).into());

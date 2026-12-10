@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/engine",
   "version": "1.0.0",
-  "digest": "d1:b1cc572721e95e1a43e688dc1ea07c898f682e6a665e25d9c8a7c112d1444d6e",
+  "digest": "d1:420a68fc59414de2a58e8bb2bc5202d4a15714c62c3c973db655e41684f05677",
   "checks": [
     "simplify.shading",
     "simplify.levels",

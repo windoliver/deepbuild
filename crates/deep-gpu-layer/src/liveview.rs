@@ -214,9 +214,9 @@ impl Kit {
 
 /// One pass as the frame's meter reads it: its name, its view, and its interval in timestamp
 /// ticks or, without timestamps, in CPU encode time.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Mark {
-    pub name: &'static str,
+    pub name: Arc<str>,
     pub session: usize,
     /// CPU encode time, in ns from the frame's start.
     pub cpu: [u64; 2],
@@ -247,7 +247,7 @@ impl Timer {
         });
         Timer {
             query,
-            marks: [Mark::default(); MAX_PASSES],
+            marks: std::array::from_fn(|_| Mark::default()),
             n: 0,
             origin: Instant::now(),
             resolved_in_frame: false,
@@ -280,13 +280,13 @@ impl Timer {
     }
 
     /// Starts timing a pass; `None` once a frame has more passes than the set holds.
-    pub fn start(&mut self, name: &'static str, session: usize) -> Option<usize> {
+    pub fn start(&mut self, name: impl Into<Arc<str>>, session: usize) -> Option<usize> {
         if self.n >= MAX_PASSES {
             return None;
         }
         let i = self.n;
         self.marks[i] = Mark {
-            name,
+            name: name.into(),
             session,
             cpu: [self.since(), 0],
             ticks: [0, 0],
@@ -541,8 +541,8 @@ struct LiveTimes<'a> {
 }
 
 impl Times for LiveTimes<'_> {
-    fn start(&mut self, mark: &'static str, _: &mut wgpu::CommandEncoder) -> Option<usize> {
-        self.timer.start(mark, self.session)
+    fn start(&mut self, mark: &Arc<str>, _: &mut wgpu::CommandEncoder) -> Option<usize> {
+        self.timer.start(mark.clone(), self.session)
     }
     fn render(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         self.timer.writes(i)
@@ -1257,7 +1257,7 @@ impl View {
                 canonical,
             )
         });
-        let early = |r: &Rec| item_of_mark(r.mark).is_some_and(|i| self.ops.early.contains(i));
+        let early = |r: &Rec| item_of_mark(&r.mark).is_some_and(|i| self.ops.early.contains(i));
         if let Some((_, recs, _)) = &planned {
             let mut times = LiveTimes { timer, session };
             for r in recs.iter().filter(|r| early(r)) {

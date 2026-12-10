@@ -162,6 +162,7 @@ pub fn plant_row(plant: Option<RowPlant>) {
 
 thread_local! {
     /// The views you installed that draw inside a shipped view, by area (#1454).
+    // fixed: the installed views drawn inside shipped views, placed when the hub first answers
     static PLACED: RefCell<Vec<(String, AnyView)>> = const { RefCell::new(Vec::new()) };
     /// The app's canvas panel, on a session's page (#1454).
     static CANVAS: RefCell<Option<Entity<CanvasPanel>>> = const { RefCell::new(None) };
@@ -175,6 +176,7 @@ pub fn set_canvas(panel: Entity<CanvasPanel>) {
 thread_local! {
     /// The views you installed in the `sidebar` area, by name: each opens as a page from ⌘K and the View menu and adds
     /// nothing to the list (#1461).
+    // fixed: the installed sidebar and tab views, placed when the hub first answers
     static PAGES: RefCell<Vec<(String, AnyView)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -299,11 +301,21 @@ pub struct Shipped {
 }
 
 #[cfg(feature = "fixtures")]
+static VIEW_NAMES_HELD: deep_canvas::gauge::Gauge = deep_canvas::gauge::Gauge::new(
+    "VIEW_NAMES", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    deep_canvas::gauge::Place::Heap,
+    256,
+    6_144,
+);
+
+#[cfg(feature = "fixtures")]
 thread_local! {
     /// How many of the list's rows the sidebar built since a replica last took the count (#1482).
     static ROWS_BUILT: Cell<u64> = const { Cell::new(0) };
     /// Each shipped view's name, by its entity, for a replica's frame report.
-    static VIEW_NAMES: RefCell<HashMap<EntityId, &'static str>> = RefCell::new(HashMap::new());
+    // cache: entries 256, bytes 6_144
+    static VIEW_NAMES: RefCell<deep_canvas::gauge::Kept<EntityId, &'static str>> =
+        RefCell::new(deep_canvas::gauge::Kept::new(&VIEW_NAMES_HELD));
 }
 
 /// The list's rows built since the last call, which a replica reads once a frame (#1482).
@@ -315,7 +327,7 @@ pub fn take_rows_built() -> u64 {
 /// The name a shipped view registered under, once it has rendered.
 #[cfg(feature = "fixtures")]
 pub fn view_name(entity: EntityId) -> Option<&'static str> {
-    VIEW_NAMES.with(|names| names.borrow().get(&entity).copied())
+    VIEW_NAMES.with(|names| names.borrow().peek(&entity).copied())
 }
 
 #[cfg(feature = "fixtures")]
@@ -1363,6 +1375,7 @@ impl Focusable for Shipped {
 
 thread_local! {
     /// Each shipped view laid out since [`forget_drawn`], by its panel name, with its bounds.
+    // cache: entries one per shipped view's panel name, bytes a static name and its bounds each
     static DRAWN: RefCell<Vec<(&'static str, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -1384,6 +1397,7 @@ pub(crate) fn forget_drawn() {
 
 thread_local! {
     /// What [`forget_drawn`] cleared: where the views laid out before it were (#1482).
+    // cache: entries one per shipped view's panel name, bytes a static name and its bounds each
     static LEFT: RefCell<Vec<(&'static str, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -1431,6 +1445,7 @@ pub(crate) fn observed_as(
 
 thread_local! {
     /// The sidebar row the keys reach, by its id, as the sidebar last drew it: none while keys go elsewhere.
+    // cache: entries 1, bytes one row ID
     static RING: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The keys of the session page's Terminal tab, once one opened (#1460).
     static TERMINAL_KEYS: RefCell<Option<FocusHandle>> = const { RefCell::new(None) };
@@ -1509,10 +1524,13 @@ thread_local! {
     /// The page's keys, the page region's view's, with the view's kind.
     static PAGE_KEYS: RefCell<Option<(Kind, FocusHandle)>> = const { RefCell::new(None) };
     /// The list's rows as the keyboard walks them, as last drawn.
+    // cache: entries one per row the list last drew, bytes those rows' IDs and titles and projects and addresses
     static LIST_ROWS: RefCell<Vec<ListRow>> = const { RefCell::new(Vec::new()) };
     /// The list's rows as last drawn, which focus follows a row that leaves by.
+    // cache: entries one per row the list last drew, bytes those rows' IDs
     static LAST_ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The ask row the pointer is over, for #1462's planted hover-only control.
+    // cache: entries 1, bytes one row ID
     static HOVERED: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
@@ -1886,7 +1904,12 @@ impl Render for Shipped {
         let reach = crate::notify::reach();
         let name = self.kind.name();
         #[cfg(feature = "fixtures")]
-        VIEW_NAMES.with(|names| names.borrow_mut().insert(cx.entity_id(), name));
+        VIEW_NAMES.with(|names| {
+            let mut names = names.borrow_mut();
+            names.turn();
+            names.insert(cx.entity_id(), name, 24);
+            names.evict();
+        });
         // A page in the center takes the keys F6 gives it (#1462): Esc gives them back to the list, and a printable key
         // goes to the box.
         let is_page = !matches!(self.kind, Kind::Sidebar | Kind::Line) && !self.popped;

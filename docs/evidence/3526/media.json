@@ -1,0 +1,26 @@
+[
+  {
+    "name": "taste-card-1-change.png",
+    "bytes": 273594,
+    "sha256": "5f3b564425328c48e4cd43930f4661217e58a0be1a4557e657d09a2904e31d0d",
+    "commit": "0943b566f2f45fc9210fb0dbea7fc3d9eb23db2b"
+  },
+  {
+    "name": "taste-card-1-merge-base.png",
+    "bytes": 273594,
+    "sha256": "5f3b564425328c48e4cd43930f4661217e58a0be1a4557e657d09a2904e31d0d",
+    "commit": "0943b566f2f45fc9210fb0dbea7fc3d9eb23db2b"
+  },
+  {
+    "name": "taste-card-2-change.png",
+    "bytes": 274182,
+    "sha256": "8ac90e18d0626bf4c666123f2bef2cd4957e695ee6a5298f3809c46ed409fe57",
+    "commit": "0943b566f2f45fc9210fb0dbea7fc3d9eb23db2b"
+  },
+  {
+    "name": "taste-card-2-merge-base.png",
+    "bytes": 274182,
+    "sha256": "8ac90e18d0626bf4c666123f2bef2cd4957e695ee6a5298f3809c46ed409fe57",
+    "commit": "0943b566f2f45fc9210fb0dbea7fc3d9eb23db2b"
+  }
+]

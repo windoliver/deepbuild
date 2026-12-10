@@ -12,6 +12,7 @@ use crate::states::{State, Table, SEND_BACKS};
 
 /// The word list: each internal word with its plain word, longest first, so "pull request" is named before "PR".
 pub fn words() -> &'static [(String, String)] {
+    // fixed: the plain-words list, read on first use
     static WORDS: OnceLock<Vec<(String, String)>> = OnceLock::new();
     WORDS.get_or_init(|| {
         let list: Value = serde_json::from_str(include_str!("../../../contracts/plain-words.json"))
@@ -115,6 +116,7 @@ pub fn problem(table: &Table, session: &str) -> Option<(String, String)> {
 pub fn planted(name: &str) -> bool {
     #[cfg(feature = "env-plants")]
     {
+        // fixed: DEEP_HUB_PLANT, read on first use
         static PLANT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         PLANT
             .get_or_init(|| std::env::var("DEEP_HUB_PLANT").ok())

@@ -121,7 +121,7 @@ fn refusals(doc: &Value, id: &str, _: &Value) -> Vec<Raised> {
 }
 
 fn item(id: &str, kind: &str, order: &str, params: Value) -> Value {
-    json!({"id": id, "kind": kind, "layer": "kit", "name": id, "order": order, "params": params})
+    json!({"id": id, "kind": kind, "name": id, "order": order, "params": params})
 }
 
 fn tent(id: &str, order: &str, pages: [&str; 2]) -> (Value, Value) {
@@ -164,7 +164,6 @@ fn fixture(id: &str, cards: &[(&str, [&str; 2])]) -> Value {
     json!({"format": 1, "id": id, "profile": "figure", "title": format!("The popup module's fixture {id}"),
         "description": "A spread whose cards the glued constraint poses.", "size": [640, 480],
         "requires": {"modules": {"popup": "^1"}},
-        "layers": {"kit": {"writer": "agent-a", "title": "Kit", "order": "a0"}},
         "items": items, "constraints": constraints})
 }
 

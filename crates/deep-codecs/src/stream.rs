@@ -238,9 +238,11 @@ fn video<R: BufRead, W: Write>(
     let shown = t.presented(movie, true);
     let (w, h) = (t.entry.width as usize, t.entry.height as usize);
     let alpha = &t.entry.fourcc == b"ap4h";
+    let depth = crate::color::depth(&t.entry.fourcc, t.entry.config.as_ref());
     let bytes = match (out.bgra, alpha) {
         (true, _) => w * h * 4,
         (false, true) => w * h * 2,
+        (false, false) if depth > 8 => w * h * 2,
         (false, false) => w * h,
     };
     let color = track_color(t, planted);
@@ -254,8 +256,9 @@ fn video<R: BufRead, W: Write>(
         .filter(|(_, (s, _))| t.samples[*s].key)
         .map(|(k, _)| k)
         .collect();
+    let light = crate::hdr_video::light_json(&t.entry.light);
     if let Some((head, _)) = out.head.as_mut() {
-        head["video"] = json!({"codec": codec(&t.entry.fourcc), "size": [w, h],
+        head["video"] = json!({"codec": codec(&t.entry.fourcc), "size": [w, h], "depth": depth, "light": light,
             "timescale": t.timescale, "colr": colr, "color": color, "decoded_range": null,
             "edits": edits(&t.edits), "first_cts": t.samples.first().map(|s| s.cts),
             "frames": shown.len(), "sync": sync, "alpha": alpha, "bytes": bytes,
@@ -418,6 +421,16 @@ fn planes<R, W>(
             }
             luma.extend(alpha);
             Ok((luma, "limited"))
+        }
+        f @ (b"x420" | b"xf20" | b"sv22") if !out.bgra => {
+            let range = if f == b"xf20" { "full" } else { "limited" };
+            let mut luma = Vec::with_capacity(w * h * 2);
+            for y in 0..h {
+                for v in px.row(0, y, 2 * w).as_chunks::<2>().0 {
+                    luma.extend((u16::from_le_bytes(*v) >> 6).to_le_bytes());
+                }
+            }
+            Ok((luma, range))
         }
         other => Err(format!(
             "the decoder gave {}, which the stream doesn't read",

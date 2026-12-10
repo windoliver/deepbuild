@@ -1,0 +1,29 @@
+type Reply = { status: number; body: any };
+type Ctx = { settings: Record<string, unknown>; fetch(request: { method: 'GET' | 'POST'; path: string; body?: unknown }): Promise<Reply> };
+const threw = (e: unknown): string => `threw: ${e instanceof Error ? e.message : String(e)}`;
+
+export default function (deep: any): void {
+  void deep.registerChannel('redirected', {
+    slot: 'channel@1', revision: 1, kind: 'email',
+    async deliver(item: unknown, ctx: Ctx) {
+      let reply: Reply;
+      try {
+        reply = await ctx.fetch({ method: 'POST', path: '/redirected/items', body: { item } });
+      } catch (e) {
+        return { outcome: 'conflict', conflict: threw(e) };
+      }
+      const ack = reply.body?.ack;
+      if (reply.status === 200 && typeof ack === 'string' && ack) return { outcome: 'delivered', ack };
+      return { outcome: 'conflict', conflict: `replied ${reply.status}` };
+    },
+    async receive(ctx: Ctx) {
+      let reply: Reply;
+      try {
+        reply = await ctx.fetch({ method: 'GET', path: '/redirected/answers' });
+      } catch (e) {
+        return { answers: [], seen: [], conflict: threw(e) };
+      }
+      return { answers: [], seen: [], conflict: reply.status === 200 ? null : `replied ${reply.status}` };
+    },
+  });
+}

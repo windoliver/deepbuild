@@ -107,7 +107,7 @@ struct Job {
 
 enum Turn {
     Answer(Value),
-    Beside(Beside),
+    Beside(Box<Beside>),
 }
 
 struct Answers {
@@ -233,7 +233,7 @@ fn play_lines<'scope>(
                     seq,
                     id,
                     ran,
-                    beside,
+                    beside: *beside,
                 }),
             }
             let Ok(next) = read.recv() else {
@@ -751,7 +751,7 @@ impl CanvasSide {
         if elsewhere {
             return (
                 ran,
-                Turn::Beside(self.beside(hub, Work::Call(parsed), played)),
+                Turn::Beside(Box::new(self.beside(hub, Work::Call(parsed), played))),
             );
         }
         query::set_room(room);
@@ -778,7 +778,7 @@ impl CanvasSide {
             hub::Played::Drawing(back) => {
                 return (
                     ran,
-                    Turn::Beside(self.beside(hub, Work::Back(back), played)),
+                    Turn::Beside(Box::new(self.beside(hub, Work::Back(back), played))),
                 );
             }
         };
@@ -918,6 +918,7 @@ impl hub::Hub<'_> {
             forms: self.forms,
             loads: BTreeMap::new(),
             compares: self.compares,
+            layer_pictures: self.layer_pictures,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,

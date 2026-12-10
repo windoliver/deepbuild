@@ -131,6 +131,7 @@ type VetKey = (String, String, String, PathBuf, String);
 
 thread_local! {
     /// #1172: each pack version this process's pack check passed, by what it depends on.
+    // cache: entries one per pack version and set of packs held beside it, bytes each check's rows
     static VETTED: std::cell::RefCell<std::collections::HashMap<VetKey, Vetted>> = Default::default();
 }
 

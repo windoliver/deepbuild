@@ -80,6 +80,7 @@ impl Player {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&JsValue::from_str(&format!("the player stopped: {info}")));
         }));
+        // fixed: the sealed module set, made once when the page's player starts
         let sealed: &'static Sealed = Box::leak(Box::new(crate::seal::sealed().map_err(fail)?));
         Ok(Player {
             sealed,
