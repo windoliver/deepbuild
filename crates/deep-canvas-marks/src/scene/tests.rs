@@ -545,3 +545,22 @@ fn a_template_of_words_wraps_at_its_box_and_one_showing_a_number_stays_on_one_li
         "lines a template of words and one of a number take in a 120 u box"
     );
 }
+
+#[test]
+fn a_groups_blend_modes_are_the_cores_in_its_order() {
+    let names: Vec<&str> = Blend::ALL.iter().map(|(n, _)| *n).collect();
+    assert_eq!(names, deep_canvas::blend::MODES, "Blend::ALL's names");
+    for (i, (name, blend)) in Blend::ALL.iter().enumerate() {
+        assert_eq!(*blend as usize, i, "{name} is Blend::ALL's {i}th");
+        assert_eq!(
+            deep_canvas::blend::index(name),
+            Some(i as u32),
+            "{name}: the number blend_mix draws it by"
+        );
+    }
+    assert_eq!(
+        Blend::Subtract as u32,
+        deep_canvas::blend::FIRST_GPU_ONLY,
+        "the first GPU-only mode"
+    );
+}

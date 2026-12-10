@@ -141,8 +141,10 @@ impl Hub<'_> {
         }
         let at = field.unwrap_or_else(|| "maps".into());
         let path = root.join(&sha[..2]).join(&sha[2..]);
-        let out =
-            std::env::temp_dir().join(format!("deep-show-map-{}-{sha}-{role}", std::process::id()));
+        let out = std::env::temp_dir().join(format!(
+            "{}-{sha}-{role}",
+            crate::evidence::own("deep-show-map")
+        ));
         let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
                          "bc": cfg!(target_os = "macos") && of.block_format(), "out": out});
         let (reply, _) = self.media_job(DECODE_WORKER, job);

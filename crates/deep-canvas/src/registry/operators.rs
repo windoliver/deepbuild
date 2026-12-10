@@ -1,4 +1,4 @@
-use super::{Operator, Per, Registrar};
+use super::{Applies, Cost, Keyed, Operator, Per, Registrar, Run, StepRate};
 
 impl Registrar {
     pub fn operator(
@@ -23,12 +23,63 @@ impl Registrar {
             determinism: "exact",
             keyed: None,
             cost: None,
+            by_place: false,
         });
         self.operators.last_mut().expect("just pushed")
     }
 }
 
 impl Operator {
+    pub fn document(&mut self) -> &mut Self {
+        self.per = Per::Document;
+        self
+    }
+
+    pub fn applies(&mut self, applies: Applies) -> &mut Self {
+        self.applies = Some(applies);
+        self
+    }
+
+    pub fn applies_by_place(&mut self, applies: Applies) -> &mut Self {
+        self.by_place = true;
+        self.applies(applies)
+    }
+
+    pub fn run(&mut self, run: Run) -> &mut Self {
+        self.run = Some(run);
+        self
+    }
+
+    pub fn serial(&mut self) -> &mut Self {
+        self.serial = true;
+        self
+    }
+
+    pub fn steps(&mut self, flicks: i64) -> &mut Self {
+        self.step = Some(flicks);
+        self.per = Per::Document;
+        self
+    }
+
+    pub fn steps_at(&mut self, flicks: i64, rate: StepRate) -> &mut Self {
+        self.rate = Some(rate);
+        self.steps(flicks)
+    }
+
+    pub fn determinism(&mut self, class: &'static str) -> &mut Self {
+        self.determinism = class;
+        self
+    }
+
+    pub fn keyed(&mut self, keyed: Keyed) -> &mut Self {
+        self.keyed = Some(keyed);
+        self
+    }
+
+    pub fn cost(&mut self, cost: Cost) -> &mut Self {
+        self.cost = Some(cost);
+        self
+    }
     pub fn fixed_blocks(&mut self, blocks: usize) -> &mut Self {
         self.blocks = Some(blocks.max(1));
         self

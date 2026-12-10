@@ -7,7 +7,7 @@ use deep_app::record::{self, RecordReader};
 use deep_app::views::{Layout, Shell};
 use deep_shell::ui::test::{snapshots, TestWindowExt as _};
 use deep_shell::ui::{
-    point, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId, TestAppContext, WindowBounds, WindowOptions,
+    point, px, size, AnyWindowHandle, Bounds, ElementId, TestAppContext, WindowBounds, WindowOptions,
 };
 
 use crate::hub::StandIn;
@@ -30,7 +30,7 @@ pub fn open(cx: &mut TestAppContext, hub: &StandIn) -> (AnyWindowHandle, MutexGu
     record::install(reader);
     deep_app::setup::assume_finished();
     deep_app::views::set_clock(NOW);
-    cx.update(|cx| deep_app::init(cx));
+    cx.update(deep_app::init);
     let window: AnyWindowHandle = cx
         .update(|cx| {
             cx.open_window(

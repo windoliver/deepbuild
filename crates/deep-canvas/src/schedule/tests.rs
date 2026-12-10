@@ -1,6 +1,7 @@
 //! The scheduler's own tests: a panic freezes only its session, and a revision stamps each dirty
 //! class its change falls in.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
@@ -23,10 +24,10 @@ fn register_boom(r: &mut Registrar) {
         });
 }
 
-fn boom() -> Module {
+fn module(name: &str, register: fn(&mut Registrar)) -> Module {
     Module {
         manifest: Manifest {
-            name: "boom".into(),
+            name: name.into(),
             version: Semver {
                 major: 1,
                 minor: 0,
@@ -34,16 +35,20 @@ fn boom() -> Module {
             },
             core: Range::parse("*").expect("a range"),
             depends_on: BTreeMap::new(),
-            feature: "boom".into(),
+            feature: name.into(),
             license: "Apache-2.0".into(),
-            implements: "boom@1".into(),
+            implements: format!("{name}@1"),
             implementation: crate::registry::Implementation::reference(
-                "boom",
+                name,
                 crate::registry::Semver::parse("1.0.0").expect("a version"),
             ),
         },
-        register: register_boom,
+        register,
     }
+}
+
+fn boom() -> Module {
+    module("boom", register_boom)
 }
 
 fn board(boom: bool) -> Value {
@@ -407,4 +412,50 @@ fn reached_as_whole(pooled: bool) {
         assert_eq!(ran.0, ran.1, "revision {k} runs as many nodes");
         assert_eq!(seen(&whole, &s), seen(&items, &s2), "revision {k}");
     }
+}
+
+thread_local! {
+    static PLACES_READ: Cell<usize> = const { Cell::new(0) };
+}
+
+fn holds_a_child(doc: &Value, id: &str, _: &Value) -> bool {
+    doc["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, item)| {
+            PLACES_READ.with(|read| read.set(read.get() + 1));
+            item["parent"] == id
+        })
+}
+
+fn register_parents(r: &mut Registrar) {
+    r.array("parents.out", "f64", "item", "geometry", "items");
+    r.operator("out", "items", &["self"], &["parents.out"])
+        .applies_by_place(holds_a_child)
+        .run(|v| v.write("parents.out", Val::typed(1.0f64)));
+}
+
+fn places_read_revising_one_item(items: usize) -> usize {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("parents", register_parents))
+        .seal()
+        .expect("seals");
+    let mut s = Scheduler::new(&sealed, Options::default());
+    let mut doc = family(items);
+    let mut session = Session::new(0, BTreeMap::new());
+    session.load(&mut s, &doc);
+    session.frame(&mut s, 0, &default_view(&doc));
+    doc["items"]["i000"]["at"]["pos"] = json!([9, 9, 0]);
+    PLACES_READ.with(|read| read.set(0));
+    assert!(session.revise_items(&mut s, &doc, &["i000"], &[]).is_some());
+    PLACES_READ.with(Cell::get)
+}
+
+#[test]
+fn a_revision_of_one_item_reads_no_more_places_on_a_board_ten_times_larger() {
+    assert_eq!(
+        places_read_revising_one_item(100),
+        places_read_revising_one_item(1_000)
+    );
 }

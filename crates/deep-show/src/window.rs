@@ -16,6 +16,7 @@ use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::snapshot::Unfit;
 
 /// The card's own order key in the shell's band: what an order-key-only sort compares it by.
 const CARD_ORDER: &str = "a0";
@@ -371,6 +372,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     let record = hub.record();
     let mut keyed: Vec<(String, Entry)> = Vec::new();
     let mut items = Vec::new();
+    let mut placeholders = Vec::new();
     for row in hub.bands() {
         let Some(doc) = row.doc.as_ref() else {
             keyed.push((CARD_ORDER.into(), Entry::Card));
@@ -432,6 +434,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             Some((Value::Object(form), at)) => (form, at),
             _ => (stamped, t),
         };
+        let mut reason = None;
         let rgba = if deep_canvas_scene3d::scene::has_3d(&Value::Object(stamped.clone())) {
             // A 3D writer layer draws natively on the GPU (#378), its frame scaled to fit the
             // panel from the top left as a 2D layer's is.
@@ -452,35 +455,48 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
             hub.lens_into(&panel_id, &mut live, t);
-            let Ok(frame) = hub.evaluate3d(&live, t, drawn_size) else {
-                continue;
-            };
-            let Some(mut drawn) = hub.gpu3().and_then(|g| g.draw(&frame)) else {
-                continue;
-            };
-            let scene = frame.staged.scene;
-            for (id, b) in scene.boxes() {
-                let b = b.map(|v| v / scale);
-                let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
-                items.push(json!({"id": id, "layer": row.layer, "box": at}));
-            }
-            // Its 2D items over the 3D frame, as render-back draws them.
-            if let Some(d) = &session_drawn {
-                let over = hub.renderer.raster(d, drawn_size, None);
-                crate::snapshot::over(&mut drawn, &over);
-                // #903: then the tour's pointer.
-                if let Some(form) = hub.played_form(doc) {
-                    hub.pointer_over(&form, t, &mut drawn, drawn_size);
+            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|frame| {
+                let unsupported = || Unfit {
+                    code: "unsupported_platform",
+                    path: String::new(),
+                };
+                let gpu = hub.gpu3().ok_or_else(unsupported)?;
+                let _ = gpu.raised();
+                let drawn = gpu.draw(&frame).ok_or_else(unsupported)?;
+                gpu.raised()?;
+                Ok((frame, drawn))
+            });
+            match drawn {
+                Err(u) => {
+                    reason = Some(u);
+                    deep_gpu::meter::placeholder_picture(size.map(u32::from))
+                }
+                Ok((frame, mut drawn)) => {
+                    let scene = frame.staged.scene;
+                    for (id, b) in scene.boxes() {
+                        let b = b.map(|v| v / scale);
+                        let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                        items.push(json!({"id": id, "layer": row.layer, "box": at}));
+                    }
+                    // Its 2D items over the 3D frame, as render-back draws them.
+                    if let Some(d) = &session_drawn {
+                        let over = hub.renderer.raster(d, drawn_size, None);
+                        crate::snapshot::over(&mut drawn, &over);
+                        // #903: then the tour's pointer.
+                        if let Some(form) = hub.played_form(doc) {
+                            hub.pointer_over(&form, t, &mut drawn, drawn_size);
+                        }
+                    }
+                    // #1217: the panel's measure, the viewer's own, over its frame.
+                    hub.measure_over(&panel_id, &scene, &mut drawn, drawn_size);
+                    let (pw, dw) = (usize::from(size[0]) * 4, usize::from(drawn_size[0]) * 4);
+                    let mut rgba = vec![0u8; pw * usize::from(size[1])];
+                    for (y, line) in drawn.chunks_exact(dw).enumerate() {
+                        rgba[y * pw..y * pw + dw].copy_from_slice(line);
+                    }
+                    rgba
                 }
             }
-            // #1217: the panel's measure, the viewer's own, over its frame.
-            hub.measure_over(&panel_id, &scene, &mut drawn, drawn_size);
-            let (pw, dw) = (usize::from(size[0]) * 4, usize::from(drawn_size[0]) * 4);
-            let mut rgba = vec![0u8; pw * usize::from(size[1])];
-            for (y, line) in drawn.chunks_exact(dw).enumerate() {
-                rgba[y * pw..y * pw + dw].copy_from_slice(line);
-            }
-            rgba
         } else {
             // #903: a document its session draws shows its tour's pointer over its layers.
             let toured = session_drawn.as_ref().and_then(|_| hub.played_form(doc));
@@ -539,7 +555,15 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
             (text, word, at)
         });
-        let overlay = hub.window_overlay(&panel_id);
+        let mut overlay = hub.window_overlay(&panel_id);
+        if let Some(u) = reason {
+            placeholders
+                .push(json!({"doc": doc, "layer": row.layer, "code": u.code, "path": u.path}));
+            overlay.push(match u.path.as_str() {
+                "" => u.code.to_string(),
+                path => format!("{} at {path}", u.code),
+            });
+        }
         keyed.push((
             key,
             Entry::Layer {
@@ -603,11 +627,15 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     if image.save(out).is_err() {
         return refused("not_written");
     }
-    json!({
+    let mut reply = json!({
         "ok": true,
         "width": image.width(),
         "height": image.height(),
         "replies": replies,
         "items": items,
-    })
+    });
+    if !placeholders.is_empty() {
+        reply["placeholders"] = json!(placeholders);
+    }
+    reply
 }

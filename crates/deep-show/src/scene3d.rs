@@ -108,7 +108,13 @@ impl Shown {
 /// without its cutaway (Hub::shown3d draws that one).
 pub const AS_BOXES: &str = "visible_table_as_boxes";
 pub const BEFORE_CUTAWAY: &str = "visible_picks_before_cutaway";
-pub const PLANTED: [&str; 7] = [
+pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
+pub const NO_GPU: &str = "gpu_absent";
+pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
+pub const PLANTED: [&str; 10] = [
+    RAISES_VALIDATION,
+    NO_GPU,
+    ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
     AS_BOXES,
     "visible_px_from_box",
@@ -315,6 +321,9 @@ impl Gpu3 {
         planted: Option<String>,
         wrong: Planted,
     ) -> Option<Gpu3> {
+        if planted.as_deref() == Some(NO_GPU) {
+            return None;
+        }
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
         let renderer = Renderer::new(&device, wrong);
@@ -371,6 +380,14 @@ impl Gpu3 {
         // The plain draw goes last even under readouts, so the ids, picks and light the renderer
         // keeps for `targets`, `picks` and `light` are the frame's own, not its labels'.
         let plain = self.offscreen(scene, look, true)?;
+        if self.planted.as_deref() == Some(RAISES_VALIDATION) {
+            drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(RAISES_VALIDATION),
+                size: 4,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+                mapped_at_creation: false,
+            }));
+        }
         let bytes = over.unwrap_or(plain);
         // #463: the look's operator finish, over the finished frame.
         let (mut bytes, _) = frame
@@ -379,6 +396,16 @@ impl Gpu3 {
             .ok()?;
         deep_gpu::surface::swap_red_blue(&mut bytes);
         Some(bytes)
+    }
+
+    pub fn raised(&self) -> Result<(), Unfit> {
+        match self.device.take_raised().into_iter().next() {
+            Some(r) => Err(Unfit {
+                code: r.kind,
+                path: String::new(),
+            }),
+            None => Ok(()),
+        }
     }
 
     pub fn effect_pass(&mut self, frame: &Frame3d, id: &str) -> ItemPass {

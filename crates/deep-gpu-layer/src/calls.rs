@@ -28,7 +28,7 @@ impl App {
             Some("health") => self.health(),
             Some("buffer") => self.buffer(call),
             Some("conformance") => conformance::call(self, out, call),
-            Some("render") => frames::render(self, call),
+            Some("render") => frames::render(self, out, call),
             Some("compile") => compile::call(self, call),
             Some("lose_device") => compile::lose_device(self),
             Some("release_job") => compile::release_job(self),

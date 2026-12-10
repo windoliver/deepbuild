@@ -17,10 +17,12 @@ const NAMES: [&str; 4] = [
     "scene3d.cloud_march",
     VOLUME_PASS,
 ];
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 5] = [
     "froxel_jitter_by_frame_count",
     "froxel_nearest_cell",
     "froxel_nearest_slice",
+    "data_fallback_draws_nothing",
+    "data_key_leaves_out_slices",
 ];
 // wide-target: the lookup takes a slice's spread as m.y / m.z - centre²; a half float rounds m.x, m.y
 // and m.z by up to 4.9e-4 each, so near a slice's far edge that difference moves by up to 2.9e-3, twice one
@@ -36,6 +38,8 @@ pub struct Planted {
     pub jitter_by_frames: bool,
     pub nearest_cell: bool,
     pub nearest_slice: bool,
+    pub slices_draw_nothing: bool,
+    pub key_leaves_out_slices: bool,
 }
 
 impl Planted {
@@ -44,6 +48,8 @@ impl Planted {
             jitter_by_frames: name == PLANTED[0],
             nearest_cell: name == PLANTED[1],
             nearest_slice: name == PLANTED[2],
+            slices_draw_nothing: name == PLANTED[3],
+            key_leaves_out_slices: name == PLANTED[4],
         }
     }
 
@@ -141,7 +147,11 @@ fn plan(scene: &Scene, off: bool) -> Plan<'_> {
     }
 }
 
-fn key(scene: &Scene, plan: &Plan, march: bool) -> Key {
+fn sliced(v: &Volume) -> bool {
+    matches!(&v.kind, Kind::Data(d) if d.values.is_some() && !d.slice_planes.is_empty())
+}
+
+fn key(scene: &Scene, plan: &Plan, march: bool, planted: Planted) -> Key {
     let fog = if plan.grid.is_some() {
         "froxels"
     } else if sky_fog(scene) {
@@ -153,7 +163,7 @@ fn key(scene: &Scene, plan: &Plan, march: bool) -> Key {
         .media
         .items
         .iter()
-        .map(|v| {
+        .filter_map(|v| {
             let drawn = plan.fogs.iter().any(|f| f.id == v.id)
                 || (plan.on && matches!(&v.kind, Kind::Data(d) if d.values.is_some()))
                 || plan
@@ -161,10 +171,15 @@ fn key(scene: &Scene, plan: &Plan, march: bool) -> Key {
                     .is_some_and(|c| matches!(&v.kind, Kind::Cloud(x) if std::ptr::eq(x, c)));
             let shown = if drawn {
                 "volume".to_string()
+            } else if sliced(v) {
+                if planted.key_leaves_out_slices {
+                    return None;
+                }
+                "slices".to_string()
             } else {
                 v.fallback.clone().unwrap_or_else(|| "none".into())
             };
-            (v.id.clone(), shown)
+            Some((v.id.clone(), shown))
         })
         .collect();
     Key {
@@ -815,8 +830,11 @@ impl crate::Renderer {
         if let (true, Some(v)) = (plan.on, self.volumer.as_mut()) {
             v.prepare(device, scene, plan, self.planted.volumes, self.origin);
         }
-        let data = crate::data_volume::drawn(scene);
-        if plan.on && !data.is_empty() && self.data_volumer.is_none() {
+        let planted = self.planted.volumes;
+        let data: Vec<_> = (crate::data_volume::drawn(scene).into_iter())
+            .filter(|(v, _)| plan.on || (sliced(v) && !planted.slices_draw_nothing))
+            .collect();
+        if !data.is_empty() && self.data_volumer.is_none() {
             self.data_volumer = Some(Box::new(crate::data_volume::Pass::new(
                 device,
                 &self.scene_module,
@@ -827,10 +845,9 @@ impl crate::Renderer {
             self.names.push(crate::data_volume::DATA_PASS);
         }
         if let Some(v) = self.data_volumer.as_mut() {
-            let drawn = if plan.on { &data[..] } else { &[] };
-            v.prepare(device, drawn, self.planted.data_volume);
+            v.prepare(device, &data, !plan.on, self.planted.data_volume);
         }
-        self.counts.volumes = key(scene, plan, self.shafting);
+        self.counts.volumes = key(scene, plan, self.shafting, planted);
     }
 
     pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Job)> {
