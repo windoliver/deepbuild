@@ -45,6 +45,7 @@ pub mod point;
 pub mod probe;
 pub mod process;
 pub mod profile;
+mod programs;
 pub mod provenance;
 pub mod roamer;
 pub mod saves;

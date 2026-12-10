@@ -43,6 +43,7 @@ mod parser;
 mod parts;
 mod passed;
 mod place;
+pub mod programs;
 mod refused;
 pub mod retired;
 mod rules;
@@ -101,6 +102,8 @@ pub struct Planted {
     /// #1857: a nested recipe step copies the document's items for each nested instance.
     pub copies_items_per_nested: bool,
     pub reads_authored: bool,
+    pub skips_logic_steps: bool,
+    pub logic_binds_no_reads: bool,
 }
 
 /// A planted expander's walk over an instance's inputs (#202).
@@ -197,6 +200,7 @@ pub struct Step {
     /// expression, so a recipe nests what it derives (#142).
     pub parent: Option<Template>,
     pub adjust: Option<Template>,
+    pub logic: Option<programs::Bound>,
 }
 
 /// What a repeat over elements reads (Recipe: repeat over elements): `part` is
@@ -359,6 +363,8 @@ const STEP_OPS: &[&str] = &[
     "driver",
     "place",
     "value",
+    "control",
+    programs::LOGIC,
 ];
 /// The input types this slice reads.
 const INPUT_TYPES: &[&str] = &[
@@ -376,6 +382,7 @@ pub fn section_of(op: &str) -> Option<&'static str> {
         "driver" => Some("drivers"),
         // #233: a named value, such as a ValueTracker's, which formulas read and cues key.
         "value" => Some("data"),
+        "control" => Some("controls"),
         _ => None,
     }
 }
@@ -538,7 +545,10 @@ fn run_check(
             for (key, recipe) in map {
                 let path = format!("recipes/{key}");
                 match check_recipe(&id.name, key, recipe, sealed, &path) {
-                    Ok(r) => {
+                    Ok(mut r) => {
+                        if !planted.skips_logic_steps {
+                            programs::resolve(&id.name, fields, &mut r, &path, &mut issues);
+                        }
                         let recipe_id = r.id.clone();
                         if recipes.insert(recipe_id.clone(), r).is_some() {
                             issues.push(bad(
@@ -832,6 +842,7 @@ const PACK_KEYS: &[&str] = &[
     "layouts",
     "libs",
     "interfaces",
+    "programs",
     "kinds",
     "corpus",
     "moved",
@@ -864,7 +875,7 @@ const RECIPE_KEYS: &[&str] = &[
 /// A step's keys in this slice.
 const STEP_KEYS: &[&str] = &[
     "op", "kind", "params", "at", "material", "repeat", "let", "when", "channels", "parent",
-    "adjust",
+    "adjust", "program", "reads", "step_rate", "clock",
 ];
 
 fn check_recipe(
@@ -982,6 +993,7 @@ fn check_recipe(
     match fields.get("steps") {
         None => issues.push(bad("steps", Value::Null, "required, and absent")),
         Some(Value::Object(map)) => {
+            let step_ids: BTreeSet<String> = map.keys().cloned().collect();
             for (step_id, step) in map {
                 let at = format!("steps/{step_id}");
                 if !well_named(step_id) {
@@ -992,8 +1004,10 @@ fn check_recipe(
                     issues.push(bad(&at, step.clone(), "not an object"));
                     continue;
                 };
+                let op = s.get("op").and_then(Value::as_str).unwrap_or_default();
                 for k in s.keys() {
-                    if !STEP_KEYS.contains(&k.as_str()) {
+                    let logic_field = programs::STEP_FIELDS.contains(&k.as_str());
+                    if !STEP_KEYS.contains(&k.as_str()) || (logic_field && op != programs::LOGIC) {
                         let what = match k.as_str() {
                             "modifiers" | "steps" => "lands with 3D scenes, not this slice",
                             _ => "not a field of a step",
@@ -1006,13 +1020,22 @@ fn check_recipe(
                         ));
                     }
                 }
-                let op = s.get("op").and_then(Value::as_str).unwrap_or_default();
                 if !STEP_OPS.contains(&op) {
-                    let what = "not a step op of this slice (mark, item, builder, recipe, cue, shot, marker, strip, transition)";
+                    let what = "not a step op of this slice (mark, item, builder, recipe, cue, shot, marker, strip, transition, driver, place, value, control, logic)";
                     issues.push(bad(&format!("{at}/op"), json!(op), what));
                     continue;
                 }
-                let kind = s.get("kind").and_then(Value::as_str).unwrap_or_default();
+                let kind = match op {
+                    programs::LOGIC => programs::LOGIC_KIND,
+                    _ => s.get("kind").and_then(Value::as_str).unwrap_or_default(),
+                };
+                let logic = match op {
+                    programs::LOGIC => match programs::read(s, &format!("{path}/{at}"), &mut issues) {
+                        Some(bound) => Some(bound),
+                        None => continue,
+                    },
+                    _ => None,
+                };
                 let parsed = match op {
                     "cue" | "place" => Some((String::new(), 0)),
                     "recipe" if passed::passed_input(&inputs, kind).is_some() => {
@@ -1043,7 +1066,10 @@ fn check_recipe(
                     None => Vec::new(),
                     Some(Value::Object(p)) => p
                         .iter()
-                        .map(|(k, v)| (k.clone(), Template::of(v)))
+                        .map(|(k, v)| {
+                            let written = programs::as_written(k, v, &step_ids);
+                            (k.clone(), Template::of(&written))
+                        })
                         .collect(),
                     Some(other) => {
                         issues.push(bad(&format!("{at}/params"), other.clone(), "not an object"));
@@ -1259,6 +1285,7 @@ fn check_recipe(
                     channels: own,
                     parent: s.get("parent").map(Template::of),
                     adjust: s.get("adjust").map(Template::of),
+                    logic,
                 });
             }
         }

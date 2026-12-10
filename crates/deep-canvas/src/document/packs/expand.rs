@@ -247,6 +247,7 @@ pub(super) fn expand_one(
             }
         }
     }
+    let step_ids: BTreeSet<String> = recipe.steps.iter().map(|s| s.id.clone()).collect();
     let mut derived = Vec::new();
     let mut placed = Vec::new();
     let mut passed = Vec::new();
@@ -585,6 +586,12 @@ pub(super) fn expand_one(
                         return None;
                     }
                 }
+            }
+            for (k, v) in params.iter_mut() {
+                programs::own_steps(k, v, id, &step_ids);
+            }
+            if let Some(bound) = step.logic.as_ref().filter(|_| !planted.logic_binds_no_reads) {
+                params.insert("reads".into(), bound.reads_of(id));
             }
             // A film recipe's shot, marker, strip or transition: an entry of that map, its params
             // its fields, at the derived ID.

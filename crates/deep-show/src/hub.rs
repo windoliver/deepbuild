@@ -268,6 +268,9 @@ pub enum Planted {
     ExpansionCacheWithoutRecipeVersion,
     /// #306: the pack check never reads `requires.modules`.
     PackCheckSkipsRequiresModules,
+    PackCheckSkipsLogicSteps,
+    LogicStepBindsNoReads,
+    BudgetSkipsDerivedLogic,
     /// #306: the store and a document's `packs` are keyed by the name half alone.
     PacksKeyedByName,
     /// #1958: the store's sweep after `uninstall_pack` deletes a retired version, named or not.

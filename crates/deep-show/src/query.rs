@@ -282,6 +282,11 @@ impl Hub<'_> {
                     q.track.clone()
                 };
                 let mut out = self.logic_read(&revision.drawn, &items, &q.steps, &track);
+                let rows = out.get_mut("logic").and_then(Value::as_object_mut);
+                let rows = rows.into_iter().flatten();
+                for (id, row) in rows {
+                    row["program"] = crate::logic::pack_program(&revision, id);
+                }
                 out["rev"] = json!(rev);
                 out
             }

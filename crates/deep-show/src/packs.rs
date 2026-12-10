@@ -605,6 +605,8 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
             .map(planted_expander),
         counts_after_expanding: module == Some(PLANTED[0]),
         copies_items_per_nested: module == Some(PLANTED[1]),
+        skips_logic_steps: scenario.planted == Some(Planted::PackCheckSkipsLogicSteps),
+        logic_binds_no_reads: scenario.planted == Some(Planted::LogicStepBindsNoReads),
     }
 }
 
