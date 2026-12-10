@@ -875,6 +875,9 @@ fn drawn_lobes(s: &Solid, l: &light::Lobes) -> light::Lobes {
     if !spreads(s) {
         l.subsurface = 0.0;
     }
+    if op_writes(s, &["thickness"]) {
+        l.thickness = 1.0;
+    }
     l
 }
 

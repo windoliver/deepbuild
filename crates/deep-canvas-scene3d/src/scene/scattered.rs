@@ -780,6 +780,21 @@ pub(super) fn asset_scene(
                 })?,
         ),
     };
+    let lobe_ops: Vec<Option<SolidOp>> = imported
+        .materials
+        .iter()
+        .enumerate()
+        .map(|(m, material)| {
+            let item = crate::gltf::lobe_operator(material)?;
+            Some(SolidOp {
+                id: format!("{id}#operator{m}"),
+                item: Arc::new(item),
+                t: 0.0,
+                doc_seed: 0,
+                lobe_inputs: true,
+            })
+        })
+        .collect();
     // How many of the skinned mesh's vertices the primitives before this one hold.
     let mut before = 0;
     let mut out = Vec::new();
@@ -868,8 +883,7 @@ pub(super) fn asset_scene(
                 sort_bias: 0.0,
                 alpha,
                 maps,
-                // An imported material names no operator.
-                op: None,
+                op: drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()),
                 cut: false,
                 per_pixel: false,
                 adjust: None,
@@ -927,5 +941,6 @@ pub(super) fn solid_op(
         item: Arc::new(op_item.clone()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
+        lobe_inputs: false,
     }))
 }

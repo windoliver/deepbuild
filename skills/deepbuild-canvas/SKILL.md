@@ -230,7 +230,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### gpu.output@1
 
-- pass.color, pass.coverage, material.base_color, material.emission, material.alpha, material.metallic, material.roughness, material.shadow_filter, material.anisotropy, material.coat, material.coat_normal, material.coat_roughness, material.diffuse_roughness, material.iridescence_thickness, material.normal, material.occlusion, material.sheen, material.sheen_color, material.sheen_roughness, material.specular_color, material.specular_level, material.subsurface, material.translucency, material.transmission, material.light, material.ambient, material.vertex_offset, material.filter
+- pass.color, pass.coverage, material.base_color, material.emission, material.alpha, material.metallic, material.roughness, material.shadow_filter, material.anisotropy, material.coat, material.coat_normal, material.coat_roughness, material.diffuse_roughness, material.iridescence, material.iridescence_thickness, material.normal, material.occlusion, material.sheen, material.sheen_color, material.sheen_roughness, material.specular_color, material.specular_level, material.subsurface, material.thickness, material.translucency, material.transmission, material.light, material.ambient, material.vertex_offset, material.filter
 
 ### gpu.step@1
 

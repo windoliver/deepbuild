@@ -15,8 +15,8 @@ use deep_canvas::ops;
 use crate::scene::{num, Camera, Refused};
 
 mod chains;
-use chains::{cover_uses, map_use};
-pub use chains::{Chain, MapUse, MapUses};
+use chains::{cover_uses, lobe_use, map_use};
+pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
@@ -274,9 +274,14 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
         let inputs =
             s.op.as_ref()
                 .and_then(|o| o.item["params"]["inputs"].as_object());
-        for (_, i) in inputs.into_iter().flatten() {
+        let lobes = s.op.as_ref().is_some_and(|o| o.lobe_inputs);
+        for (name, i) in inputs.into_iter().flatten() {
             if let Some(sha) = i["from"]["texture"].as_str() {
-                map_use(&mut out, &sha.to_ascii_lowercase(), "operator", None);
+                let sha = sha.to_ascii_lowercase();
+                match crate::gpu::OUTPUTS.iter().find(|o| lobes && o.0 == name) {
+                    Some((output, ..)) => lobe_use(&mut out, &sha, output),
+                    None => map_use(&mut out, &sha, "operator", None),
+                }
             }
         }
         let Some(m) = &s.maps else { continue };
@@ -368,7 +373,7 @@ pub fn map_field(doc: &Value, sha: &str) -> Option<String> {
 
 /// One map field: a SHA-256, or `{sha256, uv, transform: {offset, scale, rotation: deg}, wrap,
 /// filter_taps}`; refused at its field's path.
-fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
+pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     let bad = |k: &str| Refused {
         code: "out_of_range",
         path: if k.is_empty() {

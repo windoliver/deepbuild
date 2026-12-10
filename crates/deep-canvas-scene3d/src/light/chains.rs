@@ -56,7 +56,9 @@ impl MapUse {
     /// (Material: texture maps: the format follows the map's role).
     pub fn role(&self) -> &'static str {
         let has = |f: &str| self.fields.contains(f);
-        if self.drawn {
+        if let Some(role) = self.fields.iter().find_map(|f| crate::gltf::lobe_role(f)) {
+            role
+        } else if self.drawn {
             "base_color"
         } else if has("base_color") || has("emission") || has(crate::cover::ROLE) {
             "color"
@@ -84,6 +86,17 @@ pub(super) fn map_use(out: &mut MapUses, sha: &str, field: &'static str, chain: 
     u.fields.insert(field);
     u.drawn = chain.is_some();
     u.cutoff = chain.and_then(|c| c.cutoff);
+}
+
+pub fn lobe_texels(sha: &str, output: &str) -> Option<String> {
+    crate::gltf::lobe_role(output).map(|role| format!("{sha}:{role}"))
+}
+
+pub(super) fn lobe_use(out: &mut MapUses, sha: &str, output: &'static str) {
+    let key = lobe_texels(sha, output).unwrap_or_else(|| sha.to_string());
+    let u = out.entry(key).or_default();
+    u.sha = sha.to_string();
+    u.fields.insert(output);
 }
 
 pub(super) fn cover_uses(out: &mut MapUses, covers: &[crate::cover::Cover]) {

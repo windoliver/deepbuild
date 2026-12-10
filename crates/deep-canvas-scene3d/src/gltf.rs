@@ -10,9 +10,11 @@ use serde_json::{json, Value};
 
 use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
 
+mod operator;
 mod probe;
 mod topology;
 
+pub use operator::lobe_operator;
 pub use probe::{import_ids, plant, probe, Refusal, IMPORTER};
 
 /// The largest asset read, bytes.
@@ -1106,6 +1108,18 @@ const LOBE_MAPS: [(&str, &str, &str, &str); 14] = [
     ("KHR_materials_diffuse_transmission", "diffuseTransmissionTexture", "translucency", "a"),
 ];
 
+pub(crate) fn lobe_role(output: &str) -> Option<&'static str> {
+    let (.., channels) = LOBE_MAPS.iter().find(|(_, _, o, _)| *o == output)?;
+    Some(match (output, *channels) {
+        ("sheen_color" | "specular_color", _) => "color",
+        ("coat_normal", _) => "normal",
+        (_, "r") => "single_r",
+        (_, "g") => "single_g",
+        (_, "a") => "single_a",
+        _ => "data",
+    })
+}
+
 fn lobe_map(e: &str, k: &str) -> Option<(&'static str, &'static str)> {
     if probe::planted("drops_iridescence_thickness_texture") && k == "iridescenceThicknessTexture"
     {
@@ -1396,6 +1410,10 @@ fn import_from(
                         first_lobe = false;
                         if let Some(s) = v.get("scale").and_then(Value::as_f64) {
                             mv["scale"] = json!(s);
+                        }
+                        if output == "iridescence_thickness" {
+                            let least = body.get("iridescenceThicknessMinimum");
+                            mv["minimum"] = json!(least.and_then(Value::as_f64).unwrap_or(100.0));
                         }
                         kept.push((i, input.clone(), output));
                         lobes.push(LobeMap {

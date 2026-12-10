@@ -424,6 +424,7 @@ pub enum Planted {
     AppliesImageGamma,
     AnisotropyOne,
     NormalMapAsSrgb,
+    ThicknessFromSrgb,
     /// #422's wrong programs (tests/acceptance/422/README.md: Planted programs): every final
     /// target black; the puffs not drawn; a cascade kept while the solid count holds; the
     /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
@@ -971,6 +972,7 @@ impl Planted {
             "applies_image_gamma" => Planted::AppliesImageGamma,
             "anisotropy_one" => Planted::AnisotropyOne,
             "normal_map_as_srgb" => Planted::NormalMapAsSrgb,
+            "thickness_from_srgb" => Planted::ThicknessFromSrgb,
             "draws_black" => Planted::DrawsBlack,
             "halftone_pop_takes_dot_passes" => Planted::HalftonePopTakesDotPasses,
             "ink_fill_flat" => Planted::InkFillFlat,

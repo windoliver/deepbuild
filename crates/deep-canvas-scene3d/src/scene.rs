@@ -174,6 +174,7 @@ pub struct SolidOp {
     pub t: f64,
     /// The document's seed, which with the solid's ID keys its `seed@1`.
     pub doc_seed: u64,
+    pub lobe_inputs: bool,
 }
 
 /// An object's outline: its silhouette drawn `width` device px wide in `color`, which a status
