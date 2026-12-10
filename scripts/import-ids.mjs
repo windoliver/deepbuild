@@ -72,8 +72,7 @@ function probed(gpu, files, planted) {
 async function probeCorpus(gpu, planted) {
   const files = {};
   for (const sample of CORPUS.samples) files[sample.sha256] = await cached(sample);
-  const probes = probed(gpu, files, planted);
-  return Object.fromEntries(CORPUS.samples.map(({ sha256: asset }, i) => [asset, probes[i]]));
+  return probed(gpu, files, planted);
 }
 
 const keysSorted = (key, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : value);
@@ -129,19 +128,21 @@ const breakKey = ({ asset, id, now }) => JSON.stringify([asset, id, now]);
 
 async function record({ gpu, out, planted }) {
   const reports = await probeCorpus(gpu, planted);
-  writeFileSync(out, `{\n${Object.entries(reports).map(([asset, report]) => `${JSON.stringify(asset)}: ${JSON.stringify(report)}`).join(',\n')}\n}\n`);
-  const ids = Object.values(reports).reduce((n, report) => n + nodesOf(report).size, 0);
+  writeFileSync(out, `{"assets": [\n${reports.map((report) => JSON.stringify(report)).join(',\n')}\n]}\n`);
+  const ids = reports.reduce((n, report) => n + nodesOf(report).size, 0);
   say(`PASS import ids: recorded ${ids} import IDs and the probe results of ${CORPUS.samples.length} assets in ${out}`);
   return 0;
 }
 
 async function diff({ previous, gpu, planted, break: breakFile }) {
-  const before = readJson(previous, 'the recorded import IDs');
+  const before = readJson(previous, 'the recorded import IDs')?.assets;
+  if (!Array.isArray(before)) throw blocked(`the recorded import IDs ${previous} aren't {assets: [<a probe entry for each asset>]}`);
   const reviewed = breakFile ? reviewedBreaks(breakFile) : null;
-  const now = await probeCorpus(gpu, planted);
-  const changes = Object.entries(before).flatMap(([asset, report]) => changesOf(asset, report, now[asset]));
+  const probes = await probeCorpus(gpu, planted);
+  const now = new Map(CORPUS.samples.map(({ sha256: asset }, i) => [asset, probes[i]]));
+  const changes = before.flatMap((report) => changesOf(report?.sha256, report, now.get(report?.sha256)));
   if (!changes.length) {
-    say(`PASS import ids: the ${Object.keys(before).length} recorded assets import to the IDs and probe results ${previous} holds`);
+    say(`PASS import ids: the ${before.length} recorded assets import to the IDs and probe results ${previous} holds`);
     return 0;
   }
   const listed = new Set((reviewed?.breaks ?? []).map(breakKey));
@@ -162,7 +163,7 @@ async function diff({ previous, gpu, planted, break: breakFile }) {
 
 async function main(argv) {
   const [command, ...rest] = argv;
-  if (!OPTIONS[command]) throw new Ended('INVALID', `no command ${command ?? ''}\n${USAGE}`, 2);
+  if (!Object.hasOwn(OPTIONS, command ?? '')) throw new Ended('INVALID', `no command ${command ?? ''}\n${USAGE}`, 2);
   let values;
   try {
     ({ values } = parseArgs({ args: rest, options: OPTIONS[command], strict: true, allowPositionals: false }));
