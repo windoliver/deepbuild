@@ -17,6 +17,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
+use deep_gpu::side::beside;
 use deep_gpu::structural::{Plan, Structural};
 
 const SOURCE: &str = include_str!("cull.wgsl");
@@ -132,8 +133,24 @@ pub struct Kernels {
     still: wgpu::Buffer,
 }
 
+pub fn records(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
+    d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene3d element records"),
+        entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }),
+    })
+}
+
 impl Kernels {
-    pub fn new(d: &deep_gpu::counted::Wgpu) -> Kernels {
+    pub fn new(d: &deep_gpu::counted::Wgpu, records: wgpu::BindGroupLayout) -> Kernels {
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d cull"),
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
@@ -148,19 +165,6 @@ impl Kernels {
                 cache: None,
             })
         };
-        let records = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("scene3d element records"),
-            entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
-                binding,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }),
-        });
         let still = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene3d still cycle"),
             contents: &[0; 32],
@@ -219,30 +223,45 @@ impl Kernels {
             let l = layout(entry, &[input, level_out()]);
             (explicit(&pyramid, entry, &[&l]), l)
         };
+        let float = wgpu::TextureSampleType::Float { filterable: false };
+        let (([pipeline, kept, draw_count], occlude), ((first_ms, first), (down, structural))) =
+            beside(
+                || {
+                    let occluded = [&occlude_rows, &occlude_pyramid];
+                    beside(
+                        || ["cull", "cull_kept", "draw_count"].map(pipe),
+                        || explicit(&module, "occlude", &occluded),
+                    )
+                },
+                || {
+                    let depth = wgpu::TextureSampleType::Depth;
+                    beside(
+                        || {
+                            beside(
+                                || step("pyramid_first_ms", texture(0, depth, true)),
+                                || step("pyramid_first", texture(3, depth, false)),
+                            )
+                        },
+                        || {
+                            beside(
+                                || step("pyramid_down", texture(2, float, false)),
+                                || Structural::new(d),
+                            )
+                        },
+                    )
+                },
+            );
         Kernels {
-            pipeline: pipe("cull"),
-            kept: pipe("cull_kept"),
-            draw_count: pipe("draw_count"),
-            occlude: explicit(&module, "occlude", &[&occlude_rows, &occlude_pyramid]),
+            pipeline,
+            kept,
+            draw_count,
+            occlude,
             occlude_rows,
             occlude_pyramid,
-            first_ms: step(
-                "pyramid_first_ms",
-                texture(0, wgpu::TextureSampleType::Depth, true),
-            ),
-            first: step(
-                "pyramid_first",
-                texture(3, wgpu::TextureSampleType::Depth, false),
-            ),
-            down: step(
-                "pyramid_down",
-                texture(
-                    2,
-                    wgpu::TextureSampleType::Float { filterable: false },
-                    false,
-                ),
-            ),
-            structural: Structural::new(d),
+            first_ms,
+            first,
+            down,
+            structural,
             records,
             still,
         }

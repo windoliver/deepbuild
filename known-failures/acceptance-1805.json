@@ -39,19 +39,22 @@
       "id": "tests/acceptance/1805/ac5-memory.test.ts › #1805.d5ddaf12 behave.sense keeps a last seen point until max_age, shares a cast cap in agent ID order, and a library that asks every pair at once traps services › #1805.d5ddaf12 a planted library that asks all 256 in one step traps services, naming the count",
       "note": "",
       "reason": "retired by #1805 on the owner's decision: the planted sense_asks_all traps services with count 256, but every draft of this test runs it through deep-show run's logic call with the first draft's runLogic helper, which requires a step record for every step asked, while the replay stops at the first trap (#548) and presenting the piece runs step 0, so only a plant tuned to trap on the last step could pass; the first draft, 1805-redraft-ac5 and 1805-redraft-ac5b all fail it on the work. It still runs, so its run reads LISTED",
-      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805"
+      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805",
+      "retired": true
     },
     {
       "id": "tests/acceptance/1805-redraft-ac5/ac5-memory-cap.test.ts › #1805.d5ddaf12 behave.sense keeps a lost target's last seen point until max_age, shares its cap round robin, and a library asking past the cap traps services › #1805.d5ddaf12 a planted library that asks all 256 in one step traps services, naming the count",
       "note": "",
       "reason": "retired by #1805 on the owner's decision: the planted sense_asks_all traps services with count 256, but every draft of this test runs it through deep-show run's logic call with the first draft's runLogic helper, which requires a step record for every step asked, while the replay stops at the first trap (#548) and presenting the piece runs step 0, so only a plant tuned to trap on the last step could pass; the first draft, 1805-redraft-ac5 and 1805-redraft-ac5b all fail it on the work. It still runs, so its run reads LISTED",
-      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805"
+      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805",
+      "retired": true
     },
     {
       "id": "tests/acceptance/1805-redraft-ac5b/memory-and-cap.test.ts › #1805.d5ddaf12 behave.sense remembers a lost target for max_age steps and shares a cap of casts a step across every pair › #1805.d5ddaf12 a planted library that asks all 256 pairs in one step under a cap of 32 traps services, naming physics.cast@1 and the count 256",
       "note": "",
       "reason": "retired by #1805 on the owner's decision: the planted sense_asks_all traps services with count 256, but every draft of this test runs it through deep-show run's logic call with the first draft's runLogic helper, which requires a step record for every step asked, while the replay stops at the first trap (#548) and presenting the piece runs step 0, so only a plant tuned to trap on the last step could pass; the first draft, 1805-redraft-ac5 and 1805-redraft-ac5b all fail it on the work. It still runs, so its run reads LISTED",
-      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805"
+      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805",
+      "retired": true
     }
   ]
 }

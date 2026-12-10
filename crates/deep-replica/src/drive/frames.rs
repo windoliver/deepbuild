@@ -65,6 +65,21 @@ impl Replica {
         deep_app::views::set_clock(self.now + self.clock.t * 1000 / FLICKS);
     }
 
+    pub(super) fn second_frame(&mut self, dirty: bool) {
+        if !dirty {
+            return self.draw();
+        }
+        self.cx.draw_on_request();
+        let mut after = 0;
+        while after < 4 && self.cx.request_frame(self.window) {
+            after += 1;
+            let glyphs = self.glyphs.clone();
+            let _ = self
+                .cx
+                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+        }
+    }
+
     /// One frame of the clock: a frame request with no forced render, and the frame GPUI drew, if it drew one.
     pub(super) fn request(&mut self) {
         if self.plant == Some(Plant::NotifiesEveryStep) {

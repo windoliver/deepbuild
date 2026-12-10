@@ -69,7 +69,7 @@ impl Run {
             module: self.module,
             acceleration: self.acceleration,
             drops_both_ways: self.drops_both_ways,
-            views: std::cell::RefCell::default(),
+            views: std::sync::Mutex::default(),
         }
     }
 
@@ -84,7 +84,7 @@ impl Run {
             .ok()?;
         let mut first = from.recv().ok()?;
         if first.get("ok") == Some(&json!(true)) {
-            let mut views = self.views.borrow_mut();
+            let mut views = self.views.lock().expect("the views");
             let session = format!("view-{}", views.len() + 1);
             first["session"] = json!(session);
             views.insert(session, View { to, from });
@@ -93,7 +93,7 @@ impl Run {
     }
 
     fn ask(&self, call: &Value) -> Option<Value> {
-        let views = self.views.borrow();
+        let views = self.views.lock().expect("the views");
         let v = views.get(call.get("session")?.as_str()?)?;
         v.to.send(call.clone()).ok()?;
         v.from.recv().ok()

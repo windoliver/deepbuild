@@ -656,8 +656,8 @@ pub struct Frames {
     pub paced: bool,
     pub revise: Option<(usize, Value)>,
     pub pixels: bool,
-    /// #538: each frame's compares and remap times.
     pub timings: bool,
+    pub view: Map<String, Value>,
 }
 
 pub struct Show {

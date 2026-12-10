@@ -278,7 +278,7 @@ fn ac2_4a61bf8e_a_1_item_edit_of_the_10000_item_board_reads_at_most_4_items_buil
     let kept = board
         .kept
         .solve(&board.items, None, &board.dirty, &mut board.shaper)
-        .map(BTreeMap::clone)
+        .cloned()
         .expect("the retained solve lays the board out");
     let fresh = solve_items(&board.items, None, &mut board.shaper).expect("a fresh solve lays the board out");
     if let Some(why) = boxes_differ(&kept, &fresh) {

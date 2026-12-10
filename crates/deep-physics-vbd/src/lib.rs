@@ -65,6 +65,7 @@ struct Volume {
     inflate: f32,
     target: f32,
     k: f32,
+    flats: Vec<[u32; 4]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -226,6 +227,7 @@ impl World {
                 inflate,
                 target: rest * inflate,
                 k,
+                flats: self.flats(&triangles),
             }
         });
         self.bodies.push(Body {
@@ -341,6 +343,64 @@ impl World {
         all.into_keys().collect()
     }
 
+    fn flats(&self, triangles: &[[u32; 3]]) -> Vec<[u32; 4]> {
+        let mut by_side: std::collections::BTreeMap<[u32; 2], usize> = Default::default();
+        for (k, t) in triangles.iter().enumerate() {
+            for e in 0..3 {
+                by_side.insert([t[e], t[(e + 1) % 3]], k);
+            }
+        }
+        let mut paired = vec![false; triangles.len()];
+        let mut out = Vec::new();
+        for (k, t) in triangles.iter().enumerate() {
+            if paired[k] {
+                continue;
+            }
+            let quad = (0..3).find_map(|e| {
+                let (p, q, r) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3]);
+                let o = *by_side.get(&[q, p])?;
+                if o <= k || paired[o] {
+                    return None;
+                }
+                let s = triangles[o].into_iter().find(|v| *v != p && *v != q)?;
+                let at = |i: u32| self.x[i as usize];
+                let n = cross(sub(at(q), at(p)), sub(at(r), at(p)));
+                let off = sub(at(s), at(p));
+                let flat = dot(n, off).abs() <= 1e-4 * length(n) * length(off);
+                flat.then_some((o, [p, q, r, s]))
+            });
+            if let Some((o, f)) = quad {
+                paired[k] = true;
+                paired[o] = true;
+                out.push(f);
+            }
+        }
+        out
+    }
+
+    fn flatten(&mut self, f: [u32; 4]) {
+        let [a, b, c, d] = f.map(|i| self.x[i as usize]);
+        let (ab, ac, ad) = (sub(b, a), sub(c, a), sub(d, a));
+        let gb = cross(ac, ad);
+        let gc = cross(ad, ab);
+        let gd = cross(ab, ac);
+        let ga = scale(add(add(gb, gc), gd), -1.0);
+        let grads = [ga, gb, gc, gd];
+        let spread: f32 = f
+            .iter()
+            .zip(&grads)
+            .map(|(i, g)| self.w[*i as usize] * dot(*g, *g))
+            .sum();
+        if spread.is_nan() || spread <= 0.0 {
+            return;
+        }
+        let lambda = dot(ab, gb) / spread;
+        for (i, g) in f.iter().zip(grads) {
+            let i = *i as usize;
+            self.x[i] = madd(self.x[i], g, -self.w[i] * lambda);
+        }
+    }
+
     fn volume_of(&self, triangles: &[[u32; 3]]) -> f32 {
         triangles
             .iter()
@@ -449,6 +509,9 @@ impl World {
                 self.y[i] = y;
                 self.x[i] = y;
             }
+            for c in contacts {
+                self.surface(c);
+            }
             let near = pairs::near(self, hs);
             for _ in 0..s.iterations.max(1) {
                 for k in 0..self.order.len() {
@@ -522,6 +585,30 @@ impl World {
             madd(scale(c.normal, lambda), slip, -grip),
             Touch { k, grip },
         ))
+    }
+
+    fn surface(&mut self, c: &Contact) {
+        let r = self.bodies[self.owner[c.particles[0] as usize] as usize].radius;
+        let (mut at, mut was, mut spread) = (ZERO, ZERO, 0.0);
+        for (p, w) in c.particles.iter().zip(c.weights) {
+            let p = *p as usize;
+            at = madd(at, self.x[p], w);
+            was = madd(was, self.prev[p], w);
+            if self.w[p] > 0.0 {
+                spread += w * w;
+            }
+        }
+        let gap = dot(sub(at, c.point), c.normal) - r;
+        let held = (dot(sub(was, c.point), c.normal) - r).min(0.0);
+        if gap.is_nan() || held.is_nan() || gap >= held || spread <= 0.0 {
+            return;
+        }
+        for (p, w) in c.particles.iter().zip(c.weights) {
+            let p = *p as usize;
+            if self.w[p] > 0.0 {
+                self.x[p] = madd(self.x[p], c.normal, (held - gap) * w / spread);
+            }
+        }
     }
 
     fn contact_stiffness(&self, own: f32, rigid: f32, hs: f32, h: f32) -> f32 {
@@ -649,6 +736,10 @@ impl World {
             for (i, g) in all.zip(grads) {
                 let i = i as usize;
                 self.x[i] = madd(self.x[i], g, -self.w[i] * lambda);
+            }
+            for f in 0..v.flats.len() {
+                let quad = self.bodies[b].volume.as_ref().map(|v| v.flats[f]);
+                quad.into_iter().for_each(|q| self.flatten(q));
             }
         }
     }

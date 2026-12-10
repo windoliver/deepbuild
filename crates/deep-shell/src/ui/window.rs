@@ -1205,6 +1205,7 @@ impl Window {
     }
 
     pub fn redraw_in_frame(&mut self, view: EntityId) {
+        self.reusable.remove(&view);
         self.dirty_views.insert(view);
     }
 

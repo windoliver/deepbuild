@@ -1979,8 +1979,8 @@ impl Render for Shipped {
                 let planted_nothing = crate::plain::planted("hub-down-nothing-needs-you")
                     && matches!(empty, crate::empties::Empty::Unreachable { .. });
                 let mut drawn: Vec<AnyElement> = Vec::new();
-                // #3282's planted list draws its topmost ask row's time 0 wide.
-                let mut plant_left = crate::plain::planted("ask-time-0-wide");
+                // Planted top ask rows: time 0 wide (#3282); word too, or title past its slot (#5067).
+                let mut plants = crate::rows::AskPlants::read();
                 // What's drawn above the rows that scroll: Needs you's heading and what goes under it.
                 let mut heading_ends = None;
                 for (n, item) in items.iter().enumerate() {
@@ -2067,14 +2067,8 @@ impl Render for Shipped {
                                 still: cx.reduce_motion(),
                                 width: self.list_room.get().map(|area| area.width),
                             };
-                            let mut drawn_row =
-                                RowDrawn::of(row, selected, ring, shape, now, window);
+                            let mut drawn_row = plants.of(row, selected, ring, shape, now, window);
                             drawn_row.place = place(n);
-                            if row.id.starts_with("ask:")
-                                && std::mem::replace(&mut plant_left, false)
-                            {
-                                drawn_row.timed = false;
-                            }
                             drawn.push(self.row_in_view(row, drawn_row, window, cx));
                         }
                     }

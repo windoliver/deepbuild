@@ -44,7 +44,7 @@ pub(crate) fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<
         Shape::Mesh {
             vertices,
             triangles,
-        } => crate::seam::mesh(pts(vertices), triangles.clone())?,
+        } => crate::seam::mesh(pts(vertices), crate::active_edges::canonical(triangles))?,
         Shape::Heightfield {
             cols,
             rows,

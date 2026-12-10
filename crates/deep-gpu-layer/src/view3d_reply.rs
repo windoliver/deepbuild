@@ -952,7 +952,12 @@ pub(crate) fn captured(
         .and_then(Value::as_object)
         .map(|m| m.keys().cloned().collect())
         .unwrap_or_default();
-    let keys: Vec<String> = args.read.iter().filter(|k| !done.contains(k)).cloned().collect();
+    let keys: Vec<String> = args
+        .read
+        .iter()
+        .filter(|k| !done.contains(k))
+        .cloned()
+        .collect();
     if !keys.is_empty() {
         let (fx2, dir) = (fx.clone(), out.to_string());
         let models = crate::video::models(evaluated);
@@ -982,7 +987,11 @@ pub(crate) fn captured(
             }
             Ok(Value::Object(m))
         })?;
-        let mut all = frame.get("read").and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut all = frame
+            .get("read")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         all.extend(read.as_object().cloned().unwrap_or_default());
         frame.insert("read".into(), Value::Object(all));
     }

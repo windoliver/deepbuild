@@ -1,5 +1,5 @@
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 const MAGIC: &[u8; 4] = b"dpk1";
 const RAW: u8 = 0;
@@ -388,26 +388,30 @@ pub(crate) fn rigid(world: &rapier3d::prelude::PhysicsWorld, squeeze: bool) -> V
         multibody_joints: &world.multibody_joints,
         soft_bodies: &world.soft_bodies,
     };
-    let (plain, packed) = std::thread::scope(|scope| {
-        let plain = scope.spawn(|| encode(&parts));
-        let mut columns = Columns::new();
-        world.narrow_phase.write_checkpoint(&mut columns);
-        (
-            plain.join().expect("a checkpoint part encodes"),
-            columns.packed(),
-        )
-    });
+    let (plain, packed) = beside(
+        || encode(&parts),
+        || {
+            let mut columns = Columns::new();
+            world.narrow_phase.write_checkpoint(&mut columns);
+            columns.packed()
+        },
+    );
+    let plain = plain.expect("a checkpoint part encodes");
     let squeeze = squeeze && packed.dense;
-    let sections = std::thread::scope(|scope| {
-        let rest = scope.spawn(move || section(plain, squeeze));
-        let low = scope.spawn(move || section(packed.low, squeeze));
-        let high = section(packed.high, squeeze);
-        [
-            rest.join().expect("a checkpoint part deflates"),
-            high,
-            low.join().expect("a checkpoint part deflates"),
-        ]
-    });
+    let (rest, (low, high)) = beside(
+        move || section(plain, squeeze),
+        move || {
+            beside(
+                move || section(packed.low, squeeze),
+                move || section(packed.high, squeeze),
+            )
+        },
+    );
+    let sections = [
+        rest.expect("a checkpoint part deflates"),
+        high,
+        low.expect("a checkpoint part deflates"),
+    ];
     let mut out = Vec::with_capacity(RIGID.len() + sections.iter().map(Vec::len).sum::<usize>());
     out.extend_from_slice(RIGID);
     for section in sections {
@@ -423,22 +427,17 @@ pub(crate) fn rigid_of(bytes: &[u8]) -> Result<(rapier3d::prelude::PhysicsWorld,
     let (parts, rest) = section_of_head(rest)?;
     let (high, rest) = section_of_head(rest)?;
     let (low, rest) = section_of_head(rest)?;
-    let (owned, narrow_phase) = std::thread::scope(|scope| {
-        let owned = scope.spawn(|| decode::<Owned>(&section_body(parts)?));
-        let low = scope.spawn(|| section_body(low));
-        let narrow_phase = section_body(high).and_then(|high| {
-            let low = low
-                .join()
-                .unwrap_or_else(|_| Err("its contacts don't inflate".into()))?;
-            rapier3d::geometry::NarrowPhase::read_checkpoint(&mut Reader::new(&high, &low)?)
-        });
-        (
-            owned
-                .join()
-                .unwrap_or_else(|_| Err("its parts don't decode".into())),
-            narrow_phase,
-        )
-    });
+    let (owned, narrow_phase) = beside(
+        || decode::<Owned>(&section_body(parts)?),
+        || {
+            let (low, high) = beside(|| section_body(low), || section_body(high));
+            high.and_then(|high| {
+                let low = low.unwrap_or_else(|_| Err("its contacts don't inflate".into()))?;
+                rapier3d::geometry::NarrowPhase::read_checkpoint(&mut Reader::new(&high, &low)?)
+            })
+        },
+    );
+    let owned = owned.unwrap_or_else(|_| Err("its parts don't decode".into()));
     let (owned, narrow_phase) = (owned?, narrow_phase?);
     let world = rapier3d::prelude::PhysicsWorld {
         gravity: owned.gravity,
@@ -454,4 +453,22 @@ pub(crate) fn rigid_of(bytes: &[u8]) -> Result<(rapier3d::prelude::PhysicsWorld,
         ..Default::default()
     };
     Ok((world, rest))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn beside<A: Send, B>(
+    a: impl FnOnce() -> A + Send,
+    b: impl FnOnce() -> B,
+) -> (std::thread::Result<A>, B) {
+    std::thread::scope(|scope| {
+        let a = scope.spawn(a);
+        let b = b();
+        (a.join(), b)
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn beside<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (std::thread::Result<A>, B) {
+    let a = a();
+    (Ok(a), b())
 }
