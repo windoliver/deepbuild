@@ -433,6 +433,14 @@ impl NarrowPhase {
         Self::with_query_dispatcher(DefaultQueryDispatcher)
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#5184): the contact graph's node words, each edge's colliders and link words, and the per-edge hints and force-event slots a filtered rollback checkpoint marks.
+    pub fn contact_graph_words(&self) -> (impl Iterator<Item = [u32; 4]> + '_, impl Iterator<Item = ([ColliderHandle; 2], [u32; 6])> + '_, &[u16], &[u32]) {
+        let (g, ix) = (&self.contact_graph.graph, |i: crate::data::graph::EdgeIndex| i.index() as u32);
+        let node = move |n: &crate::data::graph::Node<ColliderHandle>| { let (i, at) = n.weight.into_raw_parts(); [i, at, ix(n.next[0]), ix(n.next[1])] };
+        let edge = move |e: &crate::data::graph::Edge<ContactPair>| ([e.weight.collider1, e.weight.collider2], [ix(e.next[0]), ix(e.next[1]), ix(e.prev[0]), ix(e.prev[1]), e.node[0].index() as u32, e.node[1].index() as u32]);
+        (g.nodes.iter().map(node), g.edges.iter().map(edge), &self.pair_solver_hints, &self.force_event_pos)
+    }
+
     /// Creates a new empty narrow-phase with a custom query dispatcher.
     pub fn with_query_dispatcher<D>(d: D) -> Self
     where

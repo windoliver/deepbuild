@@ -812,7 +812,7 @@ impl Hub<'_> {
         let (piece, track, doc) = (s.piece.clone(), s.track.clone(), s.doc.clone());
         let rounds = planted == Planted::HashRoundsFloats;
         let first_bits = planted == Planted::DrawsFromFirstBits;
-        let (full, skips_wake) = (m.full, name == Some("physics_ring_skips_wake"));
+        let (full, physics) = (m.full, deep_physics_rapier::RingPlant::named(name));
         let ring = match m.full {
             true => Plant::Full,
             false => name.and_then(Plant::named).unwrap_or_default(),
@@ -848,7 +848,7 @@ impl Hub<'_> {
                 }
                 l.plant_ring(ring);
                 l.worlds(&doc)?;
-                l.worlds_ring(full, skips_wake);
+                l.worlds_ring(full, physics);
                 l.name_items(&doc, &items);
                 l.range = deep_play::net::Range::of(&form, ty.clone(), lax);
                 if let Some(dir) = &saves {

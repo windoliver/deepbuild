@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2021 Jorrit Rouwe
 // SPDX-License-Identifier: MIT
 
-use crate::{Rapier, Recorder};
+use crate::{Rapier, Recorder, RingPlant};
 use deep_canvas_physics::backend::{Backend, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
 use rapier3d::math::Pose;
@@ -64,7 +64,7 @@ fn simulate_keeping(b: &mut Rapier, rec: &mut Recorder) {
 fn filtered_rollback_checkpoints_restore_resting_bodies_awake_at_their_start_and_replay_to_the_same_rest(
 ) {
     let mut b = two_resting_pairs();
-    let mut rec = Recorder::new(REST_STEPS as usize + 1, false, false);
+    let mut rec = Recorder::new(REST_STEPS as usize + 1, false, RingPlant::None);
     let initial = poses(&b);
     simulate_keeping(&mut b, &mut rec);
     let intermediate = poses(&b);

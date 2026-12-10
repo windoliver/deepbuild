@@ -210,7 +210,7 @@ fn filtered_rollbacks_restore_the_whole_state_while_sleeping_bodies_move_and_a_s
     .unwrap_or_else(|e| panic!("{e:?}"));
     let mut b = Rapier::default();
     b.build(&w).unwrap();
-    let mut rec = Recorder::new(9, false, false);
+    let mut rec = Recorder::new(9, false, RingPlant::None);
     let mut history = BTreeMap::new();
     let (mut backs, mut moved) = (0, 0);
     let run = |b: &mut Rapier, rec: &mut Recorder, s: i64, moved: &mut usize| {
@@ -243,6 +243,45 @@ fn filtered_rollbacks_restore_the_whole_state_while_sleeping_bodies_move_and_a_s
     assert!(
         backs >= 20 && moved >= 15,
         "{backs} rollbacks and {moved} sleeping bodies moved"
+    );
+}
+
+#[test]
+fn a_rollback_to_the_save_after_a_lifted_body_is_disabled_restores_the_whole_state() {
+    let cube = |pos: [f64; 3]| json!({"kind": "dynamic", "shapes": [{"shape": "cube", "contact_material": "m"}], "pose": {"pos": pos}});
+    let doc = json!({
+        "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 1, "gravity": [0, -9.81, 0], "mode": "dynamic",
+        "capacity": {"bodies": 4, "shapes": 2, "joints": 0, "contacts": 64, "particles": 0},
+        "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "contact_materials": {"m": {"friction": 0.5, "restitution": 0, "density": 1000}},
+        "shapes": {"floor": {"kind": "box", "half": [20, 0.5, 20]}, "cube": {"kind": "box", "half": [0.5, 0.5, 0.5]}},
+        "bodies": {
+            "floor": {"kind": "static", "shapes": [{"shape": "floor", "contact_material": "m"}], "pose": {"pos": [0, -0.5, 0]}},
+            "lifted": cube([0.0, 0.5, 0.0]),
+            "resting": cube([5.0, 0.5, 0.0])
+        }
+    });
+    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut b = Rapier::default();
+    b.build(&w).unwrap();
+    let lifted = b.handle_of("lifted").unwrap();
+    let mut rec = Recorder::new(64, false, RingPlant::None);
+    let mut history = BTreeMap::new();
+    for s in 0..60i64 {
+        history.insert(s, b.state_bytes());
+        rec.keep(&mut b, s, s as u64);
+        match s {
+            20 => b.world.bodies[lifted].set_translation(Vector::new(0.0, 100.0, 0.0), true),
+            40 => b.world.bodies[lifted].set_enabled(false),
+            _ => {}
+        }
+        b.step(&[], &Targets::default()).unwrap();
+    }
+    rec.back(&mut b, 41).unwrap().unwrap();
+    assert!(
+        b.state_bytes() == history[&41],
+        "rolling back to the first save after the lifted body was disabled restores that step's whole state"
     );
 }
 
