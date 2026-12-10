@@ -78,7 +78,7 @@ bytemuck = { version = "1", features = ["derive"] }
 # #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
 image = { package = "deep-pixels", path = "../deep-pixels" }
 serde_json = { version = "1", features = ["preserve_order"] }
-sha2 = { version = "0.10", features = ["asm"] }
+sha2 = { version = "0.10" }
 # Issue #425: the simplify job's index-only levels by error (canvas primitives: Level of detail:
 # levels by error, "one meshoptimizer pass per level").
 meshopt = "0.7"
@@ -114,3 +114,6 @@ path = "../../tests/acceptance/4820/shipped.rs"
 [[test]]
 name = "acceptance_4868_warmed"
 path = "../../tests/acceptance/4868/warmed.rs"
+
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
