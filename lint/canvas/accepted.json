@@ -80,5 +80,12 @@
       "count": 3,
       "why": "ROWS, the CLDR number-marks table parsed once from its include_str! text: a memo of a pure function. PLANTED_NOW (a thread_local!, two findings), the planted wrong marks a document's planted field names for the length of one counter read, which #2057's blind tests plant to prove their checks fail; it is set and restored around that read, and no other frame sees it. The owner accepted it on 2026-12-10: \"Approve the canvas-accept diff\"."
     }
+  ],
+  "crates/deep-canvas-scene3d/src/gltf/probe.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "PLANTED_NOW, the planted importer fault a process runs with, set once by gltf::plant from deep-gpu's and the mesh probe's planted switch, which #435's blind tests set to prove their checks fail; unset in every other process, and no frame draws it. The owner accepted it on 2026-12-10: \"Accept the static\"."
+    }
   ]
 }
