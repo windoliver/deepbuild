@@ -119,7 +119,7 @@ const PARAMS: [(&str, &str); 33] = [
     ("circuit", "{nodes: [name], parts: [{id, kind, …}]}"),
     (
         "behave",
-        "{trees: [{asset: asset index, state: address}], sense?: {shapes: asset index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: steps}, chosen?: {leaf: name, target: name}}",
+        "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
     ),
     (
         "lanes",

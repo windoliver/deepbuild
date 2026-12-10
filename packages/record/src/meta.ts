@@ -24,7 +24,7 @@ export class RecordError extends Error {
  * What a record's meta says (#572): its writer generation, 1 for a record no restore raised, and the first log
  * position it may hand out next. A record whose meta can't be read is an error, never generation 1.
  */
-export function metaOf(path: string): { generation: number; next: number } {
+export function metaOf(path: string): { generation: number; next: number; stopped: boolean } {
   const db = openReadOnly(path);
   try {
     const has = (table: string) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(table) !== undefined;
@@ -36,7 +36,7 @@ export function metaOf(path: string): { generation: number; next: number } {
       return n;
     };
     const last = has('events') ? Number((db.prepare('SELECT coalesce(max(log_pos), 0) AS last FROM events').get() as { last: number }).last) : 0;
-    return { generation: positive('generation'), next: Math.max(positive('log_block_end'), last + 1) };
+    return { generation: positive('generation'), next: Math.max(positive('log_block_end'), last + 1), stopped: value('state') === 'stopped' };
   } finally {
     db.close();
   }

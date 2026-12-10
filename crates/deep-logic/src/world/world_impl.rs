@@ -1,6 +1,7 @@
 use super::*;
 
 mod loads;
+mod ring;
 
 impl World {
     /// A fresh instance of `item` running `bytes`. #2662: its own program is compiled once, for
@@ -342,32 +343,6 @@ impl World {
         }
         l.thin(ring, planted.ring_drops_oldest);
         rec.took(&id, cpu_ns() - t);
-    }
-
-    /// Each item's ring as it stands (the bake's `ring`): its budget, the bytes its checkpoints
-    /// count, its spacing and each checkpoint with the pages and bytes it holds.
-    pub fn ring(&self) -> Map<String, Value> {
-        let mut out = Map::new();
-        for (item, l) in self.piece.items.iter().zip(&self.lives) {
-            let list: Vec<Value> = l
-                .stored
-                .iter()
-                .map(|s| {
-                    let (whole, pages): (bool, Vec<u32>) = match &s.memory {
-                        Shared::Whole(m) => (true, (0..m.len() as u32).collect()),
-                        Shared::Pages(p) => (false, p.keys().copied().collect()),
-                    };
-                    json!({"step": s.step, "whole": whole, "memory": pages.len() as u64 * PAGE, "pages": pages,
-                        "globals": 8 * s.globals.len(), "bytes": s.bytes(), "ns": s.ns})
-                })
-                .collect();
-            let bytes: u64 = l.stored.iter().map(Stored::bytes).sum();
-            out.insert(
-                item.id.clone(),
-                json!({"budget": item.ring, "bytes": bytes, "spacing": l.spacing, "checkpoints": list}),
-            );
-        }
-        out
     }
 
     /// Runs every item's steps below `until`, in time order; at one time, items in piece order,

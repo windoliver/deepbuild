@@ -42,7 +42,7 @@ fn graph_json() -> Value {
         }
     }
     let mut edges = Vec::with_capacity(EDGES);
-    let families: [(&str, fn(usize) -> Option<usize>); 3] = [
+    let families: [Family; 3] = [
         ("above", |j| Some(j)),
         ("left", |j| j.checked_sub(1)),
         ("right", |j| (j + 1 < PER_RANK).then_some(j + 1)),
@@ -78,8 +78,10 @@ impl Planned {
     }
 }
 
+type Family = (&'static str, fn(usize) -> Option<usize>);
+
 fn planned(k: usize) -> Planned {
-    if k % 2 == 0 {
+    if k.is_multiple_of(2) {
         let source = node_id(1 + (k * 7) % 37, (k * 37 + 11) % PER_RANK);
         let added = format!("added{k:04}");
         let edge = format!("added-edge{k:04}");

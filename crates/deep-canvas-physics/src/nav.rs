@@ -447,7 +447,13 @@ fn nearest(g: &Graph, index: &Index, s: &Search, goal: V3) -> Option<usize> {
 
 type Gates<'a> = (&'a [bool], &'a [bool], &'a [bool]);
 
-fn returns(g: &Graph, index: &Index, out: &Out, pairs: &[Pair], (followed, closed, open): Gates) -> Vec<Value> {
+fn returns(
+    g: &Graph,
+    index: &Index,
+    out: &Out,
+    pairs: &[Pair],
+    (followed, closed, open): Gates,
+) -> Vec<Value> {
     let starts: Vec<(V3, usize)> = pairs
         .iter()
         .filter_map(|p| Some((p.ends.0, node_in(g, index, p.ends.0)?)))
@@ -588,8 +594,7 @@ pub fn judge(
                 .ok_or_else(|| format!("at names {s}, which is no step"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let wants =
-        !paths.is_empty() || overlay.is_some() || link_overlay.is_some() || !at.is_empty();
+    let wants = !paths.is_empty() || overlay.is_some() || link_overlay.is_some() || !at.is_empty();
     let bake = match call.get("bake").filter(|b| !b.is_null()) {
         Some(b) => Some(Bake::read(b)?),
         None if wants => {
@@ -699,7 +704,11 @@ pub fn judge(
             }
         }
         if back {
-            failures.extend(returns(g, &index, &out, &pairs, (&followed, &closed, &open)).into_iter().map(stamp));
+            failures.extend(
+                returns(g, &index, &out, &pairs, (&followed, &closed, &open))
+                    .into_iter()
+                    .map(stamp),
+            );
         }
     }
     let open = vec![false; g.nodes.len()];
@@ -769,10 +778,15 @@ pub fn judge(
                 let closed = flags_at(nodes, Some(bake), overlay, Some(step))?;
                 let open = flags_at(links, Some(bake), link_overlay, Some(step))?;
                 let hop = |a: usize, b: usize| {
-                    out.edges[out.at[a]..out.at[a + 1]].iter().any(|&(to, i, kind)| {
-                        let kind = kind as usize;
-                        to as usize == b && kind != 0 && followed[kind] && (!gated(kind) || open[i as usize])
-                    })
+                    out.edges[out.at[a]..out.at[a + 1]]
+                        .iter()
+                        .any(|&(to, i, kind)| {
+                            let kind = kind as usize;
+                            to as usize == b
+                                && kind != 0
+                                && followed[kind]
+                                && (!gated(kind) || open[i as usize])
+                        })
                 };
                 let Some(c) = walk(g, &index, &points, &closed, sweep, &hop) else {
                     continue;

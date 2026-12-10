@@ -11,6 +11,13 @@ fn file_of(root: &Path, sha: &str) -> PathBuf {
 }
 
 /// Keeps `bytes` by their SHA-256, written whole before it is named: a temporary file renamed.
+static OWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn own(name: &str) -> String {
+    let n = OWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{name}-{}-{n}", std::process::id())
+}
+
 pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     let sha = sha256_hex(bytes);
     let path = file_of(root, &sha);
@@ -19,7 +26,7 @@ pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     }
     let dir = path.parent().expect("a hash's file has a folder");
     fs::create_dir_all(dir)?;
-    let temp = dir.join(format!(".tmp-{}-{}", std::process::id(), &sha[..16]));
+    let temp = dir.join(format!(".tmp-{}-{}", own("put"), &sha[..16]));
     fs::write(&temp, bytes)?;
     fs::rename(&temp, &path)?;
     Ok(sha)
