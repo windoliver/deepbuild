@@ -1803,7 +1803,9 @@ fn evaluate_one(
                 {
                     let read = assets.expect("matched above");
                     let model = world(&items, id);
-                    let (solids, file_lights) = asset_scene(read, id, params, item, &model, look)?;
+                    let (solids, file_lights, drawn_as) =
+                        asset_scene(read, id, params, item, &model, look)?;
+                    part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
                         bounds.extend(corners_of(&s));
                         layer.solids.push(s);

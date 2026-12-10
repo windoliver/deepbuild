@@ -739,7 +739,14 @@ pub(super) fn asset_scene(
     item: &Value,
     model: &Affine3,
     look: &Look3,
-) -> Result<(Vec<Solid>, Vec<([[f64; 4]; 3], Value)>), Refused> {
+) -> Result<
+    (
+        Vec<Solid>,
+        Vec<([[f64; 4]; 3], Value)>,
+        Vec<(Shape, String)>,
+    ),
+    Refused,
+> {
     let path = format!("items/{id}/params/sha256");
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", path);
@@ -798,6 +805,7 @@ pub(super) fn asset_scene(
     // How many of the skinned mesh's vertices the primitives before this one hold.
     let mut before = 0;
     let mut out = Vec::new();
+    let mut drawn_as = Vec::new();
     // The file's punctual lights at their world transforms under the item's (#428).
     let lights = imported
         .lights
@@ -898,6 +906,7 @@ pub(super) fn asset_scene(
                 row: 0,
                 sway: None,
             };
+            drawn_as.push((solid.shape, mat_id.clone()));
             match one.is_none() && !node.instances.is_empty() {
                 false => out.push(solid),
                 true => out.extend(node.instances.iter().enumerate().map(|(r, w)| Solid {
@@ -908,7 +917,7 @@ pub(super) fn asset_scene(
             }
         }
     }
-    Ok((out, lights))
+    Ok((out, lights, drawn_as))
 }
 
 fn vertex_colored(

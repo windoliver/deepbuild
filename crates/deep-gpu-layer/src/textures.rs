@@ -316,8 +316,8 @@ pub fn imports(
             .nodes
             .iter()
             .flat_map(|n| {
-                n.primitives.iter().enumerate().map(move |(k, p)| {
-                    json!({"node": n.id, "primitive": k, "material": p.material_under(variant)})
+                n.primitives.iter().map(move |p| {
+                    json!({"node": n.id, "primitive": p.index, "material": p.material_under(variant)})
                 })
             })
             .collect();

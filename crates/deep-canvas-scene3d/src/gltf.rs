@@ -839,6 +839,7 @@ pub struct Node {
 }
 
 pub struct Primitive {
+    pub index: usize,
     pub mesh: Mesh,
     pub material: Option<usize>,
     pub variants: Vec<(usize, Vec<usize>)>,
@@ -1493,6 +1494,7 @@ fn import_from(
                 })
                 .collect();
             primitives.push(Primitive {
+                index: p,
                 mesh: primitive(doc, bin, &ext, prim)?,
                 material: prim
                     .get("material")
