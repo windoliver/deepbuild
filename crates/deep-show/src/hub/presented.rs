@@ -21,6 +21,60 @@ struct KeptPicture {
 
 type BoundObject = (String, Option<String>, Option<f64>, Option<i64>);
 
+#[derive(Default)]
+pub(crate) struct AnsweredLayers {
+    answers: u64,
+    panels: BTreeMap<String, (u64, Vec<Value>)>,
+}
+
+fn layer_key(layer: &Value) -> (Option<&str>, Option<&str>) {
+    (layer["doc"].as_str(), layer["layer"].as_str())
+}
+
+impl AnsweredLayers {
+    pub(crate) fn only_changed(&mut self, mut presented: Value) -> Value {
+        let Some(panel) = presented["panel"].as_str().map(str::to_owned) else {
+            return presented;
+        };
+        let Some(Value::Array(layers)) = presented.get_mut("layers").map(Value::take) else {
+            return presented;
+        };
+        self.answers += 1;
+        presented["layers_at"] = json!(self.answers);
+        let Some((since, before)) = self.panels.get(&panel) else {
+            presented["layers"] = Value::Array(layers.clone());
+            self.panels.insert(panel, (self.answers, layers));
+            return presented;
+        };
+        let doc = &presented["doc"];
+        let places: BTreeMap<_, usize> = (before.iter().enumerate())
+            .map(|(at, layer)| (layer_key(layer), at))
+            .collect();
+        let mut kept: Vec<[usize; 3]> = Vec::new();
+        let mut changed = Vec::new();
+        for (to, layer) in layers.iter().enumerate() {
+            let from = (places.get(&layer_key(layer)).copied())
+                .filter(|&from| layer["doc"] != *doc && before[from] == *layer);
+            match (from, kept.last_mut()) {
+                (Some(from), Some(run)) if run[0] + run[2] == from && run[1] + run[2] == to => {
+                    run[2] += 1
+                }
+                (Some(from), _) => kept.push([from, to, 1]),
+                (None, _) => {
+                    let mut layer = layer.clone();
+                    layer["index"] = json!(to);
+                    changed.push(layer);
+                }
+            }
+        }
+        presented["layers_since"] = json!(since);
+        presented["layers"] = Value::Array(changed);
+        presented["layers_kept"] = json!(kept);
+        self.panels.insert(panel, (self.answers, layers));
+        presented
+    }
+}
+
 fn bound_objects(doc: &Value, record: &Record) -> Vec<BoundObject> {
     let bindings = ["bound_values", "status_bindings"].map(|k| doc[k].as_object());
     let sources = bindings.into_iter().flatten().flat_map(|b| b.values());
