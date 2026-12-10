@@ -1,0 +1,30 @@
+#5213's acceptance tests on the base 14e7fcca3 (main, Merge pull request #5211; e612e94c4 holds the same app, hub, CLI and
+suites 16 and 1806), with only this folder added, Dec 9 2026
+(PST), Node 26.14.0 on PATH, on an 18-core Mac shared with other sessions. Home folders are written ~, temp folders <tmp>.
+
+NOT RUN: no file of this suite ran on the base. The hour this job has for testing (17:28 to 18:28 PST) passed waiting for
+grants, and nothing ran bare around one:
+
+  - `scripts/lease /bin/sh -c 'npm ci --ignore-scripts && npm run build --workspaces'` (DEEP_LEASE_WAIT=60) waited 53 min
+    for its build grant and then built (exit 0, 18:23). `node node_modules/typescript/bin/tsc -p
+    tests/acceptance/5213/tsconfig.json` then passed with no finding.
+  - `node scripts/throttle.mjs build --wait 240 -- cargo build … deep-hook, deep-drive and deep-app with env-plants`
+    (1806's builds, CARGO_TARGET_DIR this checkout's target) waited 31 min second in the build line; stopped by its PID
+    then, never granted, since the test line it would feed held 18 requests ahead of any new one, two slots, each held
+    about an hour.
+  - The suite's own run, `node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root
+    tests/acceptance/5213 --no-file-parallelism --testTimeout=600000`, was never started: it needs both builds.
+
+Per criterion, each INCONCLUSIVE, never a pass:
+
+  AC1  #5213.1361a177 overlap.test.ts NOT RUN. Whether the base's accessibility frames overlap, as #1844's pictures at
+       2eee21045 show its pixels do ("shop" drawn over the fifth Needs you row, "Claude… Your step"), is not read.
+  AC1  #5213.1361a177 twin.test.ts NOT RUN. On the base the plant projects-at-fixed-height doesn't exist; the twin is
+       expected to stop at its clean precondition (INCONCLUSIVE) if the base overlaps, else at "the plant took effect".
+  AC2  #5213.da0ee4f9 shown.test.ts NOT RUN; no base picture was taken, so
+       /private/tmp/claude-501/s/587230630997/scratchpad/blind-5213/base-screens/ holds none.
+
+To run it on the base, from a checkout of e612e94c4 with this folder added:
+
+  npm ci --ignore-scripts && npm run build --workspaces
+  DA5213_SCREENS=<dir> node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5213 --no-file-parallelism --testTimeout=600000

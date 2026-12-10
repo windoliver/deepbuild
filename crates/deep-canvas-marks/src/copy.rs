@@ -393,7 +393,7 @@ pub fn lookups_of(item: &Value) -> Vec<(String, Value)> {
         .into_iter()
         .flatten()
     {
-        if let deep_canvas::template::Part::Slot(s) = part {
+        if let deep_canvas::template::Part::Slot(s, _) = part {
             if let Some(slot) = slot(s) {
                 out.push(("template".to_string(), slot));
             }
@@ -735,13 +735,16 @@ impl Frame<'_> {
         for part in parts {
             match part {
                 deep_canvas::template::Part::Words(w) => filled.push_str(w),
-                deep_canvas::template::Part::Slot(s) => {
+                deep_canvas::template::Part::Slot(s, decimals) => {
                     match slot(s).as_ref().and_then(|l| lookup(l).ok()) {
                         // A string holds no slot of its own.
                         Some(l) => filled.push_str(&self.show(&l).0.replace(['{', '}'], "")),
                         None => {
                             filled.push('{');
                             filled.push_str(s);
+                            if let Some(n) = decimals {
+                                filled.push_str(&format!(":.{n}"));
+                            }
                             filled.push('}');
                         }
                     }

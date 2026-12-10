@@ -98,7 +98,7 @@ Answer ==
 
 Undo ==
   /\ card = "receipt"
-  /\ shown \notin Rollback \/ hold > 0
+  /\ shown \in Rollback /\ hold > 0
   /\ hubOpen' = IF shown \in Rollback /\ ~UndoCardOnly THEN hubOpen \cup {shown} ELSE hubOpen
   /\ undone' = undone \cup {shown}
   /\ Present(shown)

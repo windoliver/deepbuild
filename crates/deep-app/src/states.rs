@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use serde_json::Value;
 
 use crate::copy;
+use crate::local_time::local;
 
 mod rows;
 use rows::ListRows;
@@ -206,25 +207,24 @@ impl State {
 /// day its weekday, "Mon 16:40". An ask's row, its card and its notification say when its default applies in these
 /// words.
 pub fn moment(at: u64, now: u64) -> String {
-    use chrono::{Datelike as _, Local, TimeZone as _};
-    let local = |ms: u64| Local.timestamp_millis_opt(ms as i64).unwrap();
-    let (at, today) = (local(at), local(now).date_naive());
-    let time = at.format("%H:%M");
-    match (at.date_naive() - today).num_days() {
-        0 => time.to_string(),
+    let (Some(at), Some(today)) = (local(at), local(now)) else {
+        return String::new();
+    };
+    let time = at.clock();
+    match at.day - today.day {
+        0 => time,
         1 => copy::fill("states.tomorrow_at", &[&time]),
-        _ => copy::fill(
-            ON_WEEKDAY[at.weekday().num_days_from_monday() as usize],
-            &[&time],
-        ),
+        _ => copy::fill(ON_WEEKDAY[at.weekday_from_monday], &[&time]),
     }
 }
 
 pub(crate) fn clock_if_tomorrow(at: u64, now: u64) -> Option<String> {
-    use chrono::{Local, TimeZone as _};
-    let local = |ms: u64| Local.timestamp_millis_opt(ms as i64).unwrap();
-    let (at, today) = (local(at), local(now).date_naive());
-    ((at.date_naive() - today).num_days() == 1).then(|| at.format("%H:%M").to_string())
+    let (at, today) = (local(at)?, local(now)?);
+    (at.day - today.day == 1).then(|| at.clock())
+}
+
+pub(crate) fn clock_at(ms: u64) -> Option<String> {
+    local(ms).map(|at| at.clock())
 }
 
 /// A moment on another day by its weekday, Monday first (#2403): the table's words, never the platform's.
@@ -379,6 +379,7 @@ pub fn mark(state: &State, now: u64) -> String {
 /// The kinds that close an ask: each move of the contract's ask.machine@1 into a final state, so the app keeps no
 /// close list of its own (#2026).
 pub fn closing() -> &'static [String] {
+    // fixed: the kinds that close an ask, read from ask.machine@1 on first use
     static KINDS: OnceLock<Vec<String>> = OnceLock::new();
     KINDS.get_or_init(|| {
         let machine: Value = serde_json::from_str(include_str!(

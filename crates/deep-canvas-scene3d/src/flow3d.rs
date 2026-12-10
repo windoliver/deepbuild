@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -355,6 +356,10 @@ pub fn register(r: &mut Registrar) {
     };
     r.kind(crate::spec::entry(&spec, "mesh", "ribbon"), &[], "");
     crate::descriptions::describe(r, KIND);
+    r.refs(&[
+        Decl::new("params/from", Holds::Item, names::TARGET),
+        Decl::new("params/to", Holds::Item, names::TARGET),
+    ]);
     r.contribution(
         "scene3d.ribbon",
         "fields",

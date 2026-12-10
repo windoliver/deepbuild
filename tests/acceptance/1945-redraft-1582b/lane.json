@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the Lima VMs; root-plan.test.ts starts its own hub, makes a user on this Mac's deep-fedora VM and holds that user's sessions while it runs root plans there" }

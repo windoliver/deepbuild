@@ -1,0 +1,3 @@
+1580-redraft-1582a twins: none run.
+
+No case in plan.test.ts, take-over.test.ts or words.test.ts names a DEEP_HUB_PLANT or a planted package. The wrong program each criterion names is the merge base before #1580 ("The merge base accepts it"), an older commit this redraft doesn't check out.

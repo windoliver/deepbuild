@@ -201,6 +201,31 @@ fn union(marks: &[Drawn]) -> [f64; 4] {
     [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
 }
 
+impl Run<'_> {
+    fn seen(&self, r: [f64; 4]) -> [f64; 4] {
+        let (z, at) = (self.options.zoom, self.options.at);
+        [r[0] * z + at[0], r[1] * z + at[1], r[2] * z, r[3] * z]
+    }
+
+    fn group_seen(&self, r: [f64; 4]) -> [f64; 4] {
+        let [x, y, w, h] = self.seen(r);
+        match self.planted {
+            Some(Planted::OffsetsMarksNotGroupBounds) => {
+                [x - self.options.at[0], y - self.options.at[1], w, h]
+            }
+            _ => [x, y, w, h],
+        }
+    }
+
+    fn covers(&self, r: [f64; 4], grow: f64) -> [u32; 4] {
+        px(self.seen(r), grow * self.options.zoom, self.size)
+    }
+
+    fn group_covers(&self, r: [f64; 4], grow: f64) -> [u32; 4] {
+        px(self.group_seen(r), grow * self.options.zoom, self.size)
+    }
+}
+
 /// The scale a pass's `resolution` runs it at.
 fn scale_of(graph: &Value) -> f64 {
     match graph["resolution"].as_str() {
@@ -652,13 +677,21 @@ impl Groups {
         };
         let resist_view = resist.as_ref().map(|t| t.counted_view(&Default::default()));
         let out = self.take(x.device, x.size, ACC);
-        let rect = px(bounds, m.grow() + radius + 1.0, x.size);
+        let rect = x.covers(bounds, m.grow() + radius + 1.0);
         let linear = x.space == Space::Linear;
         let device = x.device;
+        let mut seen = m.clone();
+        seen.bounds = x.seen(m.bounds);
+        if let Kind::Lit { lamps, .. } = &mut seen.kind {
+            for l in lamps {
+                let [at_x, at_y, ..] = x.seen([l.at[0], l.at[1], 0.0, 0.0]);
+                l.at = [at_x, at_y];
+            }
+        }
         self.passes_on(device).medium(
             device,
             page,
-            m,
+            &seen,
             children,
             soft.as_ref(),
             resist_view.as_ref(),
@@ -858,11 +891,9 @@ impl Groups {
         x.device.queue.submit([encoder.finish()]);
         deep_gpu::spans::done_with(&view);
         // Outside the marks' extent the picture is empty and the layer stays as it is.
-        let zoom = x.options.zoom;
-        let grow = (past_marks(marks) + 2.0) * zoom;
         let mix = Mix {
             decode: x.space == Space::Linear,
-            rect: px(union(marks).map(|v| v * zoom), grow, x.size),
+            rect: x.covers(union(marks), past_marks(marks) + 2.0),
             ..Mix::over(&view, x.size)
         };
         self.composite(x.device, into, mix, x.size);
@@ -907,10 +938,9 @@ impl Groups {
                 && !x.planted.is_some_and(|p| planted.contains(&p))
         });
         if let Some(light) = alone.and_then(|e| e.light.clone()) {
-            let zoom = x.options.zoom;
             let grow = past_marks(&inside);
-            let [lx, ly, lw, lh] = px(bounds.map(|v| v * zoom), (grow + 1.0) * zoom, x.size);
-            let laid = px(bounds, grow, x.size);
+            let [lx, ly, lw, lh] = x.group_covers(bounds, grow + 1.0);
+            let laid = x.group_covers(bounds, grow);
             if wants(&run[0].scopes[k]) {
                 x.written.push(laid);
             }
@@ -946,7 +976,7 @@ impl Groups {
                     device,
                     &light,
                     x.planted,
-                    zoom,
+                    (zoom, x.options.at),
                     false,
                     &view,
                     Some(&behind),
@@ -982,14 +1012,7 @@ impl Groups {
         // #467: a part an item's paint builds from its coverage, which `children` holds.
         let painted = match effect.as_deref().and_then(|e| e.paint.clone()) {
             Some(part) => {
-                let zoom = x.options.zoom;
-                let scaled = [
-                    bounds[0] * zoom,
-                    bounds[1] * zoom,
-                    bounds[2] * zoom,
-                    bounds[3] * zoom,
-                ];
-                let rect = px(scaled, f64::from(part.margin()) * zoom, x.size);
+                let rect = x.group_covers(bounds, f64::from(part.margin()));
                 let out = self.take(x.device, x.size, ACC);
                 let c = part.color().map(|v| f64::from(v) / 255.0);
                 let color = match x.space {
@@ -1020,9 +1043,8 @@ impl Groups {
         // what a paint part or a pass inside draws past them.
         let lit = match effect.as_deref().and_then(|e| e.light.clone()) {
             Some(light) => {
-                let zoom = x.options.zoom;
                 let grow = past_marks(&inside);
-                let rect = px(bounds.map(|v| v * zoom), (grow + 1.0) * zoom, x.size);
+                let rect = x.group_covers(bounds, grow + 1.0);
                 let out = self.take(x.device, x.size, ACC);
                 let device = x.device;
                 self.lightfx
@@ -1031,7 +1053,7 @@ impl Groups {
                         device,
                         &light,
                         x.planted,
-                        zoom,
+                        (zoom, x.options.at),
                         x.space == Space::Linear,
                         &view,
                         None,
@@ -1100,7 +1122,7 @@ impl Groups {
             dancing: effect.as_deref().is_some_and(|e| e.dancing),
             seed: item_seed(x.clock.seed, item),
             frame: x.clock.frame(),
-            rect: px(bounds.map(|v| v * zoom), rect * zoom, x.size),
+            rect: x.group_covers(bounds, rect),
         };
         if cover && x.planted == Some(Planted::BackdropPastCoverage) {
             m.cover = None;
@@ -1168,7 +1190,7 @@ impl Groups {
                 } else {
                     0
                 },
-            rect: px(bounds, 0.0, x.size),
+            rect: x.covers(bounds, 0.0),
             ..Mix::over(&view, x.size)
         };
         self.composite(x.device, into, m, x.size);

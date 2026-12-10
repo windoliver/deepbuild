@@ -14,6 +14,7 @@
 //! across GPU families (records.rs).
 
 use deep_fonts as _;
+use deep_scene3d_render::ao::Planted as AoPlant;
 
 #[cfg(feature = "test-meter")]
 mod allocations;
@@ -78,6 +79,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -226,12 +228,8 @@ pub enum Planted {
     EncodesEveryFrame,
     ReplaysAfterAdd,
     PairsNewestSlot,
-    /// #2516's wrong occlusion estimators and #2704's wrong patterns (tests/acceptance/2516, 2704).
-    AoMainLoop,
-    AoUniformHemisphere,
-    AoFullRadius,
-    AoMainPattern,
-    AoNoSampleIndex,
+    /// #2516's, #2704's and #2706's wrong ao programs (tests/acceptance/2516, 2704, 2706).
+    Ao(AoPlant),
     /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
     HostUnclipped,
     SlowGlow,
@@ -802,11 +800,14 @@ impl Planted {
             "encodes_every_frame" => Planted::EncodesEveryFrame,
             "replays_after_add" => Planted::ReplaysAfterAdd,
             "pairs_newest_slot" => Planted::PairsNewestSlot,
-            "ao_main_loop" => Planted::AoMainLoop,
-            "ao_uniform_hemisphere" => Planted::AoUniformHemisphere,
-            "ao_full_radius" | "ao_points_at_radius" => Planted::AoFullRadius,
-            "ao_main_pattern" => Planted::AoMainPattern,
-            "ao_no_sample_index" => Planted::AoNoSampleIndex,
+            "ao_main_loop" => Planted::Ao(AoPlant::Main),
+            "ao_uniform_hemisphere" => Planted::Ao(AoPlant::Uniform),
+            "ao_full_radius" | "ao_points_at_radius" => Planted::Ao(AoPlant::FullRadius),
+            "ao_main_pattern" => Planted::Ao(AoPlant::MainPattern),
+            "ao_no_sample_index" => Planted::Ao(AoPlant::NoSampleIndex),
+            "ao_contact_blur" => Planted::Ao(AoPlant::ContactBlur),
+            "ao_stale_blur" => Planted::Ao(AoPlant::StaleBlur),
+            "ao_contact_skips_blur" => Planted::Ao(AoPlant::ContactSkipsBlur),
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -1201,10 +1202,6 @@ pub struct App {
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
-}
-
 impl App {
     /// The app's planted program as the compositor's render crate names it (#1561).
     pub(crate) fn composed(&self) -> Option<deep_groups_render::Planted> {
@@ -1436,6 +1433,16 @@ fn main() {
     if let Some(n) = fail_reopen {
         worker.run(move |state| state.gpu.fail_reopens(n));
     }
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
     }
@@ -1462,16 +1469,6 @@ fn main() {
         Path::ZeroCopy
     } else {
         Path::Copy
-    };
-    let gpu = match worker.call(|state| state.gpu.clone()) {
-        Ok(gpu) => gpu,
-        Err(reason) => {
-            println!(
-                "{}",
-                json!({"ok": false, "code": "no_device", "reason": reason})
-            );
-            std::process::exit(1);
-        }
     };
     let mut app = App {
         cx: window::headless_context(gpu),

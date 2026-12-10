@@ -5,6 +5,7 @@ pub type Hook = Arc<dyn Fn(u64, f64) + Send + Sync>;
 
 static HOOK: RwLock<Option<Hook>> = RwLock::new(None);
 static LABEL: AtomicU64 = AtomicU64::new(0);
+// cache: entries one per labelled frame presented since the last take, bytes two u64 each
 static WAITS: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
 
 pub fn take_waits() -> Vec<(u64, u64)> {
@@ -32,8 +33,7 @@ pub(crate) fn reporting() -> bool {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn present(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
+    renderer: &super::render::Renderer,
     surface: &wgpu::Surface<'static>,
     source: &wgpu::Texture,
 ) -> bool {
@@ -70,6 +70,8 @@ pub(crate) fn present(
     let Some(hook) = hook() else {
         return false;
     };
+    let device: &wgpu::Device = renderer.device();
+    let queue = renderer.queue();
     let Some(layer) =
         (unsafe { surface.as_hal::<Metal>() }).map(|s| s.render_layer().lock().clone())
     else {
@@ -122,7 +124,7 @@ pub(crate) fn present(
     };
     let mut encoder = device.create_command_encoder(&Default::default());
     encoder.copy_texture_to_texture(source.as_image_copy(), target.as_image_copy(), size);
-    queue.submit([encoder.finish()]);
+    renderer.commit(super::gpu_ledger::Submission::Present, encoder.finish());
     let Some(buffer) =
         (unsafe { queue.as_hal::<Metal>() }).and_then(|q| q.as_raw().commandBuffer())
     else {

@@ -366,11 +366,8 @@ pub(crate) fn how_closed(events: &[serde_json::Value], handle: &str) -> Option<[
     });
     let at = end["ts"]
         .as_u64()
-        .and_then(|ms| {
-            use chrono::TimeZone as _;
-            chrono::Local.timestamp_millis_opt(ms as i64).single()
-        })
-        .map(|at| copy::fill("open.at", &[&at.format("%H:%M")]))
+        .and_then(crate::states::clock_at)
+        .map(|at| copy::fill("open.at", &[&at]))
         .unwrap_or_default()
         + &crate::reached::answered_by(events, handle)
             .map_or_else(String::new, |by| copy::fill("open.by", &[&by]));
@@ -843,6 +840,7 @@ thread_local! {
     /// The unread row whose page is open, by the one unread rule (#1461).
     static READER: std::cell::RefCell<crate::unread::Reader> = std::cell::RefCell::default();
     /// #1461's planted app that reads a row drawn in the list: when each unread row was first drawn.
+    // cache: entries one per unread row in the list, bytes those rows' IDs and first-drawn times
     static DRAWN: std::cell::RefCell<std::collections::HashMap<String, u64>> = std::cell::RefCell::default();
 }
 

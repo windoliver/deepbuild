@@ -591,7 +591,7 @@ impl Store {
             maps.normal_scale as f32,
             maps.occlusion_strength as f32,
             maps.alpha_cutoff as f32,
-            0.0,
+            f32::from(wraps[0].1),
         ];
         let buffer = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene3d maps"),

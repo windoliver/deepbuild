@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{mpsc, Arc, Weak};
-use std::time::Instant;
 
 use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_text::{Atlas, PAGE};
 
 use super::color::{Hsla, Rgba};
 use super::geometry::{Bounds, Pixels};
+use super::gpu_ledger::{self, Submission};
 use super::gpu_surfaces::{self, Event, Planted};
 use super::held::{Held, Holder};
 use super::scene::{Paint, Primitive, RenderImage};
@@ -448,6 +448,11 @@ impl Renderer {
         &self.queue
     }
 
+    pub(super) fn commit(&self, submission: Submission, work: wgpu::CommandBuffer) {
+        gpu_ledger::submit(&self.queue, submission, work, |_| {});
+        self.completions.wake();
+    }
+
     pub fn sampler(&self) -> &wgpu::Sampler {
         &self.sampler
     }
@@ -616,7 +621,7 @@ impl Renderer {
             if self.copy_after.is_some() {
                 let mut encoder = self.device.create_command_encoder(&Default::default());
                 self.encode_copy(&mut encoder);
-                self.queue.submit([encoder.finish()]);
+                self.commit(Submission::Copy, encoder.finish());
             }
             return;
         }
@@ -853,8 +858,6 @@ impl Renderer {
             }
         }
         self.encode_copy(&mut encoder);
-        self.queue.submit([encoder.finish()]);
-        super::gpu_ledger::committed();
         let report =
             (!sampled.is_empty() && gpu_surfaces::has_hook()).then(gpu_surfaces::next_frame);
         if let Some(frame) = report {
@@ -863,14 +866,16 @@ impl Renderer {
                 surfaces: sampled.clone(),
             });
         }
-        let submitted = Instant::now();
-        self.queue.on_submitted_work_done(move || {
-            let gpu_ns = submitted.elapsed().as_nanos() as u64;
-            super::gpu_ledger::completed(gpu_ns);
-            if let Some(frame) = report {
-                gpu_surfaces::report(Event::Completed { frame, gpu_ns });
-            }
-        });
+        gpu_ledger::submit(
+            &self.queue,
+            Submission::Frame,
+            encoder.finish(),
+            move |gpu_ns| {
+                if let Some(frame) = report {
+                    gpu_surfaces::report(Event::Completed { frame, gpu_ns });
+                }
+            },
+        );
         self.completions.wake();
         self.scratch = scratch;
     }
@@ -1140,7 +1145,8 @@ impl Offscreen {
                 depth_or_array_layers: 1,
             },
         );
-        self.renderer.queue().submit([encoder.finish()]);
+        self.renderer
+            .commit(Submission::OffscreenRead, encoder.finish());
         let slice = buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         let _ = deep_gpu::wait::poll(device, "deep-shell surface read-back");

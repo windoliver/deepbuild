@@ -21,7 +21,7 @@ winit = { version = "=0.31.0-beta.4", default-features = false }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 pollster = "0.4"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
-usvg = { version = "0.45.1", default-features = false }
+roxmltree = { version = "0.20", default-features = false, features = ["std"] }
 serde_json = "1"
 
 [features]
@@ -51,3 +51,9 @@ accesskit_windows = "0.35"
 
 [dev-dependencies]
 deep-effects-render = { path = "../deep-effects-render" }
+
+[[test]]
+name = "acceptance_3626_window"
+path = "../../tests/acceptance/3626/window.rs"
+harness = false
+test = false
