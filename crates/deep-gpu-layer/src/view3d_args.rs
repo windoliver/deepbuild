@@ -773,7 +773,9 @@ pub(crate) fn paint_checked(doc: &Value, packs: &Packs) -> Result<(), Value> {
     let errors: Vec<Issue> = check_packed(doc, pack_sealed()?, packs)
         .issues
         .into_iter()
-        .filter(|i| i.severity == "error" && (i.code.starts_with("paint.") || i.code == "over_budget"))
+        .filter(|i| {
+            i.severity == "error" && (i.code.starts_with("paint.") || i.code == "over_budget")
+        })
         .collect();
     if errors.is_empty() {
         Ok(())

@@ -31,6 +31,9 @@ const HITS: usize = 8;
 const HIT: usize = 64;
 pub const MAX_PER_STEP: u32 = 256;
 pub const FUEL_PER_REQUEST: i64 = 4_000;
+pub const SYNC_NAME: &str = "physics.query_sync@1";
+pub const SYNC_MAX_PER_STEP: u32 = 1_024;
+pub const SYNC_FUEL_PER_REQUEST: i64 = 2_000;
 /// A 60 Hz step, in flicks: the fixture's logic item's.
 const STEP_60: i64 = 705_600_000 / 60;
 
@@ -177,6 +180,7 @@ pub struct Caster {
     lives: Vec<Option<Live>>,
     /// The planted service: each world after its next step.
     late: bool,
+    pub ahead: i64,
 }
 
 impl Caster {
@@ -194,6 +198,7 @@ impl Caster {
             lives: ids.iter().map(|_| None).collect(),
             ids,
             late,
+            ahead: 0,
         }
     }
 
@@ -202,7 +207,7 @@ impl Caster {
     /// world the document doesn't list or the runner refuses.
     fn at(&mut self, w: usize, t: i64) -> Option<&Live> {
         let id = self.ids.get(w)?;
-        let late = i64::from(self.late);
+        let late = i64::from(self.late) + self.ahead;
         let state = |l: &Live| {
             t.div_euclid(l.step_flicks()) + i64::from(t.rem_euclid(l.step_flicks()) != 0) + late
         };
@@ -221,6 +226,24 @@ impl Caster {
             l.step().ok()?;
         }
         Some(l)
+    }
+
+    pub fn freeze(&mut self, t: i64) {
+        for w in 0..self.ids.len() {
+            self.at(w, t);
+        }
+    }
+
+    pub fn frozen(&self, request: &[u8]) -> Vec<u8> {
+        answered(|w| self.lives.get(w)?.as_ref(), request)
+    }
+
+    pub fn hashes(&self) -> Value {
+        let each = self.ids.iter().zip(&self.lives);
+        Value::Object(
+            each.filter_map(|(id, l)| Some((id.clone(), json!(l.as_ref()?.hash()))))
+                .collect(),
+        )
     }
 
     /// Each request's result, in order, for the logic step at `t`.
@@ -347,6 +370,27 @@ pub fn entry() -> Value {
     json!({"request": {"bytes": REQUEST, "kinds": ["ray", "sweep", "overlap"], "shapes": ["sphere", "capsule", "box"]},
            "result": {"bytes": RESULT, "hits": HITS, "hit": HIT, "order": ["distance", "id"]},
            "max_per_step": MAX_PER_STEP, "fuel_per_request": FUEL_PER_REQUEST, "fixture": fixture()})
+}
+
+fn answered<'a>(live: impl Fn(usize) -> Option<&'a Live>, requests: &[u8]) -> Vec<u8> {
+    let each = requests.as_chunks::<REQUEST>().0.iter();
+    each.flat_map(|r| {
+        let hits = request(r).and_then(|(w, q, groups)| Some(live(w)?.cast(&q, groups)));
+        result(&hits.unwrap_or_default())
+    })
+    .collect()
+}
+
+pub fn query_sync(live: &Live, requests: &[u8]) -> Vec<u8> {
+    answered(|w| (w == 0).then_some(live), requests)
+}
+
+pub fn sync_entry() -> Value {
+    let mut e = entry();
+    e["max_per_step"] = json!(SYNC_MAX_PER_STEP);
+    e["fuel_per_request"] = json!(SYNC_FUEL_PER_REQUEST);
+    e["sync"] = json!(true);
+    e
 }
 
 #[cfg(test)]

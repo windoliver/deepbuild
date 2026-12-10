@@ -1,0 +1,30 @@
+Base run of tests/acceptance/1805-redraft-b at c01f8d1ff2 (main's 154fa80ff2 plus the first draft's tests), before any implementation.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=target NO_COLOR=1 DEEP_LEASE_WAIT=60 node scripts/throttle.mjs build --wait 60 -- sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/1805-redraft-b --no-file-parallelism --testTimeout=600000
+Machine: macOS arm64. Ran under the throttle's grant. Duration 574 s (deep-logic and deep-show built in the run).
+tsc -p tests/acceptance/1805-redraft-b/tsconfig.json: exit 0.
+
+Every test fails at its own assertion for the expected reason: deep-logic's first_party lists no pack named behave, so
+no library of the kit can be linked; and deep-show's deep_kinds lists none of bt@1, perceive.lib@1 (lib.interface@1
+lists 0 entries), bt.tree@1 (data.layout@1 lists 10) or behave.reach and sense.agree (check.kind.doc@1 lists 30).
+The fixture checks that run before the first call passed: the AC3 tree has 40 nodes, the AC8 reach tree 9 with node 3
+the guard, and the AC8 fire leaf is node 4 marked needs: seen. None ends BLOCKED: no host test got as far as Docker
+or Chrome, since each needs the pack first.
+
+ Test Files  2 failed (2)
+      Tests  6 failed (6)
+
+ ❯ ac3-restores-hosts.test.ts (3 tests | 3 failed)
+     × #1805.c3073d8d on this machine, 64 agents on one 40-node tree run 3,600 steps and restored from each checkpoint and run on give the straight run's full-state and step hashes
+     × #1805.c3073d8d Linux x86_64 and headless Chrome give this machine's full-state and step hashes, straight and restored from each checkpoint, and this machine is macOS arm64
+     × #1805.c3073d8d a planted library that visits agents in hash-map order fails, naming the first step that differs
+ ❯ ac8-reach-agree-kinds.test.ts (3 tests | 3 failed)
+     × #1805.2d06bcd5 a fixture piece whose 9-node tree has one guard reading an array nothing sets fails behave.reach over 20 seeded runs, naming that node, and passes without it
+     × #1805.2d06bcd5 a fixture whose fire leaf is chosen at a target behind a wall fails sense.agree, naming the agent and the step, and passes with the wall gone
+     × #1805.2d06bcd5 deep_kinds lists bt@1, perceive.lib@1, bt.tree@1, behave.reach and sense.agree
+
+Reasons, one a test:
+
+ac3 (all three), ac8 behave.reach, ac8 sense.agree:
+  AssertionError: a first-party pack named behave (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, references@1.0.0): expected undefined to be defined
+ac8 deep_kinds:
+  AssertionError: deep_kinds lists the kit's interfaces, layout and checks (lib.interface@1: 0, data.layout@1: 10, check.kind.doc@1: 30): expected { 'bt@1': false, …(4) } to deeply equal { 'bt@1': true, …(4) }
