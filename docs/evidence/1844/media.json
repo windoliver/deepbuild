@@ -1,5 +1,17 @@
 [
   {
+    "name": "before-card-after-refused-send.png",
+    "bytes": 264542,
+    "sha256": "7b145f7cb85ae1c9c1e245baf02037837bf71fcad69f53e99f8e1d69e35d8776",
+    "commit": "ce3cb5f866c23f9ccdba24779c5623ea7509d2ab"
+  },
+  {
+    "name": "before-receipt-after-answer.png",
+    "bytes": 219045,
+    "sha256": "e3c5220c08848362d26b2c005c3950ed48debab9ce45e0b70ad02cf0ff4373b5",
+    "commit": "ce3cb5f866c23f9ccdba24779c5623ea7509d2ab"
+  },
+  {
     "name": "card-after-refused-send.png",
     "bytes": 302479,
     "sha256": "0cbcb6c160b35319e8df1d713b47588e96013b7538dd005014b75754c9fc3b32",
