@@ -11,17 +11,18 @@ in deep-shell needed changing. A view it reuses keeps what it drew:
 - `deep_shell::ui::frame_counts::reuse_plainly` is the planted switch: it turns the in-place path off and copies no
   accessibility nodes on reuse. `deep-replica`'s `DEEP_DRIVE_PLANT=reuse-drops-accessibility` sets it.
 
-Runs were on the merge of `origin/main` at `ae1897bdd`, head `53f9f14db`, and before that on the base `2e686ba22`. Debug
+Runs were on the base `2e686ba22`, on the merge of `origin/main` at `ae1897bdd` (head `53f9f14db`), and last on the merge
+of `origin/main` at `818bdaac2` (head `b12ef0581`), which changed nothing under `vendor/`. Debug
 `deep-drive --features env-plants`; every test but one under a `scripts/throttle.mjs test` grant (Notes names it); builds under `scripts/lease`.
 
 ## Criteria
 
-| Criterion | Proof | Base `2e686ba22` | Head `53f9f14db` |
-|---|---|---|---|
-| A frame that reuses a cached view keeps its accessibility nodes, action listeners and focus, node for node with a refreshed frame | `tests/acceptance/1482/access.test.ts`, tests 1 and 2 | pass | pass |
-| The planted switch fails it, naming the node | the same file, test 3 | pass | pass |
-| `tests/unseen-window.test.mjs` passes | its two tests | 1 pass, 1 `BLOCKED: the screen is locked` | 2 pass, on `ef701f8c8` |
-| The carried-patch table has no #1482 row | `node scripts/vendor-rebase.mjs check` | exit 0, 12 rows | exit 0, 13 rows |
+| Criterion | Proof | Base `2e686ba22` | Head `53f9f14db` | Head `b12ef0581` |
+|---|---|---|---|---|
+| A frame that reuses a cached view keeps its accessibility nodes, action listeners and focus, node for node with a refreshed frame | `tests/acceptance/1482/access.test.ts`, tests 1 and 2 | pass | pass | pass |
+| The planted switch fails it, naming the node | the same file, test 3 | pass | pass | pass |
+| `tests/unseen-window.test.mjs` passes | its two tests | 1 pass, 1 `BLOCKED: the screen is locked` | 2 pass, on `ef701f8c8` | 2 pass |
+| The carried-patch table has no #1482 row | `node scripts/vendor-rebase.mjs check` | exit 0, 12 rows | exit 0, 13 rows | `vendor/` unchanged |
 
 ### `tests/acceptance/1482/access.test.ts`
 
@@ -38,7 +39,7 @@ a refresh, node for node, the list's focus (row 5, clicked first) in both. Under
 AC8 planted: window "" (node 1) differs in children: ["13796666053062066497"] against ["13796666053062066497","10040809403857601015"]
 ```
 
-The base run, 03:08 UTC, read the same 21 views and the same planted line.
+The base run, 03:08 UTC, and the last head's, 19:23 UTC at load 29.2, read the same 21 views and the same planted line.
 
 ### `tests/unseen-window.test.mjs`
 
@@ -63,7 +64,8 @@ Both fixes were the owner's call:
    away and writes `setup-stopped.json`, so the app opened on Set up. The seed now follows setup.
 
 Head `ef701f8c8`, 18:33:43 to 18:33:52 UTC, load 19.5 on 18 cores: 2 passed. The minimized window read
-`2 asks need you` with both questions, then `1 ask needs you` after `deep inbox answer`.
+`2 asks need you` with both questions, then `1 ask needs you` after `deep inbox answer`. Head `b12ef0581`, 19:23:58 to
+19:24:06 UTC under a test grant, load 27.3, screen unlocked: 2 passed.
 
 ### `node scripts/vendor-rebase.mjs check`
 
