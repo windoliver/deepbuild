@@ -1494,3 +1494,24 @@ fn decode_data(ran: &Ran, cap: u64) -> Result<Vec<u8>, String> {
     }
     out_bytes(ran, 4 + len).map(|b| b[4..].to_vec())
 }
+
+pub fn first_party_interfaces(sealed: &Sealed) -> Vec<SealedEntry> {
+    let Some(reg) = sealed.registry(deep_canvas_sandbox::interfaces::REGISTRY) else {
+        return Vec::new();
+    };
+    let since = "R6".to_string();
+    deep_logic::first_party::interfaces()
+        .into_iter()
+        .map(|(pack, name, value)| SealedEntry {
+            kit: reg.def.run_kit(&name, &value),
+            registry: reg.def.name.clone(),
+            origin: "first_party",
+            pack: format!("deepbuild/{pack}"),
+            digest: entry_digest(&reg.def.name, &name, &value, &since),
+            value,
+            name,
+            since: since.clone(),
+            ..Default::default()
+        })
+        .collect()
+}

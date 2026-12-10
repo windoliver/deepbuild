@@ -144,8 +144,12 @@ impl Chart {
     fn texel_of(&self, p: [f64; 3]) -> [u32; 2] {
         let d = sub(p, self.corner());
         let s = self.step();
-        let i = (dot(d, self.x) / s[0]).floor().clamp(0.0, f64::from(self.texels[0] - 1));
-        let j = (-dot(d, self.y) / s[1]).floor().clamp(0.0, f64::from(self.texels[1] - 1));
+        let i = (dot(d, self.x) / s[0])
+            .floor()
+            .clamp(0.0, f64::from(self.texels[0] - 1));
+        let j = (-dot(d, self.y) / s[1])
+            .floor()
+            .clamp(0.0, f64::from(self.texels[1] - 1));
         [self.rect[0] + i as u32, self.rect[1] + j as u32]
     }
 
@@ -228,7 +232,11 @@ fn faces_of(item: &str, model: &Affine3, density: f64) -> Vec<Chart> {
         let normal = scale(col(axis), sign);
         let n = scale(normal, 1.0 / length(normal));
         let centre = add(origin, scale(col(axis), 0.5 * sign));
-        let across = if n[0].abs() > 0.99 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+        let across = if n[0].abs() > 0.99 {
+            [0.0, 1.0, 0.0]
+        } else {
+            [1.0, 0.0, 0.0]
+        };
         let others: Vec<usize> = (0..3).filter(|a| *a != axis).collect();
         let along = |a: usize| dot(scale(col(a), 1.0 / length(col(a))), across);
         let (b, c) = if along(others[0]).abs() >= along(others[1]).abs() {
@@ -256,7 +264,14 @@ fn faces_of(item: &str, model: &Affine3, density: f64) -> Vec<Chart> {
 }
 
 fn rules_faces() -> [(usize, &'static str); 6] {
-    [(0, "+x"), (1, "-x"), (2, "+y"), (3, "-y"), (4, "+z"), (5, "-z")]
+    [
+        (0, "+x"),
+        (1, "-x"),
+        (2, "+y"),
+        (3, "-y"),
+        (4, "+z"),
+        (5, "-z"),
+    ]
 }
 
 fn lay_out(charts: &mut [Chart], size: u32, padding: u32) -> Result<(), String> {
@@ -297,13 +312,18 @@ fn stamps_of(rows: &Value, kind: &str, rate: i64, shapes: usize) -> Result<Vec<S
         if r["kind"].as_str() != Some(kind) {
             continue;
         }
-        let step = r["step"].as_i64().ok_or_else(|| bad(k, "step is a whole number"))?;
+        let step = r["step"]
+            .as_i64()
+            .ok_or_else(|| bad(k, "step is a whole number"))?;
         let pos = r["pos"]
             .as_array()
             .filter(|p| p.len() == 3)
             .and_then(|p| Some([p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?]))
             .ok_or_else(|| bad(k, "pos is [x, y, z]"))?;
-        let radius = r["radius"].as_f64().filter(|r| *r > 0.0).ok_or_else(|| bad(k, "radius is above 0"))?;
+        let radius = r["radius"]
+            .as_f64()
+            .filter(|r| *r > 0.0)
+            .ok_or_else(|| bad(k, "radius is above 0"))?;
         let shape = r["shape"]
             .as_u64()
             .map(|s| s as usize)
@@ -317,7 +337,11 @@ fn stamps_of(rows: &Value, kind: &str, rate: i64, shapes: usize) -> Result<Vec<S
             pos,
             radius,
             shape,
-            seed: seed_of(step, r["a"].as_i64().unwrap_or(0), r["b"].as_i64().unwrap_or(0)),
+            seed: seed_of(
+                step,
+                r["a"].as_i64().unwrap_or(0),
+                r["b"].as_i64().unwrap_or(0),
+            ),
         });
     }
     if out.windows(2).any(|w| w[1].step < w[0].step) {
@@ -390,7 +414,12 @@ struct Run {
     last: Option<u64>,
     seq: Vec<u32>,
     pictured: Option<u64>,
-    pictures: Vec<(String, Arc<Texels>, usize, deep_canvas_scene3d::scene::Solid)>,
+    pictures: Vec<(
+        String,
+        Arc<Texels>,
+        usize,
+        deep_canvas_scene3d::scene::Solid,
+    )>,
 }
 
 pub struct Paint {
@@ -414,11 +443,19 @@ pub struct At {
 }
 
 pub fn painted(doc: &Value) -> bool {
-    doc["items"].as_object().into_iter().flatten().any(|(_, item)| item["kind"].as_str() == Some(rules::KIND))
+    doc["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, item)| item["kind"].as_str() == Some(rules::KIND))
 }
 
 impl Paint {
-    pub fn open(doc: &Value, call: &Value, planted: Option<Planted>) -> Result<Option<Paint>, Refusal> {
+    pub fn open(
+        doc: &Value,
+        call: &Value,
+        planted: Option<Planted>,
+    ) -> Result<Option<Paint>, Refusal> {
         let mut runs = Vec::new();
         for (id, item) in doc["items"].as_object().into_iter().flatten() {
             if item["kind"].as_str() != Some(rules::KIND) {
@@ -426,8 +463,16 @@ impl Paint {
             }
             let layer = rules::layer_of(doc, id, item).map_err(|r| Refusal::new(r.code, r.what))?;
             let logic = layer.list.trim_end_matches(".occurrences");
-            let rate = doc["items"][logic]["params"]["step_rate"].as_i64().filter(|r| *r > 0).unwrap_or(60);
-            let stamps = stamps_of(&doc["occurrences"][&layer.list], &layer.kind, rate, layer.shapes.len())?;
+            let rate = doc["items"][logic]["params"]["step_rate"]
+                .as_i64()
+                .filter(|r| *r > 0)
+                .unwrap_or(60);
+            let stamps = stamps_of(
+                &doc["occurrences"][&layer.list],
+                &layer.kind,
+                rate,
+                layer.shapes.len(),
+            )?;
             runs.push(Run {
                 id: id.clone(),
                 rules: layer,
@@ -451,20 +496,36 @@ impl Paint {
         let reverse = match call["fold"].as_str() {
             None => false,
             Some("reverse") => true,
-            Some(_) => return Err(Refusal::new("bad_input", "fold is \"reverse\" when it's given")),
+            Some(_) => {
+                return Err(Refusal::new(
+                    "bad_input",
+                    "fold is \"reverse\" when it's given",
+                ))
+            }
         };
         let matched = match call.get("match").filter(|m| !m.is_null()) {
             None => None,
             Some(m) => {
                 let behind = m["behind"].as_i64().filter(|b| *b >= 0).ok_or_else(|| {
-                    Refusal::new("bad_input", "match is {seats, behind, late?} with behind a step count")
+                    Refusal::new(
+                        "bad_input",
+                        "match is {seats, behind, late?} with behind a step count",
+                    )
                 })?;
                 let mut late = Vec::new();
                 for l in m["late"].as_array().into_iter().flatten() {
-                    let (Some(arrives), Some(step)) = (l["arrives"].as_u64(), l["step"].as_i64()) else {
-                        return Err(Refusal::new("bad_input", "a late entry is {arrives, step, occurrences}"));
+                    let (Some(arrives), Some(step)) = (l["arrives"].as_u64(), l["step"].as_i64())
+                    else {
+                        return Err(Refusal::new(
+                            "bad_input",
+                            "a late entry is {arrives, step, occurrences}",
+                        ));
                     };
-                    late.push(Late { arrives, step, occurrences: l["occurrences"].clone() });
+                    late.push(Late {
+                        arrives,
+                        step,
+                        occurrences: l["occurrences"].clone(),
+                    });
                 }
                 Some(Matched { behind, late })
             }
@@ -476,7 +537,10 @@ impl Paint {
                 .filter(|a| a.len() == 3)
                 .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?]));
             let (Some(face), Some(pos)) = (p["face"].as_str(), pos) else {
-                return Err(Refusal::new("bad_input", "a paint probe is {face, pos: [x, y, z]}"));
+                return Err(Refusal::new(
+                    "bad_input",
+                    "a paint probe is {face, pos: [x, y, z]}",
+                ));
             };
             probes.push((face.to_string(), pos));
         }
@@ -484,7 +548,13 @@ impl Paint {
             Some(Planted::Named(name)) if PLANTED.contains(&name) => Some(name),
             _ => None,
         };
-        Ok(Some(Paint { runs, planted, reverse, matched, probes }))
+        Ok(Some(Paint {
+            runs,
+            planted,
+            reverse,
+            matched,
+            probes,
+        }))
     }
 
     pub fn release(&self, doc: &mut Value) {
@@ -564,7 +634,11 @@ impl Paint {
         arrived: &[(i64, Value)],
         out: &str,
     ) -> Result<(Value, Option<Value>), Refusal> {
-        let padding = if self.plants("paint_unwrap_padding_4") { 4 } else { rules::PADDING };
+        let padding = if self.plants("paint_unwrap_padding_4") {
+            4
+        } else {
+            rules::PADDING
+        };
         let (confirmed, now) = self.limits(&self.runs[k], at.t);
         let mode = if self.plants("paint_blends_growing_stamp") {
             1
@@ -579,7 +653,11 @@ impl Paint {
         let reverse = self.reverse;
         let matched = self.matched.is_some();
         let asked = self.probes.clone();
-        let class = if self.plants("paint_class_exact") { "exact" } else { "same_machine" };
+        let class = if self.plants("paint_class_exact") {
+            "exact"
+        } else {
+            "same_machine"
+        };
         let run = &mut self.runs[k];
         if run.charts.is_empty() {
             let mut charts = Vec::new();
@@ -589,17 +667,28 @@ impl Paint {
                     .iter()
                     .flat_map(|l| &l.solids)
                     .find(|s| &s.id == item)
-                    .ok_or_else(|| Refusal::new("paint.onto", format!("{item} draws no box at the layer's first frame")))?;
+                    .ok_or_else(|| {
+                        Refusal::new(
+                            "paint.onto",
+                            format!("{item} draws no box at the layer's first frame"),
+                        )
+                    })?;
                 charts.extend(faces_of(item, &solid.model, run.rules.density));
             }
-            lay_out(&mut charts, run.rules.size, padding).map_err(|e| Refusal::new("paint.size", e))?;
+            lay_out(&mut charts, run.rules.size, padding)
+                .map_err(|e| Refusal::new("paint.size", e))?;
             run.charts = charts;
         }
         let mut clear = false;
         let mut fold: Vec<usize> = Vec::new();
         for (step, occurrences) in arrived {
             let shapes = run.rules.shapes.len();
-            run.stamps = stamps_of(&occurrences[&run.rules.list], &run.rules.kind, run.rate, shapes)?;
+            run.stamps = stamps_of(
+                &occurrences[&run.rules.list],
+                &run.rules.kind,
+                run.rate,
+                shapes,
+            )?;
             run.upload = true;
             let folded = run.stamps.partition_point(|s| s.step <= confirmed);
             if *step <= confirmed && !keeps_folded {
@@ -618,7 +707,11 @@ impl Paint {
         let mut settling = false;
         let backward = run.last.is_some_and(|l| at.n < l);
         if at.fresh && run.job.is_none() && run.last != Some(at.n) {
-            run.job = Some(Job { queue: (0..k_confirmed).collect(), at: 0, started: Instant::now() });
+            run.job = Some(Job {
+                queue: (0..k_confirmed).collect(),
+                at: 0,
+                started: Instant::now(),
+            });
             clear = true;
             run.active.clear();
             run.done = 0;
@@ -646,7 +739,12 @@ impl Paint {
             run.active.extend(run.done..k_confirmed.max(run.done));
             run.done = run.done.max(k_confirmed);
             fold.clone_from(&run.active);
-            let active = growing(&run.stamps, &run.rules.shapes, at.t, std::mem::take(&mut run.active));
+            let active = growing(
+                &run.stamps,
+                &run.rules.shapes,
+                at.t,
+                std::mem::take(&mut run.active),
+            );
             run.active = active;
         }
         run.last = Some(at.n);
@@ -709,18 +807,35 @@ impl Paint {
         }
         let copies: Vec<GpuWork> = slots
             .iter()
-            .map(|(t, &slot)| work(0, 0, 0.0, 0, [0; 4], slot, [t[0] * rules::TILE, t[1] * rules::TILE]))
+            .map(|(t, &slot)| {
+                work(
+                    0,
+                    0,
+                    0.0,
+                    0,
+                    [0; 4],
+                    slot,
+                    [t[0] * rules::TILE, t[1] * rules::TILE],
+                )
+            })
             .collect();
         let canonical = !settling || marks_final;
         let refresh = canonical
-            && (at.pictures || (at.window && run.pictured.is_none_or(|p| at.n.abs_diff(p) >= PICTURE_EVERY)));
-        let read = at.read && (at.keys.contains(&format!("{}.key", run.id)) || !asked.is_empty()) || refresh;
+            && (at.pictures
+                || (at.window
+                    && run
+                        .pictured
+                        .is_none_or(|p| at.n.abs_diff(p) >= PICTURE_EVERY)));
+        let read = at.read && (at.keys.contains(&format!("{}.key", run.id)) || !asked.is_empty())
+            || refresh;
         let batch = Batch {
             size: run.rules.size,
             mode,
             feather: feather as f32,
             clear,
-            stamps: run.upload.then(|| run.stamps.iter().map(|s| gpu_stamp(s)).collect()),
+            stamps: run
+                .upload
+                .then(|| run.stamps.iter().map(gpu_stamp).collect()),
             shapes: run.rules.shapes.iter().map(gpu_shape).collect(),
             charts: run.charts.iter().map(Chart::gpu).collect(),
             folds,
@@ -764,15 +879,11 @@ impl Paint {
             }
             if at.read {
                 for (face, pos) in &asked {
-                    let chart = run
-                        .charts
-                        .iter()
-                        .filter(|c| c.face == face)
-                        .min_by(|a, b| {
-                            let da = dot(sub(*pos, a.centre), a.n).abs();
-                            let db = dot(sub(*pos, b.centre), b.n).abs();
-                            da.total_cmp(&db)
-                        });
+                    let chart = run.charts.iter().filter(|c| c.face == face).min_by(|a, b| {
+                        let da = dot(sub(*pos, a.centre), a.n).abs();
+                        let db = dot(sub(*pos, b.centre), b.n).abs();
+                        da.total_cmp(&db)
+                    });
                     if let Some(c) = chart {
                         let texel = c.texel_of(*pos);
                         let key = keys[texel[1] as usize * size + texel[0] as usize];
@@ -781,7 +892,12 @@ impl Paint {
                 }
             }
             if refresh {
-                let tiles: Vec<u32> = done.tiles.unwrap_or_default().into_iter().map(decode).collect();
+                let tiles: Vec<u32> = done
+                    .tiles
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(decode)
+                    .collect();
                 run.pictures = pictures(run, keys, &slots, &tiles, at.t, look, scene)?;
                 run.pictured = Some(at.n);
             }
@@ -817,7 +933,15 @@ fn growing(stamps: &[Stamp], shapes: &[rules::Shape], t: i64, of: Vec<usize>) ->
         .collect()
 }
 
-fn work(stamp: usize, chart: usize, age: f32, word: u32, rect: [u32; 4], slot: u32, tile: [u32; 2]) -> GpuWork {
+fn work(
+    stamp: usize,
+    chart: usize,
+    age: f32,
+    word: u32,
+    rect: [u32; 4],
+    slot: u32,
+    tile: [u32; 2],
+) -> GpuWork {
     GpuWork {
         stamp: stamp as u32,
         chart: chart as u32,
@@ -867,7 +991,11 @@ fn make(device: &Device, b: &Batch) -> Gpu {
     let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: cs,
-        ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
+        ty: wgpu::BindingType::Buffer {
+            ty,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
         count: None,
     };
     let read = wgpu::BufferBindingType::Storage { read_only: true };
@@ -904,9 +1032,15 @@ fn make(device: &Device, b: &Batch) -> Gpu {
         })
     };
     let buffer = |label, size: u64, usage| {
-        d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size.max(16), usage, mapped_at_creation: false })
+        d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: size.max(16),
+            usage,
+            mapped_at_creation: false,
+        })
     };
-    let storage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
+    let storage =
+        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
     let words = u64::from(b.size) * u64::from(b.size);
     let tiles = u64::from(rules::MAX_TILES * rules::TILE * rules::TILE);
     Gpu {
@@ -942,26 +1076,61 @@ fn dispatch(
     }
     let d = &device.device;
     let init = |label, contents: &[u8], usage| {
-        d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
+        d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some(label),
+            contents,
+            usage,
+        })
     };
-    let works_buffer = init("paint.layer works", bytemuck::cast_slice(works), wgpu::BufferUsages::STORAGE);
-    let uniform = init("paint.layer params", bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM);
-    let buffers = [&gpu.keys, &gpu.stamps, &gpu.shapes, &gpu.charts, &works_buffer, &uniform, &gpu.tiles];
+    let works_buffer = init(
+        "paint.layer works",
+        bytemuck::cast_slice(works),
+        wgpu::BufferUsages::STORAGE,
+    );
+    let uniform = init(
+        "paint.layer params",
+        bytemuck::bytes_of(&params),
+        wgpu::BufferUsages::UNIFORM,
+    );
+    let buffers = [
+        &gpu.keys,
+        &gpu.stamps,
+        &gpu.shapes,
+        &gpu.charts,
+        &works_buffer,
+        &uniform,
+        &gpu.tiles,
+    ];
     let entries: Vec<wgpu::BindGroupEntry> = buffers
         .iter()
         .enumerate()
-        .map(|(k, b)| wgpu::BindGroupEntry { binding: k as u32, resource: b.as_entire_binding() })
+        .map(|(k, b)| wgpu::BindGroupEntry {
+            binding: k as u32,
+            resource: b.as_entire_binding(),
+        })
         .collect();
-    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("paint.layer fold"), layout: &gpu.layout, entries: &entries });
+    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("paint.layer fold"),
+        layout: &gpu.layout,
+        entries: &entries,
+    });
     let count = works.len() as u32;
-    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("paint.layer fold"), timestamp_writes: None });
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some("paint.layer fold"),
+        timestamp_writes: None,
+    });
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, &bind, &[]);
     pass.dispatch_workgroups(count.min(ROW), count.div_ceil(ROW), 1);
 }
 
 fn words_of(bytes: &[u8]) -> Vec<u32> {
-    bytes.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect()
 }
 
 fn submit(device: &Device, held: &mut Option<Gpu>, b: Batch) -> Result<Done, String> {
@@ -969,7 +1138,11 @@ fn submit(device: &Device, held: &mut Option<Gpu>, b: Batch) -> Result<Done, Str
     let gpu = held.get_or_insert_with(|| make(device, &b));
     let d = &device.device;
     if let Some(stamps) = &b.stamps {
-        let contents: &[u8] = if stamps.is_empty() { &[0; 32] } else { bytemuck::cast_slice(stamps) };
+        let contents: &[u8] = if stamps.is_empty() {
+            &[0; 32]
+        } else {
+            bytemuck::cast_slice(stamps)
+        };
         gpu.stamps = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("paint.layer stamps"),
             contents,
@@ -980,19 +1153,51 @@ fn submit(device: &Device, held: &mut Option<Gpu>, b: Batch) -> Result<Done, Str
     if b.clear {
         encoder.clear_buffer(&gpu.keys, 0, None);
     }
-    let params = |count: usize| GpuParams { size: b.size, mode: b.mode, feather: b.feather, count: count as u32 };
-    dispatch(device, gpu, &mut encoder, &gpu.fold, &b.folds, params(b.folds.len()));
-    dispatch(device, gpu, &mut encoder, &gpu.copy, &b.copies, params(b.copies.len()));
-    dispatch(device, gpu, &mut encoder, &gpu.fold, &b.tile_folds, GpuParams { mode: 0, ..params(b.tile_folds.len()) });
+    let params = |count: usize| GpuParams {
+        size: b.size,
+        mode: b.mode,
+        feather: b.feather,
+        count: count as u32,
+    };
+    dispatch(
+        device,
+        gpu,
+        &mut encoder,
+        &gpu.fold,
+        &b.folds,
+        params(b.folds.len()),
+    );
+    dispatch(
+        device,
+        gpu,
+        &mut encoder,
+        &gpu.copy,
+        &b.copies,
+        params(b.copies.len()),
+    );
+    dispatch(
+        device,
+        gpu,
+        &mut encoder,
+        &gpu.fold,
+        &b.tile_folds,
+        GpuParams {
+            mode: 0,
+            ..params(b.tile_folds.len())
+        },
+    );
     device.queue.submit([encoder.finish()]);
     if b.wait {
         deep_gpu::wait::poll(d, "paint.layer fold").map_err(|e| format!("{e:?}"))?;
     }
     let ms = started.elapsed().as_secs_f64() * 1e3;
     let words = u64::from(b.size) * u64::from(b.size);
-    let keys = b.read.then(|| words_of(&crate::opframe::read_buffer(device, &gpu.keys, words)));
+    let keys = b
+        .read
+        .then(|| words_of(&crate::opframe::read_buffer(device, &gpu.keys, words)));
     let tile_words = u64::from(b.read_tiles * rules::TILE * rules::TILE);
-    let tiles = (b.read_tiles > 0).then(|| words_of(&crate::opframe::read_buffer(device, &gpu.tiles, tile_words)));
+    let tiles = (b.read_tiles > 0)
+        .then(|| words_of(&crate::opframe::read_buffer(device, &gpu.tiles, tile_words)));
     Ok(Done { keys, tiles, ms })
 }
 
@@ -1007,6 +1212,13 @@ fn colour(s: &Stamp, t: i64) -> [u8; 3] {
     base.map(|c| srgb(c * light))
 }
 
+type Picture = (
+    String,
+    Arc<Texels>,
+    usize,
+    deep_canvas_scene3d::scene::Solid,
+);
+
 fn pictures(
     run: &Run,
     keys: &[u32],
@@ -1015,7 +1227,7 @@ fn pictures(
     t: i64,
     look: &Look3,
     scene: &Scene,
-) -> Result<Vec<(String, Arc<Texels>, usize, deep_canvas_scene3d::scene::Solid)>, Refusal> {
+) -> Result<Vec<Picture>, Refusal> {
     let size = run.rules.size as usize;
     let colours: Vec<[u8; 3]> = run.stamps.iter().map(|s| colour(s, t)).collect();
     let tile = rules::TILE as usize;
@@ -1034,7 +1246,10 @@ fn pictures(
                         k = k.max(o);
                     }
                 }
-                let Some(c) = (k >> 8).checked_sub(1).and_then(|s| colours.get(s as usize)) else {
+                let Some(c) = (k >> 8)
+                    .checked_sub(1)
+                    .and_then(|s| colours.get(s as usize))
+                else {
                     continue;
                 };
                 let alpha = (((f64::from(k & 255) / 255.0) - 0.5) * 4.0).clamp(0.0, 1.0);
@@ -1058,8 +1273,15 @@ fn pictures(
         };
         let id = format!("{}:{}:{}", run.id, chart.item, chart.face);
         let key = format!("paint:{id}@{t}");
-        let solid = deep_canvas_scene3d::inset::face_picture(parent, &id, chart.at(), chart.size, &key, look)
-            .map_err(|r| Refusal::new(r.code, r.path))?;
+        let solid = deep_canvas_scene3d::inset::face_picture(
+            parent,
+            &id,
+            chart.at(),
+            chart.size,
+            &key,
+            look,
+        )
+        .map_err(|r| Refusal::new(r.code, r.path))?;
         let texels = Texels {
             format: deep_scene3d_render::inset::FORMAT.into(),
             size: [w, h],

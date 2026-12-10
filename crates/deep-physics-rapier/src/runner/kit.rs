@@ -196,8 +196,6 @@ const HALVED_CAPS: Caps = Caps {
         ),
         ("friction_static_launch", 60, "18.8% past its answer"),
         ("spin_long_axis", 480, "0.17% fast"),
-        ("tear", 240, "a tear with no edge past its strain"),
-        ("tear", 480, "a tear with no edge past its strain"),
     ],
     ..RAPIER3D
 };

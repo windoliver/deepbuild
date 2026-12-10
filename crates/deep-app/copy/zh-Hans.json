@@ -655,6 +655,10 @@
     "text": "它说已完成，而它的检查还没有给出结果",
     "source": "fa270cb9d43f154ad1e3c76cc59b24a69197d6788e18daa122e046a276a98bab"
   },
+  "hub.says_done_no_task": {
+    "text": "它说 {0} 已完成，但没有任务叫这个名字，所以它的检查在等一份永远不会来的定义",
+    "source": "7bc79ff64e067af27bd1b8fb19b900afa734de8b7c9d8a2c4f161f2b9ab0e5f3"
+  },
   "hub.sent_back_round": {
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
     "source": "ad515c30398658856733a43760e4376c03fe4ffcb16fb854c832db854ddf13f6"
@@ -1889,8 +1893,8 @@
     "source": "30ba702eee51c2a58e8237ce27c7d2caa308ce1341c50226149c40b1ea79d5df"
   },
   "views.decided_empty": {
-    "text": "你回答的、采用默认值的以及替你决定的请求，一经决定就会显示在这里。",
-    "source": "682f9d125e9efc00c129e2541bb221947ed5f665004fd73c734e6400be6597c5"
+    "text": "还没有已决定的请求",
+    "source": "e82c84f44b8c73b290d107b10357908b192abdcc491b32b05664b07e9eb9e8f1"
   },
   "views.decided_row": {
     "text": "{0} · {1} · {2}",
@@ -1917,8 +1921,8 @@
     "source": "8777295d9fbcada20f18f635afe74d2a1fdfaaf763411f38dfe72467bce45f60"
   },
   "views.how_each_agent_reaches": {
-    "text": "各智能体如何连上 DeepBuild",
-    "source": "085668b1bbeaa07ab1a4b12d1f7e44fb67bddc413c734fde0e15f193c7146d60"
+    "text": "智能体如何连接",
+    "source": "bb09bff180179d18a4ec2c09e3fbef737fc42dde633f03c0ecea089560eab170"
   },
   "views.installed": {
     "text": "已安装：{0}",
