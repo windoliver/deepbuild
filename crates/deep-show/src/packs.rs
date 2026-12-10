@@ -593,7 +593,10 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_moved: scenario.planted == Some(Planted::LoaderDropsMovedInstances),
         walk_inputs: (scenario.planted == Some(Planted::ExpandsInHashOrder))
             .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
-        module: module.and_then(|p| deep_canvas_media::PLANTED.into_iter().find(|m| *m == p)),
+        module: module.and_then(|p| {
+            let building = deep_canvas_scene3d::building::rules::PLANTED;
+            (deep_canvas_media::PLANTED.into_iter().chain(building)).find(|m| *m == p)
+        }),
         // #222: the planted cue-list expander.
         expander: scenario
             .module_planted

@@ -3912,7 +3912,7 @@ For: a film's simulated swarm, flock, particle cloud or trajectory that the agen
 **Fields**
 
 - `arch.wall {a, b: [m, m]; thickness, height: m; justify: center | left | right; outside: left | right | none; cut_height: m}`
-- `arch.opening {wall; type: door | window; at_along: m; width, height, sill: m; swing; hinge; open: 0..1}`
+- `arch.opening {wall; type: door | window; at_along: m (its centre's distance from the wall's `a`); width, height, sill: m; swing; hinge; open: 0..1}`
 - `arch.slab {outline; holes: [polygon | ref]; thickness: m}`
 - `arch.roof {type: gable | hip | shed | flat | mansard | gambrel | dutch | conical | hip_ridge | hip_gable | overhang_gable | flush_gable | pyramid; size: [m, m]; pitch: deg; overhang: m; parapet: m (optional)}`; for the last five types, which stand on a bay frame: `frame: ref`, `raise: f32`, `profile: straight | folded = straight`, `corner_rise: m = 0`, `corner_reach: m`, `eave_reach: m (optional)`
 - `arch.bay_frame {bays: [m] ≤ 15, depth_bays: [m] ≤ 8, eave_height: m, column: {diameter: m, sides: round | 8 = round, taper: 0..0.1 = 0, plinth: {height, width: m} (optional)}, omit: [[u8, u8]], purlins_per_bay: u8 ≤ 4 = 1}`
