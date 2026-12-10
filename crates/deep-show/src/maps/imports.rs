@@ -29,6 +29,7 @@ struct Entry {
     geometry: String,
     material: String,
     clip: String,
+    walked: Option<usize>,
 }
 
 struct Removed {
@@ -84,7 +85,8 @@ fn entries(
     let imported = gltf::import(bytes, sha, scene, read).ok()?;
     let mut geometry = vec![String::new(); held.len()];
     let mut material = vec![String::new(); held.len()];
-    for node in &imported.nodes {
+    let mut walked = vec![None; held.len()];
+    for (w, node) in imported.nodes.iter().enumerate() {
         let mut g = Hasher::new("deep-show.import.geometry");
         let mut m = Hasher::new("deep-show.import.material");
         for p in &node.primitives {
@@ -100,6 +102,7 @@ fn entries(
         if node.index < held.len() {
             geometry[node.index] = g.finish().hex();
             material[node.index] = m.finish().hex();
+            walked[node.index] = Some(w);
         }
     }
     let primitives: usize = imported.nodes.iter().map(|n| n.primitives.len()).sum();
@@ -114,6 +117,7 @@ fn entries(
             geometry: std::mem::take(&mut geometry[i]),
             material: std::mem::take(&mut material[i]),
             clip: h.clip,
+            walked: walked[i],
         })
         .collect();
     Some((out, primitives + imported.images.len()))
@@ -231,7 +235,9 @@ fn compare(before: &[Entry], was: &[String], after: &[Entry], ids: &[String]) ->
 impl Hub<'_> {
     fn first_ids(&self, after: &[Entry]) -> Vec<String> {
         match self.planted_as(IDS_IN_FILE_ORDER) {
-            true => (0..after.len()).map(|i| i.to_string()).collect(),
+            true => (after.iter())
+                .map(|e| e.walked.map_or_else(|| e.raw.clone(), |w| w.to_string()))
+                .collect(),
             false => after.iter().map(|e| e.raw.clone()).collect(),
         }
     }
