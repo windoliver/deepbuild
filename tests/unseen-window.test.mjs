@@ -1,6 +1,6 @@
-// What an assistive client gets of a window nobody can see (#3232 rests on it). GPUI gives AccessKit a frame's tree, and
-// has it announce, when it draws the frame, and macOS asks for no frame of a covered or minimized window. The carried
-// patch (vendor/gpui-pre, `unseen`) draws such a window for a connected client. crates/deep-app/tests/unseen.rs holds when
+// What an assistive client gets of a window nobody can see (#3232 rests on it). deep-shell gives AccessKit a frame's tree,
+// and has it announce, when it draws the frame, and macOS asks for no frame of a covered or minimized window.
+// crates/deep-shell/src/ui/unseen.rs draws such a window for a connected client. crates/deep-app/tests/unseen.rs holds when
 // it draws and when it doesn't; here the real `deep-app`, on a real hub, is minimized before anything asks for its tree
 // and read from outside its process. It opens one window, for the moment before it is minimized.
 //
