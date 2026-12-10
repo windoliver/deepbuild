@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-sandbox/src/rewrite.rs": [
+    {
+      "find": [
+        "pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten, String> {"
+      ],
+      "wrong": [
+        "pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten, String> {",
+        "    let faults = Faults { skip_v128_store_pages: true, ..faults };"
+      ]
+    }
+  ]
+}
