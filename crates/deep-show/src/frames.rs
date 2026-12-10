@@ -738,8 +738,8 @@ impl<'a> Hub<'a> {
                 Some(rgba) => rgba,
                 None => {
                     let camera = drawn2d::pose_view(&side.pose, frame);
-                    (self.ground_of(doc, &drawn, Some(camera), size, opaque)?)
-                        .raster(&mut self.renderer, &part, size)
+                    let ground = self.ground_of(doc, &drawn, Some(camera), size, opaque)?;
+                    ground.raster(&mut self.renderer, &part, size)
                 }
             };
             if let Some(map) = side.look.as_deref().and_then(|l| self.tone_of(doc, l)) {
@@ -948,8 +948,13 @@ impl<'a> Hub<'a> {
                         Some(hash.clone())
                     }
                     (None, _, Some(d)) => {
-                        let doc = self.sessions[&f.doc].document().cloned().unwrap_or_default();
-                        self.canonical_png(d, &doc, None).ok().map(|(sha, _, _)| sha)
+                        let doc = self.sessions[&f.doc]
+                            .document()
+                            .cloned()
+                            .unwrap_or_default();
+                        self.canonical_png(d, &doc, None)
+                            .ok()
+                            .map(|(sha, _, _)| sha)
                     }
                     (None, _, None) => None,
                 };

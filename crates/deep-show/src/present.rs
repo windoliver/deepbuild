@@ -848,7 +848,9 @@ impl Hub<'_> {
         let (form, _) = self.drawing_form(&stamped);
         let session = self.evaluated(&form, 0);
         let painted = crate::frames::drawing_of(&self.sched, &session)?;
-        let (rgba, _, size) = self.canonical_rgba(&painted, &form, Some(size), true).ok()?;
+        let (rgba, _, size) = self
+            .canonical_rgba(&painted, &form, Some(size), true)
+            .ok()?;
         Some((rgba, size))
     }
 

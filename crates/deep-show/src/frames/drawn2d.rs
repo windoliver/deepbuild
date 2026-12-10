@@ -111,7 +111,9 @@ impl Hub<'_> {
         let device = gpu.device().clone();
         let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
         let sheet = frames2.sheet_rgba(&device, &page, size.map(u32::from));
-        Ok(sheet.map_err(unfit)?.map_or(Ground::Flat(Some(flat)), Ground::Sheet))
+        Ok(sheet
+            .map_err(unfit)?
+            .map_or(Ground::Flat(Some(flat)), Ground::Sheet))
     }
 
     /// The frame of `doc`'s session at `t` as its look's drawn fields draw it, kept as a PNG:
@@ -131,7 +133,10 @@ impl Hub<'_> {
         let frame = [document["size"][0].as_f64()?, document["size"][1].as_f64()?];
         let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
         let roles = self.unit_roles();
-        let from = look.paper.as_ref().and_then(|p| p.tooth.as_ref()?.from.as_deref());
+        let from = look
+            .paper
+            .as_ref()
+            .and_then(|p| p.tooth.as_ref()?.from.as_deref());
         let Ok(page) = frame2::page_of(&look, map, &roles, &self.tooth_files(from)) else {
             return Some(None);
         };
