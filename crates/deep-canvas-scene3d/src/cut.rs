@@ -48,6 +48,29 @@ impl Cutaway {
         })
     }
 
+    pub fn resolve(
+        &mut self,
+        doc: &serde_json::Map<String, Value>,
+        path: &str,
+    ) -> Result<(), Refused> {
+        let Some(names) = &self.applies_to else {
+            return Ok(());
+        };
+        let known = |n: &String| {
+            doc.get("collections").and_then(|c| c.get(n)).is_some()
+                || doc.get("items").and_then(|i| i.get(n)).is_some()
+        };
+        if !names.iter().all(known) {
+            return Err(Refused {
+                code: "ref_unresolved",
+                path: format!("{path}/applies_to"),
+            });
+        }
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        self.applies_to = Some(crate::inset::kept(doc, &names));
+        Ok(())
+    }
+
     /// Whether world point `p` is hidden.
     pub fn hides(&self, p: Vec3) -> bool {
         let past = |(n, o): &(Vec3, f64)| n[0] * p[0] + n[1] * p[1] + n[2] * p[2] > *o;

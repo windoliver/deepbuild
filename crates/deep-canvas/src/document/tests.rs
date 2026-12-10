@@ -179,6 +179,41 @@ fn a_move_keeps_the_item_in_place_in_the_world_unless_told_local() {
 }
 
 #[test]
+fn an_unset_removes_an_items_material_and_shadow_fields() {
+    let mut doc = base();
+    doc["items"]["a"] = json!({"id": "a", "kind": "test.slab@3", "layer": "main", "name": "A", "order": "a0",
+        "params": {}, "material": "m", "cast_shadow": false});
+    for field in ["material", "cast_shadow"] {
+        let path = format!("items/a/{field}");
+        let out = op_on(&doc, json!({"op": "unset", "id": "a", "path": path})).unwrap();
+        assert_eq!(out["items"]["a"].get(field), None, "{field} is gone");
+    }
+}
+
+#[test]
+fn a_set_writes_an_items_adjust_whole_or_one_field() {
+    let mut doc = base();
+    doc["items"]["a"] = json!({"id": "a", "kind": "test.slab@3", "layer": "main", "name": "A", "order": "a0", "params": {}});
+    let whole = op_on(
+        &doc,
+        json!({"op": "set", "id": "a", "path": "items/a/adjust", "value": {"opacity": 0}}),
+    )
+    .unwrap();
+    assert_eq!(whole["items"]["a"]["adjust"], json!({"opacity": 0}));
+    let one = op_on(
+        &whole,
+        json!({"op": "set", "id": "a", "path": "items/a/adjust/opacity", "value": 0.5}),
+    )
+    .unwrap();
+    assert_eq!(one["items"]["a"]["adjust"]["opacity"], json!(0.5));
+    let wrong = op_on(
+        &doc,
+        json!({"op": "set", "id": "a", "path": "items/a/adjust/opacty", "value": 0}),
+    );
+    assert!(wrong.is_err(), "a field adjust lacks is refused");
+}
+
+#[test]
 fn rows_ops_edit_a_mark_set_by_key_and_a_view_of_the_record_is_never_patched() {
     let mut doc = base();
     doc["items"]["set"] = json!({"id": "set", "kind": "marks@1", "layer": "main", "name": "S", "order": "a0",
@@ -427,6 +462,37 @@ fn a_control_without_a_role_is_refused_naming_the_control_and_the_field() {
     doc["controls"] =
         json!({"c-week": {"kind": "slider", "class": "view", "label": "Week", "role": "slider"}});
     assert!(check(&doc).ok, "{:?}", check(&doc).issues);
+}
+
+#[test]
+fn a_control_field_the_control_does_not_define_is_refused_naming_the_field_it_was_close_to() {
+    let mut doc = base();
+    doc["controls"] = json!({"tap": {"kind": "toggle", "class": "document", "label": "Tap the book",
+        "role": "switch", "target": "book"}});
+    let result = check(&doc);
+    let issue = result
+        .issues
+        .iter()
+        .find(|i| i.path == "controls/tap/target")
+        .unwrap_or_else(|| panic!("no issue at controls/tap/target: {:?}", result.issues));
+    assert_eq!(issue.code, "unknown_field");
+    assert_eq!(issue.ids, ["tap"]);
+    assert_eq!(issue.actual, json!("book"));
+    assert_eq!(issue.close.first(), Some(&json!({"name": "targets"})));
+    assert!(!result.ok);
+    let mut doc = base();
+    doc["items"] = json!({"book": {"id": "book", "kind": "rect@1", "layer": "main", "name": "Book",
+        "order": "a0", "params": {"box": [0, 0, 4, 4], "paint": {"fill": {"role": "ink"}}}}});
+    doc["controls"] = json!({"tap": {"kind": "toggle", "class": "document", "label": "Tap the book",
+        "role": "switch", "default": false, "targets": {"book": "book"}, "keys": {"t": "toggle"},
+        "enabled": "1", "value_text": "{value}", "smoothing": "none"}});
+    let named: Vec<_> = check(&doc)
+        .issues
+        .into_iter()
+        .filter(|i| i.path.starts_with("controls/tap/"))
+        .map(|i| (i.code, i.path))
+        .collect();
+    assert!(named.is_empty(), "{named:?}");
 }
 
 #[test]
@@ -1095,6 +1161,22 @@ fn issues_and_notices_sort_the_same_whatever_order_they_were_found_in() {
     sort_notices(&mut backward);
     let paths = |v: &[Notice]| v.iter().map(|n| n.path.clone()).collect::<Vec<_>>();
     assert_eq!(paths(&forward), paths(&backward));
+}
+
+#[test]
+fn a_look_field_other_than_asset_and_theme_is_an_unknown_field_at_its_path() {
+    let at_look = |look: Value| -> Vec<String> {
+        let mut doc = base();
+        doc["look"] = look;
+        let result = check(&doc);
+        let named = result.issues.iter().filter(|i| i.path.starts_with("look"));
+        named.map(|i| format!("{} {}", i.code, i.path)).collect()
+    };
+    assert!(at_look(json!({"asset": "clean@1", "theme": "light"})).is_empty());
+    assert_eq!(
+        at_look(json!({"asset": "clean@1", "edges": {"role": "ink"}})),
+        ["unknown_field look/edges"]
+    );
 }
 
 #[test]

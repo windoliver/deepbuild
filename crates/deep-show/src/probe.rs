@@ -136,6 +136,9 @@ impl Hub<'_> {
                 return json!({"code": "ref_unresolved", "path": "camera"});
             }
             doc["camera"] = json!(cam);
+            if let Some(shots) = doc.get_mut("shots").and_then(Value::as_object_mut) {
+                shots.retain(|_, s| s.get("camera").and_then(Value::as_str) == Some(cam));
+            }
         }
         let size = size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))

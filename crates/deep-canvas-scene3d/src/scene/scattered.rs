@@ -166,7 +166,7 @@ pub(super) fn named_items(
 }
 
 /// The faces of `on` (`<item>` or `<item>#<part>`) in the world: a builder's mesh, or a box's
-/// six sides, whose parts are `top`, `bottom` and `side`.
+/// six sides, whose parts are `top`, `bottom` and `side`, and `front`, `back`, `right` and `left`.
 pub(super) fn faces_of(
     doc: &Value,
     items: &Items<'_>,
@@ -191,7 +191,14 @@ pub(super) fn faces_of(
                     (1, false) => "bottom",
                     _ => "side",
                 };
-                if part.is_some_and(|p| p != name) {
+                let facing = match (axis, sign > 0.0) {
+                    (0, true) => "right",
+                    (0, false) => "left",
+                    (2, true) => "front",
+                    (2, false) => "back",
+                    _ => name,
+                };
+                if part.is_some_and(|p| p != name && p != facing) {
                     continue;
                 }
                 let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -491,7 +498,7 @@ pub(super) fn inked(
     if own.is_some() {
         return Ok(own);
     }
-    if shape != Shape::Box {
+    if !matches!(shape, Shape::Box | Shape::Built(_)) {
         return refused("stroke_shape", format!("{path}/material"));
     }
     Ok(Some(Stroke {

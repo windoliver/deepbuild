@@ -570,6 +570,20 @@ impl Played {
                 }
             }
         }
+        out = out
+            .into_iter()
+            .flat_map(|p| match p.strip_suffix("/at") {
+                Some(item) => vec![format!("{item}/at/pos"), format!("{item}/at/rot")],
+                None => vec![p],
+            })
+            .collect();
+        let declared = self.doc.get("data").and_then(Value::as_object);
+        out.extend(
+            declared
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| format!("data/{k}")),
+        );
         out.sort();
         out.dedup();
         out

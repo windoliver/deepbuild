@@ -7,6 +7,7 @@
 //! draws once. A revision the view can't evaluate or draw gives its reason, which the panel shows in the layer's place.
 
 use std::cell::Cell;
+use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
@@ -16,11 +17,13 @@ use deep_canvas::camera::Offsets;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_marks::look::{self, Distance};
+use deep_canvas_marks::scene::Record;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
+use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{Assets, Labels};
+use deep_canvas_scene3d::scene::{Assets, Labels, Scene};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
@@ -29,7 +32,9 @@ use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
-use deep_shell::ui::{px, size, App, AsyncWindowContext, Bounds, Pixels, Task, Window};
+use deep_shell::ui::{
+    px, size, App, AsyncWindowContext, Bounds, Pixels, RenderImage, Task, Window,
+};
 use serde_json::{json, Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
@@ -93,7 +98,10 @@ fn held() -> Result<&'static Sealed, Reason> {
             deep_canvas_marks::modules::text(),
             deep_canvas_marks::modules::look(),
             deep_canvas_marks::modules::marks2d(),
+            deep_canvas_marks::modules::data(),
+            deep_canvas_vector::module::module(),
             deep_canvas_motion::module::module(),
+            deep_canvas_input::module::module(),
             deep_canvas_scene3d::module::module(),
             deep_canvas_effects::module::module(),
             deep_canvas_scene3d::building::module(),
@@ -149,6 +157,7 @@ struct Told {
     took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
+    items: Option<Arc<RenderImage>>,
     #[cfg(feature = "canvas-fixture")]
     times: Vec<(u64, i64)>,
     #[cfg(feature = "canvas-fixture")]
@@ -167,6 +176,7 @@ pub struct SceneView {
     asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    items: Option<Arc<RenderImage>>,
     wake_at: Option<(i64, Task<()>)>,
     /// #2494's fixture: the frame the last paint latched.
     #[cfg(feature = "canvas-fixture")]
@@ -194,6 +204,7 @@ impl SceneView {
             asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            items: None,
             wake_at: None,
             #[cfg(feature = "canvas-fixture")]
             latched: None,
@@ -240,6 +251,15 @@ impl SceneView {
         told.reason.clone()
     }
 
+    pub fn shown_t(&self) -> Option<i64> {
+        lock(&self.told).t
+    }
+
+    pub fn draws_items(&self) -> bool {
+        let told = lock(&self.told);
+        told.items.is_some() && told.reason.is_none()
+    }
+
     /// Paints the newest ready slot in `bounds`, from its top left at the size its frame fits there, and returns
     /// the frame it holds. A frame that is due is asked for, one at a time, and while one is under way or not shown
     /// yet, the window draws again. One still to come wakes the window at its time.
@@ -251,6 +271,14 @@ impl SceneView {
             size: size(side(0), side(1)),
         };
         let shown = (told.ui.as_ref()).and_then(|ui| crate::gpu_view::paint(ui, fitted, window));
+        if let Some(items) = told.items.as_ref().filter(|_| told.reason.is_none()) {
+            let _ = window.paint_image(fitted, fitted, Default::default(), items.clone(), 0, false);
+        }
+        let painted = told.items.clone().filter(|_| told.reason.is_none());
+        let gone = std::mem::replace(&mut self.items, painted);
+        if let Some(gone) = gone.filter(|g| self.items.as_ref().is_none_or(|i| i.id != g.id)) {
+            let _ = window.drop_image(gone);
+        }
         #[cfg(feature = "canvas-fixture")]
         {
             (self.latched, self.latched_at) = (shown, self.t());
@@ -443,6 +471,7 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
 struct Dressed {
     look: Look3,
     json: Value,
+    status: Option<look::Status>,
 }
 
 fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
@@ -451,9 +480,11 @@ fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
     #[cfg(feature = "canvas-fixture")]
     let named = named.filter(|_| !crate::canvas_fixture::draws_default_look());
     let Some(name) = named else {
+        let clean = deep_canvas_marks::modules::clean();
         return Ok(Dressed {
-            look: Look3::from_roles(deep_canvas_marks::modules::clean().light),
+            look: Look3::from_roles(clean.light),
             json: Value::Null,
+            status: clean.status,
         });
     };
     let id = name.split('@').next().unwrap_or(name);
@@ -466,10 +497,12 @@ fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
         .as_object()
         .is_some_and(|b| !b.is_empty());
     let roles = match binds {
-        true => look::resolve_in(&json, &bundled, Distance::Everywhere).map(|l| l.light),
-        false => look::light_roles(&json, &bundled),
+        true => {
+            look::resolve_in(&json, &bundled, Distance::Everywhere).map(|l| (l.light, l.status))
+        }
+        false => look::light_roles(&json, &bundled).map(|light| (light, None)),
     };
-    let roles = roles.map_err(|r| match r {
+    let (roles, status) = roles.map_err(|r| match r {
         look::Refusal::Font(_) => unfit("font_unshippable"),
         _ => unfit("bad_look"),
     })?;
@@ -490,7 +523,7 @@ fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
     ];
     match part.iter().find(|(has, _)| *has) {
         Some((_, what)) => Err(absent(what)),
-        None => Ok(Dressed { look, json }),
+        None => Ok(Dressed { look, json, status }),
     }
 }
 
@@ -498,6 +531,7 @@ struct Held {
     doc: Value,
     program: Program,
     look: Dressed,
+    items: Option<Map<String, Value>>,
 }
 
 fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
@@ -513,7 +547,25 @@ fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
     )
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
     let look = dressed(&doc, read)?;
-    Ok(Held { doc, program, look })
+    let items = flat(&doc);
+    Ok(Held {
+        doc,
+        program,
+        look,
+        items,
+    })
+}
+
+fn flat(doc: &Value) -> Option<Map<String, Value>> {
+    let drawn: std::collections::BTreeSet<String> =
+        deep_play::access::draws(doc).into_iter().collect();
+    let mut out = doc.as_object()?.clone();
+    let items = out.get_mut("items").and_then(Value::as_object_mut)?;
+    items.retain(|id, item| {
+        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+        drawn.contains(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
+    });
+    (!items.is_empty()).then_some(out)
 }
 
 fn evaluated(
@@ -547,13 +599,19 @@ fn evaluated(
         frame.scene.camera = turned(doc, program, &frame.scene, t, size, offsets)
             .map_err(|r| format!("{}: {}", r.code, r.path))?;
     }
-    let maps = !deep_canvas_scene3d::light::map_uses(&frame.scene).is_empty();
-    let hosted = [(maps, "maps"), (!frame.scene.pictures.is_empty(), "insets")];
-    if let Some((_, what)) = hosted.iter().find(|(has, _)| *has) {
-        return Err(absent(what));
+    let pictured = |sha: &str| frame.scene.pictures.iter().any(|p| p.key == sha);
+    let uses = deep_canvas_scene3d::light::map_uses(&frame.scene);
+    if uses.values().any(|u| !pictured(&u.sha)) {
+        return Err(absent("maps"));
     }
-    let over = frame3(doc, &frame.look, &Map::new(), &frame.scene, false, false)
-        .map_err(|r| format!("bad_look: {}", r["path"].as_str().unwrap_or(&ASSET[1..])))?;
+    let over = frame3(doc, &frame.look, &Map::new(), &frame.scene, false, false).map_err(|r| {
+        let reason = r["reason"].as_str().unwrap_or_default();
+        let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
+        match r["code"].as_str() {
+            Some("fill_unresolved") => format!("fill_unresolved: {at}"),
+            _ => format!("bad_look: {}", &ASSET[1..]),
+        }
+    })?;
     deep_scene3d_render::readouts_as_labels(&mut frame.scene);
     Ok((frame, over, posed.is_some()))
 }
@@ -566,6 +624,104 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     let side = |i: usize| held.doc["size"][i].as_f64().unwrap_or(1.0).max(1.0);
     let px = [side(0), side(1)].map(|s| s.min(f64::from(u16::MAX)) as u16);
     evaluated(&held, 0, px, &Offsets::default(), &mut Labels::new(), read).err()
+}
+
+#[derive(Default)]
+struct Painter {
+    renderer: deep_marks_raster::Renderer,
+    pictures: std::collections::BTreeMap<String, Arc<Texels>>,
+    items: Option<(u64, Arc<RenderImage>)>,
+}
+
+impl Painter {
+    fn pictures(
+        &mut self,
+        held: &Held,
+        scene: &mut Scene,
+        evidence: &std::path::Path,
+    ) -> Result<(), Reason> {
+        let sealed = self::held()?;
+        let keys: Vec<&String> = scene.pictures.iter().map(|p| &p.key).collect();
+        self.pictures.retain(|k, _| keys.contains(&k));
+        for p in &scene.pictures {
+            if !self.pictures.contains_key(&p.key) {
+                let mut form = (*p.document).clone();
+                let items = form.get_mut("items").and_then(Value::as_object_mut);
+                for item in items.into_iter().flat_map(|m| m.values_mut()) {
+                    let kind = item["kind"].as_str().unwrap_or("").to_string();
+                    if let (Some(core), Some(draw)) =
+                        (sealed.draws_as(&kind), sealed.draw_of(&kind))
+                    {
+                        item["params"] = draw(&item["params"]);
+                        item["kind"] = json!(core);
+                    }
+                }
+                let map = form.as_object().cloned().unwrap_or_default();
+                let roles = &held.look.look.roles;
+                let drawn = (self.renderer)
+                    .prepare(&map, 0, roles, None, &Record::default(), evidence)
+                    .map_err(|u| format!("{}: {}", u.code, u.path))?;
+                let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
+                let mut rgba = self.renderer.raster(&drawn, px, None);
+                deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
+                let texels = Texels {
+                    format: deep_scene3d_render::inset::FORMAT.into(),
+                    size: p.size,
+                    mips: 1,
+                    data: Arc::new(rgba),
+                };
+                self.pictures.insert(p.key.clone(), Arc::new(texels));
+            }
+            (scene.texels).insert(p.key.clone(), self.pictures[&p.key].clone());
+        }
+        Ok(())
+    }
+
+    fn items(
+        &mut self,
+        held: &Held,
+        t: i64,
+        size: [u32; 2],
+        evidence: &std::path::Path,
+    ) -> Result<Option<Arc<RenderImage>>, Reason> {
+        let (Some(flat), program) = (&held.items, &held.program) else {
+            self.items = None;
+            return Ok(None);
+        };
+        let mut state = program.state();
+        program.evaluate(t, Validity::Full, &mut state);
+        let shown = (
+            deep_canvas_motion::eval::items(flat, program, &state),
+            deep_canvas_motion::eval::shown_values(flat, program, &state),
+        );
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (Value::from(shown.0).to_string(), shown.1.to_string(), size).hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some((_, image)) = self.items.as_ref().filter(|(k, _)| *k == key) {
+            return Ok(Some(image.clone()));
+        }
+        let look = &held.look;
+        let drawn = (self.renderer)
+            .prepare(
+                flat,
+                t,
+                &look.look.roles,
+                look.status.as_ref(),
+                &Record::default(),
+                evidence,
+            )
+            .map_err(|u| format!("{}: {}", u.code, u.path))?;
+        let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
+        let rgba = self.renderer.raster(&drawn, px, None);
+        let mut picture = image::RgbaImage::from_raw(size[0], size[1], rgba)
+            .ok_or("out_of_range: the 2D items' picture")?;
+        for p in picture.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
+        self.items = Some((key, image.clone()));
+        Ok(Some(image))
+    }
 }
 
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
@@ -589,6 +745,7 @@ fn render(
     let read = |sha: &str| std::fs::read(evidence.join(sha.get(..2)?).join(sha.get(2..)?)).ok();
     let mut scene: Result<Held, Reason> = Err(String::new().into());
     let mut labels = Labels::new();
+    let mut painter = Painter::default();
     let mut frame = 0;
     #[cfg(feature = "canvas-fixture")]
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
@@ -619,7 +776,10 @@ fn render(
             let size = fitted(&held.doc, room);
             view.resize(size);
             let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-            let (frame_at, drawn, posed) = evaluated(held, t, px, &offsets, &mut labels, &read)?;
+            let (mut frame_at, drawn, posed) =
+                evaluated(held, t, px, &offsets, &mut labels, &read)?;
+            painter.pictures(held, &mut frame_at.scene, &evidence)?;
+            let items = painter.items(held, t, size, &evidence)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
             *lock(&over) = drawn;
@@ -662,15 +822,16 @@ fn render(
             held.program.evaluate(t, Validity::Full, &mut state);
             // A frame whose effects move with t is due again as soon as it shows.
             let until = if moves { Some(t) } else { state.valid_until };
-            Ok((drawn.map(|d| (d.frame, d.size)), until))
+            Ok((drawn.map(|d| (d.frame, d.size)), until, items))
         });
         let mut told = lock(&told);
         told.answered += 1;
         told.took = started.elapsed();
         match drawn {
-            Ok((drawn, valid_until)) => {
+            Ok((drawn, valid_until, items)) => {
                 if let Some((frame, size)) = drawn {
                     (told.drawn, told.size, told.t) = (frame, size, Some(t));
+                    told.items = items;
                 }
                 told.valid_until = valid_until;
             }
@@ -688,6 +849,7 @@ mod tests {
     use deep_shell::ui::{bounds, point, px, rgb, size, Hsla, Offscreen, Paint, Primitive};
     use deep_shell::Band;
     use serde_json::{json, Value};
+    use std::sync::Arc;
 
     /// A scene the view holds every module for, with `more` written over its fields.
     fn scene(more: Value) -> Value {
@@ -714,6 +876,8 @@ mod tests {
             json!({}),
             json!({"requires": {"modules": {"scene3d": "^1", "effects": "^1"}}}),
             json!({"requires": {"modules": {"scene3d": "^1", "building": "^1"}}}),
+            json!({"requires": {"modules": {"scene3d": "^1", "input": "^1", "data": "^1"}}}),
+            json!({"requires": {"modules": {"scene3d": "^1", "vector": "^1"}}}),
             json!({"items": {"title": {"kind": "text@1"}}}),
             json!({"look": {"asset": "look@1"}}),
             json!({"shots": {}}),
@@ -789,6 +953,185 @@ mod tests {
         assert_ne!(plain, drawn(true, 0), "the sun's shadow draws nothing");
         assert_ne!(plain, drawn(false, 400), "the particles draw nothing");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    fn lesson(dir: &std::path::Path, more: Value) -> super::SceneView {
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a0", "params": params});
+        let mut doc = json!({"size": [160, 120], "camera": "cam", "seed": 7,
+            "items": {
+                "cam": item("cam", "camera@1", json!({"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40})),
+                "sun": item("sun", "light.sun@1", json!({"illuminance": 3})),
+                "card": item("card", "mark.box@1", json!({"size": [2, 1.4, 0.2], "paint": {"fill": {"role": "accent"}}})),
+            },
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}}});
+        for (field, value) in more.as_object().into_iter().flatten() {
+            match field.as_str() {
+                "items" => {
+                    for (id, it) in value.as_object().into_iter().flatten() {
+                        doc["items"][id] = it.clone();
+                    }
+                }
+                _ => doc[field] = value.clone(),
+            }
+        }
+        let sha = "b".repeat(64);
+        let kept = dir.join(&sha[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+        let mut view = super::SceneView::new(dir.to_path_buf());
+        view.show(&sha);
+        view
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    fn ask(view: &super::SceneView, t: i64) {
+        let frame = super::Ask::Frame {
+            t,
+            room: [160, 120],
+            offsets: Default::default(),
+        };
+        view.asks.send(frame).expect("the render thread runs");
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while super::lock(&view.told).answered < answered && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let told = super::lock(&view.told);
+        (told.items.as_ref()).and_then(|i| i.as_bytes(0).map(<[u8]>::to_vec))
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn an_inset_on_a_box_face_draws_its_picture_into_the_frame() {
+        let dir = std::env::temp_dir().join(format!("deep-app-inset-{}", std::process::id()));
+        let drawn = |more: Value| {
+            let view = lesson(&dir, more);
+            ask(&view, 0);
+            let bytes = view.read(1).map(|(bytes, _)| bytes);
+            bytes.unwrap_or_else(|| panic!("no frame: {:?}", view.reason()))
+        };
+        let inset = |role: &str| {
+            json!({"items": {"label": {"id": "label", "kind": "inset@1", "layer": "main", "name": "Label", "order": "a1",
+            "params": {"face": "card#front", "size": [1.6, 1.0],
+                "content": {"ground": {"kind": "rect@1", "order": "a0",
+                    "params": {"box": [0, 0, 400, 400], "paint": {"fill": {"role": role}}}}}}}}})
+        };
+        let plain = drawn(json!({}));
+        let inked = drawn(inset("ink"));
+        assert!(plain != inked, "the inset draws nothing");
+        assert!(
+            inked != drawn(inset("ground")),
+            "the inset's picture draws nothing"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_3d_layers_2d_items_draw_at_the_views_t() {
+        let dir = std::env::temp_dir().join(format!("deep-app-items-{}", std::process::id()));
+        let view = lesson(
+            &dir,
+            json!({"items": {"title": {"id": "title", "kind": "text@1", "layer": "main", "name": "Title", "order": "a1",
+                    "params": {"text": "Energy", "at": [10, 40], "size": 32, "font": "body", "paint": {"fill": {"role": "ink"}}}}},
+                "drivers": {"fade": {"target": "items/title/adjust/opacity", "expr": "t / 2", "vars": {"t": "time"}}}}),
+        );
+        ask(&view, 0);
+        let start = items_after(&view, 1)
+            .unwrap_or_else(|| panic!("no 2D items picture at 0 s: {:?}", view.reason()));
+        ask(&view, 2 * 705_600_000);
+        let end = items_after(&view, 2)
+            .unwrap_or_else(|| panic!("no 2D items picture at 2 s: {:?}", view.reason()));
+        assert!(
+            start.chunks(4).all(|p| p[3] == 0),
+            "the title shows at 0 s, at opacity 0"
+        );
+        assert!(
+            end.chunks(4).any(|p| p[3] > 0),
+            "the title doesn't show at 2 s"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_2d_items_picture_is_drawn_again_only_when_what_it_shows_changes() {
+        let mut items = json!({"cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+            "params": {"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40}}});
+        for i in 0..40 {
+            let id = format!("label_{i}");
+            let at = [20 + (i % 5) * 250, 20 + (i / 5) * 95];
+            items[&id] = json!({"id": id, "kind": "text@1", "layer": "main", "name": id, "order": "a1",
+                "params": {"text": format!("Energy store {i}"), "at": at, "size": 28, "font": "body",
+                    "paint": {"fill": {"role": "ink"}}}});
+        }
+        let doc = json!({"size": [1280, 800], "camera": "cam", "items": items,
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+            "drivers": {"fade": {"target": "items/label_0/adjust/opacity", "expr": "min(1, t)", "vars": {"t": "time"}}}});
+        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let evidence = std::env::temp_dir();
+        let mut painter = super::Painter::default();
+        let mut draw = |t: i64| {
+            let start = std::time::Instant::now();
+            let image = painter
+                .items(&held, t, [1280, 800], &evidence)
+                .expect("the items draw");
+            (image.expect("a picture of the 2D items"), start.elapsed())
+        };
+        let second = 705_600_000;
+        let (start, first_ms) = draw(0);
+        let (moved, moved_ms) = draw(second / 2);
+        let (held_still, still_ms) = draw(2 * second);
+        let (again, again_ms) = draw(3 * second);
+        eprintln!("2D items at 1280x800, 40 texts: first {first_ms:?}, changed {moved_ms:?}, changed {still_ms:?}, unchanged {again_ms:?}");
+        assert!(
+            !Arc::ptr_eq(&start, &moved),
+            "a changed fade isn't drawn again"
+        );
+        assert!(
+            Arc::ptr_eq(&held_still, &again),
+            "an unchanged frame is drawn again"
+        );
+    }
+
+    #[test]
+    fn a_document_with_shots_and_2d_items_loads() {
+        let doc = json!({"size": [480, 300], "camera": "cam",
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                    "params": {"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40}},
+                "title": {"id": "title", "kind": "text@1", "layer": "main", "name": "Title", "order": "a1",
+                    "params": {"text": "Energy", "at": [10, 40], "size": 32, "font": "body", "paint": {"fill": {"role": "ink"}}}}},
+            "shots": {"close": {"camera": "cam", "move": "hold", "target": [0, 0.5, 0]}},
+            "controls": {"beat": {"kind": "stages", "default": "wide",
+                "stages": {"wide": {}, "close": {"shot": "close"}}}}});
+        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        assert!(held.items.is_some(), "the 2D items are left out");
+    }
+
+    #[test]
+    fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
+        let look = include_bytes!("../../deep-canvas-marks/looks/notebook_pencil.json");
+        let sha = "c".repeat(64);
+        let doc = scene(json!({"size": [64, 64], "camera": "cam",
+            "look": {"asset": "notebook_pencil@1"},
+            "assets": {"notebook_pencil": {"sha256": sha, "license": "Apache-2.0"}},
+            "items": {
+                "cam": {"kind": "camera@1", "params": {"position": [0, 0.06, 0.32], "target": [0, 0.055, 0], "fov": 40}},
+                "jar": {"kind": "mark.box@1", "params": {"size": [0.08, 0.11, 0.08],
+                    "paint": {"fill": {"fill": "nope", "role": "ink"}}}}}}));
+        let why = super::undrawn(doc, &|s| (s == sha).then(|| look.to_vec()));
+        assert_eq!(
+            why.map(|w| w.recorded).as_deref(),
+            Some("fill_unresolved: items/jar/params/paint/fill/fill")
+        );
     }
 
     #[test]

@@ -470,9 +470,10 @@ impl Hub<'_> {
         if !self.scenario.sessions.contains_key(session) {
             return Err(refused("no_session"));
         }
-        let Some(mut document) = self.revision(doc, rev) else {
+        let Some(written) = self.revision(doc, rev) else {
             return Err(refused("unknown_revision"));
         };
+        let mut document = self.drawing_form(&written).0;
         let three = crate::probe::draws_3d(&document);
         if three && self.planted(Planted::RenderBack2dOnly) {
             // Planted (#1722): a 3D revision's 3D writer layers dropped, its 2D marks drawn alone.

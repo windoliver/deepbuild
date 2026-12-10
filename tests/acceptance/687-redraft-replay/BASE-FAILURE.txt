@@ -1,0 +1,18 @@
+The base run of tests/acceptance/687-redraft-replay/ (issue #687, AC14), at base commit 3362b4276 plus the original suite
+(11ecdf9e0), on a Mac17,10 (Apple M5 Max; a reference Mac) shared with other sessions, its one-minute load about 8.
+rustc 1.99.1, vitest 5.0.5, node 26.14.0. The checkout's path is written <checkout>.
+
+  export PATH="/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/687-redraft-replay --no-file-parallelism ac14-replay.test.ts
+
+Result: 1 test in 1 file, 1 failed, none passed; 5,314 s, nearly all the beforeAll's cold cargo build of deep-show. The type
+check (node node_modules/typescript/bin/tsc -p tests/acceptance/687-redraft-replay/tsconfig.json) is clean.
+
+It fails at the suite's first assertion on the fixture: the base has no packs/examples/lessons/energy-stores/piece.json.
+It never reaches deep-show.
+
+== ac14-replay.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC14 #687.eff7bc99 at every entry the replay's evaluated data hash equals the live session's, played and sought, and its step hashes equal the live bake's
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ../687/helpers.ts:113:76 (readJson), ../687/helpers.ts:117:21 (lesson), ac14-replay.test.ts:32:19

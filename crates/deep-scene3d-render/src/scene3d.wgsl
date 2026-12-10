@@ -2366,7 +2366,11 @@ fn share(in: MeshOut, front: bool, keyed: bool) -> Share {
 }
 
 // `keyed`: with no light, no sky and no environment, a material takes the view's own key light, as
-// a solid without a material does; only a material operator's solid asks for it (#429).
+// a solid without a material does; a material operator's solid asks for it (#429), as a drawing does.
+fn drawing_keys_materials() -> bool {
+    return frame.up.w > 0.5;
+}
+
 fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, keyed: bool) -> Targets {
     var in = in0;
     // A terrain tile shades from its plate's full-detail normals at every level (#2017).
@@ -2391,7 +2395,8 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
     if cut && cut_hides(in.world) {
         discard;
     }
-    if cut && (frame.cut_info.z & 1u) != 0u && front == ((in.flags & MIRRORED) != 0u) {
+    let opaque_part = (in.flags & MATERIAL) == 0u || ((in.flags >> 7u) & 3u) < 2u;
+    if cut && opaque_part && (frame.cut_info.z & 1u) != 0u && front == ((in.flags & MIRRORED) != 0u) {
         let c = cap_at(in.world);
         if c.w < 0.0 {
             discard;
@@ -2470,7 +2475,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
             return targets(vec4<f32>(0.0, 0.0, 0.0, d.removed * alpha * in.base.w), in.pick);
         }
         // A part with a light response takes no key light: its responses answer for its light.
-        if keyed && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
+        if (keyed || drawing_keys_materials()) && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
             let key = 0.45 * occlusion(in.pos.xy, in.world, normalize(in.normal), s.base) + 0.55 * max(dot(facing, frame.light.xyz), 0.0);
             let unlit = fogged(adjusted(s.base * key + in.emission.rgb, in.op.w), in.world);
             return targets(see_through(unlit, alpha, mode), in.pick);

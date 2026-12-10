@@ -29,6 +29,15 @@ fn unfit(code: &'static str, path: impl Into<String>) -> Unfit {
     }
 }
 
+fn drawn_refusal(r: Value) -> Unfit {
+    let reason = r["reason"].as_str().unwrap_or_default();
+    let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
+    match r["code"].as_str() {
+        Some("fill_unresolved") => unfit("fill_unresolved", at),
+        _ => unfit("bad_look", "look/asset"),
+    }
+}
+
 impl Hub<'_> {
     /// #1719: `doc` with each recipe instance's derived items in its place (#306), as its 2D frames
     /// and `deep-gpu`'s view draw it; `None` for one with no instance left to expand.
@@ -84,7 +93,7 @@ impl Hub<'_> {
         }
         let Staged { scene, look, .. } = &staged;
         let drawn = deep_groups_render::drawn::frame3(doc, look, &Map::new(), scene, None)
-            .map_err(|r| unfit("bad_look", r["path"].as_str().unwrap_or("look/asset")))?;
+            .map_err(drawn_refusal)?;
         Ok(Frame3d {
             staged,
             drawn,

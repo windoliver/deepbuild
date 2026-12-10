@@ -46,6 +46,44 @@ impl Default for Ao {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edges {
+    pub role: String,
+    pub width: u32,
+    pub angle: f64,
+}
+
+impl Edges {
+    fn read(v: Option<&Value>) -> Result<Option<Edges>, String> {
+        let o = match v {
+            None | Some(Value::Null) => return Ok(None),
+            Some(Value::String(s)) if s == "none" => return Ok(None),
+            Some(Value::Object(o)) => o,
+            Some(other) => return Err(format!("edges: {other} is not none or an object")),
+        };
+        let role = match o.get("role") {
+            None => "ink".to_string(),
+            Some(v) => v.as_str().ok_or(format!("edges.role: {v} is not a role"))?.to_string(),
+        };
+        let width = match o.get("width") {
+            None => 1,
+            Some(v) => v.as_u64().filter(|n| (1..=4).contains(n)).ok_or(format!(
+                "edges.width: {v} is not a whole number of px from 1 to 4"
+            ))? as u32,
+        };
+        let angle = match o.get("angle") {
+            None => 30.0,
+            Some(v) => v.as_f64().filter(|a| (1.0..=89.0).contains(a)).ok_or(format!(
+                "edges.angle: {v} is outside [1, 89] degrees"
+            ))?,
+        };
+        if let Some(k) = o.keys().find(|k| !["role", "width", "angle"].contains(&k.as_str())) {
+            return Err(format!("edges.{k} is not role, width or angle"));
+        }
+        Ok(Some(Edges { role, width, angle }))
+    }
+}
+
 /// The local tone map (Look `look@1`: tone mapping, `local`; #971): the frame's base, an
 /// edge-aware smoothing of its log2 luminance, compressed toward middle grey and its detail
 /// scaled, in linear light after the exposure and before the tone curve.
@@ -143,6 +181,7 @@ pub struct Look3 {
     /// #971: the local tone map, `None` with it off.
     pub local: Option<Local>,
     pub ao: Option<Ao>,
+    pub edges: Option<Edges>,
     /// The deband's amplitude in 8-bit steps, or `None` with it off.
     pub deband: Option<f64>,
     /// The most taps a mipmapped texture's sampler takes along its footprint's long axis (#423;
@@ -193,6 +232,7 @@ impl Look3 {
             grade: Grade::default(),
             local: None,
             ao: None,
+            edges: None,
             deband: None,
             filter_taps: 8,
             live_samples: 1,
@@ -299,6 +339,7 @@ impl Look3 {
             }
             Some(other) => return Err(format!("ao: {other} is not none or an object")),
         };
+        out.edges = Edges::read(look.get("edges"))?;
         let lsb = match look.get("deband_lsb") {
             None | Some(Value::Null) => 1.0,
             Some(v) => v.as_f64().ok_or("deband_lsb is a number of 8-bit steps")?,

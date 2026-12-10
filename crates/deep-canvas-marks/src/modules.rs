@@ -812,7 +812,7 @@ pub const TYPE_TOKEN: &str = "type";
 /// another family than the bundled role's, so text is shaped in the look's type (Look `look@1`:
 /// a role may name a font) while a look that names none keeps its tokens as they were (#239).
 pub fn look_tokens(look: &crate::look::Look) -> BTreeMap<String, Value> {
-    let mut out = tokens(&look.light);
+    let mut out = tokens(&crate::look::over_ground(&look.light, &look.light_alpha));
     let bundled = scene::Type::default();
     let fonts: Map<String, Value> = look
         .light_fonts

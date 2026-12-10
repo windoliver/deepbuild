@@ -952,12 +952,23 @@ fn text_spec_of(
             None => return refuse("bad_doc", format!("{path}/params/line_height")),
         },
     };
+    let mut spans = match params.get("style").map(Value::as_str) {
+        None | Some(Some("normal")) => Vec::new(),
+        Some(Some("italic")) => vec![deep_text::Span {
+            from: 0,
+            to: deep_text::unicode::grapheme_starts(&text).len(),
+            italic: Some(true),
+            ..deep_text::Span::default()
+        }],
+        Some(_) => return refuse("bad_doc", format!("{path}/params/style")),
+    };
+    spans.extend(text_spans(params, &path, ty)?);
     Ok(TextSpec {
         flow,
         line_height,
         gap: list.map_or(0.0, |l| l.gap),
         indent: list.map_or(0.0, |l| l.indent),
-        spans: text_spans(params, &path, ty)?,
+        spans,
         text,
         family: ty.family(&font),
         fallback: ty.fallback.clone(),
@@ -980,7 +991,7 @@ fn text_spec_of(
             Some(_) => return refuse("bad_doc", format!("{path}/params/overflow")),
         },
         // #407: localized copy shows as text does, never as a bound number.
-        bound: shown.is_some_and(|s| s.bound != COPY)
+        bound: shown.is_some_and(|s| s.bound != COPY && s.bound != WORDS)
             || params.get("numerals").and_then(Value::as_str) == Some("tabular"),
         align: match params.get("align").and_then(Value::as_str) {
             None | Some("start") => Align::Start,
@@ -3159,6 +3170,8 @@ pub fn bound_text(
 /// What a [`Shown`] from localized copy is bound to.
 const COPY: &str = "copy";
 
+const WORDS: &str = "words";
+
 /// #407: a text@1's copy key (`copy: key`, into `data.copy[locale]`), when it shows localized
 /// copy in place of its own text.
 pub fn copy_key(item: &Value) -> Option<&str> {
@@ -3236,21 +3249,28 @@ pub fn text_at(
             }
             at_t[section] = entries;
         }
+        let mut numbered = false;
         for part in template::parts(template).or_else(|_| refuse("ref_unresolved", path.clone()))? {
             match part {
                 template::Part::Words(w) => text.push_str(w),
                 template::Part::Slot(slot) => match anchor_of(items, slot)? {
-                    Some(Some((v, p))) => text.push_str(&story::number(v, p)),
+                    Some(Some((v, p))) => {
+                        numbered = true;
+                        text.push_str(&story::number(v, p))
+                    }
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
-                        Some(shown) => text.push_str(&shown.text),
+                        Some(shown) => {
+                            numbered |= shown.number;
+                            text.push_str(&shown.text)
+                        }
                         None => return refuse("ref_unresolved", path),
                     },
                 },
             }
         }
         return Ok(Some(Shown {
-            bound: "template".into(),
+            bound: if numbered { "template" } else { WORDS }.into(),
             text,
             stale: false,
             age: None,

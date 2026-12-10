@@ -16,6 +16,7 @@ pub(crate) enum Of {
     Emit(usize),
     Haze(usize),
     Selection([u64; 16], u32),
+    Edges,
     Glow,
 }
 
@@ -56,6 +57,7 @@ fn source(of: Of, s: &Settings) -> Option<(Option<&Params>, &Roles)> {
             (Some(&e.params), &e.roles)
         }
         Of::Haze(i) => (Some(&s.hazes.get(i)?.params), &s.roles),
+        Of::Edges => (s.edges.as_ref(), &s.roles),
         Of::Selection(..) | Of::Glow => (None, &s.roles),
     })
 }
@@ -157,7 +159,7 @@ impl Uniforms {
                 let glow = self.glow.as_ref().expect("a glow planned this frame");
                 interp::inputs(checked, &glow.params, roles)
             }
-            Of::Grid | Of::Emit(_) | Of::Haze(_) => {
+            Of::Grid | Of::Emit(_) | Of::Haze(_) | Of::Edges => {
                 interp::inputs(checked, params.expect("its params"), roles)
             }
         }

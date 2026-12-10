@@ -38,6 +38,7 @@ pub struct Gesture {
     pub synthetic: bool,
     pub action: crate::input::actions::Raw,
     pub timings: bool,
+    pub frame: Option<i64>,
 }
 
 type Plate = (String, [f64; 3], Arc<Heights>);
@@ -73,6 +74,7 @@ pub fn gesture(v: &Value) -> Gesture {
         synthetic: v.get("source").and_then(Value::as_str) == Some("synthetic"),
         action: crate::input::actions::raw(v),
         timings: false,
+        frame: v.get("t").and_then(Value::as_i64),
     }
 }
 

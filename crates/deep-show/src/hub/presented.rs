@@ -54,8 +54,11 @@ impl Hub<'_> {
                 let three = current.filter(|r| self.draws_3d(&r.doc));
                 let first = three.is_some() && framed.insert(b.doc.clone());
                 let scene = three.filter(|_| first).and_then(|r| {
-                    let form = self.expanded3d(&r.doc);
-                    let form = form.as_ref().unwrap_or(&r.doc);
+                    let form = &self.drawing_form(&r.doc).0;
+                    let track: Vec<Value> = (self.track_json(doc).into_iter())
+                        .filter(|e| crate::played::reads(form, e))
+                        .collect();
+                    let form = &crate::played::with_track(form, &track);
                     let bytes = match canonical_in(form, &kinds) {
                         Ok(c) => c.bytes.into_bytes(),
                         Err(_) => serde_json::to_vec(form).ok()?,
@@ -78,13 +81,21 @@ impl Hub<'_> {
                     (over.as_ref().and_then(|(_, named)| named.as_ref())).unwrap_or(&self.look);
                 // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
                 // kept in the evidence store for the app to draw, by its hash.
+                let entered = (three.is_none() && b.doc.as_deref() == Some(doc))
+                    .then(|| self.track_json(doc))
+                    .filter(|t| !t.is_empty());
                 let picture = pictured.and_then(|d| {
-                    let doc = d.as_object()?;
+                    let tapped = entered.as_ref().map(|t| crate::played::with_track(d, t));
+                    let at = (entered.iter().flatten())
+                        .filter_map(|e| e["t"].as_i64())
+                        .max()
+                        .unwrap_or(0);
+                    let doc = tapped.as_ref().unwrap_or(d).as_object()?;
                     let mut renderer = Renderer::new();
                     let d = renderer
                         .prepare(
                             doc,
-                            0,
+                            at,
                             &look.light,
                             look.status.as_ref(),
                             &record,
@@ -119,5 +130,17 @@ impl Hub<'_> {
             "rect": rect,
             "layers": layers,
         }))
+    }
+
+    pub(crate) fn present_entries(&self, panel: &str, reply: &mut Value, session: Option<&str>) {
+        if reply["appended"].as_array().is_none_or(Vec::is_empty) {
+            return;
+        }
+        let Some(mut presented) = (self.panel_doc(panel)).and_then(|d| self.presented_revision(&d))
+        else {
+            return;
+        };
+        presented["session"] = json!(session);
+        reply["presented"] = presented;
     }
 }

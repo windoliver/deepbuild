@@ -1736,6 +1736,14 @@ impl Program {
     }
 
     /// An enum field's label for the index a slot holds.
+    pub fn held(&self, field: &Field, x: f64) -> Value {
+        match (field.boolean, field.enumerated) {
+            (true, _) => Value::Bool(x >= 0.5),
+            (_, true) => Value::String(self.label(x).to_string()),
+            _ => serde_json::json!(x),
+        }
+    }
+
     pub fn label(&self, slot: f64) -> &str {
         self.motion
             .labels
@@ -1786,11 +1794,12 @@ impl Program {
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
-        if let Some(f) = self
-            .fields
-            .iter()
-            .find(|f| f.item == item && f.path == target.field && f.data == data)
-        {
+        if let Some(f) = self.fields.iter().find(|f| {
+            f.item == item
+                && f.path == target.field
+                && f.data == data
+                && (item.is_some() || data.is_some())
+        }) {
             return f.slot;
         }
         let slot = self.base.len();

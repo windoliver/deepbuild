@@ -351,7 +351,8 @@ pub(crate) fn pictures(
         if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
             p.insert("size".into(), serde_json::json!(size));
         }
-        let document = crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]));
+        let document =
+            crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]), &Value::Null);
         let key = crate::inset::picture_key(&id, &document);
         image.asset.clone_from(&key);
         out.push(crate::inset::Picture {

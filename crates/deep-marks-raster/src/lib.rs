@@ -652,6 +652,19 @@ impl Renderer {
         record: &Record,
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
+        let ty = scene::Type::default();
+        self.prepare_typed(doc, t, (palette, &ty), status, record, evidence)
+    }
+
+    pub fn prepare_typed(
+        &mut self,
+        doc: &Map<String, Value>,
+        t: i64,
+        (palette, ty): (&Palette, &scene::Type),
+        status: Option<&deep_canvas_marks::look::Status>,
+        record: &Record,
+        evidence: &(impl Source + ?Sized),
+    ) -> Result<Drawn, Unfit> {
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
@@ -659,8 +672,15 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
-        let frame =
-            scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
+        let frame = scene::frame_planted(
+            doc,
+            &items,
+            (palette, ty),
+            record,
+            1.0,
+            scene::Planted::None,
+        )
+        .or_else(|r| unfit(r.code, r.path))?;
         let marks = scene::status_marks(doc, &items, record, status, palette)
             .or_else(|r| unfit(r.code, r.path))?;
         let status = Arc::new(modules::status_drawing(
@@ -1050,8 +1070,8 @@ impl Renderer {
                 };
                 let shaped = self.shaper.shape(&Spec {
                     text: &spec.text,
-                    family: role.family(),
-                    fallback: &[],
+                    family: spec.family.unwrap_or(role.family()),
+                    fallback: &spec.fallback,
                     lang: None,
                     size: spec.size as f32,
                     weight: spec.weight,

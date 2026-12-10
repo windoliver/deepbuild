@@ -1,0 +1,166 @@
+The base run of tests/acceptance/687/ (issue #687), at base commit 3362b4276ac7c24ad516811a46bf769e0e0c5d15 (main; its last
+merge is #4256), on a Mac17,10 (Apple M5 Max, 64 GiB, 18 cores, macOS 27.2; a reference Mac) shared with other sessions, its
+one-minute load about 2. rustc 1.99.1, vitest 5.0.5, node 24.22.2. The checkout's path is written <checkout>.
+
+The binary: each file's beforeAll ran cargo build --locked --bin deep-show --no-default-features --features full in <checkout>
+(CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0); an earlier build of the same command in this checkout had left it fresh, so each
+call compiled nothing. Each file was run alone, through the machine's throttle, from <checkout>:
+
+  export PATH="/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/687 \
+    --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000 <file>
+
+Result: 27 tests in 16 files, 27 failed, none passed. The 16 files took about 15 s of wall time in all (0 to 2 s each, no wait
+for a grant). The type check (node node_modules/typescript/bin/tsc -p tests/acceptance/687/tsconfig.json) is clean. These are
+the bytes as committed.
+
+Why each fails where it does:
+- 25 tests fail at the suite's first assertion on the fixture: the base has no packs/examples/lessons/energy-stores/piece.json
+  (nor its track.json), the lesson the issue asks the session to make. No test reaches deep-show at the base.
+- AC1's two tests (the live file) fail BLOCKED at the gate, by design: DEEP_HARNESS_LIVE=1 and CLAUDE_CODE_OAUTH_TOKEN were not
+  set, and this job starts no paid session. Neither reads PASS. With them set the base is BLOCKED still: packages/cli/dist is not
+  built there and scripts/agent-harness.mjs has no energy-lesson scenario.
+- AC16 fails at the fixture too; with the lesson in place and no recorded call in TASTE.json it reads INCONCLUSIVE.
+
+Each failure is its title, its first assertion line and where it failed.
+
+== ac01-session.live.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC1 #687.0d96d98f the session ends with the piece presented and every document check on it recorded with no error, read from the hub's record
+  AssertionError: BLOCKED: this test starts a real Claude Code session on your plan; run it by hand with DEEP_HARNESS_LIVE=1 and CLAUDE_CODE_OAUTH_TOKEN; this is not a pass
+  at ac01-session.live.test.ts:25:30
+
+FAIL  AC1 #687.0d96d98f a session whose piece was never presented reads BLOCKED, never PASS
+  AssertionError: BLOCKED: this test starts a real Claude Code session on your plan; run it by hand with DEEP_HARNESS_LIVE=1 and CLAUDE_CODE_OAUTH_TOKEN; this is not a pass
+  at ac01-session.live.test.ts:30:28
+
+== ac02-cover.test.ts: 3 failed (3); vitest exit 1
+
+FAIL  AC2 #687.cc48ec52 at 30 samples a second the cover goes 0° to 180° over 1.2 s, and each pop-up item's height follows the cover's angle wherever the press lands
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac02-cover.test.ts:52:19
+
+FAIL  AC2 #687.cc48ec52 the geometry audit on true shapes at every 1/30 s of the cover's opening finds no item through the page or another
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac02-cover.test.ts:63:19
+
+FAIL  AC2 #687.cc48ec52 a planted item keyed by time instead of the cover's angle fails, naming it
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac02-cover.test.ts:69:19
+
+== ac03-term-card.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC3 #687.6cba4329 tapping h opens its card reading 1.5 m, each term keeps its own ID, and raising the shelf 0.5 m makes it read 2 m
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac03-term-card.test.ts:30:19
+
+FAIL  AC3 #687.6cba4329 honest numbers passes the lesson, and a planted card typed as "1.5 m" fails, naming the item
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac03-term-card.test.ts:40:19
+
+== ac04-holds.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC4 #687.b5d3dc7a with no choice the timeline never reaches stage 3, and with no tap on the book never stage 4, seeked or played
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac04-holds.test.ts:27:19
+
+== ac05-fall.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC5 #687.42c9ab99 from 11.77 J at the push, gravitational plus kinetic stays within 0.25 J to the contact, the contact reads ½ m v² at 5.42 m/s, and at rest thermal holds the 11.77 J lost
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac05-fall.test.ts:13:19
+
+== ac06-jars-computed.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC6 #687.43fadf75 each jar's label shows its joules and its fill follows them, and raising the shelf and book 0.5 m raises the thermal jar to m g 2 m
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac06-jars-computed.test.ts:42:19
+
+FAIL  AC6 #687.43fadf75 honest numbers passes the lesson, and fails a thermal label typed as "11.8 J" and a fall keyed as an animation, naming each
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac06-jars-computed.test.ts:56:19
+
+== ac07-eight-stores.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC7 #687.2c0f56bc each jar names one of the brief's stores, all eight once, and elastic, chemical, magnetic, electrostatic and nuclear read 0 J at every 1/10 s of stages 3 and 4
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac07-eight-stores.test.ts:13:19
+
+== ac08-prove.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC8 #687.5f2a2886 replayed with each of the three options picked, the card shows that option, marks thermal right and the other two wrong, with the same measured stores
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac08-prove.test.ts:39:26
+
+FAIL  AC8 #687.5f2a2886 a planted prove card that reads the current choice instead of the track fails
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac08-prove.test.ts:43:26
+
+== ac09-thud.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC9 #687.1169f47c the mix's thud starts on the sample of the book's contact with the page, played through and sought to, and again on a replay of the track
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac09-thud.test.ts:27:19
+
+== ac10-tour.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC10 #687.6023d43c each of the eight taps glides over 0.8 s from the pose shown (within 1e-6 m) to its close-up, lights its jar and names its store, and the counter goes 0/8 to 8/8
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac10-tour.test.ts:17:19
+
+FAIL  AC10 #687.6023d43c a second tap on an object already tapped leaves the counter unchanged
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac10-tour.test.ts:51:19
+
+== ac11-cutaway.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC11 #687.c53e6024 the cutaway is a document-class cutaway@1 cutting the battery once its close-up settles, and the geometry audit reads the same with it and without it
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac11-cutaway.test.ts:37:19
+
+FAIL  AC11 #687.c53e6024 a tap on a battery cell in the open cutaway appends a tap on the battery by its stable ID
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac11-cutaway.test.ts:52:19
+
+== ac12-hatch.test.ts: 3 failed (3); vitest exit 1
+
+FAIL  AC12 #687.0f8f05bf each stage's settled frame has the same pixel hash played or sought, in Paper and in Night, on the reference Mac
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac12-hatch.test.ts:34:5
+
+FAIL  AC12 #687.0f8f05bf switching to Night and back keeps the evaluated data hash and every label and counter
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac12-hatch.test.ts:40:19
+
+FAIL  AC12 #687.0f8f05bf a planted hatch seeded from playback fails, played against sought
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac12-hatch.test.ts:52:5
+
+== ac13-film-audit.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC13 #687.5ceee60e the film audit's readable-text and reading-hold checks pass the lesson in Paper and in Night
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac13-film-audit.test.ts:20:19
+
+== ac14-replay.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC14 #687.eff7bc99 at every entry the replay's evaluated data hash equals the live session's, played and sought, and its step hashes equal the live bake's
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac14-replay.test.ts:12:19
+
+== ac15-web-player.test.ts: 2 failed (2); vitest exit 1
+
+FAIL  AC15 #687.63769bc3 driven by the recorded track on WebGPU, the player's evaluated data and step hashes equal the app's at 20 sampled times, with no network request, no record write and no ask
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac15-web-player.test.ts:41:19
+
+FAIL  AC15 #687.63769bc3 with WebGPU switched off, the index page opens the fallback page and never starts the player, and the receipt names the fallback
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac15-web-player.test.ts:82:19
+
+== ac16-taste.test.ts: 1 failed (1); vitest exit 1
+
+FAIL  AC16 #687.b78765b2 the call recorded on exactly the contact sheet says it looks right; without it the run is INCONCLUSIVE, never PASS
+  AssertionError: the energy-stores lesson is a document at packs/examples/lessons/energy-stores/piece.json: expected false to be true // Object.is equality
+  at ac16-taste.test.ts:13:5
+

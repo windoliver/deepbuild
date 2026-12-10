@@ -182,6 +182,18 @@
     },
     "crates/deep-app/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #687: the input module the 3D view seals, so a lesson's press controls load."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #687: the vector module the 3D view seals, so a document whose 2D items hold vector@1 loads."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #687: rasters a 3D document's 2D items, its cards and control bar, over the GPU-layer view."
+        },
         "deep-scene3d-render": {
           "spec": "* path=../deep-scene3d-render",
           "why": "Issue #2494: scene3d's render module draws a 3D writer layer into the canvas panel's GPU-layer view. Issue #177's hdr-fixture build draws through it too."
@@ -3614,6 +3626,10 @@
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
         },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #687: a canvas module the web player seals and carries, so it plays a pop-up spread as the app does."
+        },
         "deep-canvas-sandbox": {
           "spec": "* path=../deep-canvas-sandbox",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
@@ -3761,6 +3777,10 @@
         "deep-canvas-physics": {
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #687: a pop-up spread lowered to slabs at a frame's time, the same in the app and the web player."
         },
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",

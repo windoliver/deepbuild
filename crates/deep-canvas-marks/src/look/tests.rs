@@ -247,3 +247,45 @@ fn a_font_that_can_t_ship_is_refused_naming_it() {
     def["fonts"]["mono"]["embed"] = json!(false);
     assert_eq!(resolve(&def), Err(Refusal::Font("mono".into())));
 }
+
+#[test]
+fn a_role_at_an_alpha_resolves_over_the_ground() {
+    let def = json!({"id": "frosted", "format": 1, "basis": "drawing", "license": "CC0-1.0",
+        "palette": {"paper": "#ffffff", "graphite": "#202020", "frost": "#ff000080"},
+        "roles": {"ground": "paper", "ink": "graphite", "raised": "frost"}});
+    let roles = light_roles(&def, &[]).unwrap();
+    assert_eq!(roles.get("raised"), Some(&[255, 127, 127]));
+}
+
+#[test]
+fn a_role_at_an_alpha_of_another_color_resolves_only_where_status_does_not_show() {
+    let mut def = shipped("notebook_pencil").unwrap();
+    def["palette"]["frost"] = json!("#f4f3eedd");
+    def["palette"]["cream_card"] = json!("#f1e6cf");
+    def["roles"]["bar"] = json!("frost");
+    def["roles"]["card"] = json!("cream_card");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let alone = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
+    assert_eq!(
+        alone.light_alpha.get("bar"),
+        Some(&[0xf4, 0xf3, 0xee, 0xdd])
+    );
+    assert_eq!(alone.light.get("card"), Some(&[0xf1, 0xe6, 0xcf]));
+    assert!(matches!(
+        resolve(&def),
+        Err(Refusal::NotInk { role, .. }) if role == "bar"
+    ));
+}
+
+#[test]
+fn a_role_at_an_alpha_reaches_the_frame_s_tokens_over_the_ground() {
+    let mut def = shipped("notebook_pencil").unwrap();
+    def["palette"]["frost"] = json!("#00000080");
+    def["roles"]["bar"] = json!("frost");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
+    let expected = over([0, 0, 0, 0x80], look.light["ground"]);
+    assert_ne!(expected, look.light["ground"]);
+    let tokens = crate::modules::look_tokens(&look);
+    assert_eq!(tokens.get("bar"), Some(&json!(expected)));
+}

@@ -72,7 +72,7 @@ impl Draw {
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
         let [r, g, b] = p.ground;
         #[cfg(feature = "full")]
-        if has_3d(p.document()) {
+        if has_3d(p.document()) || deep_play::popup::has_spreads(p.document()) {
             return self
                 .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
@@ -107,8 +107,9 @@ impl Draw {
             clock_ms: None,
             logic: None,
         };
+        let stood = deep_play::popup::lowered(doc, p.t());
         deep_play::scene::evaluate(
-            doc,
+            stood.as_ref().unwrap_or(doc),
             p.t(),
             &p.look.light,
             px,

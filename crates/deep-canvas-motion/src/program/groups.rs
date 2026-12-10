@@ -955,9 +955,7 @@ impl Program {
             );
         }
         let control = filter.list.strip_prefix("input.")?;
-        if !controls.is_some_and(|c| c.contains_key(control)) {
-            return None;
-        }
+        let options = crate::present::options_of(controls?.get(control)?);
         let mut entries: Vec<&Entry> = self
             .options
             .input
@@ -975,7 +973,12 @@ impl Program {
                     b: None,
                     kind: "input".into(),
                     tags: Vec::new(),
-                    payload: json!({"value": e.value, "player": e.player}),
+                    payload: match crate::present::option_of(&options, &e.value) {
+                        Some(index) => {
+                            json!({"value": e.value, "player": e.player, "index": index})
+                        }
+                        None => json!({"value": e.value, "player": e.player}),
+                    },
                 })
                 .collect(),
         )
@@ -1081,7 +1084,7 @@ impl Program {
                 CoreInput::Slot(s) => self.slot_bound(*s, seen),
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
-                CoreInput::Occurrence(read) => read.bound(span),
+                CoreInput::Occurrence(read) => read.bound_in(time, span),
                 CoreInput::Array(read) => read.bound(),
                 CoreInput::Lag(inner, dt) => match &**inner {
                     CoreInput::Slot(s) => self.slot_bound(*s, seen),
@@ -1105,9 +1108,15 @@ impl Program {
             })
             .collect();
         let b = core.expr.bound_num(&vars);
+        let misses = core.inputs.iter().any(|input| match input {
+            CoreInput::Occurrence(read) => read.misses_in(time),
+            _ => false,
+        });
         match core.fallback {
-            Some(f) => Iv::new(b.lo.min(f), b.hi.max(f)),
-            None => b,
+            Some(f) if misses || core.expr.partial() || !vars.iter().all(Iv::is_bounded) => {
+                Iv::new(b.lo.min(f), b.hi.max(f))
+            }
+            _ => b,
         }
     }
 

@@ -207,7 +207,7 @@ fn shaped_reply(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
 const FONTS: &str = "crates/deep-text/fonts";
 
 fn fonts_line() -> Value {
-    let fonts: Vec<Value> = [Role::Body, Role::Mono, Role::Math]
+    let fonts: Vec<Value> = [Role::Body, Role::Mono, Role::Math, Role::Serif, Role::Hand]
         .iter()
         .map(|role| {
             let face = FACES

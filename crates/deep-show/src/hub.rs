@@ -56,6 +56,8 @@ pub enum Planted {
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
+    ProveReadsCurrentChoice,
+    HatchSeedFollowsPlayback,
     PresentsUnnamedRemoval,
     DiffsItemsOnly,
     InlinesEveryIssue,
@@ -1730,6 +1732,7 @@ impl<'a> Hub<'a> {
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
         if let Ok(doc) = &stamped {
             self.take_look(doc);
+            probe_issues.extend(self.look_refused(doc));
         }
         let mut notices = Vec::new();
         // #403: in a claim that names the document, an item of a kind this build doesn't know
@@ -1800,6 +1803,7 @@ impl<'a> Hub<'a> {
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
+                issues.extend(crate::over3d::inset_refusals(&built));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,

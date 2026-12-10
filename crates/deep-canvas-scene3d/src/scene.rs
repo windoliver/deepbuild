@@ -1217,6 +1217,7 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
                 path: format!("items/{id}/adjust/opacity"),
             })?;
     }
+    out.alpha *= groups_opacity(items, id);
     let Some(material) = item.get("material").filter(|m| !m.is_null()) else {
         return Ok(out);
     };
@@ -1478,6 +1479,28 @@ mod puff;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
+
+fn data_at(map: &Map<String, Value>, program: &Program, state: &State) -> Value {
+    let mut data = map.get("data").cloned().unwrap_or(Value::Null);
+    let keyed = program.fields.iter().filter(|f| f.written && f.width == 1);
+    for f in keyed {
+        let (Some(name), x) = (f.data.as_deref(), state.slots[f.slot]) else {
+            continue;
+        };
+        let x = match f.enumerated {
+            true => serde_json::json!(program.label(x)),
+            false => serde_json::json!(x),
+        };
+        match data.get_mut(name) {
+            Some(Value::Object(e)) => {
+                e.insert("value".into(), x);
+            }
+            Some(e) => *e = x,
+            None => {}
+        }
+    }
+    data
+}
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
@@ -2268,7 +2291,7 @@ fn evaluate_one(
                     flare.get_or_insert_with(|| Arc::new(f));
                 }
                 "cutaway@1" if cutaway.is_none() => {
-                    cutaway = Some(crate::cut::cutaway(
+                    let mut cut = crate::cut::cutaway(
                         id,
                         params,
                         &path,
@@ -2278,7 +2301,9 @@ fn evaluate_one(
                             })
                         },
                         look.basis == crate::look::Basis::Physical,
-                    )?);
+                    )?;
+                    cut.resolve(map, &path)?;
+                    cutaway = Some(cut);
                 }
                 "cutaway@1" => {}
                 crate::volume::KIND => {
@@ -2476,6 +2501,13 @@ fn evaluate_one(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
+    for l in &mut layers {
+        l.solids.retain(|s| {
+            s.mesh
+                .as_ref()
+                .is_none_or(|m| !m.positions.is_empty() && !m.indices.is_empty())
+        });
+    }
     layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2495,7 +2527,7 @@ fn evaluate_one(
     // resolves (#424).
     for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
         let owner = s.id.split('#').next().unwrap_or(&s.id);
-        s.adjust = items.get(owner).and_then(|i| adjust3(look, i));
+        s.adjust = faded3(look, &items, owner);
         let item = items.get(owner);
         s.per_pixel =
             item.and_then(|i| i.get("resolve")).and_then(Value::as_str) == Some("per_pixel");
@@ -2505,6 +2537,20 @@ fn evaluate_one(
                 .and_then(Value::as_u64)
             {
                 max_fragments = max_fragments.min(m.max(1));
+            }
+        }
+    }
+    for l in &mut layers {
+        let opacity = |id: &str| {
+            let owner = id.split('#').next().unwrap_or(id);
+            faded3(look, &items, owner).map_or(1.0, |a| a.opacity)
+        };
+        l.lines.retain(|line| opacity(&line.id) > 0.0);
+        for line in &l.lines {
+            let o = opacity(&line.id);
+            if o < 1.0 {
+                let faded = l.fades.get(&line.id).copied().unwrap_or(1.0) * o;
+                l.fades.insert(line.id.clone(), faded);
             }
         }
     }
@@ -2561,6 +2607,7 @@ fn evaluate_one(
     // #506: the insets: their windows join the layers; their pictures, views and casts, the scene.
     let get = |k: &str| items.get(k);
     let world_of = |k: &str| world(&items, k);
+    let data = data_at(map, program, &state);
     let mut insets = crate::inset::evaluate(
         &crate::inset::Ctx {
             doc: map,
@@ -2569,6 +2616,7 @@ fn evaluate_one(
             bounds: (&bounds, &placed),
             camera: &camera,
             planted: outlines.planted,
+            data: &data,
         },
         look,
         &mut layers,
@@ -2817,6 +2865,45 @@ fn shown(items: &Items<'_>, id: &str) -> bool {
         }
     }
     true
+}
+
+fn groups_opacity(items: &Items<'_>, id: &str) -> f64 {
+    let mut out = 1.0;
+    let mut at = items
+        .get(id)
+        .and_then(|i| i.get("parent"))
+        .and_then(Value::as_str);
+    for _ in 0..64 {
+        let Some(group) = at.and_then(|p| items.get(p)) else {
+            break;
+        };
+        if group.get("kind").and_then(Value::as_str) == Some("group@1") {
+            out *= num(group.pointer("/params/opacity")).map_or(1.0, |o| o.clamp(0.0, 1.0));
+        }
+        at = group.get("parent").and_then(Value::as_str);
+    }
+    out
+}
+
+fn faded3(look: &Look3, items: &Items<'_>, id: &str) -> Option<Adjust3> {
+    let own = items.get(id).and_then(|i| adjust3(look, i));
+    let groups = groups_opacity(items, id);
+    if groups >= 1.0 {
+        return own;
+    }
+    let mut a = own.unwrap_or(Adjust3 {
+        opacity: 1.0,
+        exposure: 0.0,
+        contrast: 1.0,
+        gamma: 1.0,
+        hue: 0.0,
+        saturation: 1.0,
+        brightness: 1.0,
+        tint: None,
+        invert: false,
+    });
+    a.opacity *= groups;
+    Some(a)
 }
 
 /// An item's adjust (Item and kind: adjust), `None` at the identity (#424).

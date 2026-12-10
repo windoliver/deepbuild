@@ -15,7 +15,9 @@ use super::packs::{self, Packs, Resolved};
 use super::patch_schema::{self, ENVELOPE};
 use super::requires::write_required_kinds;
 use super::shape::DocShape;
-use super::{kind_text, member, Issue, AT_VECTORS, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS};
+use super::{
+    kind_text, member, Issue, ADJUST_FIELDS, AT_VECTORS, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS,
+};
 use super::{rows, transform};
 use crate::canon::{revision_hash, sha256_hex};
 use crate::grammar::{HandleId, Id, Path, Section};
@@ -1032,6 +1034,12 @@ fn set(
         }
         [field] if ITEM_OWN_FIELDS.contains(field) && !["id", "kind", "layer"].contains(field) => {
             item.insert((*field).to_string(), value);
+        }
+        ["adjust"] if value.is_object() => {
+            item.insert("adjust".to_string(), value);
+        }
+        ["adjust", name] if ADJUST_FIELDS.contains(name) => {
+            object_at(item, "adjust").insert((*name).to_string(), value);
         }
         // #1937: an item's level of detail, whole, as the over-class fix moves a band nearer.
         ["lod"] => {

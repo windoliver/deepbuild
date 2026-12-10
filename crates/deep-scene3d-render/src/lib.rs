@@ -4946,10 +4946,11 @@ impl Renderer {
         let below = internal != scene.size || self.history;
         let forward = if self.planted.forward_z { 1.0 } else { 0.0 };
         let perspective = if cam.perspective { 1.0 } else { 0.0 };
+        let drawing_keys_materials = if look.drawn.is_some() { 1.0 } else { 0.0 };
         let frame = FrameUniform {
             clip,
             right: v4(cam.right, 0.0),
-            up: v4(cam.up, 0.0),
+            up: v4(cam.up, drawing_keys_materials),
             viewport: [
                 internal[0] as f32,
                 internal[1] as f32,

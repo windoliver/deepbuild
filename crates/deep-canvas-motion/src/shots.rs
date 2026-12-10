@@ -744,7 +744,8 @@ fn fit(
         let d = coords
             .iter()
             .map(|(r, u, depth)| depth + sqrt(r * r + u * u) * focal / half)
-            .fold(f64::MIN_POSITIVE, f64::max);
+            .fold(0.0, f64::max);
+        let d = if d > 1e-9 { d } else { base.distance() };
         let (a, b) = (-x * d / focal, y * d / focal);
         let target = add(centre, add(scale(right, a), scale(upward, b)));
         Pose {
@@ -756,8 +757,12 @@ fn fit(
         let widest = coords
             .iter()
             .map(|(r, u, _)| sqrt(r * r + u * u))
-            .fold(f64::MIN_POSITIVE, f64::max);
-        let k = half / widest;
+            .fold(0.0, f64::max);
+        let k = if widest > 1e-9 {
+            half / widest
+        } else {
+            size[0] / base.view_width
+        };
         let target = add(centre, add(scale(right, -x / k), scale(upward, y / k)));
         Pose {
             position: add(target, scale(dir, base.distance())),
@@ -1473,5 +1478,56 @@ mod tests {
             eye(&posed(&one, 3 * S).unwrap(), b(0.0)),
             ("cam".to_string(), true)
         );
+    }
+
+    #[test]
+    fn a_shot_frames_a_still_builder_item_by_its_built_extent() {
+        let cases = [
+            ("slab@1", json!({"size": [0.4, 0.2, 0.6]}), [1.0, 0.1, 0.0]),
+            ("ball@1", json!({"radius": 0.3}), [1.0, 0.0, 0.0]),
+            (
+                "lathe@1",
+                json!({"outline": [[0, 0], [0.2, 0], [0.2, 0.5], [0, 0.5]]}),
+                [1.0, 0.25, 0.0],
+            ),
+            (
+                "tube@1",
+                json!({"path": [[0, 0, -0.5], [0, 0, 0.5]], "radius": 0.05}),
+                [1.0, 0.0, 0.0],
+            ),
+            (
+                "coil@1",
+                json!({"radius": 0.2, "pitch": 0.05, "turns": 4, "wire": 0.01}),
+                [1.0, 0.1, 0.0],
+            ),
+            ("light.point@1", json!({}), [1.0, 0.0, 0.0]),
+        ];
+        for (kind, params, centre) in cases {
+            let doc = json!({
+                "transport": {"span": "6s"},
+                "size": [960, 632],
+                "camera": "cam",
+                "items": {
+                    "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                        "target": [0, 0, 0], "position": [0, 2, 3], "fov": 40}},
+                    "prop": {"kind": kind, "params": params, "at": {"pos": [1, 0, 0]}},
+                },
+                "shots": {"s": {"camera": "cam", "start": "0s", "end": "6s", "move": "hold",
+                    "frame": {"keep": ["prop"]}}},
+            });
+            let p = &posed(&doc, S).unwrap()["items"]["cam"]["params"];
+            let v =
+                |k: &str| -> Vec3 { std::array::from_fn(|i| p[k][i].as_f64().unwrap_or(f64::NAN)) };
+            let (eye, target) = (v("position"), v("target"));
+            let away = length(sub(eye, target));
+            assert!(
+                away > 0.5 && away.is_finite(),
+                "{kind}: the framed eye stands off its target: {eye:?} → {target:?}"
+            );
+            assert!(
+                length(sub(target, centre)) < 1e-6,
+                "{kind}: the framed target is the built shape's centre {centre:?}: {target:?}"
+            );
+        }
     }
 }

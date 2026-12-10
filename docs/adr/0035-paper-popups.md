@@ -37,8 +37,9 @@ The popup module (`crates/deep-canvas-popup`), its reader (`crates/deep-dieline-
 - SVG is a folder, `sheet-001.svg` onward and `sheet-order.svg`; PDF is one file with plain objects, its marks in marked content named `cut`, `valley`, `mountain` and `glue`. Neither holds a time, a path or an ID that changes between runs.
 - The files are written under a temporary name beside `out`, read back by `deep-dieline-reader`, refolded at 0°, 45°, 90°, 135° and 180° and held within 0.01 mm of the document's poses, and only then renamed.
 
-## The frames (`deep-show/src/geometry/popup.rs`, `crates/deep-show/src/maps.rs`)
+## The frames (`deep-play/src/popup.rs`, `crates/deep-show/src/maps.rs`, `crates/deep-player/src/draw.rs`)
 
+- The lowering lives in deep-play, so the web player's full set (which seals the popup module) lowers a spread before it evaluates a 3D frame, as the app does (#687).
 - A pop-up is drawn by lowering it, at the frame's time, where deep-show evaluates a 3D frame (`Hub::evaluate3d`): each page becomes a `slab@1` board under the page's surface, and each region of a card between its folds becomes two `slab@1` sheets cut to that region, half the caliper each. Spreads, cards, the channels that write them and their `glued` constraints leave the lowered form, so nothing else moves a card.
 - The upper sheet's `material@1` maps the card's front art with `alpha_mode: mask`, laid over the card's outline box by a planar uv and a map transform, so the art runs unbroken across the folds. The lower sheet maps the back art, mirrored as a turned-over card shows it, or is plain paper when the card has none.
 - A document that holds a spread is drawn as a 3D frame by `eval` with `pixels`, by the snapshot a show answers with, and by an export's frames, whether or not it holds another 3D item.

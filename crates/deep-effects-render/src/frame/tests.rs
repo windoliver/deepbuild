@@ -9,6 +9,7 @@ fn settings(glow: f64) -> Settings {
         shadow: Some((BTreeMap::new(), 7)),
         selection: vec!["a".into()],
         outline_width: 2,
+        edges: Some(BTreeMap::from([("edges.width".into(), json!(1))])),
         bloom: Some(BTreeMap::from([("bloom.intensity".into(), json!(glow))])),
         roles: ["grid_minor", "grid_major", "grid_axis"]
             .into_iter()

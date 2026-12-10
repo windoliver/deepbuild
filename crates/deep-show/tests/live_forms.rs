@@ -63,3 +63,55 @@ fn the_dump_lists_every_live_game_state_form_with_its_default() {
         assert_eq!(default_of(name, field), default, "{name} {field}'s default");
     }
 }
+
+#[test]
+fn the_dump_lists_the_text_fields_its_drawing_reads_with_their_defaults() {
+    let dir = std::env::temp_dir().join(format!("deep-show-text-forms-{}", std::process::id()));
+    let status = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .args(["kinds", "--dump"])
+        .arg(&dir)
+        .status()
+        .expect("deep-show starts");
+    assert!(status.success());
+    let file = std::fs::read_dir(&dir)
+        .expect("the dump folder")
+        .next()
+        .expect("one dump")
+        .expect("an entry")
+        .path();
+    let dump: Value =
+        serde_json::from_slice(&std::fs::read(file).expect("the dump")).expect("JSON");
+    let _ = std::fs::remove_dir_all(&dir);
+    let kind = |name: &str| -> Vec<Value> {
+        let kinds = dump["registries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|r| r["name"] == "kind@1");
+        let entries = kinds.flat_map(|r| r["entries"].as_array().into_iter().flatten());
+        let found: Vec<&Value> = entries.filter(|e| e["name"] == name).collect();
+        assert_eq!(found.len(), 1, "one entry {name}");
+        found[0]["fields"].as_array().expect("fields").clone()
+    };
+    let default_of = |name: &str, field: &str| -> Value {
+        let fields = kind(name);
+        let f = fields.iter().find(|f| f["name"] == field);
+        f.unwrap_or_else(|| panic!("{name} lists {field}: {fields:?}"))["default"].clone()
+    };
+    for (field, default) in [
+        ("font", json!("body")),
+        ("size", json!(13)),
+        ("weight", json!(400)),
+        ("style", json!("normal")),
+        ("align", json!("start")),
+        ("line_height", Value::Null),
+        ("max_lines", Value::Null),
+        ("runs", Value::Null),
+    ] {
+        assert_eq!(
+            default_of("text@1", field),
+            default,
+            "text@1 {field}'s default"
+        );
+    }
+}
