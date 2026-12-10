@@ -9,8 +9,8 @@ Status: accepted (#3083). The design states the outcome under Export: web player
 
 ## What the pass does
 
-- **`color_fs` (`crates/deep-scene3d-render/src/resolve.wgsl`) sums the pixel's samples in f32**, where four half-float values add exactly, takes a quarter, and rounds each channel to half precision half away from zero by integer arithmetic on its bits, f16 subnormals in steps of 2^-24. The value it writes is one the linear target holds exactly, so no adapter rounds it again.
-- **Half away from zero is what Metal does here**, so this Mac's stills keep their bytes and lavapipe's move to them.
+- **`color_fs` (`crates/deep-scene3d-render/src/resolve.wgsl`) sums the pixel's samples in f32**, IEEE single precision on both adapters, takes a quarter, and rounds each channel to half precision half away from zero by integer arithmetic on its bits, f16 subnormals in steps of 2^-24. The value it writes is one the linear target holds exactly, so no adapter rounds it again.
+- **This is close to Metal's resolve, not equal to it, and the pass doesn't imitate Metal.** A probe on this Mac (M5 Max) resolved 196,608 random sets of four samples through Metal's own resolve. This rule gave Metal's value for 196,098 of them. Metal also rounds ties away from zero, but it sums with less than exact precision. No model of adder precision and order that was tried reproduced every case, and Apple documents none. A rule the renderer states is one both adapters follow. On the lab every pixel agrees with Metal, so this Mac's still keeps its bytes and lavapipe's moves to it. In other 3D frames a few edge pixels move by one step; `docs/evidence/3083/changed-stills.json` lists the frames measured.
 - **It runs where the frame-history path's first-sample resolve runs**: after the geometry pass, before the ID and depth resolve, over the whole target, as the adapter's resolve did.
 
 ## What it costs
