@@ -261,6 +261,7 @@ pub struct Device {
     lost: Arc<AtomicBool>,
     raised: Arc<Mutex<Vec<Raised>>>,
     failures: Failures,
+    pub(crate) unclaimed: crate::failed::Unclaimed,
 }
 
 /// wgpu's noop device, as `wgpu::Device::noop` opens it but with indirect-call validation off:
@@ -397,6 +398,7 @@ impl Device {
             lost,
             raised,
             failures,
+            unclaimed: Default::default(),
         })
     }
 

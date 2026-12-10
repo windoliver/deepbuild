@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
@@ -31,12 +31,14 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
+use deep_gpu::failed::{self, PlantedBuffer, Status};
 use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
     self, AppMeter, Estimate, Ladder, Reason, Ring, Rung, Shape, Step, MAX_PASSES,
 };
 use deep_gpu::surface::Path;
+use deep_gpu::view::REPEATED_FAILURES;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
@@ -199,6 +201,7 @@ enum Event {
     /// starts; and the platform's GPU-change notification.
     LoseDevice(Option<String>),
     GpuChange,
+    FailBuffers,
 }
 
 struct Charge {
@@ -416,6 +419,8 @@ fn parse(call: &Value, out: &str) -> Result<Args, Value> {
             Event::LoseDevice(l["during"].as_str().map(str::to_string))
         } else if e.get("gpu_change").is_some() && faults {
             Event::GpuChange
+        } else if e.get("fail_buffers").is_some() && faults {
+            Event::FailBuffers
         } else {
             return Err(bad(
                 "an event is open, close, revise, input, hold, camera, rung, canonical or window_state",
@@ -928,6 +933,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
 
 /// A lost device's reopens (#1413): attempts this long after the loss, then the placeholder.
 const REOPEN_AFTER_S: [f64; 3] = [1.0, 2.0, 4.0];
+const REOPEN_WINDOW: Duration = Duration::from_secs(10);
 
 /// The device lost and not yet back: when, the reopens tried, and whether they gave up.
 struct Loss {
@@ -943,6 +949,9 @@ struct Live {
     /// The frame being presented.
     frame: u64,
     loss: Option<Loss>,
+    reopened: Option<(Instant, usize)>,
+    fail_buffers: bool,
+    failed_in_a_row: u32,
     device_losses: u64,
     /// Each reopen: its frame, ms from the loss, whether it opened a device, its thread.
     reopens: Vec<Value>,
@@ -1045,6 +1054,9 @@ impl Live {
             device,
             frame: 0,
             loss: None,
+            reopened: None,
+            fail_buffers: false,
+            failed_in_a_row: 0,
             device_losses: 0,
             reopens: Vec::new(),
             writer_errors: Vec::new(),
@@ -1555,6 +1567,21 @@ impl Live {
         }
     }
 
+    fn give_up_after_last_attempt(&mut self) {
+        let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
+        let Some(loss) = self.loss.as_mut() else {
+            return;
+        };
+        if loss.attempts >= REOPEN_AFTER_S.len() && !loss.gave_up && !tight {
+            loss.gave_up = true;
+            for s in 0..self.sessions.len() {
+                if self.sessions[s].state == State::Live {
+                    self.fail(s, Rung::Placeholder, Reason::DeviceLost);
+                }
+            }
+        }
+    }
+
     /// One reopen of the lost device, off the UI thread: on success every live view rebuilds
     /// from its documents; after the last scheduled attempt fails, every view takes the
     /// placeholder rung, told as `device_lost`, until a GPU change tries again.
@@ -1569,20 +1596,12 @@ impl Live {
             "thread": std::thread::current().name().unwrap_or_default(),
         }));
         let Ok(device) = opened else {
-            let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
             let loss = self.loss.as_mut().expect("checked above");
             loss.attempts += 1;
-            if loss.attempts >= REOPEN_AFTER_S.len() && !loss.gave_up && !tight {
-                loss.gave_up = true;
-                for s in 0..self.sessions.len() {
-                    if self.sessions[s].state == State::Live {
-                        self.fail(s, Rung::Placeholder, Reason::DeviceLost);
-                    }
-                }
-            }
+            self.give_up_after_last_attempt();
             return;
         };
-        self.loss = None;
+        self.reopened = self.loss.take().map(|l| (l.at, l.attempts + 1));
         self.device = device;
         self.kit = Kit::new(&self.device);
         self.results = Cache::new(self.plants.cache);
@@ -1941,6 +1960,7 @@ impl Live {
                     Event::LoseDevice(None) => self.device.force_loss(),
                     Event::LoseDevice(Some(label)) => self.lose_during = Some(label.clone()),
                     Event::GpuChange => self.reopen(),
+                    Event::FailBuffers => self.fail_buffers = true,
                 }
                 next_event += 1;
             }
@@ -1956,11 +1976,16 @@ impl Live {
             // loop tries every frame.
             if self.device.is_lost() && self.loss.is_none() {
                 self.device_losses += 1;
+                let (at, attempts) = self
+                    .reopened
+                    .filter(|(at, _)| at.elapsed() < REOPEN_WINDOW)
+                    .unwrap_or((Instant::now(), 0));
                 self.loss = Some(Loss {
-                    at: Instant::now(),
-                    attempts: 0,
+                    at,
+                    attempts,
                     gave_up: false,
                 });
+                self.give_up_after_last_attempt();
             }
             if let Some(loss) = self.loss.as_ref().filter(|l| !l.gave_up) {
                 let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
@@ -2135,16 +2160,35 @@ impl Live {
                 timer.planted_resolve_in_frame(&mut encoder);
             }
             let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
+            let sent_after = failed::last_submission(&self.device);
+            if self.fail_buffers {
+                let fails = PlantedBuffer {
+                    label: "fail_buffers".to_string(),
+                    statuses: vec![Status::Error],
+                };
+                failed::plant_next_submission(&self.device, &[fails]);
+            }
             deep_gpu::alloc::outside(|| self.device.queue.submit([encoder.finish()]));
+            let sent_to = failed::last_submission(&self.device);
             for &s in &drew {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
+            let frame_failed = !failed::claim(&self.device, |at| at > sent_after && at <= sent_to).is_empty();
             for &s in &drew {
-                self.fence("gpu_done", Some(s), Some(frame), None);
-                self.fence("present", Some(s), Some(frame), None);
+                if frame_failed {
+                    self.fence("abandon", Some(s), Some(frame), None);
+                } else {
+                    self.fence("gpu_done", Some(s), Some(frame), None);
+                    self.fence("present", Some(s), Some(frame), None);
+                }
             }
-            let presented = (!drew.is_empty()).then(Instant::now);
+            self.failed_in_a_row = if frame_failed { self.failed_in_a_row + 1 } else { 0 };
+            if self.failed_in_a_row >= REPEATED_FAILURES {
+                self.failed_in_a_row = 0;
+                self.device.force_loss();
+            }
+            let presented = (!drew.is_empty() && !frame_failed).then(Instant::now);
             if let Some(at) = presented {
                 let cap = drew
                     .iter()
