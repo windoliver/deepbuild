@@ -131,6 +131,10 @@ pub(crate) fn keeps_own_clock() -> bool {
     planted("keeps_own_clock")
 }
 
+pub(crate) fn keeps_old_picture() -> bool {
+    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "keeps_old_picture")
+}
+
 pub(crate) fn records_nothing() -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_reason_records_nothing")
 }
@@ -228,6 +232,7 @@ pub struct Scenario {
     follow: bool,
     on_ask: bool,
     resizes: Vec<(f64, [f32; 2])>,
+    displays: Vec<(f64, f64)>,
 }
 
 impl Scenario {
@@ -280,6 +285,15 @@ impl Scenario {
                 })
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each resize is {at_ms, window: [w, h]}")?,
+            displays: (v["displays"].as_array().into_iter().flatten())
+                .map(|d| {
+                    Some((
+                        d["at_ms"].as_f64()?,
+                        d["scale"].as_f64().filter(|s| *s > 0.0)?,
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or("each display is {at_ms, scale}")?,
         })
     }
 }
@@ -296,7 +310,6 @@ mod live {
 
     use deep_shell::ui::layer_colorspace;
     use deep_shell::ui::*;
-    use objc2::msg_send;
     use objc2_app_kit::{NSView, NSWindowOcclusionState};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use serde_json::{json, Value};
@@ -331,6 +344,8 @@ mod live {
         out: PathBuf,
         capturing: bool,
         replies: VecDeque<(f64, Value)>,
+        displays: VecDeque<(f64, f64)>,
+        moved: Vec<Value>,
     }
 
     impl Run {
@@ -382,15 +397,16 @@ mod live {
             follow,
             on_ask,
             resizes,
+            displays,
             ..
         } = scenario;
         open_window(options, cx, move |window, cx| {
-            if let Some(native) = window_view(window).window() {
-                native.setIgnoresMouseEvents(true);
-                // SAFETY: GPUI makes a pop-up an NSPanel, which has this property.
-                let _: () = unsafe { msg_send![&*native, setBecomesKeyOnlyIfNeeded: true] };
-                native.orderFrontRegardless();
-            }
+            window.on_next_frame(|window, _| {
+                if let Some(native) = window_view(window).and_then(|view| view.window()) {
+                    native.setIgnoresMouseEvents(true);
+                    native.orderFrontRegardless();
+                }
+            });
             let panel = cx.new(|_| CanvasPanel::new(evidence));
             if follow {
                 crate::show::follow(panel.clone(), cx);
@@ -410,6 +426,8 @@ mod live {
                 read_every: read_every_ms,
                 read_next: 0.0,
                 readings: Vec::new(),
+                displays: displays.into(),
+                moved: Vec::new(),
             };
             if on_ask {
                 let (shown, revisions) = (panel.clone(), run.revisions.into_iter().collect());
@@ -513,13 +531,13 @@ mod live {
             .detach();
     }
 
-    fn window_view(window: &Window) -> &NSView {
-        let handle = HasWindowHandle::window_handle(window).expect("the window's handle");
+    fn window_view(window: &Window) -> Option<&NSView> {
+        let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
             panic!("an AppKit window");
         };
         // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-        unsafe { handle.ns_view.cast::<NSView>().as_ref() }
+        Some(unsafe { handle.ns_view.cast::<NSView>().as_ref() })
     }
 
     /// Runs `then` on the first frame after AppKit reports the window visible, or after 240 frames.
@@ -531,7 +549,7 @@ mod live {
         window.refresh();
         window.on_next_frame(move |window, cx| {
             let shown = window_view(window)
-                .window()
+                .and_then(|view| view.window())
                 .is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
             if shown || frames > 240 {
                 then(window, cx);
@@ -563,6 +581,11 @@ mod live {
                 thread_cpu_ms(),
                 crate::scene_view::readback_buffers(),
             );
+            while run.displays.front().is_some_and(|(due, _)| *due <= now.0) {
+                let (_, scale) = run.displays.pop_front().expect("one is due");
+                window.simulate_move_to_display_of_scale(scale);
+                run.moved.push(json!({"at_ms": now.0, "scale": scale}));
+            }
             let captured = std::mem::take(&mut run.capturing);
             let panel = run.panel.read(cx);
             let (painted, held) = (panel.painted.clone(), panel.held());
@@ -605,7 +628,8 @@ mod live {
             }
             if now.0 >= run.run_ms {
                 let scale = window.scale_factor();
-                let mut report = json!({"canvas": 1485, "scale": scale, "frames": run.frames, "handed": run.handed});
+                let mut report = json!({"canvas": 1485, "scale": scale, "frames": run.frames, "handed": run.handed,
+                                        "displays": run.moved});
                 if run.read_every.is_some() {
                     report["readings"] = Value::Array(run.readings);
                 }

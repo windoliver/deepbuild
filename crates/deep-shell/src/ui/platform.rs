@@ -8,7 +8,8 @@ use winit::application::ApplicationHandler;
 use winit::cursor::CursorIcon;
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{
-    ElementState, MouseButton as NativeButton, MouseScrollDelta, StartCause, WindowEvent,
+    ElementState, MouseButton as NativeButton, MouseScrollDelta, StartCause, SurfaceSizeWriter,
+    WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -678,8 +679,10 @@ impl Shell {
             let Some(native) = self.natives.get(&id) else {
                 continue;
             };
+            let mut scales = Vec::new();
             for request in requests {
                 match request {
+                    WindowRequest::DisplayScale(scale) => scales.push(scale),
                     WindowRequest::Activate => native.window.focus_window(),
                     WindowRequest::Minimize => native.window.set_minimized(true),
                     WindowRequest::StartMove => {
@@ -689,6 +692,16 @@ impl Shell {
                         native.window.set_maximized(!native.window.is_maximized())
                     }
                 }
+            }
+            for scale_factor in scales {
+                let surface_size_writer = SurfaceSizeWriter::new(std::sync::Weak::new());
+                self.window_event(
+                    id,
+                    WindowEvent::ScaleFactorChanged {
+                        scale_factor,
+                        surface_size_writer,
+                    },
+                );
             }
         }
         self.window_ids = ids;

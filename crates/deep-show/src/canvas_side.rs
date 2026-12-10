@@ -435,6 +435,13 @@ impl CanvasSide {
     ) -> Value {
         let out = call.remove("out");
         let room = room(&mut call);
+        let scale = display_scale(&mut call);
+        if call.get("call").and_then(Value::as_str) == Some("presented") {
+            let doc = call.get("doc").and_then(Value::as_str);
+            let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
+            let held = self.calls.count();
+            return json!({"ok": true, "reply": {}, "presented": presented, "held": held, "played": replayed});
+        }
         self.timed(&mut call);
         let Some(parsed) = crate::call(&call) else {
             return json!({"ok": false, "code": "bad_input", "played": replayed});
@@ -491,7 +498,7 @@ impl CanvasSide {
             }
         }
         let Some(mut drawn) = drawn else {
-            return self.answer(hub, reply, doc.as_deref().filter(|_| !read), played);
+            return self.answer(hub, reply, doc.as_deref().filter(|_| !read), scale, played);
         };
         // The reply is the `screen` call's own, with the picture's size and each item's box beside it.
         let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take) else {
@@ -507,7 +514,14 @@ impl CanvasSide {
 
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
-    fn answer(&self, hub: &hub::Hub, reply: Value, doc: Option<&str>, played: Vec<Value>) -> Value {
+    fn answer(
+        &self,
+        hub: &hub::Hub,
+        reply: Value,
+        doc: Option<&str>,
+        scale: f64,
+        played: Vec<Value>,
+    ) -> Value {
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -517,7 +531,7 @@ impl CanvasSide {
                     && !["refused", "no_change", "conflict", "superseded"]
                         .contains(&reply["outcome"].as_str().unwrap_or_default()) =>
             {
-                hub.presented_revision(doc)
+                hub.presented_revision(doc, scale)
             }
             _ => None,
         };
@@ -675,6 +689,13 @@ fn room(call: &mut Map<String, Value>) -> Option<usize> {
     call.remove("room")
         .and_then(|r| r.as_u64())
         .map(|r| r as usize)
+}
+
+fn display_scale(call: &mut Map<String, Value>) -> f64 {
+    call.remove("scale")
+        .and_then(|s| s.as_f64())
+        .filter(|s| *s > 0.0)
+        .unwrap_or(1.0)
 }
 
 fn quoted(id: &str) -> String {

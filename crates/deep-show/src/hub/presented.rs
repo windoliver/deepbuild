@@ -14,11 +14,26 @@ pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
     Cow::Owned(own)
 }
 
+fn log_rasterized(doc: Option<&str>, rev: Option<u64>, layer: &str, scale: f64) {
+    use std::io::Write;
+    let Some(file) = std::env::var_os("DEEP_SHOW_RASTER_LOG") else {
+        return;
+    };
+    let line = json!({"doc": doc, "rev": rev, "layer": layer, "scale": scale});
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file);
+    if let Ok(mut log) = log {
+        let _ = writeln!(log, "{line}");
+    }
+}
+
 impl Hub<'_> {
     /// #806: a document's current revision as the hub records it once presented: its writer, the
     /// layer the connection stamped and its canonical document, kept in the evidence store by the
     /// hash it names; and every layer on screen on its panel, back to front, as the app draws them.
-    pub fn presented_revision(&self, doc: &str) -> Option<Value> {
+    pub fn presented_revision(&self, doc: &str, scale: f64) -> Option<Value> {
         let row = self.current(doc)?;
         let kinds = self.startup.sealed.kinds();
         let canonical = canonical_in(&row.doc, &kinds).ok()?;
@@ -26,7 +41,8 @@ impl Hub<'_> {
         let items: Vec<&String> = row.doc["items"].as_object()?.keys().collect();
         let panel = self.scenario.docs.get(doc)?;
         let rect = self.slot(panel)?;
-        let size = snapshot::px([rect[2], rect[3]]);
+        let points = snapshot::px([rect[2], rect[3]]);
+        let size = snapshot::px([rect[2] * scale, rect[3] * scale]);
         let record = self.record();
         let mut framed = BTreeSet::new();
         let layers: Vec<Value> = self
@@ -92,10 +108,11 @@ impl Hub<'_> {
                         )
                         .ok()?;
                     let size = match three {
-                        Some(_) => size.map(|side| side.saturating_mul(2)),
+                        Some(_) => points.map(|side| side.saturating_mul(2)),
                         None => size,
                     };
                     let png = snapshot::png(renderer.raster(&d, size, None), size);
+                    log_rasterized(b.doc.as_deref(), current.map(|r| r.rev), &b.layer, scale);
                     evidence::put(&self.scenario.evidence, &png).ok()
                 });
                 out["doc"] = json!(b.doc);
@@ -117,6 +134,7 @@ impl Hub<'_> {
             "items": items,
             "panel": panel,
             "rect": rect,
+            "scale": scale,
             "layers": layers,
         }))
     }
