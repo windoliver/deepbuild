@@ -78,6 +78,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -1199,10 +1200,6 @@ pub struct App {
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
-}
-
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
 }
 
 impl App {

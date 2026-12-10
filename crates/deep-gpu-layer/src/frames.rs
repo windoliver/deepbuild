@@ -89,7 +89,10 @@ fn plants_of(call: &Value) -> Result<Vec<(u64, Vec<PlantedBuffer>)>, Value> {
         return Ok(Vec::new());
     };
     if !cfg!(feature = "test-faults") {
-        return Err(refused("bad_input", "plant_buffers is a test-faults build's"));
+        return Err(refused(
+            "bad_input",
+            "plant_buffers is a test-faults build's",
+        ));
     }
     let status = |s: &Value| match s.as_str() {
         Some("completed") => Some(Status::Completed),
@@ -122,7 +125,10 @@ fn plants_of(call: &Value) -> Result<Vec<(u64, Vec<PlantedBuffer>)>, Value> {
 
 fn over_limit_of(given: bool) -> Result<(), Value> {
     if given && !cfg!(feature = "test-faults") {
-        return Err(refused("bad_input", "the over-limit pass is a test-faults build's"));
+        return Err(refused(
+            "bad_input",
+            "the over-limit pass is a test-faults build's",
+        ));
     }
     Ok(())
 }
@@ -844,7 +850,12 @@ pub fn render(app: &mut App, out: &str, call: &Value) -> Value {
             let failure = s.view.failure(drawn.slot).cloned();
             if let Some(buffer) = failure.filter(|_| !ignores_status) {
                 let slot = drawn.slot;
-                let message = FrameFailed { frame: n, slot, buffer }.describe(&key);
+                let message = FrameFailed {
+                    frame: n,
+                    slot,
+                    buffer,
+                }
+                .describe(&key);
                 answer = Some(json!({"code": "gpu_failed", "message": message}));
             } else if !drawn.settling {
                 let bytes = match (noop, ignores_status) {
