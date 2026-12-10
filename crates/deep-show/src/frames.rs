@@ -22,7 +22,6 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
-#[cfg(target_os = "macos")]
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
