@@ -12,8 +12,9 @@ import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
+import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
-import { stopTimeoutS } from './codex-settings.js';
+import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
 import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
@@ -124,7 +125,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The app API's views/shown and views/hidden (#262): the views the app shows, repeated every 5 s while shown.
   ['views.shown', ['app']], ['views.hidden', ['app']],
   // What macOS says of the app's notifications (#994), when the app connects and when it changes.
-  ['notifications.report', ['app']],
+  ['notifications.report', ['app']], ['app.focus', ['app']],
   // The canvas side (#806): `deep show` from the CLI; revisions and messages read; the app's input and what it draws.
   ['canvas.show', ['cli']], ['canvas.export', ['cli']], ['canvas.revisions', ['app', 'cli']], ['canvas.messages', ['app', 'cli']], ['canvas.user', ['app']], ['canvas.drawn', ['app']],
   // Our waiter, run by Claude Code's Stop entry as you, holds until an answer for its session is ready (#18, #25).
@@ -247,6 +248,7 @@ class Hub {
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
   readonly start = ulid(Date.now());
+  private resume = '';
   private helloLine = '';
   /** The long waits (#120): expected times, overruns and the lines they show; one timer for the earliest due. */
   private readonly waits: Waits;
@@ -316,7 +318,8 @@ class Hub {
     // The record's writer generation (#572), read before the core opens the ledger so every hello carries it from the
     // first; read-only, so this thread never checkpoints or syncs the ledger, and one that can't be read stops the start.
     this.identity = identityAt(join(this.root.dir, 'hub.key'), 'deep-hub');
-    this.helloLine = line({ hello: 'deep-hub', start: this.start, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
+    this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;
+    this.helloLine = line({ hello: 'deep-hub', start: this.start, resume: this.resume, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
     this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at));
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
     // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
@@ -882,6 +885,7 @@ class Hub {
     const now = Date.now();
     const caps = adapterOf(meta.agent)?.caps;
     if (caps?.promptUnheld && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
+    if (meta.event === 'UserPromptSubmit') this.acking.delete(meta.session);
     if (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit') return now + CONTEXT_HOLD_MS;
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
@@ -892,7 +896,7 @@ class Hub {
     if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
     // A Codex stop that did work is held for its line (#83): the core reads it from the record at once.
     // Its hold can run up to 5 s before the Stop entry's timeout, for a slow check that ends by then (#39); the core ends it early otherwise.
-    if (meta.agent === 'codex') {
+    if (keepsCodexSettings(meta.agent)) {
       if (meta.watchOnly || this.off || !(this.worked.has(meta.session) || this.sawWork.has(meta.session) || this.asking.has(meta.session))) return null;
       const timeoutS = stopTimeoutS(this.root.dir);
       return now + (timeoutS === undefined ? STOP_HOLD_MS : timeoutS * 1000 - HOLD_MARGIN_MS);
@@ -1384,6 +1388,7 @@ class Hub {
     if (!answers) for (const conn of this.conns) if (conn.sock !== requester) conn.sock.destroy();
     try {
       await Promise.race([this.core.request({ op: 'stop', reason }), new Promise((_, reject) => setTimeout(() => reject(Error('the core took over 20 s to stop')), 20_000))]);
+      keepResumeId(this.root.dir, this.root.ledger, this.resume);
     } catch (error) {
       process.stderr.write(`deep hub: ${error instanceof Error ? error.message : String(error)}\n`);
     }

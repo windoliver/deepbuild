@@ -2148,7 +2148,7 @@ pub fn dirty(spec: &Spec, planted: Option<&str>) -> Vec<(String, &'static str)> 
 
 /// The params of `item` whose dirty class is (`geometry: true`) or isn't geometry.
 pub fn params_of(item: &Value, kind: &str, geometry: bool, planted: Option<&str>) -> Value {
-    let Some(spec) = of(kind) else {
+    let Some(spec) = crate::build::spec_of(kind) else {
         return item.get("params").cloned().unwrap_or(Value::Null);
     };
     let params = item.get("params").and_then(Value::as_object);

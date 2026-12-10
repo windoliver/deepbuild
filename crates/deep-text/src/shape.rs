@@ -169,8 +169,7 @@ pub enum Align {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec<'a> {
     pub text: &'a str,
-    /// The bundled family the run is set in: a font role's face, as the look names it (#1484: set
-    /// in its variable twin where one is bundled, `fonts::shaped_in`).
+    /// The bundled family the run is set in: a font role's face, as the look names it.
     pub family: &'a str,
     /// #417: bundled families in order; a grapheme the family lacks is set in the first that has it.
     pub fallback: &'a [&'a str],
@@ -619,11 +618,7 @@ impl Shaper {
         out: &mut Layout<()>,
     ) {
         for family in std::iter::once(spec.family).chain(spans.iter().filter_map(|s| s.family)) {
-            let list = || {
-                std::iter::once(family)
-                    .chain(spec.fallback.iter().copied())
-                    .map(fonts::shaped_in)
-            };
+            let list = || std::iter::once(family).chain(spec.fallback.iter().copied());
             if self.pending(list()) {
                 self.register(&list().collect::<Vec<_>>(), text);
             }
@@ -653,14 +648,14 @@ impl Shaper {
         // Lines break at UAX #14's opportunities at the pinned Unicode version (17.0.0).
         builder.set_line_break_override(Some(&decide));
         // The family first, then the fallback families in order: parley sets each cluster in the
-        // first family of the list whose face maps it. #1484: each in its variable twin.
-        let family = [FontFamilyName::named(fonts::shaped_in(spec.family))];
+        // first family of the list whose face maps it.
+        let family = [FontFamilyName::named(spec.family)];
         let families: Cow<'_, [FontFamilyName<'_>]> = if spec.fallback.is_empty() {
             Cow::Borrowed(&family)
         } else {
             std::iter::once(spec.family)
                 .chain(spec.fallback.iter().copied())
-                .map(|f| FontFamilyName::named(fonts::shaped_in(f)))
+                .map(FontFamilyName::named)
                 .collect()
         };
         builder.push_default(StyleProperty::FontFamily(FontFamily::List(families)));
@@ -699,7 +694,7 @@ impl Shaper {
             if span.family.is_some() {
                 let families: Vec<FontFamilyName<'_>> = std::iter::once(family)
                     .chain(spec.fallback.iter().copied())
-                    .map(|f| FontFamilyName::named(fonts::shaped_in(f)))
+                    .map(FontFamilyName::named)
                     .collect();
                 builder.push(
                     StyleProperty::FontFamily(FontFamily::List(families.into())),

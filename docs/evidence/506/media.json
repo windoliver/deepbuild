@@ -1,0 +1,38 @@
+[
+  {
+    "name": "lamp-card.png",
+    "bytes": 38731,
+    "sha256": "3b1a5d866d38f16540d51bad8d31fba501cedb195c980977bfaacc1a4dfda5bd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "masked-inset.apng",
+    "bytes": 416329,
+    "sha256": "fea0938283fd367157fb4eb428fc45d93548604b0cdea818aa1adfb43c76020f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "overlay-view.png",
+    "bytes": 24040,
+    "sha256": "7540a614d0d8600bb712a605df8d40eea913736eec58710e8d9fc2c4fdf22771",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screen-inset.png",
+    "bytes": 10690,
+    "sha256": "4fe25a616efee3e09276c9fe59419c9437500869f57002f0212ed46140741c69",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "second-camera-inset.png",
+    "bytes": 12258,
+    "sha256": "f7671f413a9dd7111148e5696a9dfb9ba87d07559f6fbe85e001485ddfc88149",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terrain-heatmap.png",
+    "bytes": 730749,
+    "sha256": "fd16babcb446afb8020de06ae0886c5fab6eca1e928e2b268929bda29a7afde6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

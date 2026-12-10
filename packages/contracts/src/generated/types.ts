@@ -3961,6 +3961,7 @@ export interface AdapterFactsV2 {
   };
   transcripts: {
     readBy: AdapterFactsV2Text;
+    anywhere?: boolean;
     conformance: AdapterFactsV2Text;
     home: Array<AdapterFactsV2Text>;
     path: AdapterFactsV2Text;

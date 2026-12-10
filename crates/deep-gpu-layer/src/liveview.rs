@@ -24,9 +24,12 @@ use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
 use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
 use deep_effects_render::runner::Frame;
 use deep_gpu::alloc::outside;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::memory;
 use deep_gpu::meter::{Rung, MAX_PASSES};
+use deep_gpu::side::{later, settle, Later};
+use deep_gpu::stamps::{span, Stamps};
 use deep_gpu::surface::{allocate, Handoff, Path};
 use deep_scene3d_render::created::Created;
 use deep_scene3d_render::surface::{Filter, Surface, LABEL_PASS, OUTLINE_PASS};
@@ -36,21 +39,11 @@ use deep_scene3d_render::LINEAR;
 use deep_scene3d_render::{Planted as Planted3, Renderer};
 use serde_json::Value;
 
+pub const PLANTED: [&str; 1] = [RESOLVES_IN_FRAME];
+pub const RESOLVES_IN_FRAME: &str = "resolves_in_pass_encoder";
+
 pub const SLOTS: u32 = 3;
 pub const PLACEHOLDER: &str = "surface.placeholder";
-
-/// The placeholder a view shows while its device is lost (#1413), drawn on the CPU since no
-/// device can: BGRA, two greys in diagonal stripes, so it is never blank or flat.
-pub fn placeholder_picture(size: [u32; 2]) -> Vec<u8> {
-    let (w, h) = (size[0] as usize, size[1] as usize);
-    let mut bgra = vec![0; w * h * 4];
-    for (i, px) in bgra.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (i % w, i / w);
-        let grey = if (x + y) / 16 % 2 == 0 { 96 } else { 148 };
-        px.copy_from_slice(&[grey, grey, grey, 255]);
-    }
-    bgra
-}
 
 #[cfg(feature = "test-meter")]
 const SHADER: &str = include_str!("effects.wgsl");
@@ -65,7 +58,7 @@ pub struct Kit {
     #[cfg_attr(not(feature = "test-meter"), allow(dead_code))]
     pub sampler: wgpu::Sampler,
     /// Frame history's resolve (#173).
-    pub history: deep_scene3d_render::history::Kit,
+    pub history: Later<deep_scene3d_render::history::Kit>,
     /// Adds an effect target into the linear target.
     #[cfg(feature = "test-meter")]
     pub composite: wgpu::RenderPipeline,
@@ -133,6 +126,11 @@ pub fn compile_upscale(device: &Device) -> Upscale {
     Upscale::new(device)
 }
 
+pub fn upscale_lane(device: &Device) -> Later<Arc<Upscale>> {
+    let d = device.device.clone();
+    later(move || Arc::new(Upscale::on(&d)))
+}
+
 impl Kit {
     pub fn new(device: &Device) -> Kit {
         let d = &device.device;
@@ -167,7 +165,10 @@ impl Kit {
         #[cfg(feature = "test-meter")]
         let module = shader(device);
         Kit {
-            history: deep_scene3d_render::history::Kit::new(device),
+            history: {
+                let d = device.device.clone();
+                later(move || deep_scene3d_render::history::Kit::new(&d))
+            },
             #[cfg(feature = "test-meter")]
             composite: pipeline(
                 device,
@@ -222,45 +223,42 @@ pub struct Mark {
     pub ticks: [u64; 2],
 }
 
+impl Mark {
+    pub fn missing(&self) -> bool {
+        span(self.ticks[0], self.ticks[1]).is_none()
+    }
+}
+
 /// A frame's pass timer: two timestamp writes per pass into one query set, resolved once per
 /// frame; with no timestamps, each pass's CPU encode time.
 pub struct Timer {
-    query: Option<(wgpu::QuerySet, wgpu::Buffer, wgpu::Buffer, f64)>,
+    query: Option<(Stamps, f64)>,
     pub marks: [Mark; MAX_PASSES],
     pub n: usize,
     origin: Instant,
+    resolved_in_frame: bool,
 }
 
 impl Timer {
     pub fn new(device: &Device) -> Timer {
         let query = device.timestamps.period_ns.map(|period| {
-            let d = &device.device;
-            let count = 2 * MAX_PASSES as u32;
-            let set = d.create_query_set(&wgpu::QuerySetDescriptor {
-                label: Some("live passes"),
-                ty: wgpu::QueryType::Timestamp,
-                count,
-            });
-            let size = u64::from(count) * 8;
-            let resolve = d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("live pass times"),
-                size,
-                usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-                mapped_at_creation: false,
-            });
-            let read = d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("live pass times read"),
-                size,
-                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            (set, resolve, read, f64::from(period))
+            let stamps = Stamps::new(&device.device, "live passes", 2 * MAX_PASSES as u32);
+            (stamps, f64::from(period))
         });
         Timer {
             query,
             marks: [Mark::default(); MAX_PASSES],
             n: 0,
             origin: Instant::now(),
+            resolved_in_frame: false,
+        }
+    }
+
+    pub fn planted_resolve_in_frame(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if let (Some((stamps, _)), true) = (&self.query, self.n > 0) {
+            let count = 2 * self.n as u32;
+            outside(|| stamps.planted_resolve_in_pass_encoder(encoder, count));
+            self.resolved_in_frame = true;
         }
     }
 
@@ -269,7 +267,7 @@ impl Timer {
     }
 
     pub fn period_ns(&self) -> Option<f64> {
-        self.query.as_ref().map(|q| q.3)
+        self.query.as_ref().map(|q| q.1)
     }
 
     pub fn begin_frame(&mut self) {
@@ -298,10 +296,10 @@ impl Timer {
     }
 
     pub fn writes(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        let (set, ..) = self.query.as_ref()?;
+        let (stamps, _) = self.query.as_ref()?;
         let i = i? as u32;
         Some(wgpu::RenderPassTimestampWrites {
-            query_set: set,
+            query_set: &stamps.set,
             beginning_of_pass_write_index: Some(2 * i),
             end_of_pass_write_index: Some(2 * i + 1),
         })
@@ -337,61 +335,24 @@ impl Timer {
         }
     }
 
-    /// Resolves the frame's timestamps into the read-back buffer, at the end of its encoder.
-    pub fn resolve(&self, encoder: &mut wgpu::CommandEncoder) {
-        if let (Some((set, resolve, read, _)), true) = (&self.query, self.n > 0) {
-            let n = 2 * self.n as u32;
-            outside(|| {
-                encoder.resolve_query_set(set, 0..n, resolve, 0);
-                encoder.copy_buffer_to_buffer(resolve, 0, read, 0, u64::from(n) * 8);
-            });
-        }
-    }
-
-    /// [`Timer::resolve`] in a submission of its own, once the frame's work is done (#239):
-    /// Metal orders no read of a counter sample against the pass that writes it, so a resolve in
-    /// the frame's own encoder could copy the last pass's end before its fragment stage wrote it,
-    /// and read the frame before's.
-    pub fn resolve_after(&self, device: &Device) {
-        if !self.timed() || self.n == 0 {
-            return;
-        }
-        outside(|| {
-            let mut encoder = device.device.create_command_encoder(&Default::default());
-            self.resolve(&mut encoder);
-            device.queue.submit([encoder.finish()]);
-        });
-    }
-
     /// After the frame's work is done: each pass's ticks, and whether they resolved (#1899).
     pub fn read(&mut self, device: &Device) -> bool {
-        let Some((_, _, read, _)) = &self.query else {
+        let Some((stamps, _)) = &self.query else {
             return false;
         };
-        if self.n == 0 {
-            return true;
-        }
-        let size = 16 * self.n as u64;
-        let ok = outside(|| {
-            let slice = read.slice(..size);
-            slice.map_async(wgpu::MapMode::Read, |_| {});
-            let _ = deep_gpu::wait::poll(&device.device, "liveview::read");
-            match slice.get_mapped_range() {
-                Ok(data) => {
-                    for (i, ticks) in data.as_chunks::<16>().0.iter().enumerate() {
-                        let begin = u64::from_le_bytes(ticks[..8].try_into().expect("8 bytes"));
-                        let end = u64::from_le_bytes(ticks[8..].try_into().expect("8 bytes"));
-                        self.marks[i].ticks = [begin, end];
-                    }
-                    true
-                }
-                Err(_) => false,
-            }
+        let count = 2 * self.n as u32;
+        let wait = "liveview::read";
+        let ticks = outside(|| match self.resolved_in_frame {
+            true => stamps.mapped(&device.device, count, wait),
+            false => stamps.read(&device.device, &device.queue, count, wait),
         });
-        if ok {
-            outside(|| read.unmap());
+        let Some(ticks) = ticks else {
+            return false;
+        };
+        for (mark, &[begin, end]) in self.marks.iter_mut().zip(ticks.as_chunks::<2>().0) {
+            mark.ticks = [begin, end];
         }
-        ok
+        true
     }
 }
 
@@ -549,7 +510,7 @@ fn target_of(
         Some((t, v)) if t.width() == size[0] && t.height() == size[1] => v.clone(),
         _ => {
             let t = crate::regions::scratch(&device.device, size, "look.regions render");
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             *kept = Some((t, v.clone()));
             v
         }
@@ -635,6 +596,7 @@ impl View {
                 Content::Flat(_) => false,
             };
             renderer.log.warming = false;
+            settle();
             (slots, renderer, frames, prepared)
         });
         Ok(View {
@@ -733,6 +695,7 @@ impl View {
             self.renderer.prepare(device, scene, look);
         }
         self.renderer.log.warming = false;
+        settle();
         self.renderer.forget_encodings();
         self.prepared = false;
     }
@@ -852,6 +815,13 @@ impl View {
         }
     }
 
+    pub fn counts(&self) -> Option<crate::flat::Counts> {
+        match &self.frames {
+            Content::Flat(flat) => Some(flat.counts()),
+            Content::Scene(_) => None,
+        }
+    }
+
     /// The slot's pixels, BGRA rows top-down, after its frame finished.
     pub fn pixels(&self) -> Option<Vec<u8>> {
         Some(self.slots[self.shown?].read())
@@ -922,7 +892,7 @@ impl View {
             // #467: a 2D frame that draws what the view last drew records nothing.
             Content::Flat(flat) if !drawing.canonical && drawing.rung != Rung::Placeholder => {
                 let still = flat
-                    .still(t)
+                    .still(t, &drawing.offsets)
                     .map_err(|(code, path)| Refused { code, path })?;
                 if still && self.shown.is_some() {
                     return Ok(false);
@@ -1005,7 +975,15 @@ impl View {
                 };
                 let below = below.map(|up| (up, surface));
                 flat.draw(
-                    device, t, self.size, &slot_view, encoder, timer, session, below,
+                    device,
+                    t,
+                    self.size,
+                    &slot_view,
+                    encoder,
+                    timer,
+                    session,
+                    below,
+                    &drawing.offsets,
                 )
                 .map_err(|(code, path)| Refused { code, path })?;
                 self.after(encoder, slot);

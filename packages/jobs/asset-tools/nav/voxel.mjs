@@ -84,7 +84,44 @@ function through(solid, x, z) {
   return [t0, t1, rotate(solid.q, unit([q[0], q[1] - along, q[2]]))[1]];
 }
 
+export function crossings(tris, x, z) {
+  const hits = [];
+  for (const [a, b, c] of tris) {
+    const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+    if (d === 0) continue;
+    const wa = ((b[0] - x) * (c[2] - z) - (c[0] - x) * (b[2] - z)) / d;
+    const wb = ((c[0] - x) * (a[2] - z) - (a[0] - x) * (c[2] - z)) / d;
+    const wc = ((a[0] - x) * (b[2] - z) - (b[0] - x) * (a[2] - z)) / d;
+    if (wa < 0 || wb < 0 || wc < 0) continue;
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const ny = n[1] / Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    hits.push([wa * a[1] + wb * b[1] + wc * c[1] + 0, ny]);
+  }
+  hits.sort((p, q) => (p[0] - q[0]) || (p[1] - q[1]));
+  const kept = [];
+  for (const h of hits) {
+    const last = kept[kept.length - 1];
+    if (last && Math.abs(h[0] - last[0]) <= 1e-9 && (h[1] > 0) === (last[1] > 0)) continue;
+    kept.push(h);
+  }
+  const out = [];
+  let open = null;
+  for (const [y, ny] of kept) {
+    if (ny < 0) {
+      open ??= [y, ny];
+      continue;
+    }
+    out.push(open ? [open[0], y, ny] : [y, y, ny]);
+    open = null;
+  }
+  if (open) out.push([open[0], open[0], open[1]]);
+  return out;
+}
+
 function reachOf(solid) {
+  if (solid.kind === 'triangles') return [solid.sizes[0], solid.sizes[2]];
   if (solid.kind === 'box') {
     const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => rotate(solid.q, e));
     return [0, 2].map((k) => axes.reduce((s, e, a) => s + Math.abs(e[k]) * solid.sizes[a], 0));
@@ -115,12 +152,16 @@ export function voxelize(solids, cell, plant) {
     const [b0, b1] = [Math.floor((pos[2] - rz) / cell), Math.floor((pos[2] + rz) / cell)];
     for (let k = b0; k <= b1; k++) {
       for (let i = a0; i <= a1; i++) {
-        const hit = through(solids[s], (i + 0.5) * cell, (k + 0.5) * cell);
-        if (!hit) continue;
-        const span = plant === 'raster_list_order_strict'
-          ? [Math.floor(hit[0] / h), Math.floor(hit[1] / h), hit[2]]
-          : [Math.floor(hit[0] / h + EPS), Math.ceil(hit[1] / h - EPS), hit[2]];
-        columns[(k - k0) * width + (i - i0)].push(span);
+        const [x, z] = [(i + 0.5) * cell, (k + 0.5) * cell];
+        const tri = solids[s].kind === 'triangles';
+        const found = tri ? crossings(solids[s].tris, x, z) : [through(solids[s], x, z)].filter(Boolean);
+        for (const hit of found) {
+          const span = plant === 'raster_list_order_strict'
+            ? [Math.floor(hit[0] / h), Math.floor(hit[1] / h), hit[2]]
+            : [Math.floor(hit[0] / h + EPS), Math.ceil(hit[1] / h - EPS), hit[2]];
+          if (tri) span[0] = Math.min(span[0], span[1] - 1);
+          columns[(k - k0) * width + (i - i0)].push(span);
+        }
       }
     }
   }

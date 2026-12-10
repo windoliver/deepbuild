@@ -1,0 +1,26 @@
+[
+  {
+    "name": "shots/acceptance-base.png",
+    "bytes": 480830,
+    "sha256": "8529f73bc16e1398f55afc044ad02d57db797c8933a015f0d19aea70401d9d66",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/acceptance-fix.png",
+    "bytes": 220039,
+    "sha256": "c47b8cea0508b7b5779722cdc61a99a5c8de608ae90025685d44aa8dcc2692a0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/e2e-base.png",
+    "bytes": 178367,
+    "sha256": "6883c36574f117d1687bce336330a2660eb177e3e53faded3b82b1f58de62b2b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/e2e-fix.png",
+    "bytes": 190574,
+    "sha256": "a8da97088a997ab4cb44ff5b998413567a9eea8f0cd8a1680c753b2cd8489c4d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

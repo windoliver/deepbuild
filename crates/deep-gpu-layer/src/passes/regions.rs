@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Draw, Out};
@@ -89,7 +90,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     let depth = open_ground(device);
     let views: Vec<wgpu::TextureView> = [&looks[0], &looks[1], &looks[0], &looks[0], &depth]
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let mut d = Draw::full_screen(&source, "vs", "fs", SIZE);
     let mut group = vec![

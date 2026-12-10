@@ -16,6 +16,7 @@ mod call_fields;
 mod caption_design;
 mod capture;
 use call_fields::{eval_rows, rect, strings};
+use shipped_panels::shipped_panels;
 mod clip;
 mod clock;
 mod costs;
@@ -100,6 +101,7 @@ mod seams;
 mod serve;
 mod shaper;
 mod shared;
+mod shipped_panels;
 mod sizes;
 mod snapshot;
 mod spatial;
@@ -648,13 +650,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
-            let view = match c.get("view") {
-                None => Map::new(),
-                Some(v) => v.as_object()?.clone(),
-            };
-            if view.keys().any(|k| k != "locale" && k != "reduced_motion") {
-                return None;
-            }
+            let view = frames::view_of(c)?;
             return Some(Call::Eval(Box::new(Eval {
                 debug_text: flag("debug_text")?,
                 doc: doc()?,
@@ -678,7 +674,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
         "frames" => {
-            // #856: a whole revision arriving at a frame's latch.
+            let view = frames::view_of(c)?;
             let revise = match c.get("revise") {
                 None => None,
                 Some(r) => Some((
@@ -695,6 +691,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 revise,
                 pixels: flag("pixels")?,
                 timings: flag("timings")?,
+                view,
             })));
         }
         "settle" => {
@@ -706,6 +703,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 via,
                 doc: doc()?,
                 patches: c.get("patches")?.as_array()?.clone(),
+                calibrate: c.get("calibrate").and_then(Value::as_bool).unwrap_or(false),
             })));
         }
         // #854's perf lane reads the core directly, bound to no session or plug-in: the summary or a
@@ -1154,8 +1152,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         }),
     };
     let mut placement_planted = placement::Planted::default();
-    // #420's wrong programs live in scene3d's and the building module's operators, #453's in the
-    // loop module's geometry.shading, #535's in the data module's mapping and deep-show.
+    // #420's, #453's and #535's wrong programs live in the modules' operators and deep-show.
     let module_planted = input
         .get("planted")
         .and_then(Value::as_str)
@@ -1182,7 +1179,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
@@ -1360,6 +1357,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reloads_revision" => Planted::ReloadsRevision,
                 "rebuilds_draw_list" => Planted::RebuildsDrawList,
                 "repaints_every_mark" => Planted::RepaintsEveryMark,
+                "resolves_in_pass_encoder" => Planted::ResolvesInPassEncoder,
                 "background_at_live_priority" => Planted::BackgroundAtLivePriority,
                 "accepts_every_sample_rate_8_to_192k" => Planted::AcceptsEverySampleRate8To192k,
                 "prefix_reads_final" => Planted::PrefixReadsFinal,
@@ -1441,6 +1439,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
+                "render_back_keeps_first_ranks" => Planted::RenderBackKeepsFirstRanks,
                 // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
@@ -1454,6 +1453,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
+                "check_beside_patch" => Planted::CheckBesidePatch,
                 other => terminal::planted(other)?,
             }),
         },
@@ -2249,21 +2250,6 @@ fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
     registry
 }
 
-/// The app's shipped panels, by the IDs its inventory lists (#882): the shipped plug-ins whose
-/// sound the device gate holds (#498).
-fn shipped_panels() -> Vec<&'static str> {
-    static IDS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-    IDS.get_or_init(|| {
-        let inventory: Value = serde_json::from_str(include_str!("../../deep-app/inventory.json"))
-            .expect("the app's inventory is JSON");
-        (inventory["panels"].as_array().into_iter().flatten())
-            .filter_map(|p| p["panel"].as_str())
-            .map(|id| &*Box::leak(id.to_string().into_boxed_str()))
-            .collect()
-    })
-    .clone()
-}
-
 /// Every shipped canvas module's manifest, for the `module` call's dependencies (#402).
 pub fn shipped_manifests() -> Vec<deep_canvas::registry::Manifest> {
     modules(BuildSet::Full)
@@ -2356,6 +2342,9 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     }
     if cfg!(feature = "test-camera-in-scene3d") {
         registry = registry.plant(Fault::CameraInScene3d);
+    }
+    if cfg!(feature = "test-asset-import-in-canvas") {
+        registry = registry.plant(Fault::AssetImportInCanvas);
     }
     if cfg!(feature = "test-export-target-in-media") {
         registry = registry.plant(Fault::ExportTargetInMedia);
@@ -2551,10 +2540,8 @@ fn main() {
             Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
             Err(_) => None,
         };
-        canvas_side::serve(startup, next, |reply| {
-            let _ = writeln!(out, "{reply}");
-            let _ = out.flush();
-        });
+        drop(out);
+        canvas_side::serve(startup, next);
         return;
     }
     for line in lines {

@@ -261,6 +261,7 @@ pub struct Device {
     lost: Arc<AtomicBool>,
     raised: Arc<Mutex<Vec<Raised>>>,
     failures: Failures,
+    pub(crate) unclaimed: crate::failed::Unclaimed,
 }
 
 /// wgpu's noop device, as `wgpu::Device::noop` opens it but with indirect-call validation off:
@@ -397,6 +398,7 @@ impl Device {
             lost,
             raised,
             failures,
+            unclaimed: Default::default(),
         })
     }
 
@@ -434,4 +436,10 @@ impl Device {
     pub fn is_lost(&self) -> bool {
         self.lost.load(Ordering::SeqCst)
     }
+}
+
+#[cfg(test)]
+pub(crate) fn open_gpu_or_blocked() -> Arc<Gpu> {
+    Gpu::open(Backend::Gpu)
+        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"))
 }

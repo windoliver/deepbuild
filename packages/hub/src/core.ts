@@ -1,4 +1,3 @@
-
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseYaml } from './yaml.js';
@@ -32,7 +31,7 @@ import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
 import { auditIn, forgeAppIn, stackSlotsIn } from './root-config.js';
-import { recordedHome, saveTrust } from './codex-settings.js';
+import { keepsCodexSettings, recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
 import { addGuards, blocksCall, installedEntries } from './guards.js';
@@ -182,7 +181,7 @@ export class Core {
     const readreplaying = () => this.replaying;
     const readblocked = () => this.blocked;
     const readstopping = () => this.stopping;
-    this.mcp = new McpOperations({ settings: this.options, doneSpec: this.doneSpec, services: lazyServices({ sessionStarts: () => this.sessionStarts, hosts: () => this.hosts, canvasSide: () => this.canvasSide, replicas: () => this.replicas, extensions: () => this.extensions, holds: () => this.holds, record: () => this.record, numbers: () => this.numbers, root: () => this.root, asks: () => this.asks, now: () => this.now, raw: () => this.raw, runs: () => this.runs, stacks: () => this.stacks, checkouts: () => this.checkouts }), control: () => this.control, state: () => this.state, judging: () => this.judging, delivery: () => this.delivery, events: { connection: (writer, extra) => this.connection(writer, extra), appendReading: (session, agent, reading, hook, code) => this.appendReading(session, agent, reading, hook, code), append: (connection, input, backfill) => this.append(connection, input, backfill) }, kernel: { get blocked() { return readblocked(); }, get stopping() { return readstopping(); } }, schedule: { get replaying() { return readreplaying(); }, queue: (work, starting) => this.queue(work, starting), askingNow: () => this.askingNow(), wakeable } });
+    this.mcp = new McpOperations({ settings: this.options, doneSpec: this.doneSpec, services: lazyServices({ sessionStarts: () => this.sessionStarts, hosts: () => this.hosts, canvasSide: () => this.canvasSide, replicas: () => this.replicas, extensions: () => this.extensions, holds: () => this.holds, record: () => this.record, numbers: () => this.numbers, root: () => this.root, asks: () => this.asks, now: () => this.now, raw: () => this.raw, runs: () => this.runs, stacks: () => this.stacks, checkouts: () => this.checkouts }), control: () => this.control, state: () => this.state, judging: () => this.judging, delivery: () => this.delivery, events: { connection: (writer, extra) => this.connection(writer, extra), appendReading: (session, agent, reading, hook, code) => this.appendReading(session, agent, reading, hook, code), append: (connection, input, backfill) => this.append(connection, input, backfill) }, kernel: { get blocked() { return readblocked(); }, get stopping() { return readstopping(); } }, schedule: { get replaying() { return readreplaying(); }, replayLate: (kept) => this.replayLate(kept), queue: (work, starting) => this.queue(work, starting), askingNow: () => this.askingNow(), wakeable } });
   }
   private wireHubControl(): void {
     const readready = () => this.ready;
@@ -633,7 +632,7 @@ export class Core {
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.
     this.reviewRounds = new ReviewRounds({ outcomes: this.providers.checks.reviewOutcomes, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), objects: join(this.root.dir, 'objects') });
     this.reviewPasses = new ReviewPasses({ plant: options.plant, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
-    this.checkKinds = this.providers.checks.kinds({ host: () => this.host, supervisor: () => this.supervisor, checkouts: () => this.checkouts, store: join(this.root.dir, 'objects'), submit: (spec) => (spec.kind === 'work' ? Promise.reject(Error('a work job runs only under an approved job that repeats (#1527), never for a check')) : this.runner.submit(spec)), wait: (job) => this.runner.wait(job), cancel: (job) => this.runner.cancel(job), plant: options.plant, extensions: () => this.extensions, evidence: this.root.evidence });
+    this.checkKinds = this.providers.checks.kinds({ host: () => this.host, supervisor: () => this.supervisor, checkouts: () => this.checkouts, store: join(this.root.dir, 'objects'), submit: (spec) => (spec.kind === 'work' ? Promise.reject(Error('a work job runs only under an approved job that repeats (#1527), never for a check')) : this.runner.submit(spec)), wait: (job) => this.runner.wait(job), cancel: (job) => this.runner.cancel(job), plant: options.plant, extensions: () => this.extensions, evidence: this.root.evidence, jobs: () => this.jobKinds });
     this.replicas = new Replicas({ folder: join(this.root.dir, 'replicas'), now: this.now, leases: () => this.leases, plant: options.plant });
     this.numbers = new Numbers({
       raw: this.raw, now: this.now, append: (connection, input) => this.append(connection, input), core: this.connection('core'),
@@ -960,7 +959,8 @@ export class Core {
       recording: false });
     this.jobKinds = new Jobs({
       root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant, triple: this.triple,
-      keep: async (bytes, source) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license: { name: 'job output', allows: [] } }), `a job output from ${source}`)).sha256,
+      keep: async (bytes, source, license = { name: 'job output', allows: [] }) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license }), `a job output from ${source}`)).sha256,
+      licenseOf: async (sha) => (await this.store.get(sha))?.license,
       has: async (sha) => (await this.store.get(sha)) !== undefined,
       read: (sha) => this.store.read(sha),
       adopt: async (bytes) => { await this.control.stored(await this.store.connect({ role: 'agent', session: 'unknown' }).put({ bytes, kind: 'file', source: 'unrecorded', redaction: 'unknown', license: { name: 'unknown', allows: [] } }), 'a file of unknown origin'); },
@@ -1024,7 +1024,7 @@ export class Core {
     await this.judging.judgedAcrossRestart();
     await this.runs.recover();
     await this.control.retain();
-    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick());
+    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick()); void this.run('doctor', () => this.control.doctorTick());
     // Each staged copy is let go at its set time (#347): at start, then once an hour.
     await this.staging.prune().catch(() => undefined);
     this.every('staging', HOUR, () => this.staging.prune());
@@ -1196,7 +1196,7 @@ export class Core {
     const found = unrunnable(this.root.dir);
     const before = this.cantRun.join(' ');
     this.cantRun = [...new Set(found.flatMap((u) => RUN_BY[u.agent]))].sort();
-    if (this.cantRun.join(' ') !== before) this.flags.reachSoon();
+    if (this.cantRun.join(' ') !== before) { this.flags.reachSoon(); this.control.doctorStale(); }
     this.askingSoon();
     for (const [owner, agents] of Object.entries(RUN_BY)) {
       const problem = found.filter((u) => u.agent === owner).map(describe).join('; ');
@@ -1459,8 +1459,8 @@ export class Core {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.
       if (meta.event === 'SessionStart' && session.ended && startsAgainInPlace(meta.agent)) session.ended = false;
       if (meta.event === 'SessionEnd') this.state.sessionOver(session);
-      // A replayed PreToolUse was let through late; its call has run, so it stamps nothing a later call could bind.
-      if (verified && meta.stamp && !replayed) this.mcp.stamps.push({ session: session.id, tool: meta.stamp.tool, digest: meta.stamp.digest });
+      // A PreToolUse deep-hook let through late stamps its call as a live one does: the hub replays the spool before it binds a call.
+      if (verified && meta.stamp && (!replayed || meta.late)) this.mcp.stamps.push({ session: session.id, tool: meta.stamp.tool, digest: meta.stamp.digest });
     }
     const call = session && verified && drafts.length ? meta.toolUse : undefined;
     if (session && call) session.pending.set(call, (session.pending.get(call) ?? 0) + 1);
@@ -2214,7 +2214,7 @@ export class Core {
       // so a prompt whose hook arrives before this reply is done still carries them.
       if (own && (meta.fields?.source === 'compact' || meta.fields?.source === 'resume')) this.memory.ruleStateOf(meta.session).full = true;
       // What Codex says of our entries' trust, off this reply's path.
-      if (meta.agent === 'codex') void this.readCodexTrust(meta.cwd);
+      if (keepsCodexSettings(meta.agent)) void this.readCodexTrust(meta.cwd);
       // The worktree receives its build products first, beside the rest of the reply (#1017).
       const placed = this.products.sessionStart(meta.session, meta.cwd, meta.id).catch((error: unknown) => { process.stderr.write(`deep hub: products weren't placed in ${meta.cwd}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; });
       const brief = await briefing(meta.cwd);
@@ -2503,7 +2503,7 @@ export class Core {
     for (const timer of this.timers) clearInterval(timer);
     this.probed();
     this.beats.stop();
-    this.flags.close();
+    this.flags.close(); this.control.doctorClose();
     this.siblings.stop();
     this.work?.close();
     // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.

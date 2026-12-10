@@ -20,6 +20,28 @@ impl Live {
         Ok(())
     }
 
+    pub fn keep(&mut self, rec: &mut crate::Recorder, step: i64) -> crate::Saved {
+        let start = save_clock_ns();
+        let mut saved = rec.keep(&mut self.b, step, self.steps);
+        saved.save_ms = (save_clock_ns() - start) as f64 / 1e6;
+        saved
+    }
+
+    pub fn back(&mut self, rec: &mut crate::Recorder, step: i64) -> Option<Result<(), Value>> {
+        let restored = rec.back(&mut self.b, step)?;
+        Some(match restored {
+            Ok(steps) => {
+                self.steps = steps;
+                Ok(())
+            }
+            Err(r) => Err(json!({"ok": false, "issues": [issue(&r)]})),
+        })
+    }
+
+    pub fn awake(&self) -> Vec<String> {
+        self.b.awake_ids()
+    }
+
     /// The deep hash of the world's whole state now.
     pub fn deep_hash(&self) -> String {
         golden::deep_hash(&self.b.checkpoint().state)
@@ -32,4 +54,14 @@ impl Live {
         let at = |id: &String| state.bodies.iter().find(|b| &b.id == id).map(|b| b.pos);
         bodies.iter().map(at).collect()
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn save_clock_ns() -> u64 {
+    deep_cpu_time::thread_ns()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn save_clock_ns() -> u64 {
+    0
 }

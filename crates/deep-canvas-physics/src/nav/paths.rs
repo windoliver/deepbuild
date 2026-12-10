@@ -122,6 +122,7 @@ pub fn walk(
     points: &[V3],
     closed: &[bool],
     sweep: &dyn Fn(V3, V3) -> Option<(V3, String)>,
+    hop: &dyn Fn(usize, usize) -> bool,
 ) -> Option<Crossing> {
     let first = points.first()?;
     let Some(mut node) = index.under(g, *first, first[1], closed) else {
@@ -135,12 +136,25 @@ pub fn walk(
         let (a, b) = (pair[0], pair[1]);
         let run = ops::sqrt(ops::powi(b[0] - a[0], 2) + ops::powi(b[2] - a[2], 2));
         let steps = ((run / stride).ceil() as usize).max(1);
-        for s in 1..=steps {
+        let from = node;
+        let off = (1..=steps).find_map(|s| {
             let t = s as f64 / steps as f64;
             let p = [0, 1, 2].map(|k| a[k] + t * (b[k] - a[k]));
             match index.under(g, p, g.nodes[node].floor, closed) {
-                Some(next) => node = next,
-                None => {
+                Some(next) => {
+                    node = next;
+                    None
+                }
+                None => Some(p),
+            }
+        });
+        if let Some(p) = off {
+            match index.under(g, b, b[1], closed) {
+                Some(to) if hop(from, to) => {
+                    node = to;
+                    continue;
+                }
+                _ => {
                     return Some(Crossing {
                         segment,
                         off: Off::Point(p),

@@ -156,6 +156,7 @@ pub(crate) struct Compiled {
     pub(crate) table: Option<crate::constraint::PathRead>,
     /// #2500: where a reach aims in its target text's own space, at a line's or token's box.
     pub(crate) aim: Option<[f64; 2]>,
+    pub(crate) writes: Vec<usize>,
 }
 
 /// A placement's write: one clip channel into one bound item's slots, after its target's delay.
@@ -274,6 +275,7 @@ pub enum Planted {
     SliderEntriesIgnored,
     /// #504: a stage's shot that cuts to its pose at its entry, never gliding.
     StageShotCuts,
+    ConstraintBuildsVectorPerFrame,
 }
 
 impl Planted {
@@ -582,6 +584,12 @@ static COMPILED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 pub fn compiled() -> u64 {
     COMPILED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static EVALUATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn evaluated() -> u64 {
+    EVALUATED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 impl Program {
@@ -956,6 +964,7 @@ impl Program {
                 chain,
                 table,
                 aim,
+                writes: Vec::new(),
             });
         }
         let mut at = std::collections::BTreeMap::new();
@@ -968,6 +977,9 @@ impl Program {
             .iter()
             .filter_map(|(child, parent)| Some((index(child)?, index(parent)?)))
             .collect();
+        for k in 0..program.constraints.len() {
+            program.constraints[k].writes = program.constraint_slots(k).1;
+        }
         program.staggered = program.build_staggers();
         program.refuse_second_writers(doc)?;
         program.refuse_look_ahead()?;
@@ -1966,6 +1978,7 @@ impl Program {
     /// [`Program::evaluate`] without child-of parenting: each item's own transform, as the
     /// scheduler's motion operator writes it and the core composes it with its parent's.
     pub fn evaluate_local(&self, t: i64, validity: Validity, state: &mut State) {
+        EVALUATED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.run(t, validity, state, |_, _, _| {});
     }
 
@@ -2193,6 +2206,11 @@ impl Program {
             }
         }
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
+    }
+
+    pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
+        let (doc_t, _) = self.position(t);
+        self.next_change(t, doc_t, Validity::Full, Default::default())
     }
 
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`
@@ -2625,6 +2643,8 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 }
 
 mod groups;
+mod parent;
+use parent::parent_to;
 
 impl Program {
     /// Whether an evaluation may write any slot in `slots` beyond its base: a channel, a
@@ -2925,29 +2945,4 @@ fn evaluate_ops(ops: &[Op], slots: &[f64], world: impl Fn(usize, usize) -> f64) 
         }
     }
     stack[0]
-}
-
-/// Child-of parenting (canvas primitives: Constraint, R1 `child_of`): the child's transform,
-/// scaled, then turned about z by the parent's and moved by its position, so the child rides its
-/// parent. Rotation and scale compose, as the transform order says.
-fn parent_to(slots: &mut [f64], child: usize, parent: usize) {
-    let (p, c) = (parent * TRANSFORM, child * TRANSFORM);
-    let mut pt = [0.0; TRANSFORM];
-    pt.copy_from_slice(&slots[p..p + TRANSFORM]);
-    let (p_pos, p_rot, p_scale) = (&pt[0..3], &pt[3..6], &pt[6..9]);
-    let ch = &mut slots[c..c + TRANSFORM];
-    let (x, y) = (ch[0] * p_scale[0], ch[1] * p_scale[1]);
-    let (cos, sin) = if p_rot[2] == 0.0 {
-        (1.0, 0.0)
-    } else {
-        let a = deep_canvas::ops::rad(p_rot[2]);
-        (deep_canvas::ops::cos(a), deep_canvas::ops::sin(a))
-    };
-    ch[2] = p_pos[2] + ch[2] * p_scale[2];
-    ch[0] = p_pos[0] + x * cos - y * sin;
-    ch[1] = p_pos[1] + x * sin + y * cos;
-    for k in 0..3 {
-        ch[3 + k] += p_rot[k];
-        ch[6 + k] *= p_scale[k];
-    }
 }

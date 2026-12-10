@@ -748,19 +748,16 @@ fn fonts(
 ) -> Result<BTreeMap<String, &'static str>, Refusal> {
     let mut out = BTreeMap::new();
     for (name, font) in object(def.get("fonts"), "fonts")?.into_iter().flatten() {
+        let face = font
+            .get("file")
+            .and_then(Value::as_str)
+            .and_then(deep_text::fonts::named);
         let shippable = font.get("embed") == Some(&Value::Bool(true))
             && font
                 .get("license")
                 .and_then(Value::as_str)
                 .is_some_and(|l| !l.is_empty())
-            && font
-                .get("file")
-                .and_then(Value::as_str)
-                .is_some_and(|f| bundled.contains(&f));
-        let face = font
-            .get("file")
-            .and_then(Value::as_str)
-            .and_then(|f| deep_text::FACES.iter().find(|face| face.file == f));
+            && face.is_some_and(|f| bundled.contains(&f.file));
         match face {
             Some(face) if shippable => out.insert(name.clone(), face.family),
             _ => return Err(Refusal::Font(name.clone())),

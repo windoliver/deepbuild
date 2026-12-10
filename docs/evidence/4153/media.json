@@ -1,0 +1,20 @@
+[
+  {
+    "name": "after-prompt.png",
+    "bytes": 11321,
+    "sha256": "2533a95e753cf233679c9e139aa71939f3c57b4408b2ecb6e52f605a695bcc46",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-sign-prompt.png",
+    "bytes": 11355,
+    "sha256": "e5f59acfb4480c9cbcbe8958836b381783864080ea91b09dab4183d3e14e0192",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-prompt.png",
+    "bytes": 8998,
+    "sha256": "a84abc6d43255f3f10acaa91a0ecc33be4be7cb35b3d357ecff9fa78bce80596",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

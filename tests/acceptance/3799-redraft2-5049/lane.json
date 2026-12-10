@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-effects-render's test and example targets with cargo, and the example writes base_pixels.json into this folder" }

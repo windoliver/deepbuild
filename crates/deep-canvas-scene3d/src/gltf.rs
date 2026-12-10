@@ -373,6 +373,7 @@ fn node_of(doc: &Value, node: &Value) -> Result<usize, Fault> {
 /// The node's mesh, every triangle primitive in turn.
 pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let (doc, bin) = split(bytes)?;
+    admits_required_extensions(&doc)?;
     let n = node_of(&doc, node)?;
     let mesh_i = doc
         .pointer(&format!("/nodes/{n}/mesh"))
@@ -384,6 +385,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         .ok_or_else(|| bad("a mesh without primitives"))?;
     let mut m = Mesh::default();
     let (mut uv, mut tangents): (Vec<V2>, Vec<[f64; 4]>) = (Vec::new(), Vec::new());
+    let mut colors: Vec<[f64; 4]> = Vec::new();
     let mut first_seen = false;
     let mut left_out = None;
     for (face, prim) in prims.iter().enumerate() {
@@ -494,6 +496,16 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             }
             _ => tangents.clear(),
         }
+        let width = attr("COLOR_0")
+            .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
+            .map_or(4, |t| if t.as_str() == Some("VEC3") { 3 } else { 4 });
+        match rows("COLOR_0", width)? {
+            Some(r) if !first_seen || !colors.is_empty() => colors.extend(
+                r.into_iter()
+                    .map(|r| [r[0], r[1], r[2], r.get(3).copied().unwrap_or(1.0)]),
+            ),
+            _ => colors.clear(),
+        }
         first_seen = true;
     }
     if let (false, Some((name, input))) = (first_seen, left_out) {
@@ -505,6 +517,19 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         }
         if tangents.len() == m.positions.len() {
             m.tangents = tangents;
+        }
+        if colors.len() == m.positions.len() && !colors.is_empty() {
+            for (k, name) in ["color.r", "color.g", "color.b", "color.a"]
+                .iter()
+                .enumerate()
+            {
+                let encode = |v: f64| match k {
+                    3 => v,
+                    _ => deep_canvas::color::srgb_encode(v),
+                };
+                let channel = colors.iter().map(|c| encode(c[k])).collect();
+                m.attributes.insert((*name).to_string(), channel);
+            }
         }
     }
     Ok(m)
@@ -894,6 +919,29 @@ fn wrap_name(v: Option<&Value>) -> &'static str {
 /// each texture).
 const READ: [&str; 2] = ["KHR_materials_emissive_strength", "KHR_materials_unlit"];
 
+const READ_BESIDE_MATERIALS: [&str; 4] = [
+    "KHR_texture_transform",
+    "KHR_texture_basisu",
+    "KHR_mesh_quantization",
+    "KHR_lights_punctual",
+];
+
+fn admits_required_extensions(doc: &Value) -> Result<(), Fault> {
+    let unread = doc
+        .get("extensionsRequired")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|e| !READ.contains(e) && !LOBES.contains(e) && !READ_BESIDE_MATERIALS.contains(e));
+    match unread {
+        Some(e) => Err(bad(&format!(
+            "extension_required: the file requires {e}, which the import doesn't read; convert it in with the convert job, whose pinned tool decodes it"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// #428's planted `drops_dispersion`, reachable only through `deep-gpu --planted`: the import
 /// leaves KHR_materials_dispersion in `dropped`, and its materials draw dispersion 0
 /// ([`crate::scene::Scene::plant_drops_dispersion`]).
@@ -997,7 +1045,7 @@ pub fn node_materials(bytes: &[u8], node: &Value) -> bool {
 }
 
 pub fn code(fault: &str) -> &'static str {
-    ["mode_unread", "node_two_parents"]
+    ["mode_unread", "node_two_parents", "extension_required"]
         .into_iter()
         .find(|code| fault.contains(&format!(": {code}: ")))
         .unwrap_or("out_of_range")
@@ -1065,6 +1113,7 @@ pub fn import(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
+    admits_required_extensions(&doc)?;
     let list = |k: &str| {
         doc.get(k)
             .and_then(Value::as_array)

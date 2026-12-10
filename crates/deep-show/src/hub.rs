@@ -288,6 +288,7 @@ pub enum Planted {
     RebuildsDrawList,
     /// #896: the bench view uploads every mark on every frame.
     RepaintsEveryMark,
+    ResolvesInPassEncoder,
     /// #857: the background jobs' threads run at the live view's priority.
     BackgroundAtLivePriority,
     /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
@@ -407,8 +408,7 @@ pub enum Planted {
     SpanRoundsStart,
     /// #501: the GPU BLAKE3 joins each parent's two children in the wrong order.
     ChunkTreeWrongOrder,
-    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words with no term for where
-    /// it is, so no swap moves it.
+    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words, blind to its place.
     HashXorsWithoutPosition,
     /// #501: a range's timecode starts at the job's start label, not at its first frame's.
     RangeRestartsTimecode,
@@ -488,6 +488,7 @@ pub enum Planted {
     NormalsFromFaces,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
+    RenderBackKeepsFirstRanks,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
     /// #1551: the window's display link keeps running while it is still.
@@ -500,6 +501,7 @@ pub enum Planted {
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
     KeyHashesRawBytes,
+    SharedEvaluationMarksEveryItem,
     /// #504: every evaluated frame of a document with controls runs a program through the
     /// sandbox module, as a per-frame plug-in callback would.
     BoardRunsProgramPerFrame,
@@ -520,6 +522,8 @@ pub enum Planted {
     ReadoutReadsDefaults,
     /// #504: each frame runs a plug-in's code the seal doesn't hold, listed among its nodes.
     PluginCodePerFrame,
+    TwoCallsOnOneDocument,
+    CheckBesidePatch,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -654,8 +658,8 @@ pub struct Frames {
     pub paced: bool,
     pub revise: Option<(usize, Value)>,
     pub pixels: bool,
-    /// #538: each frame's compares and remap times.
     pub timings: bool,
+    pub view: Map<String, Value>,
 }
 
 pub struct Show {
@@ -680,6 +684,7 @@ mod back;
 mod bands;
 mod call;
 mod claim;
+mod flicks;
 mod job;
 mod machine;
 mod pack_order;
@@ -692,6 +697,7 @@ mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
+pub use flicks::flicks;
 pub use job::Job;
 use machine::planted_costs;
 use pack_order::required_first;
@@ -861,15 +867,6 @@ pub fn shipped_look() -> Look {
     let def = look::shipped("clean").expect("the clean look ships");
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// `text` (the time grammar) in flicks, at 60 fps.
-pub fn flicks(text: &str) -> Option<i64> {
-    let ctx = TimeContext {
-        frame_rate: (60, 1),
-        ..TimeContext::default()
-    };
-    Time::parse(text).ok()?.resolve(&ctx).ok()
 }
 
 impl<'a> Hub<'a> {
@@ -1341,8 +1338,8 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply.
-    pub fn call(&mut self, call: &Call) -> Value {
+    /// One call's reply, or the render-back it leaves to draw.
+    pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
         // #856's planted cache per document: each document's runs are keyed apart.
@@ -1365,14 +1362,14 @@ impl<'a> Hub<'a> {
             .and_then(|(d, c)| self.refused_by_state(d, *c))
         {
             self.stamp(&mut refused);
-            return refused;
+            return Played::Answered(refused);
         }
         // #1721: a document whose newest recorded bytes are gone answers with that alone.
         if let Some(issue) = called.as_ref().and_then(|(d, _)| self.unread_issue(d)) {
             let mut refused = json!({"outcome": "refused", "code": issue.code,
                                      "issues": [issue.to_json()], "snapshots": []});
             self.stamp(&mut refused);
-            return refused;
+            return Played::Answered(refused);
         }
         self.wake(call);
         let frozen = called.as_ref().map(|(d, _)| self.session_state(d));
@@ -1601,7 +1598,7 @@ impl<'a> Hub<'a> {
                 rev,
                 size,
                 probes,
-            } => self.render_back(session, doc, *t, *rev, *size, probes),
+            } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
@@ -1647,11 +1644,9 @@ impl<'a> Hub<'a> {
             Call::Term(t) => self.term_call(t),
         };
         self.after_session_call(called, frozen, &reply);
-        for shaping in deep_text::cache::take_log() {
-            *self.shapings.entry(shaping.key).or_default() += 1;
-        }
+        self.count_shapings();
         self.stamp(&mut reply);
-        reply
+        Played::Answered(reply)
     }
 
     /// Every canvas reply carries the core's version and the module-set digest (#305;
@@ -2132,13 +2127,15 @@ impl<'a> Hub<'a> {
                     );
                     // #1729: a frame that can't be drawn as its document says (an asset that
                     // isn't in the store) is answered at what it names, never presented.
-                    if let Some(Err(u)) = &drawn3d {
-                        if u.code != "unsupported_platform" {
-                            let issue = snapshot::issue(u);
-                            match reply.get_mut("issues").and_then(Value::as_array_mut) {
-                                Some(list) => list.push(issue),
-                                None => {
-                                    reply.insert("issues".into(), json!([issue]));
+                    let drawn3d = match drawn3d {
+                        Some(Err(u)) => {
+                            if u.code != "unsupported_platform" {
+                                let issue = snapshot::issue(&u);
+                                match reply.get_mut("issues").and_then(Value::as_array_mut) {
+                                    Some(list) => list.push(issue),
+                                    None => {
+                                        reply.insert("issues".into(), json!([issue]));
+                                    }
                                 }
                             }
                             reply.insert("outcome".into(), json!("not_presented"));
@@ -2149,12 +2146,14 @@ impl<'a> Hub<'a> {
                             }
                             return Value::Object(reply);
                         }
-                    }
+                        Some(Ok(raster)) => Some(raster),
+                        None => None,
+                    };
                     if let (true, Some(Err(issue))) = (three, &finite) {
                         return self.refused_frame(issue, show, reply);
                     }
-                    let pixels = match drawn3d {
-                        Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, mut shown)| {
+                    let (mut rgba, size, shown) = match drawn3d {
+                        Some((mut rgba, size, mut shown)) => {
                             // The 2D items over the 3D frame, with no ground of their own.
                             if let Some(d) = drawn {
                                 let (over, drew) =
@@ -2164,7 +2163,7 @@ impl<'a> Hub<'a> {
                                 shown.over(d.boxes(), d.scale(size), size);
                             }
                             (rgba, size, shown)
-                        }),
+                        }
                         None => {
                             let drawn = drawn.expect("a revision with no error was drawn");
                             let size = show.size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
@@ -2173,16 +2172,8 @@ impl<'a> Hub<'a> {
                                 self.renderer
                                     .raster_batched(drawn, size, Some(ground), &instanced);
                             batches = drew;
-                            Some((rgba, size, Default::default()))
+                            (rgba, size, Default::default())
                         }
-                    };
-                    let Some((mut rgba, size, shown)) = pixels else {
-                        reply.insert("outcome".into(), json!("not_presented"));
-                        reply.insert("reason".into(), json!("timeout"));
-                        if show.check {
-                            reply.insert("result".into(), json!(self.verdict(show, false)));
-                        }
-                        return Value::Object(reply);
                     };
                     if self.scenario.planted == Some(Planted::SeedsNoiseFromClock) {
                         clock_noise(&mut rgba);

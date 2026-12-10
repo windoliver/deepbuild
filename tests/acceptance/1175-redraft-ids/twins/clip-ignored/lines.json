@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-vector/src/svg.rs": [
+    {
+      "find": [
+        "            if let Some(id) = clip_path.filter(|_| self.twin != Twin::SkipsClipPath) {"
+      ],
+      "wrong": [
+        "            if let Some(id) = clip_path.filter(|_| false) {"
+      ]
+    }
+  ]
+}

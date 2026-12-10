@@ -21,12 +21,15 @@ use std::cell::UnsafeCell;
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::{mpsc, Arc, OnceLock};
+use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
-use deep_canvas_sandbox::rewrite::{locate, offsets, Entry, FUEL, STACK, STACK_CAP, TRAP};
+use deep_canvas_sandbox::rewrite::{
+    locate, offsets, Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_canvas_sandbox::trap::raised;
 use deep_canvas_sandbox::trap::Trap;
@@ -34,8 +37,8 @@ use deep_canvas_sandbox::trap::Trap;
 pub use wasmtime::Val;
 #[cfg(not(target_arch = "wasm32"))]
 use wasmtime::{
-    Config, Engine, Instance, InstanceAllocationStrategy, Module, PoolingAllocationConfig, Store,
-    UpdateDeadline, WasmBacktrace,
+    Caller, Config, Engine, Extern, Func, FuncType, Instance, InstanceAllocationStrategy, Module,
+    PoolingAllocationConfig, Store, UpdateDeadline, ValType, WasmBacktrace,
 };
 #[cfg(target_arch = "wasm32")]
 pub use web::{Runner, Val};
@@ -76,6 +79,17 @@ pub struct Call {
     pub stack: i32,
     /// A wall-clock limit, for a run that might never end (a planted twin under the kit).
     pub deadline: Option<Duration>,
+}
+
+pub type Answer = Arc<dyn Fn(&[u8]) -> Option<Vec<u8>> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Import {
+    pub module: String,
+    pub fuel: i64,
+    pub request: u32,
+    pub result: u32,
+    pub answer: Answer,
 }
 
 /// What a call left: its results, or the trap that stopped it.
@@ -324,7 +338,14 @@ impl Program {
 
     /// A fresh instance, in the state the module starts in.
     pub fn runner(&self) -> Result<Runner, String> {
+        self.runner_importing(&[])
+    }
+
+    pub fn runner_importing(&self, imports: &[Import]) -> Result<Runner, String> {
         let (engine, module, spare) = match &self.code {
+            Code::Fast(_) if !imports.is_empty() => {
+                return Err("the fast tier binds no in-step service".into())
+            }
             Code::Fast(module) => {
                 return Ok(Runner {
                     backend: Backend::Fast(fast::Fast::new(self, module)?),
@@ -339,21 +360,26 @@ impl Program {
         if self.faults.engine_per_call {
             let engine = Engine::new(&config(self.faults, false)).map_err(|e| e.to_string())?;
             let module = cache::module(&engine, &self.sized, self.faults.aot_cache_skips_digest)?;
-            return self.instantiate(&engine, &module);
+            return self.instantiate(&engine, &module, imports);
         }
-        match self.instantiate(engine, module) {
+        match self.instantiate(engine, module, imports) {
             Err(e) if e.contains("concurrent") || e.contains("pool") => {
                 let (engine, module) = spare
                     .get_or_init(|| optimized(&self.sized, self.faults, false))
                     .as_ref()
                     .map_err(Clone::clone)?;
-                self.instantiate(engine, module)
+                self.instantiate(engine, module, imports)
             }
             made => made,
         }
     }
 
-    fn instantiate(&self, engine: &Engine, module: &Module) -> Result<Runner, String> {
+    fn instantiate(
+        &self,
+        engine: &Engine,
+        module: &Module,
+        imports: &[Import],
+    ) -> Result<Runner, String> {
         let mut store = Store::new(engine, ());
         let expired = Arc::new(AtomicBool::new(false));
         let flag = expired.clone();
@@ -367,7 +393,15 @@ impl Program {
         if self.faults.wasmtime_fuel {
             store.set_fuel(u64::MAX).map_err(|e| e.to_string())?;
         }
-        let instance = Instance::new(&mut store, module, &[]).map_err(|e| format!("{e:#}"))?;
+        let mut externs = Vec::new();
+        for i in module.imports() {
+            let import = imports
+                .iter()
+                .find(|b| b.module == i.module() && i.name() == "query")
+                .ok_or_else(|| format!("nothing answers the import {}.{}", i.module(), i.name()))?;
+            externs.push(Extern::Func(hosted(&mut store, import)));
+        }
+        let instance = Instance::new(&mut store, module, &externs).map_err(|e| format!("{e:#}"))?;
         Ok(Runner {
             backend: Backend::Optimized(Optimized {
                 engine: engine.clone(),
@@ -381,6 +415,66 @@ impl Program {
             }),
         })
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const PAGE: u64 = 65_536;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn hosted(store: &mut Store<()>, import: &Import) -> Func {
+    let ty = FuncType::new(store.engine(), [ValType::I32, ValType::I32], []);
+    let import = import.clone();
+    let fuel = import.fuel;
+    Func::new(store, ty, move |mut caller: Caller<'_, ()>, args, _| {
+        let global = |caller: &mut Caller<'_, ()>, name: &str| {
+            caller
+                .get_export(name)
+                .and_then(Extern::into_global)
+                .ok_or_else(|| wasmtime::Error::msg(format!("the program lacks {name}")))
+        };
+        let raise = |caller: &mut Caller<'_, ()>, code: i32| -> wasmtime::Result<()> {
+            global(caller, TRAP)?.set(&mut *caller, Val::I32(code))?;
+            Err(wasmtime::Error::msg("an in-step service stopped the call"))
+        };
+        let left = global(&mut caller, FUEL)?;
+        let Val::I64(have) = left.get(&mut caller) else {
+            return raise(&mut caller, TRAP_FUEL);
+        };
+        if have < fuel {
+            return raise(&mut caller, TRAP_FUEL);
+        }
+        left.set(&mut caller, Val::I64(have - fuel))?;
+        let memory = caller
+            .get_export("memory")
+            .and_then(Extern::into_memory)
+            .ok_or_else(|| wasmtime::Error::msg("the program exports no memory"))?;
+        let (Some(from), Some(to)) = (args[0].i32(), args[1].i32()) else {
+            return Err(wasmtime::Trap::BadSignature.into());
+        };
+        let (from, to) = (from as u32 as usize, to as u32 as usize);
+        let (request, result) = (import.request as usize, import.result as usize);
+        let size = memory.data_size(&caller);
+        if from + request > size || to + result > size {
+            return Err(wasmtime::Trap::MemoryOutOfBounds.into());
+        }
+        let asked = memory.data(&caller)[from..from + request].to_vec();
+        match (import.answer)(&asked) {
+            Some(mut out) => {
+                out.resize(result, 0);
+                memory.data_mut(&mut caller)[to..to + result].copy_from_slice(&out);
+                for page in (to as u64 / PAGE)..=((to + result.max(1) - 1) as u64 / PAGE) {
+                    let word = format!("{PAGES}{}", page / 64);
+                    if let Some(g) = caller.get_export(&word).and_then(Extern::into_global) {
+                        if let Val::I64(w) = g.get(&mut caller) {
+                            g.set(&mut caller, Val::I64(w | 1 << (page % 64)))?;
+                        }
+                    }
+                }
+                Ok(())
+            }
+            None => raise(&mut caller, TRAP_SERVICES),
+        }
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]

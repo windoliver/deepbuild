@@ -2,8 +2,7 @@
 // Pixels are y down from the top left; a fragment's position is its pixel centre.
 
 // #172: derivatives here are read inside branches on per-pixel values, as the app's own compiler
-// takes them; the browser's WebGPU refuses that unless this check is off. Nothing it computes
-// changes.
+// takes them; the browser's WebGPU refuses that unless this check is off, which changes nothing.
 diagnostic(off, derivative_uniformity);
 
 struct Frame {
@@ -274,8 +273,8 @@ const MAPS: u32 = 8192u;
 // A cast-only level drawn inside its surface by its inset, in its surface's w (#425).
 const INSET: u32 = 32768u;
 
-// Issue #425: a band's mask inside its item's margin, carried in the record's `tie` above its
-// rank: bit 8 masked, bit 7 the less detailed band's draw, bits 0 to 6 the blend level of OF.
+// Issue #425: a band's mask in its item's margin, in the record's `tie` above its rank: bit 9 a
+// collection's pair keyed by the pixel alone, 8 masked, 7 the less detailed, 0 to 6 the level.
 const RANK: u32 = 0xfffffu;
 const MASK_SHIFT: u32 = 20u;
 const OF: u32 = 64u;
@@ -298,9 +297,10 @@ fn band_keeps(px: vec2<u32>, key: u32, code: u32) -> bool {
         return true;
     }
     let lower = (code & 128u) != 0u;
-    var h = band_hash(px, key);
+    let k = select(key, 0u, (code & 512u) != 0u);
+    var h = band_hash(px, k);
     if MASKS_INDEPENDENT {
-        h = band_hash(px, key ^ select(0x9e3779b9u, 0x7f4a7c15u, lower));
+        h = band_hash(px, k ^ select(0x9e3779b9u, 0x7f4a7c15u, lower));
     }
     let below = (h % OF) < (code & 127u);
     return below == lower;

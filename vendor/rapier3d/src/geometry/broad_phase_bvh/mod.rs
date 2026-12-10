@@ -200,6 +200,11 @@ impl BroadPhaseBvh {
         }
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): the pair lists a filtered rollback checkpoint compares.
+    pub fn pair_adjacency(&self) -> &[(u32, Vec<ColliderHandle>)] {
+        self.pair_adjacency.entries()
+    }
+
     /// Initializes a new empty broad-phase with the specified strategy for incremental
     /// BVH optimization.
     pub fn with_optimization_strategy(optimization_strategy: BvhOptimizationStrategy) -> Self {
@@ -226,6 +231,11 @@ impl BroadPhaseBvh {
     pub(crate) fn finish_deferred_optimize(&mut self, task: DeferredBvhOptimize) {
         self.tree = task.tree;
         self.workspace = task.workspace;
+    }
+
+    /// DeepBuild patch (windoliver/deepbuild#4039): the tree, whose leaf slots a filtered rollback checkpoint compares.
+    pub fn tree(&self) -> &Bvh {
+        &self.tree
     }
 
     /// Sets the AABB associated to the given collider.

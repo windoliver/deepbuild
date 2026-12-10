@@ -1,0 +1,145 @@
+[
+ {
+  "cmd": "deep install packages/jobs/{unwrap,bake,engine,asset-tools}  →  deep_job {op: \"list\"}",
+  "out": [
+   "unwrap           deepbuild/unwrap       planar-unwrap@1.0.0, xatlas@1.0.0",
+   "bake             deepbuild/bake         deep-bake@1.0.0",
+   "simplify         deepbuild/engine       meshoptimizer@1.3.0",
+   "tangents         deepbuild/engine       mikktspace@1.0.0",
+   "pack             deepbuild/engine       deep-pack@1.0.0",
+   "texture.encode   deepbuild/engine       ktx@4.4.2",
+   "compress         deepbuild/engine       gltfpack@1.3.0",
+   "impostor         deepbuild/asset-tools  impostor-ring@1.0.0",
+   "convex           deepbuild/asset-tools  coacd-wasm@1.0.11",
+   "bone_map         deepbuild/asset-tools  humanoid-map@1.0.0",
+   "retarget         deepbuild/asset-tools  deep-retarget@1.0.0",
+   "convert          deepbuild/asset-tools  (no tool: needs a private runner)",
+   "preview          deepbuild/asset-tools  (no tool: needs a private runner)",
+   "bake.occlusion   deepbuild/asset-tools  (no tool: needs a private runner)",
+   "import.headless  deepbuild/asset-tools  (no tool: needs a private runner)"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"unwrap\", tool: \"xatlas@1.0.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "mesh=6c495a7f4d6a  receipt=87b13c77704f"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"bake\", tool: \"deep-bake@1.0.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "base_color=8ba88387f240  normal=146cab17a497  metallic=701700dee27a  roughness=fd45b45493b1  emission=6e58532dc339  curvature=e3b0c44298fc  receipt=a159e3ecb359"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"pack\", tool: \"deep-pack@1.0.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "orm=1e35f23a30d5  mask_map=e3b0c44298fc  receipt=d89bfc9d8bfd"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"texture.encode\", tool: \"ktx@4.4.2\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "base_color=1d085b57b0f0  emission=73518b8e9845  normal=1677129d06da  orm=f39bc1b473b6  receipt=dcd3482c0f98"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"tangents\", tool: \"mikktspace@1.0.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "mesh=69c6fa7b7e52  receipt=6341cf466f0e"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"simplify\", tool: \"meshoptimizer@1.3.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "lods=02eb9a26cd17  receipt=4606b5a37ae4"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"compress\", tool: \"gltfpack@1.3.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "mesh=fbd9fc51dc06  receipt=67879c58e3bc"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"convex\", tool: \"coacd-wasm@1.0.11\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "hulls=412c778746a1  shapes=49415b8a567d"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"impostor\", tool: \"impostor-ring@1.0.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "atlas=e19b831a8c28  receipt=27b56dd203e7"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"bone_map\", tool: \"humanoid-map@1.0.0\"}  ×2",
+  "out": [
+   "run 1  status done  cache miss  processes 1",
+   "run 2  status done  cache hit  processes 0  same hashes true",
+   "bone_map=fabb534ff0b7"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"retarget\", tool: \"deep-retarget@1.0.0\"}",
+  "out": [
+   "status failed  processes 1",
+   "deep-retarget@1.0.0's output fails retarget's output check animation.loop (missing: no loaded extension registered the check kind animation.loop); nothing was kept, so no item can name it"
+  ],
+  "verdict": "as built in #1915: its output checks animation.loop, contacts and limits are the loop module's, which no package registers yet, so nothing is kept"
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"convert\", tool: \"outside-convert@1.0.0\"}  (no private runner on this Mac)",
+  "out": [
+   "status BLOCKED  processes 0",
+   "{\"status\":\"BLOCKED\",\"cause\":\"convert runs outside-convert@1.0.0 only through the private runner, and no runner plug-in that holds outside-convert@1.0.0 is installed; nothing was sent\",\"ask\":\"ask:01M99FQMPS213BDNM0SJXRCWWQ\"}"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"preview\", tool: \"outside-preview@1.0.0\"}  (no private runner on this Mac)",
+  "out": [
+   "status BLOCKED  processes 0",
+   "{\"status\":\"BLOCKED\",\"cause\":\"preview runs outside-preview@1.0.0 only through the private runner, and no runner plug-in that holds outside-preview@1.0.0 is installed; nothing was sent\",\"ask\":\"ask:01M99FQN7T17B48RXDFAYS8YZJ\"}"
+  ],
+  "verdict": ""
+ },
+ {
+  "cmd": "deep_job {op: \"run\", kind: \"bake.occlusion\", tool: \"outside-occlusion@1.0.0\"}  (no private runner on this Mac)",
+  "out": [
+   "status BLOCKED  processes 0",
+   "{\"status\":\"BLOCKED\",\"cause\":\"bake.occlusion runs outside-occlusion@1.0.0 only through the private runner, and no runner plug-in that holds outside-occlusion@1.0.0 is installed; nothing was sent\",\"ask\":\"ask:01M99FQNRJXBYGQJHV5ZJDY2FD\"}"
+  ],
+  "verdict": ""
+ }
+]

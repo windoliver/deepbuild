@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show and runs it on scenes of up to 20 logic items asking physics.query_sync@1 inside their steps; cuboid-rays asks 8,000 rays over two runs", "slow": ["cuboid-rays.test.ts"] }

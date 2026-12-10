@@ -4,6 +4,7 @@ pub struct Renderer {
     pub(super) planted: Planted,
     /// The buffer #1903's planted `uploads_every_transform` writes every item's transform into.
     pub(super) planted_transforms: Option<wgpu::Buffer>,
+    pub(super) planted_kept: Option<wgpu::Texture>,
     /// The diagnostic views' pipelines (#427), made on first use.
     pub(super) diag: Option<Box<diag::Pipes>>,
     /// Motion blur by velocity (#419): its pipelines, and this frame's pass when it blurs.
@@ -111,6 +112,8 @@ pub struct Renderer {
     /// Each solid's rank by ID (#421), ranked again each frame (#450); and which way the planted
     /// ties_by_submission submits this frame.
     pub(super) ties: crate::ties::Ties,
+    pub(super) spare_draws: Vec<(String, String, String, u32)>,
+    pub(super) draw_key: (String, Shape),
     pub(super) flip: bool,
     pub(super) tone_buffer: wgpu::Buffer,
     /// What each per-frame uniform last uploaded (#1903).
@@ -119,9 +122,9 @@ pub struct Renderer {
     /// What the passes after the finish cover this frame (their layer, which the view holds), as
     /// the output pass's undithered mask; one clear texel with none (#418).
     pub(super) covered: (Option<std::sync::Arc<[u8]>>, wgpu::TextureView),
-    pub(super) mesh_pipeline: wgpu::RenderPipeline,
+    pub(super) mesh_pipeline: lanes::Made,
     /// The opaque material solids' pipelines culling back faces, and front faces (mirrored).
-    pub(super) mesh_culled: [wgpu::RenderPipeline; 2],
+    pub(super) mesh_culled: [lanes::Made; 2],
     /// The solids' pipeline in a frame with a capped cutaway, its caps at their plane's depth,
     /// compiled the first time one draws; and whether this frame has one (#424).
     pub(super) cut_pipeline: Option<wgpu::RenderPipeline>,
@@ -311,9 +314,9 @@ impl Renderer {
 
 /// The pass that draws thin lines and outlines at full size after the upscale (#386).
 pub(super) struct Outlines {
-    pub(super) pipeline: wgpu::RenderPipeline,
+    pub(super) pipeline: lanes::Made,
     /// The screen-size labels' pass after the upscale, over the same frame and depth (#1174).
-    pub(super) labels: wgpu::RenderPipeline,
+    pub(super) labels: lanes::Made,
     pub(super) layout: wgpu::BindGroupLayout,
     /// The camera over the full-size slot, and over the internal size (the planted programs').
     pub(super) display: wgpu::Buffer,
