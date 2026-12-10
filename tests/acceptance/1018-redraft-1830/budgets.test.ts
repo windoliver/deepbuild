@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 import {
   AC6, REPO, bench, carriedOrFail, cleanup, figures, fixed, mergeBase, mergeBaseSide, pairs, resolution, seed, stopHub, thisSide,
-  type Bench, type Figures, type PairSample,
+  type Bench, type Idle, type Figures, type PairSample,
 } from '../1018/redraft-ac6/helpers.ts';
 
 const LIMIT_MS = 5;
@@ -40,17 +40,24 @@ interface Load { start: number; end: number }
 interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; margin?: number; reason?: string }
 interface Benchmark {
   fingerprint(): Record<string, unknown>;
-  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[] }): Judged;
+  idleMark(): IdleMark;
+  idleSince(mark: IdleMark): Idle;
+  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[]; idle?: Idle[] }): Judged;
 }
+interface IdleMark { at: number; ticks: unknown }
+const IDLE_READ_MS = 1_000;
 const benchmark = () => import(join(REPO, 'scripts/benchmark.mjs')) as Promise<Benchmark>;
 
 /**
  * Why this machine can't time a budget now, as judgeLimit reads it: its fingerprint, and the load read now standing in
  * for each run's start and end. Null when it can. The runs it judges are placeholders; only its reason is read.
  */
-function unfit({ judgeLimit }: Benchmark, machine: Record<string, unknown>): string | null {
+function unfit({ idleMark, idleSince, judgeLimit }: Benchmark, machine: Record<string, unknown>): string | null {
+  const mark = idleMark();
+  let idle = idleSince(mark);
+  while (idle === null && performance.now() < mark.at + IDLE_READ_MS) idle = idleSince(mark); // deadline: the core counters are read again only until they span the benchmark's 100 ms floor, so unreadable counters end as INCONCLUSIVE rather than a hang
   const now = loadavg()[0]!;
-  const verdict = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: machine, loads: Array.from({ length: RUNS }, () => ({ start: now, end: now })) });
+  const verdict = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: machine, loads: Array.from({ length: RUNS }, () => ({ start: now, end: now })), idle: Array.from({ length: RUNS }, () => idle) });
   return verdict.status === 'PASS' ? null : verdict.reason ?? verdict.status;
 }
 
