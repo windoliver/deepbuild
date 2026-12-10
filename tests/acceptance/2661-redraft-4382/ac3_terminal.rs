@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use deep_shell::ui::test::TestWindowExt as _;
-use deep_shell::ui::{AppContext as _, TestAppContext};
+use deep_shell::ui::TestAppContext;
 use serde_json::{json, Value};
 
 use crate::hub::{record_answer, StandIn};

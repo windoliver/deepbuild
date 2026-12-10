@@ -464,6 +464,10 @@ impl<'a> Hub<'a> {
             list.extend(raised.iter().flatten().map(|i| i.to_json()));
             list.extend(deep_canvas_input::actions::raised_at(doc, t));
         }
+        let readings = number_readings(&mut self.shown_before, &e.doc, evaluated.document(), &view);
+        if !readings.is_empty() {
+            reply["readings"] = json!(readings);
+        }
         if !e.arrays.is_empty() {
             // #497: each named array as this frame read it.
             let read: Map<String, Value> = e
@@ -838,6 +842,7 @@ impl<'a> Hub<'a> {
         let mut out = Vec::with_capacity(f.count);
         let mut revised_now = false;
         let mut seen = BTreeMap::new();
+        let mut readings = Vec::new();
         // #553: the net module works in a frame only for a piece with a net item.
         let mut net = self.has_net(&f.doc);
         let reported = self.planted(crate::hub::Planted::FramesReportNodesInUiMs);
@@ -872,7 +877,7 @@ impl<'a> Hub<'a> {
             let Some(session) = self.sessions.get_mut(&f.doc) else {
                 break;
             };
-            let view = session_view(session, &Map::new());
+            let view = session_view(session, &f.view);
             let mapping = thread_cpu_ns();
             let before = f
                 .timings
@@ -956,6 +961,12 @@ impl<'a> Hub<'a> {
             }
             frame["ui_ms"] = json!(ui as f64 / 1e6);
             out.push(frame);
+            readings.extend(number_readings(
+                &mut self.shown_before,
+                &f.doc,
+                self.sessions[&f.doc].document(),
+                &view,
+            ));
         }
         // #857: each background job's frames from its start to this reply.
         let background: Vec<Value> = self
@@ -970,7 +981,8 @@ impl<'a> Hub<'a> {
             })
             .collect();
         let threads = self.sessions.get(&f.doc).map(|s| s.threads());
-        let mut reply = json!({"threads": threads, "frames": out, "background": background});
+        let mut reply = json!({"threads": threads, "frames": out, "background": background,
+                               "readings": readings});
         if !revised.is_null() {
             reply["revised"] = revised;
         }
@@ -1134,6 +1146,43 @@ fn shape_ahead(document: &Value) -> Vec<Pending> {
         }
     }
     out
+}
+
+fn number_readings(
+    shown_before: &mut BTreeMap<String, crate::played::ShownBefore>,
+    doc: &str,
+    document: Option<&Value>,
+    view: &[Value; 6],
+) -> Vec<Value> {
+    let locale = view[deep_canvas::schedule::LOCALE].as_str().unwrap_or("en");
+    let before = shown_before.entry(doc.to_string()).or_default();
+    if before.number_locales.contains(locale) {
+        return Vec::new();
+    }
+    let Some(read) =
+        document.and_then(|d| deep_canvas_marks::scene::number_marks::view_readings(d, locale))
+    else {
+        return Vec::new();
+    };
+    before.number_locales.insert(locale.to_string());
+    read.iter()
+        .map(|i| {
+            let mut r = json!({"reading": i.code});
+            for (k, v) in i.actual.as_object().into_iter().flatten() {
+                r[k] = v.clone();
+            }
+            r
+        })
+        .collect()
+}
+
+pub(crate) fn view_of(c: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let view = match c.get("view") {
+        None => Map::new(),
+        Some(v) => v.as_object()?.clone(),
+    };
+    let known = |k: &String| k == "locale" || k == "reduced_motion";
+    view.keys().all(known).then_some(view)
 }
 
 /// The view a frame reads: the session's current revision's defaults, with the call's locale

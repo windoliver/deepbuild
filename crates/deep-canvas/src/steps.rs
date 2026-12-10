@@ -1071,9 +1071,8 @@ pub fn cells(p: &[f64], seed: u32, jitter: f64, metric: Metric, period: [u32; 3]
     best
 }
 
-/// The most points a `spline@1` takes, and the pieces its table holds.
+/// The most points a `spline@1` takes.
 pub const SPLINE_POINTS: usize = 16;
-pub const SPLINE_PIECES: usize = SPLINE_POINTS - 1;
 
 /// A `spline@1`'s points, checked: 2 to 16 `[x, y]` pairs of finite numbers, x strictly rising.
 pub fn spline_points(v: &Value) -> Result<Vec<[f64; 2]>, String> {

@@ -65,7 +65,9 @@ pub fn of_hits(kind: &str, hits: &[crate::backend::Hit], step: u64) -> Reading {
         "overlap" => Some(ids.len() as f64),
         _ => hits.first().map(|x| x.distance),
     };
-    let uses = hits.iter().map(|h| json!({"body": h.shape.body, "index": h.shape.index}));
+    let uses = hits
+        .iter()
+        .map(|h| json!({"body": h.shape.body, "index": h.shape.index}));
     Reading {
         value,
         step,

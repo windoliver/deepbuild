@@ -11,7 +11,7 @@
 //! `ns_per_glyph_warm`: a frame is charged the warm cost, since a text is shaped once and its run
 //! reused from the shaped-run cache, and the cold cost decides whether shaping leaves the UI thread.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
@@ -410,15 +410,26 @@ impl Estimate {
 }
 
 /// The items a warm frame evaluates (canvas primitives: Invalidation and damage, "CPU O(dirty)"):
-/// those an item operator reading the time applies to, as a channel moves them, with the items
-/// whose params name one of them or that hang from one, as a flag per item in item order. `None`
-/// when nothing moves: a still document draws only when it shows or changes, and that frame
-/// evaluates every item.
-fn moving(item_ops: &[&SealedOp], facts: &Facts<'_>, ids: &[&str]) -> Option<Vec<bool>> {
+/// those an item operator reading the time or a document array written from it applies to, as a
+/// channel moves them, with the items whose params name one of them or that hang from one, a flag
+/// per item in item order. `None` when nothing moves: a still document draws only when it shows
+/// or changes, and that frame evaluates every item.
+fn moving(
+    doc: &Value,
+    sealed: &Sealed,
+    item_ops: &[&SealedOp],
+    facts: &Facts<'_>,
+    ids: &[&str],
+) -> Option<Vec<bool>> {
+    let over_time = written_over_time(doc, sealed);
     let timed: Vec<usize> = item_ops
         .iter()
         .enumerate()
-        .filter(|(_, o)| o.op.reads.iter().any(|r| r == "t"))
+        .filter(|(_, o)| {
+            o.op.reads
+                .iter()
+                .any(|r| r == "t" || over_time.contains(r.as_str()))
+        })
         .map(|(k, _)| k)
         .collect();
     let n = item_ops.len();
@@ -443,6 +454,35 @@ fn moving(item_ops: &[&SealedOp], facts: &Facts<'_>, ids: &[&str]) -> Option<Vec
         }
     }
     Some(dirty)
+}
+
+fn written_over_time<'s>(doc: &Value, sealed: &'s Sealed) -> BTreeSet<&'s str> {
+    let document_ops: Vec<&SealedOp> = sealed
+        .ops
+        .iter()
+        .filter(|o| {
+            o.op.per == Per::Document
+                && o.op.run.is_some()
+                && !is_check_phase(&o.op.phase)
+                && o.op.applies.is_none_or(|a| a(doc, "", &Value::Null))
+        })
+        .collect();
+    let mut arrays = BTreeSet::new();
+    loop {
+        let before = arrays.len();
+        for o in &document_ops {
+            if o.op
+                .reads
+                .iter()
+                .any(|r| r == "t" || arrays.contains(r.as_str()))
+            {
+                arrays.extend(o.op.writes.iter().map(String::as_str));
+            }
+        }
+        if arrays.len() == before {
+            return arrays;
+        }
+    }
 }
 
 /// An item as the estimate reads it on its own: its place in the document, its ID and itself.
@@ -628,7 +668,7 @@ pub(crate) fn estimate_by(
             f.drawn[i] += size.vertices;
         }
     }
-    let evaluated = moving(&item_ops, &f, &ids);
+    let evaluated = moving(doc, sealed, &item_ops, &f, &ids);
     let mut by_item = vec![0.0; items.len()];
     let mut parts: Vec<ItemCost> = ids
         .iter()

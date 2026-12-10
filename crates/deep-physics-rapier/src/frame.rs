@@ -1,5 +1,5 @@
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 const MAGIC: &[u8; 4] = b"dpk1";
 const RAW: u8 = 0;

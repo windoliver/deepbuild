@@ -84,7 +84,10 @@ impl Change {
 }
 
 pub fn yaw([x, y, z, w]: [f64; 4]) -> f64 {
-    ops::deg(ops::atan2(2.0 * (x * z + w * y), 1.0 - 2.0 * (x * x + y * y)))
+    ops::deg(ops::atan2(
+        2.0 * (x * z + w * y),
+        1.0 - 2.0 * (x * x + y * y),
+    ))
 }
 
 fn length(v: &[f64]) -> f64 {

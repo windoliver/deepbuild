@@ -1,0 +1,52 @@
+Base run of tests/acceptance/5067 at 0f62291e0 (origin/main ee28b7f5b + this suite), macOS 27.2.1, Mac18,1, Node 24.22, 2026-12-09 21:58Z (Mac line run b5067c).
+1-minute load 15 at start. deep-drive and deep-app, plain and env-plants, built before the suite.
+Command: node node_modules/vitest/vitest.mjs run --root tests/acceptance/5067 --no-file-parallelism --testTimeout=1800000
+Result: the two wrong-program tests fail at their assertions (the base has no plants). The three criterion tests pass on the base:
+- the replica's launch drew its two opening frames forced, so no row view was ever reused stale there; this change makes a dirty-mode launch request its second frame, as a real window does, and the twin redraw-reuses-stale is the reverted fix;
+- the real app's accessibility tree carried the slots' widths while its window showed the rows without kind or time (before-light.png and before-dark.png of the same run), so that test is proven on the twin first-unmeasured-unplanted only.
+
+ RUN  v5.0.5 ~/mac-runs/b5067c.noindex/tests/acceptance/5067
+
+ ❯ first.test.ts (3 tests | 1 failed) 17324ms
+   ❯ C1 #5067.d6e4bf84 the rows a window first draws have their kind and time (3)
+     × C1 #5067.d6e4bf84 wrong program: a planted first ask row drawn with its kind word and time 0 wide fails, naming the row 1088ms
+ ❯ cut.test.ts (2 tests | 1 failed) 7514ms
+   ❯ C2 #5067.500e89bc a title cut to its room ends in an ellipsis, never clipped mid-letter (2)
+     × C2 #5067.500e89bc wrong program: a planted first ask row whose title is fitted to more room than its slot has fails, naming the row 1096ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  cut.test.ts > C2 #5067.500e89bc a title cut to its room ends in an ellipsis, never clipped mid-letter > C2 #5067.500e89bc wrong program: a planted first ask row whose title is fitted to more room than its slot has fails, naming the row
+AssertionError: the planted row clips its title mid-letter, and its failure names it: expected '' to match /^row ask:01M9ECTMCXS9HPVZP8H42GKPKS …/m
+
+- Expected:
+/^row ask:01M9ECTMCXS9HPVZP8H42GKPKS \("[^"]+"\) draws (no whole string in its title slot|its title "[^"]*" clipped mid-letter|"[^"]*" past its title slot's edge)/m
+
++ Received:
+""
+
+ ❯ cut.test.ts:40:105
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  first.test.ts > C1 #5067.d6e4bf84 the rows a window first draws have their kind and time > C1 #5067.d6e4bf84 wrong program: a planted first ask row drawn with its kind word and time 0 wide fails, naming the row
+AssertionError: the planted row draws its kind word in a slot 0 wide, and its failure names it: expected '' to match /^row ask:01M9ECT3T0B19N6FCMPCMECFP7 …/m
+
+- Expected:
+/^row ask:01M9ECT3T0B19N6FCMPCMECFP7 \("[^"]+"\) at the first frame draws its kind word "[^"]+" in a slot 0 wide/m
+
++ Received:
+""
+
+ ❯ first.test.ts:36:115
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 3 passed (5)
+   Start at  13:58:28
+   Duration  25.43s (tests 98%, transform 1%)
+
