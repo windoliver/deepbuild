@@ -1234,6 +1234,8 @@ pub struct StringRule {
 pub struct NumberRule {
     pub min: Option<f64>,
     pub max: Option<f64>,
+    pub exclusive_min: Option<f64>,
+    pub exclusive_max: Option<f64>,
 }
 
 pub struct ArrayRule {
@@ -1303,7 +1305,12 @@ impl Rule for StringRule {
 impl Rule for NumberRule {
     fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
         match node.number() {
-            Some(n) if self.min.is_some_and(|m| n < m) || self.max.is_some_and(|m| n > m) => {
+            Some(n)
+                if self.min.is_some_and(|m| n < m)
+                    || self.max.is_some_and(|m| n > m)
+                    || self.exclusive_min.is_some_and(|m| n <= m)
+                    || self.exclusive_max.is_some_and(|m| n >= m) =>
+            {
                 refused(at, "out of range")
             }
             _ => Ok(()),
