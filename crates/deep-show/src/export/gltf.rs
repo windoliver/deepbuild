@@ -331,6 +331,14 @@ impl Hub<'_> {
     }
 }
 
+fn turned(mut d: decoded::Decoded) -> decoded::Decoded {
+    for corners in d.indices.as_chunks_mut::<3>().0 {
+        let lowest = (0..3).min_by_key(|&k| corners[k]).unwrap_or(0);
+        corners.rotate_left(lowest);
+    }
+    d
+}
+
 fn quantization(plain: &[u8], packed: &[u8], steps: &BTreeMap<usize, f32>, plan: &Plan, output: &str) -> Vec<Value> {
     let issue = |mesh: usize, attribute: &str, what: String| {
         let ids: BTreeSet<&str> = plan.nodes.iter().filter(|n| n.mesh == Some(mesh)).map(|n| n.item.as_str()).collect();
@@ -347,7 +355,7 @@ fn quantization(plain: &[u8], packed: &[u8], steps: &BTreeMap<usize, f32>, plan:
     let mut out = Vec::new();
     for (mesh, m) in plan.meshes.iter().enumerate() {
         for k in 0..m.prims.len() {
-            let (Ok(a), Ok(b)) = (source.primitive(mesh, k), unpacked.primitive(mesh, k)) else {
+            let (Ok(a), Ok(b)) = (source.primitive(mesh, k).map(turned), unpacked.primitive(mesh, k).map(turned)) else {
                 out.push(issue(mesh, "primitives", format!("output {output}'s mesh {mesh} primitive {k} doesn't read back")));
                 continue;
             };
