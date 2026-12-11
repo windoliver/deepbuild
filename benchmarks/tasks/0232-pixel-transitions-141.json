@@ -1,0 +1,16 @@
+{
+  "id": "pixel-transitions-141",
+  "command": [
+    "node",
+    "tests/acceptance/195/jobs/budget-run.mjs",
+    "transitions"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 2000
+  },
+  "initialReason": "Issue #195 first measurement (#195.d0a5fda4): the merge base has no tiles.transitions job. One run of the transitions tool as the hub runs it, floor, wall and water with corners_and_sides, 47 tiles for each of three pairs, from Node's start to its outputs; the issue caps it at 2 s on a reference Mac. One reading on the PR's Mac at load 47: the tool 163 ms, the command 0.35 s. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#195.d0a5fda4"
+  ]
+}
