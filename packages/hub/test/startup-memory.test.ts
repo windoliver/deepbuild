@@ -70,6 +70,15 @@ it("deep mcp loads what serves its client: no contracts, and Codex's settings fo
   expect(served('codex-mcp-client')).toContain('packages/hub/dist/codex-settings.js');
 }, 60_000);
 
+it('deep mcp starts and lists its tools without loading SQLite or crypto', () => {
+  const home = mkdtempSync(join(dir, 'mcp-list-'));
+  const log = join(home, 'loads.log');
+  const asked = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-code' } } }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }];
+  const ran = spawnSync(process.execPath, ['--import', LOADS, CLI, 'mcp'], { cwd: home, env: { ...process.env, HOME: home, DEEP_TEST_LOADS: log }, input: asked.map((m) => `${JSON.stringify(m)}\n`).join(''), encoding: 'utf8' });
+  expect(ran.stdout, 'deep mcp listed its tools').toContain('"deep_wait"');
+  expect(loaded(log).map((l) => l.url).filter((url) => url === 'node:crypto' || url.includes('/better-sqlite3/'))).toEqual([]);
+}, 60_000);
+
 it("the asks core reads a long log at its open without growing a hub thread's heap", () => {
   const at = (path: string): string => JSON.stringify(pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href);
   const ledger = join(mkdtempSync(join(dir, 'long-log-')), 'ledger.db');
