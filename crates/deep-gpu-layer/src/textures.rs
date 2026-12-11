@@ -28,7 +28,7 @@ pub static READY: Gauge = Gauge::new("Made::ready", Place::Heap, 512, 512_000_00
 /// level a mask keeps.
 type Ready = (Arc<Texels>, String, Value);
 
-/// What the run's decode worker made, by `<map key>:<role>`.
+/// What the run's decode worker made, by `<map key>:<role>:<transcoder>` (#1996).
 pub struct Made {
     pub decoder: Option<Helper>,
     // cache: entries 512, bytes 512_000_000
@@ -94,7 +94,7 @@ pub fn prepare(
     app.made.ready.turn();
     for (map, of) in map_uses(scene) {
         let role = role(&of, planted);
-        let key = format!("{map}:{role}");
+        let key = format!("{map}:{role}:{}", deep_codecs::maps::TRANSCODER);
         let sha = &of.sha;
         let transcoded = !app.made.ready.touch(&key);
         if transcoded {

@@ -16,7 +16,7 @@ import { BlockList, createConnection, isIP, type AddressInfo, type LookupFunctio
 import { Agent } from 'undici';
 import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
-import { keychainDelete, keychainGet, keychainSet } from '@deepbuild/supervisor';
+import { keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
 import type { Entry, Ext, HostGrant, Manifest } from './host-types.js';
 import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
@@ -620,33 +620,34 @@ export function keychainStore(keychain?: string): SecretStore {
     },
   };
 }
-const SECRET_TOOL = '/usr/bin/secret-tool';
 /**
- * The Secret Service on Linux, through secret-tool: a value goes on its standard input and comes back on its standard
- * output, never on a command line another process could read, under the attributes the Keychain's item names.
+ * The Secret Service on Linux, over the session bus through the supervisor's helper: a value crosses its pipe, never a
+ * command line another process could read, under the attributes the Keychain's item names.
  */
 export function secretServiceStore(): SecretStore {
-  const item = (key: string): string[] => { if (!/^[A-Za-z0-9._/-]+$/.test(key)) throw Error(`${key} isn't a secret's key`); return ['service', SERVICE, 'account', key]; };
-  const run = (args: string[], input?: string): Promise<{ code: number; out: string; err: string }> => new Promise((done) => {
-    const child = execFile(SECRET_TOOL, args, { timeout: 10_000 }, (error, out, err) => done({ code: error ? Number((error as { code?: unknown }).code ?? 1) : 0, out, err }));
-    child.stdin?.on('error', () => undefined);
-    child.stdin?.end(input ?? '');
-  });
+  const named = (key: string): string => { if (!/^[A-Za-z0-9._/-]+$/.test(key)) throw Error(`${key} isn't a secret's key`); return key; };
+  const why = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 200);
   return {
     async get(key) {
-      const { code, out, err } = await run(['lookup', ...item(key)]);
-      // Exit 1 with nothing said is an item that isn't there.
-      if (code === 1 && !err.trim()) return undefined;
-      if (code !== 0) throw Error(`the Secret Service didn't read ${key}: ${err.trim().slice(0, 200)}`);
-      return out;
+      try {
+        return await secretServiceGet(SERVICE, named(key));
+      } catch (error) {
+        throw Error(`the Secret Service didn't read ${key}: ${why(error)}`);
+      }
     },
     async set(key, value) {
-      const { code, err } = await run(['store', `--label=DeepBuild ${key}`, ...item(key)], value);
-      if (code !== 0) throw Error(`the Secret Service didn't keep ${key}: ${err.trim().slice(0, 200)}`);
+      try {
+        await secretServiceSet(SERVICE, named(key), `DeepBuild ${key}`, value);
+      } catch (error) {
+        throw Error(`the Secret Service didn't keep ${key}: ${why(error)}`);
+      }
     },
     async delete(key) {
-      const { code, err } = await run(['clear', ...item(key)]);
-      if (code !== 0 && err.trim()) throw Error(`the Secret Service didn't remove ${key}: ${err.trim().slice(0, 200)}`);
+      try {
+        await secretServiceDelete(SERVICE, named(key));
+      } catch (error) {
+        throw Error(`the Secret Service didn't remove ${key}: ${why(error)}`);
+      }
     },
   };
 }

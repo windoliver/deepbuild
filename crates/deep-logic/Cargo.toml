@@ -75,6 +75,18 @@ path = "../../tests/acceptance/2662/goldens.rs"
 name = "acceptance_4471_rollback_occurrences"
 path = "../../tests/acceptance/4471/rollback_occurrences.rs"
 
+[[test]]
+name = "acceptance_4471_v128_hash"
+path = "../../tests/acceptance/4471/v128_hash.rs"
+
+[[test]]
+name = "acceptance_3977_v128_store_rollback"
+path = "../../tests/acceptance/3977/v128_store_rollback.rs"
+
+[[test]]
+name = "acceptance_3977_v128_global_save"
+path = "../../tests/acceptance/3977/v128_global_save.rs"
+
 # deep-canvas-sandbox's one test of #2662, here because the canvas lint reads only files inside that crate.
 [[test]]
 name = "acceptance_2662_check_allocations"
