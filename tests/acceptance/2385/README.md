@@ -25,7 +25,14 @@ the side above). It has no precedence there (every side or corner takes its neig
 whatever the sides beside it hold, and where no tile matches takes any tile of the cell's terrain by hash(seed, cell)
 instead of refusing. It checks no label count and keeps a tile no cell could take. `check` with `timing: true` answers
 `timing.rank_ms` and nothing about the expansion. `tiles.transitions` with `sides` writes rows of `{name, pair, mask,
-terrain}` with no labels, its full mask of terrain b. `BASE-FAILURE.txt` is the run at the base, when one ran.
+terrain}` with no labels, its full mask of terrain b.
+
+So two tests pass at the base, as guards of behaviour that must not change (design: Proven on the base): AC2's two
+fixtures (grass is last in precedence there, and each cell's fallback has one tile to take) and AC6's unlabelled
+floor (the fallback picks by hash(seed, cell)). AC1's first test passes its `sides` and `corners` clauses at the base,
+which reads those orders already, and fails on `corners_and_sides`; its twin is what holds the order. Every other test
+fails at the base, each twin with `bad_input`, and AC8's hex test reads `INCONCLUSIVE:` off a reference Mac at rest.
+`BASE-FAILURE.txt` is that run.
 
 ## Run them
 
