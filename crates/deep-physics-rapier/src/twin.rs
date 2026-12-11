@@ -74,6 +74,8 @@ pub enum Twin {
     SlidingHeldByStatic,
     RestingHeldByKinetic,
     SlipFromEndState,
+    PairRowsIgnored,
+    EveryPairHooked,
     InertiaTwice,
     FrictionZero,
     AngularDamped,
