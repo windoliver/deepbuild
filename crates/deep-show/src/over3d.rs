@@ -305,6 +305,8 @@ impl Hub<'_> {
     ) -> Result<Vec<u8>, Unfit> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
+        let disclosed = self.disclosed(doc, t, size)?;
+        let doc = disclosed.as_ref().map_or(doc, |(d, _)| d);
         let (mut rgba, scene) = self.painted3d(doc, t, size)?;
         let shown = crate::shared::drawable(doc);
         let overlays = deep_canvas_scene3d::views::framed(doc);

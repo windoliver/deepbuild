@@ -323,6 +323,17 @@ impl Played {
         &self.doc
     }
 
+    pub fn shown(&self) -> std::borrow::Cow<'_, Value> {
+        use deep_canvas::document::variants;
+        if self.doc.get("variants").is_none() {
+            return std::borrow::Cow::Borrowed(&self.doc);
+        }
+        std::borrow::Cow::Owned(variants::applied(
+            &self.doc,
+            &variants::picks_at(&self.doc, self.t()),
+        ))
+    }
+
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
     /// frame reads.
     pub fn set_recorded(&mut self, readings: BTreeMap<String, Value>) {

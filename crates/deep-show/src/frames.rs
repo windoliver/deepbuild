@@ -22,6 +22,7 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
+pub(crate) mod disclosure;
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
@@ -556,13 +557,12 @@ impl<'a> Hub<'a> {
             }
         }
         if e.texts {
-            reply["texts"] = Value::Object(
-                drawing
-                    .as_ref()
-                    .and_then(|d| d.drawing.as_deref())
-                    .map(crate::film_audit::drawn_texts)
-                    .unwrap_or_default(),
-            );
+            let mut texts = (drawing.as_ref())
+                .and_then(|d| d.drawing.as_deref())
+                .map(crate::film_audit::drawn_texts)
+                .unwrap_or_default();
+            texts.extend(self.disclosed_texts(document.as_ref(), t));
+            reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
         if e.shown {
