@@ -46,9 +46,10 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
+import { noticed, versionRefusal } from './line-replies.js';
 import { disk, testVfs } from './vfs.js';
 import { endPromotion, type Notice, settlePromotion, versionsOf } from './promotion.js';
 import { restoreShippedEntries, writeHookTables, writeRules } from './guards.js';
@@ -176,17 +177,8 @@ type Obj = Record<string, unknown>;
  * The connection as one call of a deprecated method sees it: its reply line carries the notice beside its result.
  * Every other property reads and writes through to the connection itself.
  */
-function noticed<C extends object>(conn: C & { write(value: Obj): void }, id: unknown, notice: DeprecatedNotice): C {
-  const write = (value: Obj): void => conn.write(value.id === id && 'result' in value ? { ...value, deprecated: notice } : value);
-  return new Proxy(conn, {
-    get: (target, key) => (key === 'write' ? write : Reflect.get(target, key, target)),
-    set: (target, key, value) => Reflect.set(target, key, value, target),
-  });
-}
 /** A file's identity, size and times, so a change is read once, one to its mode alone included; 'none' while it is missing. */
 const fileKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return 'none'; } };
-const versionRefusal = (value: Obj): Refusal =>
-  refusal('v' in value ? 'const' : 'required', '/v', 'Send every line with "v": 1, the socket protocol version.', value.v);
 
 
 /**

@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-logic --test acceptance_2662_check_allocations › ac4_a_check_of_a_1_mb_program_with_2000_functions_makes_2000_fewer_allocations",
+      "note": "",
+      "reason": "retired by #3977: its defect vector_in_function_1500 is a v128.const, which the subset admits since #3977, so that program is no longer refused as fixtures/check-1mb.json records; the admitted program's rewrite, the other four defects' answers and the allocation count are unchanged",
+      "approval": "#3977, whose scope admits fixed-width v128 into sandbox@1's subset and so contradicts this test; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

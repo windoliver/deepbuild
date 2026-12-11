@@ -151,7 +151,7 @@ fn config(faults: Faults, pooled: bool) -> Config {
         .consume_fuel(faults.wasmtime_fuel)
         .epoch_interruption(true)
         .max_wasm_stack(NATIVE_STACK)
-        .wasm_simd(false)
+        .wasm_simd(true)
         .wasm_relaxed_simd(false)
         .wasm_tail_call(false)
         .wasm_multi_memory(false)
