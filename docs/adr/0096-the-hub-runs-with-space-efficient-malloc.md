@@ -21,3 +21,8 @@ Status: accepted (#2677). Criterion 1 holds a hub started on #16's 30-day record
 ## The children's thread
 
 - **The thread that starts the core's child processes loads only its own module and Node's.** `packages/hub/src/children-worker.ts` imported `children.ts` for its side effects, and with it `@deepbuild/supervisor` for one constant. The tables those side effects fill belong to the thread that runs them, and the table the core audits at exit is the core's own (`tests/acceptance/1906/exit`). The core starts the thread at the first CLI connection, `deep hub start`'s own health call, and keeps it: it held 9.6 MB of heap in a hub on the 30-day record. `packages/hub/test/startup-memory.test.ts` lists what it loads to run a child.
+
+## The waits read
+
+- **The core thread sheds after it answers the waits read.** `packages/hub/src/core-worker.ts`, `waits`: the event loop asks once, as it opens, for how long each command took and the turns and calls still running, and `waitsFromRecord` reads them from the record. On the 30-day record that read took the core's used heap from 24.6 to 31.7 MB in 36 ms, after the core had shed its start, and with idle collections off the garbage stayed until some later allocation happened to collect it. Five starts at a one-minute load of 7 to 12 read 86.36 MB at the median, where the base reads 98.6 MB; a collection 14 s after start took the core's used heap from 32.8 to 24.7 MB and the footprint read 75.8 to 76.7 MB.
+- **It is one full collection, once a process.** The event loop asks for the waits only as it opens.
