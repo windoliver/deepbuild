@@ -1,0 +1,21 @@
+{
+  "id": "hub-idle-all",
+  "command": [
+    "node",
+    "benchmarks/hub.mjs",
+    "idle-all"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "report.allWakeupsPerSecond": 5,
+    "report.allCpuMsPerSecond": 1,
+    "report.allInstructionsPerSecond": 2000000,
+    "report.allCpuPercent": 0.1,
+    "report.hubCpuPercent": 0.5
+  },
+  "initialReason": "TBD",
+  "criteria": [
+    "#2676.679988c8",
+    "#2676.f5d101d9"
+  ]
+}

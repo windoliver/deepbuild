@@ -628,6 +628,15 @@ class AsksCore implements Asks {
 
   batchDue(): Promise<boolean> { return this.exclusive(async () => this.showing.batchDue(this.options.now())); }
   routeDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); const now = this.options.now(); return this.offline.size > 0 || this.open().some((a) => secondRouteDue(a, now)); }); }
+  dueAt(): Promise<number | null> {
+    return this.exclusive(async () => {
+      await this.sync();
+      const now = this.options.now();
+      const at = Math.min(this.showing.batchAt(now), this.heldUntil() ?? Infinity, ...this.open().flatMap((a) => [typeof a.data.deadline === 'number' ? a.data.deadline : Infinity, nextRoute(a)?.at ?? Infinity]));
+      return Number.isFinite(at) ? at : null;
+    });
+  }
+  checkDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); return this.open().some((a) => a.data.kind === 'unblock' && (a.block !== undefined || chatThread(a.data) !== undefined)); }); }
 
   card(handle: string): Promise<Card> {
     return this.exclusive(async () => {
@@ -1997,7 +2006,7 @@ export async function openAsks(options: AsksOptions): Promise<Asks> {
   await core.tick();
   // Plain functions, so a caller can wrap one method and keep the rest.
   return {
-    raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), routeDue: core.routeDue.bind(core), card: core.card.bind(core), handTo: core.handTo.bind(core), handOn: core.handOn.bind(core),
+    raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), routeDue: core.routeDue.bind(core), checkDue: core.checkDue.bind(core), dueAt: core.dueAt.bind(core), card: core.card.bind(core), handTo: core.handTo.bind(core), handOn: core.handOn.bind(core),
     needsYou: core.needsYou.bind(core), holds: core.holds.bind(core), authorized: core.authorized.bind(core),
     beforeStep: core.beforeStep.bind(core), batch: core.batch.bind(core), approveBatch: core.approveBatch.bind(core),
     later: core.later.bind(core), laterBefore: core.laterBefore.bind(core), undo: core.undo.bind(core), holding: core.holding.bind(core), stepHeld: core.stepHeld.bind(core), heldUntil: core.heldUntil.bind(core), inbox: core.inbox.bind(core), stillFails: core.stillFails.bind(core), signIn: core.signIn.bind(core),

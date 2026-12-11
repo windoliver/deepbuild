@@ -613,6 +613,10 @@ fn read_line<S: remote::Timed>(reader: &mut BufReader<S>, deadline: Option<Insta
     if reader.get_ref().read_timeout(left).is_err() {
         return Got::Closed;
     }
+    read_now(reader)
+}
+
+fn read_now(reader: &mut impl BufRead) -> Got {
     let mut line = String::new();
     match reader.read_line(&mut line) {
         Ok(n) if n > 0 && line.ends_with('\n') => Got::Line(line),

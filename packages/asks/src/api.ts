@@ -145,6 +145,8 @@ export interface Asks {
   /** Whether one of your batch times has come since the asks were last shown, by your settings as they are now: the hub's beat ticks then, with nothing else due. */
   batchDue(): Promise<boolean>;
   routeDue(): Promise<boolean>;
+  checkDue(): Promise<boolean>;
+  dueAt(): Promise<number | null>;
   card(ask: string): Promise<Card>;
   handTo(ask: string, person: string, people: readonly string[]): Promise<HandTargets>;
   handOn(connection: Connection, ask: string, to: string, why: string, people: readonly string[]): Promise<void>;

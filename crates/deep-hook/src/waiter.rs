@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use deep_contracts::{parse, Value};
 
 use crate::{
-    address, agent_pid, alive, args_of, hub_plant, member, quoted, read_line, Got, Local,
+    address, agent_pid, alive, args_of, hub_plant, member, quoted, read_line, read_now, Got, Local,
     SEND_BUDGET,
 };
 
@@ -21,7 +21,74 @@ enum Waited {
     Refused,
 }
 
-fn wait_once(session: &str, request: &str, gone: &dyn Fn() -> bool) -> Waited {
+#[cfg(target_os = "macos")]
+fn readable_or_exited(reader: &BufReader<Local>, agent: Option<u32>) -> Option<bool> {
+    use std::os::raw::{c_int, c_void};
+    use std::os::unix::io::AsRawFd;
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Kevent {
+        ident: usize,
+        filter: i16,
+        flags: u16,
+        fflags: u32,
+        data: isize,
+        udata: *mut c_void,
+    }
+    extern "C" {
+        fn kqueue() -> c_int;
+        fn kevent(
+            kq: c_int,
+            changes: *const Kevent,
+            nchanges: c_int,
+            events: *mut Kevent,
+            nevents: c_int,
+            timeout: *const c_void,
+        ) -> c_int;
+        fn close(fd: c_int) -> c_int;
+    }
+    const EVFILT_READ: i16 = -1;
+    const EVFILT_PROC: i16 = -5;
+    const EV_ADD: u16 = 0x0001;
+    const NOTE_EXIT: u32 = 0x8000_0000;
+    const ESRCH: i32 = 3;
+    const EINTR: i32 = 4;
+    if reader.buffer().contains(&b'\n') {
+        return Some(false);
+    }
+    let blank = Kevent { ident: 0, filter: 0, flags: 0, fflags: 0, data: 0, udata: std::ptr::null_mut() };
+    let kq = unsafe { kqueue() };
+    if kq < 0 {
+        return None;
+    }
+    let add = |change: Kevent| unsafe { kevent(kq, &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) } == 0;
+    let fd = reader.get_ref().as_raw_fd();
+    let woke = if !add(Kevent { ident: fd as usize, filter: EVFILT_READ, flags: EV_ADD, ..blank }) {
+        None
+    } else if agent.is_some_and(|pid| !add(Kevent { ident: pid as usize, filter: EVFILT_PROC, flags: EV_ADD, fflags: NOTE_EXIT, ..blank })) {
+        (io::Error::last_os_error().raw_os_error() == Some(ESRCH)).then_some(true)
+    } else {
+        let mut events = [blank; 2];
+        loop {
+            let n = unsafe { kevent(kq, std::ptr::null(), 0, events.as_mut_ptr(), 2, std::ptr::null()) };
+            if n > 0 {
+                break Some(!events[..n as usize].iter().any(|e| e.filter == EVFILT_READ));
+            }
+            if n < 0 && io::Error::last_os_error().raw_os_error() != Some(EINTR) {
+                break None;
+            }
+        }
+    };
+    unsafe { close(kq) };
+    woke
+}
+
+#[cfg(not(target_os = "macos"))]
+fn readable_or_exited(_reader: &BufReader<Local>, _agent: Option<u32>) -> Option<bool> {
+    None
+}
+
+fn wait_once(session: &str, request: &str, gone: &dyn Fn() -> bool, agent: Option<u32>) -> Waited {
     let Ok(stream) = Local::connect(address()) else {
         return Waited::Away;
     };
@@ -50,7 +117,12 @@ fn wait_once(session: &str, request: &str, gone: &dyn Fn() -> bool) -> Waited {
         return Waited::Away;
     }
     loop {
-        match read_line(&mut reader, Some(Instant::now() + WAITER_LOOK)) {
+        let got = match readable_or_exited(&reader, agent) {
+            Some(true) => return Waited::Done,
+            Some(false) => read_now(&mut reader),
+            None => read_line(&mut reader, Some(Instant::now() + WAITER_LOOK)),
+        };
+        match got {
             Got::Timeout if gone() => return Waited::Done,
             Got::Timeout => {}
             Got::Closed => return Waited::Away,
@@ -120,7 +192,7 @@ pub(crate) fn waiter() -> ExitCode {
         if gone() {
             return ExitCode::SUCCESS;
         }
-        match wait_once(&session, &request, &gone) {
+        match wait_once(&session, &request, &gone, watched.then_some(agent)) {
             Waited::Answer(text) => {
                 eprintln!("{text}");
                 return ExitCode::from(2);
