@@ -4,6 +4,14 @@ import { COMPILE_LIMIT_MS, ID, checkAndCompileMs, fiveReadingsAfterWarmUp, judge
 const bins = useBinaries();
 const scratch = useScratch();
 const tint = operatorCall('tint', tintOperator('half'), 'data_view');
+const PROCESSES_PER_RUN = 4;
+const OPERATORS_PER_PROCESS = 4;
+const distinctTints = (process: number) => Array.from({ length: OPERATORS_PER_PROCESS }, (_, k) => {
+  const params = tintOperator('half');
+  const steps = params['steps'] as Record<string, Record<string, unknown>>;
+  steps['red'] = { op: 'const@1', args: { value: [0.5 + (process * OPERATORS_PER_PROCESS + k) / 100, 0, 0, 0], type: 'vec4' } };
+  return operatorCall(`tint${k}`, params, 'data_view');
+});
 const asWritten = operatorCall('tint', { ...tintOperator('half'), wgsl: '@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(0.6, 0.0, 0.0, 1.0); }' }, 'data_view');
 
 describe(`${ID} a composed operator checks and compiles in under 20 ms off the UI thread`, () => {
@@ -14,12 +22,14 @@ describe(`${ID} a composed operator checks and compiles in under 20 ms off the U
     expect(Number.isFinite(checkAndCompileMs(reply!, 'the composed tint')), 'the check and compile are timed').toBe(true);
   }, 7_200_000);
 
-  it(`${ID} a composed pass checks and compiles in under 20 ms on a reference Mac, in five fresh processes after a warm-up one`, async () => {
+  it(`${ID} composed passes check and compile in under 20 ms each on a reference Mac: five runs after a warm-up one, each the slowest of 16 distinct passes in four fresh processes`, async () => {
     const gpu = bins.gpu();
     const readings = await fiveReadingsAfterWarmUp(() => {
-      const [reply] = runGpu(gpu, scratch(), [tint]);
-      offUiThread(reply!, 'the composed tint');
-      return checkAndCompileMs(reply!, 'the composed tint');
+      const each = Array.from({ length: PROCESSES_PER_RUN }, (_, p) => runGpu(gpu, scratch(), distinctTints(p)).map((reply, k) => {
+        offUiThread(reply, `composed tint ${k} of process ${p}`);
+        return checkAndCompileMs(reply, `composed tint ${k} of process ${p}`);
+      })).flat();
+      return Math.max(...each);
     }, false);
     await judgeOnReferenceMac(`${ID} check and compile of a composed pass (ms)`, COMPILE_LIMIT_MS, readings);
   }, 7_200_000);

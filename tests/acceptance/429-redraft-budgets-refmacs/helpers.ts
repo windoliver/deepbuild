@@ -131,20 +131,6 @@ export function tintOperator(resolution: 'quarter' | 'half' | 'full', nsPerPx = 
   };
 }
 
-export function timeTintOperator(): JsonObject {
-  return {
-    about: 'A composed pass whose added alpha is the document time t.', origin: 'composed',
-    inputs: { src: coreColor, now: { type: 'f32', from: { time: 't' } } },
-    steps: {
-      ...sampled,
-      rgb: { op: 'const@1', args: { value: [0.6, 0, 0], type: 'vec3' } },
-      tinted: { op: 'compose@1', args: { x: 'rgb', y: 'now' } },
-      out: { op: 'add@1', args: { a: 'c', b: 'tinted' } },
-    },
-    outputs: { color: 'out' }, chain: 'effects', order: 'a0', resolution: 'half', cost: { ns_per_px: 50 }, fallback: 'look',
-  };
-}
-
 export const passItem = (id: string, params: JsonObject): JsonObject => ({ id, kind: 'gpu.pass@1', name: id, order: 'z0', params });
 export const operatorCall = (id: string, params: JsonObject, budgetClass: string): JsonObject => ({ call: 'check_operator', operator: { id, kind: 'pass', ...params }, class: budgetClass });
 
@@ -174,11 +160,16 @@ export function stillFigure(budgetClass: string): JsonObject {
   };
 }
 
-export function liveCall(dir: string, doc: JsonObject, frames: number, name: string): JsonObject {
-  const size = doc['size'] as Json[];
+export function writeDocument(dir: string, doc: JsonObject, name: string): string {
   const path = join(dir, `${name}.json`);
   writeFileSync(path, JSON.stringify(doc));
-  return { call: 'live', look: LOOK, fps: 60, frames, report: ['passes'], sessions: [{ session: 's', writer: 'agent:budgets', doc: path, size }] };
+  return path;
+}
+
+export function liveCall(dir: string, doc: JsonObject, frames: number, name: string, events: JsonObject[] = []): JsonObject {
+  const size = doc['size'] as Json[];
+  const path = writeDocument(dir, doc, name);
+  return { call: 'live', look: LOOK, fps: 60, frames, report: ['passes'], sessions: [{ session: 's', writer: 'agent:budgets', doc: path, size }], ...(events.length ? { events } : {}) };
 }
 
 export interface Pass { name: string; operator: string | null; ms: number; missing: boolean }

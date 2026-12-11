@@ -38,13 +38,11 @@ describe(`${ID} a composed operator's GPU time stays within its class, from the 
     await judgeOnReferenceMac(`${ID} composed pass GPU time, showpiece (ms)`, SHOWPIECE_LIMIT_MS, readings);
   }, 7_200_000);
 
-  it(`${ID} the measure sees the operator's own work: the same pass at full resolution, sixteen times a quarter-resolution one's pixels, reads more GPU time in the same frames`, () => {
-    const doc = withOperator(withOperator(benchmarkFixture('showpiece'), 'tint', tintOperator('quarter')), 'wide', { ...tintOperator('full'), order: 'a1' });
-    const [reply] = runGpu(bins.gpu(), scratch(), [liveCall(scratch(), doc, 150, 'showpiece-two-sizes')]);
-    const frames = framesOf(reply!, 'the showpiece with two passes').slice(WARM_UP_FRAMES);
-    const quarter = p50(operatorPassMs(frames, 'tint', 'the quarter-resolution pass'));
-    const full = p50(operatorPassMs(frames, 'wide', 'the full-resolution pass'));
-    console.log(`${ID} p50 GPU time: quarter resolution ${quarter.toFixed(4)} ms, full resolution ${full.toFixed(4)} ms`);
-    expect(full, `the full-resolution pass (${full.toFixed(4)} ms) reads more than the quarter-resolution one (${quarter.toFixed(4)} ms)`).toBeGreaterThan(quarter * 1.5);
+  it(`${ID} the measure sees the operator's own work: the same pass over a showpiece's 1280 x 800 at full resolution reads more GPU time than over the data view's 640 x 360 at half`, () => {
+    const [small, large] = runGpu(bins.gpu(), scratch(), [liveCall(scratch(), dataView(), 150, 'data-view-small'), liveCall(scratch(), showpiece(), 150, 'showpiece-large')]);
+    const half = p50(operatorPassMs(framesOf(small!, 'the data view').slice(WARM_UP_FRAMES), 'tint', 'the data view\'s half-resolution pass'));
+    const full = p50(operatorPassMs(framesOf(large!, 'the showpiece').slice(WARM_UP_FRAMES), 'tint', 'the showpiece\'s full-resolution pass'));
+    console.log(`${ID} p50 GPU time of the tint: data view at half resolution ${half.toFixed(4)} ms, showpiece at full resolution ${full.toFixed(4)} ms`);
+    expect(full, `the pass over about 17 times the pixels (${full.toFixed(4)} ms) reads more than the small one (${half.toFixed(4)} ms)`).toBeGreaterThan(half * 1.5);
   }, 7_200_000);
 });
