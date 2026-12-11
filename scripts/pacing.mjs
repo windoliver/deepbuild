@@ -254,6 +254,7 @@ async function launch(ctx, extraEnv = {}) {
   }
   if (!list) {
     await stop(app);
+    if (ctx.probe('access').locked) throw new Stop('BLOCKED', 'the screen locked during the run, so the app\'s window can\'t be driven or shown');
     throw new Stop('BLOCKED', `the app's window never showed its list within 60 s: ${err.slice(-600)}`);
   }
   ctx.probe('place', app.pid, ...WINDOW);
@@ -295,8 +296,8 @@ function journeySteps(name, ctx) {
   const hold = ['hold', async () => sleep(3000)];
   const steps = {
     'scroll-list': [
-      ['scroll down', async (pid) => ctx.probe('scroll', pid, ...at(ctx, pid, 'list-rows'), 2400, 120, 4)],
-      ['scroll up', async (pid) => ctx.probe('scroll', pid, ...at(ctx, pid, 'list-rows'), -2400, 120, 4)],
+      ['scroll down', async (pid) => ctx.probe('scroll', pid, ...at(ctx, pid, 'list'), 2400, 120, 4)],
+      ['scroll up', async (pid) => ctx.probe('scroll', pid, ...at(ctx, pid, 'list'), -2400, 120, 4)],
     ],
     'open-session': [['press row', async (pid) => press(ctx, pid, sessionRow(other))]],
     'follow-live-turn': liveTurn,

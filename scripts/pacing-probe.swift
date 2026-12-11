@@ -30,9 +30,10 @@ func windows(_ pid: pid_t) -> [AXUIElement] {
   AXUIElementSetMessagingTimeout(app, 5)
   return attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 }
+let menus: Set<String> = [kAXMenuBarRole, kAXMenuBarItemRole, kAXMenuRole, kAXMenuItemRole]
 func find(_ element: AXUIElement, _ id: String, _ depth: Int) -> AXUIElement? {
   if (attribute(element, kAXIdentifierAttribute) as? String) == id { return element }
-  if depth > 60 { return nil }
+  if depth > 60 || menus.contains(attribute(element, kAXRoleAttribute) as? String ?? "") { return nil }
   for child in children(element) { if let found = find(child, id, depth + 1) { return found } }
   return nil
 }
