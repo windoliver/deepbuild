@@ -125,6 +125,7 @@ pub struct Solid {
     pub row: u32,
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
+    pub skin: Option<Arc<crate::skinning::SolidSkin>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -133,35 +134,6 @@ pub struct Solid {
 pub struct Swaying {
     pub t: f64,
     pub seed: u64,
-}
-
-/// An item's adjust as a 3D item takes it in shading (Object: adjust; Item and kind: adjust):
-/// its tint in linear RGB.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Adjust3 {
-    pub opacity: f64,
-    pub exposure: f64,
-    pub contrast: f64,
-    pub gamma: f64,
-    pub hue: f64,
-    pub saturation: f64,
-    pub brightness: f64,
-    pub tint: Option<[f64; 3]>,
-    pub invert: bool,
-}
-
-impl Adjust3 {
-    /// Whether it changes no color (its opacity aside).
-    pub fn colors(&self) -> bool {
-        self.exposure != 0.0
-            || self.contrast != 1.0
-            || self.gamma != 1.0
-            || self.hue != 0.0
-            || self.saturation != 1.0
-            || self.brightness != 1.0
-            || self.tint.is_some()
-            || self.invert
-    }
 }
 
 /// A material operator on one solid (#429): the `gpu.material@1` item as evaluated, and the
@@ -801,6 +773,7 @@ pub struct Scene {
     pub sources: Option<Arc<Vec<Layer3>>>,
     pub spare: Spare,
     pub units: crate::icons::Units,
+    pub posed: Vec<Arc<crate::skinning::Posed>>,
 }
 
 impl Scene {
@@ -1446,6 +1419,8 @@ mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod adjust;
+pub use adjust::Adjust3;
 mod air;
 mod chunked;
 mod probes;
@@ -1624,6 +1599,7 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
+    let mut posed = Vec::new();
     let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
@@ -1754,6 +1730,7 @@ fn evaluate_one(
                         batch: 0,
                         row: 0,
                         sway: None,
+                        skin: None,
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
@@ -1773,12 +1750,17 @@ fn evaluate_one(
                 "mesh.asset@1"
                     if params.pointer("/node/scene").is_some()
                         || (item.get("material").is_none()
-                            && asset_has_materials(assets.expect("matched above"), params)) =>
+                            && asset_has_materials(assets.expect("matched above"), params))
+                        || crate::skinning::skinned_node(
+                            assets.expect("matched above"),
+                            params,
+                        ) =>
                 {
                     let read = assets.expect("matched above");
                     let model = world(&items, id);
-                    let (solids, file_lights, drawn_as) =
-                        asset_scene(read, id, params, item, &model, look)?;
+                    let (solids, file_lights, drawn_as, pose) =
+                        asset_scene(read, (id, params, item), &model, look, (program, t))?;
+                    posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
                         bounds.extend(corners_of(&s));
@@ -1862,6 +1844,7 @@ fn evaluate_one(
                             batch: 0,
                             row: 0,
                             sway: None,
+                            skin: None,
                         });
                     }
                 }
@@ -1986,6 +1969,7 @@ fn evaluate_one(
                             batch: 0,
                             row: 0,
                             sway,
+                            skin: None,
                         }))
                     };
                     let before = layer.solids.len();
@@ -2698,6 +2682,7 @@ fn evaluate_one(
         sources: None,
         spare: fed_kept.spare.clone(),
         units,
+        posed,
     };
     fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {

@@ -265,6 +265,11 @@ impl Row {
         self.0.insert("sway".into(), Value::Object(rows));
     }
 
+    pub(crate) fn preskin(&mut self, rows: Vec<(String, Value)>) {
+        self.0
+            .insert("preskin".into(), Value::Object(rows.into_iter().collect()));
+    }
+
     pub(crate) fn strokes<'a>(&mut self, dabs: impl Iterator<Item = &'a Dab>) {
         let rows: Vec<Value> = dabs
             .map(|d| json!({"id": d.id, "item": d.item, "anchor": d.anchor, "at": d.at}))
@@ -450,6 +455,7 @@ pub(crate) struct Played {
     pub(crate) timings: bool,
     pub(crate) hashes: BTreeMap<u64, String>,
     pub(crate) azimuth: f64,
+    pub(crate) lists: Map<String, Value>,
 }
 
 impl Played {
@@ -534,6 +540,9 @@ impl Played {
         if self.timings {
             reply["profiler"] =
                 json!({"name": "wgpu-profiler", "version": env!("DEEP_WGPU_PROFILER_VERSION")});
+        }
+        if !self.lists.is_empty() {
+            reply["lists"] = Value::Object(self.lists.clone());
         }
         reply
     }
@@ -1029,4 +1038,89 @@ pub(crate) fn captured(
         frame.insert("window".into(), json!(name));
     }
     Ok(())
+}
+
+pub(crate) struct Skinned {
+    posed: bool,
+    rows: Vec<deep_scene3d_render::skins::Row>,
+    cpu_us: f64,
+    gpu_ms: f64,
+    palette_bytes: u64,
+}
+
+impl Skinned {
+    pub(crate) fn of(scene: &Scene, timed: &[Scene], over: Option<&session3::Drawn>) -> Skinned {
+        let posed = scene
+            .posed
+            .iter()
+            .chain(timed.iter().flat_map(|s| &s.posed));
+        let mut s = Skinned {
+            posed: !scene.posed.is_empty(),
+            rows: Vec::new(),
+            cpu_us: posed.map(|p| p.cpu_us).sum(),
+            gpu_ms: 0.0,
+            palette_bytes: 0,
+        };
+        if let Some(d) = over {
+            s.add(&d.counts);
+        }
+        s
+    }
+
+    pub(crate) fn add(&mut self, c: &Counts) {
+        self.rows.extend(c.skinning.iter().cloned());
+        self.gpu_ms += c.skinning_gpu_ms;
+        self.palette_bytes += c.palette_bytes;
+    }
+
+    pub(crate) fn read_back(
+        mut self,
+        app: &mut App,
+        row: &mut Row,
+        (scene, drawn): (&Arc<Scene>, &Counts),
+        args: &Args,
+    ) {
+        if !args.sway.is_empty() {
+            row.sway(session3::sway(app, scene.clone(), args.sway.clone()));
+        }
+        if !args.preskin.is_empty() {
+            row.preskin(session3::preskin(app, scene.clone(), args.preskin.clone()));
+        }
+        self.add(drawn);
+        if !self.posed && self.rows.is_empty() {
+            return;
+        }
+        if args.counts {
+            let rows: Vec<Value> = (self.rows.iter())
+                .map(|r| json!({"pass": r.pass, "item": r.item, "vertices": r.vertices}))
+                .collect();
+            row.0.insert("counts".into(), json!({"skinning": rows}));
+        }
+        if args.timings {
+            row.0.insert(
+                "skinning".into(),
+                json!({"cpu_us": self.cpu_us, "gpu_ms": self.gpu_ms,
+                    "palette_bytes": self.palette_bytes}),
+            );
+        }
+    }
+}
+
+pub(crate) fn plant_lists(
+    app: &App,
+    args: &Args,
+    labels: &mut deep_canvas_scene3d::scene::Labels,
+    read: deep_canvas_scene3d::scene::Assets<'_>,
+) -> Result<Map<String, Value>, Refusal> {
+    let outlines = deep_canvas_scene3d::contributed::Fills::of(
+        crate::view3d_args::pack_sealed()?,
+        crate::axes::plant_name(app.planted),
+    );
+    let mut evaluate = |t: i64| {
+        crate::particles::evaluate_sourced(&args.doc, t, &args.look, labels, read, outlines)
+    };
+    Ok(
+        deep_canvas_scene3d::skinning::tracks::plant_lists(&args.doc, read, &mut evaluate)
+            .unwrap_or_default(),
+    )
 }

@@ -10,10 +10,12 @@ use serde_json::{json, Value};
 
 use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
 
+mod conformance;
 pub mod decoded;
 mod operator;
 mod picture;
 mod probe;
+pub mod skinned;
 mod topology;
 mod walk;
 
@@ -944,7 +946,7 @@ fn trs(t: &[f64], q: &[f64], sc: &[f64]) -> [[f64; 4]; 3] {
     [0, 1, 2].map(|i| [r[i][0] * sc[0], r[i][1] * sc[1], r[i][2] * sc[2], t[i]])
 }
 
-fn mul(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
+pub(crate) fn mul(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
     [0, 1, 2].map(|i| {
         [0, 1, 2, 3].map(|j| {
             a[i][0] * b[0][j]

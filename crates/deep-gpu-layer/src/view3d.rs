@@ -1066,21 +1066,21 @@ pub(crate) fn play(
                 0
             };
             let mut subs: Vec<(f64, Part)> = Vec::new();
+            let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
                 for (k, step) in plan[..n_all as usize].iter().enumerate().skip(1) {
-                    subs.push((
-                        step.weight,
-                        Part::of(&session3::draw(
-                            app,
-                            &opened,
-                            sub_scene(k),
-                            args.look.clone(),
-                            n,
-                            0,
-                            true,
-                            false,
-                        )?),
-                    ));
+                    let d = session3::draw(
+                        app,
+                        &opened,
+                        sub_scene(k),
+                        args.look.clone(),
+                        n,
+                        0,
+                        true,
+                        false,
+                    )?;
+                    skinned.add(&d.counts);
+                    subs.push((step.weight, Part::of(&d)));
                     // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
@@ -1547,9 +1547,7 @@ pub(crate) fn play(
             }
             row.notices(&notices);
             row.put("resident", resident);
-            if !args.sway.is_empty() {
-                row.sway(session3::sway(app, scene.clone(), args.sway.clone()));
-            }
+            skinned.read_back(app, &mut row, (&scene, &drawn.counts), &args);
             if let Some(values) = values {
                 row.put("values", values);
             }
@@ -1792,6 +1790,7 @@ pub(crate) fn play(
         timings,
         hashes,
         azimuth,
+        lists: view3d_reply::plant_lists(app, &args, &mut labels, &read)?,
         doc: args.doc,
     })
 }

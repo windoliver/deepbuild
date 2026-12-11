@@ -4,6 +4,8 @@
 //! item's rows as they read any list, from the bake, so a seek reads what playing does. #535: the
 //! bake's arrays go into the form's `arrays`, which the core's column view reads.
 
+mod plants;
+
 use std::rc::Rc;
 
 use deep_canvas::document::Issue;
@@ -160,6 +162,7 @@ impl Hub<'_> {
         self.inline_spectra(form);
         // #466: the lists a text's reveal emits, baked like any occurrence list.
         self.inline_reveals(form);
+        self.inline_plants(form);
         logic
     }
 

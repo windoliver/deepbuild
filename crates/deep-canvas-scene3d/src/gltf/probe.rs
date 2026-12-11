@@ -4,13 +4,13 @@ use std::sync::OnceLock;
 use serde_json::{json, Value};
 
 use super::{
-    accessor_in, import_from, index_rows, local, picture, reads, split, texcoords, topology,
-    unread_required, world, Animation, Fault, Imported, LOBES, READ,
+    accessor_in, conformance, import_from, index_rows, local, picture, reads, skinned, split,
+    texcoords, topology, unread_required, world, Animation, Fault, Imported, LOBES, READ,
 };
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 17] = [
+pub const PLANTED: [&str; 19] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -28,6 +28,8 @@ pub const PLANTED: [&str; 17] = [
     "variants_ignored",
     "drops_lobe_texture",
     "probe-counts-instances",
+    "unkeyed_joints_identity",
+    "channels_by_position",
 ];
 
 static PLANTED_NOW: OnceLock<String> = OnceLock::new();
@@ -44,6 +46,8 @@ pub struct Refusal {
     pub code: &'static str,
     pub path: String,
     pub what: String,
+    pub issues: Vec<conformance::Issue>,
+    pub count: Option<usize>,
 }
 
 fn refuse(code: &'static str, path: impl Into<String>, what: impl Into<String>) -> Refusal {
@@ -51,6 +55,8 @@ fn refuse(code: &'static str, path: impl Into<String>, what: impl Into<String>) 
         code,
         path: path.into(),
         what: what.into(),
+        issues: Vec::new(),
+        count: None,
     }
 }
 
@@ -309,8 +315,19 @@ pub fn probe(
 ) -> Value {
     match probed(bytes, sha, read, image) {
         Ok(v) => v,
-        Err(r) => json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
-                         "what": r.what, "errors": [r.what]}),
+        Err(r) => {
+            let issues: Vec<Value> = r
+                .issues
+                .iter()
+                .map(|(code, path)| json!({"code": code, "path": path}))
+                .collect();
+            let mut v = json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
+                               "what": r.what, "errors": [r.what], "issues": issues});
+            if let Some(n) = r.count {
+                v["count"] = json!(n);
+            }
+            v
+        }
     }
 }
 
@@ -373,6 +390,20 @@ fn probed(
                 })?)
             }
             _ => None,
+        });
+    }
+    let issues = conformance::errors(&doc, &bin, &ext);
+    if let Some((code, path)) = issues.first().cloned() {
+        let what = format!(
+            "{code} at {path}: the file breaks glTF's rules ({} errors in all)",
+            issues.len()
+        );
+        return Err(Refusal {
+            code,
+            path,
+            what,
+            issues,
+            count: None,
         });
     }
     let mut rows: Vec<Vec<Vec<f64>>> = Vec::new();
@@ -558,7 +589,15 @@ fn probed(
             )
         })?;
     }
+    let skeleton = skinned::skeleton_from(&doc, &bin, &ext).map_err(|r| Refusal {
+        code: r.code,
+        path: r.path,
+        what: r.what,
+        issues: Vec::new(),
+        count: r.count,
+    })?;
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    skeleton_report(&skeleton, &mut report);
     report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
@@ -717,6 +756,37 @@ fn report(
             "generator": doc.pointer("/asset/generator").and_then(Value::as_str),
         }},
     })
+}
+
+fn skeleton_report(sk: &skinned::Skeleton, report: &mut Value) {
+    let bones: Vec<Value> = sk
+        .bones
+        .iter()
+        .map(|b| json!({"id": b.id, "node": b.node, "name": b.name, "joint": b.joint}))
+        .collect();
+    let mut boxes: BTreeMap<usize, ([f64; 3], [f64; 3])> = BTreeMap::new();
+    for b in &sk.boxes {
+        let e = boxes.entry(b.node).or_insert((b.min, b.max));
+        for a in 0..3 {
+            e.0[a] = e.0[a].min(b.min[a]);
+            e.1[a] = e.1[a].max(b.max[a]);
+        }
+    }
+    let bone_boxes: Vec<Value> = boxes
+        .iter()
+        .map(|(n, (lo, hi))| json!({"bone": sk.bones[*n].id, "min": lo, "max": hi}))
+        .collect();
+    let mesh = &mut report["probe"]["mesh"];
+    mesh["bones"] = json!(bones);
+    mesh["bone_boxes"] = json!(bone_boxes);
+    for (a, clip) in mesh["animations"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&sk.clips)
+    {
+        a["span"] = json!(clip.span());
+    }
 }
 
 pub struct Held {

@@ -248,6 +248,7 @@ pub struct Renderer {
     pub(super) meshes: Kept<Shape, Mesh>,
     /// The swaying meshes' rest vertices, weights and params (#2016).
     pub(super) sways: sway::Sways,
+    pub skins: skins::Skins,
     pub(super) batches: BTreeMap<String, Batch>,
     /// The glyph atlas, held while a frame draws a label, and the layout and sampler it binds by.
     pub(super) atlas: Option<AtlasTexture>,

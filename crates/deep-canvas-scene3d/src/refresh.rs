@@ -60,6 +60,7 @@ fn solid(d: &mut Solid, s: &Solid) {
         batch,
         row,
         sway,
+        skin,
     } = s;
     d.id.clone_from(id);
     (d.shape, d.model, d.color, d.stroke) = (*shape, *model, *color, *stroke);
@@ -73,6 +74,7 @@ fn solid(d: &mut Solid, s: &Solid) {
     (d.cast_only, d.inset, d.cut, d.per_pixel) = (*cast_only, *inset, *cut, *per_pixel);
     same(&mut d.op, op);
     (d.adjust, d.batch, d.row, d.sway) = (*adjust, *batch, *row, *sway);
+    d.skin.clone_from(skin);
 }
 
 fn line(d: &mut Line, s: &Line) {
@@ -290,6 +292,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         sources: _,
         spare: _,
         units: _,
+        posed: _,
     } = src;
     (dst.ground, dst.crop, dst.fragments) = (*ground, *crop, *fragments);
     same(&mut dst.sun, sun);

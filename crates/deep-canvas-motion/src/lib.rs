@@ -13,6 +13,7 @@ mod anchored;
 pub mod arrange;
 pub mod array;
 pub mod assembly;
+pub mod asset_plays;
 mod blend;
 mod canonical;
 pub mod clock;

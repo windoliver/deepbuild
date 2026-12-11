@@ -1,0 +1,1025 @@
+use std::collections::BTreeMap;
+
+use deep_canvas::ops;
+use serde_json::Value;
+
+pub(crate) use super::mul;
+use super::{accessor_in, bad, local, primitive, probe, split, topology, Fault};
+use crate::geom::{Mesh, V3};
+
+pub type M34 = [[f64; 4]; 3];
+
+pub const IDENTITY: M34 = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+];
+
+pub const MAX_INFLUENCES: usize = 4;
+pub const MAX_BONES: usize = 256;
+pub const PALETTE_BYTES_PER_BONE: usize = 48;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trs {
+    pub t: [f64; 3],
+    pub r: [f64; 4],
+    pub s: [f64; 3],
+}
+
+const REST_TRS: Trs = Trs {
+    t: [0.0; 3],
+    r: [0.0, 0.0, 0.0, 1.0],
+    s: [1.0; 3],
+};
+
+#[derive(Clone, Copy, Debug)]
+pub enum Local {
+    Matrix(M34),
+    Trs(Trs),
+}
+
+#[derive(Debug)]
+pub struct Bone {
+    pub id: String,
+    pub node: usize,
+    pub name: Option<String>,
+    pub joint: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Path {
+    Translation,
+    Rotation,
+    Scale,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Interpolation {
+    Step,
+    Linear,
+    Cubic,
+}
+
+#[derive(Debug)]
+pub struct Sampler {
+    pub input: Vec<f64>,
+    pub output: Vec<f64>,
+    pub interpolation: Interpolation,
+}
+
+#[derive(Debug)]
+pub struct Channel {
+    pub node: usize,
+    pub path: Path,
+    pub sampler: usize,
+}
+
+#[derive(Debug)]
+pub struct Clip {
+    pub name: String,
+    pub samplers: Vec<Sampler>,
+    pub channels: Vec<Channel>,
+    pub seconds: f64,
+}
+
+impl Clip {
+    pub fn span(&self) -> i64 {
+        (self.seconds * deep_canvas::grammar::FLICKS_PER_SECOND as f64).round() as i64
+    }
+}
+
+#[derive(Debug)]
+pub struct Skin {
+    pub joints: Vec<usize>,
+    pub inverse_bind: Vec<M34>,
+}
+
+#[derive(Debug)]
+pub struct SkinnedPrimitive {
+    pub index: usize,
+    pub mesh: Mesh,
+    pub joints: Vec<[u32; 4]>,
+    pub weights: Vec<[f64; 4]>,
+}
+
+#[derive(Debug)]
+pub struct SkinnedNode {
+    pub node: usize,
+    pub skin: usize,
+    pub primitives: Vec<SkinnedPrimitive>,
+}
+
+#[derive(Debug)]
+pub struct JointBox {
+    pub skin: usize,
+    pub slot: usize,
+    pub node: usize,
+    pub min: V3,
+    pub max: V3,
+}
+
+#[derive(Debug)]
+pub struct Skeleton {
+    pub bones: Vec<Bone>,
+    pub parent: Vec<Option<usize>>,
+    pub rest: Vec<Local>,
+    pub order: Vec<usize>,
+    pub skins: Vec<Skin>,
+    pub skinned: Vec<SkinnedNode>,
+    pub clips: Vec<Clip>,
+    pub boxes: Vec<JointBox>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Play {
+    pub clip: usize,
+    pub seconds: f64,
+    pub weight: f64,
+    pub add: bool,
+}
+
+pub struct Refused {
+    pub code: &'static str,
+    pub path: String,
+    pub what: String,
+    pub count: Option<usize>,
+}
+
+impl From<Fault> for Refused {
+    fn from(what: Fault) -> Self {
+        Refused {
+            code: super::code(&what),
+            path: String::new(),
+            what,
+            count: None,
+        }
+    }
+}
+
+pub fn bone_ids(doc: &Value) -> Vec<String> {
+    let nodes = doc
+        .get("nodes")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let clean: Vec<String> = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let name = n.get("name").and_then(Value::as_str).unwrap_or("");
+            let s: String = name
+                .to_lowercase()
+                .chars()
+                .map(|c| match c {
+                    'a'..='z' | '0'..='9' | '_' | '.' | '-' => c,
+                    _ => '_',
+                })
+                .collect();
+            match s.is_empty() {
+                true => format!("node_{i}"),
+                false => s,
+            }
+        })
+        .collect();
+    let mut shared: BTreeMap<&str, usize> = BTreeMap::new();
+    for s in &clean {
+        *shared.entry(s.as_str()).or_default() += 1;
+    }
+    clean
+        .iter()
+        .enumerate()
+        .map(|(i, s)| match shared[s.as_str()] {
+            1 => s.clone(),
+            _ => format!("{s}_{i}"),
+        })
+        .collect()
+}
+
+pub fn external(
+    doc: &Value,
+    sha: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<Option<Vec<u8>>>, Fault> {
+    doc.get("buffers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|b| match b.get("uri").and_then(Value::as_str) {
+            Some(uri) if !uri.starts_with("data:") => read(&format!("{sha}/{uri}"))
+                .map(Some)
+                .ok_or_else(|| format!("params/sha256: {uri} isn't resolved by hash")),
+            _ => Ok(None),
+        })
+        .collect()
+}
+
+pub fn skeleton(
+    bytes: &[u8],
+    sha: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Skeleton, Refused> {
+    let (doc, bin) = split(bytes)?;
+    let ext = external(&doc, sha, read)?;
+    skeleton_from(&doc, &bin, &ext)
+}
+
+fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
+    doc.get(k)
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+}
+
+fn rest_of(n: &Value, i: usize) -> Result<Local, Fault> {
+    let m = local(n, i)?;
+    if n.get("matrix").is_some_and(Value::is_array) {
+        return Ok(Local::Matrix(m));
+    }
+    let read = |k: &str, d: &[f64]| -> Vec<f64> {
+        n.get(k)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
+            .filter(|v| v.len() == d.len())
+            .unwrap_or_else(|| d.to_vec())
+    };
+    let (t, r, s) = (
+        read("translation", &REST_TRS.t),
+        read("rotation", &REST_TRS.r),
+        read("scale", &REST_TRS.s),
+    );
+    Ok(Local::Trs(Trs {
+        t: [t[0], t[1], t[2]],
+        r: [r[0], r[1], r[2], r[3]],
+        s: [s[0], s[1], s[2]],
+    }))
+}
+
+fn parents(nodes: &[Value]) -> Vec<Option<usize>> {
+    let mut parent = vec![None; nodes.len()];
+    for (p, n) in nodes.iter().enumerate() {
+        for c in n
+            .get("children")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+        {
+            if let Some(slot) = parent.get_mut(c as usize) {
+                slot.get_or_insert(p);
+            }
+        }
+    }
+    parent
+}
+
+fn parents_first(nodes: &[Value], parent: &[Option<usize>]) -> Vec<usize> {
+    let mut order = Vec::with_capacity(nodes.len());
+    let mut seen = vec![false; nodes.len()];
+    let mut stack: Vec<usize> = (0..nodes.len())
+        .rev()
+        .filter(|i| parent[*i].is_none())
+        .collect();
+    while let Some(i) = stack.pop() {
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        order.push(i);
+        let children: Vec<usize> = nodes[i]
+            .get("children")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+            .map(|c| c as usize)
+            .filter(|c| *c < nodes.len() && parent[*c] == Some(i))
+            .collect();
+        stack.extend(children.into_iter().rev());
+    }
+    order
+}
+
+fn column_major(c: &[f64]) -> M34 {
+    [0, 1, 2].map(|r| [c[r], c[4 + r], c[8 + r], c[12 + r]])
+}
+
+pub fn skeleton_from(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+) -> Result<Skeleton, Refused> {
+    let nodes = list(doc, "nodes");
+    let parent = parents(nodes);
+    let order = parents_first(nodes, &parent);
+    let rest = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| rest_of(n, i))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut skins = Vec::new();
+    for (k, s) in list(doc, "skins").iter().enumerate() {
+        let joints: Vec<usize> = s
+            .get("joints")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+            .map(|j| j as usize)
+            .filter(|j| *j < nodes.len())
+            .collect();
+        if joints.len() > MAX_BONES {
+            return Err(Refused {
+                code: "skin_bones",
+                path: format!("/skins/{k}/joints"),
+                what: format!(
+                    "skin {k} holds {} joints, past the {MAX_BONES} bones a skin may hold",
+                    joints.len()
+                ),
+                count: Some(joints.len()),
+            });
+        }
+        let inverse_bind = match s.get("inverseBindMatrices").and_then(Value::as_u64) {
+            Some(a) => accessor_in(doc, bin, ext, a as usize, 16)?
+                .iter()
+                .map(|c| column_major(c))
+                .collect(),
+            None => Vec::new(),
+        };
+        let inverse_bind = (0..joints.len())
+            .map(|j| inverse_bind.get(j).copied().unwrap_or(IDENTITY))
+            .collect();
+        skins.push(Skin {
+            joints,
+            inverse_bind,
+        });
+    }
+    let mut joint = vec![false; nodes.len()];
+    for s in &skins {
+        for j in &s.joints {
+            joint[*j] = true;
+        }
+    }
+    let ids = bone_ids(doc);
+    let bones = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| Bone {
+            id: ids[i].clone(),
+            node: i,
+            name: n.get("name").and_then(Value::as_str).map(str::to_string),
+            joint: joint[i],
+        })
+        .collect();
+    let mut skinned = Vec::new();
+    for (i, n) in nodes.iter().enumerate() {
+        let (Some(skin), Some(mesh_i)) = (
+            n.get("skin").and_then(Value::as_u64),
+            n.get("mesh").and_then(Value::as_u64),
+        ) else {
+            continue;
+        };
+        let skin = skin as usize;
+        let Some(held) = skins.get(skin) else {
+            continue;
+        };
+        let mut primitives = Vec::new();
+        for (p, prim) in list(&doc["meshes"][mesh_i as usize], "primitives")
+            .iter()
+            .enumerate()
+        {
+            if topology::left_out(prim)?.is_some() {
+                continue;
+            }
+            let mesh = primitive(doc, bin, ext, prim)?;
+            let (joints, weights) =
+                influences(doc, bin, ext, prim, mesh.positions.len(), held.joints.len()).map_err(
+                    |(count, what)| Refused {
+                        code: if count > 0 {
+                            "skin_influences"
+                        } else {
+                            "out_of_range"
+                        },
+                        path: format!("/meshes/{mesh_i}/primitives/{p}"),
+                        what,
+                        count: (count > 0).then_some(count),
+                    },
+                )?;
+            primitives.push(SkinnedPrimitive {
+                index: p,
+                mesh,
+                joints,
+                weights,
+            });
+        }
+        skinned.push(SkinnedNode {
+            node: i,
+            skin,
+            primitives,
+        });
+    }
+    let clips = list(doc, "animations")
+        .iter()
+        .enumerate()
+        .map(|(a, anim)| clip(doc, bin, ext, a, anim))
+        .collect::<Result<Vec<_>, _>>()?;
+    let boxes = joint_boxes(&skins, &skinned);
+    Ok(Skeleton {
+        bones,
+        parent,
+        rest,
+        order,
+        skins,
+        skinned,
+        clips,
+        boxes,
+    })
+}
+
+type Influences = (Vec<[u32; 4]>, Vec<[f64; 4]>);
+
+fn influences(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    prim: &Value,
+    count: usize,
+    joints: usize,
+) -> Result<Influences, (usize, String)> {
+    let mut sets = Vec::new();
+    for k in 0.. {
+        let (Some(j), Some(w)) = (
+            prim.pointer(&format!("/attributes/JOINTS_{k}"))
+                .and_then(Value::as_u64),
+            prim.pointer(&format!("/attributes/WEIGHTS_{k}"))
+                .and_then(Value::as_u64),
+        ) else {
+            break;
+        };
+        let read =
+            |a: u64| accessor_in(doc, bin, ext, a as usize, 4).map_err(|f| (0, f.to_string()));
+        sets.push((read(j)?, read(w)?));
+    }
+    let mut out_j = Vec::with_capacity(count);
+    let mut out_w = Vec::with_capacity(count);
+    for v in 0..count {
+        let mut held: Vec<(u32, f64)> = Vec::new();
+        for (js, ws) in &sets {
+            let (Some(j), Some(w)) = (js.get(v), ws.get(v)) else {
+                return Err((
+                    0,
+                    format!("joints or weights that don't match its {count} positions"),
+                ));
+            };
+            for c in 0..4 {
+                if w[c] != 0.0 {
+                    held.push((j[c] as u32, w[c]));
+                }
+            }
+        }
+        if held.len() > MAX_INFLUENCES {
+            return Err((
+                held.len(),
+                format!(
+                    "vertex {v} has {} nonzero influences, past the {MAX_INFLUENCES} a skinned vertex may carry",
+                    held.len()
+                ),
+            ));
+        }
+        held.truncate(MAX_INFLUENCES);
+        if let Some((j, _)) = held.iter().find(|(j, _)| *j as usize >= joints) {
+            return Err((
+                0,
+                format!("vertex {v} names joint {j} of a skin of {joints} joints"),
+            ));
+        }
+        let sum: f64 = held.iter().map(|(_, w)| w).sum();
+        let mut js = [0u32; 4];
+        let mut wsum = [0.0; 4];
+        match sum > 0.0 {
+            true => {
+                for (k, (j, w)) in held.iter().enumerate() {
+                    js[k] = *j;
+                    wsum[k] = w / sum;
+                }
+            }
+            false => wsum[0] = 1.0,
+        }
+        out_j.push(js);
+        out_w.push(wsum);
+    }
+    Ok((out_j, out_w))
+}
+
+fn clip(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    a: usize,
+    anim: &Value,
+) -> Result<Clip, Fault> {
+    let name = anim
+        .get("name")
+        .and_then(Value::as_str)
+        .map_or_else(|| a.to_string(), str::to_string);
+    let mut samplers = Vec::new();
+    for s in list(anim, "samplers") {
+        let rows = |k: &str| -> Result<Vec<f64>, Fault> {
+            let Some(i) = s.get(k).and_then(Value::as_u64) else {
+                return Ok(Vec::new());
+            };
+            let width = match doc
+                .pointer(&format!("/accessors/{i}/type"))
+                .and_then(Value::as_str)
+            {
+                Some("VEC3") => 3,
+                Some("VEC4") => 4,
+                _ => 1,
+            };
+            Ok(accessor_in(doc, bin, ext, i as usize, width)?
+                .into_iter()
+                .flatten()
+                .collect())
+        };
+        let interpolation = match s.get("interpolation").and_then(Value::as_str) {
+            Some("STEP") => Interpolation::Step,
+            Some("CUBICSPLINE") => Interpolation::Cubic,
+            _ => Interpolation::Linear,
+        };
+        samplers.push(Sampler {
+            input: rows("input")?,
+            output: rows("output")?,
+            interpolation,
+        });
+    }
+    let mut channels = Vec::new();
+    for c in list(anim, "channels") {
+        let path = match c.pointer("/target/path").and_then(Value::as_str) {
+            Some("translation") => Path::Translation,
+            Some("rotation") => Path::Rotation,
+            Some("scale") => Path::Scale,
+            _ => continue,
+        };
+        let (Some(node), Some(sampler)) = (
+            c.pointer("/target/node").and_then(Value::as_u64),
+            c.get("sampler").and_then(Value::as_u64),
+        ) else {
+            continue;
+        };
+        if samplers.get(sampler as usize).is_none() {
+            return Err(bad(&format!(
+                "animation {a}'s channel names a missing sampler"
+            )));
+        }
+        channels.push(Channel {
+            node: node as usize,
+            path,
+            sampler: sampler as usize,
+        });
+    }
+    let seconds = channels
+        .iter()
+        .filter_map(|c| samplers[c.sampler].input.last().copied())
+        .fold(0.0, f64::max);
+    Ok(Clip {
+        name,
+        samplers,
+        channels,
+        seconds,
+    })
+}
+
+fn joint_boxes(skins: &[Skin], skinned: &[SkinnedNode]) -> Vec<JointBox> {
+    let mut boxes: BTreeMap<(usize, usize), (V3, V3)> = BTreeMap::new();
+    for node in skinned {
+        for prim in &node.primitives {
+            for (v, p) in prim.mesh.positions.iter().enumerate() {
+                for k in 0..4 {
+                    if prim.weights[v][k] == 0.0 {
+                        continue;
+                    }
+                    let b = boxes
+                        .entry((node.skin, prim.joints[v][k] as usize))
+                        .or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
+                    for (a, x) in p.iter().enumerate() {
+                        b.0[a] = b.0[a].min(*x);
+                        b.1[a] = b.1[a].max(*x);
+                    }
+                }
+            }
+        }
+    }
+    boxes
+        .into_iter()
+        .map(|((skin, slot), (min, max))| JointBox {
+            skin,
+            slot,
+            node: skins[skin].joints[slot],
+            min,
+            max,
+        })
+        .collect()
+}
+
+fn find_key(input: &[f64], t: f64) -> usize {
+    match input.partition_point(|k| *k <= t) {
+        0 => 0,
+        n => n - 1,
+    }
+}
+
+fn normalized(q: [f64; 4]) -> [f64; 4] {
+    let len = ops::sqrt(q.iter().map(|x| x * x).sum());
+    match len > 0.0 {
+        true => q.map(|x| x / len),
+        false => [0.0, 0.0, 0.0, 1.0],
+    }
+}
+
+pub fn slerp(a: [f64; 4], b: [f64; 4], s: f64) -> [f64; 4] {
+    let dot: f64 = (0..4).map(|k| a[k] * b[k]).sum();
+    let b = match dot < 0.0 {
+        true => b.map(|x| -x),
+        false => b,
+    };
+    if dot.abs() > 1.0 - 1e-12 {
+        return [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * s);
+    }
+    let theta = ops::acos(dot.abs());
+    let sin = ops::sin(theta);
+    let (wa, wb) = (ops::sin((1.0 - s) * theta) / sin, ops::sin(s * theta) / sin);
+    [0, 1, 2, 3].map(|k| a[k] * wa + b[k] * wb)
+}
+
+impl Sampler {
+    fn width(&self) -> usize {
+        let keys = self.input.len().max(1);
+        let per = match self.interpolation {
+            Interpolation::Cubic => 3,
+            _ => 1,
+        };
+        self.output.len() / (keys * per)
+    }
+
+    fn value(&self, k: usize, w: usize) -> &[f64] {
+        let at = match self.interpolation {
+            Interpolation::Cubic => (3 * k + 1) * w,
+            _ => k * w,
+        };
+        self.output.get(at..at + w).unwrap_or(&[])
+    }
+
+    pub fn sample(&self, t: f64, rotation: bool) -> Option<Vec<f64>> {
+        let w = self.width();
+        let n = self.input.len();
+        if n == 0 || w == 0 || self.value(n - 1, w).len() != w {
+            return None;
+        }
+        if t <= self.input[0] {
+            return Some(self.value(0, w).to_vec());
+        }
+        if t >= self.input[n - 1] {
+            return Some(self.value(n - 1, w).to_vec());
+        }
+        let k = find_key(&self.input, t);
+        let (t0, t1) = (self.input[k], self.input[k + 1]);
+        let dt = t1 - t0;
+        if dt <= 0.0 {
+            return Some(self.value(k + 1, w).to_vec());
+        }
+        let s = (t - t0) / dt;
+        let (v0, v1) = (self.value(k, w), self.value(k + 1, w));
+        Some(match self.interpolation {
+            Interpolation::Step => v0.to_vec(),
+            Interpolation::Linear if rotation && w == 4 => slerp(
+                [v0[0], v0[1], v0[2], v0[3]],
+                [v1[0], v1[1], v1[2], v1[3]],
+                s,
+            )
+            .to_vec(),
+            Interpolation::Linear => (0..w).map(|c| v0[c] + (v1[c] - v0[c]) * s).collect(),
+            Interpolation::Cubic => {
+                let out_tangent = &self.output[(3 * k + 2) * w..(3 * k + 3) * w];
+                let in_tangent = &self.output[(3 * (k + 1)) * w..(3 * (k + 1) + 1) * w];
+                let (s2, s3) = (s * s, s * s * s);
+                let h00 = 2.0 * s3 - 3.0 * s2 + 1.0;
+                let h10 = s3 - 2.0 * s2 + s;
+                let h01 = -2.0 * s3 + 3.0 * s2;
+                let h11 = s3 - s2;
+                let v: Vec<f64> = (0..w)
+                    .map(|c| {
+                        h00 * v0[c]
+                            + h10 * dt * out_tangent[c]
+                            + h01 * v1[c]
+                            + h11 * dt * in_tangent[c]
+                    })
+                    .collect();
+                match rotation && w == 4 {
+                    true => normalized([v[0], v[1], v[2], v[3]]).to_vec(),
+                    false => v,
+                }
+            }
+        })
+    }
+
+    pub fn first(&self) -> Option<Vec<f64>> {
+        let w = self.width();
+        (w > 0 && self.value(0, w).len() == w).then(|| self.value(0, w).to_vec())
+    }
+}
+
+fn quat_mul(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+    let [ax, ay, az, aw] = a;
+    let [bx, by, bz, bw] = b;
+    [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
+}
+
+fn conjugate(q: [f64; 4]) -> [f64; 4] {
+    [-q[0], -q[1], -q[2], q[3]]
+}
+
+pub fn trs_matrix(l: &Trs) -> M34 {
+    super::trs(&l.t, &l.r, &l.s)
+}
+
+impl Skeleton {
+    pub fn target(&self, node: usize) -> usize {
+        match probe::planted("channels_by_position") {
+            true => self
+                .skins
+                .first()
+                .and_then(|s| s.joints.get(node).copied())
+                .unwrap_or(node),
+            false => node,
+        }
+    }
+
+    pub fn clip_named(&self, name: &str) -> Option<usize> {
+        self.clips.iter().position(|c| c.name == name)
+    }
+
+    pub fn locals(&self, plays: &[Play]) -> Vec<Local> {
+        let mut locals = self.rest.clone();
+        for play in plays {
+            let Some(clip) = self.clips.get(play.clip) else {
+                continue;
+            };
+            if probe::planted("unkeyed_joints_identity") {
+                let keyed: Vec<usize> = clip.channels.iter().map(|c| self.target(c.node)).collect();
+                for (n, bone) in self.bones.iter().enumerate() {
+                    if bone.joint && !keyed.contains(&n) {
+                        locals[n] = Local::Trs(REST_TRS);
+                    }
+                }
+            }
+            for c in &clip.channels {
+                let node = self.target(c.node);
+                let Some(Local::Trs(trs)) = locals.get_mut(node) else {
+                    continue;
+                };
+                let sampler = &clip.samplers[c.sampler];
+                let rotation = c.path == Path::Rotation;
+                let Some(v) = sampler.sample(play.seconds, rotation) else {
+                    continue;
+                };
+                let first = sampler.first().unwrap_or_else(|| v.clone());
+                let w = play.weight;
+                match (c.path, play.add) {
+                    (Path::Translation, false) => {
+                        trs.t = [0, 1, 2].map(|k| trs.t[k] + (v[k] - trs.t[k]) * w)
+                    }
+                    (Path::Translation, true) => {
+                        trs.t = [0, 1, 2].map(|k| trs.t[k] + (v[k] - first[k]) * w)
+                    }
+                    (Path::Scale, false) => {
+                        trs.s = [0, 1, 2].map(|k| trs.s[k] + (v[k] - trs.s[k]) * w)
+                    }
+                    (Path::Scale, true) => {
+                        trs.s = [0, 1, 2].map(|k| {
+                            let ratio = match first[k] {
+                                f if f != 0.0 => v[k] / f,
+                                _ => 1.0,
+                            };
+                            trs.s[k] * (1.0 + (ratio - 1.0) * w)
+                        })
+                    }
+                    (Path::Rotation, false) => {
+                        let q = [v[0], v[1], v[2], v[3]];
+                        trs.r = match w >= 1.0 {
+                            true => q,
+                            false => slerp(normalized(trs.r), normalized(q), w),
+                        };
+                    }
+                    (Path::Rotation, true) => {
+                        let q = normalized([v[0], v[1], v[2], v[3]]);
+                        let q0 = normalized([first[0], first[1], first[2], first[3]]);
+                        let delta = slerp([0.0, 0.0, 0.0, 1.0], quat_mul(q, conjugate(q0)), w);
+                        trs.r = normalized(quat_mul(delta, normalized(trs.r)));
+                    }
+                }
+            }
+        }
+        locals
+    }
+
+    pub fn worlds(&self, plays: &[Play]) -> Vec<M34> {
+        self.worlds_of(&self.locals(plays))
+    }
+
+    pub fn worlds_of(&self, locals: &[Local]) -> Vec<M34> {
+        let mut worlds = vec![IDENTITY; self.rest.len()];
+        for &n in &self.order {
+            let own = match &locals[n] {
+                Local::Matrix(m) => *m,
+                Local::Trs(l) => trs_matrix(l),
+            };
+            worlds[n] = match self.parent[n] {
+                Some(p) => mul(&worlds[p], &own),
+                None => own,
+            };
+        }
+        worlds
+    }
+
+    pub fn palette(&self, skin: usize, worlds: &[M34]) -> Vec<M34> {
+        let s = &self.skins[skin];
+        s.joints
+            .iter()
+            .zip(&s.inverse_bind)
+            .map(|(j, ibm)| mul(&worlds[*j], ibm))
+            .collect()
+    }
+
+    pub fn bounds(&self, worlds: &[M34], model: &M34, skin: Option<usize>) -> Option<[V3; 2]> {
+        let mut out: Option<[V3; 2]> = None;
+        for b in self
+            .boxes
+            .iter()
+            .filter(|b| skin.is_none_or(|s| s == b.skin))
+        {
+            let joint = mul(&worlds[b.node], &self.skins[b.skin].inverse_bind[b.slot]);
+            let m = mul(model, &joint);
+            let [lo, hi] = transformed_box(&m, b.min, b.max);
+            let o = out.get_or_insert([lo, hi]);
+            for a in 0..3 {
+                o[0][a] = o[0][a].min(lo[a]);
+                o[1][a] = o[1][a].max(hi[a]);
+            }
+        }
+        out
+    }
+
+    pub fn bone(&self, id: &str) -> Option<usize> {
+        self.bones.iter().position(|b| b.id == id)
+    }
+
+    pub fn root_joint(&self, skin: usize) -> Option<usize> {
+        let joints = &self.skins.get(skin)?.joints;
+        joints.iter().copied().find(|j| {
+            let mut at = self.parent[*j];
+            while let Some(p) = at {
+                if joints.contains(&p) {
+                    return false;
+                }
+                at = self.parent[p];
+            }
+            true
+        })
+    }
+}
+
+pub fn transformed_box(m: &M34, lo: V3, hi: V3) -> [V3; 2] {
+    let mut out = [[0.0; 3]; 2];
+    for r in 0..3 {
+        let (mut a, mut b) = (m[r][3], m[r][3]);
+        for c in 0..3 {
+            let (x, y) = (m[r][c] * lo[c], m[r][c] * hi[c]);
+            a += x.min(y);
+            b += x.max(y);
+        }
+        out[0][r] = a;
+        out[1][r] = b;
+    }
+    out
+}
+
+pub fn blended(palette: &[M34], joints: &[u32; 4], weights: &[f64; 4]) -> M34 {
+    let mut m = [[0.0; 4]; 3];
+    for k in 0..4 {
+        let w = weights[k];
+        if w == 0.0 {
+            continue;
+        }
+        let Some(j) = palette.get(joints[k] as usize) else {
+            continue;
+        };
+        for r in 0..3 {
+            for c in 0..4 {
+                m[r][c] += w * j[r][c];
+            }
+        }
+    }
+    m
+}
+
+fn cofactor(m: &M34) -> [[f64; 3]; 3] {
+    let a = |r: usize, c: usize| m[r][c];
+    [
+        [
+            a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1),
+            a(1, 2) * a(2, 0) - a(1, 0) * a(2, 2),
+            a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0),
+        ],
+        [
+            a(0, 2) * a(2, 1) - a(0, 1) * a(2, 2),
+            a(0, 0) * a(2, 2) - a(0, 2) * a(2, 0),
+            a(0, 1) * a(2, 0) - a(0, 0) * a(2, 1),
+        ],
+        [
+            a(0, 1) * a(1, 2) - a(0, 2) * a(1, 1),
+            a(0, 2) * a(1, 0) - a(0, 0) * a(1, 2),
+            a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0),
+        ],
+    ]
+}
+
+fn unit3(v: V3) -> V3 {
+    let len = ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    match len > 0.0 {
+        true => v.map(|x| x / len),
+        false => v,
+    }
+}
+
+pub struct SkinnedVertices {
+    pub positions: Vec<V3>,
+    pub normals: Vec<V3>,
+    pub tangents: Option<Vec<[f64; 4]>>,
+}
+
+pub fn skin_vertex(m: &M34, p: V3, n: V3, t: Option<[f64; 4]>) -> (V3, V3, Option<[f64; 4]>) {
+    let pos = [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3]);
+    let cof = cofactor(m);
+    let det = m[0][0] * cof[0][0] + m[0][1] * cof[0][1] + m[0][2] * cof[0][2];
+    let sign = if det < 0.0 { -1.0 } else { 1.0 };
+    let normal =
+        unit3([0, 1, 2].map(|r| sign * (cof[r][0] * n[0] + cof[r][1] * n[1] + cof[r][2] * n[2])));
+    let tangent = t.map(|t| {
+        let x = [0, 1, 2].map(|r| m[r][0] * t[0] + m[r][1] * t[1] + m[r][2] * t[2]);
+        let along = x[0] * normal[0] + x[1] * normal[1] + x[2] * normal[2];
+        let x = unit3([0, 1, 2].map(|k| x[k] - normal[k] * along));
+        [x[0], x[1], x[2], t[3]]
+    });
+    (pos, normal, tangent)
+}
+
+pub fn skin_primitive(prim: &SkinnedPrimitive, palette: &[M34], model: &M34) -> SkinnedVertices {
+    let n = prim.mesh.positions.len();
+    let tangents = (prim.mesh.tangents.len() == n).then_some(&prim.mesh.tangents);
+    let mut out = SkinnedVertices {
+        positions: Vec::with_capacity(n),
+        normals: Vec::with_capacity(n),
+        tangents: tangents.map(|_| Vec::with_capacity(n)),
+    };
+    for v in 0..n {
+        let m = mul(model, &blended(palette, &prim.joints[v], &prim.weights[v]));
+        let (p, nn, t) = skin_vertex(
+            &m,
+            prim.mesh.positions[v],
+            prim.mesh.normals[v],
+            tangents.map(|t| t[v]),
+        );
+        out.positions.push(p);
+        out.normals.push(nn);
+        if let (Some(list), Some(t)) = (out.tangents.as_mut(), t) {
+            list.push(t);
+        }
+    }
+    out
+}
+
+pub fn rotation_of(m: &M34) -> [[f64; 3]; 3] {
+    let col = |c: usize| unit3([m[0][c], m[1][c], m[2][c]]);
+    let (x, y, z) = (col(0), col(1), col(2));
+    [0, 1, 2].map(|r| [x[r], y[r], z[r]])
+}
+
+pub fn angle_between(a: &M34, b: &M34) -> f64 {
+    let (ra, rb) = (rotation_of(a), rotation_of(b));
+    let trace: f64 = (0..3)
+        .map(|i| (0..3).map(|k| ra[k][i] * rb[k][i]).sum::<f64>())
+        .sum();
+    ops::deg(ops::acos(((trace - 1.0) / 2.0).clamp(-1.0, 1.0)))
+}
+
+pub fn read_skeleton(
+    bytes: &[u8],
+    sha: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Skeleton, Fault> {
+    skeleton(bytes, sha, read).map_err(|r| match r.path.is_empty() {
+        true => r.what,
+        false => format!("params/sha256: {}: {}", r.code, r.what),
+    })
+}

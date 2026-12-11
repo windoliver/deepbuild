@@ -67,6 +67,7 @@ pub(crate) struct Args {
     pub(crate) evaluate: Vec<String>,
     pub(crate) project: Vec<[f64; 3]>,
     pub(crate) sway: Vec<String>,
+    pub(crate) preskin: Vec<String>,
     pub(crate) axes: bool,
     pub(crate) world: Vec<String>,
     pub(crate) hidden: BTreeSet<String>,
@@ -485,6 +486,13 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             None => return Err(bad("sway lists item IDs")),
         }
     }
+    let mut preskin = Vec::new();
+    for id in call["preskin"].as_array().into_iter().flatten() {
+        match id.as_str() {
+            Some(id) => preskin.push(id.to_string()),
+            None => return Err(bad("preskin lists item IDs")),
+        }
+    }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
     let assets: BTreeMap<String, PathBuf> = call["assets"]
@@ -504,6 +512,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         evaluate,
         project,
         sway,
+        preskin,
         docs,
         doc,
         call: call.clone(),
@@ -1063,7 +1072,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     Ok(reply)
 }
 
-const MAIN_ONLY: [&str; 14] = [
+const MAIN_ONLY: [&str; 15] = [
     "window",
     "clicks",
     "capture",
@@ -1077,6 +1086,7 @@ const MAIN_ONLY: [&str; 14] = [
     "light_cut",
     "evaluate",
     "sway",
+    "preskin",
     "strokes",
 ];
 

@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 15] = [
+pub(crate) const PLANTED: [&str; 18] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -38,6 +38,9 @@ pub(crate) const PLANTED: [&str; 15] = [
     "mask_cutoff_fixed",
     "mask_spread_by_level",
     "mask_hash_by_pixel",
+    deep_scene3d_render::skins::PLANTED[0],
+    deep_scene3d_render::skins::PLANTED[1],
+    deep_scene3d_render::skins::PLANTED[2],
 ];
 
 pub use deep_scene3d_render::status::lock;
@@ -247,7 +250,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             .iter()
             .position(|q| p == Some(*q))
             .map_or(0, |i| (1 << 26) << i),
-        cutout_spread: PLANTED[12..]
+        cutout_spread: PLANTED[12..15]
             .iter()
             .position(|&q| p == Some(Planted::Named(q)))
             .map_or(0, |k| k as u32 + 1),
@@ -272,6 +275,11 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
         bind_group_per_item: p == Some(Planted::BindGroupPerItem),
         uploads_every_transform: p == Some(Planted::UploadsEveryTransform),
         warms_per_item: p == Some(Planted::WarmsPerItem),
+        skins: deep_scene3d_render::skins::Planted {
+            per_pass: p == Some(Planted::Named(PLANTED[15])),
+            previous_palette: p == Some(Planted::Named(PLANTED[16])),
+            tangent_xyz_only: p == Some(Planted::Named(PLANTED[17])),
+        },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
         view_per_frame: p == Some(Planted::Named(PLANTED[11])),
@@ -693,6 +701,38 @@ pub fn sway(
                     .and_then(|s| r.read_sway(&device, s));
                 let (gust, positions) = read.unwrap_or_default();
                 (id, gust, positions)
+            })
+            .collect()
+    })
+}
+
+pub fn preskin(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(String, Value)> {
+    app.worker.run(move |state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        let Some(r) = shared.renderer.as_ref() else {
+            return Vec::new();
+        };
+        ids.into_iter()
+            .map(|id| {
+                let rows = (scene.layers.iter().flat_map(|l| &l.solids))
+                    .filter_map(|s| Some((s, s.skin.as_ref().filter(|k| k.item == id)?)))
+                    .filter_map(|(s, k)| {
+                        let v = r.read_skinned(&device, s)?;
+                        let node = &k.skeleton.bones[k.skeleton.skinned[k.node].node].id;
+                        Some(json!({
+                            "node": node,
+                            "primitive": k.influences().index,
+                            "positions": v.positions,
+                            "normals": v.normals,
+                            "tangents": v.tangents,
+                        }))
+                    })
+                    .collect();
+                (id, Value::Array(rows))
             })
             .collect()
     })

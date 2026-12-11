@@ -795,12 +795,23 @@ pub fn read_with(
                 &mut labels,
             )?);
         }
+        let asset = match c.get("from_asset") {
+            None => None,
+            Some(f) => match (
+                f.get("asset").and_then(Value::as_str),
+                f.get("animation").and_then(Value::as_str),
+            ) {
+                (Some(a), Some(n)) => Some((a.to_string(), n.to_string())),
+                _ => return refuse("bad_doc", format!("{path}/from_asset")),
+            },
+        };
         let last = list
             .iter()
             .filter_map(|c| c.curve.keys.last().map(|k| k.t))
             .max()
             .unwrap_or(0);
         let span = match c.get("span") {
+            None if asset.is_some() => UNREAD_ASSET_SPAN,
             None => last,
             Some(Value::String(s)) if s == "auto" => last,
             v => time_of(v, &ctx, &format!("{path}/span"))?,
@@ -812,6 +823,7 @@ pub fn read_with(
             id: id.clone(),
             span,
             channels: list,
+            asset,
         });
     }
     let mut raw = Vec::new();

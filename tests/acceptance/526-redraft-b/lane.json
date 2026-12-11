@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu through scripts/lease (ac11-preskin.test.ts builds deep-show too) and draws on the machine's Metal device", "slow": ["ac11-preskin.test.ts", "ac12-unkeyed-joints.test.ts"] }

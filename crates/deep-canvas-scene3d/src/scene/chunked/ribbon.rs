@@ -115,6 +115,7 @@ pub(super) fn draw(
         batch: 0,
         row: 0,
         sway: None,
+        skin: None,
     };
     bounds.extend(corners_of(&solid));
     layer.solids.push(solid);
