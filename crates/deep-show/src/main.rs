@@ -1329,9 +1329,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     Planted::ExpansionCacheWithoutRecipeVersion
                 }
                 "pack_check_skips_requires_modules" => Planted::PackCheckSkipsRequiresModules,
-                "pack_check_skips_logic_steps" => Planted::PackCheckSkipsLogicSteps,
-                "logic_step_binds_no_reads" => Planted::LogicStepBindsNoReads,
-                "budget_skips_derived_logic" => Planted::BudgetSkipsDerivedLogic,
                 "packs_keyed_by_name" => Planted::PacksKeyedByName,
                 "store_sweep_deletes_named" => Planted::StoreSweepDeletesNamed,
                 "loader_draws_missing_with_installed" => Planted::LoaderDrawsMissingWithInstalled,

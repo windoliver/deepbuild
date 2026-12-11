@@ -28,6 +28,8 @@ use crate::schedule::{canonical, Hasher};
 pub(super) use inputs::{input_fault, named};
 pub(super) use moved::{moved_notice, moved_to, removals, removed};
 use parser::Parser;
+pub use step_ops::section_of;
+use step_ops::STEP_OPS;
 
 mod aliases;
 pub mod census;
@@ -47,6 +49,7 @@ pub mod programs;
 mod refused;
 pub mod retired;
 mod rules;
+mod step_ops;
 mod tokens;
 pub(super) use rules::read_rule_list;
 
@@ -102,8 +105,6 @@ pub struct Planted {
     /// #1857: a nested recipe step copies the document's items for each nested instance.
     pub copies_items_per_nested: bool,
     pub reads_authored: bool,
-    pub skips_logic_steps: bool,
-    pub logic_binds_no_reads: bool,
 }
 
 /// A planted expander's walk over an instance's inputs (#202).
@@ -346,46 +347,11 @@ impl Pack {
     }
 }
 
-/// The step ops this slice expands: a mark or an item of a kind the build registers.
-/// `cue` writes a cue over the calling cue's targets; only a `cue.kind@1` verb runs it (#222).
-/// A film recipe's `shot`, `marker`, `strip` and `transition` each write an entry of the
-/// document's map of that kind, its params the entry's fields (Recipe; #142).
-const STEP_OPS: &[&str] = &[
-    "mark",
-    "item",
-    "builder",
-    "recipe",
-    "cue",
-    "shot",
-    "marker",
-    "strip",
-    "transition",
-    "driver",
-    "place",
-    "value",
-    "control",
-    programs::LOGIC,
-];
 /// The input types this slice reads.
 const INPUT_TYPES: &[&str] = &[
     "number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records",
     "record", "word", "recipe",
 ];
-
-/// The document map a film recipe's step op writes into, for the ops that write no item.
-pub fn section_of(op: &str) -> Option<&'static str> {
-    match op {
-        "shot" => Some("shots"),
-        "marker" => Some("markers"),
-        "strip" => Some("strips"),
-        "transition" => Some("transitions"),
-        "driver" => Some("drivers"),
-        // #233: a named value, such as a ValueTracker's, which formulas read and cues key.
-        "value" => Some("data"),
-        "control" => Some("controls"),
-        _ => None,
-    }
-}
 
 /// The pack check (Pack: checked once per version). Refuses with the issues at the manifest's
 /// paths; a module the build lacks is `module_missing` naming it.
@@ -546,9 +512,7 @@ fn run_check(
                 let path = format!("recipes/{key}");
                 match check_recipe(&id.name, key, recipe, sealed, &path) {
                     Ok(mut r) => {
-                        if !planted.skips_logic_steps {
-                            programs::resolve(&id.name, fields, &mut r, &path, &mut issues);
-                        }
+                        programs::resolve(&id.name, fields, &mut r, &path, &mut issues, &planted);
                         let recipe_id = r.id.clone();
                         if recipes.insert(recipe_id.clone(), r).is_some() {
                             issues.push(bad(
@@ -875,7 +839,7 @@ const RECIPE_KEYS: &[&str] = &[
 /// A step's keys in this slice.
 const STEP_KEYS: &[&str] = &[
     "op", "kind", "params", "at", "material", "repeat", "let", "when", "channels", "parent",
-    "adjust", "program", "reads", "step_rate", "clock",
+    "adjust",
 ];
 
 fn check_recipe(
@@ -993,7 +957,6 @@ fn check_recipe(
     match fields.get("steps") {
         None => issues.push(bad("steps", Value::Null, "required, and absent")),
         Some(Value::Object(map)) => {
-            let step_ids: BTreeSet<String> = map.keys().cloned().collect();
             for (step_id, step) in map {
                 let at = format!("steps/{step_id}");
                 if !well_named(step_id) {
@@ -1006,8 +969,7 @@ fn check_recipe(
                 };
                 let op = s.get("op").and_then(Value::as_str).unwrap_or_default();
                 for k in s.keys() {
-                    let logic_field = programs::STEP_FIELDS.contains(&k.as_str());
-                    if !STEP_KEYS.contains(&k.as_str()) || (logic_field && op != programs::LOGIC) {
+                    if !STEP_KEYS.contains(&k.as_str()) && !programs::takes(op, k) {
                         let what = match k.as_str() {
                             "modifiers" | "steps" => "lands with 3D scenes, not this slice",
                             _ => "not a field of a step",
@@ -1025,17 +987,7 @@ fn check_recipe(
                     issues.push(bad(&format!("{at}/op"), json!(op), what));
                     continue;
                 }
-                let kind = match op {
-                    programs::LOGIC => programs::LOGIC_KIND,
-                    _ => s.get("kind").and_then(Value::as_str).unwrap_or_default(),
-                };
-                let logic = match op {
-                    programs::LOGIC => match programs::read(s, &format!("{path}/{at}"), &mut issues) {
-                        Some(bound) => Some(bound),
-                        None => continue,
-                    },
-                    _ => None,
-                };
+                let (kind, logic) = programs::step(op, s, &format!("{path}/{at}"), &mut issues);
                 let parsed = match op {
                     "cue" | "place" => Some((String::new(), 0)),
                     "recipe" if passed::passed_input(&inputs, kind).is_some() => {
@@ -1064,13 +1016,7 @@ fn check_recipe(
                 }
                 let params = match s.get("params") {
                     None => Vec::new(),
-                    Some(Value::Object(p)) => p
-                        .iter()
-                        .map(|(k, v)| {
-                            let written = programs::as_written(k, v, &step_ids);
-                            (k.clone(), Template::of(&written))
-                        })
-                        .collect(),
+                    Some(Value::Object(p)) => programs::templates(p, map),
                     Some(other) => {
                         issues.push(bad(&format!("{at}/params"), other.clone(), "not an object"));
                         continue;

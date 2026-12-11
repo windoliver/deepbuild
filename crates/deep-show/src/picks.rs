@@ -1154,7 +1154,7 @@ impl Hub<'_> {
         planted: deep_logic::Planted,
     ) -> Value {
         let mut check = deep_logic::budget::budget(piece, rec, 0.5, &["app".into()], planted);
-        if self.planted(crate::hub::Planted::BudgetSkipsDerivedLogic) {
+        if self.scenario.module_planted.as_deref() == Some(crate::packs::PLANTED[5]) {
             let revision = self.query_revision(doc, None);
             let expansions = revision.as_ref().map_or(&[][..], |r| &r.expansions[..]);
             let derived = |f: &Value| {

@@ -107,6 +107,24 @@ impl Hub<'_> {
         self.scenario.module_planted.as_deref() == Some(name)
     }
 
+    pub(crate) fn with_derived_controls(&self, panel: &str, mut doc: Value) -> Value {
+        let Some(form) = self.panel_doc(panel).and_then(|d| self.forms.get(&d)) else {
+            return doc;
+        };
+        for (id, c) in form["controls"].as_object().into_iter().flatten() {
+            if doc["controls"].get(id).is_some() {
+                continue;
+            }
+            if let Some(area) = c.pointer("/scroll/area").and_then(Value::as_str) {
+                if doc["items"].get(area).is_none() && form["items"].get(area).is_some() {
+                    doc["items"][area] = form["items"][area].clone();
+                }
+            }
+            doc["controls"][id] = c.clone();
+        }
+        doc
+    }
+
     /// A page point (u) of panel point `pos` (px), through the scope's flat camera.
     pub(crate) fn page_point(&self, panel: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
         let s = &self.scopes.get(panel)?.scope;

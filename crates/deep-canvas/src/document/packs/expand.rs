@@ -590,7 +590,11 @@ pub(super) fn expand_one(
             for (k, v) in params.iter_mut() {
                 programs::own_steps(k, v, id, &step_ids);
             }
-            if let Some(bound) = step.logic.as_ref().filter(|_| !planted.logic_binds_no_reads) {
+            if let Some(bound) = step
+                .logic
+                .as_ref()
+                .filter(|_| planted.module != Some(programs::BINDS_NO_READS))
+            {
                 params.insert("reads".into(), bound.reads_of(id));
             }
             // A film recipe's shot, marker, strip or transition: an entry of that map, its params

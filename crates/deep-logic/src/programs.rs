@@ -58,7 +58,9 @@ impl Logic {
                 .and_then(|b| B64.decode(b).ok())
                 .is_some_and(|b| deep_canvas_sandbox::rewrite::hash(&b) == asset);
             if !carried {
-                return Err(refuse(json!({"rule": "asset", "what": format!("the pack's program {label} isn't at {asset}"), "asset": asset})));
+                return Err(refuse(
+                    json!({"rule": "asset", "what": format!("the pack's program {label} isn't at {asset}"), "asset": asset}),
+                ));
             }
             let fixtures: Vec<&str> = program["fixtures"]
                 .as_array()
@@ -67,15 +69,22 @@ impl Logic {
                 .filter_map(Value::as_str)
                 .collect();
             if fixtures.is_empty() {
-                return Err(refuse(json!({"rule": "fixture", "what": format!("{label} ships no fixture: a pack's program is admitted only once its fixtures pass")})));
+                return Err(refuse(
+                    json!({"rule": "fixture", "what": format!("{label} ships no fixture: a pack's program is admitted only once its fixtures pass")}),
+                ));
             }
             let mut records = Vec::new();
             for id in fixtures {
                 let Some(fixture) = fixture_of(assets, id) else {
-                    return Err(refuse(json!({"rule": "fixture", "what": format!("{label}'s fixture {id} isn't a fixture the pack carries"), "fixture": id})));
+                    return Err(refuse(
+                        json!({"rule": "fixture", "what": format!("{label}'s fixture {id} isn't a fixture the pack carries"), "fixture": id}),
+                    ));
                 };
                 let mut items = fixture["items"].as_object().cloned().unwrap_or_default();
-                items.insert("fixture".into(), fixture_item(program, asset, fixture.get("item")));
+                items.insert(
+                    "fixture".into(),
+                    fixture_item(program, asset, fixture.get("item")),
+                );
                 let piece = json!({"seed": fixture.get("seed").cloned().unwrap_or(json!(0)),
                     "controls": fixture.get("controls").cloned().unwrap_or(json!({})),
                     "packs": [pack_v], "items": items, "assets": assets});
@@ -83,7 +92,10 @@ impl Logic {
                     "track": fixture.get("track").cloned().unwrap_or(json!([])),
                     "steps": fixture.get("steps").cloned().unwrap_or(json!(1))});
                 let (bake, det) = self.fixture_runs(line).map_err(|r| {
-                    let found = r["refusals"].as_array().cloned().unwrap_or_else(|| vec![r.clone()]);
+                    let found = r["refusals"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_else(|| vec![r.clone()]);
                     found
                         .into_iter()
                         .map(|mut f| {
@@ -98,7 +110,9 @@ impl Logic {
                     return Err(vec![r]);
                 }
                 if det["verdict"] != json!("PASS") {
-                    return Err(refuse(json!({"rule": "fixture", "what": format!("{label}'s fixture {id} fails logic.determinism"), "fixture": id, "failures": det["failures"]})));
+                    return Err(refuse(
+                        json!({"rule": "fixture", "what": format!("{label}'s fixture {id} fails logic.determinism"), "fixture": id, "failures": det["failures"]}),
+                    ));
                 }
                 records.push(json!({"fixture": id, "verdict": "PASS"}));
             }

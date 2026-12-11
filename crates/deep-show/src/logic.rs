@@ -15,7 +15,10 @@ use crate::hub::Hub;
 
 pub(crate) fn pack_program(revision: &crate::query::Revision, id: &str) -> Value {
     let hash = &revision.drawn["items"][id]["params"]["program"];
-    let made = revision.expansions.iter().find(|e| e.derived.contains_key(id));
+    let made = revision
+        .expansions
+        .iter()
+        .find(|e| e.derived.contains_key(id));
     let Some(manifest) = made.and_then(|e| crate::packs::manifest_of(&e.pack)) else {
         return Value::Null;
     };
