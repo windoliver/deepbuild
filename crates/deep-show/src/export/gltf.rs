@@ -1,377 +1,370 @@
-//! #468 (Export: glTF): a 3D document evaluated at one time and written as one binary glTF file:
-//! the view's camera as a glTF camera at its evaluated pose, and each drawn box and built mesh as
-//! a mesh node at its world matrix. Anything the file doesn't hold is listed by item in the
-//! receipt's warnings, never dropped silently: a camera's lens shift among them, since a glTF
-//! camera carries none.
+mod material;
+mod plan;
+mod roundtrip;
+mod squeeze;
+mod trs;
+mod validate;
+mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use deep_canvas::ops::atan;
-use deep_canvas_scene3d::scene::{Camera, Scene, Shape, Solid};
+use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas_scene3d::gltf::decoded;
+use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::{hex, name_of, temp_of, Guard, Job, Span};
 use crate::hub::Hub;
+use plan::{ClipAsk, ClipOut, Plan, Plants};
+use trs::Rows;
 
-/// glTF's component types and buffer view targets.
-const FLOAT: u32 = 5126;
-const UNSIGNED_INT: u32 = 5125;
-const ARRAY_BUFFER: u32 = 34962;
-const ELEMENT_ARRAY_BUFFER: u32 = 34963;
+pub(crate) const PLANTS: [&str; 11] = [
+    "drops_unlisted_item",
+    "meshopt_one_step_off",
+    "teeth_without_targets",
+    "shares_matching_mesh",
+    "drops_volume",
+    "quaternion_wxyz",
+    "alternates_sign",
+    "instances_as_meshes",
+    "samples_at_30",
+    "closing_key_on_loop",
+    "matrix_on_animated",
+];
 
-/// What the file holds besides the camera, in each warning that lists an item it leaves out.
-const HOLDS: &str =
-    "the glTF export holds the view's camera and the geometry of boxes and built meshes";
-
-/// The file's binary chunk, with its buffer views and accessors.
-#[derive(Default)]
-struct Bin {
-    bytes: Vec<u8>,
-    views: Vec<Value>,
-    accessors: Vec<Value>,
+struct Output {
+    name: String,
+    file: PathBuf,
+    meshopt: bool,
 }
 
-impl Bin {
-    /// `data` as a buffer view of `target`, read by `accessor`; the accessor's index.
-    fn push(&mut self, data: &[u8], target: u32, mut accessor: Value) -> usize {
-        while !self.bytes.len().is_multiple_of(4) {
-            self.bytes.push(0);
-        }
-        self.views.push(json!({"buffer": 0, "byteOffset": self.bytes.len(), "byteLength": data.len(), "target": target}));
-        self.bytes.extend_from_slice(data);
-        accessor["bufferView"] = json!(self.views.len() - 1);
-        self.accessors.push(accessor);
-        self.accessors.len() - 1
-    }
-
-    /// Vectors as f32 VEC3s, with their bounds when `bounded` (glTF wants them on positions).
-    fn vec3s(&mut self, v: &[[f64; 3]], bounded: bool) -> usize {
-        let f: Vec<[f32; 3]> = v.iter().map(|p| p.map(|x| x as f32)).collect();
-        let data: Vec<u8> = f.iter().flatten().flat_map(|x| x.to_le_bytes()).collect();
-        let mut accessor = json!({"componentType": FLOAT, "count": f.len(), "type": "VEC3"});
-        if bounded {
-            let fold = |pick: fn(f32, f32) -> f32| {
-                (0..3)
-                    .map(|k| f.iter().map(|p| p[k]).reduce(pick).unwrap_or(0.0))
-                    .collect::<Vec<_>>()
-            };
-            accessor["min"] = json!(fold(f32::min));
-            accessor["max"] = json!(fold(f32::max));
-        }
-        self.push(&data, ARRAY_BUFFER, accessor)
-    }
-
-    fn indices(&mut self, i: &[u32]) -> usize {
-        let data: Vec<u8> = i.iter().flat_map(|x| x.to_le_bytes()).collect();
-        let accessor = json!({"componentType": UNSIGNED_INT, "count": i.len(), "type": "SCALAR"});
-        self.push(&data, ELEMENT_ARRAY_BUFFER, accessor)
-    }
-
-    /// A triangle mesh named `name`: its primitive's positions, normals when there is one per
-    /// position, and indices.
-    fn mesh(
-        &mut self,
-        name: &str,
-        positions: &[[f64; 3]],
-        normals: &[[f64; 3]],
-        indices: &[u32],
-    ) -> Value {
-        let mut attributes = Map::new();
-        attributes.insert("POSITION".into(), json!(self.vec3s(positions, true)));
-        if normals.len() == positions.len() {
-            attributes.insert("NORMAL".into(), json!(self.vec3s(normals, false)));
-        }
-        let indices = self.indices(indices);
-        json!({"name": name, "primitives": [{"attributes": attributes, "indices": indices, "mode": 4}]})
-    }
+struct Asked {
+    clips: Vec<ClipAsk>,
+    outputs: Vec<Output>,
 }
 
-/// The unit cube a box's world matrix places: four vertices a face, each with the face's normal,
-/// and two triangles a face wound counter-clockwise seen from outside.
-fn cube() -> (Vec<[f64; 3]>, Vec<[f64; 3]>, Vec<u32>) {
-    let (mut p, mut n, mut idx) = (Vec::new(), Vec::new(), Vec::new());
-    for axis in 0..3 {
-        // (u, v, axis) is a cyclic order of (x, y, z), so u × v points along +axis.
-        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-        for sign in [-1.0, 1.0] {
-            let base = p.len() as u32;
-            let mut normal = [0.0; 3];
-            normal[axis] = sign;
-            for (a, b) in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
-                let mut q = [0.0; 3];
-                q[axis] = 0.5 * sign;
-                q[u] = a;
-                q[v] = b;
-                p.push(q);
-                n.push(normal);
-            }
-            let quad: [u32; 6] = if sign > 0.0 {
-                [0, 1, 2, 0, 2, 3]
-            } else {
-                [0, 2, 1, 0, 3, 2]
-            };
-            idx.extend(quad.iter().map(|k| base + k));
-        }
-    }
-    (p, n, idx)
+fn refused(why: String) -> Value {
+    json!({"code": "bad_gltf", "why": why})
 }
 
-/// A 3×4 world matrix (rows) as glTF's column-major 4×4.
-fn columns(m: &[[f64; 4]; 3]) -> Vec<f64> {
-    (0..4)
-        .flat_map(|c| [m[0][c], m[1][c], m[2][c], if c == 3 { 1.0 } else { 0.0 }])
-        .collect()
-}
-
-/// A number as a warning shows it: to six places, with no negative zero.
-fn shown(x: f64) -> f64 {
-    (x * 1e6).round() / 1e6 + 0.0
-}
-
-/// The camera's shift off the frame's centre, as fractions of the frame's width and height:
-/// what its `shift` and its lens's `shift` move the optical axis by.
-fn frame_shift(cam: &Camera) -> [f64; 2] {
-    let [w, h] = cam.size;
-    [
-        shown((cam.centre[0] - w / 2.0) / w),
-        shown((cam.centre[1] - h / 2.0) / h),
-    ]
-}
-
-/// The view's camera as a glTF camera, and its node's column-major matrix: glTF's camera looks
-/// down its −Z with +Y up, so the node's axes are the view's right and up (turned by its roll)
-/// and its backward axis, at the eye. A warning for each part of it the file can't hold.
-fn camera(cam: &Camera, id: &str, warnings: &mut Vec<Value>) -> (Value, Vec<f64>) {
-    let [w, h] = cam.size;
-    let [c, s] = cam.roll;
-    let along = |a: [f64; 3], k: f64, b: [f64; 3], l: f64| -> [f64; 3] {
-        [
-            a[0] * k + b[0] * l,
-            a[1] * k + b[1] * l,
-            a[2] * k + b[2] * l,
-        ]
-    };
-    let right = along(cam.right, c, cam.up, s);
-    let up = along(cam.right, -s, cam.up, c);
-    let back = cam.forward.map(|x| -x);
-    let matrix: Vec<f64> = [right, up, back, cam.eye]
-        .iter()
-        .enumerate()
-        .flat_map(|(k, a)| [a[0], a[1], a[2], if k == 3 { 1.0 } else { 0.0 }])
-        .collect();
-    let gltf = if cam.perspective {
-        json!({"name": id, "type": "perspective", "perspective": {
-            "yfov": 2.0 * atan((h / 2.0) / cam.scale), "aspectRatio": w / h, "znear": cam.near, "zfar": cam.far}})
-    } else {
-        // glTF's orthographic near plane is never behind the eye.
-        if cam.near < 0.0 {
-            warnings.push(json!({"item": id, "what": format!(
-                "near plane {} m behind the eye dropped: glTF's orthographic znear is 0 or more", shown(-cam.near))}));
-        }
-        json!({"name": id, "type": "orthographic", "orthographic": {
-            "xmag": (w / 2.0) / cam.scale, "ymag": (h / 2.0) / cam.scale, "znear": cam.near.max(0.0), "zfar": cam.far}})
-    };
-    (gltf, matrix)
-}
-
-/// The GLB container: the header, the JSON chunk padded with spaces, and the binary chunk
-/// padded with zeros when there is one.
-fn glb(gltf: &Value, bin: &[u8]) -> Result<Vec<u8>, String> {
-    let mut text = serde_json::to_vec(gltf).map_err(|e| e.to_string())?;
-    while text.len() % 4 != 0 {
-        text.push(b' ');
-    }
-    let mut data = bin.to_vec();
-    while !data.len().is_multiple_of(4) {
-        data.push(0);
-    }
-    let total = 12 + 8 + text.len() + if data.is_empty() { 0 } else { 8 + data.len() };
-    let word = |n: usize| {
-        u32::try_from(n)
-            .map(u32::to_le_bytes)
-            .map_err(|_| "larger than 4 GB".to_string())
-    };
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(b"glTF");
-    out.extend_from_slice(&2u32.to_le_bytes());
-    out.extend_from_slice(&word(total)?);
-    out.extend_from_slice(&word(text.len())?);
-    out.extend_from_slice(b"JSON");
-    out.extend_from_slice(&text);
-    if !data.is_empty() {
-        out.extend_from_slice(&word(data.len())?);
-        out.extend_from_slice(b"BIN\0");
-        out.extend_from_slice(&data);
-    }
-    Ok(out)
-}
-
-/// What one export writes: the file's bytes, its mesh nodes, triangles and warnings.
-struct Written {
-    bytes: Vec<u8>,
-    meshes: usize,
-    triangles: usize,
-    warnings: Vec<Value>,
-}
-
-/// `scene`, `doc` evaluated, as a GLB; `drops_shift` is the planted exporter that leaves a
-/// camera's shift out of the warnings.
-fn write(doc: &Value, scene: &Scene, drops_shift: bool) -> Result<Written, String> {
-    let mut warnings = Vec::new();
-    let mut bin = Bin::default();
-    let (mut nodes, mut meshes, mut cameras) = (Vec::new(), Vec::new(), Vec::new());
-    // The view's camera, when the document names one.
-    let cam_id = doc
-        .get("camera")
-        .and_then(Value::as_str)
-        .filter(|c| doc.pointer(&format!("/items/{c}")).is_some());
-    if let Some(id) = cam_id {
-        let (gltf, matrix) = camera(&scene.camera, id, &mut warnings);
-        let [x, y] = frame_shift(&scene.camera);
-        if [x, y] != [0.0, 0.0] && !drops_shift {
-            warnings.push(json!({"item": id, "what": format!(
-                "lens shift [{x}, {y}] (fractions of the frame) dropped: glTF cameras carry no shift, so the file's camera looks along the unshifted axis")}));
-        }
-        cameras.push(gltf);
-        nodes.push(json!({"name": id, "camera": 0, "matrix": matrix}));
-    }
-    // Each drawn box and built mesh at its world matrix; a box's mesh is the one unit cube.
-    let mut written: BTreeSet<&str> = BTreeSet::new();
-    let mut shapes: BTreeMap<Option<u64>, usize> = BTreeMap::new();
-    let mut triangles = 0;
-    let solids = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .filter(|s| !s.cast_only);
-    for s in solids {
-        let key = match (&s.shape, &s.mesh) {
-            (Shape::Box, _) => None,
-            (Shape::Built(h), Some(m)) if !m.indices.is_empty() => Some(*h),
-            _ => continue,
-        };
-        let mesh = match shapes.get(&key) {
-            Some(k) => *k,
-            None => {
-                let k = meshes.len();
-                meshes.push(match (key, &s.mesh) {
-                    (Some(_), Some(m)) => bin.mesh(&s.id, &m.positions, &m.normals, &m.indices),
-                    _ => {
-                        let (p, n, i) = cube();
-                        bin.mesh("box", &p, &n, &i)
-                    }
-                });
-                shapes.insert(key, k);
-                k
-            }
-        };
-        triangles += match &s.mesh {
-            Some(m) if key.is_some() => m.indices.len() / 3,
-            _ => 12,
-        };
-        nodes.push(json!({"name": s.id, "mesh": mesh, "matrix": columns(&s.model)}));
-        written.insert(item_of(s));
-    }
-    let mesh_nodes = nodes.len() - cameras.len();
-    // Every other item, by what the file leaves out of it.
+fn asked(v: &Value) -> Result<Asked, Value> {
     let empty = Map::new();
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
-    for (id, item) in items {
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("item");
-        let what = if Some(id.as_str()) == cam_id || kind == "group@1" {
-            // A group's place is in its members' matrices.
-            continue;
-        } else if written.contains(id.as_str()) {
-            if item.get("material").is_some_and(|m| !m.is_null()) {
-                continue;
-            }
-            format!("its paint is not written: {HOLDS}, with no materials")
-        } else if kind == "material@1" {
-            format!("material@1 not written: {HOLDS}, with no materials")
-        } else {
-            format!("{kind} not written: {HOLDS}")
-        };
-        warnings.push(json!({"item": id, "what": what}));
+    let o = match v {
+        Value::Null => &empty,
+        Value::Object(o) => o,
+        _ => return Err(refused("gltf is an object".into())),
+    };
+    if let Some(k) = o.keys().find(|k| !["clips", "outputs", "keep"].contains(&k.as_str())) {
+        return Err(refused(format!("gltf.{k} isn't a field this export writes: clips, outputs and keep")));
     }
-    let mut gltf = Map::new();
-    gltf.insert(
-        "asset".into(),
-        json!({"version": "2.0", "generator": "deep-show export"}),
-    );
-    gltf.insert("scene".into(), json!(0));
-    let roots: Vec<usize> = (0..nodes.len()).collect();
-    gltf.insert("scenes".into(), json!([{"nodes": roots}]));
-    for (key, list) in [("nodes", nodes), ("meshes", meshes), ("cameras", cameras)] {
-        if !list.is_empty() {
-            gltf.insert(key.into(), Value::Array(list));
+    if let Some(keep) = o.get("keep") {
+        if keep != &json!({"ids": "extras"}) {
+            return Err(refused("gltf.keep is {ids: extras}".into()));
         }
     }
-    if !bin.accessors.is_empty() {
-        gltf.insert("accessors".into(), Value::Array(bin.accessors));
-        gltf.insert("bufferViews".into(), Value::Array(bin.views));
-        gltf.insert("buffers".into(), json!([{"byteLength": bin.bytes.len()}]));
+    let mut clips = Vec::new();
+    for (name, c) in o.get("clips").and_then(Value::as_object).into_iter().flatten() {
+        let at = |p: &str| c.pointer(p).and_then(Value::as_f64);
+        let whole = |p: &str| c.pointer(p).and_then(Value::as_u64).filter(|n| *n > 0);
+        let (Some(from), Some(to), Some(num), Some(den)) = (at("/span/0"), at("/span/1"), whole("/sample/0"), whole("/sample/1")) else {
+            return Err(refused(format!("gltf.clips.{name} takes span [from s, to s] and sample [num, den]")));
+        };
+        if to <= from {
+            return Err(refused(format!("gltf.clips.{name}'s span ends before it starts")));
+        }
+        let looping = c.get("loop").and_then(Value::as_bool).unwrap_or(false);
+        clips.push(ClipAsk { name: name.clone(), from, to, num, den, looping });
     }
-    Ok(Written {
-        bytes: glb(&Value::Object(gltf), &bin.bytes)?,
-        meshes: mesh_nodes,
-        triangles,
-        warnings,
-    })
+    let mut outputs = Vec::new();
+    for (name, out) in o.get("outputs").and_then(Value::as_object).into_iter().flatten() {
+        let Some(file) = out.get("file").and_then(Value::as_str) else {
+            return Err(refused(format!("gltf.outputs.{name} names its file")));
+        };
+        let meshopt = match out.get("compress").and_then(Value::as_str).unwrap_or("none") {
+            "none" => false,
+            "meshopt" => true,
+            other => return Err(refused(format!("gltf.outputs.{name}.compress {other}: none or meshopt"))),
+        };
+        outputs.push(Output { name: name.clone(), file: PathBuf::from(file), meshopt });
+    }
+    Ok(Asked { clips, outputs })
 }
 
-/// The document item a solid draws: its ID before any `#` sub-address.
-fn item_of(s: &Solid) -> &str {
-    s.id.split('#').next().unwrap_or(&s.id)
+fn flicks(seconds: f64) -> i64 {
+    (seconds * FLICKS_PER_SECOND as f64).round() as i64
+}
+
+fn sha(bytes: &[u8]) -> String {
+    hex(Sha256::digest(bytes))
+}
+
+fn ids_at<'a>(plan: &'a Plan, json: &'a Value) -> impl Fn(&str) -> Vec<String> + 'a {
+    move |pointer: &str| {
+        let mut parts = pointer.trim_start_matches('/').split('/');
+        let (Some(kind), Some(index)) = (parts.next(), parts.next().and_then(|i| i.parse::<usize>().ok())) else {
+            return Vec::new();
+        };
+        let channel = || {
+            let c = parts.clone().nth(1)?.parse::<usize>().ok()?;
+            json.pointer(&format!("/animations/{index}/channels/{c}/target/node"))?.as_u64()
+        };
+        let found: BTreeSet<String> = match kind {
+            "animations" => channel().and_then(|n| plan.nodes.get(n as usize)).map(|n| n.item.clone()).into_iter().collect(),
+            "nodes" => plan.nodes.get(index).map(|n| n.item.clone()).into_iter().collect(),
+            "meshes" => plan.nodes.iter().filter(|n| n.mesh == Some(index)).map(|n| n.item.clone()).collect(),
+            "materials" => plan.materials.get(index).map(|m| m.name.clone()).into_iter().collect(),
+            _ => BTreeSet::new(),
+        };
+        found.into_iter().collect()
+    }
+}
+
+fn failed(code: &str, issues: Vec<Value>, validator: Option<Value>) -> Value {
+    let mut v = json!({"outcome": "failed", "code": code, "issues": issues});
+    if let Some(r) = validator {
+        v["validator"] = r;
+    }
+    v
 }
 
 impl Hub<'_> {
-    /// `video: {codec: "gltf"}` with `range: {still: {t}}`: the document evaluated at t, written
-    /// as a GLB under a temporary name beside `out` and renamed when whole; its receipt lists by
-    /// item everything the file doesn't hold.
-    pub(super) fn export_gltf(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
-        let sealed = &self.startup.sealed.modules;
-        if !sealed.iter().any(|m| m.name == "scene3d") {
-            return Err(
-                json!({"code": "module_missing", "module": "scene3d", "why": "glTF is the scene3d module's export target, and this build seals no scene3d"}),
-            );
+    fn gltf_planted(&self, name: &str) -> bool {
+        PLANTS.iter().find(|p| **p == name).is_some_and(|p| self.guard_planted(Guard::Gltf(p)))
+    }
+
+    fn scene_with_assets(&self, doc: &Value, t: i64) -> Result<Scene, Value> {
+        let evidence = self.scenario.evidence.clone();
+        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
+        crate::scene3d::scene_reading(doc, t, &self.look.light, &self.startup.sealed, self.scenario.module_planted.as_deref(), Some(&read))
+            .map_err(|u| json!({"code": u.code, "path": u.path}))
+    }
+
+    fn with_skipped(&self, id: &str, form: &Value) -> Value {
+        let mut whole = form.clone();
+        let Some(presented) = self.current(id).map(|r| &r.doc) else {
+            return whole;
+        };
+        let notices = deep_canvas::document::check_packed(presented, &self.startup.sealed, &self.packs).notices;
+        for skipped in crate::verdict::unknown_items(&notices) {
+            if let (Some(item), Some(items)) = (presented.pointer(&format!("/items/{}", plan::pointer_escape(&skipped))), whole.get_mut("items").and_then(Value::as_object_mut)) {
+                items.insert(skipped, item.clone());
+            }
         }
-        let Span::Still(at) = &job.range else {
-            return Err(
-                json!({"code": "range_unbuilt", "why": "a glTF export is one evaluation at a time: range {still: {t}}"}),
-            );
+        whole
+    }
+
+    fn sampled_clip(&self, doc: &Value, plan: &Plan, ask: &ClipAsk) -> Result<(ClipOut, Vec<Value>), Value> {
+        let (num, den) = match self.gltf_planted("samples_at_30") {
+            true => (30, 1),
+            false => (ask.num, ask.den),
+        };
+        let at = |k: u64, num: u64, den: u64| k as f64 * den as f64 / num as f64;
+        let grid: Vec<f64> = ask.keys(ask.num, ask.den).into_iter().map(|k| at(k, ask.num, ask.den)).collect();
+        let mut times: Vec<f64> = ask.keys(num, den).into_iter().map(|k| at(k, num, den)).collect();
+        let mut doc_times: Vec<i64> = ask
+            .keys(num, den)
+            .into_iter()
+            .map(|k| flicks(ask.from) + (i128::from(k) * i128::from(den) * i128::from(FLICKS_PER_SECOND) / i128::from(num)) as i64)
+            .collect();
+        if ask.looping && self.gltf_planted("closing_key_on_loop") {
+            times.push(ask.to - ask.from);
+            doc_times.push(flicks(ask.to));
+        }
+        let mut sampled: Vec<BTreeMap<String, Rows>> = Vec::new();
+        for t in &doc_times {
+            let scene = self.scene_with_assets(doc, *t)?;
+            sampled.push(plan::node_worlds(doc, &scene));
+        }
+        let mut channels = Vec::new();
+        let mut warnings = Vec::new();
+        for (i, n) in plan.nodes.iter().enumerate() {
+            if !n.rows.is_empty() {
+                continue;
+            }
+            let unplaced = deep_canvas_scene3d::cut::inverse(&n.local);
+            let worlds: Vec<Rows> = sampled
+                .iter()
+                .filter_map(|m| m.get(&n.name).map(|w| if n.local == plan::IDENTITY_ROWS { *w } else { trs::times(w, &unplaced) }))
+                .collect();
+            if worlds.len() != sampled.len() {
+                continue;
+            }
+            let moves = worlds.iter().any(|w| (0..3).any(|r| (0..4).any(|c| (w[r][c] - worlds[0][r][c]).abs() > 1e-12)));
+            if !moves {
+                continue;
+            }
+            let sheared = worlds.iter().any(|w| {
+                let (_, k) = trs::decompose(w);
+                (0..3).any(|r| (0..3).any(|c| (k[r][c] - n.residual[r][c]).abs() > 1e-9))
+            });
+            if sheared {
+                warnings.push(json!({"item": n.item, "what": format!("its shear changes in clip {}: the file holds the shear at t baked into the mesh, and its keys translation, rotation and scale", ask.name)}));
+            }
+            channels.push(plan::Channel { node: i, worlds });
+        }
+        Ok((ClipOut { ask: ask.clone(), times, channels, grid }, warnings))
+    }
+
+    pub(super) fn export_gltf(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
+        let entry = self.startup.sealed.registry("export.target@1").and_then(|r| r.entry("gltf"));
+        if entry.is_none() {
+            return Err(json!({"code": "module_missing", "module": "scene3d", "why": "glTF is the scene3d module's export target, and this build seals no scene3d"}));
+        }
+        let t = match &job.range {
+            Span::Still(at) => self.resolve_time(&job.doc, at).map_err(|code| json!({"code": code}))?,
+            Span::Whole => 0,
+            _ => return Err(json!({"code": "range_unbuilt", "why": "a glTF export is one evaluation at a time: range {still: {t}}"})),
         };
         if !deep_canvas_scene3d::scene::has_3d(doc) {
-            return Err(
-                json!({"code": "not_3d", "why": "a glTF export writes a 3D scene, and this document has none"}),
-            );
+            return Err(json!({"code": "not_3d", "why": "a glTF export writes a 3D scene, and this document has none"}));
         }
-        let t = self
-            .resolve_time(&job.doc, at)
-            .map_err(|code| json!({"code": code}))?;
-        let scene = crate::scene3d::scene_at(
-            doc,
-            t,
-            &self.look.light,
-            &self.startup.sealed,
-            self.scenario.module_planted.as_deref(),
-        )
-        .map_err(|u| json!({"code": u.code, "path": u.path}))?;
-        let drops_shift = self.guard_planted(Guard::GltfDropsShift);
-        let w = write(doc, &scene, drops_shift)
-            .map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
+        let asked = asked(&job.gltf)?;
+        let scene = self.scene_with_assets(doc, t)?;
+        let look = Look3::from_roles(self.look.light.clone());
+        let evidence = self.scenario.evidence.clone();
+        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
+        let plants = Plants {
+            drops_unlisted_item: self.gltf_planted("drops_unlisted_item"),
+            teeth_without_targets: self.gltf_planted("teeth_without_targets"),
+            shares_matching_mesh: self.gltf_planted("shares_matching_mesh"),
+            drops_volume: self.gltf_planted("drops_volume"),
+            instances_as_meshes: self.gltf_planted("instances_as_meshes"),
+            drops_shift: self.guard_planted(Guard::GltfDropsShift),
+        };
+        let placed = plan::placed_worlds(doc, t);
+        let parts = plan::instanced(doc, &scene, &placed);
+        let whole = self.with_skipped(&job.doc, doc);
+        let inputs = plan::Inputs { doc, whole: &whole, scene: &scene, look: &look, read: &read, plants: &plants, parts: &parts, placed: &placed };
+        let mut plan = plan::build(&inputs).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
+        let mut spans = Map::new();
+        for ask in &asked.clips {
+            let (clip, warnings) = self.sampled_clip(doc, &plan, ask)?;
+            plan.warnings.extend(warnings);
+            if clip.channels.is_empty() {
+                plan.warnings.push(json!({"item": ask.name, "what": format!("clip {} not written: nothing moves in its span", ask.name)}));
+                continue;
+            }
+            spans.insert(ask.name.clone(), json!(ask.to - ask.from));
+            plan.clips.push(clip);
+        }
+        let writing = write::Writing {
+            quaternion_wxyz: self.gltf_planted("quaternion_wxyz"),
+            alternates_sign: self.gltf_planted("alternates_sign"),
+            matrix_on_animated: self.gltf_planted("matrix_on_animated"),
+        };
+        let (gltf, counts) = write::gltf(&plan, &writing);
+        let bytes = write::plain(&gltf).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
+        let file = decoded::open(&bytes).map_err(|e| json!({"code": "export_unwritable", "why": e.to_string()}))?;
         let out = PathBuf::from(&job.out);
-        let temp = temp_of(&out);
-        std::fs::write(&temp, &w.bytes).map_err(|_| json!({"code": "export_unwritable"}))?;
-        std::fs::rename(&temp, &out).map_err(|_| json!({"code": "export_unwritable"}))?;
-        Ok(
-            json!({"target": "gltf", "format": "glb", "t": t, "bytes": w.bytes.len(),
-            "files": {name_of(&out): hex(Sha256::digest(&w.bytes))},
-            "meshes": w.meshes, "triangles": [w.triangles], "warnings": w.warnings}),
-        )
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(|_| json!({"code": "export_unwritable"}))?;
+        }
+        let checked = out.with_file_name(format!(".{}.validate-{}.glb", name_of(&out), std::process::id()));
+        std::fs::write(&checked, &bytes).map_err(|_| json!({"code": "export_unwritable"}))?;
+        let report = validate::run(&checked);
+        let _ = std::fs::remove_file(&checked);
+        let report = report?;
+        let report_bytes = serde_json::to_vec(&report).unwrap_or_default();
+        let report_sha = crate::evidence::put(&self.scenario.evidence, &report_bytes).map_err(|_| json!({"code": "export_unwritable"}))?;
+        let file_sha = sha(&bytes);
+        let validator = json!({"tool": validate::TOOL, "errors": validate::count(&report, "numErrors"),
+            "warnings": validate::count(&report, "numWarnings"), "report": report_sha, "file": file_sha});
+        let errors = validate::errors(&report, &ids_at(&plan, &file.doc));
+        if !errors.is_empty() {
+            return Err(failed("asset.validate", errors, Some(validator)));
+        }
+        let (expected, rows) = plan::instanced_sources(&parts);
+        let reading = roundtrip::Reading { plan: &plan, doc: &whole, look: &look, expected_parts: &expected };
+        let mut found = roundtrip::Found { issues: Vec::new(), primitives: Vec::new() };
+        roundtrip::geometry(&file, &reading, &mut found);
+        roundtrip::transforms(&file, &reading, &mut found);
+        roundtrip::instances(&file, &reading, &rows, &mut found);
+        roundtrip::materials(&bytes, &reading, &read, &mut found);
+        roundtrip::extras(&file, &reading, &mut found);
+        roundtrip::unlisted(&file, &reading, &mut found);
+        roundtrip::clips(&file, &reading, &mut found);
+        let mut written: Vec<(PathBuf, Vec<u8>)> = vec![(out.clone(), bytes.clone())];
+        let mut outputs = Map::new();
+        for o in &asked.outputs {
+            let (data, steps) = match o.meshopt {
+                true => squeeze::compress(&gltf, self.gltf_planted("meshopt_one_step_off")).map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
+                false => (bytes.clone(), BTreeMap::new()),
+            };
+            if o.meshopt {
+                found.issues.extend(quantization(&bytes, &data, &steps, &plan, &o.name));
+            }
+            let steps: Map<String, Value> = steps.iter().map(|(m, s)| (m.to_string(), json!(s))).collect();
+            let tool = if o.meshopt { squeeze::TOOL } else { "none" };
+            outputs.insert(o.name.clone(), json!({"file": sha(&data), "compress": if o.meshopt { "meshopt" } else { "none" }, "tool": tool, "steps": steps}));
+            written.push((o.file.clone(), data));
+        }
+        if !found.issues.is_empty() {
+            return Err(failed("asset.roundtrip", found.issues, Some(validator)));
+        }
+        for parent in written.iter().filter_map(|(p, _)| p.parent()) {
+            std::fs::create_dir_all(parent).map_err(|_| json!({"code": "export_unwritable"}))?;
+        }
+        let temps: Vec<(PathBuf, PathBuf)> = written.iter().map(|(p, _)| (temp_of(p), p.clone())).collect();
+        for ((temp, _), (_, data)) in temps.iter().zip(&written) {
+            if std::fs::write(temp, data).is_err() {
+                for (t, _) in &temps {
+                    let _ = std::fs::remove_file(t);
+                }
+                return Err(json!({"code": "export_unwritable"}));
+            }
+        }
+        for (temp, path) in &temps {
+            std::fs::rename(temp, path).map_err(|_| json!({"code": "export_unwritable"}))?;
+        }
+        let files: Map<String, Value> = written.iter().map(|(p, d)| (name_of(p), json!(sha(d)))).collect();
+        let extensions = file.doc.get("extensionsUsed").cloned().unwrap_or(json!([]));
+        Ok(json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
+            "meshes": plan.nodes.iter().filter(|n| n.mesh.is_some()).count(),
+            "triangles": [counts.triangles], "vertices": counts.vertices, "uv_sets": counts.uv_sets,
+            "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
+            "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
+            "outputs": outputs}))
     }
+}
+
+fn quantization(plain: &[u8], packed: &[u8], steps: &BTreeMap<usize, f32>, plan: &Plan, output: &str) -> Vec<Value> {
+    let issue = |mesh: usize, attribute: &str, what: String| {
+        let ids: BTreeSet<&str> = plan.nodes.iter().filter(|n| n.mesh == Some(mesh)).map(|n| n.item.as_str()).collect();
+        json!({"check": "asset.roundtrip", "code": "roundtrip.quantization", "severity": "error", "ids": ids,
+            "mesh": mesh, "output": output, "attribute": attribute, "what": what})
+    };
+    let unpacked = match squeeze::decompress(packed).and_then(|b| decoded::open(&b).map_err(|e| e.to_string())) {
+        Ok(f) => f,
+        Err(e) => return vec![issue(0, "file", format!("output {output} doesn't decode: {e}"))],
+    };
+    let Ok(source) = decoded::open(plain) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (mesh, m) in plan.meshes.iter().enumerate() {
+        for k in 0..m.prims.len() {
+            let (Ok(a), Ok(b)) = (source.primitive(mesh, k), unpacked.primitive(mesh, k)) else {
+                out.push(issue(mesh, "primitives", format!("output {output}'s mesh {mesh} primitive {k} doesn't read back")));
+                continue;
+            };
+            let step = f64::from(steps.get(&mesh).copied().unwrap_or(0.0));
+            let lossless: BTreeSet<String> = decoded::keys(&a).into_iter().filter(|n| n != "POSITION").collect();
+            if let Some(attribute) = decoded::first_difference(&a, &b, &lossless) {
+                out.push(issue(mesh, &attribute, format!("output {output}'s mesh {mesh} decodes {attribute} unlike the uncompressed file's")));
+                continue;
+            }
+            let (Some(p), Some(q)) = (a.attributes.get("POSITION"), b.attributes.get("POSITION")) else {
+                continue;
+            };
+            let worst = p.values.iter().zip(&q.values).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+            if p.values.len() != q.values.len() || worst > step / 2.0 {
+                out.push(issue(mesh, "POSITION", format!(
+                    "output {output}'s mesh {mesh} decodes positions up to {worst} m from the uncompressed file's, past half its quantization step {step} m")));
+            }
+        }
+    }
+    out
 }

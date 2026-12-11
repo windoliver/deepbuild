@@ -2022,6 +2022,7 @@ dependencies = [
  "gif",
  "ignore",
  "libc",
+ "meshopt",
  "miniz_oxide 0.9.1",
  "objc2",
  "objc2-foundation",
