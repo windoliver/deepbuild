@@ -2,6 +2,7 @@
 
 use std::env;
 use std::ffi::c_void;
+use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -70,6 +71,9 @@ const TRUSTEE_IS_SID: u32 = 0;
 const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 const ACE_APPENDED: u32 = u32::MAX;
 const ERROR_INVALID_PARAMETER: u32 = 87;
+const ERROR_NOT_FOUND: i32 = 1168;
+const CRED_TYPE_GENERIC: u32 = 1;
+const CRED_PERSIST_LOCAL_MACHINE: u32 = 2;
 const CREATE_NEW: u32 = 1;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 const MOVEFILE_REPLACE_EXISTING: u32 = 1;
@@ -222,6 +226,22 @@ struct AceHeader {
     kind: u8,
     flags: u8,
     size: u16,
+}
+
+#[repr(C)]
+struct Credential {
+    flags: u32,
+    kind: u32,
+    target_name: *mut u16,
+    comment: *mut u16,
+    last_written: FileTime,
+    blob_size: u32,
+    blob: *mut u8,
+    persist: u32,
+    attribute_count: u32,
+    attributes: *mut c_void,
+    target_alias: *mut u16,
+    user_name: *mut u16,
 }
 
 #[link(name = "kernel32")]
@@ -426,6 +446,10 @@ extern "system" {
     fn GetAce(acl: *mut c_void, index: u32, ace: *mut *mut c_void) -> i32;
     fn AddAce(acl: *mut c_void, revision: u32, start: u32, aces: *mut c_void, length: u32) -> i32;
     fn EqualSid(one: *mut c_void, other: *mut c_void) -> i32;
+    fn CredReadW(target: *const u16, kind: u32, flags: u32, credential: *mut *mut Credential) -> i32;
+    fn CredWriteW(credential: *const Credential, flags: u32) -> i32;
+    fn CredDeleteW(target: *const u16, kind: u32, flags: u32) -> i32;
+    fn CredFree(buffer: *mut c_void);
 }
 
 #[link(name = "userenv")]
@@ -1557,9 +1581,73 @@ fn drop_kept(pid: u32, handle: usize) -> Result<u8, String> {
     Ok(0)
 }
 
+fn credential_target(service: &str, account: &str) -> Vec<u16> {
+    wide(&format!("{service}/{account}"))
+}
+
+pub fn credential_get(service: &str, account: &str) -> io::Result<Option<Vec<u8>>> {
+    let target = credential_target(service, account);
+    let mut credential: *mut Credential = null_mut();
+    if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) } == 0 {
+        let error = io::Error::last_os_error();
+        return match error.raw_os_error() {
+            Some(ERROR_NOT_FOUND) => Ok(None),
+            _ => Err(error),
+        };
+    }
+    let value = unsafe {
+        let read = &*credential;
+        let value = if read.blob.is_null() {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(read.blob, read.blob_size as usize).to_vec()
+        };
+        CredFree(credential.cast());
+        value
+    };
+    Ok(Some(value))
+}
+
+pub fn credential_set(service: &str, account: &str, value: &[u8]) -> io::Result<()> {
+    let mut target = credential_target(service, account);
+    let mut user = wide(account);
+    let credential = Credential {
+        flags: 0,
+        kind: CRED_TYPE_GENERIC,
+        target_name: target.as_mut_ptr(),
+        comment: null_mut(),
+        last_written: FileTime::default(),
+        blob_size: u32::try_from(value.len()).map_err(io::Error::other)?,
+        blob: value.as_ptr().cast_mut(),
+        persist: CRED_PERSIST_LOCAL_MACHINE,
+        attribute_count: 0,
+        attributes: null_mut(),
+        target_alias: null_mut(),
+        user_name: user.as_mut_ptr(),
+    };
+    if unsafe { CredWriteW(&credential, 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+pub fn credential_delete(service: &str, account: &str) -> io::Result<()> {
+    let target = credential_target(service, account);
+    if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_NOT_FOUND) {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 pub fn run() -> i32 {
     let args: Vec<String> = env::args().collect();
     let done = match (args.get(1).map(String::as_str), args.get(2)) {
+        (Some("serve"), _) => crate::serve_loop(io::stdin().lock(), io::stdout().lock())
+            .map(|()| 0)
+            .map_err(|error| error.to_string()),
         (Some("own-pipe"), Some(name)) => own_pipe(name),
         (Some("keep-out"), Some(pid)) => keep_out(pid),
         (Some("write-kept"), Some(path)) => write_kept(path),
@@ -1573,7 +1661,7 @@ pub fn run() -> i32 {
         (Some("take"), Some(name)) => number(args.get(3)).and_then(|most| take(name, most)),
         (Some("give"), Some(name)) => number(args.get(3)).and_then(|count| give(name, count)),
         (Some("drop"), pid) => number(pid).and_then(|pid| number(args.get(3)).and_then(|handle| drop_kept(pid, handle))),
-        _ => Err(format!("usage: helper own-pipe <pipe> | {KEEP_OUT_USAGE} | {WRITE_KEPT_USAGE} | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
+        _ => Err(format!("usage: helper own-pipe <pipe> | {KEEP_OUT_USAGE} | {WRITE_KEPT_USAGE} | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE} | serve")),
     };
     match done {
         Ok(code) => i32::from(code),
