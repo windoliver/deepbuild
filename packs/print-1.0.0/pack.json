@@ -87,12 +87,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -360,12 +416,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -630,12 +742,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -901,12 +1069,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1151,12 +1375,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1432,12 +1712,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1687,12 +2023,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1948,12 +2340,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2217,12 +2665,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2497,12 +3001,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2773,12 +3333,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -3045,12 +3661,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -3306,12 +3978,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -3570,12 +4298,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {

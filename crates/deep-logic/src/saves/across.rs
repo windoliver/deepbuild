@@ -77,8 +77,8 @@ fn mutable(rewritten: &[u8]) -> Vec<(u32, &'static str)> {
         .into_iter()
         .map(|(n, t)| {
             (
-                n.rsplit('.')
-                    .next()
+                n.split('.')
+                    .nth(2)
                     .and_then(|i| i.parse().ok())
                     .unwrap_or(0),
                 t,

@@ -72,7 +72,7 @@ simd = [
 ]
 std = [
     "wasmi_core/std",
-    "wasmi_collections/std",
+    # DeepBuild patch (windoliver/deepbuild#4980): no wasmi_collections/std, whose weak string-interner?/std put string-interner in the lock; it only gates the hash module hash-collections brings.
     "wasmparser/std",
     "spin/std",
 ]
