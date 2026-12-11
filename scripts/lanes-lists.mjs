@@ -1389,3 +1389,5 @@ const redrafted1582 = [['65', ['proofs', 'routes', 'sends', 'redraft-1580/answer
   .flatMap(([suite, files]) => files.map((file) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1582b/`]));
 Object.assign(redrafted, Object.fromEntries(redrafted1582));
 byHand.push(...redrafted1582.map(([path]) => path));
+redrafted['tests/acceptance/969/ac7-taste.test.ts'] = 'tests/acceptance/969-redraft-ac7a/';
+byHand.push('tests/acceptance/969/ac7-taste.test.ts');
