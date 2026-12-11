@@ -16,5 +16,5 @@
     "changed": []
   },
   "criteria": ["#2677.353de900", "#2677.74e9c19e", "#2677.0503d5e2"],
-  "initialReason": "Issue #2677 first measurement: 5,000 churn cycles after warm-up, every tenth session's agent killed right after its stop with no SessionEnd. The targets judge reads the hub's retained heap growth and the physical footprint growth of the hub's own process, its children's footprints recorded beside it, the core thread's class counts at cycle 1,000 against cycle 5,000, and each claim's verdict, each ended job's row and every 25th cycle's retried change read back after the cycles. It runs once, unmeasured by timed rounds."
+  "initialReason": "Issue #2677 first measurement: 5,000 churn cycles after warm-up, every tenth session's agent killed right after its stop with no SessionEnd. The targets judge reads the hub's retained heap growth and the physical footprint growth of the hub's own process, less the step its own class snapshot at cycle 1,000 leaves, its children's footprints recorded beside it, the core thread's class counts at cycle 1,000 against cycle 5,000, and each claim's verdict, each ended job's row and every 25th cycle's retried change read back after the cycles. It runs once, unmeasured by timed rounds."
 }

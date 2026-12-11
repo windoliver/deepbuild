@@ -948,11 +948,14 @@ async function run({ cli, home, cycles, killed, mix }) {
     const readings = [await reading(0)];
     const classesAt = Math.max(1, Math.round(cycles / 5));
     let classesFirst = null;
+    let snapshot = null;
     for (let n = 1; n <= cycles; n++) {
       await cycle(WARMUP + n);
       if (mix && n === classesAt) {
         await sleep(SETTLE_MS);
+        const before = await reading(n);
         classesFirst = await inspector.coreClasses();
+        snapshot = { cycle: n, before, after: await reading(n) };
       }
       if (n % EVERY !== 0) continue;
       readings.push(await reading(n));
@@ -964,7 +967,8 @@ async function run({ cli, home, cycles, killed, mix }) {
     const { sizes: storesLast, core } = await inspector.stores();
     const [first, last] = [readings[0], readings.at(-1)];
     const heapGrowthBytes = last.heapBytes - first.heapBytes;
-    const rssGrowthBytes = last.rssBytes - first.rssBytes;
+    const snapshotStep = (key) => (snapshot ? snapshot.after[key] - snapshot.before[key] : 0);
+    const rssGrowthBytes = last.rssBytes - first.rssBytes - snapshotStep('rssBytes');
     // Each store's growth per 1,000 cycles (#2650): null where the hub holds no such store, never 0.
     const stores = Object.fromEntries(Object.keys(STORES).map((key) => {
       const [first, last] = [storesFirst[key], storesLast[key]];
@@ -976,7 +980,7 @@ async function run({ cli, home, cycles, killed, mix }) {
       stores, open: { afterWarmup, afterLast }, killed,
     };
     if (!mix) return line;
-    const footprintGrowthBytes = first.footprintBytes === null || last.footprintBytes === null ? null : last.footprintBytes - first.footprintBytes;
+    const footprintGrowthBytes = [first, last, snapshot?.before, snapshot?.after].some((r) => r?.footprintBytes === null) ? null : last.footprintBytes - first.footprintBytes - snapshotStep('footprintBytes');
     const classesLast = core?.classes ?? null;
     const classesOver = classesFirst && classesLast && Object.entries(classesLast).filter(([name, count]) => count > 1.01 * (classesFirst[name] ?? 0)).map(([name, count]) => ({ name, first: classesFirst[name] ?? 0, last: count }));
     const differing = (was, now) => {
@@ -1038,6 +1042,7 @@ async function run({ cli, home, cycles, killed, mix }) {
     return {
       ...line, tenthKilled: true,
       footprintGrowthBytes, footprintGrowthPer1000Bytes: footprintGrowthBytes === null ? null : Math.round((footprintGrowthBytes * 1000) / cycles),
+      snapshot: snapshot && { cycle: snapshot.cycle, footprintBytes: [snapshot.before.footprintBytes, snapshot.after.footprintBytes], rssBytes: [snapshot.before.rssBytes, snapshot.after.rssBytes] },
       classes: { first: { cycle: classesAt, counts: classesFirst }, last: { cycle: cycles, counts: classesLast } }, classesOver,
       readBack: { claims: made.verdicts.size, jobs: made.jobs.size, requests: made.actions.length, requestsEvery: SAMPLE_EVERY }, changed,
       holders: core?.holders ?? null,
