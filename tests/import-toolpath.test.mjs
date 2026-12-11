@@ -6,7 +6,7 @@ import register from '../packages/jobs/import/index.ts';
 const fixture = (name) => readFileSync(new URL(`../packages/jobs/import/fixtures/${name}`, import.meta.url), 'utf8');
 const b64 = (text) => Buffer.from(text).toString('base64');
 
-test('import.toolpath passes the squares fixture and fails a fragment whose segment leaves its row, naming the point and the line', async () => {
+test('import.toolpath passes the squares fixture and fails a fragment whose segment leaves its row, naming the point and the move', async () => {
   const checks = {};
   await register({ registerCheck: (name, run) => { checks[name] = run; }, registerJob: () => {}, registerJobTool: () => {} });
   const run = (fragment) => checks['import.toolpath']({ outputs: { table: b64(fixture('squares.table.csv')), fragment: b64(fragment) }, job: { params: { from: 'gcode' } } });
