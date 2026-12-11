@@ -100,10 +100,9 @@ the fix changes, in the line form (`tests/acceptance/1832/README.md`). No second
 
 ## Run at the base
 
-`BASE-FAILURE.txt`. The deep-show build ran through the lease; the vitest file did not: two tries waited 55 min in all
-for a test grant and none came, so the suite's own run at the base is INCONCLUSIVE. Probes of the same binary on the
-same scenario, counted by this rule, read 7,806 pixels outside the material's hue on the sawtooth and 0 on #969's
-ridges plate. The suite's run at the base is still owed and replaces that note when it is made.
+`BASE-FAILURE.txt`: the test fails at the base as the issue reports, `expected 7806 to be +0`, after its guard passes.
+Probes of the same binary on the same scenario, counted by this rule, read the same 7,806 on the sawtooth and 0 on
+#969's ridges plate.
 
 ## Not asserted, because the criterion doesn't say so
 
