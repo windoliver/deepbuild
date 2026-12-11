@@ -1,0 +1,47 @@
+Base run of tests/acceptance/5393 by the blind job at 27723e6bd2f670746e7b8fda5a5897f8287336f2 (no fix), on the Mac (darwin-arm64, Node v22.22.1), 2026-12-11.
+ac2-whole-list.test.mjs was not run here: its two cold deep-app debug builds are too heavy for this Mac (README.md, On the base).
+
+==> node --test --test-reporter=spec tests/acceptance/5393/ac1-plant-lint.test.mjs
+✖ #5393.4af942cd node scripts/plant-lint.mjs prints PASS plant on this checkout (84.416875ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 115.930916
+
+✖ failing tests:
+
+test at tests/acceptance/5393/ac1-plant-lint.test.mjs:9:1
+✖ #5393.4af942cd node scripts/plant-lint.mjs prints PASS plant on this checkout (84.416875ms)
+  AssertionError [ERR_ASSERTION]: FAIL: node scripts/plant-lint.mjs exited 1 printing:
+  FAIL plant: crates/deep-app/src/list/patch.rs:101: an environment read selects a plant in a shipped build; put it under a cargo feature
+    Fix: read the plant only in a build with its cargo feature (#[cfg(feature = "...")]), never in a release build (#1457).
+  + actual - expected
+  
+    {
+  +   exit: 1,
+  +   findings: [
+  +     'FAIL plant: crates/deep-app/src/list/patch.rs:101: an environment read selects a plant in a shipped build; put it under a cargo feature'
+  +   ],
+  +   passLine: false
+  -   exit: 0,
+  -   findings: [],
+  -   passLine: true
+    }
+  
+      at TestContext.<anonymous> (file:///Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-2466-wasm-soft-655cd0/tests/acceptance/5393/ac1-plant-lint.test.mjs:13:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { exit: 1, findings: [ 'FAIL plant: crates/deep-app/src/list/patch.rs:101: an environment read selects a plant in a shipped build; put it under a cargo feature' ], passLine: false },
+    expected: { exit: 0, findings: [], passLine: true },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1

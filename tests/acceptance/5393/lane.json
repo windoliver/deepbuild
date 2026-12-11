@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-whole-list.test.mjs builds deep-app's acceptance_4431 test target twice with cargo through scripts/lease, once with the env-plants feature and once without, into target/acceptance-5393, a cold debug build of deep-app each, and runs each binary with DEEP_HUB_PLANT set", "slow": ["ac2-whole-list.test.mjs"] }
