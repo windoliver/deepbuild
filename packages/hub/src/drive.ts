@@ -154,7 +154,7 @@ export class Replicas {
     const play = replicaPlay(call);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
-    const got = await this.o.leases().lease({ holder: 'check:play' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive');
+    const got = await this.o.leases().lease({ holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive');
     if (got.status !== 'granted') return { ok: false, error: { code: 'blocked', lease: REPLICA_LEASE.name, message: `Nothing was played: the ${REPLICA_LEASE.name} lease allows ${REPLICA_LEASE.cap} per machine, and ${got.message}.` } };
     try {
       const out = join(this.o.folder, id);
