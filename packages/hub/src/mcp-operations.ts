@@ -232,9 +232,11 @@ export class McpOperations {
         case 'find_actions': return await this.findActions(args.query as string | null);
         case 'call_action': return await this.callPluginAction(session!, args);
         case 'deep_show': {
-          const call = showCall(args);
+          const minted = args.doc === null ? ulid(this.options.services.now()) : undefined;
+          const call = showCall(minted ? { ...args, doc: minted } : args);
           // Asked once: a draw or patch asked again would make a second revision, and even a read records the one it shows.
-          return asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
+          const shown = asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
+          return minted ? { doc: minted, ...shown } : shown;
         }
         case 'deep_query': return asAnswered(await this.fit(limit, true, (room) => canvas.query(session ?? null, room === undefined ? args : { ...args, room })));
         case 'deep_kinds': return asAnswered(args.op === 'assets' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));

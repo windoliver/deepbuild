@@ -224,6 +224,7 @@ impl Hub<'_> {
                 size: None,
                 include: vec![Include::Issues],
                 check: false,
+                dry_run: false,
                 claim: None,
             });
             let left_out: Vec<String> = shown["issues"]
