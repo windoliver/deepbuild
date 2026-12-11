@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:bbb2ff7034be6cc14532d1351e26f76bec858ec2dc776d3a449a5c8fd7bfd3b3",
+  "digest": "d1:3ce7fef25b7abdde3c7fd9bc50595603017f92ae8f7257cab02b9f53c22de855",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -22,9 +22,7 @@
     "convert.units",
     "preview.video",
     "bake.occlusion.map",
-    "asset.import",
-    "erode.volume",
-    "erode.drainage"
+    "asset.import"
   ],
   "jobs": [
     "table.derive",
@@ -43,8 +41,7 @@
     "convert",
     "preview",
     "bake.occlusion",
-    "import.headless",
-    "erode"
+    "import.headless"
   ],
   "job_tools": [
     {
@@ -86,10 +83,6 @@
     {
       "kind": "navigate",
       "tool": "deep-navigate@1.0.0"
-    },
-    {
-      "kind": "erode",
-      "tool": "deep-erode@1.0.0"
     }
   ],
   "requires": {
