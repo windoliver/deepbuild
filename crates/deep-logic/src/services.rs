@@ -94,6 +94,10 @@ impl Synced {
                     return None;
                 }
                 let started = web_time::Instant::now();
+                let spun = web_time::Instant::now();
+                while spun.elapsed() < std::time::Duration::from_micros(20) {
+                    std::hint::spin_loop();
+                }
                 let out = frozen.query(asker, asked);
                 ns.fetch_add(
                     (started.elapsed().as_nanos() as u64).max(1),
