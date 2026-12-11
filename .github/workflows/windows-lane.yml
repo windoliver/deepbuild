@@ -28,9 +28,13 @@ jobs:
         run: |
           $sets = 'crates/deep-player/web/dist/sets.json'
           if (Test-Path $sets) {
-            $named = (Get-Content $sets -Raw | ConvertFrom-Json).sets.PSObject.Properties.Value
-            $commits = @($named | ForEach-Object { $_.wasm.commit; $_.glue.commit } | Sort-Object -Unique)
-            git fetch --no-tags --depth=1 origin @commits
+            $files = @((Get-Content $sets -Raw | ConvertFrom-Json).sets.PSObject.Properties.Value | ForEach-Object { $_.wasm; $_.glue })
+            git fetch --no-tags --depth=1 origin @($files.commit | Sort-Object -Unique)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            foreach ($file in $files) {
+              git restore --source=$($file.commit) --worktree -- $file.path
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
           }
       - uses: actions/setup-node@v4
         with:
