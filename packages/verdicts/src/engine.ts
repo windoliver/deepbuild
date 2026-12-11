@@ -175,7 +175,7 @@ class Selection {
   }
   /** A run whose key matches its check and whose evidence is kept. */
   private keyed(c: ClaimCheck, r: Run): boolean {
-    return r.check === c.check && r.outcome !== 'uncounted' && r.digest === c.digest
+    return r.check === c.check && r.outcome !== 'uncounted' && (!r.timing || r.timing.outcome === 'counts') && r.digest === c.digest
       && sameMap(r.environment, c.environment) && sameMap(r.tools, c.tools) && r.kept;
   }
   /** A check's runs on the claim's commit whose timing report says they can't count (#87): INVALID, or a reading. */
@@ -320,8 +320,14 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
       row('INVALID', `two records of ${run} differ (${sorted(outcomes).join(', ')}), so neither counts`, 'two records of one run ID differ', 'one record per run ID');
     }
     for (const reason of unique(runs.flatMap((r) => (r.contract?.outcome === 'INVALID' ? r.contract.reasons : [])))) row('INVALID', reason);
-    // A timing check's run that can't count says why: an INVALID timing makes the check INVALID, a reading INCONCLUSIVE.
-    for (const r of sel.untimed(c)) for (const reason of r.timing!.reasons) row(r.timing!.outcome === 'INVALID' ? 'INVALID' : 'INCONCLUSIVE', r.timing!.outcome === 'INVALID' ? reason : `a reading, not a timing: ${reason}`);
+    for (const r of sel.untimed(c)) {
+      const timing = r.timing!;
+      const reasons = timing.reasons.length ? timing.reasons : [`timing report ${timing.outcome} with no reasons from ${r.run}`];
+      for (const reason of reasons) {
+        if (timing.outcome === 'INVALID') row('INVALID', reason);
+        else row('INCONCLUSIVE', `a reading, not a timing: ${reason}`);
+      }
+    }
     // A check whose only runs are uncounted, each saying why, has nothing more to wait for: INCONCLUSIVE, naming why.
     if (!runs.length) for (const why of unique(sel.uncounted(c))) row('INCONCLUSIVE', `uncounted: ${why}`);
     // An INVALID report makes its check INVALID whether or not it gives reasons.
