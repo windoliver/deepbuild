@@ -86,6 +86,27 @@ export function docResult(spec: DocSpec, reply: Obj): CheckResult & { stdout: st
   }
 }
 
+export const PLAYTEST_PLUGIN = 'deepbuild/playtest';
+const PLAY_MODULE = { name: 'logic', landedBy: '#171' };
+const outcomeNamed = (run: unknown): Obj => {
+  const { outcome, ...rest } = isObj(run) ? run : {};
+  const { kind, ...at } = isObj(outcome) ? outcome : { kind: outcome };
+  return { ...rest, ...at, outcome: kind };
+};
+
+export async function playedCheck(spec: DocSpec, o: { modules: () => Promise<string[]>; run: (play: CheckSpec) => Promise<CheckResult & { runs?: unknown[] }> }): Promise<CheckResult & { stdout: string }> {
+  const file = `doc:${spec.doc}`;
+  const said = (outcome: RunOutcome, message: string): CheckResult & { stdout: string } =>
+    ({ outcome, testsRun: 0, failures: [fail(spec.kind, file, message)], evidence: [], read: [], mask: null, stdout: `${JSON.stringify({ doc: spec.doc, kind: spec.kind, outcome, why: message })}\n` });
+  if (!(await o.modules()).includes(PLAY_MODULE.name)) return said('missing', `BLOCKED: ${spec.kind} plays ${file} live through the ${PLAY_MODULE.name} module's play mode, which this build lacks; ${PLAY_MODULE.landedBy} lands the ${PLAY_MODULE.name} module`);
+  if (spec.rev === null || spec.hash === null) return said('ran_nothing', `INVALID: the hub holds no revision of ${file}`);
+  const at = { rev: spec.rev, hash: spec.hash };
+  const ran = await o.run({ kind: spec.kind, runner: 'deep.canvas.play', inputs: [], depth: 'journey', oracle: 'code', contract: null, doc: spec.doc, play: { ...spec.input, piece: `${spec.doc}@${at.rev}` } } as CheckSpec);
+  const runs = (ran.runs ?? []).map(outcomeNamed);
+  const stdout = `${JSON.stringify({ doc: spec.doc, ...at, kind: spec.kind, outcome: ran.outcome, runs, failures: ran.failures.map((f) => f.message) })}\n`;
+  return { outcome: ran.outcome, testsRun: ran.testsRun, failures: ran.failures, evidence: [...ran.evidence, revisionLine(spec.doc, at)], read: ran.read, mask: ran.mask, stdout };
+}
+
 /** Run outcomes as the result they give, worst first, as the verdict's precedence reads them. */
 const RESULT: Record<RunOutcome, 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE' | 'PASS'> = { failed: 'FAIL', overran: 'FAIL', ran_nothing: 'INVALID', missing: 'BLOCKED', stopped: 'INCONCLUSIVE', uncounted: 'INCONCLUSIVE', passed: 'PASS' };
 const WORST_FIRST = ['FAIL', 'INVALID', 'BLOCKED', 'INCONCLUSIVE', 'PASS'] as const;

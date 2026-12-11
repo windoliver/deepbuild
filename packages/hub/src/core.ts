@@ -6,11 +6,12 @@ import { UsageTail } from '@deepbuild/readings';
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HAND_PLANTS, HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
 import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
-import { openExtensionHost, openTrust, type ExtensionHost, type ProjectTrust, type ReleaseEntry } from '@deepbuild/extension-host';
+import { openExtensionHost, openTrust, packageDigest, type ExtensionHost, type ProjectTrust, type ReleaseEntry } from '@deepbuild/extension-host';
 import { openRecord, RecordError, type Connection, type EventInput, type RecordStore, type Replaying } from '@deepbuild/record';
 import { Receiver, type CoreProviders } from './core-providers.js';
 import type { EnvironmentProvider, ComposeResource } from './environment-port.js';
@@ -89,7 +90,7 @@ import { FixRecords } from './fix-records.js';
 import { testJob } from './test-job.js';
 import { ReviewRounds } from './review-rounds.js';
 import type { CheckSpec } from '@deepbuild/conformance';
-import type { DocSpec } from './doc-checks.js';
+import { playedCheck, PLAYTEST_PLUGIN, type DocSpec } from './doc-checks.js';
 
 import { Stacks } from './stacks.js';
 import { Variants, variantSealer } from './variants.js';
@@ -129,6 +130,7 @@ import { loopAt, loopsOfTurn, promptTurnOf, turnFrom } from './turn-loops.js';
 export type { CallContext } from './session-types.js';
 
 type HookReply = { context?: string; block?: string; message?: string };
+const SHIPPED_EXTENSIONS = ['playtest'].map((name) => fileURLToPath(new URL(`../../checks/${name}/`, import.meta.url)));
 /** Internal kernel. Production constructs it through hub-runtime.createCore; package entry points stay unchanged. */
 export class Core {
   private readonly options: CoreOptions & { forge: string };
@@ -313,6 +315,22 @@ export class Core {
   }
   /** Each session's deep_drive replicas (#124). */
   private replicas!: Replicas;
+  private shipped: (ReleaseEntry & { folder: string })[] = [];
+  private readonly shippedLoads = new Map<string, Promise<void>>();
+  private loadShipped(plugin: string): Promise<void> {
+    const s = this.shipped.find((x) => x.id === plugin);
+    const extensions = this.extensions;
+    if (!s || !extensions) return Promise.resolve();
+    const loading = this.shippedLoads.get(plugin) ?? (async () => {
+      if ((await extensions.installed()).some((p) => p.id === s.id && p.digest === s.digest)) return;
+      const pkg = await extensions.install({ from: s.folder, builtBy: null });
+      await extensions.check(pkg);
+      const load = await extensions.load(pkg);
+      if (load.status === 'refused') process.stderr.write(`deep hub: the release's ${s.id}@${s.version} not loaded: ${load.reason}\n`);
+    })().catch((error: unknown) => { process.stderr.write(`deep hub: the release's ${s.id}@${s.version} wasn't installed: ${error instanceof Error ? error.message : String(error)}\n`); });
+    this.shippedLoads.set(plugin, loading);
+    return loading;
+  }
   /**
    * Appends handed to the record and not yet settled, by event ID and kind: a read waits for them, so it sees every
    * hook acknowledged before it. A reply's read waits only for the kinds it reads (#2539).
@@ -610,7 +628,14 @@ export class Core {
         const of: ReviewOf = this.judging.kindChecks.get(run.claim)?.get(run.check)?.of ?? { claim: run.claim, task: '', agent: 'claude-code', transcript: undefined, route: null };
         const spec = run.spec as unknown as CheckSpec;
         // A document check runs through the canvas core's verdict on the document's revision (#1723).
-        if ((spec as DocSpec).runner === 'canvas') return this.canvasSide.documentCheck(run, spec as DocSpec);
+        if ((spec as DocSpec).runner === 'canvas') {
+          const kinds = await this.checkKinds();
+          if (kinds.plugin(spec.kind) !== PLAYTEST_PLUGIN) return this.canvasSide.documentCheck(run, spec as DocSpec);
+          return playedCheck(spec as DocSpec, {
+            modules: async () => (((await this.canvasSide.canvasCall({ call: 'registry' })).modules ?? []) as unknown[]).map((m) => String(isObj(m) ? m.name : m)),
+            run: (play) => kinds.run(play, { checkout, deadline, now: this.now }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop }),
+          });
+        }
         // A review reads the diff from the merge base to the claim's snapshot, both in the hub's object store, which
         // reads the repo's objects as alternates; the checkout is the snapshot's tree alone.
         // On a pull request it reads from the commit the last round read, and its own run on the snapshot is the next round (#1862).
@@ -632,7 +657,7 @@ export class Core {
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.
     this.reviewRounds = new ReviewRounds({ outcomes: this.providers.checks.reviewOutcomes, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), objects: join(this.root.dir, 'objects') });
     this.reviewPasses = new ReviewPasses({ plant: options.plant, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
-    this.checkKinds = this.providers.checks.kinds({ host: () => this.host, supervisor: () => this.supervisor, checkouts: () => this.checkouts, store: join(this.root.dir, 'objects'), submit: (spec) => (spec.kind === 'work' ? Promise.reject(Error('a work job runs only under an approved job that repeats (#1527), never for a check')) : this.runner.submit(spec)), wait: (job) => this.runner.wait(job), cancel: (job) => this.runner.cancel(job), plant: options.plant, extensions: () => this.extensions, evidence: this.root.evidence, jobs: () => this.jobKinds });
+    this.checkKinds = this.providers.checks.kinds({ host: () => this.host, supervisor: () => this.supervisor, checkouts: () => this.checkouts, store: join(this.root.dir, 'objects'), submit: (spec) => (spec.kind === 'work' ? Promise.reject(Error('a work job runs only under an approved job that repeats (#1527), never for a check')) : this.runner.submit(spec)), wait: (job) => this.runner.wait(job), cancel: (job) => this.runner.cancel(job), plant: options.plant, extensions: () => this.extensions, evidence: this.root.evidence, jobs: () => this.jobKinds, shipped: (plugin) => this.loadShipped(plugin) });
     this.replicas = new Replicas({ folder: join(this.root.dir, 'replicas'), now: this.now, leases: () => this.leases, plant: options.plant });
     this.numbers = new Numbers({
       raw: this.raw, now: this.now, append: (connection, input) => this.append(connection, input), core: this.connection('core'),
@@ -948,8 +973,11 @@ export class Core {
     // the host's plants, selected with the hub's variable.
     const plant = this.options.plant?.startsWith('job-build-') ? { plant: this.options.plant as 'job-build-entry-only' }
       : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' || this.options.plant === 'restores-chords-then-loads' || this.options.plant === 'first-failed-unload-ends-close' || this.options.plant === 'stop-without-deadline' || this.options.plant === 'keeps-failed-leases' || this.options.plant === 'hold-applies-plugin' ? { plant: this.options.plant } : {};
-    // No package is in the hub's own release yet; a test may hand it one, which then loads in the hub (#2402).
-    const release = this.options.release ? (JSON.parse(readFileSync(this.options.release, 'utf8')) as ReleaseEntry[]) : [];
+    const shipped = this.shipped = this.options.safe ? [] : SHIPPED_EXTENSIONS.filter((folder) => existsSync(join(folder, 'deepbuild.json'))).map((folder) => {
+      const { id, version } = JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as ReleaseEntry;
+      return { folder, id, version, digest: packageDigest(folder) };
+    });
+    const release = [...shipped.map(({ id, version, digest }) => ({ id, version, digest })), ...(this.options.release ? (JSON.parse(readFileSync(this.options.release, 'utf8')) as ReleaseEntry[]) : [])];
     const extensions = this.extensions = await openExtensionHost({ record: this.record, supervisor: this.supervisor, trust, home: this.root.dir, release, now: this.now, leases, runner: this.runner, evidence: this.store, asks: this.asks, point: () => this.durable.point('terminals_rewrite'), ...(this.options.confirm !== undefined ? { loopback: true } : {}),
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
