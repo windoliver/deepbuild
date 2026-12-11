@@ -94,7 +94,7 @@ pub fn listing() -> Value {
         .collect();
     json!({
         "exports": {"required": required, "optional": optional, "imports": "none once its libraries are linked, but the query of each in-step service it declares"},
-        "subset": {"features": "WebAssembly 2.0 without vector instructions", "memory": "one, whose maximum is its minimum",
+        "subset": {"features": "WebAssembly 2.0 with its fixed-width vector instructions, without relaxed vector or atomic ones", "memory": "one, whose maximum is its minimum",
             "tables": "never change", "segments": "no passive segments", "imports": "none but the query of each in-step service the item declares",
             "max_program_bytes": MAX_PROGRAM, "max_table_entries": MAX_TABLE},
         "budgets": {"fuel": {"default": FUEL.0, "most": FUEL.1}, "memory_mib": {"default": MEMORY_MIB.0, "most": MEMORY_MIB.1},

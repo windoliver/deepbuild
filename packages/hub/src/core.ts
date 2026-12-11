@@ -26,6 +26,7 @@ import { openSupervisor, openUnder, type Host, type Supervisor } from '@deepbuil
 import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
 import { statKey } from './agent-files.js';
+import { startAsksClock } from './asks-clock.js';
 import { Beats } from './beat.js';
 import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
@@ -113,7 +114,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -339,6 +340,10 @@ export class Core {
   private readonly spoolWatch = new FileWatch(() => {
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
     this.beats.wake('spool');
+  });
+  private readonly configWatch = new FileWatch(() => {
+    this.configWatch.set([join(this.root.dir, 'config.json')]);
+    this.beats.wake('asks');
   });
   /**
    * Each background job's failures in a row, when the first of them was and the last one's error, cleared by its
@@ -729,46 +734,17 @@ export class Core {
     // at a time and each parsed as the runner takes it, so the start never holds them all (#2652).
     const kept = this.record.rows(`SELECT data FROM events WHERE kind = 'run.finished' AND json_extract(data, '$.key') IS NOT NULL ORDER BY log_pos`) as Iterable<{ data: string }>;
     this.gate.kept((function* () { for (const row of kept) yield JSON.parse(row.data) as KeptRow; })());
-    // Every second, once an open ask's deadline has passed, the asks core takes its default (showing it first if it
-    // hadn't shown), so no ask waits on a read; once a stop or a verdict landed, or while a task waits on its check,
-    // it reads them for the task, the continue or the resume they call for (#85). With nothing due it reads nothing,
-    // so a backfill never feeds it. The hub takes each continue's route every beat, since an answer records them too.
-    // While the Mac sleeps no beat runs: a beat that finds the wall clock far past the last one tells the asks core the
-    // hub didn't run in between, which moves the deadline of each ask that hadn't shown (#908).
-    let beat = { wall: Date.now(), mono: performance.now(), at: this.now(), beating: true };
-    const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made', 'session.gone', 'session.end')`)) as { pos: number }[])[0]?.pos ?? 0);
-    let ticked = await landed();
-    // An ask waiting for your next visit shows at its time, though nothing else lands then (#1345): while one waits,
-    // the asks are read once a minute on the hub's clock.
-    let looked = this.now();
-    const due = async (): Promise<boolean> => {
-      const pos = await landed();
-      if (pos > ticked) { ticked = pos; return true; }
-      // A held yes starts its step once its hold is over (#1101).
-      const held = asks.heldUntil();
-      if (held !== null && held <= this.now()) return true;
-      if (this.now() - looked >= 60_000 && (await this.record.raw(`SELECT 1 FROM asks WHERE status = 'open' AND batch_id IS NULL LIMIT 1`)).length) { looked = this.now(); return true; }
-      return (await asks.batchDue()) || (await asks.routeDue()) || (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1`, [this.now()])).length > 0; // or a batch time of yours came: the tick shows what waited for it (#22)
-    };
     // The hook programs are checked at start and every 10 minutes on the hub's clock (#993): no hook arrives to say they can't run.
     await this.hookPrograms().catch(() => undefined);
     this.beats.start('hook-programs', 1000, async () => { await this.hookPrograms(); return { dueInMs: this.hookCheckDue - this.now() }; });
     // A hook that missed its acknowledgement under load may be the last of its turn: its stop is judged without one to follow it (#580).
     this.beats.start('spool', 2000, async () => { this.replayLate(); return this.spool.waiting(false); });
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
-    if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
-      const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
-      await beatGap(this, beat, now, (from, to) => asks.away(from, to), (data) => this.appendCore('machine.slept', data));
-      const shown = await due();
-      if (shown) {
-        await asks.tick();
-        for (const { handle, data, resource } of await this.teardowns.defaulted()) void this.control.didIt(handle, resource.session, data).catch(() => undefined);
-      }
-      await this.delivery.continues();
-      const waiting = (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
-      const held = asks.heldUntil();
-      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) || this.supervisor?.holdsAwake === true };
-      return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
+    this.configWatch.set([join(this.root.dir, 'config.json')]);
+    if (this.options.plant !== 'skip-default-at-deadline') await startAsksClock({
+      owner: this, asks, beats: this.beats, now: this.now, raw: (q, p) => this.record.raw(q, p), noteSlept: (data) => this.appendCore('machine.slept', data),
+      takeDefaults: async () => { for (const { handle, data, resource } of await this.teardowns.defaulted()) void this.control.didIt(handle, resource.session, data).catch(() => undefined); },
+      continues: () => this.delivery.continues(), holdsAwake: () => this.supervisor?.holdsAwake === true,
     });
   }
 
@@ -2512,6 +2488,7 @@ export class Core {
     for (const p of this.delivery.promises.values()) clearTimeout(p.timer);
     this.entries.close();
     this.spoolWatch.close();
+    this.configWatch.close();
     for (const waits of [this.delivery.waiting, this.delivery.settling]) for (const set of [...waits.values()]) for (const wake of set) wake();
     const started = await this.ready.then(() => true, () => false);
     // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).

@@ -15,5 +15,6 @@ RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/s
  && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
  && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
  && rm /tmp/node.tar.xz \
- && rustup target add --toolchain ${TOOLCHAIN} x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+ && rustup target add --toolchain ${TOOLCHAIN} x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+ && rustup component add --toolchain ${TOOLCHAIN} clippy
 ENV RUSTUP_TOOLCHAIN=${TOOLCHAIN}
