@@ -244,12 +244,17 @@ pub struct LoopReading {
 }
 
 pub fn quat_angle(a: [f64; 4], b: [f64; 4]) -> f64 {
+    let norm = |v: [f64; 4]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let unit = |v: [f64; 4]| match norm(v) {
+        n if n > 0.0 => v.map(|x| x / n),
+        _ => [0.0, 0.0, 0.0, 1.0],
+    };
+    let (a, b) = (unit(a), unit(b));
     let dot: f64 = (0..4).map(|k| a[k] * b[k]).sum();
     let s = if dot < 0.0 { -1.0 } else { 1.0 };
-    let norm = |v: [f64; 4]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
     let diff = norm([0, 1, 2, 3].map(|k| a[k] - s * b[k]));
     let sum = norm([0, 1, 2, 3].map(|k| a[k] + s * b[k]));
-    deep_canvas::ops::deg(2.0 * deep_canvas::ops::atan2(diff, sum))
+    deep_canvas::ops::deg(4.0 * deep_canvas::ops::atan2(diff, sum))
 }
 
 pub fn loop_reading(sk: &Skeleton, clip: usize) -> LoopReading {

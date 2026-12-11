@@ -638,13 +638,11 @@ pub fn slerp(a: [f64; 4], b: [f64; 4], s: f64) -> [f64; 4] {
         true => b.map(|x| -x),
         false => b,
     };
-    let diff = ops::sqrt((0..4).map(|k| (a[k] - b[k]).powi(2)).sum());
-    let sum = ops::sqrt((0..4).map(|k| (a[k] + b[k]).powi(2)).sum());
-    let theta = 2.0 * ops::atan2(diff, sum);
-    let sin = ops::sin(theta);
-    if sin.abs() < 1e-12 {
-        return normalized([0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * s));
+    if dot.abs() > 1.0 - 1e-12 {
+        return [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * s);
     }
+    let theta = ops::acos(dot.abs());
+    let sin = ops::sin(theta);
     let (wa, wb) = (ops::sin((1.0 - s) * theta) / sin, ops::sin(s * theta) / sin);
     [0, 1, 2, 3].map(|k| a[k] * wa + b[k] * wb)
 }
@@ -742,7 +740,7 @@ fn conjugate(q: [f64; 4]) -> [f64; 4] {
 }
 
 pub fn trs_matrix(l: &Trs) -> M34 {
-    super::trs(&l.t, &normalized(l.r), &l.s)
+    super::trs(&l.t, &l.r, &l.s)
 }
 
 impl Skeleton {
@@ -807,10 +805,10 @@ impl Skeleton {
                         })
                     }
                     (Path::Rotation, false) => {
-                        let q = normalized([v[0], v[1], v[2], v[3]]);
+                        let q = [v[0], v[1], v[2], v[3]];
                         trs.r = match w >= 1.0 {
                             true => q,
-                            false => slerp(normalized(trs.r), q, w),
+                            false => slerp(normalized(trs.r), normalized(q), w),
                         };
                     }
                     (Path::Rotation, true) => {

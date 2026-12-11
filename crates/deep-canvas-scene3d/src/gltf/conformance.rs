@@ -373,7 +373,7 @@ fn skins(
                 Some(c) => c.intersection(&chain).copied().collect(),
             });
         }
-        if joints.is_some() && common.as_ref().is_none_or(BTreeSet::is_empty) {
+        if joints.is_some_and(|j| !j.is_empty()) && common.as_ref().is_none_or(BTreeSet::is_empty) {
             out.push(("SKIN_NO_COMMON_ROOT", format!("{here}/joints")));
         }
         if let Some(i) = index(skin, "inverseBindMatrices") {
