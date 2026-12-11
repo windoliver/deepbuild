@@ -94,7 +94,7 @@ export function bothSides(bin: string, cwd: string, evidence: string, drawFirst:
   const chunks = turns.flat();
   const calls = [
     ...shows.map(([doc, draw]) => ({ call: 'deep_show', session: 's1', doc, document: rowsDocument(atlas, draw), include: ['issues'] })),
-    ...chunks.map(({ doc, from }) => ({ call: 'frames', doc, count: CHUNK, from: from === 0 ? '0s' : `${from}/60s`, pixels: false })),
+    ...chunks.map(({ doc, from }) => ({ call: 'frames', doc, count: CHUNK, from: `${from}f`, pixels: false })),
   ];
   const panels = { p1: { rect: [0, 0, 808, 816] }, p2: { rect: [0, 0, 808, 816] } };
   const line = { evidence, sessions: SESSION, processes: PROCESSES, panels, docs: { [DOC_DRAW]: { panel: 'p1' }, [DOC_PLAIN]: { panel: 'p2' } }, calls };
