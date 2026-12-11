@@ -1,0 +1,34 @@
+#1833 AC3 #1833.3436ed4e: the app download, measured on December 10, 2026 on the reference Mac (Mac17,10, macOS 27.2) under load.
+
+How it was made: `node scripts/app-runtime.mjs --out <runtime>` from release binaries of this branch, then
+`DEEP_APP_PROFILE=release scripts/app-bundle <runtime>`, then `ditto -c -k --norsrc --keepParent DeepBuild.app`, as
+`release.mjs pack` zips it. Signed ad hoc: no Developer ID is on this Mac, and a signature adds a few KB. release-stage's
+planted-variable guard was turned off in a scratch copy only, because main's release deep-show names three planted
+programs' variables (#5297), which refuses every release.
+
+The merge base 1c55869618: the same bundle with the base's deep-app, a debug build, which app-bundle built by default.
+
+| | bytes |
+| --- | --- |
+| merge base | 199,597,263 |
+| this change | 180,081,427 |
+| budget | under 80,000,000 |
+
+Result: FAIL on both. This change's download is 19.5 MB (9.8%) smaller than the merge base's, from shipping a release
+deep-app (33.6 MB raw) instead of a debug one (138 MB raw).
+
+Compressed size of the download's parts (unzip -v), this change:
+
+| part | bytes |
+| --- | --- |
+| runtime/node_modules/@deepbuild/deep-hook-darwin-arm64/bin/deep-show | 82,431,291 |
+| runtime/runtime/node (the official Node 24.22, pinned by sha256) | 38,720,581 |
+| MacOS/deep-app | 13,741,649 |
+| runtime/node_modules/gpt-tokenizer | 10,368,745 |
+| Resources/fonts | 10,277,893 |
+| runtime/git | 11,686,566 |
+| everything else | 10,860,440 |
+
+Node and deep-show alone come to 121 MB. deep-show holds the three web players twice, as raw wasm (67 MB raw, about
+23 MB compressed) and gzipped (23 MB), in `crates/deep-show/src/export/web.rs`. Bringing the download under 80 MB means
+taking something the download ships today out of it, or a different budget: the owner's call.
