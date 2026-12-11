@@ -199,6 +199,7 @@ class DeepPlayer extends HTMLElement {
   #asked = false;
   #live = null;
   #said = new Map();
+  #disclosing = 0;
   #join = null;
   #start = null;
   #socket = null;
@@ -943,6 +944,30 @@ class DeepPlayer extends HTMLElement {
     if (said.length) this.#live.textContent = said.join('. ');
   }
 
+  async #disclose() {
+    if (!this.#player.disclosure) return;
+    const seq = ++this.#disclosing;
+    for (;;) {
+      const got = JSON.parse(this.#player.disclosure());
+      if (seq !== this.#disclosing) return;
+      if (!got.pending) return this.#line(got.line);
+      await new Promise((next) => setTimeout(next, 4));
+    }
+  }
+
+  #line(text) {
+    const doc = this.querySelector('section[role="document"]');
+    let node = doc?.querySelector('[data-deep-id="disclosure"]');
+    if (!doc || text === null) return node?.remove();
+    if (!node) {
+      node = document.createElement('div');
+      node.setAttribute('data-deep-id', 'disclosure');
+      node.setAttribute('role', 'img');
+      doc.append(node);
+    }
+    node.setAttribute('aria-label', text);
+  }
+
   async #fetch(path, sha256) {
     const r = await fetch(path, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw Error(`the file ${path} (${sha256}) didn't arrive (${r.status}); the player doesn't start`);
@@ -1247,6 +1272,7 @@ class DeepPlayer extends HTMLElement {
       if (this.#firstFrameMs === null) this.#firstFrameMs = performance.now();
     }
     this.#announce();
+    this.#disclose();
     this.#overlay();
     const now = this.#stages.filter((s) => s.t <= this.#t).pop()?.id ?? null;
     if (now !== this.#stage) {

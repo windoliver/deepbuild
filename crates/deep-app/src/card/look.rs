@@ -75,8 +75,20 @@ impl Card {
     /// The window's state counts as shown (#262), and its platform presents its frames, which is all a platform but macOS
     /// says.
     fn look(&mut self, window: &Window, seen: Seen, cx: &mut Context<Self>) {
-        let seen = window.is_visible() && seen.shown();
+        let seen = window.is_visible() && seen.shown() && !self.covered;
         self.rearm(Rearm::Occluded { seen }, window, cx);
+    }
+
+    pub(super) fn cover(
+        &mut self,
+        covered: bool,
+        seen: Seen,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.covered = covered;
+        self.look(window, seen, cx);
+        cx.notify();
     }
 
     fn rearm(&mut self, on: Rearm, window: &Window, cx: &mut Context<Self>) {

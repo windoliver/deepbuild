@@ -306,6 +306,12 @@ export async function sessionStates(query: Query, now: number, only?: ReadonlySe
   return (await sessionFacts(query, only)).map((f) => decide(f, now));
 }
 
+export async function clockMoved(query: Query, from: number, to: number): Promise<string[]> {
+  if (!(to > from)) return [];
+  const ended = (ms: number) => `(last_seen >= ${Math.floor(from - ms)} AND last_seen < ${Math.ceil(to - ms)})`;
+  return ((await query(`SELECT id FROM sessions WHERE ${ended(QUIET_MS)} OR ${ended(WAITING_QUIET_MS)}`)) as { id: string }[]).map((r) => r.id);
+}
+
 /** A read of the record's tables: `values`, when the function takes them, are bound to the SQL's `?`s in order. */
 export type Query = (sql: string, values?: readonly string[]) => Promise<unknown[]>;
 const quoted = (v: string): string => `'${v.replace(/'/g, "''")}'`;
