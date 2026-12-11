@@ -1103,7 +1103,7 @@ pub fn status_map(def: &Map<String, Value>) -> Result<Status, Refusal> {
     let (light, dark) = (themed("light")?, themed("dark")?);
     for (map, path) in [&light, &dark] {
         if let Some(key) = map
-            .into_iter()
+            .iter()
             .flat_map(|m| m.keys())
             .find(|k| !STATES.contains(&k.as_str()))
         {
