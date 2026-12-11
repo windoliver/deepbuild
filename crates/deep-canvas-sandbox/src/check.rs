@@ -1,5 +1,5 @@
-//! The logic subset's check (canvas primitives: Logic: sandbox): WebAssembly 2.0 without vector
-//! instructions; one memory, maximum = minimum; fixed tables of at most 65,536 entries; branch
+//! The logic subset's check (canvas primitives: Logic: sandbox): WebAssembly 2.0 with its
+//! fixed-width vector instructions (`v128`) and without relaxed ones; one memory, maximum = minimum; fixed tables of at most 65,536 entries; branch
 //! tables of at most 65,520 targets; no passive segments, mutable reference globals or imports; at
 //! most 4 MiB. Refusals name the import, proposal, instruction, function, segment, global or limit.
 //!
@@ -24,8 +24,8 @@ pub const PAGE: u64 = 65_536;
 /// The export names the rewrite adds; a program may not take one.
 pub const RESERVED: &str = "sandbox.";
 
-/// Exactly WebAssembly 2.0 without vector instructions.
-pub const SUBSET: WasmFeatures = WasmFeatures::WASM2.difference(WasmFeatures::SIMD);
+/// Exactly WebAssembly 2.0, fixed-width vector instructions with it (#3977).
+pub const SUBSET: WasmFeatures = WasmFeatures::WASM2;
 
 /// The parser's default features: the planted check's, never the subset's (#238).
 pub fn parser_defaults() -> WasmFeatures {
@@ -154,7 +154,6 @@ fn feature(proposal: &str) -> WasmFeatures {
 /// The proposal's name in a refusal: a proposal's later parts under the proposal they extend.
 fn proposal_name(p: &'static str) -> &'static str {
     match p {
-        "relaxed_simd" => "simd",
         "shared_everything_threads" => "threads",
         "legacy_exceptions" => "exceptions",
         p => p,
@@ -696,7 +695,8 @@ fn code(
         }
         if !w.has(feature(p)) {
             let kind = match p {
-                "simd" | "relaxed_simd" => "a vector instruction",
+                "simd" => "a vector instruction",
+                "relaxed_simd" => "a relaxed vector instruction",
                 "threads" | "shared_everything_threads" => "an atomic instruction",
                 _ => "an instruction",
             };
@@ -704,7 +704,15 @@ fn code(
                 "{at} uses {kind}, {name}, from the {} proposal",
                 proposal_name(p)
             );
-            named(w, proposal(p, what));
+            let refusal = match p {
+                "relaxed_simd" => Refusal {
+                    rule: "sandbox.relaxed_simd",
+                    offset: Some(offset),
+                    ..proposal(p, what)
+                },
+                _ => proposal(p, what),
+            };
+            named(w, refusal);
             continue;
         }
         if REFUSED.contains(&name.as_str()) {

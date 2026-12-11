@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use deep_canvas_cells::emulator::Terminal;
 use serde_json::{json, Value};
 
-use crate::terminal::{appearance, cell_json, grid_json, Colors};
+use crate::terminal::{appearance, cell_json, grid_json, with_runs, Colors};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -122,6 +122,7 @@ fn query(term: &mut Terminal, q: &Value, colors: &Colors) -> Value {
         Some("cells") => {
             let mut g = grid_json(term, 0);
             g["vsync"] = Value::Null;
+            with_runs(&mut g, term, colors, |cell| cell_json(cell, colors, None));
             g
         }
         Some("cell") => {

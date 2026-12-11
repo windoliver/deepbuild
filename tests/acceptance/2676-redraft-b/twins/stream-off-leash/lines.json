@@ -1,0 +1,12 @@
+{
+  "packages/supervisor/src/supervisor.ts": [
+    {
+      "find": [
+        "    const log = spawn(HELPER, ['leash', '/usr/bin/log', 'stream', '--style', 'ndjson', '--predicate', filter], { stdio: ['ignore', 'pipe', 'ignore'] });"
+      ],
+      "wrong": [
+        "    const log = spawn('/usr/bin/log', ['stream', '--style', 'ndjson', '--predicate', filter], { stdio: ['ignore', 'pipe', 'ignore'] });"
+      ]
+    }
+  ]
+}

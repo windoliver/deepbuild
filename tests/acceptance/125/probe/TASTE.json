@@ -1,0 +1,16 @@
+{
+  "issue": 125,
+  "criterion": "#125.46a2224d",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), judging under AGENTS.md's delegation of taste criteria to the implementing session; not the owner's own call, which the owner overrules by reopening #125",
+  "when": "2026-12-10T18:09:27-08:00",
+  "screenshots": {
+    "generated-character.png": "ba3c88b5c42ac3dda19583b70d0c28e0121866a94882f81c177c76ac5d8430dc",
+    "lit-sphere-painted-light.png": "cfafaf3186c55920931ec76e34baf3c9a70cae27795fa964a489e37377c27906",
+    "lit-sphere-flat.png": "a6aaea1ab48a0daba81736e88995ab876b6eab8fd404977fb06ad0f0553a3a25",
+    "lit-sphere-painted-noise.png": "c6107979642b6b0d2f88501c8ecb976524fe0dc590f90ce38ac94e574f19488c",
+    "lit-sphere-red-cap-white-gills.png": "94851e17555369c133590afe5fa2b9a26214c372fc5f46f406aad791a87aad1f"
+  },
+  "note": "The character stands upright facing the camera, its atlas reading correctly: face with eyes and mouth on the head's front, teal shirt and sleeves, navy trousers, brown shoes, each box shaded darker on its side away from the sun. The four spheres show their maps as described: the painted-light sphere runs from a lighter top to a darker base, the flat one carries one tone, the noise one shows its 32 by 16 cells of differing value, and the red cap meets the white gills along a clean equator. Weak points: the spheres are lit mostly by the sky, so the sun's terminator is faint and the painted-light and flat spheres differ less at a glance than their maps do; the character is a box figure built for the test, not a provider's delivery.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
+}

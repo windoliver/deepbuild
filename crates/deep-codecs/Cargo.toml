@@ -58,6 +58,11 @@ rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8",
 rav1e = { version = "0.8.1", default-features = false }
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+# Issue #1996: the transcoder a map's key names is the basisu Cargo.lock pins (build.rs), written blind in tests/acceptance/1996.
+[[test]]
+name = "acceptance_1996_transcoder_key"
+path = "../../tests/acceptance/1996/transcoder_key.rs"
+
 [[test]]
 name = "acceptance_1414_helper_reply"
 path = "../../tests/acceptance/1414/helper_reply.rs"

@@ -12,6 +12,7 @@ use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
 
 pub mod decoded;
 mod operator;
+mod picture;
 mod probe;
 mod topology;
 mod walk;

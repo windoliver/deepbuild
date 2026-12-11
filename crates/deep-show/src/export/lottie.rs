@@ -411,7 +411,7 @@ impl Hub<'_> {
             return Vec::new();
         }
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
         frames
             .clone()
@@ -486,7 +486,7 @@ impl Hub<'_> {
         let picks = sampled(n);
         let floor = rules::quality_floor(&job.quality).unwrap_or(40.0);
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
         let mut raws = Vec::with_capacity(picks.len());
         let mut size = [0u16; 2];
