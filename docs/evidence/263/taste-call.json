@@ -1,6 +1,6 @@
 {
   "criterion": "#263.205bbbdf",
-  "by": "you",
+  "by": "the implementing agent, on the owner's delegation",
   "delegated": "On 2026-12-08 the owner asked Claude to build #263 end to end and work independently, so this taste call is made under the owner's delegation, as #252's was. Claude checked each picture against its fixture: the 10,000 stamps cover the floor in two team colours, newer stamps over older, with the box's own colour in the gaps; team B's smaller stamp sits whole on team A's larger one with A's ring around it; the stamp at the crate's top edge shows whole on its front face, clipped clean at the edge (this camera doesn't see the top face); the landing recording shows stamps arriving over steps 0 to 120, each one staying once landed, and darkening a little as it dries by frame 179. Before the fix in this PR the pictures drew opaque black where nothing was painted, and the recording held its first stamp forever, because the renderer kept the first texture under an unchanged key. The owner may overturn this call.",
   "screenshots": [
     "9746a293e7f33ae5c2a7dc6e6fde86b49450c923129b3b4d5927f0327a4fbb89",

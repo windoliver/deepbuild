@@ -144,3 +144,21 @@ Error: Invariant AtMostOnceSideEffects is violated.
 ## SpoolAndPowerCut.removes-before-sync.cfg
 Error: Invariant NoLostSpooledEvent is violated.
 20987 states generated, 9400 distinct states found, 4568 states left on queue.
+
+# TLC on AgentToolDiscoverability.tla over 1c55869618 with #4445's change, 2026-12-10 UTC, openjdk version "27.0.1.1" 2026-11-17, Version 2026.12.06.053005.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> AgentToolDiscoverability.tla
+## AgentToolDiscoverability.cfg
+Model checking completed. No error has been found.
+68 states generated, 14 distinct states found, 0 states left on queue.
+
+## AgentToolDiscoverability.dry-run-writes.cfg
+Error: Invariant DryRunKeepsRevision is violated.
+11 states generated, 6 distinct states found, 2 states left on queue.
+
+## AgentToolDiscoverability.needs-doc.cfg
+Error: Invariant CanMintNewDocWithoutPreMint is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## AgentToolDiscoverability.strings-only.cfg
+Error: Invariant AcceptsNativeJsonObjects is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.

@@ -115,6 +115,7 @@ export interface Ext {
   checkReads: Map<string, string[]>;
   checkCodes: Map<string, string[]>;
   checkParams: Map<string, Record<string, unknown>>;
+  checkOutputs: Map<string, string[]>;
   /** How many times its code started in this copy: a restart imports a hub package's code afresh. */
   starts: number;
   /** How to take its resolver back from the asks core, once it registered one. */

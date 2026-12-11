@@ -1640,6 +1640,43 @@
     }
   },
   {
+    "source": "extension.grant",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Let acme/stocks@1.0.0 reach api.mail.example? Its send was refused because its grant doesn't name that host.",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Grant api.mail.example",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760099851123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "1ab217d04e2e4237961c8bb89abda498dc2d98e933fa7ef24e6b68292709e5c1",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "1ab217d04e2e4237961c8bb89abda498dc2d98e933fa7ef24e6b68292709e5c1"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "extension.remove",
     "kind": "authority",
     "fixture": {
