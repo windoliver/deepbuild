@@ -28,7 +28,9 @@ node --test tests/acceptance/3222-redraft-5216b/
 ```
 
 The spike's README also builds `deep-hook` for the hub; if the hub the harness starts can't come up, the harness says
-BLOCKED and so does the test.
+BLOCKED and so does the test. The spike's README says its harness runs on macOS. When the harness exits before its
+ready line, the test waits for the harness to exit and for its stderr to close, then reports the exit code and the end
+of its stderr. It leaves out the `sysctl: cannot stat` lines, which the harness's machine reading prints off macOS.
 
 ## The surface and the choices made
 

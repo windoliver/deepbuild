@@ -148,16 +148,24 @@ export async function runHeld(plant) {
   const harness = spawn(NODE, args, { cwd: REPO, env: envFor(home, { DEEP_HUB_TEST_SHOW: world }), stdio: ['pipe', 'pipe', 'pipe'] });
   harness.stdin.on('error', () => undefined);
   let said = '';
-  harness.stderr.setEncoding('utf8').on('data', (d) => { said = (said + d).slice(-4000); });
+  harness.stderr.setEncoding('utf8').on('data', (d) => { said = (said + d).slice(-8000); });
+  const spoke = new Promise((resolve) => harness.stderr.once('close', resolve));
   const gone = exited(harness);
+  const tail = () => said.split('\n').filter((l) => !/^sysctl: cannot stat /.test(l)).join('\n').trim().slice(-3000);
+  const whole = () => within(Promise.all([gone, spoke]), STOP_MS, '#3222.a59f91a3: the harness did not end').then(([r]) => r, () => ({ code: harness.exitCode, signal: harness.signalCode }));
+  const verdict = () => (/BLOCKED/.test(said) ? 'BLOCKED: ' : '');
   const clis = [];
   let hub = null;
-  const ended = (what) => quiet(gone.then((r) => { throw new Error(`${/BLOCKED/.test(said) ? 'BLOCKED: ' : ''}#3222.a59f91a3: the harness exited (code ${r.code}, signal ${r.signal}) ${what}: ${said.trim().slice(-1500)}`); }));
+  const ended = (what) => quiet(gone.then(() => whole()).then((r) => { throw new Error(`${verdict()}#3222.a59f91a3: the harness exited (code ${r.code}, signal ${r.signal}) ${what}: ${tail()}`); }));
   try {
-    const first = await within(Promise.race([firstLine(harness.stdout), ended('before it said it was ready')]), READY_MS, `#3222.a59f91a3: the harness said nothing on stdout within ${READY_MS} ms of starting: ${said.trim().slice(-1500)}`);
+    const first = await within(Promise.race([firstLine(harness.stdout), ended('before it said it was ready')]), READY_MS, () => `#3222.a59f91a3: the harness said nothing on stdout within ${READY_MS} ms of starting: ${tail()}`);
+    if (first === null) {
+      const r = await whole();
+      throw new Error(`${verdict()}#3222.a59f91a3: the harness exited (code ${r.code}, signal ${r.signal}) before it said it was ready: ${tail()}`);
+    }
     let ready = null;
-    try { ready = JSON.parse(first ?? ''); } catch { ready = null; }
-    if (ready?.ready !== true) throw new Error(`#3222.a59f91a3: the harness's first line was not {"ready": true}: ${String(first).slice(0, 300)} ${said.trim().slice(-1500)}`);
+    try { ready = JSON.parse(first); } catch { ready = null; }
+    if (ready?.ready !== true) throw new Error(`#3222.a59f91a3: the harness's first line was not {"ready": true}: ${String(first).slice(0, 300)} ${tail()}`);
     hub = typeof ready.hub === 'number' ? ready.hub : null;
     for (const [k, doc] of HOLD_DOCS.entries()) {
       const file = join(tmp, `held-${k}.json`);
@@ -183,9 +191,10 @@ export async function runHeld(plant) {
       watching.close();
     }
     harness.stdin.end('go\n');
-    const r = await within(gone, RUN_MS, `#3222.a59f91a3: the harness didn't end within ${RUN_MS} ms of its gate: ${said.trim().slice(-1500)}`);
+    await within(gone, RUN_MS, () => `#3222.a59f91a3: the harness didn't end within ${RUN_MS} ms of its gate: ${tail()}`);
+    const r = await whole();
     await within(Promise.all(clis.map((c) => c.done)), STOP_MS, `#3222.a59f91a3: a held call's deep show didn't end within ${STOP_MS} ms of the harness`);
-    if (r.code !== 0) throw new Error(`${/BLOCKED/.test(said) ? 'BLOCKED: ' : ''}#3222.a59f91a3: the harness exited with code ${r.code} (signal ${r.signal}): ${said.trim().slice(-1500)}`);
+    if (r.code !== 0) throw new Error(`${verdict()}#3222.a59f91a3: the harness exited with code ${r.code} (signal ${r.signal}): ${tail()}`);
     let record;
     try { record = JSON.parse(readFileSync(out, 'utf8')); } catch (e) { throw new Error(`#3222.a59f91a3: the harness wrote no readable output at its --out: ${e.message}`); }
     if (!Array.isArray(record.calls)) throw new Error('#3222.a59f91a3: the harness\'s output holds no list of calls');
