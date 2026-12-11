@@ -22,7 +22,7 @@ pub mod fields;
 mod implementation;
 mod known;
 pub mod lists;
-mod operators;
+pub(crate) mod operators;
 pub mod paths;
 mod priced;
 mod report;
@@ -497,8 +497,8 @@ pub struct Operator {
     /// Its own arrays.
     pub writes: Vec<String>,
     pub per: Per,
-    /// The items (or the document) it has a node on; `None` is every item, or the document.
     pub applies: Option<Applies>,
+    pub applies_ids: Option<operators::AppliesIds>,
     /// Its body; an operator without one is a shape only and has no node.
     pub run: Option<Run>,
     /// A stepping operator's step length in flicks: it steps in simulate at every multiple of it.

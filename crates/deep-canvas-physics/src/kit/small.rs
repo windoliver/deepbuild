@@ -58,6 +58,17 @@ pub(super) fn stack_beside_still() -> Fixture {
     f
 }
 
+pub(super) fn stack_beside_rows() -> Fixture {
+    let mut f = stack();
+    f.name = "small_stack_beside_contact_pairs".into();
+    f.world["contact_materials"]["grip"] = material(0.5, 0.0);
+    f.world["contact_materials"]["rubber"] = material(0.9, 0.0);
+    f.world["contact_pairs"] = json!([{"between": ["grip", "rubber"], "friction": 1.2}, {"between": ["grip", "grip"], "restitution": 0.2}]);
+    f.world["shapes"]["pad"] = json!({"kind": "box", "half": [0.05, 0.005, 0.05]});
+    f.world["bodies"]["pad"] = json!({"kind": "static", "shapes": [{"shape": "pad", "contact_material": "grip"}], "pose": {"pos": [1, 0.005, 0]}});
+    f
+}
+
 /// A 1 cm ball of restitution 0.5 dropped with its lowest point 0.1 m above a floor of
 /// restitution 0, under `max`: its first bounce reaches e²h.
 fn bounce() -> Fixture {
