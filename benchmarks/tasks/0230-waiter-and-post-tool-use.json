@@ -1,0 +1,20 @@
+{
+  "id": "waiter-and-post-tool-use",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/2677/sessions.test.ts",
+    "#2677.1f2fb669"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "waiter_mb": 5,
+    "post_tool_use_peak_mb": 6
+  },
+  "targetsOnly": true,
+  "initialReason": "Issue #2677 first measurement: the merge base has no task for this criterion. benchmarks/canvas-world.mjs runs the blind acceptance test (tests/acceptance/2677/) and prints its verdict as one JSON line; a test the machine cannot judge (off mains power, Low Power Mode, a non-reference Mac, a hot machine) reads INCONCLUSIVE with its readings. Judged only by its targets, so no timed rounds. Each of 30 waiters while it waits, and deep-hook's peak for a PostToolUse call with 1 MiB of output, at the median of five runs.",
+  "criteria": [
+    "#2677.1f2fb669"
+  ]
+}
