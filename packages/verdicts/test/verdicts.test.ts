@@ -412,6 +412,25 @@ describe('a check with many missing causes', () => {
   });
 });
 
+describe('a timing report that cannot count', () => {
+  it.each([['INVALID', 'INVALID'], ['reading', 'INCONCLUSIVE']] as const)(
+    'keeps a %s report visible beside a clean run even when it gives no reasons', (outcome, expected) => {
+      const c = check('speed');
+      const rejected = run(c, 'uncounted', { timing: { outcome, reasons: [], warm: false } });
+      const v = verdict(claim({ checks: [c], runs: [run(c, 'passed'), rejected] }));
+      expect(v.outcome).toBe(expected);
+      expect(v.reasons.join(' ')).toContain(rejected.run);
+    },
+  );
+  it('never counts or carries a reported reading even if the runner marked it passed', () => {
+    const c = check('speed');
+    const reading = run(c, 'passed', { timing: { outcome: 'reading', reasons: ['other machine'], warm: false } });
+    const input = claim({ checks: [c], runs: [reading] });
+    expect(verdict(input).checks[0]).toMatchObject({ outcome: 'INCONCLUSIVE', clean: 0, counted: [] });
+    expect(selectReruns({ ...input, commit: C, changes: [{ from: D, paths: [] }] })).toEqual({ rerun: ['speed'], kept: {} });
+  });
+});
+
 describe('a claim with no checks', () => {
   it('is INVALID with an open item, and its reason names each requirement', () => {
     const v = verdict(claim({ requirements: [{ req: 'req:DEF#R9', depth: 'unit', oracle: 'person', on_base: 'passes', ask: 'ask:A', answer: 'PASS' }] }));
