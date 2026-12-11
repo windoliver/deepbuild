@@ -12,6 +12,7 @@ import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
+import { keepRunsAsYouOut } from '@deepbuild/supervisor';
 import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
@@ -45,8 +46,9 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
+import { noticed, versionRefusal } from './line-replies.js';
 import { disk, testVfs } from './vfs.js';
 import { endPromotion, type Notice, settlePromotion, versionsOf } from './promotion.js';
 import { restoreShippedEntries, writeHookTables, writeRules } from './guards.js';
@@ -174,17 +176,8 @@ type Obj = Record<string, unknown>;
  * The connection as one call of a deprecated method sees it: its reply line carries the notice beside its result.
  * Every other property reads and writes through to the connection itself.
  */
-function noticed<C extends object>(conn: C & { write(value: Obj): void }, id: unknown, notice: DeprecatedNotice): C {
-  const write = (value: Obj): void => conn.write(value.id === id && 'result' in value ? { ...value, deprecated: notice } : value);
-  return new Proxy(conn, {
-    get: (target, key) => (key === 'write' ? write : Reflect.get(target, key, target)),
-    set: (target, key, value) => Reflect.set(target, key, value, target),
-  });
-}
 /** A file's identity, size and times, so a change is read once, one to its mode alone included; 'none' while it is missing. */
 const fileKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return 'none'; } };
-const versionRefusal = (value: Obj): Refusal =>
-  refusal('v' in value ? 'const' : 'required', '/v', 'Send every line with "v": 1, the socket protocol version.', value.v);
 
 
 /**
@@ -1470,7 +1463,16 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   process.stdout.on('error', () => undefined);
   process.stderr.on('error', () => undefined);
   (await import('./hub-log.js')).keepLog(join(root.logs, 'hub.log'), plant); // the hub that holds the lock holds its log to its size (#3548)
-  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken), lock, plant, vfs, options.safe === true);
+  if (process.platform === 'win32' && plant !== 'hub-process-open-to-runs') {
+    try {
+      keepRunsAsYouOut(process.pid);
+    } catch (error) {
+      lock.release();
+      process.stderr.write(`deep hub: a run as you couldn't be kept out of the hub's process, so no token is written: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 1;
+    }
+  }
+  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken, plant !== 'restart-token-open-to-runs'), lock, plant, vfs, options.safe === true);
   // On the installed hub a signal is a restart, not a stop (#2975): a command's child can send one with no confirmation,
   // and an exit 0 would keep the hub down till your next login. Logout and shutdown send it too, so it doesn't wait.
   const onSignal = hub.installed() ? RESTART_EXIT : 0;

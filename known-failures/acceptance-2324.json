@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/2324/ac2-kit.test.ts › #2324.2b0e7ae9 sandbox@1's kit gives #238's results on macOS arm64, Linux x86_64 and headless Chrome › #2324.2b0e7ae9 every kit fixture's result, trap kind and fuel count is the one #238 recorded, in deep-sandbox and the app on macOS arm64, on Linux x86_64 and in headless Chrome",
+      "note": "",
+      "reason": "retired by #3977: fixtures/base-kit.json records refuse.vector as #238's v128.const refusal; since #3977 the subset admits v128 and the kit's refuse.vector holds a relaxed_simd op, refused as sandbox.relaxed_simd with its offset, so that one case differs from the record while every other case, result, trap kind and fuel count stays #238's",
+      "approval": "#3977, whose scope admits fixed-width v128 into sandbox@1's subset and so contradicts this test; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/2324/ac4-seal.test.ts › #2324.adfd1cb3 the runtime digest stays the merge base's while the kit gives #238's hashes, and a save from the old engine plays on › #2324.adfd1cb3 with every kit case as #238 recorded it, the seal's runtime digest is the merge base's, and the golden recorded on the old engine opens and plays on to the same full-state hashes",
+      "note": "",
+      "reason": "retired by #3977: it compares the kit with fixtures/base-kit.json, whose refuse.vector case is #238's v128.const refusal; since #3977 that fixture holds a relaxed_simd op. The runtime digest rightly stays the merge base's, since sandbox@1 is bit and canonical and every program the base admitted rewrites to the same bytes",
+      "approval": "#3977, whose scope admits fixed-width v128 into sandbox@1's subset and so contradicts this test; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/2324/ac4-seal.test.ts › #2324.adfd1cb3 the runtime digest stays the merge base's while the kit gives #238's hashes, and a save from the old engine plays on › #2324.adfd1cb3 a planted engine build whose kit differs from #238's on pass.subset moves the runtime digest and fails this check, naming the fixture",
+      "note": "",
+      "reason": "retired by #3977: it wants the planted build's kit to differ from fixtures/base-kit.json on its planted fixture alone, and since #3977 refuse.vector differs from that record too, as a relaxed_simd refusal",
+      "approval": "#3977, whose scope admits fixed-width v128 into sandbox@1's subset and so contradicts this test; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

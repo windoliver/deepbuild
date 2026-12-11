@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use super::{threads_for, Item, Scheduler};
-use crate::registry::{Applies, Per};
+use crate::registry::Per;
 
 pub trait Pool: Send + Sync + std::fmt::Debug {
     fn performance_cores(&self) -> usize;
@@ -52,13 +52,13 @@ pub(super) fn item_filters(
     items: &[Item],
     op_order: &[usize],
 ) -> std::vec::IntoIter<Vec<usize>> {
-    let filters: Vec<Applies> = op_order
+    let filters: Vec<_> = op_order
         .iter()
         .map(|&o| &s.sealed.ops[o].op)
-        .filter(|op| op.run.is_some() && matches!(op.per, Per::Item))
-        .filter_map(|op| op.applies)
+        .filter(|op| op.run.is_some() && matches!(op.per, Per::Item) && op.filters_items())
+        .map(|op| op.applies_in(doc))
         .collect();
-    let keep = |f: usize, i: usize| filters[f](doc, &items[i].id, &items[i].value);
+    let keep = |f: usize, i: usize| filters[f](&items[i].id, &items[i].value);
     let threads = threads_for(s, doc);
     let count = items.len();
     let pool = s.options.pool.as_deref();
