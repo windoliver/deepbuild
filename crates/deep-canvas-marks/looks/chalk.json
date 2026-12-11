@@ -37,15 +37,15 @@
     "dark": {}
   },
   "status": {
-    "pass": "#007429",
-    "fail": "#bf232b",
-    "invalid": "#8645b0",
-    "blocked": "#a44700",
-    "inconclusive": "#666600",
-    "running": "#0063b8",
-    "needs_you": "#8a5900",
-    "stale": "#326c6f",
-    "idle": "#636464"
+    "pass": "#4cc764",
+    "fail": "#ff728f",
+    "invalid": "#c08cff",
+    "blocked": "#ff6723",
+    "inconclusive": "#bcc611",
+    "running": "#5aa9ff",
+    "needs_you": "#e89601",
+    "stale": "#34d1c9",
+    "idle": "#a4a859"
   },
   "status_treatment": {
     "core_min_px": 4,
@@ -59,10 +59,6 @@
       "needs_you": "!",
       "stale": "◇",
       "idle": "○"
-    },
-    "outline": {
-      "px": 1,
-      "role": "ink"
     }
   },
   "min_distance": 0.1,

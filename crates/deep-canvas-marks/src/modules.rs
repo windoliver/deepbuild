@@ -583,6 +583,7 @@ const LEGEND_ROW: f64 = 20.0;
 pub fn unmapped() -> Status {
     Status {
         colors: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
+        dark: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
         glyphs: crate::look::STATES
             .iter()
             .map(|s| (*s, String::new()))
