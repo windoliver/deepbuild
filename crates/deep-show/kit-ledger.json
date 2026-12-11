@@ -19,7 +19,7 @@
   "building": {
     "version": "1.0.0",
     "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
-    "verdict": "PASS",
+    "verdict": "FAIL",
     "parts": {
       "fixtures": "PASS",
       "clean_rebuild": "PASS",
@@ -29,7 +29,7 @@
       "schedule": "PASS",
       "repair_loop": "PASS",
       "time_order": "PASS",
-      "catalog": "PASS",
+      "catalog": "FAIL",
       "references": "PASS"
     }
   },
