@@ -71,6 +71,26 @@ it('an agents subscription pushes only the keys of the model that changed', () =
   expect(hub.pushed).toEqual([{ sub: 'app:2', frame: { agents: { servers: [{ name: 'probe' }] } } }]);
 });
 
+it("a subscribe the core runs after the hub already replaced it is dropped by the replacing subscribe, so nothing is held for it", async () => {
+  let model: Obj = { servers: [] };
+  let rows = ['$', '', ''];
+  let revision = 1;
+  const hub = stand(() => grid(rows, revision), () => model);
+  hub.pushes.unsubscribe('c7:agents.subscribe:"1"');
+  hub.pushes.subscribeAgents('c7:agents.subscribe:"1"');
+  hub.pushes.subscribeAgents('c7:agents.subscribe:"2"');
+  model = { servers: [{ name: 'probe' }] };
+  hub.pushes.agentsMoved();
+  hub.pushes.unsubscribe('c7:terminal.subscribe:"3"');
+  await hub.pushes.subscribeTerminal('c7:terminal.subscribe:"3"', 's1');
+  await hub.pushes.subscribeTerminal('c7:terminal.subscribe:"4"', 's1');
+  rows = ['$ ls', '', ''];
+  revision = 2;
+  hub.play({ call: 'terminal_open', terminal: 't1' });
+  await sleep(10);
+  expect(hub.pushed.map((p) => p.sub)).toEqual(['c7:agents.subscribe:"2"', 'c7:terminal.subscribe:"4"']);
+});
+
 it('an agents file made after the subscribe is pushed on every later write, not only the one that made it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pushes-'));
   try {
