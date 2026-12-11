@@ -43,20 +43,28 @@ pub struct Row {
 const BOLD: u16 = 700;
 
 fn piece_label(row: &Row, col: usize, text: &str) -> Label {
+    let base = label(text);
     let cells = col..col + text.chars().count();
+    let advance = deep_text::shape::advance_em(base.family).map_or(CELL[0], |em| em * base.size);
+    let one_cell_each = Span {
+        from: 0,
+        to: cells.len(),
+        tracking: Some(CELL[0] - advance),
+        ..Span::default()
+    };
+    let bold = row
+        .bold
+        .iter()
+        .filter(|span| span.start < cells.end && cells.start < span.end)
+        .map(|span| Span {
+            from: span.start.max(cells.start) - col,
+            to: span.end.min(cells.end) - col,
+            weight: Some(BOLD),
+            ..Span::default()
+        });
     Label {
-        spans: row
-            .bold
-            .iter()
-            .filter(|span| span.start < cells.end && cells.start < span.end)
-            .map(|span| Span {
-                from: span.start.max(cells.start) - col,
-                to: span.end.min(cells.end) - col,
-                weight: Some(BOLD),
-                ..Span::default()
-            })
-            .collect(),
-        ..label(text)
+        spans: std::iter::once(one_cell_each).chain(bold).collect(),
+        ..base
     }
 }
 
@@ -546,7 +554,35 @@ mod tests {
             weight: Some(BOLD),
             ..Span::default()
         };
-        assert_eq!(piece_label(r, 0, "aXYBc").spans, [bold]);
+        let label = piece_label(r, 0, "aXYBc");
+        let weighted: Vec<&Span> = label.spans.iter().filter(|s| s.weight.is_some()).collect();
+        assert_eq!(weighted, [&bold]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn each_glyph_of_a_row_with_bold_and_inverse_text_starts_at_its_own_cell() {
+        let mut t = Terminal::new(26, 1, 0);
+        t.feed(b"plain \x1b[1mbold\x1b[0m \x1b[7minverse\x1b[0m \x1b[1;7mboth\x1b[0m $");
+        let r = &Screen::of(&t, 1, [200; 3], [0; 3], &ANSI).rows[0];
+        let (col, text) = &r.pieces[0];
+        let l = piece_label(r, *col, text);
+        let shaped = deep_text::Shaper::new().shape(&deep_text::Spec {
+            family: l.family,
+            size: l.size,
+            spans: &l.spans,
+            ..deep_text::Spec::label(&l.text)
+        });
+        let off: Vec<(usize, f32)> = shaped
+            .glyphs
+            .iter()
+            .map(|g| (g.grapheme, g.x - (col + g.grapheme) as f32 * CELL[0]))
+            .filter(|(_, by)| by.abs() > 0.01)
+            .collect();
+        assert!(!shaped.glyphs.is_empty());
+        assert!(
+            off.is_empty(),
+            "glyphs off their cells, by grapheme: {off:?}"
+        );
     }
 
     #[::core::prelude::v1::test]
