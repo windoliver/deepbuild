@@ -740,8 +740,10 @@ impl Host {
             let pack = json!({"name": manifest["name"], "version": manifest["version"], "origin": origin,
                               "libs": manifest.get("libs").cloned().unwrap_or(json!({})),
                               "interfaces": manifest.get("interfaces").cloned().unwrap_or(json!({}))});
-            deep_logic::Logic::new(Default::default())
-                .handle(&json!({"call": "pack_check", "pack": pack, "assets": assets}))
+            deep_logic::first_party::recorded_check(&pack, &assets).unwrap_or_else(|| {
+                deep_logic::Logic::new(Default::default())
+                    .handle(&json!({"call": "pack_check", "pack": pack, "assets": assets}))
+            })
         });
         if reply["ok"].as_bool() != Some(true) {
             return Err(reply.get("refusals").cloned().unwrap_or(reply));
