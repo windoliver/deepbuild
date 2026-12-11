@@ -1,5 +1,9 @@
-import { expect, test } from 'vitest';
-import { TEST_MS, againstBase, inconclusive, presentedOver, readRecord, writerLayerPictures } from './pictures.mjs';
+import { afterEach, expect, test } from 'vitest';
+import { cleanup } from '../806/helpers.ts';
+import { RECORDING, TEST_MS, againstBase, inconclusive, play3222, presentedOver, readRecord, recordSuite, writerLayerPictures } from './pictures.mjs';
+import { play806 } from './play-806.ts';
+
+afterEach(cleanup, 60_000);
 
 interface PresentedLayer { doc: string; layer: string; docHash: string; picture: string | null; answer: { doc: string; rev: number }; base: (string | null)[] }
 interface MissingLayer { doc: string; layer: string; docHash: string }
@@ -19,9 +23,14 @@ function droppedText(suite: string, dropped: MissingLayer[]): string {
   return `over #${suite}: writer layer "${first.layer}" of doc ${first.doc} is missing from the presented answer for its document's revision ${short(first.docHash)}, where the merge base presented it; ${dropped.length} such layers`;
 }
 
-async function expectBasePictures(suite: string): Promise<void> {
+async function expectBasePictures(suite: string, playSuite: (tmp: string) => Promise<{ code: number | null; late: boolean; tail: string }>): Promise<void> {
+  if (RECORDING) {
+    const played = await presentedOver(playSuite);
+    recordSuite(suite, played, writerLayerPictures(played.streams).entries);
+    return;
+  }
   const base = readRecord(suite);
-  const { ran, streams } = await presentedOver(suite);
+  const { ran, streams } = await presentedOver(playSuite);
   if (ran.late) throw inconclusive(`#${suite} ran past its time and was stopped: ${ran.tail.slice(-1500)}`);
   const observed = writerLayerPictures(streams);
   const { mismatches, uncovered, dropped, unreached } = againstBase(base, observed) as { mismatches: PresentedLayer[]; uncovered: PresentedLayer[]; dropped: MissingLayer[]; unreached: MissingLayer[] };
@@ -38,6 +47,6 @@ async function expectBasePictures(suite: string): Promise<void> {
   expect(observed.entries.length).toBeGreaterThan(0);
 }
 
-test("AC3 #4213.656806e0 every writer layer's picture hash in every presented over #806's suite equals the merge base's", () => expectBasePictures('806'), TEST_MS);
+test("AC3 #4213.656806e0 every writer layer's picture hash in every presented over #806's suite equals the merge base's", () => expectBasePictures('806', play806), TEST_MS);
 
-test("AC3 #4213.656806e0 every writer layer's picture hash in every presented over #3222's 16-session script equals the merge base's", () => expectBasePictures('3222'), TEST_MS);
+test("AC3 #4213.656806e0 every writer layer's picture hash in every presented over #3222's 16-session script equals the merge base's", () => expectBasePictures('3222', play3222), TEST_MS);

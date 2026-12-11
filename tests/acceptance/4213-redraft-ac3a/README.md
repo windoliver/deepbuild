@@ -15,10 +15,24 @@ changed fails, naming the writer layer". The merge base is `83767385a`.
 
 ## What the test reads
 
-The scenarios are played as their suites play them, unchanged: #806's suite (`npx vitest run --root tests/acceptance/806
---no-file-parallelism replay393.test.ts replay384.test.ts sessions.test.ts unbound.test.ts closed.test.ts`; `live.test.ts`
-is left out, it spends plan usage) and #3222's 16-session script (`node docs/spikes/3222/harness.mjs --sessions 16 --home
-<tmp> --out <tmp>/harness-16.json`). Both reach `deep-show canvas` only through hubs of this checkout.
+**#806's suite** is played without the app, because its test files stop INCONCLUSIVE off macOS before they show
+anything: the app's replica needs GPUI's Metal renderer. A first run on Linux recorded nothing that way. So `play-806.ts`
+imports #806's own scenarios and player and plays every scenario its tests play (`scenarios.ts`: `ENTRIES_393`,
+`ENTRIES_384`, and `settle` for each hold at 1,500 ms and 10,000 ms through `deep_show`, and at 10,000 ms through
+`deep show --check`), plus #806's figure world (`figure.ts`: the Claude Code session shows the six-item figure on
+`DOC.a` and `DOC.c`, the Codex session on `DOC.b`). Each scenario goes through `replay.ts`'s `openWorld` (with
+`app: false`) and `play`, each in a real hub with agent stand-ins.
+
+- Only the agents' calls are played: `deep_show`, `render_back`, `deep show`, `revisions`, `messages`.
+- The user's calls, which go to the app (`screen`, `input`, `ask`, `scope`, `view`, `presented`), are left out.
+- The plants of #806's criteria 2 and 4 and its live sessions are left out.
+- A scenario that throws is listed, and the next one is played.
+
+This runs the same on macOS and Linux.
+
+**#3222's 16-session script** is run as its harness runs it: `node docs/spikes/3222/harness.mjs --sessions 16 --home
+<tmp> --out <tmp>/harness-16.json`, which must exit 0. Both suites reach `deep-show canvas` only through hubs of this
+checkout.
 
 Neither suite passes the hub an environment variable of ours (both drop `DEEP_*` and `NODE_OPTIONS` from what they
 start), and the hub finds its canvas core by its own module's folder: `packages/hub/dist/deep-show` first, else the
@@ -48,10 +62,15 @@ document's own layers. A test:
 - **INCONCLUSIVE** when a revision whose layers the merge base presented was never presented in the run (the scenario
   did not get there), or when a presented layer's key has no picture in the record. Neither is a pass.
 - **BLOCKED** with no record, a record from another commit, no executable core, an unbuilt hub, or #3222's script
-  exiting non-zero. **INCONCLUSIVE** when the record was made on another platform or CPU, or a run passed its time (40
-  minutes for #806's suite, 25 for the script) and was stopped by its PID group.
+  exiting non-zero. **INCONCLUSIVE** when the record was made on another platform or CPU, or the script passed 25
+  minutes and was stopped by its PID group.
 
-#806's suite's own pass or fail isn't judged here; its exit status is shown when a revision was never reached.
+#806's scenarios' own replies aren't judged here. The scenarios that threw are named when a revision was never reached.
+
+**Recording** is the same test run with `DEEP_4213_RECORD_BASE=1`, which `record-base-pictures.mjs` sets. It plays both
+suites over the core in `DEEP_BIN_DIR` and writes what it read to `base-pictures.json` in place of comparing.
+`record-base-pictures.mjs` keeps the file only when both suites recorded presented writer layers. The record also keeps,
+per suite, the core's sha256, the load, and the scenarios that threw.
 
 ## Readings where the issue leaves a choice
 
@@ -84,7 +103,7 @@ The record is not committed here. The Spark run records it, on the platform the 
 npm ci
 npm run build --workspaces
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-scripts/lease cargo build --locked --bin deep-show --bin deep-replica-canvas
+scripts/lease cargo build --locked --bin deep-show
 ```
 
 To record (writes `tests/acceptance/4213-redraft-ac3a/base-pictures.json`), from this checkout with a `deep-show` built
@@ -107,14 +126,15 @@ To run on the twin: lay `twins/reuses-picture-of-changed-document/lines.json` ov
 into a folder of its own, and run the same command with `DEEP_BIN_DIR=<that folder>`. Both tests are expected to fail at
 their first assertion, naming a writer layer.
 
-Node 24. Each run makes its folders under `/tmp/dh4213p-*` and removes them; #806's suite and the harness use their own
-temporary homes and stop what they start by PID. Nothing uses the network. Off macOS, #806's tests that need the app's
-replica stop INCONCLUSIVE inside that suite, so fewer of its scenarios are played; the record and the run are compared
-only on one platform.
+Node 24, on Linux or macOS; the record and the run are compared only on one platform and CPU. Each run makes its
+folders under `/tmp/dh4213p-*` and removes them. #806's helpers and the harness use their own temporary homes and stop
+what they start by PID. Nothing uses the network.
 
 ## What this suite does not prove
 
 - Nothing was run here: no record, no base failure and no twin run exist yet. The Spark run makes all three.
+- The pictures of #806's scenarios after the user's calls in the app: those calls are left out, so a revision the user's
+  `input` would make is not made, here or at the merge base. #806's two plants and its live sessions are left out too.
 - A picture's bytes, beyond its hash in the evidence store.
 - Answers to `deep-show canvas` started other than by a hub of this checkout (#806's stand-in `deep-show run` replies are
   not `presented`).
@@ -126,8 +146,9 @@ only on one platform.
 | File | What it is |
 |---|---|
 | `ac3-pictures.test.ts` | the two tests, one for each named suite |
-| `pictures.mjs` | the tap's set-up, the runs, the keys and the comparison |
+| `play-806.ts` | #806's scenarios and figure world, played through hubs without the app |
+| `pictures.mjs` | the tap's set-up, #3222's run, the keys, the comparison and the record |
 | `tap.mjs` | passes the hub's lines to and from the real core, logging each presented writer layer |
-| `record-base-pictures.mjs` | writes `base-pictures.json` from a merge-base core given as `DEEP_BIN_DIR` |
+| `record-base-pictures.mjs` | runs the test in record mode over a merge-base core given as `DEEP_BIN_DIR`, which writes `base-pictures.json` |
 | `twins.json`, `twins/reuses-picture-of-changed-document/lines.json` | the planted core |
 | `lane.json` | the folder runs alone |

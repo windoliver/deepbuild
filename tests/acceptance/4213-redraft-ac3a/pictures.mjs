@@ -13,22 +13,21 @@ const NODE = process.execPath;
 const TAP = join(HERE, 'tap.mjs');
 const HUB_DIST = join(REPO, 'packages', 'hub', 'dist');
 const TAPPED_CORE = join(HUB_DIST, 'deep-show');
-const SUITE_806_FILES = ['replay393.test.ts', 'replay384.test.ts', 'sessions.test.ts', 'unbound.test.ts', 'closed.test.ts'];
-const RUN_806_MS = 40 * 60_000;
 const RUN_3222_MS = 25 * 60_000;
-export const TEST_MS = RUN_806_MS + 10 * 60_000;
+export const TEST_MS = 50 * 60_000;
+export const RECORDING = process.env.DEEP_4213_RECORD_BASE === '1';
 
-export const blocked = (text) => Error(`BLOCKED: ${text}`);
+const blocked = (text) => Error(`BLOCKED: ${text}`);
 export const inconclusive = (text) => Error(`INCONCLUSIVE: ${text}`);
 
-export function coreBinary() {
+function coreBinary() {
   const supplied = process.env.DEEP_BIN_DIR;
   const core = join(supplied === undefined ? join(REPO, 'target', 'debug') : resolve(supplied), 'deep-show');
   try { accessSync(core, constants.X_OK); } catch { throw blocked(`${core.replace(process.env.HOME ?? '\0', '~')} is missing or not executable: build deep-show (scripts/lease cargo build --locked --bin deep-show) or give its folder as DEEP_BIN_DIR`); }
   return core;
 }
 
-export const sha256Of = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const sha256Of = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 function wrapperText(core, logDir) {
   const quoted = (s) => `'${s.replaceAll("'", "'\\''")}'`;
@@ -73,9 +72,7 @@ function runToEnd(command, args, timeoutMs, label) {
   });
 }
 
-const play806 = () => runToEnd('npx', ['vitest', 'run', '--root', 'tests/acceptance/806', '--no-file-parallelism', ...SUITE_806_FILES], RUN_806_MS, "#806's suite");
-
-async function play3222(tmp) {
+export async function play3222(tmp) {
   const home = join(tmp, 'h');
   const out = join(tmp, 'harness-16.json');
   const ran = await runToEnd(NODE, ['docs/spikes/3222/harness.mjs', '--sessions', '16', '--home', home, '--out', out], RUN_3222_MS, "#3222's harness");
@@ -84,15 +81,13 @@ async function play3222(tmp) {
   return ran;
 }
 
-export const SUITES = { 806: () => play806(), 3222: (tmp) => play3222(tmp) };
-
-export async function presentedOver(suite) {
+export async function presentedOver(playSuite) {
   const core = coreBinary();
   const tmp = realpathSync(mkdtempSync('/tmp/dh4213p-'));
   const logDir = join(tmp, 'presented');
   const remove = installTap(core, logDir);
   try {
-    const ran = await SUITES[suite](tmp);
+    const ran = await playSuite(tmp);
     const streams = readdirSync(logDir).sort().map((file) =>
       readFileSync(join(logDir, file), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)));
     return { core, ran, streams, load: loadavg() };
@@ -128,7 +123,7 @@ export function writerLayerPictures(streams) {
   return { entries, revisions };
 }
 
-export function recordOf(entries) {
+function recordOf(entries) {
   const pictures = {};
   const own = new Set();
   for (const e of entries) {
@@ -173,6 +168,12 @@ export function readRecord(suite) {
   return kept;
 }
 
-export function recordBase(suites) {
-  return { base: BASE, platform: process.platform, arch: process.arch, made: new Date().toISOString(), suites };
+export function recordSuite(suite, { core, ran, streams, load }, entries) {
+  if (ran.late) throw inconclusive(`#${suite} ran past its time and was stopped; nothing recorded: ${ran.tail.slice(-1500)}`);
+  if (!entries.length) throw blocked(`#${suite}: no answer of deep-show canvas carried a presented writer layer; nothing recorded: ${ran.tail.slice(-1500)}`);
+  const fresh = { base: BASE, platform: process.platform, arch: process.arch, made: new Date().toISOString(), suites: {} };
+  const kept = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : fresh;
+  const record = kept.base === BASE && kept.platform === process.platform && kept.arch === process.arch ? kept : fresh;
+  record.suites[suite] = { core_sha256: sha256Of(core), failed: ran.code, errors: ran.tail.slice(-6000).replaceAll(process.env.HOME || '\0', '~'), load, answers: streams.reduce((n, s) => n + s.length, 0), ...recordOf(entries) };
+  writeFileSync(RECORD, `${JSON.stringify(record, null, 1)}\n`);
 }
