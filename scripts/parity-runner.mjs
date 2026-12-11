@@ -63,6 +63,7 @@ if (lane === 'full') {
 }
 
 const FORMULA = 'parity/formula/';
+const formulaName = (fixture) => fixture.slice(FORMULA.length).replace(/\.formula$/, '');
 const formulaRequests = requests.filter((r) => r.fixture.startsWith(FORMULA));
 const formulaAnswers = new Map();
 if (formulaRequests.length) {
@@ -72,10 +73,10 @@ if (formulaRequests.length) {
   let pins = {};
   try { pins = JSON.parse(readFileSync(pinsFile, 'utf8')); } catch { pins = {}; }
   const evaluated = new Map();
-  for (const name of new Set(formulaRequests.map((r) => r.fixture.slice(FORMULA.length)))) evaluated.set(name, await formula(name, suite, pins, planted));
+  for (const name of new Set(formulaRequests.map((r) => formulaName(r.fixture)))) evaluated.set(name, await formula(name, suite, pins, planted));
   mkdirSync(dirname(pinsFile), { recursive: true });
   writeFileSync(pinsFile, `${JSON.stringify(pins)}\n`);
-  for (const r of formulaRequests) formulaAnswers.set(r, judgedFormula(evaluated.get(r.fixture.slice(FORMULA.length)), r.twin));
+  for (const r of formulaRequests) formulaAnswers.set(r, judgedFormula(evaluated.get(formulaName(r.fixture)), r.twin));
 }
 
 function seeded(seed) {

@@ -90,7 +90,7 @@ function report() {
     // A lane that has no row for this commit didn't run on it, and nothing unrun passes.
     const read = f.lanes.map((lane) => ({ lane, ...rows[lane]?.[f.name] ?? { verdict: 'BLOCKED', reason: 'not_run' } }));
     for (const row of read.filter((r) => r.reading)) readings.push({ fixture: f.name, lane: row.lane });
-    const judged = read.filter((r) => !r.reading).sort((a, b) => RANK.indexOf(a.verdict) - RANK.indexOf(b.verdict))[0];
+    const judged = read.filter((r) => !r.reading).map((r) => (r.failed_on ? { ...r, verdict: 'FAIL', reason: `${r.reason ?? 'not_run'}; it failed on ${r.failed_on} and no run has passed since` } : r)).sort((a, b) => RANK.indexOf(a.verdict) - RANK.indexOf(b.verdict))[0];
     // A fixture with nothing but readings counts neither way, and is no PASS.
     const oracle = read.find((r) => r.lane === 'oracle')?.oracle;
     const entry = { fixture: f.name, category: f.name.split('/')[1], must_pass: mustPass.includes(f.name), verdict: judged?.verdict ?? 'INCONCLUSIVE', reason: judged ? judged.reason ?? null : 'reading', owner: f.owner ?? null, ...(oracle ? { oracle } : {}) };
@@ -173,10 +173,11 @@ function run(lane) {
       else if (twins.some((t) => t.verdict !== 'FAIL')) [verdict, reason] = ['BLOCKED', 'twin_not_run'];
     }
 
+    let failedOn = null;
     if (lane === 'oracle') {
       if (verdict === 'FAIL' && !reading) failedHere[f.name] = commit;
       else if (verdict === 'PASS') delete failedHere[f.name];
-      else if (verdict === 'BLOCKED' && reason !== 'no_runner' && failedHere[f.name]) [verdict, reason] = ['FAIL', `${reason ?? 'not_run'}; it failed on ${failedHere[f.name]} and no run has passed since`];
+      else if (verdict === 'BLOCKED' && reason !== 'no_runner') failedOn = failedHere[f.name] ?? null;
     }
 
     // Waivers and expected failures: BLOCKED with the entry's reason while the fixture fails, ended when it passes.
@@ -187,7 +188,7 @@ function run(lane) {
         .filter((e) => e.fixture === f.name && e.backend === own.backend && (byBackend || (e.adapter === own.adapter?.name && e.driver === own.adapter?.driver)))
         .map((entry) => ({ kind: 'expected_failure', entry })),
     ].filter(({ kind, entry }) => !ended.includes(JSON.stringify([kind, entry])));
-    if (verdict === 'FAIL' && entries.length) [verdict, reason] = ['BLOCKED', entries[0].entry.reason];
+    if ((verdict === 'FAIL' || failedOn) && entries.length) [verdict, reason, failedOn] = ['BLOCKED', entries[0].entry.reason, null];
     else if (verdict === 'PASS') {
       for (const { kind, entry } of entries) {
         // The planted suite keeps an expected failure after its fixture passes.
@@ -206,7 +207,7 @@ function run(lane) {
       since: began, age_days: began === null ? null : Math.floor((now - Date.parse(began)) / 86_400_000),
       twins, comparisons, results: kept, reading,
       ...(own.backend ? { backend: own.backend } : {}), ...(own.adapter ? { adapter: own.adapter } : {}),
-      ...(own.oracle ? { oracle: own.oracle } : {}), ...(own.formula ? { formula: own.formula } : {}),
+      ...(own.oracle ? { oracle: own.oracle } : {}), ...(own.formula ? { formula: own.formula } : {}), ...(failedOn ? { failed_on: failedOn } : {}),
     });
   }
   rowsOfCommit[lane] = Object.fromEntries(rows.map((row) => [row.fixture, row]));

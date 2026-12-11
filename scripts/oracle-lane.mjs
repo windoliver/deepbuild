@@ -74,7 +74,7 @@ function side(name, argv, dir, docPath, fixture, variant) {
   const d = described.result;
   if (!d) return blocked(`no_output: ${name}'s runner wrote no result.json on describe (exit ${described.run.status})`);
   if (d.missing) return blocked(`tool_missing: ${d.missing}`, { missing: d.missing });
-  const key = sha256({ tool: d.tool, runner: d.runner, effective: Object.fromEntries(Object.entries(d.renderers ?? {}).map(([k, r]) => [k, r.effective])), environment: { color_config: d.environment?.color_config ?? null, addons: d.environment?.addons ?? [] }, translation: d.translation ?? null, document: sha256(readFileSync(docPath, 'utf8')) });
+  const key = sha256({ tool: d.tool, runner: d.runner, effective: Object.fromEntries(Object.entries(d.renderers ?? {}).map(([k, r]) => [k, { effective: r.effective, time_limit: r.time_limit ?? null, requested: r.samples?.requested ?? null, view_transform: r.view_transform ?? null }])), environment: { color_config: d.environment?.color_config ?? null, addons: d.environment?.addons ?? [] }, translation: d.translation ?? null, document: sha256(readFileSync(docPath, 'utf8')) });
   const environmentFault = hermetic(d.environment);
   if (environmentFault) return { ...blocked(environmentFault), key, cache: 'miss', described: d };
   const kept = cacheDir(key);

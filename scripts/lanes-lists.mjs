@@ -1401,3 +1401,6 @@ redrafted['tests/acceptance/969/ac7-taste.test.ts'] = 'tests/acceptance/969-redr
 byHand.push('tests/acceptance/969/ac7-taste.test.ts');
 redrafted['tests/acceptance/2584/listening.test.ts'] = 'tests/acceptance/2584-redraft-4636/';
 byHand.push('tests/acceptance/2584/listening.test.ts');
+const redrafted459 = ['formulas', 'lights', 'qualification', 'reference', 'twins'].map((name) => [`tests/acceptance/459-fixtures/${name}.test.ts`, 'tests/acceptance/459-redraft-names/']);
+Object.assign(redrafted, Object.fromEntries(redrafted459));
+byHand.push(...redrafted459.map(([path]) => path));
