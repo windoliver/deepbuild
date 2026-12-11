@@ -658,6 +658,9 @@ pub(crate) fn row_element(
     drawn: &RowDrawn,
     chrome: &chrome::Chrome,
 ) -> ObservedElement<Stateful<Div>> {
+    if crate::plain::planted("row-draw-stall") {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
     let s = sizes();
     let id = drawn.id.as_str();
     let (ask, title, time) = (drawn.ask, drawn.title.clone(), drawn.time.clone());

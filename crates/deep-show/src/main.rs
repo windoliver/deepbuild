@@ -907,7 +907,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             })
             .collect::<Option<_>>()?,
     };
-    let size = px_size(c.get("size"), |n| (1..=8192).contains(n))?;
     let show = Box::new(Show {
         via,
         doc: c.get("doc")?.as_str()?.to_string(),
@@ -919,9 +918,10 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         },
         removes: strings(c.get("removes"))?,
         t: optional(c.get("t"), |t| flicks(t.as_str()?))?.unwrap_or(0),
-        size,
+        size: px_size(c.get("size"), |n| (1..=8192).contains(n))?,
         include,
         check: optional(c.get("check"), Value::as_bool)?.unwrap_or(false),
+        dry_run: optional(c.get("dry_run"), Value::as_bool)?.unwrap_or(false),
         claim: optional(c.get("claim"), |h| Some(h.as_str()?.to_string()))?,
     });
     // #411: a diagnostic mode, one of the closed list.
@@ -1187,7 +1187,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
                 || *p == deep_canvas_marks::entries::FIT_SKIPS_ENTRIES
-                || entries::PLANTED.contains(p)
+                || entries::PLANTED.contains(p) || frames::disclosure::PLANTED.contains(p)
                 || deep_net::PLANTED.contains(p)
                 || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
                 // #265's trail that keeps the points a copy read from predicted steps.
