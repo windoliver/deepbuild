@@ -1591,6 +1591,7 @@ impl<'a> Hub<'a> {
             } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
+            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {

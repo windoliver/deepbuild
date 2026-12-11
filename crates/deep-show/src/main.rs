@@ -39,6 +39,7 @@ mod film_operator;
 mod film_viewer;
 mod films;
 mod forms;
+mod formula;
 mod frames;
 mod function;
 mod gate;
@@ -768,6 +769,15 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
+        "formula" => {
+            let inputs = c.get("inputs")?.as_array()?.iter();
+            return Some(Call::Formula(
+                c.get("name")?.as_str()?.to_string(),
+                inputs
+                    .map(|i| i.as_array()?.iter().map(Value::as_f64).collect())
+                    .collect::<Option<_>>()?,
+            ));
+        }
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {

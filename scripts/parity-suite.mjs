@@ -17,13 +17,13 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const LANES = ['quick', 'full', 'cross', 'oracle'];
 /** The wrong suites criterion 8 names, each reachable only through `--planted`. */
-const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend'];
+const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend', 'widens_tolerance', 'trusts_exit_zero', 'report_ours_only', 'scores_without_light_fixtures', 'transforms_by_name'];
 /** Worst first: what a fixture reads when its lanes disagree. */
 const RANK = ['FAIL', 'INVALID', 'INCONCLUSIVE', 'BLOCKED', 'PASS'];
 
@@ -42,7 +42,8 @@ const [command, subject] = words;
 if (options.planted !== undefined && !PLANTED.includes(options.planted)) usage();
 if (!({ run: LANES.includes(subject), report: subject === undefined, promote: subject !== undefined, list: subject === undefined })[command] || words.length > 2) usage();
 
-const suite = JSON.parse(readFileSync(options.suite ?? join(root, 'scripts', 'parity-suite.json'), 'utf8'));
+const suiteFile = resolve(options.suite ?? join(root, 'scripts', 'parity-suite.json'));
+const suite = JSON.parse(readFileSync(suiteFile, 'utf8'));
 const now = Date.parse(options.now ?? new Date().toISOString());
 if (Number.isNaN(now)) usage();
 const commit = options.commit ?? spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -52,7 +53,7 @@ if (!commit) {
 }
 
 // The store: one JSON file per kind of thing remembered, each rewritten whole through a rename.
-const store = options.store ?? join(homedir(), '.deepbuild', 'parity-suite');
+const store = resolve(options.store ?? join(homedir(), '.deepbuild', 'parity-suite'));
 const file = (name) => join(store, `${name}.json`);
 function load(name, empty) {
   try { return JSON.parse(readFileSync(file(name), 'utf8')); } catch (error) {
@@ -70,6 +71,7 @@ function save(name, value) {
 function promote() {
   const fixture = suite.fixtures.find((f) => f.name === subject);
   if (!fixture) return [{ outcome: 'refused', code: 'unknown_fixture', fixture: subject }, 1];
+  if (fixture.lanes.includes('oracle')) return [{ outcome: 'refused', code: 'oracle_never_must_pass', fixture: subject }, 1];
   const clean = load('clean', {})[subject] ?? {};
   const missing = fixture.backends.filter((backend) => !clean[backend]);
   // The planted suite promotes after a clean run on any one of the backends the fixture names.
@@ -90,7 +92,8 @@ function report() {
     for (const row of read.filter((r) => r.reading)) readings.push({ fixture: f.name, lane: row.lane });
     const judged = read.filter((r) => !r.reading).sort((a, b) => RANK.indexOf(a.verdict) - RANK.indexOf(b.verdict))[0];
     // A fixture with nothing but readings counts neither way, and is no PASS.
-    const entry = { fixture: f.name, category: f.name.split('/')[1], must_pass: mustPass.includes(f.name), verdict: judged?.verdict ?? 'INCONCLUSIVE', reason: judged ? judged.reason ?? null : 'reading', owner: f.owner ?? null };
+    const oracle = read.find((r) => r.lane === 'oracle')?.oracle;
+    const entry = { fixture: f.name, category: f.name.split('/')[1], must_pass: mustPass.includes(f.name), verdict: judged?.verdict ?? 'INCONCLUSIVE', reason: judged ? judged.reason ?? null : 'reading', owner: f.owner ?? null, ...(oracle ? { oracle } : {}) };
     fixtures.push(entry);
     const holds = entry.verdict === 'PASS' || (!entry.must_pass && (!judged || (entry.verdict === 'BLOCKED' && entry.owner && entry.reason)));
     if (!holds) failures.push({ fixture: f.name, verdict: entry.verdict });
@@ -102,7 +105,8 @@ function report() {
 /** `run <lane>`: the lane's runner asked once for each fixture and twin, and the lane's record. */
 function run(lane) {
   const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane));
-  const requests = fixtures.flatMap((f) => [{ lane, fixture: f.name, twin: null }, ...f.twins.map((twin) => ({ lane, fixture: f.name, twin }))]);
+  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null };
+  const requests = fixtures.flatMap((f) => [{ lane, fixture: f.name, twin: null, ...context }, ...f.twins.map((twin) => ({ lane, fixture: f.name, twin, ...context }))]);
   const runner = suite.lanes?.[lane]?.runner ?? [];
   const started = runner.length ? spawnSync(runner[0], runner.slice(1), { cwd: root, input: requests.map((r) => `${JSON.stringify(r)}\n`).join(''), encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'inherit'] }) : { error: Error('no runner') };
   // A runner that can't be started answers nothing; one that stops early leaves the rest unanswered.
@@ -120,6 +124,8 @@ function run(lane) {
   const since = (blocked[lane] ??= {});
   const ended = load('ended', []);
   const clean = load('clean', {});
+  const failed = load('failed', {});
+  const failedHere = (failed[lane] ??= {});
   const endedNow = [];
   const rows = [];
   let at = 0;
@@ -134,7 +140,7 @@ function run(lane) {
     }
     // A pixel comparison past the fixture's loose ceiling or under its IoU floor fails in any lane; within both it is
     // a reading in the cross lane, where pixel numbers come from another machine.
-    let reading = false;
+    let reading = own.reading === true;
     if (f.pixels && own.pixels) {
       if (own.pixels.flip > f.pixels.loose_ceiling) Object.assign(own, { verdict: 'FAIL', reason: 'past_loose_ceiling' });
       else if (own.pixels.iou < f.pixels.iou_floor) Object.assign(own, { verdict: 'FAIL', reason: 'under_iou_floor' });
@@ -167,6 +173,10 @@ function run(lane) {
       else if (twins.some((t) => t.verdict !== 'FAIL')) [verdict, reason] = ['BLOCKED', 'twin_not_run'];
     }
 
+    if (verdict === 'FAIL' && !reading) failedHere[f.name] = commit;
+    else if (verdict === 'PASS') delete failedHere[f.name];
+    else if (verdict === 'BLOCKED' && failedHere[f.name]) [verdict, reason] = ['FAIL', `${reason ?? 'not_run'}; it failed on ${failedHere[f.name]} and no run has passed since`];
+
     // Waivers and expected failures: BLOCKED with the entry's reason while the fixture fails, ended when it passes.
     const byBackend = options.planted === 'expected_failure_by_backend';
     const entries = [
@@ -194,6 +204,7 @@ function run(lane) {
       since: began, age_days: began === null ? null : Math.floor((now - Date.parse(began)) / 86_400_000),
       twins, comparisons, results: kept, reading,
       ...(own.backend ? { backend: own.backend } : {}), ...(own.adapter ? { adapter: own.adapter } : {}),
+      ...(own.oracle ? { oracle: own.oracle } : {}), ...(own.formula ? { formula: own.formula } : {}),
     });
   }
   rowsOfCommit[lane] = Object.fromEntries(rows.map((row) => [row.fixture, row]));
@@ -202,6 +213,7 @@ function run(lane) {
   save('blocked', blocked);
   save('ended', ended);
   save('clean', clean);
+  save('failed', failed);
 
   for (const row of rows.filter((r) => r.verdict !== 'PASS')) {
     const block = row.verdict === 'BLOCKED' ? ` (owner ${row.owner ?? 'none'}, ${row.age_days} days)` : '';
@@ -210,7 +222,8 @@ function run(lane) {
   for (const e of endedNow) console.log(`ENDED parity ${lane}: the ${e.kind.replace('_', ' ')} of ${e.fixture}, which passes again`);
   // What couldn't run is BLOCKED for the release bar to weigh; the lane itself fails on what ran and didn't hold.
   const held = rows.every((r) => r.verdict === 'PASS' || r.verdict === 'BLOCKED' || r.reading);
-  return [{ lane, commit, rows, ended: endedNow }, held ? 0 : 1];
+  const asks = [...new Map(replies.flatMap((r) => r.asks ?? []).map((a) => [a.id, a])).values()];
+  return [{ lane, commit, rows, ended: endedNow, asks }, held ? 0 : 1];
 }
 
 // Stdout drains before the process ends, so a long record is never cut short.
