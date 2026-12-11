@@ -23,6 +23,7 @@ mod fixtures;
 mod frames;
 mod grips;
 mod laws;
+mod pairs;
 pub mod rates;
 mod rolls;
 mod scales;
@@ -764,10 +765,11 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                 while k + 1 < p.len() && p[k + 1][1] <= p[k][1] {
                     k += 1;
                 }
+                let rested = k + 1 == p.len();
                 while k + 1 < p.len() && p[k + 1][1] > p[k][1] {
                     k += 1;
                 }
-                (k + 1 < p.len()).then(|| p[k][1] - base)
+                (rested || k + 1 < p.len()).then(|| p[k][1] - base)
             });
             reading(peak, json!({"body": body}))
         }

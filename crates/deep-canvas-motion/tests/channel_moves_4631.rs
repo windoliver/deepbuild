@@ -37,6 +37,7 @@ fn a_channel_driven_frame_charges_the_item_it_moves_and_not_the_still_ones() {
                 ..Terms::default()
             },
         )]),
+        ..Coefficients::default()
     };
     let e = estimate(&orbit_over_still_rects(100), &sealed, &coefficients);
     let charged: Vec<&str> = e
