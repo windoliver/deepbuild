@@ -1002,7 +1002,8 @@ async function run({ cli, home, cycles, killed, mix }) {
     }
     for (const [job, was] of made.jobs) {
       const now = JSON.stringify((await within(cliConn.call('job.status', { job }), `${job}: job.status`)).result ?? null);
-      if (was === 'null' || was !== now) changed.push({ job, fields: now === 'null' ? null : differing(was, now) });
+      const fields = now === 'null' ? null : differing(was, now);
+      if (was === 'null' || fields === null || fields.length) changed.push({ job, fields });
     }
     for (const { session, call, result } of made.actions) {
       const { now, why } = await retried(session, call);
