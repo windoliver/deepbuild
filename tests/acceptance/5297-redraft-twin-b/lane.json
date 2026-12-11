@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: planted-release-show.test.mjs builds a release deep-show with cargo through scripts/lease, with deep-threads/env-plants and deep-codecs/env-plants, into its own target/acceptance-5297-planted, a full release build of the canvas core when that folder is cold", "timed": [], "slow": ["planted-release-show.test.mjs"] }

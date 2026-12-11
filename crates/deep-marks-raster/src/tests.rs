@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas_marks::scene::Palette;
 use serde_json::json;
 
 fn drawn(doc: &Value, failed: &str) -> (Renderer, Drawn) {
@@ -12,8 +13,10 @@ fn drawn(doc: &Value, failed: &str) -> (Renderer, Drawn) {
         .prepare(
             doc.as_object().unwrap(),
             0,
-            &palette,
-            None,
+            &Look {
+                light: palette,
+                ..Look::default()
+            },
             &Record::default(),
             Path::new("."),
         )
@@ -154,8 +157,10 @@ fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
             .prepare(
                 doc.as_object().unwrap(),
                 t,
-                &palette,
-                None,
+                &Look {
+                    light: palette.clone(),
+                    ..Look::default()
+                },
                 &Record::default(),
                 &store,
             )

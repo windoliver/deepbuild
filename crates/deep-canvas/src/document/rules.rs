@@ -100,6 +100,7 @@ pub(crate) fn check(
     let items = member(doc, "items").and_then(Value::as_object);
     // #1183: an assembly's `shown_at` and an `exaggerate`, which lengths drawn larger than real read.
     crate::lengths::check(doc, issues);
+    crate::certainty::check(doc, issues);
     status_bindings(doc, items, issues);
     let Some(items) = items else {
         return;

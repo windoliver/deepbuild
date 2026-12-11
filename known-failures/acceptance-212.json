@@ -1,0 +1,74 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac2-fixture.test.ts › AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player › AC2 #212.8e179ad7 in one instance: the same step hashes and deep hashes over 600 steps on 1 thread, on 4, in reverse and in a seeded shuffled order, and the bytes Node's engine leaves block by block",
+      "note": "",
+      "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac2-fixture.test.ts › AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player › AC2 #212.8e179ad7 worker_buffers: the same step hashes and deep hashes over 600 steps on 1 thread, on 4, in reverse and in a seeded shuffled order, as one instance gives",
+      "note": "",
+      "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac2-fixture.test.ts › AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player › AC2 #212.8e179ad7 the web player: the same step hashes and deep hashes over 600 steps as the app gives",
+      "note": "",
+      "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac2-fixture.test.ts › AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player › AC2 #212.8e179ad7 a planted stepper that runs blocks in one instance without restoring S between them fails the shuffled comparison, naming the step and the first byte",
+      "note": "",
+      "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac2-fixture.test.ts › AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player › AC2 #212.8e179ad7 a planted worker_buffers form that shares one scratch buffer between two blocks fails, naming the block and the byte",
+      "note": "",
+      "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac9-worker-buffers.test.ts › AC9 #212.bc3751ef under the worker_buffers verdict, the fixture's step within its budget › AC9 #212.bc3751ef under the worker_buffers verdict a step of the 8,000-agent fixture takes at most half its one-instance wall time on 4 threads, with under 0.2 ms of dirty-page sync and no mapping; judged on the reference Mac",
+      "note": "",
+      "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests (at the merge base it reads BLOCKED: benchmarks/step-blocks.json stores the verdict one_instance); #5376 redrafts its criterion with budgets sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac10-block-fuel.test.ts › AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player › AC10 #212.1a73f422 2 blocks of parallel.fuel 500,000 that each burn 400,000 fuel a step run 600 steps with no trap in both forms",
+      "note": "",
+      "reason": "retired by #5367: its burn_400 blocks' turn holds an i32.mul, and it checks each block's fuel against blockFuel, counted at one unit an instruction (FUEL.aTurn 14); since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so each block burns 428,574 fuel, not 400,003, and the test fails on that count, not on blocks counting their own fuel; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac10-block-fuel.test.ts › AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player › AC10 #212.1a73f422 2 blocks that each burn 400,000 fuel a step run 600 steps with no trap in the web player",
+      "note": "",
+      "reason": "retired by #5367: its burn_400 blocks' turn holds an i32.mul, and it checks each block's fuel in the web player against blockFuel, counted at one unit an instruction (FUEL.aTurn 14); since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so each block burns 428,574 fuel, not 400,003, and the test fails on that count, not on blocks counting their own fuel; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac5-budget-threads.test.ts › AC5 #212.2d7c9aa4 logic.budget counts a step's critical path in the app and its whole fuel on the web, and deep_kinds publishes each class's logic threads › AC5 #212.2d7c9aa4 a step of 0.8M fuel, 8 blocks of 0.8M each and a join of 0.1M passes logic.budget in the showpiece class in the app on 4 threads and fails it on the web, naming the host web, the step and the ceiling",
+      "note": "",
+      "reason": "retired by #5367: its spin turn holds an i32.mul, and it checks each step's whole fuel and each block's against counts made at one unit an instruction; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the step's whole fuel reads 7,821,406, not 7,299,986, and the test fails on that count, not on logic.budget or the thread table; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/212-redraft-3975/ac9-merge.test.ts › AC9 #212.bc3751ef merging slices within its budget, and no work for an item without parallel › AC9 #212.bc3751ef under either verdict merging slices costs under 0.1 ms for 1 MB of slices, and an item without parallel gains no work per step; judged on the reference Mac",
+      "note": "",
+      "reason": "retired by #5367: its item without parallel runs the burn turn, which holds an i32.mul, and it checks the item's fuel a step against stepOrJoinFuel(10), counted at one unit an instruction; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the item is charged 167 fuel a step, not 157, and the test fails on that before it times the merge (on the merge base its fuel check passes and its timing reads INCONCLUSIVE off a Mac at rest); #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

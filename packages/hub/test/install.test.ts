@@ -164,6 +164,31 @@ describe('deep install', () => {
     }
   }, 120_000);
 
+  it('a host its source names is granted only once the OS confirms you for it, naming the host', async () => {
+    const dir = join('/tmp', `deep-install-host-${process.pid}`);
+    const confirm = join(dir, 'confirm');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'grant'), 'no');
+    writeFileSync(confirm, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${dir}/asked'\ncase "$1" in let\\ *) [ "$(cat '${dir}/grant')" = yes ];; *) exit 0;; esac\n`, { mode: 0o755 });
+    try {
+      await withHub(async (_root, home) => {
+        const from = pkg(home, 'acme/feed', { conflicts: [], access: { words: ['hosts'] }, sources: [{ name: 'ext.feed.prices', variant: 'polled' }], requires: { preview: ['deep.registerSource'] } });
+        writeFileSync(join(from, 'index.ts'), "export default async function (deep: any): Promise<void> {\n  await deep.registerSource('ext.feed.prices', { variant: 'polled', host: 'api.feed.example', path: '/q', quota: { per_minute: 6, per_day: 1000 }, timeout: 5000, freshFor: 60000, parse: () => ({ value: 1, unit: 'USD' }) });\n}\n");
+        const m = JSON.parse(readFileSync(join(from, 'deepbuild.json'), 'utf8')) as Record<string, unknown>;
+        writeFileSync(join(from, 'deepbuild.json'), JSON.stringify({ ...m, digest: packageDigest(from) }));
+        const refused = install(home, from);
+        expect(refused.stderr).toMatch(/not loaded: .*api\.feed\.example/);
+        expect(refused.status).toBe(1);
+        expect(readFileSync(join(dir, 'asked'), 'utf8')).toMatch(/^let acme\/feed@1\.2\.0 reach api\.feed\.example\b/m);
+        writeFileSync(join(dir, 'grant'), 'yes');
+        const granted = install(home, from);
+        expect(granted.status, granted.stderr).toBe(0);
+      }, { DEEP_HUB_TEST_CONFIRM: confirm });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it('shows the source and permissions, and installs nothing until the OS confirms you; then it installs, and a refusal is named', async () => {
     const confirm = join('/tmp', `deep-install-confirm-${process.pid}`);
     writeFileSync(confirm, 'cancelled');

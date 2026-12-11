@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1-planted-twin.test.mjs builds a release deep-show with cargo (fat LTO, one codegen unit) with deep-threads/env-plants and deep-codecs/env-plants into its own target/acceptance-5297-planted, tens of minutes cold, then runs strings on it", "timed": [], "slow": ["ac1-planted-twin.test.mjs"] }

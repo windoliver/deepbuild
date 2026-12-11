@@ -245,6 +245,12 @@ impl Drop for Gpu {
     }
 }
 
+impl Drop for Device {
+    fn drop(&mut self) {
+        crate::side::settle();
+    }
+}
+
 pub struct Device {
     /// wgpu's device and queue, counting what they create and upload (#1903).
     pub device: Wgpu,

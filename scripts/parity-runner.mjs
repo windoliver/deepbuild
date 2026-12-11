@@ -17,10 +17,10 @@
 // (`planted`). On a CPU or software adapter the binary answers BLOCKED for each, naming the adapter.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [lane] = process.argv.slice(2);
@@ -62,17 +62,101 @@ if (lane === 'full') {
   process.exit(0);
 }
 
+const FORMULA = 'parity/formula/';
+const formulaName = (fixture) => fixture.slice(FORMULA.length).replace(/\.formula$/, '');
+const formulaRequests = requests.filter((r) => r.fixture.startsWith(FORMULA));
+const formulaAnswers = new Map();
+if (formulaRequests.length) {
+  const { store, suite: suitePath, planted } = formulaRequests[0];
+  const suite = suitePath ? JSON.parse(readFileSync(suitePath, 'utf8')) : {};
+  const pinsFile = join(store ?? join(tmpdir(), 'deep-parity-formulas'), 'formula-tolerances.json');
+  let pins = {};
+  try { pins = JSON.parse(readFileSync(pinsFile, 'utf8')); } catch { pins = {}; }
+  const evaluated = new Map();
+  for (const name of new Set(formulaRequests.map((r) => formulaName(r.fixture)))) evaluated.set(name, await formula(name, suite, pins, planted));
+  mkdirSync(dirname(pinsFile), { recursive: true });
+  writeFileSync(pinsFile, `${JSON.stringify(pins)}\n`);
+  for (const r of formulaRequests) formulaAnswers.set(r, judgedFormula(evaluated.get(formulaName(r.fixture)), r.twin));
+}
+
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function formula(name, suite, pins, planted) {
+  let f;
+  try { f = await import(pathToFileURL(join(root, 'parity', 'formulas', `${name}.mjs`)).href); } catch (error) {
+    return { blocked: `parity/formulas/${name}.mjs can't be read (${error.code ?? error.message})` };
+  }
+  const seed = Number.parseInt(sha256(name).slice(0, 8), 16);
+  const random = seeded(seed);
+  const inputs = Array.from({ length: 1000 }, () => f.input(random));
+  const tolerance = planted === 'widens_tolerance' ? f.tolerance * 10 : f.tolerance;
+  const pinned = pins[name] ?? f.tolerance;
+  const decided = (suite.decisions ?? []).filter((d) => d.formula === name).reduce((most, d) => Math.max(most, d.tolerance), pinned);
+  const row = { name, tolerance, pinned, inputs: inputs.length, seed };
+  if (tolerance > decided) return { row, invalid: `tolerance_widened: ${name} is pinned at ${pinned} and this run asks ${tolerance}` };
+  pins[name] = Math.min(tolerance, decided);
+  let ours;
+  if (f.ours?.module) {
+    const module = await import(pathToFileURL(join(root, f.ours.module)).href);
+    ours = { outputs: inputs.map((i) => [f.ours.call(module[f.ours.export], i)].flat()) };
+  } else {
+    const evidence = mkdtempSync(join(tmpdir(), 'deep-parity-formula-'));
+    try {
+      const run = spawnSync(join(root, process.env.CARGO_TARGET_DIR ?? 'target', 'debug', 'deep-show'), ['run'], { cwd: root, input: `${JSON.stringify({ evidence, calls: [{ call: 'formula', name: f.ours ?? name, inputs }] })}\n`, encoding: 'utf8', maxBuffer: 2 ** 30 });
+      let answer;
+      try { answer = JSON.parse((run.stdout ?? '').split('\n')[0]).replies[0]; } catch { answer = null; }
+      if (!answer) return { row, blocked: `deep-show didn't evaluate ${name} (${run.error?.message ?? `status ${run.status}`}); build it with cargo build --locked --bin deep-show` };
+      if (answer.ok !== true) return { row, blocked: `deep-show refused ${name}: ${answer.code}${answer.reason ? ` (${answer.reason})` : ''}${answer.adapter ? ` on ${answer.adapter}` : ''}` };
+      ours = answer;
+    } finally {
+      rmSync(evidence, { recursive: true, force: true });
+    }
+  }
+  const references = inputs.map((i) => f.reference(i));
+  return { row: { ...row, ...(ours.adapter ? { adapter: ours.adapter } : {}) }, inputs, ours: ours.outputs, references };
+}
+
+function judgedFormula(e, twin) {
+  if (e.blocked) return { verdict: 'BLOCKED', reason: e.blocked, ...(e.row ? { formula: e.row } : {}) };
+  if (e.invalid) return { verdict: 'INVALID', reason: e.invalid, formula: e.row };
+  const shift = twin?.shift ? 2 * e.row.tolerance : 0;
+  let worst = { error: -1 };
+  e.references.forEach((reference, i) => {
+    const ours = e.ours[i].map((v) => v + shift);
+    const error = ours.length === reference.length ? Math.max(...reference.map((v, k) => Math.abs(v - ours[k]))) : Number.POSITIVE_INFINITY;
+    if (!(error <= worst.error)) worst = { error, input: e.inputs[i], ours, reference };
+  });
+  const formula = { ...e.row, max_error: worst.error, worst: { input: worst.input, ours: worst.ours, reference: worst.reference } };
+  const verdict = worst.error <= e.row.tolerance ? 'PASS' : 'FAIL';
+  return { verdict, ...(verdict === 'FAIL' ? { reason: `${e.row.name}: off by ${worst.error} at ${JSON.stringify(worst.input)}, past ${e.row.tolerance}` } : {}), digest: sha256([twin?.name ?? null, verdict, worst.error]), backend: 'cpu', formula };
+}
+
+if (formulaRequests.length === requests.length) {
+  reply(requests.map((r) => formulaAnswers.get(r)));
+  process.exit(0);
+}
+
 /** The scenes the kit's own parts run, by the part. */
 const PART_SCENES = { 'parity/kernel/clean-rebuild-fuzz.scene': 'clean_rebuild', 'parity/kernel/patch-fuzz.scene': 'patch_fuzz', 'parity/framework/repair-loop.scene': 'repair_loop' };
 const BACKEND = 'vello_cpu';
 const worst = (verdicts) => ['FAIL', 'INVALID', 'BLOCKED', 'PASS'].find((v) => verdicts.includes(v)) ?? 'BLOCKED';
 
 // One scenario per line: the fixtures' own run; each round of document twins, a twin per fixture; each planted program.
-const own = requests.filter((r) => !r.twin);
+const kitRequests = requests.filter((r) => !formulaAnswers.has(r));
+const own = kitRequests.filter((r) => !r.twin);
 const rounds = [];
 const planted = new Map();
 const nth = new Map();
-for (const r of requests.filter((x) => x.twin)) {
+for (const r of kitRequests.filter((x) => x.twin)) {
   if (r.twin.planted) planted.set(r.twin.planted, r.twin.part);
   else if (!r.twin.comparison) {
     const round = nth.get(r.fixture) ?? 0;
@@ -94,7 +178,7 @@ try {
   answers = (run.stdout ?? '').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   if (run.error || answers.length !== scenarios.length || answers.some((a) => a.ok !== true)) {
     const reason = `deep-show didn't run the kit (${run.error?.message ?? answers.find((a) => a.ok !== true)?.code ?? `status ${run.status}`}); build it with cargo build --locked --bin deep-show`;
-    reply(requests.map(() => ({ verdict: 'BLOCKED', reason })));
+    reply(requests.map((r) => formulaAnswers.get(r) ?? { verdict: 'BLOCKED', reason }));
     process.exit(0);
   }
 } finally {
@@ -133,6 +217,7 @@ const twinRuns = rounds.map((_, i) => read(answers[1 + i].replies[0]));
 const plantedRuns = new Map([...planted.keys()].map((name, i) => [name, read(answers[1 + rounds.length + i].replies[0])]));
 
 reply(requests.map((r) => {
+  if (formulaAnswers.has(r)) return formulaAnswers.get(r);
   const cases = first.cases.get(r.fixture);
   const part = PART_SCENES[r.fixture];
   if (!sidecars.has(r.fixture)) return { verdict: 'BLOCKED', reason: 'the kit\'s manifest lists no such fixture' };

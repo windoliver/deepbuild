@@ -44,6 +44,11 @@ deep-canvas-cells = { path = "../deep-canvas-cells" }
 # reader the table probe shares.
 deep-catalog = { path = "../deep-catalog" }
 
+# Issue #5297: the wrong transcoders DEEP_CODECS_PLANT selects (#4380), read only in a build with this feature, so no
+# shipped binary bends on the variable. It builds in release, where #4380's transcode is timed.
+[features]
+env-plants = []
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 

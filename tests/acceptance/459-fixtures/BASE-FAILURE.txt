@@ -1,0 +1,43 @@
+#459 part B (tests/acceptance/459-fixtures): the run at the base, fe5c2e690bedc82f8401154dbf9e04985882cbdb
+
+Command, from the checkout (after npm ci; deep-show not built, as the brief says):
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/459-fixtures --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: every test fails, none passes, each at its first missing surface of #459 (no scripts/parity-scan.mjs in the
+parity suite quick check, no parity/ folder, no parity/formulas/*.mjs, no lanes.oracle and no parity/oracle/*
+fixtures in scripts/parity-suite.json). No test reached a build or a lane run.
+
+FAIL formulas.test.ts :: AC4 #459.0b42435a with no outside tool installed, every formula fixture passes within its file's tolerance on 1,000 seeded inputs, pinned at its first run, and its shifted twin fails
+     AssertionError: parity/formulas/exposure.mjs is in the checkout: expected false to be true // Object.is equality
+FAIL formulas.test.ts :: AC4 #459.0b42435a a planted run that widens a pinned tolerance is INVALID naming the formula and both tolerances, unless your decision names the wider tolerance
+     AssertionError: parity/formulas/exposure.mjs is in the checkout: expected false to be true // Object.is equality
+FAIL lights.test.ts :: AC13 #459.d3e9d2f0 against a stub runner a 12.566 lm point light reads 1 lx at 1 m and 0.25 lx at 2 m, and a 100 lx sun reads 100 lx at both, within 1%
+     AssertionError: the shipped suite's fixture parity/oracle/light-point-sun is an object, got undefined: expected false to be true // Object.is equality
+FAIL lights.test.ts :: AC13 #459.d3e9d2f0 a stub with inverse-distance falloff reads 0.5 lx at 2 m and fails, naming the light and the distance
+     AssertionError: the shipped suite's lanes.oracle is an object, got undefined: expected false to be true // Object.is equality
+FAIL lights.test.ts :: AC14 #459.39a66bf6 a 12.566 lm spot with inner and outer 30 degrees reads 1 lx at 1 m and 0.25 lx at 2 m within 1%, through a tool whose translation states 0.8418 lm inside the cone
+     AssertionError: the shipped suite's fixture parity/oracle/light-spot is an object, got undefined: expected false to be true // Object.is equality
+FAIL lights.test.ts :: AC14 #459.39a66bf6 a stub translation that hands a cone-flux tool 12.566 lm reads 14.93 lx at 1 m and fails, naming the light and the convention
+     AssertionError: the shipped suite's lanes.oracle is an object, got undefined: expected false to be true // Object.is equality
+FAIL lights.test.ts :: AC15 #459.0d5d1595 an 800 lm rect light reads 235.1 lx 1 m under its centre at 0.5 by 0.5 m and 191.6 lx at 1 by 1 m, within 2%
+     AssertionError: the shipped suite's fixture parity/oracle/light-rect is an object, got undefined: expected false to be true // Object.is equality
+FAIL lights.test.ts :: AC15 #459.0d5d1595 a stub translation that keeps the emitter's radiance as it grows reads 766.3 lx and fails, naming the light and the convention
+     AssertionError: the shipped suite's lanes.oracle is an object, got undefined: expected false to be true // Object.is equality
+FAIL qualification.test.ts :: AC16 #459.3ee74a7a a stub that fails the spot fixture and matches ours on the white room has that comparison reported as a reading naming the spot fixture, and a planted lane that skips the light fixtures fails this check
+     AssertionError: the shipped suite's fixture parity/oracle/white-room is an object, got undefined: expected false to be true // Object.is equality
+FAIL qualification.test.ts :: AC16 #459.3ee74a7a the same stub with all three light fixtures reproduced compares the white room as before
+     AssertionError: the shipped suite's fixture parity/oracle/white-room is an object, got undefined: expected false to be true // Object.is equality
+FAIL reference.test.ts :: AC7 #459.c07210fc a planted reference that copies our output matches every comparison on the white room and is reported as a reading, never PASS
+     AssertionError: the shipped suite's fixture parity/oracle/white-room is an object, got undefined: expected false to be true // Object.is equality
+FAIL reference.test.ts :: AC7 #459.c07210fc a reference that reproduces the point and sun light fixture, with its twin failing, counts as an oracle and the white room passes
+     AssertionError: the shipped suite's fixture parity/oracle/white-room is an object, got undefined: expected false to be true // Object.is equality
+FAIL scan.test.ts :: AC2 #459.1ebe9402 the preflight's parity suite quick lane runs the parity scan, and the shipped parity folder of our documents and formulas scans clean
+     AssertionError: the parity suite quick check runs scripts/parity-scan.mjs ([["cargo","build","--locked","--bin","deep-show"],["/opt/homebrew/Cellar/node/26.14.0/bin/node","scripts/fixture-scan.mjs"],["/opt/homebrew/Cellar/node/26.14.0/bin/node","scripts/parity-suite.mjs","run","quick"]]): expected false to be true // Object.is equality
+FAIL scan.test.ts :: AC2 #459.1ebe9402 a copy of the parity folder with planted code, binary content, an image, a test file and a GPL notice fails the scan, naming each planted file and no shipped one
+     AssertionError: the checkout has a parity folder: expected false to be true // Object.is equality
+FAIL twins.test.ts :: AC5 #459.fe53bb18 against a qualified stub runner that matches ours, each of the seven passes its own run and its planted twin fails
+     AssertionError: the shipped suite's fixture parity/oracle/white-room is an object, got undefined: expected false to be true // Object.is equality
+
+Test Files  6 failed (6)
+Tests  15 failed (15)
+exit 1

@@ -15,14 +15,14 @@ const ROOT_ONLY = ['$defs', 'x-hash', 'x-feeds', 'x-closure', 'x-rules', ...HIST
 /** The keywords each closed node type may use besides its annotations. */
 const NODE_KEYWORDS: Record<string, string[]> = {
   string: ['type', 'pattern', 'minLength', 'maxLength', 'enum', 'format', 'x-closure'],
-  integer: ['type', 'minimum', 'maximum'],
-  number: ['type', 'minimum', 'maximum'],
+  integer: ['type', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'],
+  number: ['type', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'],
   boolean: ['type'],
   array: ['type', 'items', 'minItems', 'maxItems'],
   record: ['type', 'properties', 'required', 'additionalProperties'],
   map: ['type', 'propertyNames', 'additionalProperties'],
 };
-const NUMBER_KEYWORDS = ['minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems'];
+const NUMBER_KEYWORDS = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minItems', 'maxItems'];
 const COUNT_KEYWORDS = ['minLength', 'maxLength', 'minItems', 'maxItems'];
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 
