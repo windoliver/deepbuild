@@ -8,6 +8,7 @@ import type { TimingReport } from '@deepbuild/verdicts';
 import type { Side, SpeedClaim, SpeedPlant, SpeedResult, Toolchain } from './types.js';
 
 const MIN_MARGIN = 0.05;
+const REPEATS = 5;
 
 /** Why the baseline can't be timed against: none named, a library with no pinned release, or a commit the checkout lacks. */
 function unresolved(claim: SpeedClaim, ctx: CheckContext, plant?: SpeedPlant): string | null {
@@ -43,20 +44,23 @@ export async function checkSpeed(claim: SpeedClaim, sides: { baseline: Side; cha
     ({ outcome, testsRun: repeats.change.length ? 1 : 0, failures, evidence: [], read: [], mask: null, timing, repeats });
   const missing = unresolved(claim, ctx, plant);
   if (missing) return result('uncounted', { outcome: 'INVALID', reasons: [missing], warm });
-  // No repeat timed shows no speed: a claim judged on none would pass on nothing.
-  if (!(Number.isInteger(claim.timing.repeats) && claim.timing.repeats > 0)) {
-    return result('uncounted', { outcome: 'INVALID', reasons: [`the timing check times ${String(claim.timing.repeats)} repeats a side, so nothing is timed`], warm });
+  if (claim.timing.repeats !== REPEATS) {
+    return result('uncounted', { outcome: 'INVALID', reasons: [`the timing check needs ${REPEATS} repeats a side, got ${claim.timing.repeats}`], warm });
   }
 
   const unflushed: string[] = [];
   const named = [['baseline', sides.baseline], ['change', sides.change]] as const;
   for (const [, side] of named) await side.warmUp();
-  for (let i = 1; i <= claim.timing.repeats; i++) {
+  for (let i = 1; i <= REPEATS; i++) {
     for (const [name, side] of named) {
       if (!(await side.flush()) && !warm) unflushed.push(`repeat ${i} of the ${name} side ran without its caches flushed, and the check declares no warm caches`);
       const started = performance.now();
       await side.work();
-      repeats[name].push(performance.now() - started);
+      const elapsed = performance.now() - started;
+      if (!Number.isFinite(elapsed) || elapsed <= 0) {
+        return result('uncounted', { outcome: 'INVALID', reasons: [`repeat ${i} of the ${name} side measured ${elapsed} ms`], warm });
+      }
+      repeats[name].push(elapsed);
     }
   }
   if (unflushed.length) return result('uncounted', { outcome: 'INVALID', reasons: unflushed, warm });
