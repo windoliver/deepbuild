@@ -38,6 +38,7 @@ pub mod tracks;
 
 const KEPT: usize = 64;
 
+// cache: entries 64, bytes each skeleton about twice its file's skin and clip data
 static SKELETONS: Mutex<Vec<(String, Arc<Skeleton>)>> = Mutex::new(Vec::new());
 
 pub fn skeleton(read: Assets<'_>, sha: &str) -> Result<Arc<Skeleton>, String> {
