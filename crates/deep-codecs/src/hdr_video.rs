@@ -236,19 +236,11 @@ fn hlg_display_of_scene(scene: [f64; 3]) -> [f64; 3] {
 }
 
 pub fn srgb_signal(linear: f64) -> f64 {
-    let v = linear.clamp(0.0, 1.0);
-    match v <= 0.003_130_8 {
-        true => 12.92 * v,
-        false => 1.055 * v.powf(1.0 / 2.4) - 0.055,
-    }
+    deep_canvas::color::srgb_encode(linear.clamp(0.0, 1.0))
 }
 
 pub fn srgb_linear(signal: f64) -> f64 {
-    let v = signal.clamp(0.0, 1.0);
-    match v <= 0.040_45 {
-        true => v / 12.92,
-        false => ((v + 0.055) / 1.055).powf(2.4),
-    }
+    deep_canvas::color::srgb_decode(signal.clamp(0.0, 1.0))
 }
 
 fn matrix_weights(matrix: &str) -> (f64, f64) {

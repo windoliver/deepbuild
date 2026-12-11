@@ -100,7 +100,7 @@
   "crates/deep-app/src/shown.rs": 19,
   "crates/deep-app/src/single.rs": 13,
   "crates/deep-app/src/spike.rs": 11,
-  "crates/deep-app/src/states.rs": 191,
+  "crates/deep-app/src/states.rs": 190,
   "crates/deep-app/src/states/tests.rs": 20,
   "crates/deep-app/src/text.rs": 11,
   "crates/deep-app/src/trusted_input.rs": 29,

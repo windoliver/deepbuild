@@ -22,7 +22,8 @@ fn the_sidebars_keys_move_the_ring_and_open_the_focused_session_which_keeps_its_
         rows,
         SidebarRows {
             selected: Some("b".into()),
-            focused: Some("c".into())
+            focused: Some("c".into()),
+            pointer: false,
         }
     );
     // A new session shown first moves every row down a place; the same sessions stay selected and focused.

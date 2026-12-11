@@ -68,19 +68,30 @@
         "diff_added": "night_green",
         "diff_removed": "night_rose",
         "diff_changed": "night_blue"
+      },
+      "status": {
+        "pass": "#019901",
+        "fail": "#c4202e",
+        "invalid": "#936cbf",
+        "blocked": "#d87a54",
+        "inconclusive": "#84992e",
+        "running": "#1869b1",
+        "needs_you": "#a97301",
+        "stale": "#009774",
+        "idle": "#686667"
       }
     }
   },
   "status": {
-    "pass": "#007429",
-    "fail": "#bf232b",
+    "pass": "#006601",
+    "fail": "#d6174c",
     "invalid": "#8645b0",
-    "blocked": "#a44700",
-    "inconclusive": "#666600",
+    "blocked": "#ad2700",
+    "inconclusive": "#6c6800",
     "running": "#0063b8",
-    "needs_you": "#8a5900",
-    "stale": "#326c6f",
-    "idle": "#636464"
+    "needs_you": "#a85f08",
+    "stale": "#007a78",
+    "idle": "#655c5d"
   },
   "status_treatment": {
     "core_min_px": 4,
@@ -203,6 +214,55 @@
       "embed": true,
       "single_line": false
     },
+    "hangul": {
+      "family": "Noto Sans KR",
+      "file": "NotoSansKR-Regular.otf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "hebrew": {
+      "family": "Noto Sans Hebrew",
+      "file": "NotoSansHebrew-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "devanagari": {
+      "family": "Noto Sans Devanagari",
+      "file": "NotoSansDevanagari-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "bengali": {
+      "family": "Noto Sans Bengali",
+      "file": "NotoSansBengali-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "tamil": {
+      "family": "Noto Sans Tamil",
+      "file": "NotoSansTamil-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "telugu": {
+      "family": "Noto Sans Telugu",
+      "file": "NotoSansTelugu-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "thai": {
+      "family": "Noto Sans Thai",
+      "file": "NotoSansThai-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
     "hand": {
       "family": "Caveat",
       "file": "Caveat-Regular.ttf",
@@ -214,7 +274,14 @@
   "fallback": [
     "cjk",
     "arabic",
-    "emoji"
+    "emoji",
+    "hangul",
+    "hebrew",
+    "devanagari",
+    "bengali",
+    "tamil",
+    "telugu",
+    "thai"
   ],
   "time": {
     "state": {
