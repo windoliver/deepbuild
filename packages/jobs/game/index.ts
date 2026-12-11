@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { checkAtlas } from './check/atlas.mjs';
-import { CODES } from './check/codes.mjs';
 import { judge } from './check/game.mjs';
 
 const CLASSES = JSON.parse(readFileSync(new URL('./tool/classes.json', import.meta.url), 'utf8')) as Record<string, unknown>;
@@ -49,7 +48,7 @@ function check(name: string, file: string, run: (spec: Spec) => Judged) {
 }
 
 export default async function (deep: any): Promise<void> {
-  await deep.registerCheck('asset.game', check('asset.game', 'check/game.mjs', (spec) => judge(spec)), { codes: Object.keys(CODES) });
+  await deep.registerCheck('asset.game', check('asset.game', 'check/game.mjs', (spec) => judge(spec)));
   await deep.registerCheck('atlas.texels', check('atlas.texels', 'check/atlas.mjs', (spec) => ({ found: checkAtlas(bytes(spec.job?.inputs?.mesh), bytes(spec.outputs?.mesh)) })));
   await deep.registerJob('asset.game', {
     schema: { params: RECIPE, inputs: { mesh: { ...GLB, many: true }, rigged: { ...GLB, many: true }, lod0: GLB, lods: GLB } },

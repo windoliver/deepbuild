@@ -1,31 +1,10 @@
 {
   "id": "deepbuild/game",
   "version": "1.0.0",
-  "digest": "d1:243099492ab2b073b252a042bfeba66d499141d8a1481e7413d06fce4e7c5ff4",
+  "digest": "d1:c080288fec7f927dbfc6ac12066f0041a2f04d97668359088c290c57d0d5f370",
   "checks": [
     "asset.game",
     "atlas.texels"
-  ],
-  "codes": [
-    "budget.triangles",
-    "budget.lods",
-    "budget.texture",
-    "budget.bones",
-    "budget.influences",
-    "materials_max",
-    "texel",
-    "uv_fill_min",
-    "hidden_max",
-    "islands_max",
-    "ground",
-    "height",
-    "facing",
-    "lod.error",
-    "physics.agree",
-    "capsule.fit",
-    "character.proportion",
-    "pivot",
-    "kit_part"
   ],
   "jobs": [
     "asset.game",

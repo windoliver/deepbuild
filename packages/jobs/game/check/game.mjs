@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { CODES } from './codes.mjs';
 import { closestDistance, evaluate, faces, local, open, point } from './evaluate.mjs';
 import { physics, shading } from './wasm.mjs';
 
@@ -61,7 +62,7 @@ export function judge(spec) {
   const budget = { ...CLASSES[params.budget], ...(params.override ?? {}) };
   const found = [];
   const readings = {};
-  const say = (code, text) => found.push(`${code}: ${text}`);
+  const say = (code, text) => found.push(`${code}: ${text}. Fix: ${CODES[code].fix}`);
   const tool = 'asset-game@1.0.0, this job\'s own tool';
   const sourceName = given(inputs.rigged) ? 'rigged' : 'mesh';
   const source = makerOf(chain, sourceName) ?? `the input ${sourceName}, given by hash`;
