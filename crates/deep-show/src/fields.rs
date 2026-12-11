@@ -375,7 +375,10 @@ impl Hub<'_> {
         for p in to {
             appended.extend(self.enter_quiet(&doc, id, json!(p), self.now, serial)?);
         }
-        self.replay(&doc, self.now);
+        let read = (self.forms.get(&doc)).is_some_and(|f| crate::picks::read_by_logic(f, id));
+        if !(read && self.rebake(&doc, self.now)) {
+            self.replay(&doc, self.now);
+        }
         Ok(appended)
     }
 
