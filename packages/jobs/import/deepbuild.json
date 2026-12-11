@@ -1,13 +1,14 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:fec543aa5de0be3ca2da9782d41d24152deb380f2bbe3b9937aa577937b7b4af",
+  "digest": "d1:99e5829fdf4e3da67e5eae97b509c5b737059a45b65543f223bbca2fc594b9b7",
   "checks": [
     "import.document",
     "import.colors_mapped",
     "import.no_expression",
     "import.table",
-    "import.tilemap"
+    "import.tilemap",
+    "import.toolpath"
   ],
   "jobs": [
     "import"
@@ -36,6 +37,10 @@
     {
       "kind": "import",
       "tool": "vdb-convert@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "gcode-import@1.0.0"
     }
   ],
   "requires": {
