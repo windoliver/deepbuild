@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/plain_words.rs": [
+    {
+      "find": [
+        "            for (word, plain) in plain::listed(&item.text) {"
+      ],
+      "wrong": [
+        "            for (word, plain) in plain::listed(\"\") {"
+      ]
+    }
+  ]
+}
