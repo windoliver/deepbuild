@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each file builds deep-logic, deep-canvas-render and #416's assembler with cargo, and ac5-taste builds deep-show; the bakes run 4,096-cell grids for 600 steps", "slow": ["ac1-agree.test.ts", "ac4-order.test.ts", "ac5-taste.test.ts"] }
