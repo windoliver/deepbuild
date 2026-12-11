@@ -3,7 +3,7 @@
   "format": 1,
   "basis": "drawing",
   "license": "Apache-2.0",
-  "description": "The clean pipeline look: flat ground and exact lines for the line, Needs you and receipts, one status map with a glyph and a word for each state, an automatic legend, the app's chrome roles in light and dark with a focus ring, sixteen terminal colors per theme, and bundled faces for text, code, math and the Han, Arabic and emoji fallbacks.",
+  "description": "The clean pipeline look: flat ground and exact lines for the line, Needs you and receipts, one status map with a glyph and a word for each state, an automatic legend, the app's chrome roles in light and dark with a focus ring, sixteen terminal colors per theme, and bundled faces for text, code, math and the fallbacks for Han, Arabic, emoji, Hangul, Hebrew, Devanagari, Bengali, Tamil, Telugu and Thai.",
   "palette": {
     "white": "#ffffff",
     "graphite": "#1b1d22",
@@ -285,12 +285,68 @@
       "license": "OFL-1.1",
       "embed": true,
       "single_line": false
+    },
+    "hangul": {
+      "family": "Noto Sans KR",
+      "file": "NotoSansKR-Regular.otf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "hebrew": {
+      "family": "Noto Sans Hebrew",
+      "file": "NotoSansHebrew-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "devanagari": {
+      "family": "Noto Sans Devanagari",
+      "file": "NotoSansDevanagari-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "bengali": {
+      "family": "Noto Sans Bengali",
+      "file": "NotoSansBengali-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "tamil": {
+      "family": "Noto Sans Tamil",
+      "file": "NotoSansTamil-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "telugu": {
+      "family": "Noto Sans Telugu",
+      "file": "NotoSansTelugu-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "thai": {
+      "family": "Noto Sans Thai",
+      "file": "NotoSansThai-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
     }
   },
   "fallback": [
     "cjk",
     "arabic",
-    "emoji"
+    "emoji",
+    "hangul",
+    "hebrew",
+    "devanagari",
+    "bengali",
+    "tamil",
+    "telugu",
+    "thai"
   ],
   "type": {
     "title": {
