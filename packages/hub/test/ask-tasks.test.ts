@@ -253,7 +253,7 @@ describe('ask-tasks hardening', () => {
         for (const text of asks) await s.typed(text);
         await l.settle(() => [0, 1, 2].every((n) => l.locked(s.handle(n)).length > 0), 60_000);
         const onBase = (n: number) => (l.locked(s.handle(n))[0]?.requirements as Obj[] | undefined)?.[0]?.on_base;
-        const locks = JSON.stringify(l.events('definition.locked').map((e) => [e.task_ref, (e.requirements as Obj[])[0]?.on_base]));
+        const locks = JSON.stringify({ asked: l.events('user.ask').length, tasks: l.events('task.created').map((e) => e.task_ref), locked: l.events('definition.locked').map((e) => [e.task_ref, (e.requirements as Obj[])[0]?.on_base]) });
         expect(onBase(0), `a document check left without on_base locks passes: ${locks}`).toBe('passes');
         expect(onBase(1), 'a document check whose definition says fails keeps it').toBe('fails');
         expect(onBase(2), 'a command check left without on_base locks fails').toBe('fails');
