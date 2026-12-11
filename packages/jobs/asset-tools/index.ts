@@ -429,6 +429,13 @@ const SPRITE = object({
   frames: { type: 'integer', minimum: 1, maximum: 255, default: 1 },
   seed: U64,
 }, ['kind', 'cell', 'palette', 'seed']);
+const ROWS = object({
+  palette: PALETTE,
+  cell: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2 },
+  legend: { type: 'object', additionalProperties: { oneOf: [{ type: 'integer', minimum: 0, maximum: 255 }, { enum: ['none'] }] } },
+  frames: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
+}, ['palette', 'cell', 'legend', 'frames']);
+const KEY_ROWS = { palette: 'dawn16', cell: [8, 8], legend: { '.': 'none', o: 9, '#': 1 }, frames: [['..ooo...', '.o...o..', '.o...o..', '..ooo...', '...o....', '...oo...', '...o....', '...oo#..']] };
 const PNG = { media: 'image/png' };
 const PALETTES = { palette: { ...JSON_FILE, many: true } };
 const isPng = (b: Buffer): boolean => b.subarray(1, 4).toString('latin1') === 'PNG';
@@ -465,6 +472,8 @@ async function pixelJobs(deep: any): Promise<void> {
       fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
     { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: PALETTES, outputs: { sprite: PNG }, checks: ['pixel.grid', 'sprite.frames'],
       fixtures: [{ name: 'seed-195', params: { kind: 'hero', cell: 16, palette: 'dawn16', frames: 4, seed: 195 }, inputs: {}, expect: { sprite: fixture('pixel/seed-195.png') } }] },
+    { kind: 'sprite.rows', tool: 'deep-rows@1.0.0', entry: 'run-rows.mjs', params: ROWS, inputs: PALETTES, outputs: { 'frame.*': PNG }, checks: ['pixel.grid'],
+      fixtures: [{ name: 'key', params: KEY_ROWS, inputs: {}, expect: { 'frame.0': fixture('pixel/rows-key.png') } }] },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });

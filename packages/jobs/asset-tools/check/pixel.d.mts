@@ -1,5 +1,5 @@
 export function paletteOf(palette: unknown, palettes?: Uint8Array[], options?: { draw?: boolean }): string[];
-export function gridHolds(assets: { name: string; bytes: Buffer; frame?: number }[], palette: unknown, cell: number, palettes?: Uint8Array[]): string[];
+export function gridHolds(assets: { name: string; bytes: Buffer; frame?: number }[], palette: unknown, cell: number | [number, number], palettes?: Uint8Array[]): string[];
 export function coverageHolds(index: unknown, rules: unknown, pairs: string[][]): string[];
 export function framesHold(sprite: Uint8Array, palette: unknown, options?: { drift?: number; loop?: boolean; palettes?: Uint8Array[] }): string[];
 export function paddingHolds(atlas: Uint8Array, index: unknown, options: { cell: unknown; padding?: unknown; size: unknown }): string[];

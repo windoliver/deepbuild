@@ -62,9 +62,10 @@ export function gridHolds(assets, palette, cell, palettes = []) {
     try { img = imageOf(bytes, name); } catch (e) { found.push(`pixel.off_grid: ${name} isn't an image the check reads: ${e.message}`); continue; }
     const { count, side } = frame === undefined ? stripOf(img) : { count: 1, side: img.width };
     const label = (f) => `${name} frame ${frame ?? f + 1}`;
-    if (side % cell || img.height % cell) {
-      const [x, y] = side % cell ? [side - (side % cell), 0] : [0, img.height - (img.height % cell)];
-      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cell} px cells, so its pixel (${x}, ${y}) lies off the grid`);
+    const [cw, ch] = Array.isArray(cell) ? cell : [cell, cell];
+    if (side % cw || img.height % ch) {
+      const [x, y] = side % cw ? [side - (side % cw), 0] : [0, img.height - (img.height % ch)];
+      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cw === ch ? cw : `${cw} × ${ch}`} px cells, so its pixel (${x}, ${y}) lies off the grid`);
     }
     if (PALETTE_PLANT !== 'grid_id_skips_palette' || !/^[0-9a-f]{64}$/.test(palette)) found.push(...offPixels(img, keys, count, side, label));
   }
