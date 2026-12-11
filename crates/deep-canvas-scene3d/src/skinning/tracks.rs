@@ -13,7 +13,9 @@ pub struct Rule {
 }
 
 pub fn rate(doc: &Value) -> (i64, i64) {
-    let r = doc.pointer("/transport/frame_rate").and_then(Value::as_array);
+    let r = doc
+        .pointer("/transport/frame_rate")
+        .and_then(Value::as_array);
     let at = |k: usize| r.and_then(|r| r.get(k)).and_then(Value::as_i64);
     match (at(0), at(1)) {
         (Some(n), Some(d)) if n > 0 && d > 0 => (n, d),
@@ -53,9 +55,12 @@ impl Rule {
 }
 
 pub fn placements_of<'a>(doc: &'a Value, item: &str) -> Vec<(&'a String, &'a Value)> {
-    (doc.get("placements").and_then(Value::as_object).into_iter().flatten())
-        .filter(|(_, p)| p.pointer("/slots/item").and_then(Value::as_str) == Some(item))
-        .collect()
+    (doc.get("placements")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten())
+    .filter(|(_, p)| p.pointer("/slots/item").and_then(Value::as_str) == Some(item))
+    .collect()
 }
 
 pub fn active(lowered: &Value, placement: &str) -> Vec<i64> {
@@ -71,7 +76,12 @@ pub fn active(lowered: &Value, placement: &str) -> Vec<i64> {
     (0..)
         .map(|k| k * step)
         .take_while(|&t| t < end)
-        .filter(|&t| program.asset_plays(t).iter().any(|p| p.placement == placement))
+        .filter(|&t| {
+            program
+                .asset_plays(t)
+                .iter()
+                .any(|p| p.placement == placement)
+        })
         .collect()
 }
 
@@ -165,7 +175,14 @@ fn runs(
 
 pub fn plants(rule: &Rule, times: &[i64], points: &Points, step: f64) -> Vec<Reading> {
     let (h, s) = (rule.height, rule.speed);
-    runs(rule, times, points, step, |y, v| y < h && v < s, rule.min_gap)
+    runs(
+        rule,
+        times,
+        points,
+        step,
+        |y, v| y < h && v < s,
+        rule.min_gap,
+    )
 }
 
 pub fn slides(rule: &Rule, times: &[i64], points: &Points, step: f64) -> Vec<Reading> {
@@ -188,8 +205,10 @@ pub fn plant_lists<E>(
     let mut lists: Map<String, Value> = Map::new();
     let placed = lowered.get("placements").and_then(Value::as_object);
     for (id, p) in placed.into_iter().flatten() {
-        let (Some(plants), Some(item)) = (p.get("plants"), p.pointer("/slots/item").and_then(Value::as_str))
-        else {
+        let (Some(plants), Some(item)) = (
+            p.get("plants"),
+            p.pointer("/slots/item").and_then(Value::as_str),
+        ) else {
             continue;
         };
         let rule = Rule::of(plants, lowered);

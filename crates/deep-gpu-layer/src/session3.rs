@@ -38,9 +38,9 @@ pub(crate) const PLANTED: [&str; 18] = [
     "mask_cutoff_fixed",
     "mask_spread_by_level",
     "mask_hash_by_pixel",
-    "preskin_per_pass",
-    "preskin_previous_palette",
-    "preskin_tangent_xyz_only",
+    deep_scene3d_render::skins::PLANTED[0],
+    deep_scene3d_render::skins::PLANTED[1],
+    deep_scene3d_render::skins::PLANTED[2],
 ];
 
 pub use deep_scene3d_render::status::lock;

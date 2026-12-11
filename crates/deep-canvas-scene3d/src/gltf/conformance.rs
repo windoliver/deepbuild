@@ -97,7 +97,11 @@ pub fn errors(doc: &Value, bin: &[u8], ext: &[Option<Vec<u8>>]) -> Vec<Issue> {
     let nodes = list(doc, "nodes").map_or(&[][..], Vec::as_slice);
     let mut parent = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        for c in list(n, "children").into_iter().flatten().filter_map(Value::as_u64) {
+        for c in list(n, "children")
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+        {
             if let Some(slot) = parent.get_mut(c as usize) {
                 slot.get_or_insert(p);
             }
@@ -130,7 +134,13 @@ fn structure(doc: &Value, out: &mut Vec<Issue>) {
     }
     for (a, anim) in list(doc, "animations").into_iter().flatten().enumerate() {
         let here = format!("/animations/{a}");
-        for (k, each) in [("channels", channel_structure as fn(&Value, &str, &mut Vec<Issue>)), ("samplers", sampler_structure)] {
+        for (k, each) in [
+            (
+                "channels",
+                channel_structure as fn(&Value, &str, &mut Vec<Issue>),
+            ),
+            ("samplers", sampler_structure),
+        ] {
             match list(anim, k) {
                 None => out.push(("UNDEFINED_PROPERTY", here.clone())),
                 Some(l) if l.is_empty() => out.push(("EMPTY_ENTITY", format!("{here}/{k}"))),
@@ -201,18 +211,34 @@ fn animations(
                     None => out.push(("UNRESOLVED_REFERENCE", format!("{here}/input"))),
                     Some(acc) => {
                         if strided(doc, acc) {
-                            out.push(("ANIMATION_SAMPLER_ACCESSOR_WITH_BYTESTRIDE", format!("{here}/input")));
+                            out.push((
+                                "ANIMATION_SAMPLER_ACCESSOR_WITH_BYTESTRIDE",
+                                format!("{here}/input"),
+                            ));
                         }
                         match float_of(&format_of(acc), "SCALAR") {
-                            false => out.push(("ANIMATION_SAMPLER_INPUT_ACCESSOR_INVALID_FORMAT", format!("{here}/input"))),
-                            true => checks.push(Check { accessor: i, kind: Data::Input, at: format!("{here}/input") }),
+                            false => out.push((
+                                "ANIMATION_SAMPLER_INPUT_ACCESSOR_INVALID_FORMAT",
+                                format!("{here}/input"),
+                            )),
+                            true => checks.push(Check {
+                                accessor: i,
+                                kind: Data::Input,
+                                at: format!("{here}/input"),
+                            }),
                         }
                         if acc.get("min").is_none() || acc.get("max").is_none() {
-                            out.push(("ANIMATION_SAMPLER_INPUT_ACCESSOR_WITHOUT_BOUNDS", format!("{here}/input")));
+                            out.push((
+                                "ANIMATION_SAMPLER_INPUT_ACCESSOR_WITHOUT_BOUNDS",
+                                format!("{here}/input"),
+                            ));
                         }
                         let count = index(acc, "count").unwrap_or(0);
                         if cubic && count < 2 {
-                            out.push(("ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS", format!("{here}/input")));
+                            out.push((
+                                "ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS",
+                                format!("{here}/input"),
+                            ));
                         }
                     }
                 }
@@ -244,9 +270,11 @@ fn animations(
             };
             if let Some(n) = node {
                 match path {
-                    Some("translation" | "rotation" | "scale") if n.get("matrix").is_some() => {
-                        out.push(("ANIMATION_CHANNEL_TARGET_NODE_MATRIX", format!("{here}/target")))
-                    }
+                    Some("translation" | "rotation" | "scale") if n.get("matrix").is_some() => out
+                        .push((
+                            "ANIMATION_CHANNEL_TARGET_NODE_MATRIX",
+                            format!("{here}/target"),
+                        )),
                     Some("weights") if morphs(n).is_none() => out.push((
                         "ANIMATION_CHANNEL_TARGET_NODE_WEIGHTS_NO_MORPHS",
                         format!("{here}/target"),
@@ -258,18 +286,30 @@ fn animations(
                 match samplers.get(s) {
                     None => out.push(("UNRESOLVED_REFERENCE", format!("{here}/sampler"))),
                     Some(sampler) => {
-                        let output = index(sampler, "output").and_then(|o| Some((o, accessors.get(o)?)));
-                        if let (Some(path), Some((o, acc))) = (path.filter(|_| target.is_some()), output) {
+                        let output =
+                            index(sampler, "output").and_then(|o| Some((o, accessors.get(o)?)));
+                        if let (Some(path), Some((o, acc))) =
+                            (path.filter(|_| target.is_some()), output)
+                        {
                             let f = format_of(acc);
                             if path == "rotation" && f.kind == "VEC4" {
-                                let cubic = sampler.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE");
-                                checks.push(Check { accessor: o, kind: Data::Quaternion { cubic }, at: format!("{here}/sampler") });
+                                let cubic = sampler.get("interpolation").and_then(Value::as_str)
+                                    == Some("CUBICSPLINE");
+                                checks.push(Check {
+                                    accessor: o,
+                                    kind: Data::Quaternion { cubic },
+                                    at: format!("{here}/sampler"),
+                                });
                             }
                             if output_allowed(path, &f) == Some(false) {
-                                out.push(("ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_FORMAT", format!("{here}/sampler")));
+                                out.push((
+                                    "ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_FORMAT",
+                                    format!("{here}/sampler"),
+                                ));
                             }
                             let input = index(sampler, "input").and_then(|i| accessors.get(i));
-                            let cubic = sampler.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE");
+                            let cubic = sampler.get("interpolation").and_then(Value::as_str)
+                                == Some("CUBICSPLINE");
                             if let Some(input) = input {
                                 let mut want = index(input, "count").unwrap_or(0);
                                 if cubic {
@@ -282,7 +322,10 @@ fn animations(
                                 }
                                 let held = index(acc, "count").unwrap_or(0);
                                 if want != 0 && want != held {
-                                    out.push(("ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_COUNT", format!("{here}/sampler")));
+                                    out.push((
+                                        "ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_COUNT",
+                                        format!("{here}/sampler"),
+                                    ));
                                 }
                             }
                         }
@@ -316,7 +359,11 @@ fn skins(
         let joints = list(skin, "joints");
         let mut common: Option<BTreeSet<usize>> = None;
         for (k, j) in joints.into_iter().flatten().enumerate() {
-            let Some(j) = j.as_u64().map(|j| j as usize).filter(|j| *j < tree.nodes.len()) else {
+            let Some(j) = j
+                .as_u64()
+                .map(|j| j as usize)
+                .filter(|j| *j < tree.nodes.len())
+            else {
                 out.push(("UNRESOLVED_REFERENCE", format!("{here}/joints/{k}")));
                 continue;
             };
@@ -339,7 +386,11 @@ fn skins(
                     }
                     match float_of(&format_of(acc), "MAT4") {
                         false => out.push(("SKIN_IBM_INVALID_FORMAT", at.clone())),
-                        true => checks.push(Check { accessor: i, kind: Data::InverseBind, at: at.clone() }),
+                        true => checks.push(Check {
+                            accessor: i,
+                            kind: Data::InverseBind,
+                            at: at.clone(),
+                        }),
                     }
                     let held = index(acc, "count").unwrap_or(0);
                     if joints.is_some_and(|j| held < j.len()) {
@@ -394,11 +445,19 @@ fn data(
                 for (e, r) in rows.iter().enumerate() {
                     let v = r[0];
                     if v < 0.0 {
-                        found.push((check.accessor, e, ("ACCESSOR_ANIMATION_INPUT_NEGATIVE", check.at.clone())));
+                        found.push((
+                            check.accessor,
+                            e,
+                            ("ACCESSOR_ANIMATION_INPUT_NEGATIVE", check.at.clone()),
+                        ));
                         continue;
                     }
                     if e != 0 && v <= last {
-                        found.push((check.accessor, e, ("ACCESSOR_ANIMATION_INPUT_NON_INCREASING", check.at.clone())));
+                        found.push((
+                            check.accessor,
+                            e,
+                            ("ACCESSOR_ANIMATION_INPUT_NON_INCREASING", check.at.clone()),
+                        ));
                     }
                     last = v;
                 }
@@ -410,7 +469,14 @@ fn data(
                     }
                     let len = deep_canvas::ops::sqrt(q.iter().map(|x| x * x).sum());
                     if (len - 1.0).abs() > QUATERNION_SLACK {
-                        found.push((check.accessor, e, ("ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION", check.at.clone())));
+                        found.push((
+                            check.accessor,
+                            e,
+                            (
+                                "ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION",
+                                check.at.clone(),
+                            ),
+                        ));
                     }
                 }
             }
@@ -418,7 +484,11 @@ fn data(
                 for (e, m) in rows.iter().enumerate() {
                     for (k, want) in [(3, 0.0), (7, 0.0), (11, 0.0), (15, 1.0)] {
                         if m[k] != want {
-                            found.push((check.accessor, e, ("ACCESSOR_INVALID_IBM", check.at.clone())));
+                            found.push((
+                                check.accessor,
+                                e,
+                                ("ACCESSOR_INVALID_IBM", check.at.clone()),
+                            ));
                         }
                     }
                 }

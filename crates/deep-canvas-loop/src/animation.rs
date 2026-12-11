@@ -23,12 +23,7 @@ fn item_of(input: &Value, kind: &str) -> Result<String, Value> {
     }
 }
 
-fn placements(
-    doc: &Value,
-    input: &Value,
-    item: &str,
-    kind: &str,
-) -> Result<Vec<String>, Value> {
+fn placements(doc: &Value, input: &Value, item: &str, kind: &str) -> Result<Vec<String>, Value> {
     let named = input.get("placement").and_then(Value::as_str);
     let ids: Vec<String> = tracks::placements_of(doc, item)
         .into_iter()
@@ -66,7 +61,9 @@ pub fn loop_report(lowered: &Value, input: &Value) -> Report {
     let root = crate::number(input, "/root", 0.01);
     let read = read(input);
     for id in ids {
-        let clip_id = lowered["placements"][&id]["clip"].as_str().unwrap_or_default();
+        let clip_id = lowered["placements"][&id]["clip"]
+            .as_str()
+            .unwrap_or_default();
         let from = &lowered["clips"][clip_id]["from_asset"];
         let sha = from["asset"]
             .as_str()
@@ -78,8 +75,12 @@ pub fn loop_report(lowered: &Value, input: &Value) -> Report {
             sk.clip_named(name)
         });
         let (Some(sk), Some(clip)) = (skeleton, clip) else {
-            out.blocked
-                .push(blocked("not_found", LOOP, std::slice::from_ref(&item), &path));
+            out.blocked.push(blocked(
+                "not_found",
+                LOOP,
+                std::slice::from_ref(&item),
+                &path,
+            ));
             continue;
         };
         let r = tracks::loop_reading(&sk, clip);

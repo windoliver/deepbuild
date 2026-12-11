@@ -389,13 +389,18 @@ pub fn skeleton_from(
             }
             let mesh = primitive(doc, bin, ext, prim)?;
             let (joints, weights) =
-                influences(doc, bin, ext, prim, mesh.positions.len(), held.joints.len())
-                    .map_err(|(count, what)| Refused {
-                        code: if count > 0 { "skin_influences" } else { "out_of_range" },
+                influences(doc, bin, ext, prim, mesh.positions.len(), held.joints.len()).map_err(
+                    |(count, what)| Refused {
+                        code: if count > 0 {
+                            "skin_influences"
+                        } else {
+                            "out_of_range"
+                        },
                         path: format!("/meshes/{mesh_i}/primitives/{p}"),
                         what,
                         count: (count > 0).then_some(count),
-                    })?;
+                    },
+                )?;
             primitives.push(SkinnedPrimitive {
                 index: p,
                 mesh,
@@ -447,9 +452,8 @@ fn influences(
         ) else {
             break;
         };
-        let read = |a: u64| {
-            accessor_in(doc, bin, ext, a as usize, 4).map_err(|f| (0, f.to_string()))
-        };
+        let read =
+            |a: u64| accessor_in(doc, bin, ext, a as usize, 4).map_err(|f| (0, f.to_string()));
         sets.push((read(j)?, read(w)?));
     }
     let mut out_j = Vec::with_capacity(count);
@@ -458,7 +462,10 @@ fn influences(
         let mut held: Vec<(u32, f64)> = Vec::new();
         for (js, ws) in &sets {
             let (Some(j), Some(w)) = (js.get(v), ws.get(v)) else {
-                return Err((0, format!("joints or weights that don't match its {count} positions")));
+                return Err((
+                    0,
+                    format!("joints or weights that don't match its {count} positions"),
+                ));
             };
             for c in 0..4 {
                 if w[c] != 0.0 {
@@ -477,7 +484,10 @@ fn influences(
         }
         held.truncate(MAX_INFLUENCES);
         if let Some((j, _)) = held.iter().find(|(j, _)| *j as usize >= joints) {
-            return Err((0, format!("vertex {v} names joint {j} of a skin of {joints} joints")));
+            return Err((
+                0,
+                format!("vertex {v} names joint {j} of a skin of {joints} joints"),
+            ));
         }
         let sum: f64 = held.iter().map(|(_, w)| w).sum();
         let mut js = [0u32; 4];
@@ -553,7 +563,9 @@ fn clip(
             continue;
         };
         if samplers.get(sampler as usize).is_none() {
-            return Err(bad(&format!("animation {a}'s channel names a missing sampler")));
+            return Err(bad(&format!(
+                "animation {a}'s channel names a missing sampler"
+            )));
         }
         channels.push(Channel {
             node: node as usize,
@@ -633,10 +645,7 @@ pub fn slerp(a: [f64; 4], b: [f64; 4], s: f64) -> [f64; 4] {
     if sin.abs() < 1e-12 {
         return normalized([0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * s));
     }
-    let (wa, wb) = (
-        ops::sin((1.0 - s) * theta) / sin,
-        ops::sin(s * theta) / sin,
-    );
+    let (wa, wb) = (ops::sin((1.0 - s) * theta) / sin, ops::sin(s * theta) / sin);
     [0, 1, 2, 3].map(|k| a[k] * wa + b[k] * wb)
 }
 
@@ -680,9 +689,12 @@ impl Sampler {
         let (v0, v1) = (self.value(k, w), self.value(k + 1, w));
         Some(match self.interpolation {
             Interpolation::Step => v0.to_vec(),
-            Interpolation::Linear if rotation && w == 4 => {
-                slerp([v0[0], v0[1], v0[2], v0[3]], [v1[0], v1[1], v1[2], v1[3]], s).to_vec()
-            }
+            Interpolation::Linear if rotation && w == 4 => slerp(
+                [v0[0], v0[1], v0[2], v0[3]],
+                [v1[0], v1[1], v1[2], v1[3]],
+                s,
+            )
+            .to_vec(),
             Interpolation::Linear => (0..w).map(|c| v0[c] + (v1[c] - v0[c]) * s).collect(),
             Interpolation::Cubic => {
                 let out_tangent = &self.output[(3 * k + 2) * w..(3 * k + 3) * w];
@@ -843,7 +855,11 @@ impl Skeleton {
 
     pub fn bounds(&self, worlds: &[M34], model: &M34, skin: Option<usize>) -> Option<[V3; 2]> {
         let mut out: Option<[V3; 2]> = None;
-        for b in self.boxes.iter().filter(|b| skin.is_none_or(|s| s == b.skin)) {
+        for b in self
+            .boxes
+            .iter()
+            .filter(|b| skin.is_none_or(|s| s == b.skin))
+        {
             let joint = mul(&worlds[b.node], &self.skins[b.skin].inverse_bind[b.slot]);
             let m = mul(model, &joint);
             let [lo, hi] = transformed_box(&m, b.min, b.max);
@@ -862,19 +878,16 @@ impl Skeleton {
 
     pub fn root_joint(&self, skin: usize) -> Option<usize> {
         let joints = &self.skins.get(skin)?.joints;
-        joints
-            .iter()
-            .copied()
-            .find(|j| {
-                let mut at = self.parent[*j];
-                while let Some(p) = at {
-                    if joints.contains(&p) {
-                        return false;
-                    }
-                    at = self.parent[p];
+        joints.iter().copied().find(|j| {
+            let mut at = self.parent[*j];
+            while let Some(p) = at {
+                if joints.contains(&p) {
+                    return false;
                 }
-                true
-            })
+                at = self.parent[p];
+            }
+            true
+        })
     }
 }
 
@@ -952,9 +965,8 @@ pub fn skin_vertex(m: &M34, p: V3, n: V3, t: Option<[f64; 4]>) -> (V3, V3, Optio
     let cof = cofactor(m);
     let det = m[0][0] * cof[0][0] + m[0][1] * cof[0][1] + m[0][2] * cof[0][2];
     let sign = if det < 0.0 { -1.0 } else { 1.0 };
-    let normal = unit3([0, 1, 2].map(|r| {
-        sign * (cof[r][0] * n[0] + cof[r][1] * n[1] + cof[r][2] * n[2])
-    }));
+    let normal =
+        unit3([0, 1, 2].map(|r| sign * (cof[r][0] * n[0] + cof[r][1] * n[1] + cof[r][2] * n[2])));
     let tangent = t.map(|t| {
         let x = [0, 1, 2].map(|r| m[r][0] * t[0] + m[r][1] * t[1] + m[r][2] * t[2]);
         let along = x[0] * normal[0] + x[1] * normal[1] + x[2] * normal[2];
@@ -1003,10 +1015,13 @@ pub fn angle_between(a: &M34, b: &M34) -> f64 {
     ops::deg(ops::acos(((trace - 1.0) / 2.0).clamp(-1.0, 1.0)))
 }
 
-pub fn read_skeleton(bytes: &[u8], sha: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Skeleton, Fault> {
+pub fn read_skeleton(
+    bytes: &[u8],
+    sha: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Skeleton, Fault> {
     skeleton(bytes, sha, read).map_err(|r| match r.path.is_empty() {
         true => r.what,
         false => format!("params/sha256: {}: {}", r.code, r.what),
     })
 }
-

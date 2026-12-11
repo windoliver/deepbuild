@@ -150,19 +150,6 @@ impl Channel {
     }
 }
 
-/// A `from_asset` clip's span before its host reads the animation's from the asset.
-pub const UNREAD_ASSET_SPAN: i64 = FLICKS_PER_SECOND * 1_000_000;
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Clip {
-    pub id: String,
-    /// The clip's span: its own, or its last key's time (`span: auto`).
-    pub span: i64,
-    pub channels: Vec<Channel>,
-    /// `from_asset`: the mesh asset and its glTF animation the clip plays on an item's bones.
-    pub asset: Option<(String, String)>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extend {
     None,
@@ -1815,6 +1802,8 @@ pub fn follow_spec(f: &Map<String, Value>, path: &str) -> Result<follow::Spec, R
 
 mod channel_of;
 pub use channel_of::*;
+mod clip;
+pub use clip::{Clip, UNREAD_ASSET_SPAN};
 
 /// The document's time remaps (Time remap), outer targets first, so nested remaps compose outer
 /// to inner. Each map compiles to closed-form pieces, here or, for what reads occurrences or the

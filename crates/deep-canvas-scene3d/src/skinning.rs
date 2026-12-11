@@ -1,10 +1,38 @@
 use std::sync::{Arc, Mutex};
 
-use deep_canvas_motion::program::{AssetPlay, Program};
+use deep_canvas_motion::asset_plays::AssetPlay;
+use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
 use crate::scene::Assets;
+
+#[derive(Clone, Debug)]
+pub struct SolidSkin {
+    pub item: String,
+    pub skeleton: Arc<Skeleton>,
+    pub node: usize,
+    pub primitive: usize,
+    pub palette: Arc<Vec<[[f64; 4]; 3]>>,
+    pub bounds: [deep_canvas::camera::Vec3; 2],
+}
+
+impl PartialEq for SolidSkin {
+    fn eq(&self, o: &SolidSkin) -> bool {
+        self.item == o.item
+            && Arc::ptr_eq(&self.skeleton, &o.skeleton)
+            && self.node == o.node
+            && self.primitive == o.primitive
+            && self.palette == o.palette
+            && self.bounds == o.bounds
+    }
+}
+
+impl SolidSkin {
+    pub fn influences(&self) -> &skinned::SkinnedPrimitive {
+        &self.skeleton.skinned[self.node].primitives[self.primitive]
+    }
+}
 
 pub mod tracks;
 
@@ -133,8 +161,8 @@ pub fn plays_of(program: &Program, t: i64, item: &str, skeleton: &Skeleton) -> V
 
 fn column_major(m: &M34) -> Value {
     json!([
-        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2],
-        m[2][2], 0.0, m[0][3], m[1][3], m[2][3], 1.0
+        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2], m[2][2],
+        0.0, m[0][3], m[1][3], m[2][3], 1.0
     ])
 }
 
@@ -148,13 +176,13 @@ impl Posed {
         self.skeleton.bounds(&self.worlds, &self.model, None)
     }
 
-    pub fn solid_skin(&self, k: usize, primitive: usize) -> Arc<crate::scene::SolidSkin> {
+    pub fn solid_skin(&self, k: usize, primitive: usize) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
         let bounds = self
             .skeleton
             .bounds(&self.worlds, &skinned::IDENTITY, Some(skin))
             .unwrap_or([[0.0; 3]; 2]);
-        Arc::new(crate::scene::SolidSkin {
+        Arc::new(SolidSkin {
             item: self.item.clone(),
             skeleton: self.skeleton.clone(),
             node: k,

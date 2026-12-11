@@ -12,7 +12,7 @@
   "crates/deep-canvas-motion/src/cues/kit.rs": 39,
   "crates/deep-canvas-motion/src/cues/verb.rs": 57,
   "crates/deep-canvas-motion/src/curve.rs": 93,
-  "crates/deep-canvas-motion/src/doc.rs": 275,
+  "crates/deep-canvas-motion/src/doc.rs": 274,
   "crates/deep-canvas-motion/src/doc/channel_of.rs": 36,
   "crates/deep-canvas-motion/src/emits.rs": 26,
   "crates/deep-canvas-motion/src/eval.rs": 50,

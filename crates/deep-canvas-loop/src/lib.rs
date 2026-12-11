@@ -6,13 +6,13 @@
 
 #[cfg(test)]
 use deep_fonts as _;
+pub mod animation;
 mod chunked;
 pub mod contrast;
 pub mod count;
 pub mod exposure;
 mod fixtures;
 pub mod framing;
-pub mod animation;
 pub mod noise;
 mod occluded;
 mod paths;

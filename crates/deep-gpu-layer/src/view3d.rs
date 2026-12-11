@@ -1547,14 +1547,7 @@ pub(crate) fn play(
             }
             row.notices(&notices);
             row.put("resident", resident);
-            if !args.sway.is_empty() {
-                row.sway(session3::sway(app, scene.clone(), args.sway.clone()));
-            }
-            if !args.preskin.is_empty() {
-                row.preskin(session3::preskin(app, scene.clone(), args.preskin.clone()));
-            }
-            skinned.add(&drawn.counts);
-            skinned.report(&mut row, args.counts, args.timings);
+            skinned.read_back(app, &mut row, (&scene, &drawn.counts), &args);
             if let Some(values) = values {
                 row.put("values", values);
             }
@@ -1763,16 +1756,6 @@ pub(crate) fn play(
     } else {
         size
     };
-    let lists = {
-        let outlines = deep_canvas_scene3d::contributed::Fills::of(
-            view3d_args::pack_sealed()?,
-            crate::axes::plant_name(app.planted),
-        );
-        let mut evaluate =
-            |t: i64| evaluate_sourced(&args.doc, t, &args.look, &mut labels, &read, outlines);
-        deep_canvas_scene3d::skinning::tracks::plant_lists(&args.doc, &read, &mut evaluate)
-            .unwrap_or_default()
-    };
     let (scale, upscale) = hist
         .as_ref()
         .and_then(history::Run::surface)
@@ -1807,7 +1790,7 @@ pub(crate) fn play(
         timings,
         hashes,
         azimuth,
+        lists: view3d_reply::plant_lists(app, &args, &mut labels, &read)?,
         doc: args.doc,
-        lists,
     })
 }

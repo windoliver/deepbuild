@@ -125,37 +125,7 @@ pub struct Solid {
     pub row: u32,
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
-    /// #526: its glTF skin's pose at this evaluated time, which the pre-skin applies to its mesh.
-    pub skin: Option<Arc<SolidSkin>>,
-}
-
-/// A skinned primitive at one evaluated time (#526): the skeleton and the place of its
-/// primitive there, the palette in the file scene's space, and the box its bone boxes give.
-#[derive(Clone, Debug)]
-pub struct SolidSkin {
-    pub item: String,
-    pub skeleton: Arc<crate::gltf::skinned::Skeleton>,
-    pub node: usize,
-    pub primitive: usize,
-    pub palette: Arc<Vec<[[f64; 4]; 3]>>,
-    pub bounds: [Vec3; 2],
-}
-
-impl PartialEq for SolidSkin {
-    fn eq(&self, o: &SolidSkin) -> bool {
-        self.item == o.item
-            && Arc::ptr_eq(&self.skeleton, &o.skeleton)
-            && self.node == o.node
-            && self.primitive == o.primitive
-            && self.palette == o.palette
-            && self.bounds == o.bounds
-    }
-}
-
-impl SolidSkin {
-    pub fn influences(&self) -> &crate::gltf::skinned::SkinnedPrimitive {
-        &self.skeleton.skinned[self.node].primitives[self.primitive]
-    }
+    pub skin: Option<Arc<crate::skinning::SolidSkin>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -164,35 +134,6 @@ impl SolidSkin {
 pub struct Swaying {
     pub t: f64,
     pub seed: u64,
-}
-
-/// An item's adjust as a 3D item takes it in shading (Object: adjust; Item and kind: adjust):
-/// its tint in linear RGB.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Adjust3 {
-    pub opacity: f64,
-    pub exposure: f64,
-    pub contrast: f64,
-    pub gamma: f64,
-    pub hue: f64,
-    pub saturation: f64,
-    pub brightness: f64,
-    pub tint: Option<[f64; 3]>,
-    pub invert: bool,
-}
-
-impl Adjust3 {
-    /// Whether it changes no color (its opacity aside).
-    pub fn colors(&self) -> bool {
-        self.exposure != 0.0
-            || self.contrast != 1.0
-            || self.gamma != 1.0
-            || self.hue != 0.0
-            || self.saturation != 1.0
-            || self.brightness != 1.0
-            || self.tint.is_some()
-            || self.invert
-    }
 }
 
 /// A material operator on one solid (#429): the `gpu.material@1` item as evaluated, and the
@@ -830,7 +771,6 @@ pub struct Scene {
     pub sources: Option<Arc<Vec<Layer3>>>,
     pub spare: Spare,
     pub units: crate::icons::Units,
-    /// #526: each skinned or animated asset item's bones at this evaluated time.
     pub posed: Vec<Arc<crate::skinning::Posed>>,
 }
 
@@ -1487,6 +1427,8 @@ mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod adjust;
+pub use adjust::Adjust3;
 mod air;
 mod chunked;
 mod probes;
@@ -1817,7 +1759,10 @@ fn evaluate_one(
                     if params.pointer("/node/scene").is_some()
                         || (item.get("material").is_none()
                             && asset_has_materials(assets.expect("matched above"), params))
-                        || crate::skinning::skinned_node(assets.expect("matched above"), params) =>
+                        || crate::skinning::skinned_node(
+                            assets.expect("matched above"),
+                            params,
+                        ) =>
                 {
                     let read = assets.expect("matched above");
                     let model = world(&items, id);

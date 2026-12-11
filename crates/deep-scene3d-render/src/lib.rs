@@ -76,11 +76,11 @@ mod set;
 mod shader_layout;
 pub mod shadow;
 pub mod shafts;
+pub mod skins;
 pub mod sss;
 pub mod status;
 pub mod surface;
 mod sway;
-pub mod skins;
 pub mod targets;
 mod ties;
 mod tint;
@@ -3486,52 +3486,6 @@ impl Renderer {
         }
     }
 
-    fn skinned_mesh(&mut self, device: &Device, s: &Solid, m: &deep_canvas_scene3d::geom::Mesh) {
-        if self.meshes.touch(&s.shape) && self.skins.holds(&s.shape) {
-            return;
-        }
-        let v = mesh::vertices(m);
-        let mesh = Mesh::swaying(device, &v, &m.indices);
-        self.skins.add(device, s, &v, &mesh.vertices);
-        let bytes = mesh.bytes();
-        self.meshes.insert(s.shape, mesh, bytes);
-        self.counts.meshes_built += 1;
-    }
-
-    fn preskin(&mut self, device: &Device, scene: &Scene) {
-        self.skins.timed = self.profiler.is_some();
-        self.skins.planted = self.planted.skins;
-        self.skins.preskin(device, scene);
-        self.counts.skinning.clone_from(&self.skins.rows);
-        self.counts.skinning_gpu_ms = self.skins.gpu_ms;
-        self.counts.palette_bytes = self.skins.palette_bytes;
-    }
-
-    fn skinning_per_pass(&mut self, ao: bool) {
-        if !self.planted.skins.per_pass {
-            return;
-        }
-        let mut passes = vec!["color".to_string()];
-        if ao {
-            passes.push("prepass".into());
-        }
-        passes.extend((self.counts.cascades_drawn.iter()).map(|k| format!("cascade.{k}")));
-        for &slot in &self.locals.stale {
-            for &(offset, _) in &self.locals.list[slot].map.faces {
-                passes.push(format!("local.{}.{offset}", self.locals.label(slot)));
-            }
-        }
-        let rows = std::mem::take(&mut self.counts.skinning);
-        self.counts.skinning = (rows.iter())
-            .flat_map(|r| {
-                passes.iter().map(|pass| skins::Row {
-                    pass: pass.clone(),
-                    ..r.clone()
-                })
-            })
-            .collect();
-    }
-
     /// #1431: starts a turn for the meshes and the maps: what earlier turns drew may be freed.
     fn turn(&mut self) {
         self.meshes.turn();
@@ -6348,66 +6302,6 @@ impl Renderer {
         }
         let bundle = enc.bundled(&wgpu::RenderBundleDescriptor { label: Some(id) });
         (bundle, calls)
-    }
-
-    /// What the GPU drew for `solid` in the frame just drawn (#2016): the gust its sway used,
-    /// with one, and each vertex of the mesh it draws from, through its model, in world m.
-    pub fn read_sway(
-        &self,
-        device: &Device,
-        solid: &Solid,
-    ) -> Option<(Option<f32>, Vec<[f64; 3]>)> {
-        let mesh = self.meshes.peek(&solid.shape)?;
-        let size = mesh.vertices.size();
-        let bytes = read_back(device, "scene3d drawn vertices", size, |e, staging| {
-            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
-        })?;
-        let m = &solid.model;
-        let positions = bytemuck::cast_slice::<u8, f32>(&bytes)
-            .as_chunks::<{ mesh::FLOATS }>()
-            .0
-            .iter()
-            .map(|v| {
-                let p = [v[0], v[1], v[2]].map(f64::from);
-                [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-            })
-            .collect();
-        let gust = solid
-            .sway
-            .and_then(|_| self.sways.gust(device, solid.shape));
-        Some((gust, positions))
-    }
-
-    pub fn read_skinned(
-        &self,
-        device: &Device,
-        solid: &Solid,
-    ) -> Option<deep_canvas_scene3d::gltf::skinned::SkinnedVertices> {
-        use deep_canvas_scene3d::gltf::skinned::{skin_vertex, SkinnedVertices};
-        solid.skin.as_ref()?;
-        let mesh = self.meshes.peek(&solid.shape)?;
-        let size = mesh.vertices.size();
-        let bytes = read_back(device, "scene3d preskinned vertices", size, |e, staging| {
-            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
-        })?;
-        let mut out = SkinnedVertices {
-            positions: Vec::new(),
-            normals: Vec::new(),
-            tangents: Some(Vec::new()),
-        };
-        for v in bytemuck::cast_slice::<u8, f32>(&bytes).as_chunks::<{ mesh::FLOATS }>().0 {
-            let v = v.map(f64::from);
-            let (p, n, t) = skin_vertex(
-                &solid.model,
-                [v[0], v[1], v[2]],
-                [v[3], v[4], v[5]],
-                Some([v[11], v[12], v[13], v[14]]),
-            );
-            out.positions.push(p);
-            out.normals.push(n);
-            out.tangents.as_mut()?.push(t?);
-        }
-        Some(out)
     }
 
     /// Every culled list as its cull last wrote it, read once the frame has drawn (#484). Nothing

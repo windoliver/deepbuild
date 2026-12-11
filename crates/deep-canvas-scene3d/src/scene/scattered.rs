@@ -778,10 +778,12 @@ pub(super) fn asset_scene(
     };
     let mut posed = match skinned {
         Some(_) => None,
-        None => crate::skinning::posed(read, sha, id, model, (program, t)).map_err(|p| Refused {
-            code: crate::gltf::code(&p),
-            path: format!("items/{id}/params/sha256"),
-        })?,
+        None => {
+            crate::skinning::posed(read, sha, id, model, (program, t)).map_err(|p| Refused {
+                code: crate::gltf::code(&p),
+                path: format!("items/{id}/params/sha256"),
+            })?
+        }
     };
     let variant = match params.get("variant") {
         None => None,
@@ -836,7 +838,11 @@ pub(super) fn asset_scene(
             continue;
         }
         let skinned_node = posed.as_mut().and_then(|ps| {
-            let k = ps.skeleton.skinned.iter().position(|s| s.node == node.index)?;
+            let k = ps
+                .skeleton
+                .skinned
+                .iter()
+                .position(|s| s.node == node.index)?;
             ps.drawn.push(node.index);
             Some(k)
         });
@@ -850,7 +856,10 @@ pub(super) fn asset_scene(
             let mut mesh = prim.mesh.clone();
             let skin = posed.as_ref().zip(skinned_node).and_then(|(ps, k)| {
                 let held = &ps.skeleton.skinned[k];
-                let at = held.primitives.iter().position(|sp| sp.index == prim.index)?;
+                let at = held
+                    .primitives
+                    .iter()
+                    .position(|sp| sp.index == prim.index)?;
                 Some(ps.solid_skin(k, at))
             });
             if let Some(s) = &skinned {
@@ -894,7 +903,6 @@ pub(super) fn asset_scene(
             match (&skinned, &skin) {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
                 (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                // #526: each item pre-skins its own copy of the bind mesh.
                 (None, Some(_)) => h.text(&format!(
                     "{sha}#scene{scene_i}#{k}#{p}{}#skin{id}",
                     tint.as_deref().unwrap_or_default()

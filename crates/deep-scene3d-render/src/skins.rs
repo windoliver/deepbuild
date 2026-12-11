@@ -9,6 +9,11 @@ const SOURCE: &str = include_str!("skins.wgsl");
 const WORKGROUP: u32 = 64;
 pub const PASS: &str = "preskin";
 pub const PALETTE_ROW_BYTES: u64 = 48;
+pub const PLANTED: [&str; 3] = [
+    "preskin_per_pass",
+    "preskin_previous_palette",
+    "preskin_tangent_xyz_only",
+];
 
 deep_gpu::paired! { params: "skins.wgsl", Params;
 #[repr(C)]
@@ -85,11 +90,7 @@ impl Skins {
         });
         let held = skin.influences();
         let joints: Vec<[u32; 4]> = held.joints.clone();
-        let weights: Vec<[f32; 4]> = held
-            .weights
-            .iter()
-            .map(|w| w.map(|x| x as f32))
-            .collect();
+        let weights: Vec<[f32; 4]> = held.weights.iter().map(|w| w.map(|x| x as f32)).collect();
         let storage = |label, contents: &[u8], usage| {
             d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(label),
@@ -181,12 +182,23 @@ impl Skins {
             }
             let bytes: &[u8] = bytemuck::cast_slice(&uploaded);
             let p = Params {
-                counts: [skinner.vertices, u32::from(self.planted.tangent_xyz_only), 0, 0],
+                counts: [
+                    skinner.vertices,
+                    u32::from(self.planted.tangent_xyz_only),
+                    0,
+                    0,
+                ],
             };
             deep_gpu::alloc::outside(|| {
                 let q = &device.queue;
                 q.write_buffer(&skinner.params, 0, bytemuck::bytes_of(&p));
-                q.write_buffer(&skinner.palette, 0, &bytes[..bytes.len().min((skinner.bones * PALETTE_ROW_BYTES) as usize)]);
+                q.write_buffer(
+                    &skinner.palette,
+                    0,
+                    &bytes[..bytes
+                        .len()
+                        .min((skinner.bones * PALETTE_ROW_BYTES) as usize)],
+                );
             });
             self.palette_bytes += bytes.len() as u64;
             self.rows.push(Row {
@@ -236,5 +248,93 @@ impl Skins {
                 self.gpu_ms = (end - begin) as f64 * f64::from(ns) / 1e6;
             }
         }
+    }
+}
+
+impl crate::Renderer {
+    pub(crate) fn skinned_mesh(
+        &mut self,
+        device: &Device,
+        s: &Solid,
+        m: &deep_canvas_scene3d::geom::Mesh,
+    ) {
+        if self.meshes.touch(&s.shape) && self.skins.holds(&s.shape) {
+            return;
+        }
+        let v = crate::mesh::vertices(m);
+        let mesh = crate::mesh::Mesh::swaying(device, &v, &m.indices);
+        self.skins.add(device, s, &v, &mesh.vertices);
+        let bytes = mesh.bytes();
+        self.meshes.insert(s.shape, mesh, bytes);
+        self.counts.meshes_built += 1;
+    }
+
+    pub(crate) fn preskin(&mut self, device: &Device, scene: &Scene) {
+        self.skins.timed = self.profiler.is_some();
+        self.skins.planted = self.planted.skins;
+        self.skins.preskin(device, scene);
+        self.counts.skinning.clone_from(&self.skins.rows);
+        self.counts.skinning_gpu_ms = self.skins.gpu_ms;
+        self.counts.palette_bytes = self.skins.palette_bytes;
+    }
+
+    pub(crate) fn skinning_per_pass(&mut self, ao: bool) {
+        if !self.planted.skins.per_pass {
+            return;
+        }
+        let mut passes = vec!["color".to_string()];
+        if ao {
+            passes.push("prepass".into());
+        }
+        passes.extend((self.counts.cascades_drawn.iter()).map(|k| format!("cascade.{k}")));
+        for &slot in &self.locals.stale {
+            for &(offset, _) in &self.locals.list[slot].map.faces {
+                passes.push(format!("local.{}.{offset}", self.locals.label(slot)));
+            }
+        }
+        let rows = std::mem::take(&mut self.counts.skinning);
+        self.counts.skinning = (rows.iter())
+            .flat_map(|r| {
+                passes.iter().map(|pass| Row {
+                    pass: pass.clone(),
+                    ..r.clone()
+                })
+            })
+            .collect();
+    }
+
+    pub fn read_skinned(
+        &self,
+        device: &Device,
+        solid: &Solid,
+    ) -> Option<deep_canvas_scene3d::gltf::skinned::SkinnedVertices> {
+        use deep_canvas_scene3d::gltf::skinned::{skin_vertex, SkinnedVertices};
+        solid.skin.as_ref()?;
+        let mesh = self.meshes.peek(&solid.shape)?;
+        let size = mesh.vertices.size();
+        let bytes = crate::read_back(device, "scene3d preskinned vertices", size, |e, staging| {
+            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
+        })?;
+        let mut out = SkinnedVertices {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            tangents: Some(Vec::new()),
+        };
+        for v in bytemuck::cast_slice::<u8, f32>(&bytes)
+            .as_chunks::<{ crate::mesh::FLOATS }>()
+            .0
+        {
+            let v = v.map(f64::from);
+            let (p, n, t) = skin_vertex(
+                &solid.model,
+                [v[0], v[1], v[2]],
+                [v[3], v[4], v[5]],
+                Some([v[11], v[12], v[13], v[14]]),
+            );
+            out.positions.push(p);
+            out.normals.push(n);
+            out.tangents.as_mut()?.push(t?);
+        }
+        Some(out)
     }
 }
