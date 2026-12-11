@@ -508,7 +508,7 @@ export class HubControl {
 
   async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
 
-  async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
+  async job(args: Obj, caller: string | undefined, session?: string): Promise<Obj> { return this.authority.job(args, caller, session); }
 
   async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
 

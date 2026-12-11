@@ -309,7 +309,7 @@ class Host implements ExtensionHost {
     for (const e of Object.values(this.entries)) e.holds ??= options.safe ? [] : manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
-    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, ...(options.canvas ? { canvas: options.canvas } : {}) });
+    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, secret: (owner, name) => this.sources.secret(owner, name), ...(options.canvas ? { canvas: options.canvas } : {}) });
     this.published = new Map((options.api ?? extensionApi()).map((e) => [e.method, e]));
     this.runAsYou = this.read('run-as-you.json');
     const plant = options.plant;
@@ -390,6 +390,9 @@ class Host implements ExtensionHost {
   }
   async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
     return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch, usage);
+  }
+  async jobSecretMissing(tool: string, kind: string): Promise<string | undefined> {
+    return this.jobTools.jobSecretMissing(tool, kind);
   }
   async jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }> {
     return this.jobTools.jobHostReport(tool, kind);

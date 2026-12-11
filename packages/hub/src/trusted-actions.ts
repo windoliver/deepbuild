@@ -492,9 +492,11 @@ export class TrustedActions {
    * deep_job (#1922): the job kinds and their qualified tools, or one run of a kind on a pinned tool, outside the hub's
    * process. It changes no document and needs no session; its result is a reading with a receipt, never a verdict.
    */
-  async job(args: Obj, caller: string | undefined): Promise<Obj> {
+  async job(args: Obj, caller: string | undefined, session?: string): Promise<Obj> {
     if (!this.options.services.jobKinds) throw refuse('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', 'deep_job', true);
-    return args.op === 'list' ? this.options.services.jobKinds.list() : this.options.services.jobKinds.run(args, caller);
+    if (args.op === 'list') return this.options.services.jobKinds.list();
+    const [claim] = session ? (await this.options.services.record.raw('SELECT subject_ref FROM claims WHERE session_id = ? ORDER BY created DESC, id DESC LIMIT 1', [session])) as { subject_ref: string | null }[] : [];
+    return this.options.services.jobKinds.run(args, caller, claim?.subject_ref ?? undefined);
   }
 
   /** A pack's network authority is yours, never an agent's, and matches only that pack and license list. */

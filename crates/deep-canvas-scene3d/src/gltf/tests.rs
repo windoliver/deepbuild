@@ -260,3 +260,88 @@ fn a_lobe_texture_on_uv1_is_dropped_and_not_drawn_by_the_operator() {
         .collect();
     assert_eq!(outputs, ["coat_normal"]);
 }
+
+fn skinned_two_uv_tetrahedron() -> Vec<u8> {
+    let columns: [(&str, u64, &str, Vec<u8>); 7] = [
+        (
+            "POSITION",
+            5126,
+            "VEC3",
+            floats(&[0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1.]),
+        ),
+        ("TEXCOORD_0", 5126, "VEC2", floats(&[0.; 8])),
+        ("TEXCOORD_1", 5126, "VEC2", floats(&[1.; 8])),
+        ("TANGENT", 5126, "VEC4", floats(&[1., 0., 0., 1.].repeat(4))),
+        ("JOINTS_0", 5121, "VEC4", vec![0, 1, 2, 3].repeat(4)),
+        (
+            "WEIGHTS_0",
+            5126,
+            "VEC4",
+            floats(&[
+                1., 0., 0., 0., 0.5, 0.3, 0.2, 0., 0.5, 0.5, 0., 0., 1., 0., 0., 0.,
+            ]),
+        ),
+        (
+            "indices",
+            5123,
+            "SCALAR",
+            [0u16, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]
+                .iter()
+                .flat_map(|i| i.to_le_bytes())
+                .collect(),
+        ),
+    ];
+    let mut bin = Vec::new();
+    let (mut views, mut accessors, mut attributes) = (Vec::new(), Vec::new(), json!({}));
+    for (k, (name, component, kind, bytes)) in columns.iter().enumerate() {
+        let count = if *kind == "SCALAR" { 12 } else { 4 };
+        views.push(json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": bytes.len()}));
+        accessors.push(
+            json!({"bufferView": k, "componentType": component, "count": count, "type": kind}),
+        );
+        attributes[name] = json!(k);
+        bin.extend(bytes);
+    }
+    let indices = attributes.as_object_mut().unwrap().remove("indices");
+    let png: Vec<u8> = [
+        &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13][..],
+        b"IHDR",
+        &[0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0],
+    ]
+    .concat();
+    let doc = json!({
+        "asset": {"version": "2.0", "generator": "a test's own writer"},
+        "buffers": [{"byteLength": bin.len(), "uri": format!("data:application/octet-stream;base64,{}", deep_canvas::base64::encode(&bin))}],
+        "bufferViews": views,
+        "accessors": accessors,
+        "images": [{"uri": format!("data:image/png;base64,{}", deep_canvas::base64::encode(&png))}],
+        "textures": [{"source": 0}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}},
+                       "emissiveTexture": {"index": 0}, "normalTexture": {"index": 0}}],
+        "meshes": [{"primitives": [{"attributes": attributes, "indices": indices, "material": 0}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0,
+    });
+    serde_json::to_vec(&doc).unwrap()
+}
+
+fn floats(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+#[test]
+fn the_probe_reports_uv_sets_tangents_textures_by_role_most_influences_and_generator() {
+    let entry = probe(&skinned_two_uv_tetrahedron(), "", &|_| None, &|_| Ok(()));
+    let mesh = &entry["probe"]["mesh"];
+    assert_eq!(entry["errors"], json!([]), "{entry}");
+    assert_eq!(mesh["uv_sets"], json!(2));
+    assert_eq!(mesh["tangents"], json!(true));
+    assert_eq!(mesh["max_influences"], json!(3));
+    assert_eq!(mesh["generator"], json!("a test's own writer"));
+    let png = |role: &str| json!({"role": role, "size": [3, 2], "format": "png"});
+    assert_eq!(
+        mesh["textures"],
+        json!([png("base_color"), png("emissive"), png("normal")])
+    );
+}

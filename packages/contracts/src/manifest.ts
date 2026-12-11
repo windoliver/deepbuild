@@ -99,7 +99,7 @@ const JOB_KIND = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
 const JOB_TOOL = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
 /** The one host a job tool that calls a provider reaches (#1923), with its port. */
 const JOB_PROVIDER = /^[a-z0-9.-]+:\d{1,5}$/;
-function checkJobs(jobs: unknown, tools: unknown): ContractIssue[] {
+function checkJobs(jobs: unknown, tools: unknown, secrets: unknown): ContractIssue[] {
   const found: ContractIssue[] = [];
   if (jobs !== undefined) {
     if (!Array.isArray(jobs)) found.push(issue('type', '/jobs', jobs));
@@ -108,12 +108,13 @@ function checkJobs(jobs: unknown, tools: unknown): ContractIssue[] {
   if (tools !== undefined) {
     if (!Array.isArray(tools)) found.push(issue('type', '/job_tools', tools));
     else tools.forEach((t, i) => {
-      const { kind, tool, host, provider, ...rest } = (typeof t === 'object' && t !== null ? t : {}) as Record<string, unknown>;
+      const { kind, tool, host, provider, secret, ...rest } = (typeof t === 'object' && t !== null ? t : {}) as Record<string, unknown>;
       if (typeof t !== 'object' || t === null || Object.keys(rest).length) return void found.push(issue('type', `/job_tools/${i}`, t));
       if (typeof kind !== 'string' || !JOB_KIND.test(kind)) found.push(issue('pattern', `/job_tools/${i}/kind`, kind));
       if (typeof tool !== 'string' || !JOB_TOOL.test(tool)) found.push(issue('pattern', `/job_tools/${i}/tool`, tool));
       if (host !== undefined && (typeof host !== 'string' || !host)) found.push(issue('type', `/job_tools/${i}/host`, host));
       if (provider !== undefined && (typeof provider !== 'string' || !JOB_PROVIDER.test(provider))) found.push(issue('pattern', `/job_tools/${i}/provider`, provider));
+      if (secret !== undefined && (provider === undefined || !(Array.isArray(secrets) && secrets.some((s: unknown) => (s as { name?: unknown } | null)?.name === secret)))) found.push(issue('required', `/job_tools/${i}/secret`, secret));
     });
   }
   return found;
@@ -215,7 +216,7 @@ export function checkManifest(value: unknown, release = false): Validation {
   const issues: ContractIssue[] = [
     ...(templates === undefined ? [] : checkTemplates(templates)),
     ...(environments === undefined ? [] : checkEnvironments(environments)),
-    ...checkJobs(jobs, job_tools),
+    ...checkJobs(jobs, job_tools, secrets),
     ...(models === undefined ? [] : checkModels(models, secrets)),
     ...(devices === undefined ? [] : checkDevices(devices, (value as Manifest).access?.words ?? [])),
     ...(state_sources === undefined ? [] : checkEnvironments(state_sources, 'state_sources')),
