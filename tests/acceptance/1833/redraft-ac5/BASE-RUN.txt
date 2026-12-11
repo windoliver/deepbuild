@@ -1,0 +1,25 @@
+Base 1c55869618feab0f3be243530e77e1e0ed6185f5, macOS (Darwin 27.2.0), 2026-12-10 to 2026-12-11.
+
+Build, under the lease:
+  DEEP_LEASE_WAIT=120 scripts/lease cargo build --locked -q -p deep-app --bin deep-app
+  exit 0 (rustc warnings only)
+
+Type-check:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1833/redraft-ac5/tsconfig.json
+  exit 0, no errors
+  (with noUnusedParameters on, the one error is tests/acceptance/41/app/helpers.ts(291,37): error TS6133: 'req' is
+  declared but its value is never read; none in this folder)
+
+Tests, under the throttle:
+  node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1833/redraft-ac5 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+  INCONCLUSIVE no grant: no test grant came within 120 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3; vitest never started. Not run again, and never run bare.
+
+Each test:
+  INCONCLUSIVE (not run: no test grant) AC17 #41.fb18eabe with /bin/zsh as the login shell and deep and its runtime only on its PATH, Set up succeeds, running that deep with that runtime, reading the login shell once (redraft ac5)
+  INCONCLUSIVE (not run: no test grant) AC17 #41.fb18eabe with /bin/bash as the login shell and deep and its runtime only on its PATH, Set up succeeds, running that deep with that runtime, reading the login shell once (redraft ac5)
+  INCONCLUSIVE (not run: no test grant) AC17 #41.fb18eabe (wrong program) an app that runs deep on its own launchd PATH instead of the login shell's fails the /bin/zsh test: Set up doesn't succeed (redraft ac5)
+
+Repo rules (node scripts/repo-rules.mjs): secrets PASS, no line names this folder; physics-build BLOCKED
+(target/debug/deep-physics not built), which names no file of this folder.
