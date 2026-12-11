@@ -429,6 +429,51 @@ pub fn secret_service_delete(service: &str, account: &str) -> io::Result<()> {
     }
 }
 
+pub fn credential_get(service: &str, account: &str) -> io::Result<Option<Vec<u8>>> {
+    #[cfg(windows)]
+    {
+        windows::credential_get(service, account)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (service, account);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "unsupported platform",
+        ))
+    }
+}
+
+pub fn credential_set(service: &str, account: &str, value: &[u8]) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows::credential_set(service, account, value)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (service, account, value);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "unsupported platform",
+        ))
+    }
+}
+
+pub fn credential_delete(service: &str, account: &str) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows::credential_delete(service, account)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (service, account);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "unsupported platform",
+        ))
+    }
+}
+
 fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -706,6 +751,34 @@ pub fn serve_loop<R: BufRead, W: Write>(reader: R, writer: W) -> io::Result<()> 
                     Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
                 },
                 _ => writeln!(out, "ERR invalid ss-del args")?,
+            },
+            "cm-get" => match (parts.next().map(decode_hex), parts.next().map(decode_hex)) {
+                (Some(Ok(svc)), Some(Ok(acct))) => match credential_get(&svc, &acct) {
+                    Ok(Some(bytes)) => writeln!(out, "OK 1\nV {}", encode_hex(&bytes))?,
+                    Ok(None) => writeln!(out, "OK 1\nN")?,
+                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
+                },
+                _ => writeln!(out, "ERR invalid cm-get args")?,
+            },
+            "cm-set" => match (
+                parts.next().map(decode_hex),
+                parts.next().map(decode_hex),
+                parts.next().map(decode_hex_bytes),
+            ) {
+                (Some(Ok(svc)), Some(Ok(acct)), Some(Ok(val))) => {
+                    match credential_set(&svc, &acct, &val) {
+                        Ok(()) => writeln!(out, "OK 0")?,
+                        Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
+                    }
+                }
+                _ => writeln!(out, "ERR invalid cm-set args")?,
+            },
+            "cm-del" => match (parts.next().map(decode_hex), parts.next().map(decode_hex)) {
+                (Some(Ok(svc)), Some(Ok(acct))) => match credential_delete(&svc, &acct) {
+                    Ok(()) => writeln!(out, "OK 0")?,
+                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
+                },
+                _ => writeln!(out, "ERR invalid cm-del args")?,
             },
             _ => writeln!(out, "ERR unknown command")?,
         }
