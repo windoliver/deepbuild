@@ -1,6 +1,6 @@
 {
   "format": 1, "profile": "figure", "title": "Greenhouse: grow the vine along the trellis",
-  "description": "Four document controls set the greenhouse: a toggle lights the lamp, a slider waters, a choice picks the seed and stages pick the season. The vine grows only with the lamp on, the water between four and six and the season summer; a faster seed grows it faster.",
+  "description": "Four document controls set the greenhouse: a toggle lights the lamp, a slider waters, a choice picks the crop and stages pick the season, each season its own camera shot. The vine grows only with the lamp on and the water between four and six; a faster crop grows it faster. Summer looks closer at the vine.",
   "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
   "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
   "controls": {
@@ -8,7 +8,7 @@
     "water": {"kind": "slider", "class": "document", "label": "Water", "role": "slider", "range": [0, 10], "default": 0, "increment": 1},
     "crop": {"kind": "choice", "class": "document", "label": "Crop", "role": "radiogroup", "options": ["bean", "pea", "melon"]},
     "season": {"kind": "stages", "class": "document", "label": "Season", "role": "tablist", "default": "spring",
-      "stages": {"spring": {"label": "Spring", "keys": ["s"]}, "summer": {"label": "Summer", "keys": ["u"]}}}
+      "stages": {"spring": {"label": "Spring", "keys": ["s"], "shot": "wide"}, "summer": {"label": "Summer", "keys": ["u"], "shot": "near"}}}
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
@@ -17,13 +17,17 @@
     "trellis": {"id": "trellis", "kind": "rect@1", "name": "Trellis", "order": "a1", "params": {"box": [40, 86, 240, 2], "paint": {"fill": {"role": "ink"}}}},
     "vine": {"id": "vine", "kind": "rect@1", "name": "Vine", "order": "a2", "params": {"box": [40, 84, 0, 6], "paint": {"fill": {"role": "accent"}}}},
     "bloom": {"id": "bloom", "kind": "star@1", "name": "Bloom", "order": "a3", "at": {"pos": [40, 87, 0]}, "params": {"center": [0, 0], "points": 5, "outer_r": 9, "inner_r": 4, "paint": {"fill": {"role": "ink"}}}},
-    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 11, "box": {"w": 296, "h": 18}, "text": "Light the lamp, water it and wait for summer."}},
-    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "2618140097f894eeea88057fcd007ba52a968e1a804e2d205c68a60077e0fa3c", "reads": ["lamp", "water", "crop", "season"], "writes": {"h": {"type": "f64"}, "lit": {"type": "f64"}, "won": {"type": "i32"}}}}
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 11, "box": {"w": 296, "h": 18}, "text": "Light the lamp and water it; summer looks closer."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "d899283e95dabea52264195d0c926a9e5e4e44365a5776d07f7c96bae792ca3b", "reads": ["lamp", "water", "crop"], "writes": {"h": {"type": "f64"}, "lit": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "shots": {
+    "wide": {"camera": "cam", "move": "hold", "target": [160, 90, 0]},
+    "near": {"camera": "cam", "move": "hold", "target": [200, 90, 0]}
   },
   "drivers": {
     "glow": {"target": "items/glow/adjust/opacity", "expr": "0.15 + 0.85 * l", "vars": {"l": "game.lit"}},
     "vine": {"target": "items/vine/params/box/2", "expr": "2.4 * h", "vars": {"h": "game.h"}},
     "bloom": {"target": "items/bloom/at/pos/0", "expr": "40 + 2.4 * h", "vars": {"h": "game.h"}}
   },
-  "assets": {"game_program": {"sha256": "2618140097f894eeea88057fcd007ba52a968e1a804e2d205c68a60077e0fa3c", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+  "assets": {"game_program": {"sha256": "d899283e95dabea52264195d0c926a9e5e4e44365a5776d07f7c96bae792ca3b", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
 }

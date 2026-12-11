@@ -299,7 +299,11 @@ impl Hub<'_> {
             }
             entries.push(json!({"entry": entry, "examples": examples, "smallest": smallest}));
         }
-        let verdict = if uncovered.is_empty() { "PASS" } else { "FAIL" };
+        let verdict = match (entries.is_empty(), uncovered.is_empty()) {
+            (true, _) => "BLOCKED",
+            (false, true) => "PASS",
+            (false, false) => "FAIL",
+        };
         json!({"module_set": set, "part": part, "issue": issue, "verdict": verdict,
             "uncovered": uncovered, "entries": entries})
     }

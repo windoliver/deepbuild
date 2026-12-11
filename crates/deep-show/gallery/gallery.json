@@ -1400,7 +1400,7 @@
     },
     {
       "file": "input_01_greenhouse.json",
-      "hash": "e55a857ee935b619299002971179b9ead40e7cd5acf435b4c719206387412b80",
+      "hash": "d069176d4b0963ef7cbf9e6b7fa8bfff36400da958ce305213859a5c35e305d4",
       "title": "Greenhouse: grow the vine along the trellis",
       "steps": 720,
       "words": [
@@ -1416,9 +1416,9 @@
       "golden": {
         "step": 300,
         "deep_hash": {
-          "game": "3e88c1aa8945d2d6"
+          "game": "93824929edb553a8"
         },
-        "frame": "d5d96eda19af9429e6b681fb975d08289785d466974cbb501baeb229c25083a8",
+        "frame": "5f84baf6dcaff59d6c75b3fc486a1e2f6529eea6ae9f20ae6d3e79c74cfb93c3",
         "regression_only": true
       },
       "goal": {
@@ -1440,12 +1440,6 @@
                 5
               ]
             ],
-            "season": [
-              [
-                2.5,
-                1
-              ]
-            ],
             "crop": [
               [
                 2,
@@ -1458,7 +1452,7 @@
     },
     {
       "file": "input_02_safe.json",
-      "hash": "45f106ca380007030430b47f7e3fbbc15b45a3a9b4c938cd555713927c59a93c",
+      "hash": "881251c79adada0d9b40f305fcbe551f4dd923e49868f9f4f17a7ece682a1761",
       "title": "Safe: turn the dial to the notch, slide the bolt, open",
       "steps": 720,
       "words": [
@@ -1568,7 +1562,7 @@
     },
     {
       "file": "input_04_signal.json",
-      "hash": "6ad9433de31a9d8ac2c6a7495c81d48437f69ceb15adeaad6caac75d41576983",
+      "hash": "e89d24991fa8c55c431e239c452edbf0653cff051c8a572880431c87ded568f8",
       "title": "Signal: power the gate and type the word",
       "steps": 720,
       "words": [
@@ -1584,7 +1578,7 @@
       "golden": {
         "step": 300,
         "deep_hash": {
-          "game": "2efde38435c0e817"
+          "game": "23993998fde0896d"
         },
         "frame": "a76218fbaadfb5ce8dbf7d120cf49badd15ab837a345b174b72336e1dfd2ead5",
         "regression_only": true

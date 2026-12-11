@@ -1,6 +1,6 @@
 {
   "format": 1, "profile": "figure", "title": "Safe: turn the dial to the notch, slide the bolt, open",
-  "description": "A turn control spins the dial, whose needle runs along the scale; a drag_along control slides the bolt along its track; a press opens the door, and a hover control watches the door in the view. The door opens only with the needle on the seeded notch and the bolt drawn back.",
+  "description": "A turn control spins the dial, whose needle runs along the scale; a drag_along control slides the bolt along its track; a press opens the door, and a hover control watches the door in the view. The door opens only with the needle on the notch and the bolt drawn back.",
   "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
   "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
   "controls": {
