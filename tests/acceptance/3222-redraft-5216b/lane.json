@@ -1,1 +1,0 @@
-{ "alone": true, "why": "timing: each test starts a hub through the spike harness and holds its one canvas core busy for several seconds; the held calls must be the only ones on that core, and a run beside other suites only slows the hub past its deadlines" }
