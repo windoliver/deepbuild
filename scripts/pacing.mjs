@@ -21,6 +21,7 @@ const SETTLED_GAP_MS = 500;
 const WINDOW = [80, 80, 960, 640];
 const PROJECTS = ['atlas', 'beacon', 'cinder', 'delta', 'ember', 'fjord'];
 const PER_PROJECT = 15;
+const QUIET = 'aspen-yard';
 const GRANT_WAIT_MIN = 10;
 const AGENT = 'claude-code';
 
@@ -97,6 +98,7 @@ function probeIn(dir) {
   if (made.status !== 0) throw new Stop('BLOCKED', `swiftc couldn't build the lane's probe: ${made.stderr.slice(0, 600)}`);
   return (...args) => {
     const r = spawnSync(bin, args.map(String), { encoding: 'utf8', timeout: 60_000 });
+    if (r.status === 3) throw new Stop('BLOCKED', r.stderr.trim());
     if (r.status !== 0) throw Error(`pacing-probe ${args.join(' ')}: ${r.stderr}`);
     return JSON.parse(r.stdout.trim().split('\n').at(-1));
   };
@@ -139,18 +141,18 @@ async function seedWorld(dir) {
   const { openRecord, ulid } = await import(pathToFileURL(join(ROOT, 'packages/record/dist/index.js')).href);
   const { openAsks, askSources } = await import(pathToFileURL(join(ROOT, 'packages/asks/dist/index.js')).href);
   const sessions = [];
-  const projects = [...PROJECTS, 'gamma-yard'];
+  const projects = [...PROJECTS, QUIET];
   for (const project of projects) {
     const folder = join(dir, 'work', project);
     mkdirSync(folder, { recursive: true });
     execFileSync('git', ['init', '-q'], { cwd: folder, env: { PATH: process.env.PATH, HOME: folder, GIT_CONFIG_NOSYSTEM: '1' } });
-    const count = project === 'gamma-yard' ? 2 : PER_PROJECT;
+    const count = project === QUIET ? 2 : PER_PROJECT;
     for (let i = 0; i < count; i++) {
       const id = randomUUID();
       const transcript = join(home, '.claude/projects', folder.replace(/[^A-Za-z0-9]/g, '-'), `${id}.jsonl`);
       mkdirSync(join(transcript, '..'), { recursive: true });
       writeFileSync(transcript, `${JSON.stringify({ type: 'user', sessionId: id, cwd: folder, message: { role: 'user', content: 'start' } })}\n`);
-      sessions.push({ id, project, folder, transcript, title: `${project} part ${i + 1}: keep the ${['cart', 'index', 'queue', 'ledger', 'cache'][i % 5]} in step`, quiet: project === 'gamma-yard' });
+      sessions.push({ id, project, folder, transcript, title: `${project} part ${i + 1}: keep the ${['cart', 'index', 'queue', 'ledger', 'cache'][i % 5]} in step`, quiet: project === QUIET });
     }
   }
   let now = Date.now() - (sessions.length + 2) * 60_000;
@@ -182,7 +184,7 @@ async function seedWorld(dir) {
   }
   const version = JSON.parse(readFileSync(join(ROOT, 'packages/cli/package.json'), 'utf8')).version;
   writeFileSync(join(root, 'setup-finished.json'), JSON.stringify({ version }));
-  return { home, sessions, asks: handles, live: sessions.filter((s) => !s.quiet).at(-1) };
+  return { home, sessions, asks: handles, live: sessions[handles.length] };
 }
 
 async function startHub(home) {
@@ -208,7 +210,7 @@ async function startHub(home) {
 function hookEvent(ctx, s, event, extra = {}) {
   const payload = { session_id: s.id, transcript_path: s.transcript, cwd: s.folder, hook_event_name: event, permission_mode: 'default', ...extra };
   const child = start(join(TARGET, 'debug', 'deep-hook'), [AGENT, event], { env: cleanEnv(ctx.world.home), stdio: ['pipe', 'ignore', 'ignore'] });
-  child.stdin.end(JSON.stringify(payload));
+  child.stdin.on('error', () => undefined).end(JSON.stringify(payload));
   return new Promise((resolve) => child.once('exit', resolve));
 }
 
@@ -217,7 +219,7 @@ function frameLines(path, offset = 0) {
   return readFileSync(path, 'utf8').split('\n').filter(Boolean).flatMap((line) => {
     try {
       const f = JSON.parse(line);
-      return [{ ...f, armed_ns: f.armed_ns + offset, vsync_ns: f.vsync_ns + offset, presented_ns: f.presented_ns + offset }];
+      return [{ ...f, armed_ns: f.armed_ns + offset, presented_ns: (f.presented_ns > 0 ? f.presented_ns : f.handled_ns) + offset, metal_timed: f.presented_ns > 0 }];
     } catch {
       return [];
     }
@@ -272,8 +274,15 @@ function at(ctx, pid, id) {
 const press = (ctx, pid, id) => {
   if (!ctx.probe('press', pid, id).pressed) throw new Stop('BLOCKED', `the app's ${id} took no press`);
 };
-const hover = (ctx, pid, id) => ctx.probe('hover', pid, ...at(ctx, pid, id));
+const hover = async (ctx, pid, id) => {
+  ctx.probe('hover', pid, ...at(ctx, pid, id));
+  await sleep(250);
+};
 const sessionRow = (s) => `session:${s.id}`;
+const scroll = (ctx, pid, dy) => {
+  ctx.probe('front', pid);
+  ctx.probe('scroll', pid, ...at(ctx, pid, 'list'), dy, 120, 4);
+};
 
 async function follow(ctx, s, ms) {
   const until = Date.now() + ms;
@@ -288,7 +297,7 @@ async function follow(ctx, s, ms) {
 
 function journeySteps(name, ctx) {
   const w = ctx.world;
-  const other = w.sessions.find((s) => !s.quiet && s !== w.live);
+  const other = w.sessions[w.asks.length + 1];
   const liveTurn = [
     ['open page', async (pid) => press(ctx, pid, sessionRow(w.live))],
     ['follow', async () => follow(ctx, w.live, 5000)],
@@ -296,15 +305,15 @@ function journeySteps(name, ctx) {
   const hold = ['hold', async () => sleep(3000)];
   const steps = {
     'scroll-list': [
-      ['scroll down', async (pid) => ctx.probe('scroll', pid, ...at(ctx, pid, 'list'), 2400, 120, 4)],
-      ['scroll up', async (pid) => ctx.probe('scroll', pid, ...at(ctx, pid, 'list'), -2400, 120, 4)],
+      ['scroll down', async (pid) => scroll(ctx, pid, 2400)],
+      ['scroll up', async (pid) => scroll(ctx, pid, -2400)],
     ],
     'open-session': [['press row', async (pid) => press(ctx, pid, sessionRow(other))]],
     'follow-live-turn': liveTurn,
     'follow-live-turn-busy': liveTurn,
     'needs-you': [['open', async (pid) => press(ctx, pid, w.asks[0])], ['hover row', async (pid) => hover(ctx, pid, w.asks[1])], hold],
     session: [['open', async (pid) => press(ctx, pid, sessionRow(other))], ['hover row', async (pid) => hover(ctx, pid, sessionRow(w.live))], hold],
-    project: [['open', async (pid) => press(ctx, pid, 'quiet:gamma-yard')], ['hover row', async (pid) => hover(ctx, pid, sessionRow(other))], hold],
+    project: [['open', async (pid) => press(ctx, pid, `quiet:${QUIET}`)], ['hover row', async (pid) => hover(ctx, pid, sessionRow(other))], hold],
   };
   return steps[name];
 }
@@ -343,7 +352,7 @@ function backgroundWork(ctx, planted) {
       const [command, args] = w.command;
       const child = start(command, args, { cwd: ROOT, env: process.env, stdio: [w.input ? 'pipe' : 'ignore', 'ignore', 'ignore'] });
       children.add(child);
-      if (w.input) child.stdin.end(`${w.input}\n`);
+      if (w.input) child.stdin.on('error', () => undefined).end(`${w.input}\n`);
       await new Promise((resolve) => child.once('exit', resolve));
       children.delete(child);
     }
@@ -369,15 +378,16 @@ function settledAt(lines) {
 function measure(lines, marks, end) {
   const origin = marks[0].at;
   const stepOf = (f) => marks.filter((m) => m.at <= f.armed_ns).at(-1)?.name;
-  const frames = lines.filter((f) => f.armed_ns >= origin && f.armed_ns <= end);
+  const timed = lines.map((f, i) => ({ ...f, ms: (f.presented_ns - Math.max(f.armed_ns, lines[i - 1]?.presented_ns ?? f.armed_ns)) / 1e6 }));
+  const frames = timed.filter((f) => f.armed_ns >= origin && f.armed_ns <= end);
   let motion = 0;
   for (const m of marks) {
     const mine = frames.filter((f) => stepOf(f) === m.name);
     if (mine.length) motion += (Math.max(...mine.map((f) => f.presented_ns)) - Math.min(...mine.map((f) => f.armed_ns))) / 1e9;
   }
-  const late = frames.filter((f) => f.presented_ns - f.vsync_ns > LATE_REFRESHES * f.refresh_ns)
-    .map((f) => ({ step: stepOf(f), frame: f.frame, at_ms: round((f.presented_ns - origin) / 1e6), ms: round((f.presented_ns - f.vsync_ns) / 1e6) }));
-  const longest = frames.reduce((most, f) => Math.max(most, (f.presented_ns - f.vsync_ns) / 1e6), 0);
+  const late = frames.filter((f) => f.ms * 1e6 > LATE_REFRESHES * f.refresh_ns)
+    .map((f) => ({ step: stepOf(f), frame: f.frame, at_ms: round((f.presented_ns - origin) / 1e6), ms: round(f.ms) }));
+  const longest = frames.reduce((most, f) => Math.max(most, f.ms), 0);
   const motion_s = round(motion, 3);
   return { late, frames: frames.length, motion_s, late_per_s: round(motion_s > 0 ? late.length / motion_s : 0), longest_ms: round(longest), refresh_ms: frames.length ? round(frames[0].refresh_ns / 1e6) : null };
 }
@@ -432,15 +442,16 @@ function verdict(name, budget, runs, ctx, granted, warm = []) {
     return { claim: 'FAIL', why: `${name}: frame ${p.frame} (${p.step}) created the pipeline "${p.pipeline}" after the first settled frame${pipelines.length > 1 ? `, and ${pipelines.length - 1} more` : ''}` };
   }
   if (!budget) return { claim: 'FAIL', why: `${name} has no pacing budget in ${ctx.o.budgets}` };
-  if (!granted) return { claim: 'INCONCLUSIVE', why: `no grant: no timed grant came within ${GRANT_WAIT_MIN} minutes, so ${name}'s frame times count neither way` };
-  if (ctx.mode === 'reference' && !ctx.machine.reference) return { claim: 'INCONCLUSIVE', why: `${named(ctx.machine)} isn't a reference Mac` };
-  const unmet = conditions(ctx.machine);
-  if (unmet) return { claim: 'INCONCLUSIVE', why: `${unmet}, so ${name}'s frame times count neither way` };
   const loaded = runs.filter((r) => r.idle_cores === null || r.idle_cores < ctx.o.idleFloor);
-  if (loaded.length) {
-    const idle = Math.min(...loaded.map((r) => r.idle_cores ?? 0));
-    return { claim: 'INCONCLUSIVE', why: `under load: ${idle} idle cores of ${ctx.load.cores} in a run, below the lease's floor of ${ctx.o.idleFloor}; 1-minute load average ${ctx.load.load_1m}` };
-  }
+  const empty = runs.flatMap((r, i) => (r.frames ? [] : [i + 1]));
+  const unmet = [
+    empty.length ? `${empty.length > 1 ? 'runs' : 'run'} ${empty.join(', ')} presented no frame during the journey's steps` : null,
+    granted ? null : `no grant: no timed grant came within ${GRANT_WAIT_MIN} minutes`,
+    ctx.mode === 'reference' && !ctx.machine.reference ? `${named(ctx.machine)} isn't a reference Mac` : null,
+    conditions(ctx.machine),
+    loaded.length ? `under load: ${Math.min(...loaded.map((r) => r.idle_cores ?? 0))} idle cores of ${ctx.load.cores} in a run, below the lease's floor of ${ctx.o.idleFloor}; 1-minute load average ${ctx.load.load_1m}` : null,
+  ].filter(Boolean);
+  if (unmet.length) return { claim: 'INCONCLUSIVE', why: `${name}: ${unmet.join('; ')}, so its frame times count neither way` };
   const lates = runs.flatMap((r) => r.late);
   const steps = Object.entries(Object.groupBy(lates, (l) => l.step)).map(([step, ls]) => `${ls.length} in "${step}"`).join(', ');
   const said = `${lates.length} late frames over ${runs.length} runs${steps ? ` (${steps})` : ''}, up to ${Math.max(...runs.map((r) => r.late_per_s))} a second against ${budget.late_per_s}, longest ${Math.max(...runs.map((r) => r.longest_ms))} ms against ${budget.longest_ms} ms`;
@@ -460,11 +471,16 @@ async function journey(ctx, name, budget, granted) {
   const count = ctx.o.runs ?? budget.runs ?? 5;
   const judged = [];
   let warm = null;
-  for (let r = 0; r <= count; r++) {
-    process.stdout.write(`${name}: ${r ? `run ${r} of ${count}` : 'warm-up'}\n`);
-    const run = await runOnce(ctx, name);
-    if (r) judged.push(run);
-    else warm = run;
+  try {
+    for (let r = 0; r <= count; r++) {
+      process.stdout.write(`${name}: ${r ? `run ${r} of ${count}` : 'warm-up'}\n`);
+      const run = await runOnce(ctx, name);
+      if (r) judged.push(run);
+      else warm = run;
+    }
+  } catch (error) {
+    if (!(error instanceof Stop)) throw error;
+    return { name, claim: error.claim, why: `${name}: ${error.message}`, budget: { late_per_s: budget.late_per_s, longest_ms: budget.longest_ms }, runs: [], late_per_s: null, longest_ms: null, late: [], pipelines: [], work: [] };
   }
   const late = judged.flatMap((r) => r.late);
   const v = verdict(name, budget, judged, ctx, granted, warm.pipelines);
@@ -520,48 +536,42 @@ async function piece(ctx, [name, fixture], budget, granted) {
   return { name, claim, why, rung: after.rung ?? null, reason: after.reason ?? null, late_per_s: run.late_per_s, longest_ms: run.longest_ms, late: run.late, first_settled_ms: settledFrom(lines, spawned), peak_gpu_bytes: answer.live.peak_gpu_bytes ?? null };
 }
 
-function hudIntervals(stderr) {
-  const lines = stderr.split('\n').flatMap((line) => {
-    const m = /metal-HUD:\s*([-\d.,\s]+)/.exec(line);
+function hudLog(stderr) {
+  return stderr.split('\n').flatMap((line) => {
+    const m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+).*metal-HUD:\s*([-\d.,\s]+)/.exec(line);
     if (!m) return [];
-    const n = m[1].split(',').map(Number).filter(Number.isFinite);
-    return n.length > 4 ? [{ count: n[0], intervals: n.slice(3).filter((_, i) => i % 2 === 0) }] : [];
+    const n = m[3].split(',').map(Number).filter(Number.isFinite);
+    return n.length > 4 ? [{ at: new Date(`${m[1]}T${m[2]}`).getTime(), intervals: n.slice(3).filter((_, i) => i % 2 === 0) }] : [];
   });
-  return lines;
 }
 
 async function trace(ctx, name) {
   const launched = await launch(ctx, { MTL_HUD_ENABLED: '1', MTL_HUD_LOG_ENABLED: '1' });
-  const marks = [];
+  const clock = { wall: Date.now(), host: hostNs() };
   try {
-    for (const [step, act] of journeySteps(name, ctx)) {
-      marks.push({ name: step, at: hostNs() });
-      await act(launched.app.pid);
-    }
+    for (const [, act] of journeySteps(name, ctx)) await act(launched.app.pid);
     await quietFrames(launched.frames, SETTLED_GAP_MS, 3000);
     await sleep(1500);
   } finally {
     await stop(launched.app);
   }
-  const lines = frameLines(launched.frames);
-  const hud = hudIntervals(launched.stderr());
-  if (!hud.length) return { claim: 'BLOCKED', why: 'the Metal Performance HUD logged no frame', trace: { tool: 'Metal Performance HUD log', frames_lane: lines.length, frames_os: 0, intervals_lane: [], intervals_os: [], max_diff_ms: null, refresh_ms: null } };
+  const shown = frameLines(launched.frames, ctx.probe('clock').offset_ns).filter((f) => f.metal_timed);
+  const hud = hudLog(launched.stderr());
+  const refresh = shown[0] ? round(shown[0].refresh_ns / 1e6) : null;
+  if (!hud.length) return { claim: 'BLOCKED', why: 'the Metal Performance HUD logged no frame', trace: { tool: 'Metal Performance HUD log', frames_lane: shown.length, frames_os: 0, intervals_lane: [], intervals_os: [], max_diff_ms: null, refresh_ms: refresh } };
   const os = hud.flatMap((h) => h.intervals);
-  const framesOs = hud.at(-1).count;
-  const firstOs = framesOs - os.length;
-  const lane = lines.slice(1).map((f, i) => (f.presented_ns - lines[i].presented_ns) / 1e6);
-  const pairs = os.map((ms, i) => [firstOs + i - 1, ms]).filter(([k]) => k >= 0 && k < lane.length);
-  const spanOs = os.reduce((a, b) => a + b, 0);
-  const lastOsAt = lines[Math.max(0, firstOs - 1)]?.presented_ns + spanOs * 1e6;
-  const refresh = lines[0] ? lines[0].refresh_ns / 1e6 : null;
-  const framesLane = lines.filter((f) => f.presented_ns <= lastOsAt + (refresh ?? 0) * 0.5 * 1e6).length;
-  const diffs = pairs.map(([k, ms]) => Math.abs(round(lane[k]) - round(ms)));
+  const framesLane = shown.filter((f) => clock.wall + (f.presented_ns - clock.host) / 1e6 <= hud.at(-1).at).length;
+  const pairs = os.flatMap((ms, i) => {
+    const [before, frame] = [shown[i - 1], shown[i]];
+    return i > 0 && frame && frame.armed_ns < before.presented_ns ? [[round((frame.presented_ns - before.presented_ns) / 1e6, 3), round(ms)]] : [];
+  });
+  const diffs = pairs.map(([lane, ms]) => Math.abs(lane - ms));
   const max = diffs.length ? Math.max(...diffs) : null;
-  const ok = max !== null && refresh !== null && max <= refresh && Math.abs(framesLane - framesOs) <= 1;
+  const ok = max !== null && refresh !== null && max <= refresh && Math.abs(framesLane - os.length) <= 1;
   return {
     claim: ok ? 'PASS' : 'FAIL',
-    why: max === null ? 'no frame of the lane lines up with the HUD\'s' : `${name}: ${pairs.length} intervals compared, the largest difference ${round(max)} ms against one refresh of ${round(refresh)} ms; ${framesLane} frames in the lane's log and ${framesOs} in the HUD's`,
-    trace: { tool: 'Metal Performance HUD log', frames_lane: framesLane, frames_os: framesOs, intervals_lane: pairs.map(([k]) => round(lane[k])), intervals_os: pairs.map(([, ms]) => round(ms)), max_diff_ms: round(max), refresh_ms: round(refresh) },
+    why: max === null ? 'no back-to-back frame of the lane lines up with the HUD\'s' : `${name}: ${pairs.length} intervals between back-to-back frames compared, the largest difference ${round(max, 3)} ms against one refresh of ${refresh} ms; ${framesLane} frames shown in the lane's log and ${os.length} in the HUD's by its last line`,
+    trace: { tool: 'Metal Performance HUD log', frames_lane: framesLane, frames_os: os.length, intervals_lane: pairs.map(([lane]) => lane), intervals_os: pairs.map(([, ms]) => ms), max_diff_ms: round(max, 3), refresh_ms: refresh },
   };
 }
 

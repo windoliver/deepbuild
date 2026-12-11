@@ -130,8 +130,7 @@ mod mac {
 
         impl Target {
             #[unsafe(method(step:))]
-            fn step(&self, link: &CADisplayLink) {
-                crate::ui::frame_log::note_vsync(link.timestamp(), link.duration());
+            fn step(&self, _link: &CADisplayLink) {
                 (self.ivars())();
             }
         }

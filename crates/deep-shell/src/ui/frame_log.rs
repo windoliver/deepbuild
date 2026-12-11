@@ -12,7 +12,6 @@ use super::window::WindowId;
 
 struct Drawn {
     armed: i64,
-    vsync: i64,
     refresh: i64,
     pipelines: Vec<String>,
     gpu_bytes: u64,
@@ -27,7 +26,6 @@ static COMPILED: AtomicUsize = AtomicUsize::new(0);
 static COMPILE_NEXT: AtomicBool = AtomicBool::new(false);
 static COMPILE_ASKED: AtomicBool = AtomicBool::new(false);
 const HEARD_WITHIN: i64 = 100_000_000;
-static GRID: Mutex<Option<(i64, i64)>> = Mutex::new(None);
 // cache: entries one per window asked for a frame not yet drawn, bytes one i64 each
 static ARMED: Mutex<Option<HashMap<WindowId, i64>>> = Mutex::new(None);
 // cache: entries one per frame drawn and not yet presented, at most 240, bytes one Drawn each
@@ -51,12 +49,14 @@ pub fn open(path: &Path) -> std::io::Result<()> {
     let out = Arc::new(Mutex::new(BufWriter::new(File::create(path)?)));
     OPEN.store(true, Ordering::SeqCst);
     super::presentation::set_hook(Some(Arc::new(move |label, at| {
+        let handled = now_ns();
         let Some(drawn) = locked(&DRAWN).as_mut().and_then(|d| d.remove(&label)) else {
             return;
         };
         let line = serde_json::json!({
-            "frame": label, "armed_ns": drawn.armed, "vsync_ns": drawn.vsync,
-            "presented_ns": (at.max(0.) * 1e9).round() as i64, "refresh_ns": drawn.refresh,
+            "frame": label, "armed_ns": drawn.armed,
+            "presented_ns": (at.max(0.) * 1e9).round() as i64, "handled_ns": handled,
+            "refresh_ns": drawn.refresh,
             "pipelines": drawn.pipelines, "gpu_bytes": drawn.gpu_bytes,
         });
         let mut out = locked(&out);
@@ -68,15 +68,6 @@ pub fn open(path: &Path) -> std::io::Result<()> {
 
 pub(crate) fn logging() -> bool {
     OPEN.load(Ordering::Relaxed)
-}
-
-pub(crate) fn note_vsync(timestamp: f64, duration: f64) {
-    if logging() && duration > 0. {
-        *locked(&GRID) = Some((
-            (timestamp * 1e9).round() as i64,
-            (duration * 1e9).round() as i64,
-        ));
-    }
 }
 
 pub(crate) fn heard() {
@@ -135,14 +126,6 @@ pub fn peak_gpu_bytes() -> Option<u64> {
     Some(PEAK_GPU_BYTES.load(Ordering::Relaxed)).filter(|b| *b > 0)
 }
 
-fn first_vsync_from(armed: i64, grid: Option<(i64, i64)>) -> i64 {
-    match grid {
-        Some((at, every)) if every > 0 && armed <= at => at - (at - armed) / every * every,
-        Some((at, every)) if every > 0 => at + (armed - at + every - 1) / every * every,
-        _ => armed,
-    }
-}
-
 pub(crate) fn drawing(id: WindowId, display: Duration, device: &Wgpu) {
     let gpu_bytes = allocated(device);
     PEAK_GPU_BYTES.fetch_max(gpu_bytes, Ordering::Relaxed);
@@ -162,13 +145,10 @@ pub(crate) fn drawing(id: WindowId, display: Duration, device: &Wgpu) {
         .as_mut()
         .and_then(|a| a.remove(&id))
         .unwrap_or(now);
-    let grid = *locked(&GRID);
-    let refresh = grid.map_or(display.as_nanos() as i64, |(_, every)| every);
     let seq = SEQ.fetch_add(1, Ordering::SeqCst) + 1;
     let drawn = Drawn {
         armed,
-        vsync: first_vsync_from(armed, grid),
-        refresh,
+        refresh: display.as_nanos() as i64,
         pipelines,
         gpu_bytes,
     };
@@ -181,23 +161,12 @@ pub(crate) fn drawing(id: WindowId, display: Duration, device: &Wgpu) {
 
 #[cfg(test)]
 mod tests {
-    use super::{armed_at, first_vsync_from};
+    use super::armed_at;
 
     #[test]
     fn a_frame_is_armed_by_the_input_that_asked_for_it_when_that_came_after_the_last_frame() {
         assert_eq!(armed_at(5_000_000, 4_000_000, 3_000_000), 4_000_000);
         assert_eq!(armed_at(5_000_000, 2_000_000, 3_000_000), 5_000_000);
         assert_eq!(armed_at(200_000_000, 50_000_000, 0), 200_000_000);
-    }
-
-    #[test]
-    fn a_frame_is_due_at_the_first_vsync_at_or_after_its_arming() {
-        let grid = Some((1_000, 100));
-        assert_eq!(first_vsync_from(1_000, grid), 1_000);
-        assert_eq!(first_vsync_from(1_001, grid), 1_100);
-        assert_eq!(first_vsync_from(1_250, grid), 1_300);
-        assert_eq!(first_vsync_from(950, grid), 1_000);
-        assert_eq!(first_vsync_from(800, grid), 800);
-        assert_eq!(first_vsync_from(777, None), 777);
     }
 }

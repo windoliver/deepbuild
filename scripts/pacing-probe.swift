@@ -51,6 +51,14 @@ func windowAt(_ pid: pid_t, _ p: CGPoint) -> Int64 {
   }
   return 0
 }
+func ownerOnTop(_ p: CGPoint) -> (pid_t, String) {
+  let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+  for w in info where (w[kCGWindowLayer as String] as? Int) == 0 && (w[kCGWindowAlpha as String] as? Double ?? 0) > 0 {
+    guard let b = w[kCGWindowBounds as String] as? [String: Double], p.x >= b["X"]!, p.y >= b["Y"]!, p.x < b["X"]! + b["Width"]!, p.y < b["Y"]! + b["Height"]! else { continue }
+    return (w[kCGWindowOwnerPID as String] as? pid_t ?? 0, w[kCGWindowOwnerName as String] as? String ?? "a window")
+  }
+  return (0, "nothing")
+}
 func aimed(_ event: CGEvent, _ window: Int64) {
   event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: window)
   event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: window)
@@ -103,16 +111,23 @@ case "hover":
 case "scroll":
   let at = CGPoint(x: number(3), y: number(4))
   let (dy, steps, apart) = (number(5), Int(number(6)), useconds_t(number(7) * 1000))
-  let window = windowAt(pid(), at)
+  let (top, name) = ownerOnTop(at)
+  if top != pid() {
+    FileHandle.standardError.write(Data("\(name) covers the app's window at \(Int(at.x)),\(Int(at.y)), so a scroll there wouldn't reach the app".utf8))
+    exit(3)
+  }
+  let back = CGEvent(source: nil)?.location ?? at
+  CGWarpMouseCursorPosition(at)
+  usleep(30_000)
   let each = Int32((-dy / Double(steps)).rounded())
   for _ in 0..<steps {
-    guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: .pixel, wheelCount: 1, wheel1: each, wheel2: 0, wheel3: 0) else { die("no wheel event") }
+    guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .hidSystemState), units: .pixel, wheelCount: 1, wheel1: each, wheel2: 0, wheel3: 0) else { die("no wheel event") }
     event.location = at
-    aimed(event, window)
-    event.postToPid(pid())
+    event.post(tap: .cghidEventTap)
     usleep(apart)
   }
-  emit(["window": window])
+  CGWarpMouseCursorPosition(back)
+  emit(["window": windowAt(pid(), at)])
 default:
   die("unknown command \(args[1])")
 }
