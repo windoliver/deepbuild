@@ -4,7 +4,8 @@
 // the hub or, with it down, from its database. So every reader holds the same rows, words and order at one log_pos.
 import { basename } from 'node:path';
 import type { JsonValue } from '@deepbuild/contracts';
-import type { Connection, EventInput } from '@deepbuild/record';
+import { openAsks, type InboxRow } from '@deepbuild/asks';
+import type { RecordStore } from '@deepbuild/record';
 import { activePlant } from './plant.js';
 import { ulid } from './wire.js';
 import { SECTION } from './sections.js';
@@ -344,14 +345,17 @@ export function settle(before: ReadonlyMap<string, Placed>, built: readonly Row[
   return set;
 }
 
-export async function writeRows(record: { raw: Query; append(connection: Connection, event: EventInput): Promise<unknown> }, now: number, jobs: readonly RunningJob[] = []): Promise<void> {
+export const askInSight = (ask: InboxRow): boolean => ask.status === 'shown' || ask.status === 'later';
+
+export async function writeRows(record: RecordStore, now: number, jobs: readonly RunningJob[] = []): Promise<void> {
   const query: Query = (sql, values) => record.raw(sql, values);
   const readings = await sessionStates(query, now);
-  const open = ((await query("SELECT id FROM asks WHERE status IN ('open', 'later') ORDER BY created, id")) as { id: string }[]).map((a) => `ask:${a.id}`);
-  const built = await buildRows(query, readings, open);
+  const asks = await openAsks({ record, now: () => now, deliver: () => undefined });
+  const built = await buildRows(query, readings, (await asks.inbox()).filter(askInSight).map((a) => a.ask));
   const titles = distinctTitles(new Map(built.filter((r) => r.id.startsWith('session:')).map((r) => [r.id, r.title])));
+  const placed = [...settle(new Map(), built.map((r) => (titles.has(r.id) ? { ...r, title: titles.get(r.id)! } : r)), true), ...jobs.map(jobRow).map((row) => ({ order: orderOf(row), row }))];
   let ts = now;
-  for (const p of settle(new Map(), [...built.map((r) => (titles.has(r.id) ? { ...r, title: titles.get(r.id)! } : r)), ...jobs.map(jobRow)], true)) {
+  for (const p of placed) {
     ts += 1;
     await record.append({ writer: 'core', actor: 'you', scope: 'you', ...(p.row.session ? { session: p.row.session } : {}) }, { v: p.row.id.startsWith('job:') ? 2 : rowVersion(p.row), id: ulid(ts), kind: 'row.set', ts, data: { listed: true, order: p.order, ...p.row } as unknown as JsonValue });
   }

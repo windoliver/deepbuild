@@ -4,10 +4,9 @@
 //! notice among them. Every string a person sees there is read from the drawn window's text snapshot or the
 //! notification as posted, and judged against `contracts/plain-words.json`: a listed word or a stack trace on the
 //! card, the page, a notification, the end notice or a line bare `deep` prints (#3496) fails it, one line per string,
-//! naming the string and the plain word or the trace. A session's page and `deep status` keep the real names. Its
-//! second run is a record whose rows the hub writes, so a row in each state of the app's table and with each flag is
-//! drawn and judged, and a state or flag no row reaches fails it by name (#3497). With `DEEP_PLAIN_WORDS_DUMP=<file>`
-//! it writes every string it read, by surface, the page's rows' problems, and each state and flag with its rows.
+//! naming the string and the plain word or the trace. A session's page and `deep status` keep the real names. A
+//! second run draws rows the hub writes, in each state of the app's table and with each flag; one no row reaches fails
+//! by name (#3497). `DEEP_PLAIN_WORDS_DUMP=<file>` gets each string by surface, rows' problems, states' and flags' rows.
 //!
 //! `deep-plain-words`: exit 0 when nothing fails, 1 when a string does, 2 when the run can't be drawn.
 
@@ -147,11 +146,26 @@ mod lane {
             .collect();
         let mut flagged: BTreeMap<&str, Vec<&str>> =
             FLAGS.iter().map(|flag| (*flag, Vec::new())).collect();
+        let reads = |row: &Drawn| {
+            shown.iter().any(|item| {
+                item.surface == "page"
+                    && item.row.as_deref() == Some(row.id.as_str())
+                    && item.text.contains(states::shown(&row.word))
+            })
+        };
         for row in &drawn {
-            if let Some(rows) = reached.get_mut(row.word.as_str()) {
+            if let Some(rows) = reached
+                .get_mut(row.word.as_str())
+                .filter(|rows| reads(row) && !rows.contains(&row.id.as_str()))
+            {
                 rows.push(&row.id);
             }
-            if let Some(rows) = row.flag.as_deref().and_then(|flag| flagged.get_mut(flag)) {
+            if let Some(rows) = row
+                .flag
+                .as_deref()
+                .and_then(|flag| flagged.get_mut(flag))
+                .filter(|rows| !rows.contains(&row.id.as_str()))
+            {
                 rows.push(&row.id);
             }
         }
@@ -216,15 +230,15 @@ mod lane {
     }
 
     fn seeded(root: &Path, rows: &Path, now: Option<u64>) -> Result<String, String> {
-        let seeded = std::process::Command::new("node")
-            .current_dir(deep_replica::repo_root())
+        let mut seed = std::process::Command::new("node");
+        seed.current_dir(deep_replica::repo_root())
             .arg("crates/deep-replica/src/plain_words_seed.mjs")
             .arg(root.join("ledger.db"))
-            .arg(rows)
-            .arg(now.map(|now| now.to_string()).unwrap_or_default())
-            .arg(json!([{"key": "trailer", "kind": "Render the trailer", "tool": "ffmpeg", "started": now.unwrap_or(0).saturating_sub(300_000)}]).to_string())
-            .output()
-            .map_err(|why| format!("node: {why}"))?;
+            .arg(rows);
+        if let Some(now) = now {
+            seed.arg(now.to_string()).arg(json!([{"key": "trailer", "kind": "Render the trailer", "tool": "ffmpeg", "started": now.saturating_sub(300_000)}]).to_string());
+        }
+        let seeded = seed.output().map_err(|why| format!("node: {why}"))?;
         if !seeded.status.success() {
             return Err(format!(
                 "its rows don't reach a record: {}",
