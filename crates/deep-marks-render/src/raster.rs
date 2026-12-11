@@ -23,8 +23,8 @@ use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Blend, Drawn, Mark, Planted, Record, Rgb, Scope};
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
-    bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
-    stroke, Canvas, Scopes,
+    bez, brush, image_at, level_name, pixel_text, rasterizer, rect, sampler, settings, shape,
+    solid, solid_at, stroke, Canvas, Scopes,
 };
 use deep_shell::ui::label::{shape as shape_label, Label};
 use serde_json::{json, Map, Value};
@@ -357,11 +357,6 @@ impl<C: Glyphs> Painter<'_, C> {
         Ok(())
     }
 
-    fn text(&mut self, label: &Label, origin: [f64; 2], color: Rgb) {
-        let shaped = shape_label(label);
-        self.glyphs(&shaped, origin, (None, color), (&[], None));
-    }
-
     /// A shaped run's glyphs at `origin`, each in its run's role or the text's: one glyph run for
     /// each stretch of them in one face, size, slant and paint (#468: a drop's copy of the run is
     /// one more glyph run).
@@ -565,6 +560,7 @@ impl<C: Glyphs> Painter<'_, C> {
 
     fn mark(&mut self, mark: &Mark) -> Result<(), Value> {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(&mut self.ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,

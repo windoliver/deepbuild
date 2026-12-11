@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-first-launch.png",
+    "bytes": 253310,
+    "sha256": "53e220f7e069f688b1b47f6a61a3f01a9f8fa45d684d15a22492db7d9d575510",
+    "commit": "4db495e74936eb1b797949ad330a000b653ea1be"
+  },
+  {
+    "name": "after-older-hub.png",
+    "bytes": 217748,
+    "sha256": "214b08c472c4f0bc6be1b60dfbbe6a7c3b4df68df52d478065afa6aeb3785cb2",
+    "commit": "4db495e74936eb1b797949ad330a000b653ea1be"
+  },
+  {
+    "name": "after-set-up-hub-down.png",
+    "bytes": 165146,
+    "sha256": "6df13973daff498e924ca7ba771fe87e7281052f2b708c864ebe4b93beca5e72",
+    "commit": "4db495e74936eb1b797949ad330a000b653ea1be"
+  },
+  {
+    "name": "before-first-launch.png",
+    "bytes": 270538,
+    "sha256": "bec42f700e61cde5f24d473dc9b82c33ae47465bc9904c5bfee6b079e8247c90",
+    "commit": "4db495e74936eb1b797949ad330a000b653ea1be"
+  },
+  {
+    "name": "before-older-hub.png",
+    "bytes": 216292,
+    "sha256": "1476790dca64cd71fe3fe49a4bb4afaba30fad5ece82d929ab489809c04b4203",
+    "commit": "4db495e74936eb1b797949ad330a000b653ea1be"
+  },
+  {
+    "name": "before-set-up-hub-down.png",
+    "bytes": 165182,
+    "sha256": "4fddf81ba645fdadafdb7dd9aedf89f7d57a307a09cec92795d4f40a5bf10214",
+    "commit": "4db495e74936eb1b797949ad330a000b653ea1be"
+  }
+]
