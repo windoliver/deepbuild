@@ -397,7 +397,8 @@ export type Plant =
   | 'fix-record-without-proving-check'
   | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
-  | 'deep-show-rasterizes-each-drawn';
+  | 'deep-show-rasterizes-each-drawn'
+  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -558,6 +559,7 @@ const PLANTS: readonly string[] = [
   'permissions-instruction-files-only', 'permissions-drop-unmapped', 'env-redact-only',
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
   'deep-show-rasterizes-each-drawn',
+  'hub-process-open-to-runs', 'restart-token-open-to-runs',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
