@@ -144,9 +144,11 @@ function compile(root: Schema): Check {
         const item = node(schema.items as Schema);
         const min = num(schema, 'minItems');
         const max = num(schema, 'maxItems');
+        const unique = schema.uniqueItems === true;
         return (value, at, out) => {
           if (!Array.isArray(value)) return void out.push(issue('type', at, value));
           if ((min !== undefined && value.length < min) || (max !== undefined && value.length > max)) out.push(issue('length', at, value));
+          if (unique && new Set(value.map((v) => canonicalText(v as JsonValue))).size < value.length) out.push(issue('length', at, value));
           for (let i = 0; i < value.length; i++) item(value[i], `${at}/${i}`, out);
         };
       }
