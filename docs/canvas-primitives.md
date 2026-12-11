@@ -10499,6 +10499,8 @@ For: every film an agent makes from a one-line ask: at most one early question, 
 
 **Lands:** R1; R6 story numbers
 
+**As built (#1216):** The core's `certainty` module holds the marks. `depicts: real` and `disclosure {line, badges, min_cover, anchor}` sit on the envelope, and `certainty {kind, cite, accuracy {value, method}}` on an item, an assembly or a variant option's item. A part takes its own mark, else its nearest marked ancestor's, else the mark of the option that creates it. The honest-numbers row records each drawn part's mark under `certainty` and raises `certainty.unmarked`, `certainty.generated_as_record` (a generated asset, found by its `made_by` or its done job's output, marked measured or documented, naming the job's receipt) and `certainty.inputs_not_photos` (photo_rebuilt from a job whose inputs aren't only photographs). A `mesh.reference_chamfer` check measures a `mesh.asset@1` against a reference mesh by sha256; its mean distance in metres is the part's accuracy, and a typed value more than 1 mm from it raises `certainty.accuracy_differs`. The 3D module's `disclosure` reads a frame's object-ID target into each item's share of the frame and lists the kinds at or above `min_cover` in one `overlay.text@1` named `disclosure`, plus a badge in each overlay card whose anchor is inferred or generated and on screen. deep-show adds both per frame to eval's texts, render-back and export frames, and the film audit's frames, so the line is held to readable and hold. The web player reads its own ID target back after each 3D frame, draws the document at t with its variant picks (`variants::picks_at`, now shared with the hub), and keeps the line as the `disclosure` node of its accessibility tree.
+
 #### Determinism
 
 **Fields**
