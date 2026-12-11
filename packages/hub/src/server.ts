@@ -1287,7 +1287,7 @@ class Hub {
         for (const held of conn.subs) if (held.startsWith(`${conn.id}:${method}:`)) this.unsubscribe(conn, held);
         conn.subs.add(sub);
         this.subs.set(sub, { conn, id, queued: 0, bytes: 0, held: [], next: 0, since: Date.now() });
-        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, sub } }));
+        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, sub } }).finally(() => { if (!this.subs.has(sub)) this.core.post({ op: 'unsubscribe', sub }); }));
       }
       case 'stream.subscribe': {
         const sub = `${conn.id}:${JSON.stringify(id)}`;

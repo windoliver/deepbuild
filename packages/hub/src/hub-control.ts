@@ -276,8 +276,7 @@ export class HubControl {
       case 'agents.read': return this.options.services.agents.read();
       case 'agents.subscribe': return this.pushes.subscribeAgents(subOf(context));
       case 'terminal.subscribe':
-        if (params.session === null) return { subscribed: false };
-        if (typeof params.session !== 'string') throw refuse('required', '/params/session', 'Name the session whose terminal to subscribe to.', params.session);
+        if (params.session !== null && typeof params.session !== 'string') throw refuse('required', '/params/session', 'Name the session whose terminal to subscribe to.', params.session);
         return this.pushes.subscribeTerminal(subOf(context), params.session);
       case 'box.read': await this.options.kernel.ready; return this.options.services.box.reads(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
       case 'box.say': {

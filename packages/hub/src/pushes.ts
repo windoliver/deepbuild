@@ -55,12 +55,13 @@ export class Pushes {
     return { subscribed: true, agents: model };
   }
 
-  async subscribeTerminal(sub: string, session: string): Promise<Obj> {
+  async subscribeTerminal(sub: string, session: string | null): Promise<Obj> {
     if (!this.listening) {
       this.listening = true;
       this.o.played((call) => { if (!READS.has(String(call.call))) this.terminalsMoved(); });
     }
     this.replaces(sub, 'terminal.subscribe');
+    if (session === null) return { subscribed: false };
     this.terminals.delete(sub);
     const turn = {};
     this.waiting.set(sub, turn);
