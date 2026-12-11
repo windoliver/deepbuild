@@ -840,7 +840,7 @@ export class StopJudging {
     if (live.claim && live.claimTurn === live.turn && !live.workedSinceClaim) {
       // An agent paseo runs with no hooks of its own claims through deep_claim alone: its turn's end runs the gate on
       // that claim, the repo's spec checks at its commit (#55).
-      if (unseenTools(meta.agent) && !this.lanes.has(live.claim)) await this.paseoClaim(meta, live.claim);
+      if (unseenTools(meta.agent) && !this.lanes.has(live.claim)) await this.specClaim(meta, live.claim);
       return live;
     }
     // The head as the turn's last commits left it, read by the chain follow() started.
@@ -860,16 +860,28 @@ export class StopJudging {
 
   async ranFor(session: string, claim: string): Promise<void> {
     if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
-    this.ranClaims.add(claim);
     const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
     const s = this.options.state().sessions.get(session);
-    if (!row?.task || !s || !(await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim))) return;
+    if (!row?.task || !s) return;
+    const [locked] = await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [row.task]);
+    if (!locked && !(await this.specRan(s.cwd, claim))) return;
+    if (this.ranClaims.has(claim)) return;
+    this.ranClaims.add(claim);
+    if (locked) await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim);
+    else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim);
     await this.lanes.get(claim)?.catch(() => undefined);
     await this.options.services.gate.turnEnded(claim, [], this.options.services.now(), { session, origin: 'person', due: null, starter: 'claim' });
   }
 
-  /** A deep_claim of a session paseo's plugin gates, judged on the repo's spec at the claim's commit (#55). */
-  private async paseoClaim(meta: HookMeta, claim: string): Promise<void> {
+  private async specRan(cwd: string, claim: string): Promise<boolean> {
+    const base = (await headOf(cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
+    const checks = approvedChecks(await approvedSpec(cwd, base, this.options.services.record)).map((c) => c.check);
+    const ran = new Set(((await this.options.services.record.raw(`SELECT check_id FROM runs WHERE claim_id = ? AND ended IS NOT NULL`, [claim.slice('claim:'.length)])) as { check_id: string | null }[]).map((r) => r.check_id));
+    return checks.length > 0 && checks.every((c) => ran.has(c));
+  }
+
+  /** A deep_claim with no locked definition, of a session paseo's plugin gates or one deep_run ran every spec check for, judged on the repo's spec at the claim's commit (#55). */
+  private async specClaim(meta: HookMeta, claim: string): Promise<void> {
     const [row] = (await this.options.services.record.raw(`SELECT data FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { data: string }[];
     if (!row) return;
     const d = JSON.parse(row.data) as Obj;

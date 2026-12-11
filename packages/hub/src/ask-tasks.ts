@@ -765,9 +765,8 @@ export class AskTasks {
    * A claim on a task with a locked definition: a new claim.made, or, at the lock, the early claim given (`joins`),
    * which then runs the definition's checks beside the spec's it already ran.
    */
-  async judgeMade(session: string, agent: string, from: string, task_ref: string, claim: string): Promise<string | undefined> {
-    const [locked] = await this.o.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref]);
-    return locked ? this.judge(session, agent, from, task_ref, claim, false) : undefined;
+  judgeMade(session: string, agent: string, from: string, task_ref: string, claim: string): Promise<string> {
+    return this.judge(session, agent, from, task_ref, claim, false);
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
