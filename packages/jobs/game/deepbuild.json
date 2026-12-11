@@ -1,0 +1,30 @@
+{
+  "id": "deepbuild/game",
+  "version": "1.0.0",
+  "digest": "d1:876c364b37ee22e349b0e5e35c32f7fadd9e397bde9b29bb40d5b0c9fc9ec3a5",
+  "checks": [
+    "asset.game",
+    "atlas.texels"
+  ],
+  "jobs": [
+    "asset.game",
+    "atlas"
+  ],
+  "job_tools": [
+    {
+      "kind": "asset.game",
+      "tool": "asset-game@1.0.0"
+    },
+    {
+      "kind": "atlas",
+      "tool": "game-atlas@1.0.0"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}

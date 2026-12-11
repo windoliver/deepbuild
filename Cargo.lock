@@ -1437,6 +1437,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-game-check"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-loop",
+ "deep-physics-rapier",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [

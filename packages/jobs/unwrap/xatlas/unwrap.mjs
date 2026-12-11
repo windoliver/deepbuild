@@ -92,7 +92,7 @@ export async function unwrap(params, bytes) {
     charts: charts.map(({ chart, item, faces, uv, world }) => ({ chart, item, faces, density: Math.sqrt(uv / world) })),
     excluded, resolution: res, padding: params.padding, texel_density: params.texel_density, extent_px: extent,
   };
-  return { mesh: writePlaced(mesh.glb.json, mesh.items, mesh.primitives, groups), receipt: Buffer.from(`${json(receipt)}\n`) };
+  return { mesh: writePlaced(mesh.glb.json, mesh.items, mesh.primitives, groups, mesh.glb.bin), receipt: Buffer.from(`${json(receipt)}\n`) };
 }
 
 const chunks = [];

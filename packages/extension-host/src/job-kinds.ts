@@ -23,6 +23,7 @@ export interface JobKind {
   runner?: boolean;
   outside?: boolean;
   pick?: { pictures: string[]; when?: string; question: string };
+  expand?: boolean;
 }
 export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
@@ -167,6 +168,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
   if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
+  if (k.expand !== undefined && typeof k.expand !== 'boolean') throw Error(`the job kind ${kind}'s expand is true for a kind whose tool first plans the jobs its inputs come from`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   const pick = k.pick;
   if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, question, when}: the outputs a person's pick shows, by name, the question it asks, and the params' boolean or object it is asked for`);
