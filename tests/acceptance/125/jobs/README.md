@@ -44,7 +44,8 @@ The loopback provider speaks the brief's wire contract: `POST /v1/<stage>` answe
 `authorization: Bearer <the key>`, `GET /v1/tasks/<id>` answers running (with an optional `Retry-After`) then
 succeeded with signed URLs on its own host, and each `/files/<task>/<name>?sig=…` answers once, then 403, as it does
 for every file after `lapse()`. It records every request with its time, which is what the tests read for "nothing
-reached the provider", "downloaded once" and the poll gaps.
+reached the provider", "downloaded once" and the poll gaps. "Nothing reached the provider" is read once the hub has
+answered the run, never after a span of time: a run's calls go out before its reply.
 
 ## How to run
 
@@ -74,7 +75,9 @@ the tree its own `CARGO_TARGET_DIR` or none (the worktree's `target/`). Each tes
 - AC2: the issue budget comes from a draft with one paid requirement priced $0.30 (325's `live` check), so the
   session's task's `budget.issue` ask, answered yes, gives a budget under the mesh's $0.40. The session's `deep mcp`
   is reached by catching 325's private agent when the session is made. "A session whose claim names a task" is read
-  as the session started on that item. The held test takes the ask's `allow` option, or `run`.
+  as the session started on that item. The held test takes the ask's `allow` option, or `run`. A call made while the
+  run was held, but sent late, is read once the run your yes allows has answered: every submit the provider got by
+  then must be that run's own call, not one it joined, found in the cache or found in the call journal.
 - AC3: "no document holds a provider URL" is read as: no signature the provider handed out appears in the reply, in a
   kept output (a .glb's JSON or the record's text) or in any event of the record.
 - AC4: the clauses' words, the region `DE` for the EU exclusion, and `US` for the use test.

@@ -1,6 +1,6 @@
 import { ATLAS, HEAD_FACES, accessorBytes, baseColorImage, bigGrid, character, fanAndSquares, imageOf, insideHead, pngOf, quadGrid, regeneratedMap, sourceMap, unpackGlb, type Glb, type Json } from './gltf.ts';
 import {
-  PLUGIN_ID, PRICE, TOOL, allEvents, decoded, deep, eventsAfter, file, isObject, job, lastPos, meshArgs, onMesh, openWorld, outputOf, quiet, sha256, shaOf, show, statusOf,
+  PLUGIN_ID, PRICE, TOOL, allEvents, decoded, deep, eventsAfter, file, isObject, job, lastPos, meshArgs, onMesh, openWorld, outputOf, sha256, shaOf, show, statusOf,
   stored, testPlugin, type World,
 } from './helpers.ts';
 
@@ -22,7 +22,7 @@ export async function judgeQuad(plant?: string): Promise<string[]> {
   const rigsBefore = w.provider.submits.filter((s) => s.stage === 'rig').length;
   const from = w.provider.hits.length;
   const refused = await job(w, onMesh('rig', {}, { sha256: shaOf(lowRun, 'mesh') }));
-  const hits = await quiet(w, from);
+  const hits = w.provider.hits.slice(from);
   const reason = String(refused.value.reason ?? '');
   if (refused.value.status !== 'failed' || refused.value.check !== 'mesh.quad_ratio' || refused.value.outcome !== 'failed') out.push(`the rig of a mesh with quad ratio 0.25 isn't refused by the input check mesh.quad_ratio: ${brief(refused)}`);
   if (!reason.includes('0.25') || !/remesh/.test(reason) || !/quad/.test(reason)) out.push(`the rig's refusal doesn't name the ratio 0.25 and a remesh in quad mode as the fix: ${reason.slice(0, 600)}`);
@@ -154,7 +154,7 @@ export async function judgeUnknownAxis(plant?: string): Promise<string[]> {
   for (const [kind, params] of [['rig', {}], ['animate', { motion: { action: 'waves', duration: 2 } }]] as const) {
     const from = w.provider.hits.length;
     const r = await job(w, onMesh(kind, params, { path }));
-    const hits = await quiet(w, from);
+    const hits = w.provider.hits.slice(from);
     if (r.value.status !== 'BLOCKED' || r.value.check !== 'mesh.forward' || !JSON.stringify(r.value.cause ?? '').includes(sha)) out.push(`the ${kind} call on ${sha}, a mesh with no recorded forward axis, isn't BLOCKED by mesh.forward naming it: ${brief(r)}`);
     if (hits.length) out.push(`the ${kind} call on ${sha}, a mesh with no recorded forward axis, reached the provider: ${hits.map((h) => `${h.method} ${h.path}`).join(', ')}`);
   }

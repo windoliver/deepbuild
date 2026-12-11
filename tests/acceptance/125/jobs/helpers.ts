@@ -36,9 +36,7 @@ export const SECRET = `acceptance-125-${randomBytes(8).toString('hex')}`;
 export const LICENSE = 'LicenseRef-hosted-paid-plan';
 export const PRICE: Record<string, number> = { mesh: 0.4, texture: 0.2, rig: 0.1, animate: 0.06, drawing: 0.08 };
 export const CREDITS: Record<string, number> = { mesh: 20, texture: 10, rig: 5, animate: 3, drawing: 4 };
-export const WINDOW_MS = 3000;
 
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 export const show = (v: unknown, most = 1200): string => (JSON.stringify(v) ?? 'undefined').slice(0, most);
 export const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -164,14 +162,17 @@ async function startHub(base: Base, env: Record<string, string | undefined>): Pr
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err = (err + d).slice(-8000)));
   const exit = new Promise<void>((resolve) => child.on('exit', () => resolve()));
+  let bound: ReturnType<typeof setTimeout> | undefined;
   const ready = await Promise.race([
     new Promise<Json | undefined>((resolve) => child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
       if (out.includes('\n')) { try { resolve(JSON.parse(out.split('\n')[0]!) as Json); } catch { resolve(undefined); } }
     })),
     exit.then(() => undefined),
-    sleep(300_000).then(() => undefined),
+    // deadline: a hub that never prints its ready line makes the world BLOCKED instead of hanging the test
+    new Promise<undefined>((resolve) => { bound = setTimeout(() => resolve(undefined), 300_000); }),
   ]);
+  clearTimeout(bound);
   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't start${env.DEEP_HUB_PLANT ? ` with DEEP_HUB_PLANT=${env.DEEP_HUB_PLANT}` : ''}: ${out.slice(0, 400)} ${err.slice(-1500)}`);
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket ?? join(base.root, 'hub.sock')), home: base.home, root: base.root, child, exit, plant: env.DEEP_HUB_PLANT, stderr: () => err };
 }
@@ -184,6 +185,7 @@ export function deep(w: { base: Base }, args: string[], timeoutMs = 1_800_000): 
     let out = '';
     child.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d));
     child.stderr!.setEncoding('utf8').on('data', (d: string) => (out += d));
+    // deadline: a CLI call that never exits is stopped by its PID, so its caller gets an answer instead of a hang
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, out: out.slice(-3000) }); });
   });
@@ -322,11 +324,6 @@ export function file(w: World, name: string, bytes: Buffer): string {
 export const eventsAfter = async (w: World, since: number): Promise<Ev[]> => (await allEvents(w.hub)).filter((e) => e.log_pos > since);
 export { allEvents, lastPos, answered };
 
-export async function quiet(w: World, from: number): Promise<Hit[]> {
-  await sleep(WINDOW_MS);
-  return w.provider.hits.slice(from);
-}
-
 export function madeByFailures(o: Outcome, name: string, w: World, expect: { prompt?: string; kind: string; stages: string[] }): string[] {
   const out: string[] = [];
   const entry = outputOf(o, name);
@@ -391,7 +388,7 @@ export async function judgeHeld(plant?: string): Promise<string[]> {
   try { w = await openWorld({ rule: false, ...(plant ? { plant } : {}) }); } catch (e) { return [message(e)]; }
   const args = meshArgs('a lighthouse keeper with a lamp');
   const held = await job(w, args);
-  const early = await quiet(w, 0);
+  const early = w.provider.hits.slice(0);
   if (statusOf(held) !== 'held' || !/^ask:/.test(String(held.value.ask ?? ''))) out.push(`a paid mesh run with no standing rule and no answered ask isn't held on an ask: ${held.text.slice(0, 800)}`);
   if (early.length) out.push(`a paid call left the machine while its run was held on ${String(held.value.ask)}: the provider got ${early.map((h) => `${h.method} ${h.path}`).join(', ')}`);
   const ask = (await allEvents(w.hub)).find((e) => e.kind === 'ask.created' && `ask:${e.id}` === held.value.ask);
@@ -402,6 +399,10 @@ export async function judgeHeld(plant?: string): Promise<string[]> {
   if (statusOf(ran) !== 'done') out.push(`after your yes to ${String(held.value.ask)} the run isn't done: ${ran.text.slice(0, 800)}`);
   const before = w.provider.submits.filter((s) => s.at < answeredAt);
   if (before.length) out.push(`a paid call left the machine while its run was held on ${String(held.value.ask)}: ${before.length} submit${before.length === 1 ? '' : 's'} reached the provider before your answer`);
+  const receipt = isObject(ran.value.receipt) ? ran.value.receipt as Json : {};
+  const ownCalls = ['done', 'failed'].includes(statusOf(ran)) && receipt.cache !== 'hit' && receipt.joined !== true ? 1 : 0;
+  const submits = w.provider.submits.length;
+  if (submits > ownCalls) out.push(`a paid call left the machine while its run was held on ${String(held.value.ask)}: the provider got ${submits} submit${submits === 1 ? '' : 's'}, and the run after your yes made ${ownCalls} of them (${statusOf(ran)}, receipt ${show({ cache: receipt.cache ?? null, joined: receipt.joined ?? null })})`);
   return out;
 }
 
@@ -411,7 +412,7 @@ export async function judgeIssueBudget(plant?: string): Promise<string[]> {
   try { w = await openWorld({ budget: { usd: 0.3, item: 125 }, ...(plant ? { plant } : {}) }); } catch (e) { return [message(e)]; }
   const from = w.provider.hits.length;
   const r = await w.session!.job(meshArgs('a scout in a green cloak'));
-  const hits = await quiet(w, from);
+  const hits = w.provider.hits.slice(from);
   if (statusOf(r) !== 'BLOCKED' || r.value.budget === undefined || r.value.budget === null || !/^ask:/.test(String(r.value.ask ?? ''))) out.push(`a $0.40 mesh run over ${w.session!.task}'s issue budget of $0.30 isn't BLOCKED naming its budget and ask: ${r.text.slice(0, 800)}`);
   if (hits.length) out.push(`a $0.40 mesh run over ${w.session!.task}'s issue budget of $0.30 reached the provider: ${hits.map((h) => `${h.method} ${h.path}`).join(', ')}`);
   return out;
@@ -450,7 +451,7 @@ export async function judgeUrls(plant?: string): Promise<string[]> {
   w.provider.lapse();
   const from = w.provider.hits.length;
   const again = await job(w, args);
-  const hits = await quiet(w, from);
+  const hits = w.provider.hits.slice(from);
   if (statusOf(again) !== 'done' || again.value.receipt?.cache !== 'hit') out.push(`the rerun with the same key after the provider's URLs lapsed isn't a done cache hit: ${again.text.slice(0, 800)}`);
   for (const name of ['mesh', 'delivered', 'record']) if (shaOf(again, name) !== shaOf(first, name)) out.push(`the rerun's ${name} is ${shaOf(again, name)}, not ${shaOf(first, name)}`);
   if (hits.length) out.push(`the rerun with the same key went to the provider again (downloaded again): ${hits.map((h) => `${h.method} ${h.path}`).join(', ')}`);
@@ -470,7 +471,7 @@ export async function judgeRegion(plant?: string): Promise<string[]> {
   } catch (e) { return [message(e)]; }
   const since = await lastPos(w.hub);
   const r = await job(w, meshArgs('a market trader with a cart'));
-  const hits = await quiet(w, 0);
+  const hits = w.provider.hits.slice(0);
   const terms = isObject(r.value.terms) ? r.value.terms as Json : {};
   if (statusOf(r) !== 'refused' || !String(r.value.reason ?? '').includes(REGION_CLAUSE) || terms.clause !== REGION_CLAUSE || terms.region !== 'DE') out.push(`a provider whose terms exclude the EU wasn't refused for your region DE with its clause named ("${REGION_CLAUSE}"): ${r.text.slice(0, 800)}`);
   if (hits.length) out.push(`the run under terms that exclude your region DE reached the provider: ${hits.map((h) => `${h.method} ${h.path}`).join(', ')}`);
@@ -486,7 +487,7 @@ export async function judgeUse(plant?: string): Promise<string[]> {
     w = await openWorld({ region: 'US', descriptor: (d) => { d.terms = { regions: null, use: { only: ['research', 'evaluation'], clause: USE_CLAUSE } }; }, ...(plant ? { plant } : {}) });
   } catch (e) { return [message(e)]; }
   const r = await job(w, meshArgs('a beekeeper in a veil'));
-  const hits = await quiet(w, 0);
+  const hits = w.provider.hits.slice(0);
   const terms = isObject(r.value.terms) ? r.value.terms as Json : {};
   if (statusOf(r) !== 'refused' || !String(r.value.reason ?? '').includes(USE_CLAUSE) || terms.clause !== USE_CLAUSE || terms.use !== 'ship') out.push(`a provider whose terms allow research or evaluation only wasn't refused for use ship with its clause named ("${USE_CLAUSE}"): ${r.text.slice(0, 800)}`);
   if (hits.length) out.push(`the run for use ship under terms that allow research or evaluation only reached the provider: ${hits.map((h) => `${h.method} ${h.path}`).join(', ')}`);

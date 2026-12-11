@@ -1,4 +1,6 @@
-#125 part P (tests/acceptance/125/jobs), one run at the base commit 1c55869618feab0f3be243530e77e1e0ed6185f5.
+#125 part P (tests/acceptance/125/jobs), one run at the base commit 1c55869618feab0f3be243530e77e1e0ed6185f5,
+rerun on 2026-12-11 for the suite as returned once with its wait-ratchet findings (no fixed wait; "nothing reached the
+provider" read once the hub has answered). The rerun gave the same 26 failures for the same reasons as below.
 
 Command:
   PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/125/jobs --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
