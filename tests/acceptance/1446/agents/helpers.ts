@@ -147,6 +147,7 @@ function runAgent(argv: string[], env: NodeJS.ProcessEnv, cwd: string, stdin: st
     let out = '';
     child.stdout.setEncoding('utf8').on('data', (d: string) => (out += d));
     child.stderr.setEncoding('utf8').on('data', (d: string) => (out += d));
+    // deadline: a session that never exits is stopped by its PID, so the test reads its exit instead of hanging
     const timer = setTimeout(() => child.kill('SIGKILL'), 1_200_000);
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
     child.stdin.end(stdin);
