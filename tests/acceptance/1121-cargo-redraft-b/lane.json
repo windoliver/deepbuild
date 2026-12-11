@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: cargo.test.mjs runs the unit lane's cargo test over the whole workspace, which rebuilds every binary under target/ that other suites spawn", "slow": ["cargo.test.mjs"] }
