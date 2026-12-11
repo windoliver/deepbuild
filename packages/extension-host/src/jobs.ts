@@ -13,7 +13,7 @@ import { CORE, HostFiles, message, within } from './host-shared.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ServedJob } from './models.js';
 import { secretProxy, type SecretProxy } from './job-proxy.js';
-import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
+import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
   record: RecordStore; now(): number; runner: Runner | undefined;
@@ -436,12 +436,16 @@ export class JobTools {
         }
         ran[f.name] = Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, sha256Hex(b)]));
         written[f.name] = wrote;
-        const differing = Object.entries(f.expect).find(([name, text]) => !(wrote[name] && Buffer.from(wrote[name]).equals(Buffer.from(text, 'utf8'))));
+        const differing = Object.entries(f.expect).find(([name, want]) => !(wrote[name] && Buffer.from(wrote[name]).equals(fixtureBytes(want))));
         if (!differing) continue;
-        const [name, text] = differing;
+        const [name, want] = differing;
         const got = wrote[name];
-        const where = got && firstDifference(Buffer.from(got).toString('utf8'), text);
-        differs.push(where ? `at the fixture ${f.name}: its ${name} differs from the fixture's at ${where}` : `at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(text)}`);
+        if (typeof want !== 'string') {
+          differs.push(`at the fixture ${f.name}: it wrote ${got ? `${got.length} bytes with sha256 ${sha256Hex(got)}` : 'nothing'} for ${name}, where the fixture expects ${fixtureBytes(want).length} bytes with sha256 ${sha256Hex(fixtureBytes(want))}`);
+          continue;
+        }
+        const where = got && firstDifference(Buffer.from(got).toString('utf8'), want);
+        differs.push(where ? `at the fixture ${f.name}: its ${name} differs from the fixture's at ${where}` : `at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(want)}`);
       }
       for (const f of fixtures) differs.push(...unlisted(f.name, f.rows, written[f.name]!));
       if (differs.length) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification ${differs.join('; and ')}, and it doesn't join ${kind}`);

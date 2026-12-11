@@ -276,7 +276,7 @@ fn register_text(r: &mut Registrar) {
         ],
         &["text.run"],
     )
-    .applies(is_text)
+    .applies(|doc, id, item| is_text(doc, id, item) && crate::pixel::font_of(item).is_none())
     .run(shape);
     r.operator(
         "animate",
@@ -1186,6 +1186,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
         .applies(|_, _, item| crate::warp::reads_time(item))
         .run(warp_time);
     atlas_frame::register(r);
+    crate::pixel::register(r);
     r.code(
         relations::CYCLE,
         "Items placed by relation that read each other back, through relations or parents.",
@@ -1676,10 +1677,9 @@ fn replaced(v: &mut View<'_>, envelope: Key) -> Result<Option<Drawing>, OpError>
     }))
 }
 
-/// A text mark's font names a role the shaper bundles.
 fn check_font(drawn: &scene::Drawn) -> Result<(), OpError> {
     if let Mark::Text { item, spec, .. } = &drawn.mark {
-        if Role::parse(&spec.font).is_none() {
+        if Role::parse(&spec.font).is_none() && spec.pixel().is_none() {
             return Err(OpError::new(
                 "out_of_range",
                 format!("items/{item}/params/font"),
