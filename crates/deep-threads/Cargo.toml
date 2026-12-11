@@ -5,5 +5,10 @@ edition = "2021"
 license = "Apache-2.0"
 publish = false
 
+[features]
+# Issue #5297: the wrong pools DEEP_THREADS_PLANT selects (#4393), read only in a build with this feature, so no shipped
+# binary bends on the variable. It builds in release, where #4393's speedup and core cap are timed.
+env-plants = []
+
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }

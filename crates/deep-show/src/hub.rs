@@ -525,6 +525,7 @@ pub enum Planted {
     TwoCallsOnOneDocument,
     CheckBesidePatch,
     BesidePanics,
+    StatusColorsInDark,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -694,6 +695,7 @@ pub(crate) mod presented;
 mod reply;
 mod revise;
 mod schedule_options;
+mod session;
 mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
@@ -706,6 +708,7 @@ use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
+pub(crate) use session::planted as session_planted;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -1214,18 +1217,6 @@ impl<'a> Hub<'a> {
             }
         }
         issues
-    }
-
-    /// A new session for a document: its epochs from the scenario's start, the look's tokens
-    /// and the record's readings.
-    pub(crate) fn new_session(&self) -> DocSession {
-        let mut s = DocSession::new(
-            self.scenario.epoch_start,
-            deep_canvas_marks::modules::look_tokens(&self.look),
-        );
-        s.set_readings(self.readings());
-        s.set_decoded(self.media.recordings.clone());
-        s
     }
 
     /// The record as one frame reads it: every object's state and reading.

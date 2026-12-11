@@ -682,6 +682,7 @@ pub enum Planted {
     ProbeCopiesReportedErrors,
     MergeSharesByPositions,
     CollectionProxyIgnoresMemberEdit,
+    StatusColorsInDark,
 }
 
 impl Planted {
@@ -808,6 +809,7 @@ impl Planted {
             "host_cache_by_doc_id" => Planted::HostCacheByDocId,
             "host_check_once" => Planted::HostCheckOnce,
             "guard_to_grey" => Planted::GuardToGrey,
+            "status_colors_in_dark" => Planted::StatusColorsInDark,
             "loads_everything" => Planted::LoadsEverything,
             "slow_gpu_frame" => Planted::SlowGpuFrame,
             "flare_fixed_ghosts" => Planted::FlareFixedGhosts,

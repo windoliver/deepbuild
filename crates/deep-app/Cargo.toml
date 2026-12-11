@@ -291,3 +291,9 @@ path = "../../tests/acceptance/4416/arming.rs"
 name = "acceptance_4431"
 path = "../../tests/acceptance/4431/app/events.rs"
 harness = false
+
+# Issue #5014: the Agents page and the Terminal tab drawn from hub pushes with no poll, on a stand-in hub, written blind
+# in tests/acceptance/5014; acceptance.test.mjs runs it with the env-plants feature its planted twins need.
+[[test]]
+name = "acceptance_5014"
+path = "../../tests/acceptance/5014-redraft-lint/main.rs"

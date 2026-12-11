@@ -126,7 +126,7 @@ pub fn clash(
             continue;
         }
         let graded = graded(&roles.grade, color);
-        if let Some((state, _)) = look::clash(graded, status) {
+        if let Some((state, _)) = look::clash_in(graded, status, theme) {
             return Some(json!({
                 "ok": false, "code": "status_distance", "theme": theme, "role": role,
                 "state": state, "graded": format!("#{:02x}{:02x}{:02x}", graded[0], graded[1], graded[2]),
@@ -148,20 +148,20 @@ pub fn graded(grade: &Grade, color: [u8; 3]) -> [u8; 3] {
 /// One role's color against the status map: the look's refusal when it comes within the
 /// distance of a status color.
 pub fn role_clash(role: &str, color: [u8; 3], status: &Status, theme: &str) -> Option<Value> {
-    let (state, _) = look::clash(color, status)?;
+    let (state, _) = look::clash_in(color, status, theme)?;
     Some(json!({
         "ok": false, "code": "status_distance", "theme": theme, "role": role, "state": state,
         "reason": format!("the data role `{role}` comes within the status distance of {state}"),
     }))
 }
 
-/// The guard's inputs: the status colors in OKLab and the distance.
-pub fn guard_of(status: &Status, min_distance: f64, mode: Mode) -> Guard {
+/// The guard's inputs: the status colors in `theme` in OKLab and the distance.
+pub fn guard_of(status: &Status, theme: &str, min_distance: f64, mode: Mode) -> Guard {
     Guard {
         colors: STATES
             .iter()
             .map(|s| {
-                let c = status.colors[s];
+                let c = status.in_theme(theme)[s];
                 let lab = srgb_to_oklab(Srgb {
                     r: f64::from(c[0]) / 255.0,
                     g: f64::from(c[1]) / 255.0,
@@ -225,7 +225,7 @@ pub fn bindings(doc: &Value) -> Result<Vec<Binding>, Value> {
 /// refuses it; a cylinder's or a sphere's outline isn't drawn yet, so binding one is refused.
 pub fn strokes(
     scene: &mut Scene,
-    status: &Status,
+    (status, theme): (&Status, &str),
     bindings: &[Binding],
     states: &BTreeMap<String, String>,
 ) -> Result<(), Value> {
@@ -236,7 +236,7 @@ pub fn strokes(
         else {
             continue;
         };
-        let color = status.colors[state];
+        let color = status.in_theme(theme)[state];
         for solid in scene
             .layers
             .iter_mut()
@@ -453,11 +453,12 @@ pub fn layer(
     scene: &Scene,
     roles: &Look3,
     ink: [u8; 3],
-    status: &Status,
+    (status, theme): (&Status, &str),
     bindings: &[Binding],
     states: &BTreeMap<String, String>,
     text: &mut Text,
 ) -> Result<(Layer, Value, Value), Value> {
+    let colors = status.in_theme(theme);
     let refused = |code: &str, path: String| json!({"ok": false, "code": code, "path": path});
     let size = scene.size;
     let frame = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
@@ -498,7 +499,7 @@ pub fn layer(
                 format!("{path}/target: items/{} has no solid to mark", b.item),
             ));
         };
-        let color = status.colors[state];
+        let color = colors[state];
         let ink = if look::contrast(ink_role, color) >= look::contrast(ground, color) {
             ink_role
         } else {
@@ -590,7 +591,7 @@ pub fn layer(
                 LEGEND_SWATCH,
                 LEGEND_SWATCH,
             ];
-            let color = status.colors[state];
+            let color = colors[state];
             canvas.round_rect(swatch, 0.0, color);
             let origin = [
                 x0 + LEGEND_SWATCH + 6.0,
@@ -709,7 +710,7 @@ mod tests {
                 &scene,
                 &roles,
                 roles.role("ink").unwrap(),
-                &status,
+                (&status, "light"),
                 &bindings(&doc).unwrap(),
                 &states,
                 &mut Text::default(),
