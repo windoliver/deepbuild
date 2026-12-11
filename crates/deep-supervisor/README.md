@@ -11,7 +11,8 @@ The supervisor's native process reads and platform sandbox helper (#4483, #236, 
 - `src/linux.rs`: Linux `/proc` reads and subcommands (`scan`, `devices`, `landlock`).
 - `src/confine.rs`: Linux `confine` Landlock ruleset and seccomp-notify parent server.
 - `src/secret_service.rs`: the Linux Secret Service over the session bus, a D-Bus client of its own (no libsecret, so the musl builds stay static).
-- `src/windows.rs`: the Windows helper: job objects, Toolhelp32 process reads, named pipe ownership, AppContainer and low-integrity starts, the job pool's semaphore, and the Credential Manager's generic credentials.
+- `src/windows.rs`: the Windows helper: job objects, Toolhelp32 process reads, named pipe ownership, AppContainer and low-integrity starts, and the job pool's semaphore.
+- `src/windows/credentials.rs`: the Windows Credential Manager's generic credentials, the helper's secret store on Windows.
 - `src/cli.rs` and `src/main.rs`: CLI dispatch, `limit`, `probe` and the `pty` bridge call.
 - `build.rs` and `src/pty_bridge.c`: builds `packages/supervisor/native/pty.c` into the binary until #4384 retires `pty.c`.
 
