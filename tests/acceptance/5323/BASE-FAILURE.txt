@@ -1,0 +1,15 @@
+Base run of tests/acceptance/5323 at ded4ab3592: NOT RUN, INCONCLUSIVE
+
+Command, run twice on 2026-12-11 with Node 24.22.0, after npm ci and npm run build --workspaces under scripts/lease:
+
+  node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/5323 --no-file-parallelism --testTimeout=600000 first-refusal.test.ts no-asked-once.test.ts new-digest.test.ts granted-unasked.test.ts
+
+Both runs printed the same thing and started no test:
+
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+AGENTS.md caps testing at an hour, grant waits included, and never runs a test bare, so no file here has run at the
+base. tsc -p tests/acceptance/5323/tsconfig.json passed. The next job to get a grant runs the command above at the
+base and replaces this file with that output.
