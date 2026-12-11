@@ -463,12 +463,13 @@ export function showCall(args: Obj): Obj {
   const document = parse('document');
   const patch = parse('patch');
   if (document !== null && document !== undefined) out.document = document;
-  else if (patch !== null && patch !== undefined) out.patch = patch;
+  else if (patch !== null && patch !== undefined) out.patch = args.dry_run === true && isObj(patch) ? { ...patch, dry_run: true } : patch;
   // A diagnostic mode with no document draws the current revision (#411, #427): the canvas core's deep_show call.
   else if (typeof out.mode !== 'string') {
     const probe = Object.fromEntries((['camera', 'probes', 'sheet'] as const).filter((k) => args[k] !== null && args[k] !== undefined).map((k) => [k, args[k]]));
     return { call: 'render_back', doc: args.doc, t: flicksOf(String(args.t ?? '0s')), rev: args.rev ?? null, ...(out.size ? { size: out.size } : {}), ...probe };
   }
+  if (args.dry_run === true && out.document !== undefined) out.dry_run = true;
   return out;
 }
 /** A time in the grammar's seconds (`4.2s`) as flicks, 705,600,000 a second; refused when it isn't one. */

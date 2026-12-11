@@ -670,6 +670,8 @@ export class Jobs {
     const read = base64Of(bytes);
     const readings: Record<string, number> = {};
     for (const check of held.descriptor.output_checks) {
+      const when = held.descriptor.checks_when?.[check];
+      if (when !== undefined && params[when] !== true && !isObj(params[when])) continue;
       const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
       Object.assign(readings, ran.readings);

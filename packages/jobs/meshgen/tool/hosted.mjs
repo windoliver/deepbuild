@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { baseColourImage, imageOf, readGlb, turnedToFaceZ, verticesTurned, withImage } from './glb.mjs';
 import { decodePng, encodeRgba } from './png.mjs';
 import { composite, regionMask, regionTriangles } from './edit.mjs';
+import { offGrid, snapped } from './pixel.mjs';
 
 const TOOL = 'gen-hosted@1.0.0';
 const STAGE = { mesh: 'text-to-3d', texture: 'texture', rig: 'rig', animate: 'animate', drawing: 'draw' };
@@ -101,7 +102,11 @@ function outputsOf(kind, params, inputs, files, plant) {
   }
   if (kind === 'rig') return { mesh: files.glb };
   if (kind === 'animate') return { clip: files.glb };
-  return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, files[`frame_${i}`] ?? Buffer.alloc(0)]));
+  const frame = (i) => files[`frame_${i}`] ?? Buffer.alloc(0);
+  const onGrid = (i) => {
+    try { return snapped(frame(i), params.size, params.pixel.palette); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
+  };
+  return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, params.pixel && plant !== 'drawing_unsnapped' ? onGrid(i) : frame(i)]));
 }
 
 function madeBy(kind, params, tasks, signed, plant) {
@@ -128,6 +133,8 @@ export async function run(kind) {
     if (kind === 'texture' && params.edit && params.edit.of !== sha256(Buffer.from(inputs.mesh, 'base64'))) {
       throw new Stopped({ refused: `edit.of names ${params.edit.of}, and the input mesh is ${sha256(Buffer.from(inputs.mesh, 'base64'))}` });
     }
+    const grid = kind === 'drawing' && params.pixel ? offGrid(params) : undefined;
+    if (grid) throw new Stopped({ refused: grid });
     const base = `http://${call.via ?? call.provider}`;
     const stage = STAGE[kind];
     const journal = (line) => appendFileSync(call.journal, `${JSON.stringify({ key: call.key, provider: call.provider, stage, ...line })}\n`);
