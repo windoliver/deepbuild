@@ -20,7 +20,7 @@
   "crates/deep-canvas/src/document/expands.rs": 51,
   "crates/deep-canvas/src/document/merge.rs": 14,
   "crates/deep-canvas/src/document/mod.rs": 80,
-  "crates/deep-canvas/src/document/order.rs": 14,
+  "crates/deep-canvas/src/document/order.rs": 13,
   "crates/deep-canvas/src/document/pack_kinds.rs": 97,
   "crates/deep-canvas/src/document/pack_kinds/migrate.rs": 83,
   "crates/deep-canvas/src/document/packs.rs": 289,
