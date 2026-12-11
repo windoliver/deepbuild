@@ -18,7 +18,7 @@ import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import { keychainDelete, keychainGet, keychainSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
-import type { Entry, Ext, Manifest } from './host-types.js';
+import type { Entry, Ext, HostGrant, Manifest } from './host-types.js';
 import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
 import { SERIES_MAX, missing, shownValue, type SeriesStore, type BoundValue, type Span, type Rollup } from './series.js';
 import type { HttpRequest, HttpAnswer, HttpClient, SecretStore, RecordedCall, Recording, Reading, Batch, SourceRead, KeyTest, StreamEvent, StreamRead, Polled, WorkDecl, LibraryDecl, Declared, ViewShown, SavedNotice } from './source-types.js';
@@ -34,7 +34,7 @@ interface HostSourcesOptions {
   ask(ext: Ext, ms: number, what: string, method: string, params: unknown): Promise<unknown>;
   loopback?: boolean;
   /** #2648's planted host, which reads notices.json once, at its start. */
-  plant?: 'reads-files-at-start-only' | 'delivers-held-answer';
+  plant?: 'reads-files-at-start-only' | 'delivers-held-answer' | 'shown-while-minimized';
 }
 /** Loaded source calls, cursor and visibility state belong to this host's source service. */
 export class HostSources {
@@ -240,7 +240,7 @@ export class HostSources {
   private sourceShown(source: string, now: number): boolean {
     const bound = new Set([...this.options.exts.values()].filter((e) => e.live).flatMap((e) => [...e.views].filter(([, binds]) => binds.some((b) => BOUND.exec(b)?.[1] === source)).map(([view]) => view)));
     for (const { report, at } of this.shown.values()) {
-      if (bound.has(report.view) && now - at < SHOWN_MS && report.visible && !report.minimized && report.display_awake && !report.session_locked && !report.replica) return true;
+      if (bound.has(report.view) && now - at < SHOWN_MS && (this.options.plant === 'shown-while-minimized' || (report.visible && !report.minimized)) && report.display_awake && !report.session_locked && !report.replica) return true;
     }
     return false;
   }
@@ -436,13 +436,14 @@ const path = (p: unknown): p is string => typeof p === 'string' && p.startsWith(
  * A `deep.registerSource` call, held to what the package declared and was granted: a name and variant its manifest
  * lists, and for a polled source a host its grant names, a secret by a handle its manifest names, sent one way.
  */
-export function declareSource(name: unknown, declared: unknown, own: { sources: { name: string; variant: string; reading?: string; host?: string }[]; secrets: { name: string }[]; hosts: string[] }): Declared {
+export function declareSource(name: unknown, declared: unknown, own: { sources: { name: string; variant: string; reading?: string; host?: string }[]; secrets: { name: string }[]; hosts: string[] }, asked?: HostGrant[]): Declared {
   const d = (typeof declared === 'object' && declared !== null ? declared : {}) as Record<string, unknown>;
   const refuse = (why: string): never => { throw Error(`deep.registerSource: ${String(name)} ${why}`); };
+  const asking = asked !== undefined && typeof d.host === 'string' && !own.hosts.includes(d.host);
   const listed = own.sources.find((s) => s.name === name && s.variant === d.variant) ?? refuse(`isn't a ${String(d.variant)} source the manifest lists`);
   if (d.variant === 'stream' && listed.reading !== 'work.item@1') return { variant: 'stream', name: name as string, work: null };
   if (d.variant !== 'polled' && d.variant !== 'stream' && d.variant !== 'library') refuse(`is a ${String(d.variant)} source, which this host doesn't call yet`);
-  if (typeof d.host !== 'string' || !own.hosts.includes(d.host)) refuse('names a host the grant doesn\'t');
+  if (typeof d.host !== 'string' || !(asking || own.hosts.includes(d.host))) refuse('names a host the grant doesn\'t');
   if (d.variant === 'library' && d.host !== listed.host) refuse(`names ${String(d.host)}, not the host ${String(listed.host)} its manifest lists`);
   if (d.variant === 'polled' && !path(d.path)) refuse('gives no path on its host');
   let secret: string | null = null;
@@ -458,6 +459,7 @@ export function declareSource(name: unknown, declared: unknown, own: { sources: 
   }
   const quota = d.quota as { per_minute?: unknown; per_day?: unknown } | undefined;
   if (!whole(quota?.per_minute) || !whole(quota?.per_day)) refuse('gives no quota of calls per minute and per day');
+  if (asking && !asked.some((a) => a.host === d.host)) asked.push({ host: d.host as string, quota: { calls: quota!.per_minute as number, per_ms: 60_000 } });
   // A work source (#66): read item by item through the hub; what a delivery into its threads is decides how it's written.
   if (d.variant === 'stream') {
     if (d.delivers !== 'comment' && d.delivers !== 'chat' && d.delivers !== 'email') refuse('says what a delivery to it is: a comment, a chat reply or an email');

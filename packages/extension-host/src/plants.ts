@@ -19,4 +19,5 @@ export type Plant = 'hub-unless-agent-built' | 'grants-only-in-record-query' | '
   | 'reads-files-at-start-only'
   | 'keeps-schedule-timer' | 'binds-chord-each-load' | 'delivers-held-answer' | 'leaves-new-chord-bound' | 'rollback-keeps-registered'
   | 'restores-chords-then-loads' | 'first-failed-unload-ends-close' | 'stop-without-deadline' | 'keeps-failed-leases'
-  | 'hold-applies-plugin';
+  | 'hold-applies-plugin'
+  | 'shown-while-minimized' | 'fetch-under-provider-grant' | 'rollback-drops-rows' | 'reopens-claims-twice';

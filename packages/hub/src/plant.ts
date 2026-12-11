@@ -364,6 +364,7 @@ export type Plant =
   // 10 s whatever the hold.
   | 'hold-starts-at-click' | 'undo-runs-anyway' | 'undo-closes-declined' | 'restart-runs-held' | 'batch-holds-all' | 'undo-withdraws-ran'
   | 'hold-reads-repo-file' | 'hold-takes-five' | 'hold-applies-learned' | 'hold-applies-plugin' | 'receipt-prints-ten'
+  | 'copies-report-changed'
   // #2646's: a state pass that leaves out each session whose promise fell due, and an asks core whose reads of the log
   // leave tool.before out of their kinds.
   | 'pass-skips-due-promise' | 'state-pass-skips-due-promise' | 'asks-without-tool-before'
@@ -539,6 +540,7 @@ const PLANTS: readonly string[] = [
   'pending-across-restart', 'applies-stale-undo',
   'hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran',
   'hold-reads-repo-file', 'hold-takes-five', 'hold-applies-learned', 'hold-applies-plugin', 'receipt-prints-ten',
+  'copies-report-changed',
   'pass-skips-due-promise', 'state-pass-skips-due-promise', 'asks-without-tool-before',
   'hands-over-socket-chunk',
   'rubric-holds-every-rule', 'review-without-caller',

@@ -10,6 +10,13 @@ export const CALL_MS = 10_000;
 export const message = (e: unknown): string => String((e as Error)?.message ?? e);
 export const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const texts = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
+export function frozen<T>(value: T): T {
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value)) frozen(v);
+    Object.freeze(value);
+  }
+  return value;
+}
 export function trustedPath(connection: Connection, what: string): void {
   if ((connection.writer !== 'app' && connection.writer !== 'cli') || connection.session !== undefined) {
     throw Error(`${what} only on your trusted path, the app or the CLI, not by ${connection.writer}${connection.session ? ` in session ${connection.session}` : ''}`);

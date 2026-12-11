@@ -161,6 +161,7 @@ export interface Ext {
   leased: string[];
   /** The calls the host refused it for using a preview method other than by name (#139): each refuses its install. */
   refusals: string[];
+  ungranted: HostGrant[];
   /** Set once its unload ends its leases: one granted after, to a call already under way, ends at its grant. */
   leasesEnded?: boolean;
   server?: HttpServer;

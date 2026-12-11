@@ -51,6 +51,7 @@ byHand.push('tests/acceptance/3243/provisional.test.ts');
 byHand.push(...['ac1-planted', 'ac2-invariants', 'ac3-checks', 'ac4-canvas'].map((file) => `tests/acceptance/2339/${file}.test.mjs`));
 
 byHand.push('tests/acceptance/3605/ac09-shown.test.ts');
+byHand.push('tests/acceptance/1161/session.live.test.ts');
 
 timed.push('tests/acceptance/3454/budgets.test.mjs');
 timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
@@ -460,6 +461,11 @@ export const releaseLanes = [
     name: 'risky calls checkpoint',
     commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/1156', ...(process.platform === 'linux' ? ['linux/session.live.test.ts'] : ['--exclude', 'linux/**', 'session.live.test.ts'])]],
     fix: 'Repair what each failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` or a Claude Code version the adapter facts cover.',
+  },
+  {
+    name: 'plug-in checkpoint',
+    commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/1161', 'session.live.test.ts']],
+    fix: 'Repair what the failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` or a Claude Code version the adapter facts cover.',
   },
   {
     // #567's: the spine's exit, a seeded false "done" in a real session held, sent back naming its check, and its line in the chat.
