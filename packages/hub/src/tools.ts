@@ -242,7 +242,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
  * with a request ID. An action's input travels as its JSON text, since the strict schemas take no free-form object.
  */
 const ACTION_SCHEMAS: Readonly<Record<string, Schema>> = {
-  find_actions: object({ query: maybe(str('Words an action\'s name or its plug-in\'s must hold; null for every action.')) }),
+  find_actions: object({ query: maybe(str('Words to look for in an action\'s name or its plug-in\'s: an action holding any is listed, those holding more first; null for every action.')) }),
   call_action: object({
     action: str('The action, by the name find_actions gave, ext.<plugin>.<name>.'),
     request: str('A request ID of your own for this call: a retry with the same ID and input runs nothing twice, and the same ID with other input is refused.'),

@@ -392,8 +392,10 @@ export class McpOperations {
   /** find_actions (deep-actions, #363): the actions the loaded plug-ins offer agents, each typed from its input schema. */
   private async findActions(query: string | null): Promise<Obj> {
     const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    const offered = (await this.options.services.extensions?.actions() ?? []).filter((a) => a.exposed && words.every((w) => `${a.action} ${a.extension}`.toLowerCase().includes(w)));
-    return { actions: offered.map(({ action, extension, declares, input }) => ({ action, extension, declares, input })) };
+    const held = (a: { action: string; extension: string }) => words.filter((w) => `${a.action} ${a.extension}`.toLowerCase().includes(w)).length;
+    const offered = (await this.options.services.extensions?.actions() ?? []).filter((a) => a.exposed).map((a) => ({ a, held: held(a) }))
+      .filter(({ held }) => !words.length || held > 0).sort((x, y) => y.held - x.held);
+    return { actions: offered.map(({ a: { action, extension, declares, input } }) => ({ action, extension, declares, input })) };
   }
 
   /**
