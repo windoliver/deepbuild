@@ -215,7 +215,9 @@ fn maps_pointer(doc: &Value, pointer: &str, kept: &[(usize, String, &str)]) -> b
         ["nodes", n, "translation" | "rotation" | "scale" | "weights"] => held("nodes", n),
         ["meshes", m, "weights"] => held("meshes", m),
         ["materials", m, rest @ ..] if held("materials", m) => {
-            let m: usize = m.parse().unwrap_or(usize::MAX);
+            let Ok(m) = m.parse::<usize>() else {
+                return false;
+            };
             let rest = rest.join("/");
             if MATERIAL_NUMBERS.contains(&rest.as_str()) {
                 return true;

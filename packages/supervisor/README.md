@@ -18,5 +18,4 @@ Trusted ring: only `@deepbuild/asks`, `@deepbuild/contracts`, `@deepbuild/leases
 ## Deviations
 
 - `native/pty.c`: compiled into the Rust helper (`crates/deep-supervisor`, copied to `dist/helper` by `build-helper.mjs`) so `helper pty` stays byte-compatible until #4384 retires it.
-- `native/helper-windows.rs`: Windows helper compiled by `rustc` in `build-helper.mjs` until a Windows follow-up folds it into `crates/deep-supervisor`.
 - `src/suite.ts`: `plantedBackends` ships broken fakes, each the platform's backend with one rule more, so the suite proves it fails exactly that case.
