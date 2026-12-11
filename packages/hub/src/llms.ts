@@ -21,7 +21,7 @@ function specChecks(cwd: string): string {
   const done = isObj(spec) && isObj(spec.claims) && isObj(spec.claims.done) && Array.isArray(spec.claims.done.checks) ? spec.claims.done.checks.map(String) : [];
   const named = [...new Set([...(isObj(spec) && isObj(spec.checks) ? Object.keys(spec.checks) : []), ...done])];
   if (!named.length) return 'none: .deepbuild/done.yaml names no check.';
-  return `${named.join(', ')}${done.length ? `; a done claim needs ${done.join(', ')}` : ''}. deep_run takes one of these names, fast, all, or several joined by commas.`;
+  return `${named.join(', ')}${done.length ? `; a done claim needs ${done.join(', ')}` : ''}.`;
 }
 
 function installedPacks(): string {
@@ -48,7 +48,7 @@ export function llmsText(cwd: string): string {
     '1. deep_status: where your session stands and what to call next.',
     '2. Do the work. For a canvas piece, start from an example below and call deep_show with doc null and the document as a JSON object; the reply\'s doc names the new document, and dry_run true checks it without making a revision.',
     '3. Commit, then deep_claim at that commit with what you expect each spec check to show.',
-    '4. deep_run each spec check for that claim.',
+    '4. deep_run each spec check for that claim: one name, fast, all, or several joined by commas.',
     '5. deep_status: only the checks\' verdict says the task is done, never your word.',
     '',
     '## Read next',
