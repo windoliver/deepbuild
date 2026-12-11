@@ -26,7 +26,7 @@ use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
 };
-use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
 use serde_json::{json, Map, Value};
 
