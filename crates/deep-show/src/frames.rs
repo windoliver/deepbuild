@@ -1022,6 +1022,7 @@ impl<'a> Hub<'a> {
             size: None,
             include: Vec::new(),
             check: false,
+            dry_run: false,
             claim: None,
         })))
     }

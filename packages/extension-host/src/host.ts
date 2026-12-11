@@ -52,7 +52,7 @@ export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
 export type { Route, Delivered } from './adapter-routing.js';
 import type { Entry, Ext, Manifest, Store, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
-import { declareCheck } from './check-declarations.js';
+import { declareCheck, outputsRead } from './check-declarations.js';
 export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
@@ -1301,7 +1301,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), checkOutputs: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -2886,7 +2886,7 @@ class Host implements ExtensionHost {
       // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
       const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
       this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
-      const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context, scope }));
+      const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec: outputsRead(spec, ext.checkOutputs.get(kind)), ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
       if (!isCheckResult(result)) return nothing('failed', `${ext.entry.id}'s ${kind} returned no check result as check.kind@1 defines one`);

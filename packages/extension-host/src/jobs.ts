@@ -1,7 +1,7 @@
 // A plug-in's model jobs (#366): `deep.runner.run` goes to the runner R1 built, on your own agent, headless on your
 // plan. Here are the job's shape as the plug-in gives it, the prompt the agent reads and what its run answered. The
 // host checks each handle against the plug-in's grant before any of this, and filters what the answer cites after.
-import { mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -132,19 +132,50 @@ export class Jobs {
 /** How long one run of a job tool may take (#1922), and the most it may write on stdout. */
 const JOB_MS = 120_000;
 const JOB_OUT = 256 * 1024 * 1024; // #154: a 60 s stereo 24-bit stem, as base64, passes 16 MiB; #125: a 50 MB mesh twice, as base64
+const JOB_FILES = 1024 * 1024 * 1024;
 /** The longest stderr line read for a counter (#1925); a counter's line is far shorter. */
 const COUNTER_LINE = 4096;
 /**
- * A tool's answer, `{outputs}` with each output's bytes in base64, as bytes by name. A tool refuses an input by
- * answering `{refused}` instead (#3035), naming what in it, as a tool's host does with a 422.
+ * A tool's answer, `{outputs}` with each output's bytes in base64 and `{files}`, the files it left in `folder` (#5329),
+ * as bytes by name. A tool refuses an input by answering `{refused}` instead (#3035), as a tool's host does with a 422.
  */
-function outputsOf(tool: string, answer: unknown): Record<string, Uint8Array> {
-  const { outputs, refused, failed, blocked } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown; failed?: unknown; blocked?: unknown };
+function outputsOf(tool: string, answer: unknown, folder?: string): Record<string, Uint8Array> {
+  const { outputs, refused, failed, blocked, files } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown; failed?: unknown; blocked?: unknown; files?: unknown };
   if (typeof refused === 'string') throw Object.assign(Error(refused), { name: 'JobRefused' });
   if (typeof failed === 'string') throw Error(failed);
   if (typeof blocked === 'object' && blocked !== null && !Array.isArray(blocked)) throw new JobBlocked(`${tool} holds the run: ${JSON.stringify(blocked)}`, blocked as Record<string, JsonValue>);
+  const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files);
+  if (written && outputs === undefined) return written;
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
-  return Object.fromEntries(Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))]));
+  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(written, n));
+  if (both !== undefined) throw Error(`${tool} wrote ${both} both as a file and in {outputs}`);
+  return Object.fromEntries([...Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))] as const), ...Object.entries(written ?? {})]);
+}
+function ownFile(path: string): { fd: number; size: number } | undefined {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return undefined; }
+  const stat = fstatSync(fd);
+  if (stat.isFile() && stat.nlink === 1) return { fd, size: stat.size };
+  closeSync(fd);
+  return undefined;
+}
+function filesOf(tool: string, folder: string, files: unknown): Record<string, Uint8Array> {
+  if (!Array.isArray(files) || !files.every((n) => typeof n === 'string')) throw Error(`${tool} named its {files} as no list of names`);
+  const left = new Set(readdirSync(folder));
+  const written: [string, Uint8Array][] = [];
+  let size = 0;
+  for (const name of new Set(files as string[])) {
+    const file = left.has(name) ? ownFile(join(folder, name)) : undefined;
+    if (!file) throw Error(`${tool} named ${name} in {files}, which is no file of its own in its outputs' folder`);
+    try {
+      size += file.size;
+      if (size > JOB_FILES) throw Error(`${tool} wrote more than ${JOB_FILES} bytes of files`);
+      written.push([name, readFileSync(file.fd)]);
+    } finally {
+      closeSync(file.fd);
+    }
+  }
+  return Object.fromEntries(written);
 }
 function csvDifference(wrote: string, expected: string): string | undefined {
   const lines = (t: string): string[][] | undefined => (t.includes('"') || !t.endsWith('\n') ? undefined : t.slice(0, -1).split('\n').map((l) => l.split(',')));
@@ -317,9 +348,9 @@ export class JobTools {
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
   private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
-    const input = Buffer.from(JSON.stringify({ params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) }));
+    const given = { params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) };
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
-    if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', input.toString('utf8')));
+    if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', JSON.stringify(given)));
     // A tool of the canvas core (#518) takes its input while an export draws: only an export runs it.
     if ('core' in tool.run) throw Error(`${tool.tool} runs in the canvas core while an export draws, so no job runs it on its own`);
     const { supervisor } = this.options;
@@ -327,45 +358,52 @@ export class JobTools {
     // tool under a symlinked hub home that checks it is the main module would see two paths and never run.
     const dir = realpathSync(join(folder, tool.run.dir));
     const run = `run:${ulid(this.options.now())}`;
-    const out: Buffer[] = [];
-    let size = 0;
-    const text = new StringDecoder('utf8');
-    let line = '';
-    const counters = (chunk: Buffer) => {
-      const lines = (line + text.write(chunk)).split('\n');
-      line = lines.pop()!;
-      // A line longer than any counter's is the tool's own text, so it isn't kept to the end.
-      if (line.length > COUNTER_LINE) line = '';
-      for (const l of lines) {
-        const counter = counterOf(l);
-        if (counter) watch!(counter);
-      }
-    };
-    if (call) mkdirSync(dirname(call.journal), { recursive: true });
-    const started = await supervisor.start({
-      run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input,
-      env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-      grant: { read: [NODE_HOME, ...NODE_LIBS, dir], ...(call ? { write: [dirname(call.journal)], hosts: [call.via ?? call.provider] } : {}) },
-      output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
-    });
-    if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
-    const end = () => void supervisor.signal(run, 'SIGTERM').catch(() => undefined);
-    if (stop?.aborted) end();
-    stop?.addEventListener('abort', end, { once: true });
+    const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
+    const plant = process.env.DEEP_5329_PLANT;
+    mkdirSync(files, { recursive: true });
     try {
-      const exit = await within(tool.timeout_s === undefined ? JOB_MS : tool.timeout_s * 1000, `${tool.tool}'s run`, supervisor.wait(run));
-      if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
-      if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
+      const out: Buffer[] = [];
+      let size = 0;
+      const text = new StringDecoder('utf8');
+      let line = '';
+      const counters = (chunk: Buffer) => {
+        const lines = (line + text.write(chunk)).split('\n');
+        line = lines.pop()!;
+        // A line longer than any counter's is the tool's own text, so it isn't kept to the end.
+        if (line.length > COUNTER_LINE) line = '';
+        for (const l of lines) {
+          const counter = counterOf(l);
+          if (counter) watch!(counter);
+        }
+      };
+      if (call) mkdirSync(dirname(call.journal), { recursive: true });
+      const started = await supervisor.start({
+        run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files })),
+        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(plant ? { DEEP_5329_PLANT: plant } : {}), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+        grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call ? { hosts: [call.via ?? call.provider] } : {}) },
+        output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
+      });
+      if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
+      const end = () => void supervisor.signal(run, 'SIGTERM').catch(() => undefined);
+      if (stop?.aborted) end();
+      stop?.addEventListener('abort', end, { once: true });
+      try {
+        const exit = await within(tool.timeout_s === undefined ? JOB_MS : tool.timeout_s * 1000, `${tool.tool}'s run`, supervisor.wait(run));
+        if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
+        if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
+      } finally {
+        const used = usage && supervisor.used(run);
+        if (used) usage(used);
+        stop?.removeEventListener('abort', end);
+        await supervisor.cleanup(run).catch(() => undefined);
+      }
+      if (size > JOB_OUT) throw Error(`${tool.tool} wrote more than ${JOB_OUT} bytes`);
+      let answer: unknown;
+      try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
+      return outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files);
     } finally {
-      const used = usage && supervisor.used(run);
-      if (used) usage(used);
-      stop?.removeEventListener('abort', end);
-      await supervisor.cleanup(run).catch(() => undefined);
+      rmSync(files, { recursive: true, force: true });
     }
-    if (size > JOB_OUT) throw Error(`${tool.tool} wrote more than ${JOB_OUT} bytes`);
-    let answer: unknown;
-    try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
-    return outputsOf(tool.tool, answer);
   }
   /**
    * A tool's qualification by the canvas core (#518): the core's `call` on the tool by name, with a plug-in's program

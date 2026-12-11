@@ -43,7 +43,7 @@
      },
      "input": {
       "type": "string",
-      "description": "The action's input as one string holding its JSON text, held to the input schema find_actions gave."
+      "description": "The action's input, as a JSON object or as one string holding its JSON text, held to the input schema find_actions gave."
      }
     },
     "required": [
