@@ -32,12 +32,11 @@ function dumpKinds() {
     const [file, ...more] = readdirSync(dir).filter((f) => f.endsWith('.json'));
     if (!file || more.length) throw Error(`deep-show kinds --dump wrote ${more.length + Number(Boolean(file))} dumps, not one`);
     const dump = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    // The dump leaves out each structured field's form and each kind's module; deep_kinds' field lines and list carry them,
-    // so an agent reads a plume's or an arc's own fields as the core's reader declares them.
+    // The dump leaves out each structured field's form; deep_kinds' field lines carry it, so the skill names the effect
+    // kinds as the core's reader declares them.
     const shaped = dump.registries.flatMap((r) => r.entries).filter((e) => e.fields.some((f) => f.type === 'json'));
     const calls = shaped.map((e) => ({ call: 'deep_kinds', op: 'field', path: e.name }));
-    const run = (calls) => JSON.parse(execFileSync(show, ['run'], { input: `${JSON.stringify({ evidence: dir, calls })}\n`, maxBuffer: 256 << 20 }).toString('utf8'));
-    const answer = run(calls);
+    const answer = JSON.parse(execFileSync(show, ['run'], { input: `${JSON.stringify({ evidence: dir, calls })}\n`, maxBuffer: 256 << 20 }).toString('utf8'));
     if (!answer.ok) throw Error(`deep-show run refused the field listing: ${JSON.stringify(answer).slice(0, 400)}`);
     shaped.forEach((e, i) => {
       const lines = answer.replies[i]?.lines ?? [];
@@ -46,15 +45,6 @@ function dumpKinds() {
         if (f.type === 'json' && Array.isArray(forms) && forms.length) f.forms = forms;
       }
     });
-    const kinds = dump.registries.find((r) => r.name === 'kind@1')?.entries ?? [];
-    for (let cursor = null, page = 0; page < 100; page++) {
-      const list = run([{ call: 'deep_kinds', op: 'list', registry: 'kind@1', cursor }]).replies?.[0];
-      for (const e of list?.registries?.find((r) => r.name === 'kind@1')?.entries ?? []) {
-        const kind = kinds.find((k) => k.name === e.name);
-        if (kind && typeof e.module === 'string') kind.module = e.module;
-      }
-      if (!(cursor = list?.next ?? null)) break;
-    }
     return dump;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -92,11 +82,12 @@ const ENVELOPE = {
 /** Every `name@major` a text names. */
 const namedKinds = (text) => [...new Set(text.match(/\b[a-z][a-z0-9_.]*[a-z0-9_]@\d+\b/g) ?? [])];
 
-/** The kinds the index lists, with their module (the registry's owner when the dump leaves it out): every kind but a test fixture's. */
-const indexed = (dump) => {
-  const r = dump.registries.find((x) => x.name === 'kind@1');
-  return (r?.entries ?? []).filter((e) => !e.name.startsWith('test.')).map((e) => ({ ...e, module: e.module ?? r.owner ?? 'core' }));
-};
+/** The kinds the index lists, every kind but a test fixture's, each with the module that draws it and its written line. */
+const indexed = (dump) => (dump.registries.find((x) => x.name === 'kind@1')?.entries ?? []).filter((e) => !e.name.startsWith('test.')).map((e) => {
+  if (typeof e.module !== 'string') throw Error(`the kinds listing gives ${e.name} no module`);
+  if (typeof e.description !== 'string' || !e.description.trim() || /^a (core )?kind\b/.test(e.description)) throw Error(`the kinds listing gives ${e.name} no written line`);
+  return e;
+});
 const fixtures = (dump) => (dump.registries.find((x) => x.name === 'kind@1')?.entries ?? []).map((e) => e.name).filter((n) => n.startsWith('test.'));
 const effectKinds = (dump) => indexed(dump).find((e) => e.name === 'effect@1')?.fields.find((f) => f.name === 'kind')?.forms ?? [];
 const indexEntries = (text) => [...(text.split(/^## Kinds\b/m)[1] ?? '').matchAll(/^- ([^\s:]+): /gm)].map((m) => m[1]);
@@ -120,7 +111,7 @@ export function canvasSkill(dump) {
     '',
     '# Drawing in DeepBuild',
     '',
-    'You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds and fields this skill lists. When none does what you need, say what is missing instead of approximating it.',
+    'You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds this skill lists, with the fields deep_kinds gives them. When none does what you need, say what is missing instead of approximating it.',
     '',
     '## The working order',
     '',
@@ -169,7 +160,7 @@ export function canvasSkill(dump) {
     '',
     'Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind\'s fields, each with its type, unit, range and default: op field, path <name@major>.',
     '',
-    `deep_kinds also lists the kinds test fixtures register, which no document writes: ${fixtures(dump).join(', ')}.`,
+    `deep_kinds with op list also gives every other registry's entries, such as the eases, controls and constraints, and the kinds test fixtures register, which no document writes: ${fixtures(dump).join(', ')}.`,
     '',
     ...[...Map.groupBy(indexed(dump), (e) => e.module)].flatMap(([module, entries]) => [`### ${module}`, '', ...entries.map((e) => `- ${e.name}: ${e.description}`), '']),
   ].join('\n');

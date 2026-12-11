@@ -6,7 +6,7 @@ version: 0.0.0
 
 # Drawing in DeepBuild
 
-You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds and fields this skill lists. When none does what you need, say what is missing instead of approximating it.
+You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds this skill lists, with the fields deep_kinds gives them. When none does what you need, say what is missing instead of approximating it.
 
 ## The working order
 
@@ -106,7 +106,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
-deep_kinds also lists the kinds test fixtures register, which no document writes: test.slab@3, test.rect@1, test.dot@1, test.defaults@1.
+deep_kinds with op list also gives every other registry's entries, such as the eases, controls and constraints, and the kinds test fixtures register, which no document writes: test.slab@3, test.rect@1, test.dot@1, test.defaults@1.
 
 ### core
 
