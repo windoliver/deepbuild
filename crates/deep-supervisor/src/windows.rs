@@ -7,6 +7,10 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::ptr::null_mut;
 
+mod pool;
+
+use pool::{drop_kept, give, number, semaphore_kept_by, take};
+
 type Handle = *mut c_void;
 
 const TOKEN_QUERY: u32 = 0x0008;
@@ -53,10 +57,6 @@ const MEDIUM_INTEGRITY: &str = "S-1-16-8192";
 const INHERITED_BY_ALL_INSIDE: u8 = 3;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
-const SEMAPHORE_MODIFY_STATE: u32 = 0x0002;
-const PROCESS_DUP_HANDLE: u32 = 0x0040;
-const DUPLICATE_CLOSE_SOURCE: u32 = 1;
-const DUPLICATE_SAME_ACCESS: u32 = 2;
 const TOKEN_ADJUST_DEFAULT: u32 = 0x0080;
 const TOKEN_DEFAULT_DACL: u32 = 6;
 const DISABLE_MAX_PRIVILEGE: u32 = 0x1;
@@ -296,19 +296,6 @@ extern "system" {
     fn WaitForSingleObject(handle: Handle, ms: u32) -> u32;
     fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
     fn LocalFree(memory: *mut c_void) -> *mut c_void;
-    fn CreateSemaphoreW(security: *mut c_void, initial: i32, most: i32, name: *const u16)
-        -> Handle;
-    fn OpenSemaphoreW(access: u32, inherit: i32, name: *const u16) -> Handle;
-    fn ReleaseSemaphore(semaphore: Handle, count: i32, previous: *mut i32) -> i32;
-    fn DuplicateHandle(
-        from: Handle,
-        handle: Handle,
-        to: Handle,
-        made: *mut Handle,
-        access: u32,
-        inherit: i32,
-        options: u32,
-    ) -> i32;
     fn Thread32First(snapshot: Handle, entry: *mut ThreadEntry) -> i32;
     fn Thread32Next(snapshot: Handle, entry: *mut ThreadEntry) -> i32;
     fn OpenThread(access: u32, inherit: i32, tid: u32) -> Handle;
@@ -1462,97 +1449,6 @@ fn processes(only: &[String]) -> Result<u8, String> {
             more = Process32NextW(snapshot, &mut entry);
         }
         CloseHandle(snapshot);
-    }
-    Ok(0)
-}
-
-fn number<T: std::str::FromStr>(word: Option<&String>) -> Result<T, String> {
-    word.and_then(|word| word.parse().ok())
-        .ok_or_else(|| POOL_USAGE.to_string())
-}
-
-fn semaphore_kept_by(name: &str, tokens: i32, pid: u32) -> Result<u8, String> {
-    unsafe {
-        let semaphore = CreateSemaphoreW(null_mut(), tokens, tokens, wide(name).as_ptr());
-        if invalid(semaphore) {
-            return Err(failed(&format!("making the job pool's semaphore {name}")));
-        }
-        let keeper = OpenProcess(PROCESS_DUP_HANDLE, 0, pid);
-        let mut kept: Handle = null_mut();
-        let shared = !invalid(keeper)
-            && DuplicateHandle(
-                GetCurrentProcess(),
-                semaphore,
-                keeper,
-                &mut kept,
-                0,
-                0,
-                DUPLICATE_SAME_ACCESS,
-            ) != 0;
-        let why = failed(&format!(
-            "giving process {pid} the job pool's semaphore {name}"
-        ));
-        if !invalid(keeper) {
-            CloseHandle(keeper);
-        }
-        CloseHandle(semaphore);
-        if !shared {
-            return Err(why);
-        }
-        println!("{}", kept as usize);
-    }
-    Ok(0)
-}
-
-fn opened(name: &str) -> Result<Handle, String> {
-    let semaphore =
-        unsafe { OpenSemaphoreW(SYNCHRONIZE | SEMAPHORE_MODIFY_STATE, 0, wide(name).as_ptr()) };
-    if invalid(semaphore) {
-        return Err(failed(&format!("opening the job pool's semaphore {name}")));
-    }
-    Ok(semaphore)
-}
-
-fn take(name: &str, most: u32) -> Result<u8, String> {
-    let semaphore = opened(name)?;
-    let taken = (0..most)
-        .take_while(|_| unsafe { WaitForSingleObject(semaphore, 0) } == 0)
-        .count();
-    unsafe { CloseHandle(semaphore) };
-    println!("{taken}");
-    Ok(0)
-}
-
-fn give(name: &str, count: u32) -> Result<u8, String> {
-    let semaphore = opened(name)?;
-    let given = (0..count)
-        .take_while(|_| unsafe { ReleaseSemaphore(semaphore, 1, null_mut()) } != 0)
-        .count();
-    unsafe { CloseHandle(semaphore) };
-    println!("{given}");
-    Ok(0)
-}
-
-fn drop_kept(pid: u32, handle: usize) -> Result<u8, String> {
-    unsafe {
-        let keeper = OpenProcess(PROCESS_DUP_HANDLE, 0, pid);
-        if invalid(keeper) {
-            return Err(failed(&format!("opening process {pid}")));
-        }
-        let dropped = DuplicateHandle(
-            keeper,
-            handle as Handle,
-            null_mut(),
-            null_mut(),
-            0,
-            0,
-            DUPLICATE_CLOSE_SOURCE,
-        );
-        let why = failed(&format!("closing process {pid}'s handle {handle}"));
-        CloseHandle(keeper);
-        if dropped == 0 {
-            return Err(why);
-        }
     }
     Ok(0)
 }
