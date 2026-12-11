@@ -597,9 +597,9 @@ fn joint_boxes(skins: &[Skin], skinned: &[SkinnedNode]) -> Vec<JointBox> {
                     let b = boxes
                         .entry((node.skin, prim.joints[v][k] as usize))
                         .or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
-                    for a in 0..3 {
-                        b.0[a] = b.0[a].min(p[a]);
-                        b.1[a] = b.1[a].max(p[a]);
+                    for (a, x) in p.iter().enumerate() {
+                        b.0[a] = b.0[a].min(*x);
+                        b.1[a] = b.1[a].max(*x);
                     }
                 }
             }
