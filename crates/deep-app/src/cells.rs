@@ -30,7 +30,7 @@ pub(crate) fn grid(cols: f32, rows: f32) -> Size<Pixels> {
 }
 
 /// One row of the screen: its text, and its runs of one foreground color by grapheme.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Row {
     pub text: String,
     pub runs: Vec<(Range<usize>, [u8; 3])>,
@@ -51,7 +51,7 @@ fn piece_runs(row: &Row, col: usize, text: &str) -> Vec<(Range<usize>, Hsla)> {
 }
 
 /// What the grid draws this frame: the terminal's screen as rows, at a revision.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Screen {
     pub revision: u64,
     pub cols: u16,
@@ -155,6 +155,35 @@ impl Screen {
         term.feed(bytes);
         Screen::of(&term, 1, fg, bg, &ANSI)
     }
+}
+
+fn drawn_runs(row: &Row, screen: &Screen) -> Vec<Value> {
+    let at = |x: usize| {
+        let fg = row.runs.iter().find(|(span, _)| span.contains(&x));
+        let bg = row
+            .fills
+            .iter()
+            .find(|(from, to, _)| (*from..*to).contains(&x));
+        (
+            fg.map_or(screen.fg, |(_, c)| *c),
+            bg.map_or(screen.bg, |(.., c)| *c),
+        )
+    };
+    type Run = (usize, usize, ([u8; 3], [u8; 3]));
+    let mut runs: Vec<Run> = Vec::new();
+    for x in 0..usize::from(screen.cols) {
+        match runs.last_mut() {
+            Some(run) if run.2 == at(x) => run.1 = x + 1,
+            _ => runs.push((x, x + 1, at(x))),
+        }
+    }
+    runs.into_iter()
+        .map(|(from, to, (fg, bg))| json!([from, to, rgb(fg), rgb(bg)]))
+        .collect()
+}
+
+fn rgb(c: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
 /// `#rrggbb` as bytes.
@@ -266,6 +295,8 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                         "revision": screen.revision,
                         "text": screen.rows.iter().map(|r| r.text.clone()).collect::<Vec<_>>(),
                         "sprites": sprites,
+                        "bg": rgb(screen.bg),
+                        "runs": screen.rows.iter().map(|r| drawn_runs(r, &screen)).collect::<Vec<_>>(),
                     })
                 },
                 bounds,
