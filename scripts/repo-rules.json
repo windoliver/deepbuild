@@ -3256,6 +3256,22 @@
         }
       }
     },
+    "crates/deep-game-check/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #936: geometry.shading's own UV, hidden-face and island readings, built to wasm for the asset.game check."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #936: physics.agree on a prop's static shape, linked whole so its own WebAssembly calls ship in game.wasm."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #936: the check's calls in and the readings out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
     "crates/deep-shading-job/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {

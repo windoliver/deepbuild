@@ -298,7 +298,8 @@ pub(crate) fn solids_at(
             }
             "mesh.asset@1" => {
                 let sha = item.pointer("/params/sha256").and_then(Value::as_str);
-                let Some(skin) = sha.and_then(crate::extruded::kept) else {
+                let node = item.pointer("/params/node").unwrap_or(&Value::Null);
+                let Some(skin) = sha.and_then(|sha| crate::extruded::kept(sha, node)) else {
                     continue;
                 };
                 let hangs = item.get("parent").and_then(Value::as_str);
@@ -1389,7 +1390,8 @@ impl crate::hub::Hub<'_> {
                 {
                     let sha = item.pointer("/params/sha256").and_then(Value::as_str);
                     if let Some(sha) = sha.filter(|_| item["kind"] == "mesh.asset@1") {
-                        crate::extruded::skin(sha, || {
+                        let node = item.pointer("/params/node").unwrap_or(&Value::Null);
+                        crate::extruded::skin(sha, node, || {
                             crate::evidence::read(&self.scenario.evidence, sha)
                         });
                     }

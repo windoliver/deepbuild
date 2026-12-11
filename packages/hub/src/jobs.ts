@@ -90,7 +90,7 @@ interface JobDeps {
   triple: string;
   plant?: string | undefined;
 }
-interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number>; identifiers?: 'keep'; made?: Obj; pick?: string }
+interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number>; identifiers?: 'keep'; made?: Obj; pick?: string; chain?: Obj[] }
 interface Upstream { kind: string; tool: string; key: string | null; status: string; reason: string; check: string | null }
 interface Qualification { build: string | null; fixtures: Record<string, Record<string, string>> }
 interface BytesDiffer { code: 'bytes_differ'; kind: string; tool: string; key: string; held: { triple: string | null; build: string | null; outputs: Record<string, string> }; rerun: { triple: string | null; build: string | null; outputs: Record<string, string> } }
@@ -328,13 +328,19 @@ export class Jobs {
     const declared = Object.keys(held.descriptor.schema.inputs);
     // An input declared `many` (#154) takes its name once per file, in order, and none at all for an empty list.
     const many = (name: string): boolean => held.descriptor.schema.inputs[name]?.many === true;
-    const given = Array.isArray(inputs) ? inputs.filter(isObj) : [];
+    let given = Array.isArray(inputs) ? inputs.filter(isObj) : [];
+    if (held.descriptor.expand) {
+      const planned = await this.plan(host, kind, tool, params, given);
+      if (!Array.isArray(planned)) return planned;
+      given = [...given, ...planned.filter((p) => !given.some((g) => g.name === p.name))];
+    }
     const url = 'url' in pinned.descriptor.run ? pinned.descriptor.run.url : undefined;
     const where = pinned.host ?? '';
     // Off the machine a file goes only by hash: an input naming a path is refused before any file is read.
     if (url && given.some((i) => i.path !== undefined && i.path !== null)) return refused(`${tool} runs off the machine on ${where}, so it takes files only by hash from the evidence store, as inputs [{name, sha256}], never by path; nothing was read or sent`);
     const bytes: Record<string, Uint8Array | Uint8Array[]> = Object.fromEntries(declared.filter(many).map((n) => [n, []]));
     const chained: { name: string; upstream: Upstream; passed: string | null; fed: string }[] = [];
+    const chain: Obj[] = [];
     for (const i of given) {
       const name = String(i.name);
       if (!declared.includes(name) || (bytes[name] && !many(name))) return refused(`${kind} takes the inputs ${declared.join(', ')}, each once; ${JSON.stringify(i.name)} isn't one of them, or comes twice`);
@@ -351,6 +357,7 @@ export class Jobs {
         if (!sha) return this.waitsOn(isObj(up.on) ? up.on as unknown as Upstream : upstream);
         try { file = await this.d.read(sha); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
         chained.push({ name, upstream, passed, fed: sha256Hex(file) });
+        chain.push(...(this.saved.cache[upstream.key ?? '']?.chain ?? []).map((c) => ({ ...c, input: `${name}/${String(c.input)}` })), { input: name, kind: upstream.kind, tool: upstream.tool, key: upstream.key, sha256: sha });
       } else if (typeof i.sha256 === 'string') {
         if (!HASH.test(i.sha256)) return refused(`the input ${name} names a file by its SHA-256, 64 hex digits`);
         try { file = await this.d.read(i.sha256); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
@@ -385,13 +392,14 @@ export class Jobs {
       }
       bytes['#tables'] = new TextEncoder().encode(JSON.stringify(meta));
     }
+    if (held.descriptor.expand && this.d.plant) bytes['#plant'] = new TextEncoder().encode(this.d.plant);
     const weights = pinned.descriptor.weights;
     const same = this.sameBytes(kind, pinned);
     const { key, base } = this.keyOf(kind, tool, String(text ?? ''), params, bytes, weights, same, pinned.build);
     let sent: { sha256: string; host: string }[] = [];
     const receipt = (build: string | null, cache: 'hit' | 'miss'): Obj => ({
       kind, tool, key, build, cache, inputs: hashes(bytes), triple: this.d.triple, same_bytes: same,
-      ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }),
+      ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }), ...(held.descriptor.expand && { chain }),
     });
     const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: hashes(bytes) };
     const license = await this.inheritedLicense(bytes, pinned.descriptor.license);
@@ -516,7 +524,7 @@ export class Jobs {
     }
 
     const stop = new AbortController();
-    const job: Running = { callers: new Set(), stop, result: this.call(host, held, pinned, { key, base }, params, bytes, receipt, done, stop.signal, spend, chained, license) };
+    const job: Running = { callers: new Set(), stop, result: this.call(host, held, pinned, { key, base }, params, bytes, receipt, done, stop.signal, spend, chained, license, chain) };
     this.running.set(key, job);
     void job.result.finally(() => { if (this.running.get(key) === job) this.running.delete(key); });
     return this.wait(job, caller, false);
@@ -557,6 +565,23 @@ export class Jobs {
     const left = new Promise<Obj>((resolve) => this.leaving.set(caller, () => resolve({ status: 'cancelled', reason: 'the request was cancelled; the job runs on for any other request waiting on it' })));
     const answer = joined ? job.result.then((r) => (isObj(r.receipt) ? { ...r, receipt: { ...r.receipt, joined: true } } : r)) : job.result;
     return Promise.race([answer, left]).finally(() => { this.leaving.delete(caller); job.callers.delete(caller); });
+  }
+  private async plan(host: Host, kind: string, tool: string, params: Record<string, JsonValue>, given: Obj[]): Promise<Obj[] | Obj> {
+    const files: Record<string, Uint8Array> = {};
+    for (const i of given) {
+      if (typeof i.sha256 === 'string' && HASH.test(i.sha256)) files[String(i.name)] = await this.d.read(i.sha256).catch(() => new Uint8Array());
+      else if (typeof i.path === 'string' && isAbsolute(i.path)) files[String(i.name)] = await readFile(i.path).then((b) => new Uint8Array(b), () => new Uint8Array());
+    }
+    files['#plan'] = new TextEncoder().encode(JSON.stringify({ given: Object.fromEntries(given.map(({ name, ...spec }) => [String(name), spec])), ...(this.d.plant && { plant: this.d.plant }) }));
+    let plan: unknown;
+    try {
+      const wrote = await host.runJobTool(tool, kind, params, files);
+      plan = wrote.plan ? JSON.parse(Buffer.from(wrote.plan).toString('utf8')) : undefined;
+    } catch (e) {
+      return { status: 'failed', reason: `${tool}'s plan for ${kind} failed: ${message(e)}; nothing ran` };
+    }
+    if (!Array.isArray(plan) || !plan.every(isObj)) return { status: 'failed', reason: `${tool}'s plan for ${kind} isn't a list of inputs {name, job, output} or {name, sha256}; nothing ran` };
+    return plan;
   }
   private upstreamOf(job: Obj, up: Obj): Upstream {
     const why = up.reason ?? up.cause ?? (up.ask ? `it waits on the ask ${String(up.ask)}` : up.status);
@@ -628,7 +653,7 @@ export class Jobs {
     return { reply: { status: 'BLOCKED', cause: `${tool}'s price wasn't reserved: ${JSON.stringify(out)}; nothing was sent`, ...('ask' in out ? { ask: out.ask } : {}) } };
   }
   /** The tool's one run for a key, its outputs held until the kind's output checks pass, then kept and cached. */
-  private async call(host: Host, held: ReturnType<Host['jobs']>[number], pinned: Tool, { key, base }: { key: string; base: string }, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, receipt: (build: string | null, cache: 'hit' | 'miss') => Obj, done: (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings?: Record<string, number>, made?: Obj, pick?: string) => Obj, stop: AbortSignal, spend?: { run: string; usd: number }, chained: { name: string; upstream: Upstream; passed: string | null; fed: string }[] = [], license?: License): Promise<Obj> {
+  private async call(host: Host, held: ReturnType<Host['jobs']>[number], pinned: Tool, { key, base }: { key: string; base: string }, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, receipt: (build: string | null, cache: 'hit' | 'miss') => Obj, done: (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings?: Record<string, number>, made?: Obj, pick?: string) => Obj, stop: AbortSignal, spend?: { run: string; usd: number }, chained: { name: string; upstream: Upstream; passed: string | null; fed: string }[] = [], license?: License, chain: Obj[] = []): Promise<Obj> {
     const { kind } = held;
     const { tool } = pinned;
     // While its tool runs, the job has a row that counts from the tool's own counters (#1925). Nothing here waits on
@@ -670,7 +695,7 @@ export class Jobs {
     const read = base64Of(bytes);
     const readings: Record<string, number> = {};
     for (const check of held.descriptor.output_checks) {
-      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant } } as CheckSpec;
+      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant, ...(held.descriptor.expand && { chain }) } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
       Object.assign(readings, ran.readings);
       if (ran.outcome !== 'passed') {
@@ -700,7 +725,7 @@ export class Jobs {
     const rerun = { triple: this.d.triple, build: pinned.build, outputs: kept };
     const notices = Object.entries(this.saved.cache).filter(([k, c]) => k !== key && c.base === base && !sameOutputs(c.outputs, kept))
       .map(([, c]): BytesDiffer => ({ code: 'bytes_differ', kind, tool, key, held: { triple: c.triple ?? null, build: c.build, outputs: c.outputs }, rerun }));
-    this.saved.cache[key] = { outputs: kept, build: pinned.build, triple: this.d.triple, base, kind, tool, ...(Object.keys(readings).length && { readings }), ...(pinned.descriptor.terms?.identifiers && { identifiers: pinned.descriptor.terms.identifiers }), ...(Object.keys(made).length && { made }), ...(pick && { pick }) };
+    this.saved.cache[key] = { outputs: kept, build: pinned.build, triple: this.d.triple, base, kind, tool, ...(Object.keys(readings).length && { readings }), ...(pinned.descriptor.terms?.identifiers && { identifiers: pinned.descriptor.terms.identifiers }), ...(Object.keys(made).length && { made }), ...(pick && { pick }), ...(chain.length && { chain }) };
     this.save();
     const answer = done(kept, pinned.build, 'miss', readings, made, pick);
     if (used && isObj(answer.receipt)) answer.receipt.used = used;
