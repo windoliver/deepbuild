@@ -177,6 +177,7 @@ export interface Asks {
   stepHeld(ask: string): Promise<boolean>;
   /** When the next held step starts, or null with none (#1101): the hub ticks the core then. */
   heldUntil(): number | null;
+  waitingUnshown(): boolean;
   /** Every ask in the record, open or closed, with its status, owner and age. */
   inbox(): Promise<InboxRow[]>;
   /** A task's check, run again on your "I did it", still fails (#323): each open task it proves says what's missing. */

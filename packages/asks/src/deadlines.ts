@@ -15,6 +15,7 @@ interface DeadlineOptions {
 }
 
 export const seenCard = (ask: Ask): boolean => ask.saves !== undefined || ask.theirs;
+export const movesAway = (ask: Ask): boolean => !ask.shown && !ask.theirs;
 
 export function firstHoldEnd(asks: Iterable<Ask>): number | null {
   const until = [...asks].flatMap((a) => (a.held?.run ? [a.held.until] : []));
@@ -34,7 +35,7 @@ export class Deadlines {
     const now = this.o.now();
     for (const ask of this.o.open()) {
       const moved = this.movedPast(ask, from, to);
-      if (ask.shown || ask.theirs || moved <= (ask.data.deadline as number)) continue;
+      if (!movesAway(ask) || moved <= (ask.data.deadline as number)) continue;
       await this.move(ask, moved, 'away', now);
     }
     await this.o.sync();

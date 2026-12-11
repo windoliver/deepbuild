@@ -49,8 +49,9 @@ export async function startAsksClock(hub: AsksClockHub): Promise<void> {
     const waiting = (await raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
     const held = asks.heldUntil();
     const busy = shown || (held !== null && held <= now()) || hub.holdsAwake() || (await asks.checkDue());
-    ticking = waiting && !busy;
-    beat = { ...beat, beating: busy || waiting };
+    const unshown = asks.waitingUnshown();
+    ticking = unshown && !busy;
+    beat = { ...beat, beating: busy || unshown };
     if (ticking) beats.wake('asleep');
     const look = !waiting ? Infinity : looked + LOOK_MS > now() ? looked + LOOK_MS : now() + LOOK_MS;
     const at = Math.min(look, (await asks.dueAt()) ?? Infinity);

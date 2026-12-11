@@ -61,7 +61,7 @@ import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
 import { answeredBy, APPROVAL_SOURCE, approversFor, firstRoute, handRefusal, handTargets, nextRoute, secondRouteDue, type HandTargets } from './routes.js';
 import { readThreads } from './chat-threads.js';
-import { Deadlines, firstHoldEnd, nextDue, seenCard } from './deadlines.js';
+import { Deadlines, firstHoldEnd, movesAway, nextDue, seenCard } from './deadlines.js';
 import { allThrough, without } from './util.js';
 
 /** Once a thread holds this many open asks, its further asks fold into one exception, unless settings say otherwise. */
@@ -596,6 +596,7 @@ class AsksCore implements Asks {
   }
 
   heldUntil(): number | null { return firstHoldEnd(this.asks.values()); }
+  waitingUnshown(): boolean { return this.open().some(movesAway); }
 
   away(from: number, to: number): Promise<void> {
     return this.exclusive(async () => {
@@ -1999,7 +2000,7 @@ export async function openAsks(options: AsksOptions): Promise<Asks> {
     raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), routeDue: core.routeDue.bind(core), checkDue: core.checkDue.bind(core), dueAt: core.dueAt.bind(core), card: core.card.bind(core), handTo: core.handTo.bind(core), handOn: core.handOn.bind(core),
     needsYou: core.needsYou.bind(core), holds: core.holds.bind(core), authorized: core.authorized.bind(core),
     beforeStep: core.beforeStep.bind(core), batch: core.batch.bind(core), approveBatch: core.approveBatch.bind(core),
-    later: core.later.bind(core), laterBefore: core.laterBefore.bind(core), undo: core.undo.bind(core), holding: core.holding.bind(core), stepHeld: core.stepHeld.bind(core), heldUntil: core.heldUntil.bind(core), inbox: core.inbox.bind(core), stillFails: core.stillFails.bind(core), signIn: core.signIn.bind(core),
+    later: core.later.bind(core), laterBefore: core.laterBefore.bind(core), undo: core.undo.bind(core), holding: core.holding.bind(core), stepHeld: core.stepHeld.bind(core), heldUntil: core.heldUntil.bind(core), waitingUnshown: core.waitingUnshown.bind(core), inbox: core.inbox.bind(core), stillFails: core.stillFails.bind(core), signIn: core.signIn.bind(core),
     registerResolver: core.registerResolver.bind(core), saveDecision: core.saveDecision.bind(core), revokeDecision: core.revokeDecision.bind(core), refusals: core.refusals.bind(core),
     overrule: core.overrule.bind(core), widen: core.widen.bind(core), judged: core.judged.bind(core),
   };
