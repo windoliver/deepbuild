@@ -751,9 +751,16 @@ impl TryIntoCmpBranchFallbackInstr for Op {
             }
             _ => return Ok(None),
         };
-        let params = stack.alloc_const(ComparatorAndOffset::new(comparator, offset))?;
+        // DeepBuild patch (windoliver/deepbuild#1724): a backward offset's sign stays out of the comparator's bits.
+        let params = stack.alloc_const(fallback_params(ComparatorAndOffset::new(comparator, offset)))?;
         Ok(Some(Op::branch_cmp_fallback(lhs, rhs, params)))
     }
+}
+
+/// DeepBuild patch (windoliver/deepbuild#1724): [`ComparatorAndOffset`] as the `u64` its `from_u64` reads, the offset
+/// zero-extended into the low half, where wasmi_ir 1.1.0's `as_u64` sign-extends a backward offset over the comparator.
+pub fn fallback_params(params: ComparatorAndOffset) -> u64 {
+    (u64::from(u32::from(params.cmp)) << 32) | u64::from(params.offset.to_i32() as u32)
 }
 
 fn try_into_cmp_br_comparator(instr: &Op) -> Option<Comparator> {

@@ -1617,7 +1617,8 @@ impl FuncTranslator {
     ) -> Result<Op, Error> {
         let params = self
             .layout
-            .const_to_reg(ComparatorAndOffset::new(cmp, offset))?;
+            // DeepBuild patch (windoliver/deepbuild#1724): written as `comparator::fallback_params` writes it.
+            .const_to_reg(super::comparator::fallback_params(ComparatorAndOffset::new(cmp, offset)))?;
         Ok(Op::branch_cmp_fallback(lhs, rhs, params))
     }
 
@@ -1699,6 +1700,7 @@ impl FuncTranslator {
             },
         };
         let offset = self.labels.try_resolve_label(label, instr)?;
+        // DeepBuild patch (windoliver/deepbuild#1724): an offset past 16 bits takes the unfused fallback.
         if BranchOffset16::try_from(offset).is_err() {
             return Ok(None);
         }
