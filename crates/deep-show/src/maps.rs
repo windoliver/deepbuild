@@ -22,6 +22,8 @@ use crate::hub::Hub;
 use crate::scene3d::Frame3d;
 use crate::snapshot::Unfit;
 
+pub(crate) mod imports;
+
 fn unfit(code: &'static str, path: impl Into<String>) -> Unfit {
     Unfit {
         code,
@@ -55,6 +57,8 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
     ) -> Result<Frame3d, Unfit> {
+        let kept = self.kept_imports(doc);
+        let doc = kept.as_ref().unwrap_or(doc);
         let evidence = self.scenario.evidence.clone();
         let skips = self.scenario.planted == Some(crate::hub::Planted::SkipsMissingMeshAsset);
         let skipped = skips.then(|| skip_missing_meshes(doc, &evidence));

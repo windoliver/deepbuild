@@ -51,6 +51,8 @@ pub const MAT_OUTPUTS: &[(&str, u32, &str)] = &[
         2_097_152,
         "o.light_filter = vec4<f32>({v}, 0.0);",
     ),
+    ("thickness", 4_194_304, "o.lobes.w = {v};"),
+    ("iridescence", 8_388_608, "o.aniso.z = {v};"),
 ];
 
 pub(super) fn mat_output_ty(name: &str) -> Ty {
