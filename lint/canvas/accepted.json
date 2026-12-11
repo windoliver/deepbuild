@@ -87,12 +87,5 @@
       "count": 1,
       "why": "PLANTED_NOW, the planted importer fault a process runs with, set once by gltf::plant from deep-gpu's and the mesh probe's planted switch, which #435's blind tests set to prove their checks fail; unset in every other process, and no frame draws it. The owner accepted it on 2026-12-10: \"Accept the static\"."
     }
-  ],
-  "crates/deep-canvas-scene3d/src/terrain.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "READER, the host's store reader, which the host sets once as it starts (deep-app show.rs, deep-gpu-layer effects/authored.rs), so a terrain plate reads its heightmap's bytes by sha256. It returns the same bytes for a sha whenever it is read, so it changes no evaluation. Passing it through instead needs a new argument on every builder call that reaches a plate. Accepted by the owner, 2026-12-11: \"Yes, make both\"."
-    }
   ]
 }
