@@ -28,11 +28,11 @@
     "pass": "#007429",
     "fail": "#bf232b",
     "invalid": "#8645b0",
-    "blocked": "#a44700",
-    "inconclusive": "#666600",
+    "blocked": "#802c01",
+    "inconclusive": "#635a01",
     "running": "#0063b8",
-    "needs_you": "#8a5900",
-    "stale": "#326c6f",
+    "needs_you": "#9b5005",
+    "stale": "#035d53",
     "idle": "#636464"
   },
   "status_treatment": {

@@ -17,7 +17,7 @@ import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
-import { alive, childEnv, control, own, parseObject, sleep, tempDir, type Hub as Hub29, type Line, type Ran } from '../../29/h-d.ts';
+import { alive, childEnv, control, disown, own, parseObject, sleep, tempDir, type Hub as Hub29, type Line, type Ran } from '../../29/h-d.ts';
 
 export { cleanup } from '../../29/h-d.ts';
 export { sleep };
@@ -286,6 +286,7 @@ class Agent {
   private n = 0;
   private buffer = '';
   private readonly pending = new Map<number, (r: Ran) => void>();
+  private readonly pids = new Map<number, number>();
   constructor(private readonly child: ChildProcess) {
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       this.buffer += d;
@@ -294,7 +295,9 @@ class Agent {
         const line = parseObject(this.buffer.slice(0, i));
         this.buffer = this.buffer.slice(i + 1);
         if (!line || typeof line.n !== 'number') continue;
-        if ('pid' in line && !('code' in line)) { own(Number(line.pid)); continue; }
+        if ('pid' in line && !('code' in line)) { own(Number(line.pid)); this.pids.set(line.n, Number(line.pid)); continue; }
+        const pid = this.pids.get(line.n);
+        if (pid !== undefined) { disown(pid); this.pids.delete(line.n); }
         const done = this.pending.get(line.n);
         this.pending.delete(line.n);
         done?.(line as unknown as Ran);

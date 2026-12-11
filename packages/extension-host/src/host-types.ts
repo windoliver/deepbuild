@@ -54,7 +54,7 @@ export interface Manifest {
   state_sources?: string[];
   /** The job kinds it registers and the tools it adds to a kind (#1922), each tool pinned by name@version. */
   jobs?: string[];
-  job_tools?: { kind: string; tool: string; host?: string; provider?: string }[];
+  job_tools?: { kind: string; tool: string; host?: string; provider?: string; secret?: string }[];
   models?: { name: string; secret?: string }[];
 }
 

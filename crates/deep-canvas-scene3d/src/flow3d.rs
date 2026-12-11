@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
@@ -279,7 +279,7 @@ fn ribbon_of<'a>(doc: &'a Value, id: &str) -> Option<(&'a String, &'a Value)> {
         .find(|(_, i)| parent_of_ribbon(i) == Some(id))
 }
 
-fn ribbon_parents(doc: &Value) -> HashSet<String> {
+fn ribbon_parents(doc: &Value) -> BTreeSet<String> {
     let items = doc.get("items").and_then(Value::as_object);
     items
         .into_iter()

@@ -609,15 +609,23 @@ impl Host {
         // pack's: each library under the one subset, then its fixtures and its interfaces'; each
         // interface's planted library failing one of its fixtures. A library whose fixtures
         // haven't run never links.
-        if manifest.get("libs").is_some() || manifest.get("interfaces").is_some() {
+        if ["libs", "interfaces", "programs"]
+            .iter()
+            .any(|k| manifest.get(*k).is_some())
+        {
             match self.vet_libs(manifest, sealed, &version) {
                 Ok(made) => entries.extend(made),
                 Err(refusals) => {
+                    let mut refused = refusals.as_array().into_iter().flatten();
+                    let at = match refused.any(|r| r.get("program").is_some()) {
+                        true => "programs",
+                        false => "libs",
+                    };
                     issues.push(Issue::envelope(
                         "out_of_range",
-                        "libs".into(),
+                        at.into(),
                         json!({"refusals": refusals}),
-                        "the pack's libraries or interfaces fail their check",
+                        "the pack's libraries, interfaces or programs fail their check",
                     ));
                     return issues;
                 }
@@ -739,7 +747,8 @@ impl Host {
         let reply = crate::packs::lib_check(version, || {
             let pack = json!({"name": manifest["name"], "version": manifest["version"], "origin": origin,
                               "libs": manifest.get("libs").cloned().unwrap_or(json!({})),
-                              "interfaces": manifest.get("interfaces").cloned().unwrap_or(json!({}))});
+                              "interfaces": manifest.get("interfaces").cloned().unwrap_or(json!({})),
+                              "programs": manifest.get("programs").cloned().unwrap_or(json!({}))});
             deep_logic::Logic::new(Default::default())
                 .handle(&json!({"call": "pack_check", "pack": pack, "assets": assets}))
         });
