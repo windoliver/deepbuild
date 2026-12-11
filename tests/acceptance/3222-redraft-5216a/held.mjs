@@ -167,7 +167,7 @@ export function judge(record, marks) {
   for (const [id, a] of arrived) {
     if (!HOLD_DOCS.includes(a.doc)) continue;
     const own = lines.get(id) ?? [];
-    const call = own.filter((l) => l.line !== 'world');
+    const call = own.filter((l) => l.line !== 'world' && l.line !== 'undefined');
     if (!call.length) continue;
     holds.push({ doc: a.doc, from: Math.min(...own.map((l) => l.write)), to: Math.max(...call.map((l) => l.read)) });
   }
