@@ -1,1 +1,0 @@
-{ "alone": true, "why": "spawns: every file spawns the palette import, sprite.procedural, sprite.rows and the sprite import as child node processes, and one runs the pixel checks in a child for its planted check; no file starts a hub, draws or reads a clock", "timed": [], "slow": [] }
