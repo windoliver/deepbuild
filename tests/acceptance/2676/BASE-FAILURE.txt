@@ -1,0 +1,50 @@
+﹣ an idle hub with 30 days of history and every process it keeps stay within 5 wakeups, 1 ms of CPU and 2 M instructions a second at the median of 7 rounds (0.358125ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ a planted hub that keeps one 250 ms timer that does nothing fails naming the wakeups (0.105291ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ over 60 s idle the hub and its children open no file and start no process (0.416875ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ a planted hub that reads one settings file each second fails naming the file (0.0835ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ each of 30 idle sessions adds at most 0.2 wakeups a second and no CPU the reading can see over its deep mcp and its waiter (0.354333ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ a planted waiter that polls each second fails naming the waiter (0.072ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ the sandbox-report stream retires under 1 M instructions a second at 2,000 system log messages a second and ends with its hub (0.339584ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ a planted hub that keeps an unfiltered log stream fails naming that stream (0.67325ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ an idle hub sees deep off within 1 s and takes an ask default within 1 s of its deadline (0.330208ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ a planted hub with its timers stopped fails naming the ask that never took its default (0.073541ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ on a reference Mac the idle hub and every process it keeps use under 0.1% of a core and the hub's own process under 0.5% (0.318333ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+﹣ a planted hub that spins 2 ms every 100 ms fails naming its share of a core (0.06875ms) # BLOCKED: an unbuilt checkout, packages/cli/dist/main.js is missing
+✖ hub-idle or a task beside it in benchmarks/tasks holds each counted criterion of #2676 at its issue value (2.002458ms)
+✔ a planted task list whose limits are ten times the issue values fails naming each criterion (0.591625ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 12
+ℹ todo 0
+ℹ duration_ms 202.315458
+
+✖ failing tests:
+
+test at tests/acceptance/2676/targets.test.mjs:27:1
+✖ hub-idle or a task beside it in benchmarks/tasks holds each counted criterion of #2676 at its issue value (2.002458ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'AC1 idle wakeups, CPU and instructions of the hub and its children',
+  +   "AC4 the hub's process starts with one sandboxed package idle",
+  +   'AC5 the sandbox-report stream under 1 M instructions a second',
+  +   'AC7 under 0.1% of a core for the hub and its children, 0.5% for its own process'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-2676-c19721/agent-adecf7f20ac35f01e/tests/acceptance/2676/targets.test.mjs:28:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'AC1 idle wakeups, CPU and instructions of the hub and its children', "AC4 the hub's process starts with one sandboxed package idle", 'AC5 the sandbox-report stream under 1 M instructions a second', 'AC7 under 0.1% of a core for the hub and its children, 0.5% for its own process' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
