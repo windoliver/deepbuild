@@ -64,7 +64,7 @@ const VDB_FIELDS = { grid: { type: 'string', minLength: 1 } };
 const PALETTE_FIELDS = { file: { enum: ['.gpl', '.hex', '.pal', '.act', '.png'] }, sprite: { type: 'string', pattern: '^[0-9a-f]{64}$' } };
 const SPRITES_FIELDS = {
   layers: LAYERS_MERGED,
-  pixel: { type: 'object', properties: { palette: { enum: Object.keys(PIXEL.palettes) }, cell: { enum: PIXEL.cells } }, required: ['palette', 'cell'], additionalProperties: false },
+  pixel: { type: 'object', properties: { palette: { oneOf: [{ enum: Object.keys(PIXEL.palettes) }, { type: 'string', pattern: '^[0-9a-f]{64}$' }] }, cell: { enum: PIXEL.cells } }, required: ['palette', 'cell'], additionalProperties: false },
 };
 const MIDI_FIELDS = {
   map: { type: 'object', propertyNames: { pattern: '^(0|[1-9][0-9]?|1[01][0-9]|12[0-7])$' }, additionalProperties: { 'x-opaque': 'the score.music@1 instrument this program plays: {source, stem, bass}' } },
@@ -79,7 +79,7 @@ const VDB_PARAMS = { ...PARAMS, properties: { from: { enum: ['vdb'] }, look: { e
 const PALETTE_PARAMS = { ...PARAMS, properties: { from: { enum: ['palette'] }, look: { enum: ['generated'], default: 'generated' }, ...PALETTE_FIELDS }, required: ['from'] };
 const SPRITES_PARAMS = { ...PARAMS, properties: { from: { enum: ['sprites'] }, look: { enum: ['generated'], default: 'generated' }, ...SPRITES_FIELDS }, required: ['from'] };
 const MIDI_PARAMS = { ...PARAMS, properties: { from: { enum: ['midi'] }, look: { enum: ['generated'], default: 'generated' }, ...MIDI_FIELDS }, required: ['from', 'map'] };
-const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true } };
+const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true }, palette: { media: 'application/json', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
 const TILEMAP_OUTPUTS = ['table', 'tables', 'atlas', 'fragment', 'objects', 'report'];
