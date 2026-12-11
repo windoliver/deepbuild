@@ -1060,7 +1060,13 @@ impl<'a> Items<'a> {
     fn placed(&self, id: &str) -> Option<(&'a Value, Affine3)> {
         let &(item, _) = self.entries.get(id)?;
         let (pos, rot, sc) = self.at_of(id)?;
-        Some((item, pivoted(sheared(local_of(pos, rot, sc, [1.0; 3]), rot, sc, item), item)))
+        Some((
+            item,
+            pivoted(
+                sheared(local_of(pos, rot, sc, [1.0; 3]), rot, sc, item),
+                item,
+            ),
+        ))
     }
 
     /// The item's own position, rotation and scale as evaluated: from its slots, or from its
