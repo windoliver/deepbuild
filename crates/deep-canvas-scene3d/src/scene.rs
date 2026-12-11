@@ -447,6 +447,8 @@ pub struct Camera {
 
 mod vec3;
 use vec3::{add, dot, mul, normalize, sub};
+mod adjusted;
+use adjusted::{pivoted, sheared};
 
 impl Camera {
     /// A point in the view's frame: right, up, and depth along the forward axis from the eye,
@@ -911,28 +913,6 @@ fn turn(m: &Affine3, d: Vec3) -> Vec3 {
 /// An item's vector `at.pivot`, if it has one (a box-point pivot is the core's to resolve).
 pub(crate) fn pivot_of(item: &Value) -> Option<Vec3> {
     vec3(item.get("at").and_then(|a| a.get("pivot")))
-}
-
-/// `m` after subtracting the item's pivot: the pivot lands at `pos` (#433).
-fn pivoted(mut m: Affine3, item: &Value) -> Affine3 {
-    if let Some(p) = pivot_of(item) {
-        for row in &mut m {
-            row[3] -= row[0] * p[0] + row[1] * p[1] + row[2] * p[2];
-        }
-    }
-    m
-}
-
-fn sheared(mut m: Affine3, rot: Vec3, sc: Vec3, item: &Value) -> Affine3 {
-    let Some(deg) = item.pointer("/at/shear").and_then(Value::as_f64).filter(|d| *d != 0.0 && d.is_finite()) else {
-        return m;
-    };
-    let k = tan(rad(deg));
-    let r = local_of([0.0; 3], rot, [1.0; 3], [1.0; 3]);
-    for (row, turned) in m.iter_mut().zip(&r) {
-        row[1] += k * sc[1] * turned[0];
-    }
-    m
 }
 
 /// An item's own `at` from the numbers themselves: scale, then rotate about X, Y and Z in turn,

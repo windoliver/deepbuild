@@ -109,6 +109,15 @@ pub(super) struct NodeOut {
     pub local: Rows,
     pub prims: Vec<Prim>,
     pub extras: Map<String, Value>,
+    pub children: Vec<usize>,
+    pub skin: Option<usize>,
+}
+
+pub(super) struct SkinOut {
+    pub joints: Vec<usize>,
+    pub inverse: Option<Vec<f64>>,
+    pub skeleton: Option<usize>,
+    pub own: Map<String, Value>,
 }
 
 pub(super) enum Source {
@@ -179,6 +188,7 @@ pub(super) struct Plan {
     pub cameras: Vec<Value>,
     pub lights: Vec<Value>,
     pub clips: Vec<ClipOut>,
+    pub skins: Vec<SkinOut>,
     pub warnings: Vec<Value>,
     pub extensions: BTreeSet<String>,
     pub assets: BTreeMap<String, Vec<u8>>,
@@ -481,6 +491,8 @@ impl Plan {
             local: IDENTITY_ROWS,
             prims: Vec::new(),
             extras,
+            children: Vec::new(),
+            skin: None,
         });
         self.nodes.last_mut().expect("pushed")
     }
@@ -864,6 +876,18 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
             None => plain.push((s.id.clone(), vec![s])),
         }
     }
+    let items = doc.get("items").and_then(Value::as_object);
+    let protos: BTreeSet<String> = items
+        .into_iter()
+        .flat_map(|m| m.keys())
+        .filter(|id| kind_of(doc, id) == "instance@1")
+        .flat_map(|id| prototypes(doc, id))
+        .collect();
+    for id in items.into_iter().flat_map(|m| m.keys()) {
+        if kind_of(doc, id) == "mesh.asset@1" && !protos.contains(id) && !hidden(doc, id) {
+            assets.entry(id.clone()).or_default();
+        }
+    }
     for (id, group) in plain {
         let item = item_of(&id).to_string();
         let kind = kind_of(doc, &item).to_string();
@@ -1009,6 +1033,19 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
     let nodes = file.doc.get("nodes").and_then(Value::as_array).cloned().unwrap_or_default();
     let one = params.get("node").filter(|n| n.get("scene").is_none()).cloned();
     let kind = kind_of(inp.doc, item).to_string();
+    let item_world = || inp.placed.get(item).copied().unwrap_or(IDENTITY_ROWS);
+    let scene_i = params.pointer("/node/scene").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let tree = asset_tree(&file.doc, scene_i);
+    let mut asset_world: BTreeMap<usize, Rows> = BTreeMap::new();
+    for (i, parent, local) in &tree {
+        let w = parent.and_then(|p| asset_world.get(&p)).map_or(*local, |p| trs::times(p, local));
+        asset_world.insert(*i, w);
+    }
+    let drawn: BTreeMap<&str, Rows> = group.iter().map(|s| (s.id.split_once('#').map_or("", |(_, n)| n), s.model)).collect();
+    let model = tree
+        .iter()
+        .find_map(|(i, _, _)| Some(trs::times(drawn.get(ids.get(*i)?.as_str())?, &deep_canvas_scene3d::cut::inverse(&asset_world[i]))))
+        .unwrap_or_else(item_world);
     let mut placed: Vec<(String, usize, Rows)> = Vec::new();
     match &one {
         Some(n) => {
@@ -1018,25 +1055,26 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
                 _ => None,
             };
             let index = index.ok_or_else(|| format!("items/{item}/params/node"))?;
-            placed.push((item.to_string(), index, group[0].model));
+            placed.push((item.to_string(), index, group.first().map_or_else(item_world, |s| s.model)));
         }
         None => {
-            let mut seen = BTreeSet::new();
-            for s in group {
-                if !seen.insert(s.id.clone()) {
+            for (i, _, _) in &tree {
+                let (Some(id), node) = (ids.get(*i), &nodes[*i]) else {
+                    continue;
+                };
+                if node.get("mesh").is_none() || node.pointer("/extensions/EXT_mesh_gpu_instancing").is_some() {
                     continue;
                 }
-                let node_id = s.id.split_once('#').map_or("", |(_, n)| n);
-                if let Some(index) = ids.iter().position(|i| i == node_id) {
-                    placed.push((s.id.clone(), index, s.model));
-                }
+                let world = drawn.get(id.as_str()).copied().unwrap_or_else(|| trs::times(&model, &asset_world[i]));
+                placed.push((format!("{item}#{id}"), *i, world));
             }
         }
     }
-    if file.doc.get("skins").and_then(Value::as_array).is_some_and(|s| !s.is_empty()) {
+    if one.is_some() && file.doc.get("skins").and_then(Value::as_array).is_some_and(|s| !s.is_empty()) {
         plan.warn(item, "its skins not written: the glTF export writes the mesh in its bind pose, joints and weights as delivered".into());
     }
     let materials = file.doc.get("materials").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut written: BTreeMap<usize, usize> = BTreeMap::new();
     for (name, index, world) in placed {
         let node_json = &nodes[index];
         let Some(mesh_i) = node_json.get("mesh").and_then(Value::as_u64).map(|m| m as usize) else {
@@ -1086,14 +1124,113 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         let n = plan.node(&name, item, &kind, world);
         n.mesh = Some(mesh);
         n.prims = out;
-        if let Some(own) = node_json.get("extras").and_then(Value::as_object) {
-            for (k, v) in own {
-                if k != "id" && k != "kind" {
-                    n.extras.insert(k.clone(), v.clone());
-                }
+        keep_extras(n, node_json);
+        written.insert(index, plan.nodes.len() - 1);
+    }
+    if one.is_none() {
+        let mut file_world: BTreeMap<usize, Rows> = BTreeMap::new();
+        for (i, parent, local) in &tree {
+            if written.contains_key(i) {
+                continue;
             }
+            let name = format!("{item}#{}", ids.get(*i).cloned().unwrap_or_else(|| i.to_string()));
+            let under = parent.and_then(|p| written.get(&p).copied()).filter(|p| plan.nodes[*p].mesh.is_none());
+            let at = match under {
+                Some(p) => {
+                    let (t, residual) = trs::decompose(local);
+                    let held = trs::times(&file_world[&p], &trs::matrix(&t));
+                    let n = plan.node(&name, item, &kind, trs::with_residual(&held, &residual));
+                    (n.trs, n.residual) = (t, residual);
+                    held
+                }
+                None => {
+                    let n = plan.node(&name, item, &kind, trs::times(&model, &asset_world[i]));
+                    trs::matrix(&n.trs)
+                }
+            };
+            let index = plan.nodes.len() - 1;
+            keep_extras(&mut plan.nodes[index], &nodes[*i]);
+            if let Some(p) = under {
+                plan.nodes[p].children.push(index);
+            }
+            file_world.insert(index, at);
+            written.insert(*i, index);
         }
+        pass_skins(plan, &file, item, &tree, &written)?;
     }
     plan.assets.insert(sha, bytes);
+    Ok(())
+}
+
+fn hidden(doc: &Value, id: &str) -> bool {
+    let mut at = Some(id.to_string());
+    for _ in 0..64 {
+        let Some(item) = at.and_then(|i| doc.pointer(&format!("/items/{}", pointer_escape(&i)))) else {
+            return false;
+        };
+        if item.get("visible").and_then(Value::as_bool) == Some(false) {
+            return true;
+        }
+        at = item.get("parent").and_then(Value::as_str).map(str::to_string);
+    }
+    false
+}
+
+fn keep_extras(n: &mut NodeOut, node_json: &Value) {
+    for (k, v) in node_json.get("extras").and_then(Value::as_object).into_iter().flatten() {
+        if k != "id" && k != "kind" {
+            n.extras.insert(k.clone(), v.clone());
+        }
+    }
+}
+
+fn asset_tree(doc: &Value, scene: usize) -> Vec<(usize, Option<usize>, Rows)> {
+    let nodes = doc.get("nodes").and_then(Value::as_array);
+    let roots = doc.pointer(&format!("/scenes/{scene}/nodes")).and_then(Value::as_array);
+    let mut stack: Vec<(usize, Option<usize>)> = roots.into_iter().flatten().rev().filter_map(Value::as_u64).map(|n| (n as usize, None)).collect();
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    while let Some((i, parent)) = stack.pop() {
+        let Some(node) = nodes.and_then(|l| l.get(i)).filter(|_| seen.insert(i)) else {
+            continue;
+        };
+        out.push((i, parent, trs::node_local(node)));
+        stack.extend(node.get("children").and_then(Value::as_array).into_iter().flatten().rev().filter_map(Value::as_u64).map(|c| (c as usize, Some(i))));
+    }
+    out
+}
+
+fn pass_skins(plan: &mut Plan, file: &decoded::File, item: &str, tree: &[(usize, Option<usize>, Rows)], written: &BTreeMap<usize, usize>) -> Result<(), String> {
+    let mut passed: BTreeMap<usize, usize> = BTreeMap::new();
+    for (i, _, _) in tree {
+        let Some(&node) = written.get(i).filter(|n| plan.nodes[**n].mesh.is_some()) else {
+            continue;
+        };
+        let Some(s) = file.doc.pointer(&format!("/nodes/{i}/skin")).and_then(Value::as_u64).map(|s| s as usize) else {
+            continue;
+        };
+        if let Some(k) = passed.get(&s) {
+            plan.nodes[node].skin = Some(*k);
+            continue;
+        }
+        let skin = file.doc.pointer(&format!("/skins/{s}")).cloned().unwrap_or(Value::Null);
+        let joints: Option<Vec<usize>> = skin
+            .get("joints")
+            .and_then(Value::as_array)
+            .and_then(|j| j.iter().map(|j| j.as_u64().and_then(|j| written.get(&(j as usize)).copied())).collect());
+        let Some(joints) = joints else {
+            plan.warn(item, format!("its skin {s} not written: a joint is outside the scene the item draws"));
+            continue;
+        };
+        let inverse = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
+            Some(a) => Some(typed_of(file, a as usize, false)?.values),
+            None => None,
+        };
+        let skeleton = skin.get("skeleton").and_then(Value::as_u64).and_then(|n| written.get(&(n as usize)).copied());
+        let own = ["name", "extras"].into_iter().filter_map(|k| Some((k.to_string(), skin.get(k)?.clone()))).collect();
+        plan.skins.push(SkinOut { joints, inverse, skeleton, own });
+        passed.insert(s, plan.skins.len() - 1);
+        plan.nodes[node].skin = Some(plan.skins.len() - 1);
+    }
     Ok(())
 }

@@ -282,6 +282,12 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         if let Some(m) = n.mesh {
             node["mesh"] = json!(m);
         }
+        if let Some(k) = n.skin {
+            node["skin"] = json!(k);
+        }
+        if !n.children.is_empty() {
+            node["children"] = json!(n.children);
+        }
         if let Some(c) = n.camera {
             node["camera"] = json!(c);
         }
@@ -296,6 +302,18 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
             node["extensions"] = json!({"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": t, "ROTATION": r, "SCALE": s}}});
         }
         nodes.push(node);
+    }
+    let mut skins = Vec::new();
+    for k in &plan.skins {
+        let mut skin = Value::Object(k.own.clone());
+        skin["joints"] = json!(k.joints);
+        if let Some(m) = &k.inverse {
+            skin["inverseBindMatrices"] = json!(b.floats(16, m.clone(), false));
+        }
+        if let Some(root) = k.skeleton {
+            skin["skeleton"] = json!(root);
+        }
+        skins.push(skin);
     }
     let mut animations = Vec::new();
     for clip in &plan.clips {
@@ -326,10 +344,12 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         json.insert("extensionsUsed".into(), json!(used));
     }
     json.insert("scene".into(), json!(0));
-    json.insert("scenes".into(), json!([{"nodes": (0..nodes.len()).collect::<Vec<_>>()}]));
+    let children: std::collections::BTreeSet<usize> = plan.nodes.iter().flat_map(|n| n.children.iter().copied()).collect();
+    json.insert("scenes".into(), json!([{"nodes": (0..nodes.len()).filter(|i| !children.contains(i)).collect::<Vec<_>>()}]));
     for (key, list) in [
         ("nodes", nodes),
         ("meshes", meshes),
+        ("skins", skins),
         ("materials", plan.materials.iter().map(|m| m.json.clone()).collect()),
         ("cameras", plan.cameras.clone()),
         ("animations", animations),

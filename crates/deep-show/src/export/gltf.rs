@@ -324,6 +324,7 @@ impl Hub<'_> {
         Ok(json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
             "meshes": plan.nodes.iter().filter(|n| n.mesh.is_some()).count(),
             "triangles": [counts.triangles], "vertices": counts.vertices, "uv_sets": counts.uv_sets,
+            "joints": plan.skins.iter().map(|k| k.joints.len()).sum::<usize>(),
             "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
             "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
             "outputs": outputs}))

@@ -19,25 +19,6 @@ fn issue(code: &str, ids: &[&str], what: String, extra: Value) -> Value {
     v
 }
 
-fn local(node: &Value) -> Rows {
-    if let Some(m) = node.get("matrix").and_then(Value::as_array) {
-        let m: Vec<f64> = m.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
-        if m.len() == 16 {
-            return [0, 1, 2].map(|r| [m[r], m[4 + r], m[8 + r], m[12 + r]]);
-        }
-    }
-    let v = |k: &str, d: &[f64]| -> Vec<f64> {
-        node.get(k)
-            .and_then(Value::as_array)
-            .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
-            .unwrap_or_else(|| d.to_vec())
-    };
-    let t = v("translation", &[0.0; 3]);
-    let r = v("rotation", &[0.0, 0.0, 0.0, 1.0]);
-    let s = v("scale", &[1.0; 3]);
-    trs::compose([t[0], t[1], t[2]], [r[0], r[1], r[2], r[3]], [s[0], s[1], s[2]])
-}
-
 fn worlds(doc: &Value) -> Vec<Rows> {
     let nodes = doc.get("nodes").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut parent = vec![None; nodes.len()];
@@ -50,11 +31,11 @@ fn worlds(doc: &Value) -> Vec<Rows> {
     }
     (0..nodes.len())
         .map(|i| {
-            let mut m = local(&nodes[i]);
+            let mut m = trs::node_local(&nodes[i]);
             let mut at = parent[i];
             let mut hops = 0;
             while let (Some(p), true) = (at, hops < nodes.len()) {
-                m = trs::times(&local(&nodes[p]), &m);
+                m = trs::times(&trs::node_local(&nodes[p]), &m);
                 at = parent[p];
                 hops += 1;
             }
