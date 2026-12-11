@@ -44,7 +44,6 @@ pub use lit::{Lamp, Lit};
 
 use std::collections::BTreeMap;
 
-use deep_canvas::color::Oklab;
 use serde_json::{json, Map, Value};
 
 use crate::path;
