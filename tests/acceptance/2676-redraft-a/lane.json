@@ -1,1 +1,1 @@
-{ "alone": true, "why": "shared: the system log; each test starts a real hub whose sandbox-report stream reads the machine's log while a writer adds 2,000 messages a second, and builds a C load writer with cc", "slow": ["ac5-report-stream.test.mjs"] }
+{ "alone": true, "why": "shared: the system log; each test starts a real hub whose sandbox-report stream reads the machine's log while a writer adds 2,000 messages a second, and builds a C load writer and a process-exit waiter with cc", "slow": ["ac5-report-stream.test.mjs"] }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,17 +14,18 @@ const SENDER_ONLY_TWIN = fileURLToPath(new URL('./twins/sender-only-filter.mjs',
 const MESSAGES_A_SECOND = 2000;
 const INSTRUCTIONS_A_SECOND_UNDER = 1_000_000;
 const WRITER_NAME = 'deepbuild-2676-load';
+const PRIME = 'deepbuild-2676-prime';
 const SETTLE_MS = 15_000;
 const SPAN_MS = 20_000;
 const LEAD_MS = 2000;
 const DAY = 86_400_000;
 const NOT_MAC = process.platform !== 'darwin' && 'the sandbox-report stream runs on macOS only';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const started = new Set();
 let homes = 0;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'deep-2676-a-')));
 let writer;
+let exitWaiter;
 let seeded;
 
 function running(pid) {
@@ -46,9 +47,15 @@ function stopOwn(pid, signal = 'SIGKILL') {
   if (started.has(pid)) try { process.kill(pid, signal); } catch { }
 }
 
-function buildLoadWriter() {
-  const built = join(scratch, WRITER_NAME);
-  execFileSync('cc', ['-O2', '-Wall', '-o', built, fileURLToPath(new URL('./load-writer.c', import.meta.url))], { stdio: 'inherit' });
+function withinDeadline(promise, ms, failure) {
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(Error(failure())), ms); }); // deadline: bounds one wait for an event, so a hang fails with its reason
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+function buildC(name, source) {
+  const built = join(scratch, name);
+  execFileSync('cc', ['-O2', '-Wall', '-o', built, fileURLToPath(new URL(source, import.meta.url))], { stdio: 'inherit' });
   return built;
 }
 
@@ -104,19 +111,22 @@ function hello(socket) {
 }
 
 async function startHub(home, nodeArgs = []) {
+  const root = join(home, '.deepbuild');
+  const socket = join(root, 'hub.sock');
+  const watcher = watch(root);
+  const appeared = new Promise((resolve) => watcher.on('change', () => { if (existsSync(socket)) resolve(); }));
   const hub = own(spawn(process.execPath, [...nodeArgs, CLI, 'hub', 'run'], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'pipe'] }));
   const exited = new Promise((resolve) => hub.once('exit', resolve));
   let stderr = '';
   hub.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
-  for (const t0 = Date.now(); ;) {
-    try {
-      await hello(join(home, '.deepbuild', 'hub.sock'));
-      return { pid: hub.pid, exited, stderr: () => stderr };
-    } catch {
-      if (hub.exitCode !== null || Date.now() - t0 > 20_000) throw Error(`the hub did not answer on its socket within 20 s: ${stderr.slice(0, 1000)}`);
-      await sleep(20);
-    }
+  const ended = exited.then(() => { throw Error(`the hub exited before it answered on its socket: ${stderr.slice(0, 1000)}`); });
+  try {
+    await withinDeadline(Promise.race([appeared, ended]), 20_000, () => `the hub did not answer on its socket within 20 s: ${stderr.slice(0, 1000)}`);
+  } finally {
+    watcher.close();
   }
+  await hello(socket);
+  return { pid: hub.pid, exited, stderr: () => stderr };
 }
 
 function reportStreamsUnder(pid) {
@@ -126,61 +136,95 @@ function reportStreamsUnder(pid) {
     .map((m) => ({ pid: Number(m[1]), filter: m[3].slice(m[3].indexOf('--predicate') + '--predicate'.length).trim() }));
 }
 
+function exitsLeaving(pids, keep) {
+  const waiter = own(spawn(exitWaiter, [String(keep), ...pids.map(String)], { stdio: ['ignore', 'pipe', 'inherit'] }));
+  let out = '';
+  waiter.stdout.setEncoding('utf8').on('data', (text) => { out += text; });
+  return new Promise((resolve) => waiter.once('close', () => resolve(out.split('\n').filter(Boolean).map(Number))));
+}
+
 async function keptReportStream(hub) {
-  let last = [];
-  for (const until = Date.now() + 30_000; Date.now() < until; await sleep(500)) {
-    const now = reportStreamsUnder(hub.pid);
-    if (now.length === 1 && last.length === 1 && now[0].pid === last[0].pid) return now[0];
-    last = now;
-  }
-  throw Error(`the hub kept no single sandbox-report stream within 30 s: ${JSON.stringify(last)}`);
+  const streams = reportStreamsUnder(hub.pid);
+  if (!streams.length) throw Error('the hub runs no sandbox-report stream 15 s after it answered on its socket');
+  const [kept] = await withinDeadline(exitsLeaving(streams.map((s) => s.pid), 1), 15_000, () => `the hub kept no single sandbox-report stream within 30 s: ${JSON.stringify(streams)}`);
+  if (kept === undefined) throw Error(`no sandbox-report stream of the hub's outlived the others: ${JSON.stringify(streams)}`);
+  return streams.find((s) => s.pid === kept);
 }
 
 function countDeliveredLoad() {
   const counter = own(spawn('/usr/bin/log', ['stream', '--style', 'ndjson', '--predicate', `process == "${WRITER_NAME}"`], { stdio: ['ignore', 'pipe', 'ignore'] }));
   let delivered = 0;
   let buffer = '';
-  let attached;
-  const ready = new Promise((resolve) => { attached = resolve; });
+  let primed;
+  const prime = new Promise((resolve) => { primed = resolve; });
+  const reaching = [];
   counter.stdout.setEncoding('utf8').on('data', (chunk) => {
-    attached();
     buffer += chunk;
     for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-      if (buffer.slice(0, i).includes(`${WRITER_NAME} `)) delivered++;
+      const line = buffer.slice(0, i);
       buffer = buffer.slice(i + 1);
+      if (line.includes(`${WRITER_NAME} `)) delivered++;
+      else if (line.includes(PRIME)) primed();
     }
+    for (const r of reaching.filter((r) => delivered >= r.count)) r.resolve();
   });
   const exited = new Promise((resolve) => counter.once('exit', resolve));
-  return { ready, delivered: () => delivered, stop: async () => { stopOwn(counter.pid, 'SIGTERM'); await exited; } };
+  return {
+    prime,
+    delivered: () => delivered,
+    reached: (count) => new Promise((resolve) => (delivered >= count ? resolve() : reaching.push({ count, resolve }))),
+    stop: async () => { stopOwn(counter.pid, 'SIGTERM'); await exited; },
+  };
 }
 
-function writeSystemLog(seconds) {
-  const load = own(spawn(writer, [String(MESSAGES_A_SECOND), String(seconds)], { stdio: ['ignore', 'pipe', 'inherit'] }));
-  let out = '';
-  load.stdout.setEncoding('utf8').on('data', (text) => { out += text; });
-  return new Promise((resolve) => load.once('exit', () => {
-    const [written, tookSeconds] = out.trim().split(' ').map(Number);
-    resolve({ written, tookSeconds });
-  }));
+function writeSystemLog(seconds, marks) {
+  const load = own(spawn(writer, [String(MESSAGES_A_SECOND), String(seconds), ...marks.map(String)], { stdio: ['pipe', 'pipe', 'inherit'] }));
+  const seen = new Set();
+  const waiting = [];
+  let finish;
+  const done = new Promise((resolve) => { finish = resolve; });
+  let buffer = '';
+  load.stdout.setEncoding('utf8').on('data', (chunk) => {
+    buffer += chunk;
+    for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+      const line = buffer.slice(0, i);
+      buffer = buffer.slice(i + 1);
+      seen.add(line);
+      for (const w of waiting.filter((w) => w.line === line)) w.resolve();
+      const end = /^done (\d+) (\S+)$/.exec(line);
+      if (end) finish({ written: Number(end[1]), tookSeconds: Number(end[2]) });
+    }
+  });
+  load.once('close', () => finish({ written: null, tookSeconds: null }));
+  return {
+    go: () => load.stdin.end('go\n'),
+    mark: (at) => new Promise((resolve, reject) => {
+      if (seen.has(`mark ${at}`)) return resolve();
+      waiting.push({ line: `mark ${at}`, resolve });
+      load.once('close', () => reject(Error(`INCONCLUSIVE: the load writer ended before it had written ${at} s of messages`)));
+    }),
+    done,
+  };
 }
 
 async function readReportStream(nodeArgs = []) {
   const { startReading } = await import(join(REPO, 'benchmarks/process-reader.mjs'));
   const home = await installedStyleHome();
   const hub = await startHub(home, nodeArgs);
-  const answeredAt = Date.now();
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // deadline: the issue's 15 s for the hub to settle, a span no event announces
   const stream = await keptReportStream(hub);
-  await sleep(Math.max(0, SETTLE_MS - (Date.now() - answeredAt)));
   const counter = countDeliveredLoad();
-  await Promise.race([counter.ready, sleep(5000)]);
-  await sleep(1000);
-  const load = writeSystemLog((LEAD_MS * 2 + SPAN_MS) / 1000);
-  await sleep(LEAD_MS);
+  const leadSeconds = LEAD_MS / 1000;
+  const spanEndSeconds = (LEAD_MS + SPAN_MS) / 1000;
+  const load = writeSystemLog((LEAD_MS * 2 + SPAN_MS) / 1000, [leadSeconds, spanEndSeconds]);
+  await withinDeadline(counter.prime, 6000, () => `INCONCLUSIVE: the system log delivered none of the writer's first messages to the counting stream within 6 s`);
+  load.go();
+  await load.mark(leadSeconds);
   const reading = startReading(stream.pid);
-  await sleep(SPAN_MS);
+  await load.mark(spanEndSeconds);
   const read = reading.stop();
-  const { written, tookSeconds } = await load;
-  await sleep(2000);
+  const { written, tookSeconds } = await load.done;
+  await withinDeadline(counter.reached(written ?? Infinity), 2000, () => 'the system log delivered fewer messages than the writer wrote').catch(() => undefined);
   await counter.stop();
   const delivered = counter.delivered();
   const expected = MESSAGES_A_SECOND * (LEAD_MS * 2 + SPAN_MS) / 1000;
@@ -199,14 +243,15 @@ function holdsStreamBudget({ stream, instructionsPerSecond }) {
 async function endsWithItsHub({ hub, stream }) {
   stopOwn(hub.pid, 'SIGKILL');
   await hub.exited;
-  for (const until = Date.now() + 5000; running(stream.pid) && Date.now() < until;) await sleep(50);
+  await withinDeadline(exitsLeaving([stream.pid], 0), 5000, () => `the sandbox-report stream ${stream.pid} still runs 5 s after its hub ended`).catch(() => undefined);
   assert.equal(running(stream.pid), false, `the sandbox-report stream ${stream.pid} (filter ${stream.filter}) still runs 5 s after its hub ended`);
 }
 
 before(async () => {
   if (NOT_MAC) return;
   if (!existsSync(CLI) || !existsSync(RECORD)) throw Error('BLOCKED: an unbuilt checkout (no packages/cli/dist/main.js or packages/record/dist/index.js)');
-  writer = buildLoadWriter();
+  writer = buildC(WRITER_NAME, './load-writer.c');
+  exitWaiter = buildC('process-exits', './process-exits.c');
   seeded = join(scratch, 'seeded');
   mkdirSync(seeded, { recursive: true });
   writeFileSync(join(seeded, 'rules.json'), readFileSync(join(REPO, 'crates/deep-hook/default-rules.json')));
