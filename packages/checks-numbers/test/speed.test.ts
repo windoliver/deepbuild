@@ -25,6 +25,19 @@ describe('a measured speed', () => {
     }
   }
 
+  it.each(['40000 ns', '40 µs', '40 μs', '40 us', '0.04 ms', '0.00004 s'])(
+    'compares %s at batch 8 with the duration of each change repeat', async (limit) => {
+      const stated = `${limit} at batch 8`;
+      expect((await measure(stated, Array(5).fill(0.03125))).outcome).toBe('passed');
+      const miss = await measure(stated, Array(5).fill(0.0625));
+      expect(miss.outcome).toBe('failed');
+      expect(miss.failures[0]?.message).toContain(stated);
+    },
+  );
+  it('leaves a mix of durations over and under the limit uncounted', async () => {
+    const r = await measure('1 ms at batch 8', [1, 1, 1, 1, 2]);
+    expect([r.outcome, r.timing.outcome]).toEqual(['uncounted', 'counts']);
+  });
   it('refuses a single repeat before running either side', async () => {
     const r = await measure('2× faster', [0.25], 1);
     expect([r.timing.outcome, r.repeats]).toEqual(['INVALID', { baseline: [], change: [] }]);
