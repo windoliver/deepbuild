@@ -2950,6 +2950,14 @@
         }
       }
     },
+    "tests/acceptance/3977/wast/Cargo.toml": {
+      "dependencies": {
+        "wast": {
+          "spec": "=263.0.0",
+          "why": "Issue #3977's blind suite: reads the vendored .wast files into provider programs, apart from the code under test."
+        }
+      }
+    },
     "packages/checks-journey/package.json": {
       "dependencies": {
         "@deepbuild/checks-command": {
