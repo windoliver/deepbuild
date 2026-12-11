@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 use std::fs;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -31,6 +31,7 @@ mod head;
 mod heavy;
 mod heavy_entry;
 mod holds;
+mod lines;
 mod local;
 mod matching;
 mod remote;
@@ -44,6 +45,7 @@ mod waiter;
 use cow::clone;
 use heavy_entry::heavy_entry;
 use holds::{denials, late_denials};
+use lines::{read_line, Got};
 use local::{alive, home, user_home, Local};
 use matching::matching;
 
@@ -586,40 +588,6 @@ enum Outcome {
     /// A hub below the writer generation this machine has seen of it (#1338), or a contract major apart from this
     /// deep-hook's (#1334): nothing was sent, and nothing spooled.
     Stale(String),
-}
-
-enum Got {
-    Line(String),
-    Timeout,
-    Closed,
-}
-
-/// Reads one line by `deadline`, or with no deadline at all.
-fn read_line<S: remote::Timed>(reader: &mut BufReader<S>, deadline: Option<Instant>) -> Got {
-    // A line already read off the socket is in time, whatever the clock says now.
-    if reader.buffer().contains(&b'\n') {
-        let mut text = String::new();
-        return match reader.read_line(&mut text) {
-            Ok(_) => Got::Line(text),
-            Err(_) => Got::Closed,
-        };
-    }
-    let left = match deadline {
-        Some(deadline) => match deadline.checked_duration_since(Instant::now()) {
-            Some(left) if !left.is_zero() => Some(left),
-            _ => return Got::Timeout,
-        },
-        None => None,
-    };
-    if reader.get_ref().read_timeout(left).is_err() {
-        return Got::Closed;
-    }
-    let mut line = String::new();
-    match reader.read_line(&mut line) {
-        Ok(n) if n > 0 && line.ends_with('\n') => Got::Line(line),
-        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Got::Timeout,
-        _ => Got::Closed,
-    }
 }
 
 fn integer(value: Option<&Value>) -> Option<f64> {

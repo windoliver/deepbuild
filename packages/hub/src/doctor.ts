@@ -328,7 +328,8 @@ function mcpItem(): Item {
 }
 
 export async function stopItems(env: NodeJS.ProcessEnv, cwd: string, notifications: unknown): Promise<Item[]> {
-  return [...hookItems(env, cwd), mcpItem(), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
+  const claude = installed(installedRoot()) !== undefined;
+  return [...hookItems(env, cwd).filter((i) => claude || i.agent !== 'claude-code'), ...(claude ? [mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
 }
 
 export function stopInputs(env: NodeJS.ProcessEnv, cwd: string): { read: string[]; run: string[] } {

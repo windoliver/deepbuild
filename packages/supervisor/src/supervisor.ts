@@ -172,6 +172,8 @@ class LocalSupervisor implements Supervisor {
   /** The canary run whose report shows the denial stream is live, and when it last came through the kept stream. */
   private canary = '';
   private warmAt = -Infinity;
+  private filter: string | undefined;
+  private resting: NodeJS.Timeout | undefined;
   /** The first warm-up of the denial stream; a sandboxed launch waits for it, opening doesn't. */
   private warming: Promise<unknown> = Promise.resolve();
   /** Each warm-up's canary probe while it runs, and its end: reaped, so nothing this process started outlives it (#2998). */
@@ -429,11 +431,36 @@ class LocalSupervisor implements Supervisor {
       // With none shown the widest stays, unwarmed: a later sandboxed start warms it again.
       const kept = shown ?? streams.at(-1)!;
       if (!shown && !this.closed) process.stderr.write('deep supervisor: the system log never showed a sandbox report, so denials go unrecorded\n');
-      for (const s of streams) if (s !== kept && s.log.pid) try { process.kill(s.log.pid, 'SIGTERM'); } catch { /* gone */ }
+      for (const s of streams) if (s !== kept) ended(s);
       this.streams = [kept];
       this.log = kept.log;
       this.warmAt = kept.shownAt;
+      this.filter = filters[streams.indexOf(kept)];
+      this.restSoon(0);
     });
+  }
+
+  private wake(): boolean {
+    clearTimeout(this.resting);
+    this.resting = undefined;
+    if (this.log || !this.filter || this.closed) return false;
+    const s = this.stream(this.filter);
+    this.streams = [s];
+    this.log = s.log;
+    this.warmAt = -Infinity;
+    return true;
+  }
+
+  private restSoon(ms: number): void {
+    clearTimeout(this.resting);
+    this.resting = setTimeout(() => {
+      this.resting = undefined;
+      if (this.closed || this.launching.size || this.scanned().length) return;
+      this.streams.forEach(ended);
+      this.streams = [];
+      this.log = undefined;
+    }, ms);
+    this.resting.unref();
   }
 
   /** A denial stream on one filter. */
@@ -798,7 +825,8 @@ class LocalSupervisor implements Supervisor {
       : process.platform === 'win32' ? inJob({ argv: spec.argv, cwd, env }, spec.run) : { argv: spec.argv, cwd, env };
     // After a minute with no report, the stream is shown live again before a process can be refused anything.
     if (sandboxed) await this.warming;
-    if (sandboxed && this.log && performance.now() - this.warmAt > WARM_MS) await this.warm(2000);
+    const fresh = sandboxed && this.wake();
+    if (sandboxed && this.log && performance.now() - this.warmAt > WARM_MS) await this.warm(fresh ? 10_000 : 2000);
     const r: Run = { ...blank(spec.run, cwd, 'running'), sandboxed, token: sha256(token), leases, ...(this.options.plant === 'stops-by-command-line' ? { argv: spec.argv } : {}), ...(spec.holder ? { holder: spec.holder } : {}), ...(egress ? { egress } : {}), ...(spec.limits ? { limits: spec.limits } : {}) };
     this.runs.set(spec.run, r);
     this.scanSoon();
@@ -1215,6 +1243,7 @@ class LocalSupervisor implements Supervisor {
     this.runs.delete(r.run);
     this.runs.set(r.run, r);
     this.forgetCleaned();
+    if (r.sandboxed) this.restSoon(WARM_MS);
     await this.pump();
     return r.cleaned;
   }
@@ -1296,6 +1325,7 @@ class LocalSupervisor implements Supervisor {
       // A closing event the record didn't take is tried again at the next tick.
       if (!(await this.closeRefusals(r).then(() => true, () => false))) continue;
       this.lingering.delete(r);
+      this.restSoon(WARM_MS);
     }
     // Nothing to read for until an unblock ask is open, a key is out of its pool or a run waits: a tick then costs nothing.
     if (!this.asked.size && !this.waiters.length && ![...this.keys.values()].some((k) => k.retired)) return;
@@ -1355,7 +1385,8 @@ class LocalSupervisor implements Supervisor {
     await Promise.all(this.probes.values());
     await Promise.allSettled([this.scanning, this.pumping, this.ticking, ...this.cleaning]);
     await Promise.allSettled([...this.runs.values()].map((r) => r.egress?.close()));
-    for (const { log } of this.streams) if (log.pid) try { process.kill(log.pid, 'SIGTERM'); } catch { /* gone */ }
+    clearTimeout(this.resting);
+    this.streams.forEach(ended);
     // The watcher ends at the end of its input.
     this.watcher?.stdin?.end();
   }
@@ -1363,6 +1394,9 @@ class LocalSupervisor implements Supervisor {
 
 /** A `log stream` on one filter, and when it last showed a canary's report. */
 interface Stream { log: ChildProcess; shownAt: number }
+const ended = ({ log }: Stream): void => {
+  if (log.pid) try { process.kill(log.pid, 'SIGTERM'); } catch { /* gone */ }
+};
 
 /** The SHA-256 of a kept run's output file. */
 function sha256File(file: string): Promise<string> {
