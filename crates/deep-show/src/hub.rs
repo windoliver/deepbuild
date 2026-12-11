@@ -966,11 +966,6 @@ impl<'a> Hub<'a> {
             vias: BTreeMap::new(),
             shapings: HashMap::new(),
         };
-        if scenario.planted == Some(Planted::StatusColorsInDark) {
-            if let Some(s) = hub.look.status.as_mut() {
-                s.dark = s.colors.clone();
-            }
-        }
         deep_text::cache::record();
         // The store's packs, each checked once here and never on a document's open: a pack the
         // others require first, so its kit finds what it builds on (#142).
@@ -1228,10 +1223,11 @@ impl<'a> Hub<'a> {
         let theme = doc
             .as_object()
             .map_or("light", deep_canvas_marks::look::document_theme);
-        let mut s = DocSession::new(
-            self.scenario.epoch_start,
-            deep_canvas_marks::modules::look_tokens(&self.look, theme),
-        );
+        let mut tokens = deep_canvas_marks::modules::look_tokens(&self.look, theme);
+        if self.scenario.planted == Some(Planted::StatusColorsInDark) {
+            tokens.remove(deep_canvas_marks::modules::THEME_TOKEN);
+        }
+        let mut s = DocSession::new(self.scenario.epoch_start, tokens);
         s.set_readings(self.readings());
         s.set_decoded(self.media.recordings.clone());
         s
