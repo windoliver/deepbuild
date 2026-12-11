@@ -37,7 +37,7 @@ mod rules_page;
 mod sidebar_rows;
 mod terminal;
 use decided_page::decided_page;
-use keyboard::{item_at, keyboard_id};
+use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
@@ -1516,52 +1516,6 @@ pub fn list_rows(_: &App) -> Vec<ListRow> {
     LIST_ROWS.with(|rows| rows.borrow().clone())
 }
 
-/// The rows of `items` the keyboard walks: every row, and each project's heading as `project:<project>` (#1462).
-fn keyboard_rows(items: &[crate::list::Item]) -> Vec<ListRow> {
-    // An ask's project is its session's.
-    let ask_projects: HashMap<String, String> = crate::record::with_view(|view| {
-        let table = view.table();
-        view.inbox
-            .iter()
-            .filter_map(|ask| {
-                let session = ask["session"].as_str()?;
-                Some((ask["ask"].as_str()?.to_owned(), table.project(session)))
-            })
-            .collect()
-    })
-    .unwrap_or_default();
-    let mut rows = Vec::new();
-    let mut project = String::new();
-    for item in items {
-        match item {
-            crate::list::Item::Heading { id, title, .. } if id != crate::list::HEADING => {
-                let Some(name) = id.strip_prefix("heading:") else {
-                    continue;
-                };
-                let id = crate::list::project_id((name != "none").then_some(name));
-                project = title.clone();
-                rows.push(ListRow {
-                    id: format!("project:{id}"),
-                    title: title.clone(),
-                    project: title.clone(),
-                    address: Address::new(crate::address::Place::Project, &id),
-                });
-            }
-            crate::list::Item::Heading { .. } => {}
-            crate::list::Item::Row(row) => rows.push(ListRow {
-                id: row.id.clone(),
-                title: row.title.clone(),
-                project: match ask_projects.get(&row.id) {
-                    Some(project) => project.clone(),
-                    None => project.clone(),
-                },
-                address: row.address.clone(),
-            }),
-        }
-    }
-    rows
-}
-
 /// A project's heading (#1461) and, inside it, the row the keyboard reaches it by, `project:<project>`, which opens
 /// the project's page (#1462).
 fn project_heading(
@@ -2029,7 +1983,7 @@ impl Render for Shipped {
                                         chrome,
                                         cx,
                                     )
-                                        .into_any_element(),
+                                    .into_any_element(),
                                 );
                             }
                         }

@@ -144,6 +144,7 @@ export type Plant =
   | 'why-second-reading' | 'blocked-bare' | 'stale-before-ask'
   | 'print-word-alone' | 'working-has-sentence' | 'word-holds-sentence'
   | 'deep-line-pr' | 'deep-repo-headings' | 'status-line-pr'
+  | 'merge-base-sentences' | 'blocked-row-pr'
   // #2019's: a reading that never reads a model-call retry, a FAIL read as sent back with no hold delivered, and a repeat
   // detector keyed on the command alone, one that notifies at every repeat, and one that raises an ask.
   | 'retry-reads-working' | 'sent-back-without-hold' | 'repeat-by-command' | 'repeat-notifies-each' | 'repeat-raises-ask'
@@ -441,6 +442,7 @@ const PLANTS: readonly string[] = [
   'why-second-reading', 'blocked-bare', 'stale-before-ask',
   'print-word-alone', 'working-has-sentence', 'word-holds-sentence',
   'deep-line-pr', 'deep-repo-headings', 'status-line-pr',
+  'merge-base-sentences', 'blocked-row-pr',
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
   'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'outsider-taken-in', 'claim-on-tool-calls',

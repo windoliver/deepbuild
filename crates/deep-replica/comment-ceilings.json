@@ -26,7 +26,7 @@
   "crates/deep-replica/src/lib.rs": 35,
   "crates/deep-replica/src/live.rs": 54,
   "crates/deep-replica/src/main.rs": 38,
-  "crates/deep-replica/src/plain_words.rs": 23,
+  "crates/deep-replica/src/plain_words.rs": 22,
   "crates/deep-replica/src/replica.rs": 94,
   "crates/deep-replica/src/shell.rs": 25,
   "crates/deep-replica/src/snapshot.rs": 54,

@@ -99,6 +99,10 @@ pub(crate) fn evidence(dir: &str) -> std::path::PathBuf {
         let (head, tail) = (sha.get(..2)?, sha.get(2..)?);
         std::fs::read_to_string(held.join(head).join(tail)).ok()
     }));
+    let held = root.clone();
+    deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+        crate::evidence::read(&held, sha)
+    }));
     root
 }
 

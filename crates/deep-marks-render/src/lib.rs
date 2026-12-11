@@ -700,44 +700,6 @@ fn distance_0_03(input: &Map<String, Value>) -> bool {
     input.get("planted").and_then(Value::as_str) == Some("status_distance_0_03")
 }
 
-/// A look's answer: its definition, each theme's roles, (#417) each theme's opaque roles in OKLab as resolved, and
-/// (#1458) each ink tier's contrast on each fill a row is drawn on.
-fn look_answer(look: &Look, def: Value) -> Value {
-    let oklab = |m: &std::collections::BTreeMap<String, [f64; 3]>| {
-        Value::Object(m.iter().map(|(r, l)| (r.clone(), json!(l))).collect())
-    };
-    let contrast: Vec<Value> = look::ink_pairs(look)
-        .into_iter()
-        .map(|(theme, role, on, ratio)| json!({"theme": theme, "role": role, "on": on, "ratio": ratio}))
-        .collect();
-    json!({"ok": true, "look": def, "roles": roles(look),
-           "oklab": {"light": oklab(&look.light_oklab), "dark": oklab(&look.dark_oklab)},
-           "contrast": contrast})
-}
-
-fn under_more_contrast(mut look: Look) -> Look {
-    let Some(increased) = look.increased.clone() else {
-        return look;
-    };
-    for (palette, alpha) in [
-        (&mut look.light, &mut look.light_alpha),
-        (&mut look.dark, &mut look.dark_alpha),
-    ] {
-        for (role, drawn) in &increased.roles {
-            let opaque = palette.get(drawn).copied();
-            let blended = alpha.get(drawn).copied();
-            palette.remove(role);
-            alpha.remove(role);
-            if let Some(color) = opaque {
-                palette.insert(role.clone(), color);
-            } else if let Some(color) = blended {
-                alpha.insert(role.clone(), color);
-            }
-        }
-    }
-    look
-}
-
 /// A document the check refuses, as a drawing command answers it: the first error's code.
 fn refused_by_check(checked: &Value) -> Option<Value> {
     if checked["ok"] == json!(true) {
@@ -1512,6 +1474,7 @@ mod graphs;
 pub mod grid_gpu;
 pub mod layer;
 mod live;
+mod look_answer;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -1524,6 +1487,7 @@ mod strips;
 #[cfg(target_os = "macos")]
 mod video;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
+use look_answer::{look_answer, under_more_contrast};
 
 /// #1215: a page point `[x, y]` in document u.
 fn point(v: &Value) -> Option<[f64; 2]> {

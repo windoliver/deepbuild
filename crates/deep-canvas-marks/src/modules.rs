@@ -88,19 +88,6 @@ fn record_of(outside: &Outside) -> Record {
     record
 }
 
-impl Canonical for Shown {
-    fn encode(&self, out: &mut Vec<u8>) {
-        (
-            &self.bound,
-            &self.text,
-            self.stale,
-            self.age,
-            self.changes_at,
-        )
-            .encode(out);
-    }
-}
-
 /// An item's fields as the document writes them, built here from `core.fields` with motion's
 /// edits applied.
 fn fields_of(v: &mut View<'_>) -> Result<Value, OpError> {
