@@ -126,6 +126,7 @@ export class StopJudging {
    * ended: it goes once the gate lets go of the claim, and a later read of it is the record's.
    */
   private readonly kept = new Map<string, { session: string; turn: number | undefined; laned: boolean }>();
+  private readonly ranClaims = new Set<string>();
 
   /** Each checkout's outside build, run once, as you, outside the sandbox; one that fails keeps its checks from starting, naming it. */
   private readonly outsideBuilds = new Map<string, Promise<void>>();
@@ -855,6 +856,16 @@ export class StopJudging {
     // recorded again after them, or an unclean restart would read the idle session as active and its claim as lost.
     if (live.state === 'finished' || live.state === 'failed') await this.options.state().attention(meta.session, live.agent, live.state);
     return live;
+  }
+
+  async ranFor(session: string, claim: string): Promise<void> {
+    if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
+    this.ranClaims.add(claim);
+    const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
+    const s = this.options.state().sessions.get(session);
+    if (!row?.task || !s || !(await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim))) return;
+    await this.lanes.get(claim)?.catch(() => undefined);
+    await this.options.services.gate.turnEnded(claim, [], this.options.services.now(), { session, origin: 'person', due: null, starter: 'claim' });
   }
 
   /** A deep_claim of a session paseo's plugin gates, judged on the repo's spec at the claim's commit (#55). */

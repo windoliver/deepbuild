@@ -106,7 +106,7 @@ interface McpOperationsOptions {
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
   state: () => Pick<SessionStatePort, "live" | "rows" | "sessions" | "sessionPeople" | "sessionMachines" | "seenBy">;
-  judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved">;
+  judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved" | "ranFor">;
   delivery: () => Pick<AnswerDeliveryPort, "askWaits" | "deliver" | "routes" | "settling" | "answers" | "binds">;
   events: Pick<HubEvents, "connection" | "appendReading" | "append">;
 kernel: Pick<HubRuntime, "blocked" | "stopping">;
@@ -900,6 +900,9 @@ export class McpOperations {
     }
     const settled = await Promise.allSettled(wanted.map((name) => this.runOne(session, cwd, name, claim)));
     if (!settled.some((s) => s.status === 'fulfilled')) throw (settled[0] as PromiseRejectedResult).reason;
+    const ran = settled.flatMap((s) => (s.status === 'fulfilled' && typeof s.value.run === 'string' ? [s.value.run] : []));
+    void Promise.all(ran.map((run) => this.options.services.runs.ended(run))).then(() => this.options.judging().ranFor(session, `claim:${claim.id}`))
+      .catch((error: unknown) => process.stderr.write(`deep hub: claim:${claim.id} wasn't judged after its runs: ${error instanceof Error ? error.message : String(error)}\n`));
     const results = settled.map((s, i) => s.status === 'fulfilled'
       ? { check: s.value.check, run: s.value.run, outcome: s.value.outcome, tests_run: s.value.tests_run, failures: s.value.failures, evidence_hash: s.value.evidence }
       : { check: wanted[i]!, run: null, outcome: 'unrun', tests_run: null, failures: null, evidence_hash: [], remediation: this.forAgent(s.reason, 'deep_run').refusal.remediation });
