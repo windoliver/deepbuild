@@ -71,6 +71,13 @@ impl Pushed {
             .filter(|(held, _, _)| *held == method)
             .filter_map(|(_, _, id)| id.clone())
             .collect();
+        let stale: Vec<String> = (self.subscriptions.iter())
+            .filter(|(held, given, _)| *held == method && *given != params)
+            .filter_map(|(held, given, _)| key_of(held, given).map(|(key, _)| key))
+            .collect();
+        for key in stale {
+            self.models.remove(&key);
+        }
         self.subscriptions.retain(|(held, _, _)| *held != method);
         for id in replaced {
             self.unanswered.remove(&id);
