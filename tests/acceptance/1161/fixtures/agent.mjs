@@ -34,7 +34,6 @@ if (process.argv[2] === 'hook') {
     }
   });
 } else {
-  /** Its MCP servers by entry name, each its own child process. */
   const servers = new Map();
   createInterface({ input: process.stdin }).on('line', (line) => {
     const command = JSON.parse(line);
