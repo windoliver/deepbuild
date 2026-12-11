@@ -1,0 +1,51 @@
+#1609's acceptance tests on the base, 1c55869618 (origin/main), on this reference Mac (Mac17,10, Apple M5 Max, 18 cores,
+64 GB, macOS build 26B8119) under a 1-minute load average of 62 to 90, Node 26.14, after `npm ci --ignore-scripts`. No cargo
+build was made: every test stops before its build, since the lane doesn't exist.
+
+One run of the whole suite, Dec 10 15:06, after about 40 minutes waiting for its test grant:
+
+    PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+      CARGO_TARGET_DIR=<tmp>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run \
+      --root tests/acceptance/1609 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+     RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1609-02eb2f/agent-adb48889caa27a73b/tests/acceptance/1609
+     Test Files  10 failed (10)
+          Tests  19 failed (19)
+       Duration  2.58s
+
+None passes, none is BLOCKED or INCONCLUSIVE: the surface is missing.
+
+18 tests fail with
+
+    Error: scripts/pacing.mjs is missing: there is no pacing lane to run
+
+FAILS for the expected reason, the lane doesn't exist at the base:
+
+    × AC1 #1609.9c699f82 the scroll journey without the plant is measured from the app's presented frames and meets its reference budget
+    × AC1 #1609.9c699f82 planted row-draw-stall fails scroll-list, each late frame on a scroll step and the why naming the step and the count
+    × AC2 #1609.efc23d0f with fewer idle cores than the idle floor, even a planted stall reads INCONCLUSIVE, naming the idle cores, the cores and the 1-minute load
+    × AC2 #1609.efc23d0f the same planted stall with an idle floor of zero is judged against its budget and fails, so the load alone made it INCONCLUSIVE
+    × AC3 #1609.93ecc316 every shipped journey has a reference budget, and the lane runs needs-you, session and project live against theirs
+    × AC3 #1609.93ecc316 with needs-you's budget taken out of the budgets file, the lane fails, naming needs-you
+    × AC4 #1609.3937746a on scroll-list the lane's frame intervals and the OS frame tool's agree within one refresh interval at every aligned frame, and their counts within one
+    × AC5 #1609.15aa2567 planted recompute-at-live-priority pushes follow-live-turn-busy past its budget and fails, naming the recompute and the late frames
+    × AC6 #1609.a97247eb on the floor Mac each shipped journey meets its floor budget, each ceiling just above the measured value
+    × AC6 #1609.a97247eb at release a shipped journey with no floor result reads INCONCLUSIVE, never PASS, and with no floor report none passes
+    × AC7 #1609.4d1b2a6d on the floor Mac the showpiece meets its floor budget at the rung the free ladder picked, and names the rung and the reason
+    × AC7 #1609.4d1b2a6d planted ladder-pinned-top fails the showpiece on the floor Mac, naming its late frames
+    × AC8 #1609.eb3c6503 on the floor Mac no shipped journey creates a pipeline after its first settled frame
+    × AC8 #1609.eb3c6503 planted compiles-on-first-use fails open-session, naming the pipeline and the frame, where the plain renderer creates none
+    × AC9 #1609.a3efb3cb on this reference Mac the floor lane is BLOCKED with exactly one unblock ask to lease a floor Mac, and runs nothing in its place
+    × AC9 #1609.a3efb3cb a floor report taken on this reference Mac never stands in at release: the bar fails it, naming the machine's model
+    × AC9 #1609.a3efb3cb planted floor-takes-reference runs the floor lane on this reference Mac and fails, naming the machine
+    × AC10 #1609.9b7f41d5 the bar lists each demo in the demos list with its floor run's claim, and one with no floor run reads INCONCLUSIVE, naming it
+
+1 test fails with
+
+    Error: ENOENT: no such file or directory, open '~/dev/claude-worktrees/github-issue-1609-02eb2f/agent-adb48889caa27a73b/benchmarks/pacing.json'
+
+FAILS for the expected reason, the budgets file doesn't exist at the base (this test reads its own budget before it runs the lane):
+
+    × AC5 #1609.15aa2567 follow-live-turn-busy runs the three works at background priority and stays within its own budget
+
+No file changed after the run.

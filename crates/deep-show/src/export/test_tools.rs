@@ -142,6 +142,7 @@ fn av1(plan: &str, open: &Value, input: &mut impl BufRead) -> Result<Value, Stri
             matrix: tags,
             ..mov::BT709
         },
+        light: Default::default(),
         shift: 0,
         held: None,
     };

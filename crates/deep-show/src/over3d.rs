@@ -90,14 +90,13 @@ impl Hub<'_> {
                     }
                 }
                 let map = form.as_object().cloned().unwrap_or_default();
-                let drawn = self.renderer.prepare(
-                    &map,
-                    0,
-                    &self.look.light,
-                    None,
-                    &record,
-                    &self.scenario.evidence,
-                )?;
+                let unmapped = deep_canvas_marks::look::Look {
+                    status: None,
+                    ..self.look.clone()
+                };
+                let drawn =
+                    self.renderer
+                        .prepare(&map, 0, &unmapped, &record, &self.scenario.evidence)?;
                 let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
                 let mut rgba = self.renderer.raster(&drawn, px, None);
                 deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
@@ -287,8 +286,7 @@ impl Hub<'_> {
             .prepare(
                 flat.as_object().expect("a document is an object"),
                 t,
-                &look.light,
-                look.status.as_ref(),
+                look,
                 &record,
                 &self.scenario.evidence,
             )
@@ -324,6 +322,8 @@ impl Hub<'_> {
     ) -> Result<Vec<u8>, Unfit> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
+        let disclosed = self.disclosed(doc, t, size)?;
+        let doc = disclosed.as_ref().map_or(doc, |(d, _)| d);
         let (mut rgba, scene) = self.painted3d(doc, t, size)?;
         let shown = crate::shared::drawable(doc);
         let overlays = deep_canvas_scene3d::views::framed(doc);
@@ -340,14 +340,8 @@ impl Hub<'_> {
         let prepare = |this: &mut Hub<'_>, part: &Value| -> Result<Drawn, Unfit> {
             let map: &Map<String, Value> = part.as_object().expect("a document is an object");
             let look = &this.look;
-            this.renderer.prepare(
-                map,
-                t,
-                &look.light,
-                look.status.as_ref(),
-                &record,
-                &this.scenario.evidence,
-            )
+            this.renderer
+                .prepare(map, t, look, &record, &this.scenario.evidence)
         };
         let base = match drawing {
             Some(d) => {

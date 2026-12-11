@@ -1,0 +1,12 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "  if (entry in aloneReasons || !LANE_FILE.test(`${entry}lane.json`)) continue;"
+      ],
+      "wrong": [
+        "  if (entry in aloneReasons || !/^tests\\/acceptance\\/\\d+(?:-[a-z0-9-]+)?\\/(?:[a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*\\/)?lane\\.json$/.test(`${entry}lane.json`)) continue;"
+      ]
+    }
+  ]
+}

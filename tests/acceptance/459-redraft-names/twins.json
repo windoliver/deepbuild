@@ -1,0 +1,8 @@
+{
+  "#459.0b42435a": ["widens_tolerance"],
+  "#459.c07210fc": ["copy_ours"],
+  "#459.d3e9d2f0": ["inverse_distance"],
+  "#459.39a66bf6": ["sphere_flux_as_cone_flux"],
+  "#459.0d5d1595": ["radiance_kept"],
+  "#459.3ee74a7a": ["scores_without_light_fixtures"]
+}

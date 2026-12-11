@@ -85,9 +85,10 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
   }),
   deep_run: object({ check: str('A check the repo\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
   deep_show: object({
-    doc: str('The document, by the doc ID the hub minted for your claim, ask or prompt.', '^[0-9A-Za-z]{26}$'),
-    document: maybe(str('A whole revision, as one string holding its JSON text (serialize the object; an object here is refused): the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back.')),
-    patch: maybe(str('A patch to the document, as one string holding its JSON text, instead of a whole revision; null for none.')),
+    doc: maybe(str('The document, by the doc ID the hub minted for your claim, ask or prompt, or one an earlier reply\'s doc gave; null to start a new document, whose ID the reply\'s doc gives.', '^[0-9A-Za-z]{26}$')),
+    document: maybe(str('A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back.')),
+    patch: maybe(str('A patch to the document, as a JSON object or as one string holding its JSON text, instead of a whole revision; null for none.')),
+    dry_run: maybe({ type: 'boolean', description: 'true to check document or patch without keeping it: the reply carries its issues and the current rev, and no revision is made. null for false.' }),
     removes: maybe({ type: 'array', items: str(), description: 'Each ID the whole revision leaves out on purpose; an ID left out and not named here is refused.' }),
     t: maybe(str('The time to render at, in the time grammar, such as 0s or 4.2s; null for 0s.')),
     size: maybe({ type: 'array', items: { type: 'integer' }, description: 'The snapshot\'s width and height in px; null for the document\'s size.' }),
@@ -206,7 +207,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     op: { type: 'string', enum: ['list', 'run', 'fetch'], description: 'list the job kinds, each with its params schema as installed, its qualified tools, their builds and each one\'s cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row\'s asset in, with its license, by its library and id.' },
     kind: maybe(str('run: the job kind, as the list names it.')),
     tool: maybe(str('run: the tool, pinned by name@version as the list names it.')),
-    params: maybe(str('run: the kind\'s params as JSON text; null for its defaults.')),
+    params: maybe(str('run: the kind\'s params, as a JSON object or as its JSON text; null for its defaults.')),
     inputs: maybe({ type: 'array', items: jobInput(3), description: 'run: each input the kind takes, once.' }),
     library: maybe(str('fetch: the library a row came from, as its from names it.')),
     id: maybe(str('fetch: the row\'s id.')),
@@ -239,14 +240,14 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
 /**
  * The tools of deep-actions (#363), the second server entry, which serves plug-in actions so that one bad schema
  * can't make a client drop the deep_* tools: one finds actions and returns their schemas, one calls an action by name
- * with a request ID. An action's input travels as its JSON text, since the strict schemas take no free-form object.
+ * with a request ID. An action's input is published as its JSON text, as strict schemas need, and taken as an object.
  */
 const ACTION_SCHEMAS: Readonly<Record<string, Schema>> = {
-  find_actions: object({ query: maybe(str('Words an action\'s name or its plug-in\'s must hold; null for every action.')) }),
+  find_actions: object({ query: maybe(str('Words to look for in an action\'s name or its plug-in\'s: an action holding any is listed, those holding more first; null for every action.')) }),
   call_action: object({
     action: str('The action, by the name find_actions gave, ext.<plugin>.<name>.'),
     request: str('A request ID of your own for this call: a retry with the same ID and input runs nothing twice, and the same ID with other input is refused.'),
-    input: str('The action\'s input as one string holding its JSON text, held to the input schema find_actions gave.'),
+    input: str('The action\'s input, as a JSON object or as one string holding its JSON text, held to the input schema find_actions gave.'),
   }),
 };
 const ACTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
@@ -306,6 +307,11 @@ export function toolList(): (Listed & { _meta?: Obj })[] {
     .map(([name, inputSchema]) => ({ name, description: text[name]!, inputSchema, annotations: annotations(name), ...(upFront.has(name) ? { _meta: { 'anthropic/alwaysLoad': true } } : {}) }));
 }
 
+const JSON_TEXT_FIELDS: Readonly<Record<string, readonly string[]>> = { deep_show: ['document', 'patch'], deep_job: ['params'], call_action: ['input'] };
+const objectsAsText = (tool: string, args: unknown): unknown => (isObj(args) && JSON_TEXT_FIELDS[tool]
+  ? { ...args, ...Object.fromEntries(JSON_TEXT_FIELDS[tool].filter((field) => isObj(args[field])).map((field) => [field, JSON.stringify(args[field])])) }
+  : args);
+
 function hinted(tool: string, args: unknown): Obj {
   const fields = Object.keys((SCHEMAS[tool] as { properties?: Obj }).properties ?? {});
   const kept = isObj(args) ? Object.fromEntries(Object.entries(args).filter(([k]) => fields.includes(k))) : {};
@@ -327,7 +333,7 @@ export function checkArguments(tool: string, args: unknown): Obj {
     throw refuse('enum', '/params/arguments/op', 'Call deep_job with op fetch and the same library and id, or pack and asset: deep_kinds only looks things up, and bringing an asset in is deep_job\'s fetch.', args.op);
   }
   try {
-    const checked = check(schema, args ?? {}, '/params/arguments') as Obj;
+    const checked = check(schema, objectsAsText(tool, args) ?? {}, '/params/arguments') as Obj;
     const stray = tool === 'deep_job' && checked.op !== 'fetch' ? ['library', 'id', 'pack', 'asset'].find((k) => checked[k] !== null) : undefined;
     if (stray) throw refuse('unlisted_field', `/params/arguments/${stray}`, `Leave out ${stray}: only op fetch takes it.`, stray);
     return checked;

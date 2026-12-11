@@ -207,6 +207,8 @@ export class Canvas {
   private readonly opened = new Map<string, Obj[]>();
   /** The record's objects that the documents and the calls this core was given name, by handle: it reads no other (#1866). */
   private readonly named = new Set<string>();
+  readonly played = new Set<(call: CanvasCall) => void>();
+  readonly feeds = new Map<string, number>();
 
   constructor(private readonly evidence: string, private readonly endedOnUnmatchedReply: (replyId: string) => void = () => undefined) {}
 
@@ -295,7 +297,11 @@ export class Canvas {
       if (revises !== undefined && queue.some((q) => q.revises === revises && q.arrived > arrived && (q.whole || (key !== undefined && q.key === key)))) return resolve(superseded());
       const kept = queue.filter((q) => !supersedes(q) || q.arrived > arrived);
       for (const q of queue) if (!kept.includes(q)) q.answer(superseded().reply);
-      const play = () => this.play(world, call).then(resolve, reject);
+      const play = () => this.play(world, call).then((done) => {
+        resolve(done);
+        if (call.call === 'terminal_open' && typeof call.session === 'string' && Array.isArray(call.feed)) this.feeds.set(call.session, call.feed.length);
+        for (const listener of this.played) listener(call);
+      }, reject);
       kept.splice(kept.filter((q) => q.arrived < arrived).length, 0, { revises, whole, key, doc, alone: !beside, arrived, play, answer: (reply) => resolve({ reply }), reject });
       this.lanes.set(lane, kept);
       this.next();
@@ -457,12 +463,13 @@ export function showCall(args: Obj): Obj {
   const document = parse('document');
   const patch = parse('patch');
   if (document !== null && document !== undefined) out.document = document;
-  else if (patch !== null && patch !== undefined) out.patch = patch;
+  else if (patch !== null && patch !== undefined) out.patch = args.dry_run === true && isObj(patch) ? { ...patch, dry_run: true } : patch;
   // A diagnostic mode with no document draws the current revision (#411, #427): the canvas core's deep_show call.
   else if (typeof out.mode !== 'string') {
     const probe = Object.fromEntries((['camera', 'probes', 'sheet'] as const).filter((k) => args[k] !== null && args[k] !== undefined).map((k) => [k, args[k]]));
     return { call: 'render_back', doc: args.doc, t: flicksOf(String(args.t ?? '0s')), rev: args.rev ?? null, ...(out.size ? { size: out.size } : {}), ...probe };
   }
+  if (args.dry_run === true && out.document !== undefined) out.dry_run = true;
   return out;
 }
 /** A time in the grammar's seconds (`4.2s`) as flicks, 705,600,000 a second; refused when it isn't one. */

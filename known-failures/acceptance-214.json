@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/214/ac8-gray-scott.test.ts › #214.6c64caae a 128 × 256 Gray-Scott on a torus, its colors written by logic › #214.6c64caae a 128 × 256 Gray-Scott on a torus writes 32,768 colors a step, and only changed chunks upload",
+      "note": "",
+      "reason": "retired by #5335: its Gray-Scott declares budget.fuel 10,000,000, sized for one fuel unit a float instruction; since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so a step traps fuel and writes no colors, and the test fails on that, not on what it tests; #5376 redrafts its criterion for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/214/ac8-gray-scott.test.ts › #214.6c64caae a 128 × 256 Gray-Scott on a torus, its colors written by logic › #214.6c64caae seeking equals playing by hash",
+      "note": "",
+      "reason": "retired by #5335: its Gray-Scott declares budget.fuel 10,000,000, sized for one fuel unit a float instruction; since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so a step traps fuel and writes no colors, and the test fails on that, not on what it tests; #5376 redrafts its criterion for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}
