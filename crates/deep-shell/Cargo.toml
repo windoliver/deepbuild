@@ -37,7 +37,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 block2 = "0.6"
 accesskit_consumer = "0.39"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder", "NSCell", "NSPasteboard", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityElement", "NSAccessibilityProtocols", "NSColor", "NSText", "NSView", "NSWindow", "objc2-core-foundation"] }
-objc2-metal = { version = "0.3", default-features = false, features = ["std", "block2", "MTLDrawable", "MTLCommandBuffer", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation", "MTLTypes", "MTLPixelFormat", "objc2-core-foundation"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "block2", "MTLDevice", "MTLDrawable", "MTLCommandBuffer", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation", "MTLTypes", "MTLPixelFormat", "objc2-core-foundation"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CADisplayLink", "CAFrameRateRange", "CABase", "objc2-metal", "objc2-core-foundation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1001,6 +1001,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     // far, and its meter's rung, before the call runs.
                     let wakeups = st.clock.wakeups.len();
                     let rung = st.ladder.rung().name();
+                    let reason = st.ladder.reason().name();
                     let doc = st.doc.clone();
                     st.hub.now = st.hub.now.max(a.at);
                     let reply = st.hub.call(&a.call);
@@ -1042,6 +1043,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                         "presented": presented,
                         "wakeups": wakeups,
                         "rung": rung,
+                        "reason": reason,
                         "reply": reply,
                     })
                 });
@@ -1275,6 +1277,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     "wakeups": wakeups,
                     "tree": tree,
                     "after": after_out,
+                    "peak_gpu_bytes": deep_shell::ui::frame_log::peak_gpu_bytes(),
                 });
                 st.idle_readings(&mut live, watch);
                 json!({ "ok": true, "replies": replies, "live": live })

@@ -57,6 +57,9 @@ fn line(lines: &[String], n: usize, marked: &Marked, color: Hsla) -> AnyElement 
 
 /// The page's lines, each in `color` where it's selected or ⌘F's match.
 pub(crate) fn drawn(lines: &Rc<Vec<String>>, color: Hsla) -> Vec<AnyElement> {
+    if crate::plain::planted("compiles-on-first-use") {
+        deep_shell::ui::frame_log::compile_on_next_frame();
+    }
     let mut marked = None;
     for (n, line) in lines.iter().enumerate() {
         // #1815's planted find searches the lines drawn alone.

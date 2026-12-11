@@ -503,6 +503,11 @@ export const releaseLanes = [
     ],
     fix: `Undo the importer change each line above names, or, when it is meant, commit ${IMPORT_IDS_BREAK} as {reviewed: "<who>", breaks: [{asset, id, now}, …]} listing exactly those lines. Once the release ships, record its import IDs in ${IMPORT_IDS_RELEASED} (node scripts/import-ids.mjs record --gpu target/debug/deep-gpu --out ${IMPORT_IDS_RELEASED}) and delete the break file; a BLOCKED line names the file the network or the recorded release left missing.`,
   },
+  {
+    name: 'pacing',
+    commands: [[process.execPath, 'scripts/pacing.mjs', 'reference'], [process.execPath, 'scripts/pacing.mjs', 'bar']],
+    fix: 'Under FAIL, make the journey or piece the line names present its frames on time, or give it a budget in benchmarks/pacing.json just above its measured reading; a pipeline line names the one to make before the first settled frame. A BLOCKED or INCONCLUSIVE line names the Mac, the load or the floor run it needs.',
+  },
 ];
 
 /**
