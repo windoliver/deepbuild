@@ -138,6 +138,28 @@ it("the check for a newer record reads it through SQLite's 2 MB page cache", asy
   expect(capped, 'the check set its cache before it read').toEqual([ledger]);
 });
 
+it("the health reading of the release's packs leaves a hub thread's heap where it was and raises its process's peak by under 16 MB", () => {
+  const packs = JSON.stringify(pathToFileURL(fileURLToPath(new URL('../dist/packs.js', import.meta.url))).href);
+  const worker = `import { parentPort } from 'node:worker_threads';
+const { Packs } = await import(${packs});
+const { shedStartup } = await import(${SETTLE_JSON});
+shedStartup();
+const before = process.memoryUsage().heapTotal;
+const peakBefore = process.resourceUsage().maxRSS;
+const rows = await new Packs(${JSON.stringify(mkdtempSync(join(dir, 'packs-')))}).shipped();
+parentPort.postMessage({ grew: process.memoryUsage().heapTotal - before, peaked: (process.resourceUsage().maxRSS - peakBefore) * 1024, rows: rows.length });`;
+  const script = `import { Worker } from 'node:worker_threads';
+const { YOUNG } = await import(${SETTLE_JSON});
+const read = await new Promise((resolve, reject) => { const core = new Worker(${JSON.stringify(worker)}, { eval: true, type: 'module', resourceLimits: YOUNG }); core.once('message', resolve); core.once('error', reject); });
+console.log(JSON.stringify(read));`;
+  const ran = spawnSync(process.execPath, ['--expose-gc', '--memory-reducer-gc-count=0', '--input-type=module', '-e', script], { encoding: 'utf8' });
+  expect(ran.status, ran.stderr).toBe(0);
+  const { grew, peaked, rows } = JSON.parse(ran.stdout) as { grew: number; peaked: number; rows: number };
+  expect(rows, 'the release ships packs').toBeGreaterThan(0);
+  expect(grew / 2 ** 20, `the heap grew by ${(grew / 2 ** 20).toFixed(1)} MB over ${rows} packs`).toBeLessThan(4);
+  expect(peaked / 2 ** 20, `the process's peak rose by ${(peaked / 2 ** 20).toFixed(1)} MB over ${rows} packs`).toBeLessThan(16);
+}, 60_000);
+
 it("the collection a thread makes once started gives the start's garbage back", () => {
   // A heap as a start leaves it: most of what was made is garbage, spread among what stays.
   const script = `import { shedStartup } from ${JSON.stringify(SETTLE)};
