@@ -23,5 +23,5 @@ export function toolpathOutputs(outputs) {
   });
   if (points.length !== want.length) return `items/${id} draws ${points.length / 2} segments where the table has ${want.length / 2} ${drawn} moves`;
   const at = want.findIndex((p, k) => !Array.isArray(points[k]) || points[k].length !== 3 || p.some((v, j) => v !== points[k][j]));
-  return at < 0 ? undefined : `items/${id}/params/points/${at} is ${JSON.stringify(points[at])}, where the table's ${drawn} move at line ${rows.filter((r) => r.kind === drawn)[Math.floor(at / 2)].line} puts ${JSON.stringify(want[at])}`;
+  return at < 0 ? undefined : `items/${id}/params/points/${at} is ${JSON.stringify(points[at])}, where the table's ${drawn} move ${Math.floor(at / 2) + 1} puts ${JSON.stringify(want[at])}`;
 }

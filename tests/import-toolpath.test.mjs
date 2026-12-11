@@ -18,5 +18,5 @@ test('import.toolpath passes the squares fixture and fails a fragment whose segm
   moved.items.toolpath.params.points[3][1] = 0.0003;
   const wrong = await run(JSON.stringify(moved));
   assert.equal(wrong.outcome, 'failed');
-  assert.match(wrong.failures[0].message, /items\/toolpath\/params\/points\/3 .* line 9 /);
+  assert.match(wrong.failures[0].message, /items\/toolpath\/params\/points\/3 .* extrude move 2 /);
 });

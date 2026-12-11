@@ -38,7 +38,7 @@ export function readGcode(text, plant) {
   const rows = [];
   const unread = [];
   const lines = text.split('\n');
-  const row = (line, kind, from, to) => rows.push({ line, kind, feed: s.feed, from, to });
+  const row = (kind, from, to) => rows.push({ kind, feed: s.feed, from, to });
 
   function target(axes) {
     const to = { ...s.pos };
@@ -55,11 +55,11 @@ export function readGcode(text, plant) {
     s.e = e;
     return by;
   }
-  function linear(line, motion, axes) {
+  function linear(motion, axes) {
     const to = target(axes);
     const by = advance(axes);
     if (to.X === s.pos.X && to.Y === s.pos.Y && to.Z === s.pos.Z) return;
-    row(line, motion === 0 ? 'rapid' : by > 0 ? 'extrude' : 'feed', s.pos, to);
+    row(motion === 0 ? 'rapid' : by > 0 ? 'extrude' : 'feed', s.pos, to);
     s.pos = to;
   }
   function arc(line, motion, axes, command) {
@@ -95,7 +95,7 @@ export function readGcode(text, plant) {
       const a = a0 + (clockwise ? -sweep : sweep) * t;
       const r = r0 + (r1 - r0) * t;
       const next = k === n ? to : { X: center.X + r * Math.cos(a), Y: center.Y + r * Math.sin(a), Z: from.Z + (to.Z - from.Z) * t };
-      row(line, kind, at, next);
+      row(kind, at, next);
       at = next;
     }
     s.pos = to;
@@ -134,7 +134,7 @@ export function readGcode(text, plant) {
     }
     const command = motions.at(-1) ?? `G${s.motion}`;
     if (s.motion >= 2) arc(line, s.motion, axes, command);
-    else linear(line, s.motion, axes);
+    else linear(s.motion, axes);
   });
   return { rows, unread };
 }

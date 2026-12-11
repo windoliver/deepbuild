@@ -5,8 +5,8 @@ const PLANT = process.env.DEEP_473_PLANT;
 const meters = (p) => [p.X / 1000, p.Z / 1000, -p.Y / 1000].map((v) => v + 0);
 
 function tableOf(rows) {
-  const lines = ['line,x,y,z,kind,feed'];
-  for (const r of rows) lines.push([r.line, ...meters(r.to), r.kind, r.feed ?? ''].join(','));
+  const lines = ['x,y,z,kind,feed'];
+  for (const r of rows) lines.push([...meters(r.to), r.kind, r.feed ?? ''].join(','));
   return `${lines.join('\n')}\n`;
 }
 
