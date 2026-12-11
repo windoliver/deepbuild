@@ -716,6 +716,7 @@ alone.push('tests/acceptance/66-redraft-1812/');
 alone.push('tests/acceptance/1495/app-download.test.ts');
 alone.push('tests/acceptance/1592/');
 byHand.push('tests/acceptance/1592/shown.test.ts');
+byHand.push('tests/acceptance/1593/shown.test.ts');
 
 byHand.push('tests/acceptance/1592-redraft-ac4/');
 

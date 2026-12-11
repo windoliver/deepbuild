@@ -68,19 +68,30 @@
         "diff_added": "night_green",
         "diff_removed": "night_rose",
         "diff_changed": "night_blue"
+      },
+      "status": {
+        "pass": "#019901",
+        "fail": "#c4202e",
+        "invalid": "#936cbf",
+        "blocked": "#d87a54",
+        "inconclusive": "#84992e",
+        "running": "#1869b1",
+        "needs_you": "#a97301",
+        "stale": "#009774",
+        "idle": "#686667"
       }
     }
   },
   "status": {
-    "pass": "#007429",
-    "fail": "#bf232b",
+    "pass": "#006601",
+    "fail": "#d6174c",
     "invalid": "#8645b0",
-    "blocked": "#a44700",
-    "inconclusive": "#666600",
+    "blocked": "#ad2700",
+    "inconclusive": "#6c6800",
     "running": "#0063b8",
-    "needs_you": "#8a5900",
-    "stale": "#326c6f",
-    "idle": "#636464"
+    "needs_you": "#a85f08",
+    "stale": "#007a78",
+    "idle": "#655c5d"
   },
   "status_treatment": {
     "core_min_px": 4,

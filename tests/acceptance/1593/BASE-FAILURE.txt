@@ -1,0 +1,68 @@
+#1593 blind acceptance tests at the merge base 1c55869618 (origin/main), on this Mac, December 10.
+
+THE TEST RUNS: none got a grant, so none ran.
+
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1593 --testTimeout=600000 --reporter=verbose look
+    INCONCLUSIVE no grant: no test grant came within 30 min            (tried twice)
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1593 --testTimeout=600000 --reporter=verbose replica
+    INCONCLUSIVE no grant: no test grant came within 30 min            (tried once; deep-drive with env-plants and plain were built first under scripts/lease)
+  shown.test.ts: not run. It is by hand (Screen Recording, an unlocked screen), and deep-app with contact-sheet was not built in the hour.
+
+So every criterion is INCONCLUSIVE at the base as a run. What the base gives, read two ways, is below.
+
+WHAT THE BASE GUARD ANSWERS (look.test.ts's inputs, judged by the same functions in helpers.ts)
+A probe asked a build of this checkout at the base (deep-canvas-render, under scripts/lease, the same size as the
+implementing session's base copy) each input line look.test.ts sends, and applied helpers.ts's judges to the answers.
+It is not the test run; it says what the run would find.
+
+AC1 #1593.f3dc4ec8  fails: chalk, naming each state in light and dark
+  shipped: clean, notebook_pencil, chalk, dark_math
+  clean: passes   notebook_pencil: passes   dark_math: passes
+  chalk: its status marks lean on the outline fallback, status_treatment.outline {"px":1,"role":"ink"}
+  chalk (dark) pass #007429: 2.24:1 on ground, 2.24:1 on raised, under 3:1 by its own color
+  chalk (dark) fail #bf232b: 2.21:1 on ground, 2.21:1 on raised, under 3:1 by its own color
+  chalk (dark) invalid #8645b0: 2.22:1 on ground, 2.22:1 on raised, under 3:1 by its own color
+  chalk (dark) blocked #a44700: 2.21:1 on ground, 2.21:1 on raised, under 3:1 by its own color
+  chalk (dark) inconclusive #666600: 2.20:1 on ground, 2.20:1 on raised, under 3:1 by its own color
+  chalk (dark) running #0063b8: 2.21:1 on ground, 2.21:1 on raised, under 3:1 by its own color
+  chalk (dark) needs_you #8a5900: 2.23:1 on ground, 2.23:1 on raised, under 3:1 by its own color
+  chalk (dark) stale #326c6f: 2.23:1 on ground, 2.23:1 on raised, under 3:1 by its own color
+  chalk (dark) idle #636464: 2.24:1 on ground, 2.24:1 on raised, under 3:1 by its own color
+  (the same nine in light)
+  The clean look's dark marks pass on the base's own dark fills (#040405, #0d0e10), 3.02:1 to 3.45:1: see README,
+  Disputes 1.
+
+AC2 #1593.ee1522ef  both tests fail
+  every shipped look, light (and the same pairs in dark, one value per state):
+    pass and inconclusive are 0.088 apart in OKLab, under min_distance 0.1
+    fail and blocked are 0.083 apart in OKLab, under min_distance 0.1
+    blocked and needs_you are 0.062 apart in OKLab, under min_distance 0.1
+    inconclusive and needs_you are 0.070 apart in OKLab, under min_distance 0.1
+    stale and idle are 0.060 apart in OKLab, under min_distance 0.1
+  the plant: pass at #467002, 0.051 from inconclusive, in light and dark: the base answers {"ok":true}, accepted
+
+AC3 #1593.02f512e3  fails: the control and the plant
+  the shipped clean look's accent: clean (light) accent #1aa3c8: 2.95:1 on ground, 2.71:1 on raised, 2.64:1 on hover
+    over ground, 2.41:1 on hover over raised, 2.41:1 on selected over ground, 2.22:1 on selected over raised, under 4.5:1
+  the plant: light accent #aa5781, 4.39:1 on raised, 4.78:1 on the ground: the base answers {"ok":true}, accepted
+
+AC5 #1593.0044f5a5  both tests fail
+  every shipped look with "contrast": "more": passes (the base ignores the field; their text roles already clear 7:1)
+  the clean look with its dark secondary ink at #f2f3f598 passes the guard without the setting ({"ok":true}); with
+  "contrast": "more" the base ignores the setting:
+    ink_secondary on ground 6.60:1, raised 6.61:1, hover over ground 6.59:1, hover over raised 6.49:1,
+    selected over ground 6.58:1, selected over raised 6.41:1, under 7:1
+  the plant ("planted": "ignores_increase_contrast"): the base answers {"ok":true}, accepted
+
+WHAT THE BASE CODE DRAWS (replica.test.ts and shown.test.ts; read from the code, not run)
+
+AC4 #1593.d57c49ff  expected to fail
+  crates/deep-app/src/rows.rs draws the ring as an absolute 2 pt border over the row (the look's stroke.ring), taking no
+  room, so the keyboard half should pass. crates/deep-app/src/views.rs click_row sets the clicked row as the keyboard's
+  row and focuses the list, so a pointer click draws the ring: "focus by pointer shows none" fails. The base has no
+  focus-ring-takes-room plant, so the planted run equals the clean one and isn't caught.
+
+AC6 #1593.f8c673ec  expected to fail, then INCONCLUSIVE
+  crates/deep-app/src/contact_sheet.rs (#1592) draws contact-sheet:mark:<entry> and contact-sheet:icon:<icon> tiles and no
+  contact-sheet:focused-row, so the run would stop at "the contact sheet's window holds no contact-sheet:focused-row";
+  with pictures, TASTE.json holds no call, so INCONCLUSIVE.
