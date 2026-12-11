@@ -28,6 +28,7 @@ mod calls;
 mod columns;
 mod compare;
 mod compile;
+mod composed;
 mod conformance;
 mod counting;
 mod effects;
@@ -64,6 +65,7 @@ mod marks2d;
 mod marks2d_call;
 mod material_at;
 mod merge;
+mod mesh_probe;
 mod op_transition;
 mod opframe;
 mod others;
@@ -424,6 +426,7 @@ pub enum Planted {
     AppliesImageGamma,
     AnisotropyOne,
     NormalMapAsSrgb,
+    ThicknessFromSrgb,
     /// #422's wrong programs (tests/acceptance/422/README.md: Planted programs): every final
     /// target black; the puffs not drawn; a cascade kept while the solid count holds; the
     /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
@@ -682,45 +685,6 @@ pub enum Planted {
 }
 
 impl Planted {
-    /// The compositor's wrong program this one is, if it is one of the render crate's (#1561).
-    pub(crate) fn composed(self) -> Option<deep_groups_render::Planted> {
-        use deep_groups_render::Planted as P;
-        Some(match self {
-            Planted::GroupPassAtLayerEnd => P::GroupPassAtLayerEnd,
-            Planted::GroupPassReadsEarlier => P::GroupPassReadsEarlier,
-            Planted::GroupPassPastGrow => P::GroupPassPastGrow,
-            Planted::BackdropReadsLaterItems => P::BackdropReadsLaterItems,
-            Planted::BackdropPastCoverage => P::BackdropPastCoverage,
-            Planted::BevelLitOpposite => P::BevelLitOpposite,
-            Planted::LightLinearFalloff => P::LightLinearFalloff,
-            Planted::LightEncodedSum => P::LightEncodedSum,
-            Planted::LightDefaultAmbientZero => P::LightDefaultAmbientZero,
-            Planted::LightEveryChild => P::LightEveryChild,
-            Planted::LightStaleList => P::LightStaleList,
-            Planted::VividLightAsLinearLight => P::VividLightAsLinearLight,
-            Planted::PassLinearIn2d => P::PassLinearIn2d,
-            Planted::PassEncodedIn3d => P::PassEncodedIn3d,
-            Planted::InkFillFlat => P::InkFillFlat,
-            Planted::RimKeepsFirst => P::RimKeepsFirst,
-            Planted::ShadowBoundingBoxes => P::ShadowBoundingBoxes,
-            Planted::SunFarPointLight => P::SunFarPointLight,
-            Planted::ShadowInsideOutline => P::ShadowInsideOutline,
-            Planted::ShadowRemovesAmbient => P::ShadowRemovesAmbient,
-            Planted::ShadowEdgeAliased => P::ShadowEdgeAliased,
-            Planted::NormalFlippedGreen => P::NormalFlippedGreen,
-            Planted::NormalDotAlone => P::NormalDotAlone,
-            Planted::NormalUnturned => P::NormalUnturned,
-            Planted::LightStaleHeight => P::LightStaleHeight,
-            Planted::SliceShiftSeededByFrame => P::SliceShiftSeededByFrame,
-            Planted::InvertOnPremultiplied => P::InvertOnPremultiplied,
-            Planted::InvertWithoutAlphaGuard => P::InvertWithoutAlphaGuard,
-            Planted::TwirlCenterFromFrameOrigin => P::TwirlCenterFromFrameOrigin,
-            Planted::BlurRadiusInDevicePx => P::BlurRadiusInDevicePx,
-            Planted::KeyKeepsColorAtAlpha0 => P::KeyKeepsColorAtAlpha0,
-            _ => return None,
-        })
-    }
-
     fn parse(name: &str) -> Option<Planted> {
         Some(match name {
             "warms_in_use_at_t0" => Planted::WarmsInUseAtT0,
@@ -975,6 +939,7 @@ impl Planted {
             "applies_image_gamma" => Planted::AppliesImageGamma,
             "anisotropy_one" => Planted::AnisotropyOne,
             "normal_map_as_srgb" => Planted::NormalMapAsSrgb,
+            "thickness_from_srgb" => Planted::ThicknessFromSrgb,
             "draws_black" => Planted::DrawsBlack,
             "halftone_pop_takes_dot_passes" => Planted::HalftonePopTakesDotPasses,
             "ink_fill_flat" => Planted::InkFillFlat,
@@ -1153,6 +1118,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(deep_canvas_scene3d::gltf::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
@@ -1319,7 +1285,7 @@ fn main() {
     let first = args.next();
     if first.as_deref() == Some("decode-worker") {
         let rest: Vec<String> = args.collect();
-        std::process::exit(deep_codecs::serve(deep_codecs::DECODE_WORKER, &rest));
+        std::process::exit(mesh_probe::serve(&rest));
     }
     // #149: a copy of this binary started as a film's encode tool.
     if first.as_deref() == Some("encode-tool") {
@@ -1445,6 +1411,7 @@ fn main() {
     };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
+        deep_canvas_scene3d::gltf::plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU

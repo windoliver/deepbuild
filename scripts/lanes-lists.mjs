@@ -716,6 +716,7 @@ alone.push('tests/acceptance/66-redraft-1812/');
 alone.push('tests/acceptance/1495/app-download.test.ts');
 alone.push('tests/acceptance/1592/');
 byHand.push('tests/acceptance/1592/shown.test.ts');
+byHand.push('tests/acceptance/1593/shown.test.ts');
 
 byHand.push('tests/acceptance/1592-redraft-ac4/');
 
@@ -1374,6 +1375,8 @@ redrafted['tests/acceptance/4394/size.test.ts'] = 'tests/acceptance/4394-redraft
 redrafted['tests/acceptance/4394/refusal.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
 redrafted['tests/acceptance/4394/mapping.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-4841/')));
+redrafted['tests/acceptance/854/redraft-3300/replica-redraft.test.ts'] = 'tests/acceptance/854/redraft-4688-a/';
+byHand.push('tests/acceptance/854/redraft-3300/replica-redraft.test.ts');
 const redrafted4688RefMacs = ['idle', 'patch', 'replica', 'scene-read'].map((name) => `tests/acceptance/854/redraft-refmacs/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted4688RefMacs.map((path) => [path, 'tests/acceptance/854/redraft-4688-refmacs/'])));
 byHand.push(...redrafted4688RefMacs);
@@ -1389,3 +1392,5 @@ const redrafted1582 = [['65', ['proofs', 'routes', 'sends', 'redraft-1580/answer
   .flatMap(([suite, files]) => files.map((file) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1582b/`]));
 Object.assign(redrafted, Object.fromEntries(redrafted1582));
 byHand.push(...redrafted1582.map(([path]) => path));
+redrafted['tests/acceptance/2584/listening.test.ts'] = 'tests/acceptance/2584-redraft-4636/';
+byHand.push('tests/acceptance/2584/listening.test.ts');

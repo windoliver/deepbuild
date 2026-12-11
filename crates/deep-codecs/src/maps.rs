@@ -15,8 +15,8 @@ mod cutout;
 
 use serde_json::{json, Value};
 
-/// The transcoder a block map's key names.
-pub const TRANSCODER: &str = "basisu 0.1.0";
+/// The transcoder a block map's key names: the basisu the lock file pins (#1996, build.rs).
+pub const TRANSCODER: &str = concat!("basisu ", env!("DEEP_BASISU_VERSION"));
 
 /// What a map is for: its role decides its format and how its texels decode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -28,7 +28,7 @@ pub enum Role {
     /// A tangent-space normal map: two channels, z rebuilt in shading.
     Normal,
     /// One channel, such as an occlusion map of its own.
-    Single,
+    Single(usize),
     /// Every other data map (metallic-roughness, ORM): linear.
     Data,
 }
@@ -39,7 +39,9 @@ impl Role {
             "base_color" => Role::BaseColor,
             "emission" | "color" => Role::Color,
             "normal" | "normal_map" => Role::Normal,
-            "single" | "occlusion" => Role::Single,
+            "single" | "occlusion" | "single_r" => Role::Single(0),
+            "single_g" => Role::Single(1),
+            "single_a" => Role::Single(3),
             "metallic_roughness" | "data" | "orm" => Role::Data,
             _ => return None,
         })
@@ -163,9 +165,15 @@ fn transcode(
     // ASTC keeps a map's own channels, and no ASTC view swizzles: a normal map whose y is in
     // alpha decodes, its x and y laid in red and green as RGBA8.
     let swizzled = blocks == Blocks::Astc && role == Role::Normal && xy_in_red_alpha(data);
-    if blocks == Blocks::None || !(whole && chain) || swizzled {
+    let uastc = t.source_format() == basisu::SourceFormat::UastcLdr;
+    let channel = match role {
+        Role::Single(c) => c,
+        _ => 0,
+    };
+    let moved = channel != 0 && blocks == Blocks::Astc;
+    if blocks == Blocks::None || !(whole && chain) || swizzled || moved {
         // Its top level alone; the mips are made here, as for a PNG.
-        let mut px = texels(&t, data, T::Rgba32, 1, false)?;
+        let mut px = texels(&t, data, T::Rgba32, 1, false, 0)?;
         if swizzled {
             for p in px.as_chunks_mut::<4>().0 {
                 *p = [p[0], p[3], 0, 255];
@@ -191,24 +199,32 @@ fn transcode(
         };
         return Ok(ready(
             format,
-            texels(&t, data, T::Astc4x4Rgba, levels, false)?,
+            texels(&t, data, T::Astc4x4Rgba, levels, false, 0)?,
         ));
     }
     let (target, format) = match role {
         Role::BaseColor | Role::Color => (T::Bc7Rgba, "bc7-rgba-unorm-srgb"),
         Role::Normal => (T::Bc5Rg, "bc5-rg-unorm"),
-        Role::Single => (T::Bc4R, "bc4-r-unorm"),
+        Role::Single(_) => (T::Bc4R, "bc4-r-unorm"),
         Role::Data => (T::Bc7Rgba, "bc7-rgba-unorm"),
     };
     // Basis Universal's BC5 takes x from red and y from alpha (UASTC's RRRG, ETC1S's alpha slice).
     // A normal map with y in green, as its data format descriptor says, takes BC5 from red and green:
     // per block from UASTC, and from ETC1S's blocks, each holding four values a channel.
     let green = role == Role::Normal && !xy_in_red_alpha(data);
-    let uastc = t.source_format() == basisu::SourceFormat::UastcLdr;
     if green && !uastc {
-        return Ok(ready(format, etc1s_bc5(&t, levels, swaps)?));
+        let xy: &[usize] = if swaps { &[1, 0] } else { &[0, 1] };
+        return Ok(ready(format, etc1s_bc(&t, levels, xy)?));
     }
-    let mut out = texels(&t, data, target, levels, green)?;
+    if channel == 3 && !uastc && t.has_alpha() {
+        let bc5 = texels(&t, data, T::Bc5Rg, levels, false, 0)?;
+        let alpha = bc5.as_chunks::<16>().0.iter().flat_map(|b| &b[8..]);
+        return Ok(ready(format, alpha.copied().collect()));
+    }
+    if channel != 0 && !uastc {
+        return Ok(ready(format, etc1s_bc(&t, levels, &[channel])?));
+    }
+    let mut out = texels(&t, data, target, levels, green, channel)?;
     if swaps {
         for b in out.as_chunks_mut::<16>().0 {
             let (x, y) = b.split_at_mut(8);
@@ -232,6 +248,7 @@ fn texels(
     target: basisu::TargetFormat,
     levels: u32,
     green: bool,
+    channel: usize,
 ) -> Result<Vec<u8>, String> {
     if t.source_format() != basisu::SourceFormat::UastcLdr {
         let each = (0..levels)
@@ -277,8 +294,8 @@ fn texels(
                 source
                     .read_exact(&mut blocks)
                     .map_err(|e| format!("a KTX2 level that doesn't inflate: {e}"))?;
-                let mut job = move || match green {
-                    true => blocks
+                let mut job = move || match (green, channel) {
+                    (true, _) => blocks
                         .as_chunks::<16>()
                         .0
                         .iter()
@@ -287,7 +304,16 @@ fn texels(
                             *o = basisu::uastc::bc3_bc5::transcode_uastc_to_bc5(b, false, 0, 1)?;
                             Some(())
                         }),
-                    false => basisu::dispatch::transcode_uastc(
+                    (false, 1..) => blocks
+                        .as_chunks::<16>()
+                        .0
+                        .iter()
+                        .zip(band.as_chunks_mut::<8>().0)
+                        .try_for_each(|(b, o)| {
+                            *o = basisu::uastc::bc4::transcode_uastc_to_bc4(b, false, channel)?;
+                            Some(())
+                        }),
+                    (false, 0) => basisu::dispatch::transcode_uastc(
                         &blocks,
                         alpha,
                         bx,
@@ -319,7 +345,7 @@ fn texels(
     }
 }
 
-fn etc1s_bc5(t: &basisu::Transcoder, levels: u32, swaps: bool) -> Result<Vec<u8>, String> {
+fn etc1s_bc(t: &basisu::Transcoder, levels: u32, lanes: &[usize]) -> Result<Vec<u8>, String> {
     let each = (0..levels)
         .map(|level| {
             move || {
@@ -350,7 +376,7 @@ fn etc1s_bc5(t: &basisu::Transcoder, levels: u32, swaps: bool) -> Result<Vec<u8>
                 for (by, row) in band.iter().enumerate() {
                     for (bx, b) in row.iter().enumerate() {
                         let left = (w - bx as u32 * 4, h - (first + by) as u32 * 4);
-                        out.extend(etc1_bc5(b, left.0, left.1, swaps));
+                        out.extend(etc1_bc(b, left.0, left.1, lanes));
                     }
                 }
                 out
@@ -360,21 +386,16 @@ fn etc1s_bc5(t: &basisu::Transcoder, levels: u32, swaps: bool) -> Result<Vec<u8>
     Ok(in_parallel(jobs).concat())
 }
 
-fn etc1_bc5(b: &[u8; 8], w: u32, h: u32, swaps: bool) -> [u8; 16] {
+fn etc1_bc(b: &[u8; 8], w: u32, h: u32, lanes: &[usize]) -> Vec<u8> {
     let colors = basisu::etc::block::DecoderEtcBlock { m_bytes: *b }.get_block_colors(0);
     let planes = u32::from_be_bytes([b[4], b[5], b[6], b[7]]);
     let picks: [usize; 16] = std::array::from_fn(|k| {
         let p = (k as u32 % 4).min(w - 1) * 4 + (k as u32 / 4).min(h - 1);
         [2, 3, 1, 0][((planes >> (16 + p) & 1) << 1 | (planes >> p & 1)) as usize]
     });
-    let mut out = [0u8; 16];
-    for (half, c) in out.as_chunks_mut::<8>().0.iter_mut().zip(match swaps {
-        false => [0, 1],
-        true => [1, 0],
-    }) {
-        *half = bc4(colors.map(|x| x.c[c]), &picks);
-    }
-    out
+    (lanes.iter())
+        .flat_map(|&c| bc4(colors.map(|x| x.c[c]), &picks))
+        .collect()
 }
 
 fn width_at(t: &basisu::Transcoder, level: u32) -> u32 {
@@ -480,7 +501,12 @@ fn from_linear(c: f32) -> u8 {
 /// RGBA8 texels with their full mip chain. Alpha that is 255 throughout, or that nothing draws,
 /// leaves each level a 2 × 2 box of the one above ([`boxed`]); a map whose alpha is drawn is
 /// [`cutout::chain`]'s.
-fn rgba8(w: u32, h: u32, top: Vec<u8>, role: Role, cutoff: Option<f32>) -> Ready {
+fn rgba8(w: u32, h: u32, mut top: Vec<u8>, role: Role, cutoff: Option<f32>) -> Ready {
+    if let Role::Single(c @ 1..) = role {
+        for p in top.as_chunks_mut::<4>().0 {
+            p[0] = p[c];
+        }
+    }
     let srgb = role.srgb();
     let drawn = role == Role::BaseColor;
     let opaque = || top.as_chunks::<4>().0.iter().all(|p| p[3] == 255);

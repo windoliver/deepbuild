@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use crate::registry::operators::AppliesIn;
 use crate::registry::{Per, Sealed, SealedOp};
 use crate::schedule::is_check_phase;
 
@@ -507,13 +508,13 @@ fn facts<'e>(
     doc: &Value,
     sealed: &Sealed,
     items: &Map<String, Value>,
-    item_ops: &[&SealedOp],
+    applies: &[AppliesIn<'_>],
     run: &[Entry<'e>],
 ) -> Facts<'e> {
     let mut f = Facts {
         fulls: Vec::with_capacity(run.len()),
         counts: Vec::with_capacity(run.len()),
-        applies: Vec::with_capacity(run.len() * item_ops.len()),
+        applies: Vec::with_capacity(run.len() * applies.len()),
         named: Vec::new(),
         hidden: Vec::with_capacity(run.len()),
         drawn: Vec::with_capacity(run.len()),
@@ -533,11 +534,7 @@ fn facts<'e>(
         let drawn = sealed.vertices_for(full).and_then(|v| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
         f.counts.push(c);
-        f.applies.extend(
-            item_ops
-                .iter()
-                .map(|o| o.op.applies.is_none_or(|a| a(doc, id, item))),
-        );
+        f.applies.extend(applies.iter().map(|a| a(id, item)));
         let mut named = Vec::new();
         if let Some(p) = item.get("parent").and_then(Value::as_str) {
             named.push(p);
@@ -629,8 +626,9 @@ pub(crate) fn estimate_by(
         hidden: Vec::with_capacity(items.len()),
         drawn: Vec::with_capacity(items.len()),
     };
+    let applies: Vec<AppliesIn<'_>> = item_ops.iter().map(|o| o.op.applies_in(doc)).collect();
     for part in split(&mut entries, &|run| {
-        facts(doc, sealed, items, &item_ops, run)
+        facts(doc, sealed, items, &applies, run)
     }) {
         f.fulls.extend(part.fulls);
         f.counts.extend(part.counts);

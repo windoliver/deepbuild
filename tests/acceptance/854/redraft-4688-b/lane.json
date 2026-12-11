@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: cold-start.test.ts times five fresh release deep-gpu processes from spawn to their first settled frame and reads the cores the machine left idle over each run, so another suite beside it would take the cores it times and read its runs as loaded", "timed": ["cold-start.test.ts"], "slow": ["cold-start.test.ts"] }

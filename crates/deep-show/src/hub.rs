@@ -1694,7 +1694,6 @@ impl<'a> Hub<'a> {
         let newest = self.revisions.get(&show.doc).and_then(|rows| rows.last());
         let rev = newest.map_or(0, |r| r.rev) + 1;
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
-
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
         let stamped = stamp(
@@ -1927,6 +1926,7 @@ impl<'a> Hub<'a> {
                 &mut reply,
             );
         }
+        self.import_assets(stamped.as_ref(), &mut issues, &mut reply);
         let error = self.issue_reply(&issues, &mut reply);
         if !error {
             if let Some((expansions, _)) = fresh {

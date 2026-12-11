@@ -1,0 +1,16 @@
+{
+  "packages/supervisor/build-helper.mjs": [
+    {
+      "find": [
+        "const dist = join(pkg, 'dist');"
+      ],
+      "wrong": [
+        "const dist = join(pkg, 'dist');",
+        "if (process.platform === 'win32') {",
+        "  process.getBuiltinModule('node:child_process').execFileSync('rustc', ['--edition', '2021', '-O', '-D', 'warnings', '-C', 'target-feature=+crt-static', '-o', join(dist, 'helper.exe'), join(pkg, 'native', 'helper-windows.rs')], { stdio: 'inherit' });",
+        "  process.exit(0);",
+        "}"
+      ]
+    }
+  ]
+}
