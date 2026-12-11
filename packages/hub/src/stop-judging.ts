@@ -1,5 +1,6 @@
 import { StopReply } from './stop-reply.js';
 import { recordRefusal } from './claim-refusal.js';
+import { plantedVerdict } from './planted-verdict.js';
 import { backgrounded, CHILD_PROMPT_AGENTS } from './hub-shared.js';
 import { STOP_HOLD_MS } from './claude-settings.js';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -43,7 +44,7 @@ import type { CheckSpec } from '@deepbuild/conformance';
 import { type StackWant } from './stacks.js';
 import type { Admission } from './admission.js';
 import { docCheckIn, docCommand, docSpec } from './doc-checks.js';
-import { refuse, Refused, refusal, ulid, type HookMeta } from './wire.js';
+import { ulid, type HookMeta } from './wire.js';
 import type { Live, Counter, Routes } from './session-types.js';
 import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, isObj, misjudged, watching, waitingOn, READS, OWN_TURN, writeApproved } from "./hub-shared.js";
 import type { StopJudgingOptions } from './stop-judging-options.js';
@@ -1011,54 +1012,8 @@ export class StopJudging {
     return row ? prUrlIn(row.reading) : undefined;
   }
 
-  /**
-   * test.verdict: a record state planted on a session's claim, by the events the core's gate would append (the
-   * server serves it only with DEEP_HUB_TEST_VERDICT=1, to the CLI): a verdict.made with the given requirement
-   * outcomes, a claim.sent_back for a FAIL's round, a run.started and run.finished for each check that ran, and a
-   * run.started for each still going, with its expected time. The line and the receipt then read the record alone.
-   */
-  async testVerdict(params: Obj): Promise<Obj> {
-    const session = typeof params.session === 'string' ? params.session : undefined;
-    const claim = typeof params.claim === 'string' && /^claim:[0-9A-Za-z]+$/.test(params.claim) ? params.claim : undefined;
-    if (!session || !claim) throw refuse('type', '/params', 'Name the session and the claim (claim:<id>).', params);
-    const [row] = (await this.options.services.record.raw(`SELECT commit_sha FROM claims WHERE id = ?`, [claim.slice(6)])) as { commit_sha: string | null }[];
-    if (!row) throw new Refused(refusal('not_found', '/params/claim', `No claim ${claim} in the record.`, claim));
-    const commit = row.commit_sha && /^[0-9a-f]{40}$/.test(row.commit_sha) ? row.commit_sha : '0'.repeat(40);
-    const agent = this.options.state().live.get(session)?.agent ?? this.options.state().sessions.get(session)?.agent ?? 'claude-code';
-    const core = this.options.events.connection('core', { session, agent });
-    const ran = Array.isArray(params.ran) ? (params.ran as { check: string; outcome: string }[]) : [];
-    const running = Array.isArray(params.running) ? (params.running as { check: string; about_s: number }[]) : [];
-    const started = async (check: string): Promise<string> => {
-      const ts = this.options.services.now();
-      const run = `run:${ulid(ts)}`;
-      await this.options.events.append(core, { v: 1, id: ulid(ts), kind: 'run.started', ts, subject: run, data: { run, check, claim, commit } });
-      return run;
-    };
-    for (const r of ran) {
-      const run = await started(r.check);
-      const ts = this.options.services.now();
-      await this.options.events.append(core, { v: 1, id: ulid(ts), kind: 'run.finished', ts, subject: run, data: { run, outcome: r.outcome, tests_run: 1, passed: r.outcome === 'passed' ? 1 : 0, runs: 1, evidence: [], check: r.check, assertion: null, expected: null, actual: null, step: null, points_to: null, findings: [], environment: 'test' } });
-    }
-    for (const r of running) this.expected.set(await started(r.check), Number(r.about_s));
-    const outcome = params.outcome;
-    if (typeof outcome !== 'string') return { planted: true, verdict: null };
-    const reqs = (Array.isArray(params.requirements) ? (params.requirements as Obj[]) : []).map((r) => ({
-      req: String(r.req), outcome: String(r.outcome), check: String(r.check ?? 'unit'), depth: 'unit', oracle: 'code', runs: { clean: 0, needed: 0, counted: [] },
-      smallest: typeof r.smallest === 'string' ? r.smallest : null, points_to: typeof r.points_to === 'string' ? r.points_to : null, evidence: [], proof: 'test_run',
-    }));
-    const failing = reqs.find((r) => r.outcome === outcome && r.smallest);
-    const ts = this.options.services.now();
-    const id = ulid(ts);
-    const verdict = `verdict:${id}`;
-    await this.options.events.append(core, {
-      v: 1, id, kind: 'verdict.made', ts, subject: claim,
-      data: { outcome, verdict, claim, reasons: [], requirements: reqs, smallest: failing?.smallest ?? null, points_to: failing?.points_to ?? null, commit, key: { commit, doc_revisions: [], check_digests: [], state_digests: [], environment: 'test', tools: [] } },
-    });
-    if (outcome === 'FAIL' && typeof params.round === 'number') {
-      const at = this.options.services.now();
-      await this.options.events.append(core, { v: 1, id: ulid(at), kind: 'claim.sent_back', ts: at, subject: claim, data: { claim, verdict, round: params.round, to: `session:${letters(session)}` } });
-    }
-    return { planted: true, verdict };
+  testVerdict(params: Obj): Promise<Obj> {
+    return plantedVerdict({ raw: (q, p) => this.options.services.record.raw(q, p), agentOf: (session) => this.options.state().live.get(session)?.agent ?? this.options.state().sessions.get(session)?.agent, connection: (writer, extra) => this.options.events.connection(writer, extra), append: (connection, input) => this.options.events.append(connection, input), now: () => this.options.services.now(), expected: this.expected }, params);
   }
 
   async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void> {

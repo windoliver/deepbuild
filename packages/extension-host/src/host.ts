@@ -241,7 +241,7 @@ class Host implements ExtensionHost {
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
   private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
   /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
-  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree'; doc?: string }>();
+  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree' }>();
   /** The packages you approved run-as-you for, by ID. */
   private runAsYou: Record<string, boolean>;
   private readonly terminals: Terminals;
@@ -1715,7 +1715,7 @@ class Host implements ExtensionHost {
         const rev = at > 0 ? Number((target as string).slice(at + 1)) : NaN;
         if (typeof target !== 'string' || !Number.isSafeInteger(rev) || rev < 0) throw Error('deep.canvas.play takes "<doc>@<rev>" first');
         const running = this.plays.get(ext);
-        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at)) && running?.doc !== target.slice(0, at)) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
+        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at)) && running?.input?.piece !== target) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
         const r = (isPlain(run) ? run : {}) as Record<string, unknown>;
         const input = running?.input;
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
@@ -2889,8 +2889,7 @@ class Host implements ExtensionHost {
       const input = playInput(spec as CheckSpec & { play?: unknown });
       // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
       const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      const { doc } = spec as CheckSpec & { doc?: unknown };
-      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}), ...(typeof doc === 'string' ? { doc } : {}) });
+      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');

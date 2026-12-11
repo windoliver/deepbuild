@@ -22,6 +22,7 @@ pub mod driver;
 pub mod fighter;
 pub mod first_party;
 mod fixtures;
+mod flicks;
 pub mod fog;
 mod golden;
 pub mod grid_bot;
@@ -64,6 +65,7 @@ use deep_canvas::registry::{BuildSet, Registry};
 use deep_canvas_sandbox::rewrite;
 use serde_json::{json, Map, Value};
 
+use flicks::{flicks, F};
 use golden::{checkpoint_hashes, cpu, runtime_digest, ulps};
 pub use module::module;
 use piece::{History, Piece};
@@ -120,19 +122,6 @@ fn keys(piece: &Piece, entries: &[Entry]) -> Map<String, Value> {
             )
         })
         .collect()
-}
-
-const F: i64 = 705_600_000;
-
-/// Whole flicks for the decimal seconds a document writes, as the input module rounds them.
-fn flicks(seconds: f64) -> i64 {
-    let x = seconds * F as f64;
-    let r = x as i64;
-    if x - r as f64 >= 0.5 {
-        r + 1
-    } else {
-        r
-    }
 }
 
 /// The piece's input track: your entries, or, with none of yours, its tour's keys as entries of
