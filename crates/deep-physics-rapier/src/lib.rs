@@ -48,6 +48,7 @@ pub mod fp;
 mod frame;
 mod glb;
 mod hits;
+mod nearest;
 mod inputs;
 mod joints;
 mod kinematic;
