@@ -106,7 +106,7 @@ pub fn unless_hardware_answers(
         return Ok((instance, hardware));
     }
     let bundled = open(flags).map_err(refusal)?;
-    let adapters = pollster::block_on(bundled.enumerate_adapters(wgpu::Backends::VULKAN));
+    let adapters = futures::executor::block_on(bundled.enumerate_adapters(wgpu::Backends::VULKAN));
     if adapters.is_empty() {
         return Err(refusal(format!(
             "the bundled software adapter {NAME} at {} lists no adapter",

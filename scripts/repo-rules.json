@@ -338,9 +338,9 @@
           "spec": "^0.3",
           "why": "Issue #140: the color seam reads and sets a Metal layer's colorspace; already in GPUI's tree."
         },
-        "pollster": {
-          "spec": "^0.4",
-          "why": "Issue #140: waits for wgpu's adapter and device requests in the color check; already in deep-gpu's tree."
+        "futures": {
+          "spec": "^0.3",
+          "why": "Issue #140: waits for wgpu's adapter and device requests in the color check. Issue #4980: futures' executor, already in deep-gpu's tree, in place of pollster."
         },
         "wgpu": {
           "spec": "^30",
@@ -1772,9 +1772,9 @@
           "spec": "^30",
           "why": "Issue #377: the canvas's own renderer, one wgpu device for the app, with the noop backend for the noop lane."
         },
-        "pollster": {
-          "spec": "^0.4",
-          "why": "Issue #377: waits for wgpu's adapter and device requests when the GPU layer opens its device."
+        "futures": {
+          "spec": "^0.3",
+          "why": "Issue #377: waits for wgpu's adapter and device requests when the GPU layer opens its device. Issue #4980: futures' executor, already in the workspace tree for deep-shell, in place of pollster."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -4416,10 +4416,6 @@
           "spec": "^30",
           "why": "Issue #4382: the shell draws on the workspace wgpu 30, so no second renderer or surface handoff."
         },
-        "pollster": {
-          "spec": "^0.4",
-          "why": "Issue #4382: blocks once on adapter and device requests at start; already in the workspace tree."
-        },
         "async-task": {
           "spec": "^4.7",
           "why": "Issue #4382: the ui executor's tasks, foreground and background; already in the workspace tree."
@@ -4430,7 +4426,7 @@
         },
         "futures": {
           "spec": "^0.3",
-          "why": "Issue #4382: the background executor blocks on a future; already in the workspace tree."
+          "why": "Issue #4382: the background executor blocks on a future; already in the workspace tree. Issue #4980: also blocks once on adapter and device requests at start, in place of pollster."
         },
         "serde_json": {
           "spec": "^1",

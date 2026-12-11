@@ -190,7 +190,7 @@ objc2-core-media = { version = "0.3", default-features = false, features = ["std
 # configures among them (the versions already in the tree).
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
 wgpu = { version = "30", default-features = false, features = ["std", "metal"] }
-pollster = "0.4"
+futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
 wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]

@@ -1060,16 +1060,18 @@ impl Offscreen {
 
     pub fn new(size: [u32; 2]) -> Result<Offscreen, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            force_fallback_adapter: false,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no adapter: {e}"))?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("deep-shell offscreen"),
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no device: {e}"))?;
+        let adapter =
+            futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                force_fallback_adapter: false,
+                ..Default::default()
+            }))
+            .map_err(|e| format!("no adapter: {e}"))?;
+        let (device, queue) =
+            futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("deep-shell offscreen"),
+                ..Default::default()
+            }))
+            .map_err(|e| format!("no device: {e}"))?;
         Ok(Offscreen::on(
             &Wgpu::new(device, Arc::default()),
             &queue,
