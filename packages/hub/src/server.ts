@@ -883,8 +883,6 @@ class Hub {
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
     if (meta.event !== 'Stop') return null;
-    // Until you approve a session's repo's checks no line or send-back holds its stop, only an answer on its way
-    // back does (design: How it installs); the planted wrong program holds as gates on unapproved checks would.
     const approved = this.approved.has(meta.session) || this.plant === 'gates-before-approval';
     const worked = approved && (this.worked.has(meta.session) || this.sawWork.has(meta.session));
     // A turn end the agent doesn't wait on, as paseo's plugin sends it (#55), is held for its line and a send-back.
