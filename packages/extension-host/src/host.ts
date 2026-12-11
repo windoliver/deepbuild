@@ -337,7 +337,7 @@ class Host implements ExtensionHost {
     });
     this.sending = new Sends({
       record: options.record, now: options.now, http, asks: options.asks,
-      rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules),
+      rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules), installed: () => this.entries, saveInstalled: () => this.save('installed.json', this.entries), ...(plant === 'grants-host-unasked' ? { plant } : {}),
     });
     this.scheduler = new Schedules({
       now: options.now,
