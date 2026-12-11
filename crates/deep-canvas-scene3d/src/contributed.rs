@@ -36,7 +36,7 @@ pub struct Fills<'a> {
 #[derive(Debug, Default)]
 pub struct Memo {
     points: BTreeMap<String, (String, Vec<V3>)>,
-    meshes: BTreeMap<String, (String, Mesh)>,
+    pub(crate) meshes: BTreeMap<String, (String, Mesh)>,
     mapped: Vec<String>,
     /// Each item's box and mesh deforms' binds (#1929), by modifier, as its last build left
     /// them: a frame whose mesh and box or control mesh are unchanged reads its weights here.
@@ -505,32 +505,20 @@ fn names(v: &Value) -> Vec<&str> {
     }
 }
 
-/// #1381: a terrain plate's mesh, its horizon table's bake among it, kept by the plate's own
-/// content (its place aside, its time where its stack reads time) between a run's frames, so a
-/// frame that changed nothing it reads, such as one where only the sun moved, builds nothing.
-/// Every other item is built afresh.
+/// #1381: a builder's mesh, a terrain plate's horizon bake among it, kept between a run's frames
+/// by what it reads (its place aside), so a frame that changed nothing it reads, such as one where
+/// only the camera or a parent moved, builds nothing. A building kind is built afresh.
 fn plate(
     ask: &Ask<'_>,
     (doc, id, item): (&Value, &str, &Value),
     seconds: f64,
     fills: Fills<'_>,
 ) -> Result<Mesh, Refused> {
-    let terrain = item.get("kind").and_then(Value::as_str) == Some("plate@1")
-        && item
-            .get("params")
-            .and_then(crate::terrain::of_params)
-            .is_some();
-    let Some(memo) = ask.memo.filter(|_| terrain) else {
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let Some(memo) = ask.memo.filter(|_| crate::builders::KINDS.contains(&kind)) else {
         return crate::scene::mesh_of(doc, id, item, seconds, fills);
     };
-    let mut own = item.clone();
-    if let Some(o) = own.as_object_mut() {
-        o.remove("at");
-    }
-    if crate::stack::reads_time_by_kind(item) {
-        own["\u{0}t"] = Value::from(seconds);
-    }
-    let key = serde_json::json!({"plate": own, "planted": fills.planted}).to_string();
+    let key = mesh_key((doc, item), seconds, fills.planted);
     if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
         return Ok(m.clone());
     }
@@ -539,6 +527,58 @@ fn plate(
         .meshes
         .insert(id.to_string(), (key, mesh.clone()));
     Ok(mesh)
+}
+
+fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) -> String {
+    let placeless = |i: &Value| {
+        let mut own = i.clone();
+        if let Some(o) = own.as_object_mut() {
+            o.remove("at");
+        }
+        own
+    };
+    let names = |i: &Value| {
+        let mut out = crate::build::refs(i, planted);
+        out.extend(
+            i.pointer("/params/along/path")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        );
+        out
+    };
+    let items = doc.get("items");
+    let mut read = Map::new();
+    let mut named = names(item);
+    for _ in 0..2 {
+        let mut next = Vec::new();
+        for rid in named {
+            if let Some(i) = items
+                .and_then(|m| m.get(&rid))
+                .filter(|_| !read.contains_key(&rid))
+            {
+                next.extend(names(i));
+                read.insert(rid, placeless(i));
+            }
+        }
+        named = next;
+    }
+    let vars = crate::vars::reads(item)
+        || (items.and_then(Value::as_object).into_iter().flatten())
+            .any(|(rid, i)| read.contains_key(rid) && crate::vars::reads(i));
+    let mut key = serde_json::json!({"item": placeless(item), "reads": read, "planted": planted});
+    if item
+        .pointer("/params/outline/text")
+        .is_some_and(Value::is_object)
+    {
+        key["copy"] = doc.get("copy").cloned().unwrap_or(Value::Null);
+    }
+    if vars {
+        key["vars"] = doc.clone();
+    }
+    if vars || crate::stack::reads_time_by_kind(item) {
+        key["t"] = Value::from(seconds);
+    }
+    key.to_string()
 }
 
 /// A builder's mesh after its stack (#226), where it carries a module's deform: built from the

@@ -114,7 +114,7 @@ pub fn has_shading(_: &Value, _: &str, item: &Value) -> bool {
 
 /// The items a builder reads: a tube's curve, a sweep's, and each enabled modifier's (Modifier: "A
 /// disabled modifier reads nothing").
-fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
+pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let mut out = stack::refs(item, planted);
     for at in ["/params/path", "/params/along/curve", "/params/of"] {
         if let Some(p) = item.pointer(at).and_then(Value::as_str) {

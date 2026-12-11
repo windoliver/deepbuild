@@ -532,6 +532,8 @@ struct Held {
     program: Program,
     look: Dressed,
     items: Option<Map<String, Value>>,
+    read_assemblies: std::collections::BTreeSet<String>,
+    memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
 }
 
 fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
@@ -548,12 +550,35 @@ fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
     let look = dressed(&doc, read)?;
     let items = flat(&doc);
+    let read_assemblies = items.as_ref().map(assemblies_read).unwrap_or_default();
     Ok(Held {
         doc,
         program,
         look,
         items,
+        read_assemblies,
+        memo: Default::default(),
     })
+}
+
+fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTreeSet<String> {
+    let items = doc
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    let templates = items.filter_map(|(_, item)| item.pointer("/params/template")?.as_str());
+    let slots = templates.flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default());
+    slots
+        .filter_map(|part| match part {
+            deep_canvas::template::Part::Slot(s) => s
+                .strip_prefix("assemblies/")?
+                .split('/')
+                .next()
+                .map(str::to_string),
+            deep_canvas::template::Part::Words(_) => None,
+        })
+        .collect()
 }
 
 fn flat(doc: &Value) -> Option<Map<String, Value>> {
@@ -576,7 +601,10 @@ fn evaluated(
     labels: &mut Labels,
     read: Assets<'_>,
 ) -> Result<(Staged, Frame3, bool), Reason> {
-    let fills = Fills::of(self::held()?, None);
+    let fills = Fills {
+        memo: Some(&held.memo),
+        ..Fills::of(self::held()?, None)
+    };
     let posed = deep_canvas_motion::shots::posed(&held.doc, t);
     #[cfg(feature = "canvas-fixture")]
     let posed = posed.filter(|_| !crate::canvas_fixture::draws_first_camera());
@@ -587,6 +615,7 @@ fn evaluated(
             .map_err(|r| Refusal::new(r.code, r.path, ""))
     })
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
+    held.memo.borrow_mut().take_mapped();
     if *offsets != Offsets::default() {
         let shot = doc.as_object().filter(|_| posed.is_some());
         let own = shot
@@ -626,57 +655,163 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     evaluated(&held, 0, px, &Offsets::default(), &mut Labels::new(), read).err()
 }
 
+fn picture(
+    renderer: &mut deep_marks_raster::Renderer,
+    sealed: &Sealed,
+    roles: &deep_canvas_marks::scene::Palette,
+    p: &deep_canvas_scene3d::inset::Picture,
+    evidence: &std::path::Path,
+) -> Result<Texels, Reason> {
+    let mut form = (*p.document).clone();
+    let items = form.get_mut("items").and_then(Value::as_object_mut);
+    for item in items.into_iter().flat_map(|m| m.values_mut()) {
+        let kind = item["kind"].as_str().unwrap_or("").to_string();
+        if let (Some(core), Some(draw)) = (sealed.draws_as(&kind), sealed.draw_of(&kind)) {
+            item["params"] = draw(&item["params"]);
+            item["kind"] = json!(core);
+        }
+    }
+    let map = form.as_object().cloned().unwrap_or_default();
+    let drawn = renderer
+        .prepare(&map, 0, roles, None, &Record::default(), evidence)
+        .map_err(|u| format!("{}: {}", u.code, u.path))?;
+    let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
+    let mut rgba = renderer.raster(&drawn, px, None);
+    deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
+    Ok(Texels {
+        format: deep_scene3d_render::inset::FORMAT.into(),
+        size: p.size,
+        mips: 1,
+        data: Arc::new(rgba),
+    })
+}
+
+fn draw_pictures(
+    renderer: &mut deep_marks_raster::Renderer,
+    pictures: &mut std::collections::BTreeMap<String, Arc<Texels>>,
+    held: &Held,
+    scene: &mut Scene,
+    evidence: &std::path::Path,
+) -> Result<(), Reason> {
+    let sealed = self::held()?;
+    let keys: Vec<&String> = scene.pictures.iter().map(|p| &p.key).collect();
+    pictures.retain(|k, _| keys.contains(&k));
+    for p in &scene.pictures {
+        if !pictures.contains_key(&p.key) {
+            let drawn = picture(renderer, sealed, &held.look.look.roles, p, evidence)?;
+            pictures.insert(p.key.clone(), Arc::new(drawn));
+        }
+        (scene.texels).insert(p.key.clone(), pictures[&p.key].clone());
+    }
+    Ok(())
+}
+
+type Shown<'a> = (
+    &'a Option<Map<String, Value>>,
+    &'a Program,
+    &'a Dressed,
+    &'a std::collections::BTreeSet<String>,
+);
+
+fn draw_items(
+    renderer: &mut deep_marks_raster::Renderer,
+    kept: &mut Option<(u64, Arc<RenderImage>)>,
+    (flat, program, look, read_assemblies): Shown<'_>,
+    (t, size): (i64, [u32; 2]),
+    evidence: &std::path::Path,
+) -> Result<Option<Arc<RenderImage>>, Reason> {
+    let Some(flat) = flat else {
+        *kept = None;
+        return Ok(None);
+    };
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    let mut shown = (
+        deep_canvas_motion::eval::items(flat, program, &state),
+        deep_canvas_motion::eval::shown_values(flat, program, &state),
+    );
+    if let Some(turns) = shown.1.get_mut("assemblies").and_then(Value::as_object_mut) {
+        turns.retain(|id, _| read_assemblies.contains(id));
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (Value::from(shown.0).to_string(), shown.1.to_string(), size).hash(&mut hasher);
+    let key = hasher.finish();
+    if let Some((_, image)) = kept.as_ref().filter(|(k, _)| *k == key) {
+        return Ok(Some(image.clone()));
+    }
+    let drawn = renderer
+        .prepare(
+            flat,
+            t,
+            &look.look.roles,
+            look.status.as_ref(),
+            &Record::default(),
+            evidence,
+        )
+        .map_err(|u| format!("{}: {}", u.code, u.path))?;
+    let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
+    let rgba = renderer.raster(&drawn, px, None);
+    let mut picture = image::RgbaImage::from_raw(size[0], size[1], rgba)
+        .ok_or("out_of_range: the 2D items' picture")?;
+    for p in picture.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+    let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
+    *kept = Some((key, image.clone()));
+    Ok(Some(image))
+}
+
 #[derive(Default)]
 struct Painter {
     renderer: deep_marks_raster::Renderer,
+    drawer: deep_marks_raster::Renderer,
     pictures: std::collections::BTreeMap<String, Arc<Texels>>,
     items: Option<(u64, Arc<RenderImage>)>,
 }
 
 impl Painter {
+    fn paint(
+        &mut self,
+        held: &Held,
+        scene: &mut Scene,
+        at: (i64, [u32; 2]),
+        evidence: &std::path::Path,
+    ) -> Result<Option<Arc<RenderImage>>, Reason> {
+        let Painter {
+            renderer,
+            drawer,
+            pictures,
+            items,
+        } = self;
+        let Held {
+            program,
+            look,
+            items: flat,
+            read_assemblies,
+            ..
+        } = held;
+        let shown = (flat, program, look, read_assemblies);
+        std::thread::scope(|threads| {
+            let drawn = threads.spawn(move || draw_items(renderer, items, shown, at, evidence));
+            let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
+            let drawn = drawn
+                .join()
+                .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
+            pictured.and(drawn)
+        })
+    }
+
+    #[cfg(test)]
     fn pictures(
         &mut self,
         held: &Held,
         scene: &mut Scene,
         evidence: &std::path::Path,
     ) -> Result<(), Reason> {
-        let sealed = self::held()?;
-        let keys: Vec<&String> = scene.pictures.iter().map(|p| &p.key).collect();
-        self.pictures.retain(|k, _| keys.contains(&k));
-        for p in &scene.pictures {
-            if !self.pictures.contains_key(&p.key) {
-                let mut form = (*p.document).clone();
-                let items = form.get_mut("items").and_then(Value::as_object_mut);
-                for item in items.into_iter().flat_map(|m| m.values_mut()) {
-                    let kind = item["kind"].as_str().unwrap_or("").to_string();
-                    if let (Some(core), Some(draw)) =
-                        (sealed.draws_as(&kind), sealed.draw_of(&kind))
-                    {
-                        item["params"] = draw(&item["params"]);
-                        item["kind"] = json!(core);
-                    }
-                }
-                let map = form.as_object().cloned().unwrap_or_default();
-                let roles = &held.look.look.roles;
-                let drawn = (self.renderer)
-                    .prepare(&map, 0, roles, None, &Record::default(), evidence)
-                    .map_err(|u| format!("{}: {}", u.code, u.path))?;
-                let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
-                let mut rgba = self.renderer.raster(&drawn, px, None);
-                deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
-                let texels = Texels {
-                    format: deep_scene3d_render::inset::FORMAT.into(),
-                    size: p.size,
-                    mips: 1,
-                    data: Arc::new(rgba),
-                };
-                self.pictures.insert(p.key.clone(), Arc::new(texels));
-            }
-            (scene.texels).insert(p.key.clone(), self.pictures[&p.key].clone());
-        }
-        Ok(())
+        draw_pictures(&mut self.drawer, &mut self.pictures, held, scene, evidence)
     }
 
+    #[cfg(test)]
     fn items(
         &mut self,
         held: &Held,
@@ -684,43 +819,19 @@ impl Painter {
         size: [u32; 2],
         evidence: &std::path::Path,
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
-        let (Some(flat), program) = (&held.items, &held.program) else {
-            self.items = None;
-            return Ok(None);
-        };
-        let mut state = program.state();
-        program.evaluate(t, Validity::Full, &mut state);
         let shown = (
-            deep_canvas_motion::eval::items(flat, program, &state),
-            deep_canvas_motion::eval::shown_values(flat, program, &state),
+            &held.items,
+            &held.program,
+            &held.look,
+            &held.read_assemblies,
         );
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (Value::from(shown.0).to_string(), shown.1.to_string(), size).hash(&mut hasher);
-        let key = hasher.finish();
-        if let Some((_, image)) = self.items.as_ref().filter(|(k, _)| *k == key) {
-            return Ok(Some(image.clone()));
-        }
-        let look = &held.look;
-        let drawn = (self.renderer)
-            .prepare(
-                flat,
-                t,
-                &look.look.roles,
-                look.status.as_ref(),
-                &Record::default(),
-                evidence,
-            )
-            .map_err(|u| format!("{}: {}", u.code, u.path))?;
-        let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-        let rgba = self.renderer.raster(&drawn, px, None);
-        let mut picture = image::RgbaImage::from_raw(size[0], size[1], rgba)
-            .ok_or("out_of_range: the 2D items' picture")?;
-        for p in picture.as_chunks_mut::<4>().0 {
-            p.swap(0, 2);
-        }
-        let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
-        self.items = Some((key, image.clone()));
-        Ok(Some(image))
+        draw_items(
+            &mut self.renderer,
+            &mut self.items,
+            shown,
+            (t, size),
+            evidence,
+        )
     }
 }
 
@@ -778,8 +889,7 @@ fn render(
             let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
             let (mut frame_at, drawn, posed) =
                 evaluated(held, t, px, &offsets, &mut labels, &read)?;
-            painter.pictures(held, &mut frame_at.scene, &evidence)?;
-            let items = painter.items(held, t, size, &evidence)?;
+            let items = painter.paint(held, &mut frame_at.scene, (t, size), &evidence)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
             *lock(&over) = drawn;
@@ -1096,6 +1206,60 @@ mod tests {
         assert!(
             Arc::ptr_eq(&held_still, &again),
             "an unchanged frame is drawn again"
+        );
+    }
+
+    fn turning_leaf(caption: &str) -> Value {
+        json!({"size": [1280, 800], "camera": "cam",
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+            "assemblies": {"leaf": {"motion": {"kind": "turn", "axis": [0, 0, -1], "pivot": [0, 0, 0], "range": [0, 180]}, "value": 0}},
+            "channels": {"open": {"target": "assemblies/leaf/value", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "4s", "value": 180}}}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                    "params": {"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40}},
+                "page": {"id": "page", "kind": "mark.box@1", "layer": "main", "name": "page", "order": "a1", "parent": "leaf",
+                    "params": {"size": [1, 0.1, 1]}},
+                "title": {"id": "title", "kind": "text@1", "layer": "main", "name": "Title", "order": "a2",
+                    "params": {"template": caption, "at": [10, 40], "size": 32, "font": "body", "paint": {"fill": {"role": "ink"}}}}}})
+    }
+
+    #[test]
+    fn a_turning_assembly_no_2d_item_reads_leaves_the_2d_items_picture_as_it_was() {
+        let held =
+            super::load(turning_leaf("Energy"), &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let evidence = std::env::temp_dir();
+        let mut painter = super::Painter::default();
+        let mut draw = |t: i64| {
+            let image = painter
+                .items(&held, t, [1280, 800], &evidence)
+                .expect("the items draw");
+            image.expect("a picture of the 2D items")
+        };
+        let (start, turned) = (draw(705_600_000), draw(2 * 705_600_000));
+        assert!(
+            Arc::ptr_eq(&start, &turned),
+            "the leaf's turn draws the 2D items again"
+        );
+    }
+
+    #[test]
+    fn a_turning_assembly_a_caption_reads_draws_the_2d_items_again() {
+        let held = super::load(turning_leaf("{assemblies/leaf/value}"), &|_| None)
+            .unwrap_or_else(|why| panic!("{why:?}"));
+        let evidence = std::env::temp_dir();
+        let mut painter = super::Painter::default();
+        let mut draw = |t: i64| {
+            let image = painter
+                .items(&held, t, [1280, 800], &evidence)
+                .expect("the items draw");
+            image.expect("a picture of the 2D items")
+        };
+        let (start, turned) = (draw(705_600_000), draw(2 * 705_600_000));
+        assert!(
+            !Arc::ptr_eq(&start, &turned),
+            "the caption's angle isn't drawn again"
         );
     }
 

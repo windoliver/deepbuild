@@ -561,3 +561,65 @@ fn a_3d_line_s_adjust_opacity_fades_it_and_at_zero_it_draws_nothing() {
     assert_eq!(drawn(Some(0.3)), Some(0.3));
     assert_eq!(drawn(Some(0.0)), None);
 }
+
+fn kept_tube(
+    memo: &std::cell::RefCell<crate::contributed::Memo>,
+    eye: f64,
+    bend: f64,
+) -> Arc<crate::geom::Mesh> {
+    let look =
+        Look3::read(&json!({"roles": {"ink": "#102030", "block": "#808080", "ground": "#ffffff"}}))
+            .expect("the look reads");
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [eye, 1, 6], "fov": 40}},
+            "rail": {"id": "rail", "kind": "curve@1", "layer": "main", "name": "R", "order": "a1",
+                "params": {"points": [[0, 0, 0], [0.5, bend, 0], [1, 0, 0]]}},
+            "rope": {"id": "rope", "kind": "tube@1", "layer": "main", "name": "T", "order": "b0",
+                "params": {"path": "rail", "radius": 0.05, "paint": {"fill": {"role": "block"}}}},
+        }
+    });
+    let fills = crate::contributed::Fills {
+        memo: Some(memo),
+        ..Default::default()
+    };
+    let none: Assets<'_> = &|_| None;
+    let scene = evaluate_any(&doc, 0, &look, &mut Labels::new(), Some(none), fills)
+        .expect("the scene evaluates");
+    let rope = scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .find(|s| s.id == "rope")
+        .expect("the rope is drawn");
+    rope.mesh.clone().expect("the rope is built")
+}
+
+#[test]
+fn a_host_that_keeps_a_memo_builds_a_tube_once_while_only_the_camera_moves_and_again_when_its_curve_does(
+) {
+    let memo = std::cell::RefCell::new(crate::contributed::Memo::default());
+    let built = kept_tube(&memo, 0.0, 0.5);
+    let height = |m: &crate::geom::Mesh| m.bounds()[1][1];
+    if let Some((_, kept)) = memo.borrow_mut().meshes.get_mut("rope") {
+        kept.positions.iter_mut().for_each(|p| p[1] += 10.0);
+    }
+    let moved_camera = kept_tube(&memo, 2.0, 0.5);
+    assert!(
+        height(&moved_camera) > height(&built) + 9.0,
+        "the camera's move built the rope again: {} then {}",
+        height(&built),
+        height(&moved_camera)
+    );
+    let moved_curve = kept_tube(&memo, 2.0, 1.5);
+    let rise = height(&moved_curve) - height(&built);
+    assert!(
+        (0.3..2.0).contains(&rise),
+        "the rope follows its moved curve: {} then {}",
+        height(&built),
+        height(&moved_curve)
+    );
+}
