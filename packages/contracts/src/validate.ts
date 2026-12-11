@@ -129,11 +129,13 @@ function compile(root: Schema): Check {
       case 'number': {
         const min = num(schema, 'minimum');
         const max = num(schema, 'maximum');
+        const above = num(schema, 'exclusiveMinimum');
+        const below = num(schema, 'exclusiveMaximum');
         const whole = type === 'integer';
         return (value, at, out) => {
           // An integer is one both languages hold exactly: a JavaScript safe integer.
           if (typeof value !== 'number' || !Number.isFinite(value) || (whole && !Number.isSafeInteger(value))) return void out.push(issue('type', at, value));
-          if ((min !== undefined && value < min) || (max !== undefined && value > max)) out.push(issue('range', at, value));
+          if ((min !== undefined && value < min) || (max !== undefined && value > max) || (above !== undefined && value <= above) || (below !== undefined && value >= below)) out.push(issue('range', at, value));
         };
       }
       case 'boolean':

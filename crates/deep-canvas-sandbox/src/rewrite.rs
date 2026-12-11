@@ -76,6 +76,8 @@ pub struct Faults {
     pub skip_v128_store_pages: bool,
     pub scalar_float_one_unit: bool,
     pub integer_divide_as_float: bool,
+    pub divide_multiply_convert_one_unit: bool,
+    pub integer_add_two_units: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -759,6 +761,27 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
             _ => 0,
         }];
     }
+    if faults.divide_multiply_convert_one_unit
+        && matches!(
+            op,
+            I64RemU
+                | I32DivU
+                | I64DivU
+                | I32Mul
+                | I32TruncSatF32S
+                | F32ConvertI32S
+                | I64TruncSatF64U
+                | F64ConvertI64U
+        )
+    {
+        return 1;
+    }
+    if faults.integer_add_two_units && matches!(op, I32Add | I32Sub | I64Add | I64Sub) {
+        return 2;
+    }
+    if let Some(class) = integer_class(op) {
+        return INTEGER_UNITS[class];
+    }
     if classify(op).0 != "simd" {
         return 1;
     }
@@ -802,6 +825,23 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
 
 const SIMD_UNITS: [u32; 4] = [1, 2, 3, 9];
 const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15];
+const INTEGER_UNITS: [u32; 4] = [2, 7, 12, 7];
+
+fn integer_class(op: &Operator<'_>) -> Option<usize> {
+    use Operator::*;
+    Some(match op {
+        I32Mul | I64Mul => 0,
+        I32DivS | I32DivU | I64DivS | I64DivU => 1,
+        I32RemS | I32RemU | I64RemS | I64RemU => 2,
+        I32TruncF32S | I32TruncF32U | I32TruncF64S | I32TruncF64U | I64TruncF32S | I64TruncF32U
+        | I64TruncF64S | I64TruncF64U | I32TruncSatF32S | I32TruncSatF32U | I32TruncSatF64S
+        | I32TruncSatF64U | I64TruncSatF32S | I64TruncSatF32U | I64TruncSatF64S
+        | I64TruncSatF64U | F32ConvertI32S | F32ConvertI32U | F32ConvertI64S | F32ConvertI64U
+        | F64ConvertI32S | F64ConvertI32U | F64ConvertI64S | F64ConvertI64U | I32ReinterpretF32
+        | I64ReinterpretF64 | F32ReinterpretI32 | F64ReinterpretI64 => 3,
+        _ => return None,
+    })
+}
 
 fn weighted(ops: &[Operator<'_>], faults: Faults) -> Vec<u32> {
     if ops.iter().all(|o| units(o, faults) == 1) {

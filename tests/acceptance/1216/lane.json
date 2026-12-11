@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: every file builds deep-show with cargo into this checkout's target, the 3D frames render back on the GPU, and ac8-web-player.test.ts plays the web export in headless Chrome with WebGPU",
+  "timed": [],
+  "slow": ["ac1-line-and-badges.test.ts", "ac2-unmarked.test.ts", "ac3-generated-marks.test.ts", "ac4-reference-chamfer.test.ts", "ac5-variant-switch.test.ts", "ac6-min-cover.test.ts", "ac7-film.test.ts", "ac8-web-player.test.ts", "ac9-taste.test.ts"]
+}

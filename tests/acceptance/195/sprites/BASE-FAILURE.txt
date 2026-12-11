@@ -1,0 +1,49 @@
+Base fe5c2e690bedc82f8401154dbf9e04985882cbdb, Dec 11, one run on macOS arm64, after npm ci (packages/cli/dist not built):
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/195/sprites --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+ Test Files  4 failed (4)
+      Tests  10 failed (10)
+   Duration  1.52s
+
+Every test fails, none passes, each for the expected reason: the base has no pixel checks, no sprite.procedural kind and no pixel.grid check, so no hub was started.
+
+FAIL ac1-drawing.test.ts > AC1 #195.536be21b a drawing with pixel {cell: 16, palette: 16 fixture colors} answers frames of palette colors with alpha 0 or 255 where the provider's third frame has anti-aliased edges, which fail pixel.grid with pixel.soft_alpha at its first soft pixel and are never kept
+  AssertionError: packages/jobs/asset-tools/check/pixel.mjs can't be loaded: Cannot find module 'file://~/dev/claude-worktrees/github-issue-195-aad61a/agent-a7ca4b5fae006d70d/packages/jobs/asset-tools/check/pixel.mjs' imported from ~/dev/claude-worktrees/github-issue-195-aad61a/agent-a7ca4b5fae006d70d/tests/acceptance/195/sprites/helpers.ts
+
+FAIL ac1-drawing.test.ts > AC1 #195.536be21b planted drawing_unsnapped answers the provider's frames as delivered, and the run fails pixel.grid with pixel.soft_alpha naming the third frame and its first soft pixel, keeping no frame
+  AssertionError: the asset-tools plug-in registers the check pixel.grid, which a drawing with pixel runs: expected [ 'data.derived', …(21) ] to include 'pixel.grid'
+
+FAIL ac4-frames.test.ts > AC4 #195.07f1a349 the 4-frame walk passes sprite.frames and pixel.grid, and the same walk whose third frame drops 3 px fails sprite.frames with sprite.drift naming frame 3
+  AssertionError: packages/jobs/asset-tools/check/pixel.mjs can't be loaded: Cannot find module '.../packages/jobs/asset-tools/check/pixel.mjs'
+
+FAIL ac4-frames.test.ts > AC4 #195.07f1a349 the walk whose fourth frame's shirt is a color outside the palette fails pixel.grid with pixel.off_palette naming frame 4 and its first pixel off
+  AssertionError: packages/jobs/asset-tools/check/pixel.mjs can't be loaded: Cannot find module '.../packages/jobs/asset-tools/check/pixel.mjs'
+
+FAIL ac5-procedural.test.ts > AC5 #195.0fb61206 sprite.procedural with seed 195 gives the same bytes twice, matches its determinism fixture seed-195, and its 4-frame strip passes pixel.grid in dawn16
+  AssertionError: expected 'the asset-tools plug-in registers no …' to be ''
+  + the asset-tools plug-in registers no job kind sprite.procedural; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+FAIL ac5-procedural.test.ts > AC5 #195.0fb61206 on a hub with no standing rule sprite.procedural is done with no ask and no provider call, while the drawing job for the same sprite is held on a spend ask
+  AssertionError: the same: the asset-tools plug-in registers no job kind sprite.procedural (before any hub starts)
+
+FAIL ac5-procedural.test.ts > AC5 #195.0fb61206 planted procedural_reads_clock gives two different results for seed 195 and fails its determinism fixture seed-195
+  AssertionError: the same: the asset-tools plug-in registers no job kind sprite.procedural
+
+FAIL ac7-loop.test.ts > AC7 #195.b7455caa sprite.frames with loop passes the 6-frame walk whose change from frame 6 to frame 1 equals the median change between neighbours
+  AssertionError: packages/jobs/asset-tools/check/pixel.mjs can't be loaded: Cannot find module '.../packages/jobs/asset-tools/check/pixel.mjs'
+
+FAIL ac7-loop.test.ts > AC7 #195.b7455caa planted walk-wrap-snaps, whose last frame snaps back to frame 1 at four times the median change, fails sprite.frames naming the wrap
+  AssertionError: packages/jobs/asset-tools/check/pixel.mjs can't be loaded: Cannot find module '.../packages/jobs/asset-tools/check/pixel.mjs'
+
+FAIL ac7-loop.test.ts > AC7 #195.b7455caa planted walk-half-cycle, whose frames 4 to 6 repeat frames 1 to 3 within the noise floor, fails sprite.frames naming the half cycle
+  AssertionError: packages/jobs/asset-tools/check/pixel.mjs can't be loaded: Cannot find module '.../packages/jobs/asset-tools/check/pixel.mjs'
+
+Fixture arithmetic, checked once outside the suite by a probe that rebuilds the walks and the disc with the brief's
+rules (not a test): the AC7 looping walk has neighbour changes 8, 8, 8, 8, 8, wrap 8, frames 4 to 6 against 1 to 3
+differing by 24, 8, 8 (floor 2); the snapping walk 8 × 5 and wrap 32; the half-cycle walk 8, 8, 16, 9, 9 (median 9,
+floor 2), half differences 0, 1, 0, wrap 16; every box (2, 2, 13, 13). The AC4 walk's box is (5, 2, 10, 12) in every
+frame and (5, 5, 10, 15) in the dropped third frame. AC1's anti-aliased frame's first soft pixel is (12, 5), alpha 64,
+and its first off-palette pixel is (12, 6).
+
+Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/195/sprites/tsconfig.json exits 0.

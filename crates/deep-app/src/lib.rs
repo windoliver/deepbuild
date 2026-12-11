@@ -124,6 +124,7 @@ use deep_shell::ui::*;
 
 pub mod trusted_input;
 pub mod unread;
+pub mod update;
 
 pub mod capture;
 

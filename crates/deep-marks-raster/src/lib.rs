@@ -17,7 +17,7 @@ use deep_canvas_marks::path;
 use deep_canvas_marks::scene::{self, Fill, Mark, Record, Rgb, Slot, StatusMark};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
-use deep_marks_vello::{brush, image, image_at, sampler, shape, Scopes};
+use deep_marks_vello::{brush, image, image_at, pixel_text, sampler, shape, Scopes};
 use deep_text::{Align, Role, Shaper, Spec};
 use serde_json::json;
 use serde_json::{Map, Value};
@@ -675,10 +675,9 @@ impl Renderer {
         ));
         let (images, pictures) = decode_all(&frame, evidence, &self.videos)?;
         self.keep(&pictures);
-        // Each text mark's font names a role the shaper bundles.
         for drawn in frame.layers.iter().flat_map(|l| &l.marks) {
             if let Mark::Text { item, spec, .. } = &drawn.mark {
-                if Role::parse(&spec.font).is_none() {
+                if Role::parse(&spec.font).is_none() && spec.pixel().is_none() {
                     return unfit("out_of_range", format!("items/{item}/params/font"));
                 }
             }
@@ -923,6 +922,7 @@ impl Renderer {
 
     fn mark(&mut self, ctx: &mut RenderContext, mark: &Mark, drawn: &Drawn, at: Affine) {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,
