@@ -6,9 +6,7 @@ impl Controller {
             receipt.taken
                 && match (&receipt.closed, &receipt.held) {
                     (Some(closed), _) => closed.undo,
-                    (None, Some(held)) => {
-                        !held.ran || crate::plain::planted("receipt-keeps-undo")
-                    }
+                    (None, Some(held)) => !held.ran || crate::plain::planted("receipt-keeps-undo"),
                     (None, None) => crate::plain::planted("undo-presents-closed-ask"),
                 }
         })
@@ -24,7 +22,8 @@ impl Controller {
             .is_some_and(|receipt| receipt.held.is_some())
             && !crate::plain::planted("undo-clears-receipt-only")
         {
-            self.undos.push(serde_json::json!({ "ask": self.model.ask }));
+            self.undos
+                .push(serde_json::json!({ "ask": self.model.ask }));
         }
         self.receipt = None;
         self.send_waiting = None;
