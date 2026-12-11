@@ -238,7 +238,7 @@ export class McpOperations {
         }
         case 'deep_query': return asAnswered(await this.fit(limit, true, (room) => canvas.query(session ?? null, room === undefined ? args : { ...args, room })));
         case 'deep_kinds': return asAnswered(args.op === 'assets' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));
-        case 'deep_job': return asAnswered(args.op === 'fetch' ? await canvas.assets(args) : await this.options.control().job(args, context.call, session ?? undefined));
+        case 'deep_job': return asAnswered(args.op === 'fetch' ? await canvas.assets(args) : await this.options.control().job(args, context.call, session ? await this.openTask(session) : undefined));
         case 'deep_root_plan': return await this.options.services.hosts.proposeRoot(args);
         case 'deep_status': return await this.status(session);
         case 'deep_search': return await this.find(String(args.query), session, context, typeof args.file === 'string' ? args.file : undefined, typeof args.cursor === 'string' ? args.cursor : undefined);

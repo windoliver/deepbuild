@@ -4,11 +4,12 @@ import type { AddressInfo } from 'node:net';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const TEXT = /json|text|xml|urlencoded/i;
+const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization', 'proxy-authenticate']);
 
 function scrubbedHeaders(headers: IncomingHttpHeaders, secret: string): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined) continue;
+    if (value === undefined || HOP.has(name)) continue;
     out[name] = Array.isArray(value) ? value.map((v) => v.split(secret).join('[secret]')) : value.split(secret).join('[secret]');
   }
   return out;
@@ -22,7 +23,7 @@ export async function secretProxy(provider: string, secret: string): Promise<Sec
   const port = Number(provider.slice(at + 1));
   const send = LOOPBACK.has(provider.slice(0, at)) ? plainRequest : tlsRequest;
   const server = createServer((asked, answer) => {
-    const headers = { ...asked.headers, host: provider, authorization: `Bearer ${secret}` };
+    const headers = { ...Object.fromEntries(Object.entries(asked.headers).filter(([name]) => !HOP.has(name))), host: provider, authorization: `Bearer ${secret}` };
     const out = send({ hostname, port, method: asked.method, path: asked.url, headers }, (reply) => {
       const status = reply.statusCode ?? 502;
       const replyHeaders = scrubbedHeaders(reply.headers, secret);
