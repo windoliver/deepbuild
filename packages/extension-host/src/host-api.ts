@@ -233,6 +233,7 @@ export interface ExtensionHost {
   runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>>;
   /** What a tool off the machine's host reports before a call (#1924): the weight files it holds, by hash, and its capabilities. */
   jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }>;
+  jobSecretMissing(tool: string, kind: string): Promise<string | undefined>;
   /** One search or fetch of a loaded library source (#1731), its calls the hub's; `noAnswer` when one got none. */
   libraryCall(name: string, op: 'search' | 'fetch', arg: unknown): Promise<{ value: unknown; noAnswer: boolean }>;
   /** A file a library's fetch named, downloaded through its source by the hub (#1731); `status` null when its host gave no answer. */

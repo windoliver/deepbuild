@@ -12,7 +12,7 @@ The GPU layer for 3D and effects (#377): one wgpu device per app drawing offscre
 
 ## What it may import
 
-The bottom of the Rust GPU stack: deep-canvas through its crate root, deep-canvas-seams (the backend type every seam names), wgpu, pollster, serde_json and, on macOS only, the objc2 Metal, IOSurface and CoreVideo bindings; in tests only, blake3 (the CPU hash `src/blake3.rs` is checked against). It never imports GPUI, deep-app or a render crate; those depend on it.
+The bottom of the Rust GPU stack: deep-canvas through its crate root, deep-canvas-seams (the backend type every seam names), wgpu, futures' executor, serde_json and, on macOS only, the objc2 Metal, IOSurface and CoreVideo bindings; in tests only, blake3 (the CPU hash `src/blake3.rs` is checked against). It never imports GPUI, deep-app or a render crate; those depend on it.
 
 ## Deviations
 

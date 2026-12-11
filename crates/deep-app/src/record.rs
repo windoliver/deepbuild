@@ -34,7 +34,11 @@ mod tail;
 #[cfg(feature = "fixtures")]
 pub use tail::take_events_scanned;
 pub use tail::Tail;
+mod mark_read;
 mod opening;
+pub use mark_read::mark_read;
+mod pushed;
+pub use pushed::{model as pushed_model, pushed_at, subscribe, terminal_key};
 mod worker;
 pub use worker::{call, call_off};
 use worker::{Hub, Step};
@@ -805,7 +809,7 @@ pub fn sync(cx: &mut deep_shell::ui::App) {
     let at = standing();
     let touched = take_touched();
     let moved = live(cx).update(cx, |shown, cx| {
-        let moved = shown.at != at;
+        let moved = pushed::take_moved() | (shown.at != at);
         if moved {
             // Events alone moved it, if the start, the bound values and the fold stand as they stood.
             let events =
@@ -899,7 +903,11 @@ pub fn feed(event: Value) {
 /// Handles what the hub sends within `timeout`; a record held in memory has nothing to wait for.
 pub fn poll(timeout: Duration) -> Result<(), HubError> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(hub)) => hub.poll(timeout),
+        Some(Source::Hub(hub)) => {
+            let polled = hub.poll(timeout);
+            pushed::poll(hub.up);
+            polled
+        }
         Some(Source::Local(_, _, LocalHub::Refuses)) => Err(HubError::Refused(json!({}))),
         _ => Ok(()),
     })
@@ -971,41 +979,6 @@ fn open_asks_left(inbox: &Value) -> Option<String> {
         .as_str()
         .filter(|_| last_open)
         .map(str::to_owned)
-}
-
-/// A row's page was open a second while you were present (#1461): the hub marks it read in every reader, off the main
-/// thread. A replica's record marks it as the hub would, with the same `row.set`.
-pub fn mark_read(id: &str) {
-    // A replica's copy of the hub records the read itself (#1462).
-    if let Some(local) = crate::hub::local() {
-        let _ = local("row.read", &serde_json::json!({ "id": id }));
-        return;
-    }
-    let local = READER.with(|cell| matches!(cell.borrow().as_ref(), Some(Source::Local(..))));
-    if local {
-        let row = with_view(|view| view.table().row_of(id).cloned()).flatten();
-        if let Some(mut row) = row {
-            row["unread"] = Value::Bool(false);
-            row["listed"] = Value::Bool(true);
-            let order = with_view(|view| view.table().order_of(id)).flatten();
-            if let Some(order) = order {
-                row["order"] = Value::String(order);
-            }
-            let at = with_view(|view| view.log_pos).unwrap_or(0) + 1;
-            feed(
-                serde_json::json!({"kind": "row.set", "writer": "core", "log_pos": at, "data": row}),
-            );
-        }
-        return;
-    }
-    let id = id.to_owned();
-    std::thread::spawn(move || {
-        let marked = crate::hub::HubClient::app()
-            .and_then(|mut hub| hub.call("row.read", serde_json::json!({ "id": id })));
-        if let Err(error) = marked {
-            eprintln!("deep-app: {id} isn't marked read: {error:?}");
-        }
-    });
 }
 
 /// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: those the

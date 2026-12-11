@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use deep_canvas::document::packs::Resolved;
+use deep_canvas::document::packs::{programs, Resolved};
 use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
 use deep_canvas::registry::Sealed;
 use serde_json::{json, Map, Value};
@@ -545,10 +545,13 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 6] = [
     "expansion_counts_after",
     "expansion_copies_items",
     "bare_names_from_any_pack",
+    programs::SKIPS_LOGIC_STEPS,
+    programs::BINDS_NO_READS,
+    "budget_skips_derived_logic",
 ];
 
 pub(crate) fn lent(
@@ -595,7 +598,12 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
             .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
         module: module.and_then(|p| {
             let building = deep_canvas_scene3d::building::rules::PLANTED;
-            (deep_canvas_media::PLANTED.into_iter().chain(building)).find(|m| *m == p)
+            let logic = programs::PLANTED;
+            (deep_canvas_media::PLANTED
+                .into_iter()
+                .chain(building)
+                .chain(logic))
+            .find(|m| *m == p)
         }),
         // #222: the planted cue-list expander.
         expander: scenario

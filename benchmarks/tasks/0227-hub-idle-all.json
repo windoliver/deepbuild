@@ -1,0 +1,21 @@
+{
+  "id": "hub-idle-all",
+  "command": [
+    "node",
+    "benchmarks/hub.mjs",
+    "idle-all"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "report.allWakeupsPerSecond": 5,
+    "report.allCpuMsPerSecond": 1,
+    "report.allInstructionsPerSecond": 2000000,
+    "report.allCpuPercent": 0.1,
+    "report.hubCpuPercent": 0.5
+  },
+  "initialReason": "Issue #2676 first measurement (#2676.679988c8, #2676.f5d101d9): the merge base has no such task. hub.mjs idle-all starts the hub on a 30-day home, reads it and every child it keeps for 60 s after a 15 s settle beside a floor hub with its timers off, and lists each remaining wakeup by timer. Reading before the last fix, at load 14 to 17 on the reference Mac: 4.50 wakeups, 0.43 ms of CPU and 2.28 M instructions a second for the hub and its children, 0.043% of a core with the hub's own process the same; its 1 s wakers were the folder poll and the sleep check. The sleep check now beats only while an ask a sleep would move waits; no reading after that fix was taken, as no test grant came in the hour. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#2676.679988c8",
+    "#2676.f5d101d9"
+  ]
+}
