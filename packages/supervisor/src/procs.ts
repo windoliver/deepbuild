@@ -148,7 +148,7 @@ function askHelper(line: string): Promise<string[]> {
   return helperClient.ask(line);
 }
 
-export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => (process.platform === 'win32' ? listeningOnWindows(port) : listeningByLsof(port));
+export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => (WINDOWS ? listeningOnWindows(port) : listeningByHelper(port));
 const listeningOnWindows = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
   execFile(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'netstat.exe'), ['-ano', '-p', 'TCP'], { windowsHide: true, maxBuffer: 16 << 20 }, (error, stdout) => {
     if (error) return fail(Error(`netstat can't list port ${port}'s listeners: ${error.message}`));
@@ -156,12 +156,11 @@ const listeningOnWindows = (port: number): Promise<{ pids: number[]; empty: bool
     done({ pids: [...new Set(pids)], empty: pids.length === 0 });
   });
 });
-const listeningByLsof = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
-  execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
-    if (error && !((error as { code?: unknown }).code === 1 && stdout.trim() === '' && stderr.trim() === '')) return fail(Error(`lsof can't list port ${port}'s listeners: ${stderr.trim() || error.message}`));
-    done({ pids: [...new Set(String(stdout ?? '').split('\n').filter((l) => l.startsWith('p')).map((l) => Number(l.slice(1))))], empty: stdout.trim() === '' });
-  });
-});
+async function listeningByHelper(port: number): Promise<{ pids: number[]; empty: boolean }> {
+  const [line = ''] = await askHelper(`listening ${port}`);
+  const pids = line ? line.split(' ').map(Number) : [];
+  return { pids, empty: pids.length === 0 };
+}
 
 export interface Proc { pid: number; ppid: number; pgid: number; start: string }
 
@@ -299,4 +298,17 @@ export async function keychainSet(service: string, account: string, value: strin
 
 export async function keychainDelete(service: string, account: string, keychain?: string): Promise<void> {
   await askHelper(`kc-del ${hexOf(service)} ${hexOf(account)} ${optHexOf(keychain)}`);
+}
+
+export async function secretServiceGet(service: string, account: string): Promise<string | undefined> {
+  const [line = 'N'] = await askHelper(`ss-get ${hexOf(service)} ${hexOf(account)}`);
+  return line.startsWith('V ') ? Buffer.from(line.slice(2), 'hex').toString('utf8') : undefined;
+}
+
+export async function secretServiceSet(service: string, account: string, label: string, value: string): Promise<void> {
+  await askHelper(`ss-set ${hexOf(service)} ${hexOf(account)} ${hexOf(label)} ${hexOf(value)}`);
+}
+
+export async function secretServiceDelete(service: string, account: string): Promise<void> {
+  await askHelper(`ss-del ${hexOf(service)} ${hexOf(account)}`);
 }
