@@ -2057,6 +2057,10 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
+        },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #969: a terrain plate's 16-bit greyscale heightmap, decoded once per hash; already in the lockfile."
         }
       },
       "dev-dependencies": {
