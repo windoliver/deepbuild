@@ -230,4 +230,36 @@ describe('ask-tasks hardening', () => {
       }
     });
   }, 120_000);
+
+  it('a requirement whose check is a document check locks on_base passes when its definition leaves it out, and fails when it says so; a command check left out locks fails (#5368)', async () => {
+    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    procs.push(claude);
+    await withHub(async (root, home, hub: Hub) => {
+      const audit = '.deepbuild/checks/scene-audit.json';
+      const unsaid = (r: Obj): Obj => Object.fromEntries(Object.entries(r).filter(([key]) => key !== 'on_base'));
+      const asks = ['draw the release scene', 'draw the release scene with a crate', GOOD];
+      const w = world(home, [
+        draft(asks[0]!, [unsaid(req('R1', 'every item rests on something', { check: audit }))]),
+        draft(asks[1]!, [req('R1', 'every item rests on something', { check: audit })]),
+        draft(asks[2]!, [unsaid(req('R1', 'a refresh token is accepted', { check: '.deepbuild/checks/ok.sh' }))]),
+      ]);
+      writeFileSync(join(w.work, audit), JSON.stringify({ kind: 'geometry.audit', doc: '01JB5368D0000000000000000A', input: { scope: 'scene' } }));
+      await hub.restart(w.env);
+      const s = session(root, w, claude);
+      const l = ledger(root);
+      try {
+        await s.hook('SessionStart', { source: 'startup' });
+        await l.settle(() => l.events('session.start').length > 0);
+        for (const text of asks) await s.typed(text);
+        await l.settle(() => [0, 1, 2].every((n) => l.locked(s.handle(n)).length > 0), 60_000);
+        const onBase = (n: number) => (l.locked(s.handle(n))[0]?.requirements as Obj[] | undefined)?.[0]?.on_base;
+        const locks = JSON.stringify(l.events('definition.locked').map((e) => [e.task_ref, (e.requirements as Obj[])[0]?.on_base]));
+        expect(onBase(0), `a document check left without on_base locks passes: ${locks}`).toBe('passes');
+        expect(onBase(1), 'a document check whose definition says fails keeps it').toBe('fails');
+        expect(onBase(2), 'a command check left without on_base locks fails').toBe('fails');
+      } finally {
+        l.db.close();
+      }
+    });
+  }, 90_000);
 });

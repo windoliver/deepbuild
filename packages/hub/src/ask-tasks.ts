@@ -38,6 +38,7 @@ import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { RecordError, ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { solveLine } from '@deepbuild/gate';
+import { docCheckIn } from './doc-checks.js';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
 import { ISSUE_LINK, liveFetch, readIssue, recordedFetch } from './github-source.js';
 import { headOf } from './session-facts.js';
@@ -421,9 +422,10 @@ export class AskTasks {
       const references: { path: string; sha256: string }[] = [];
       for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path) });
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
+      const bytes = check ? await this.held(t.session, t.cwd, check) : undefined;
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
-        check_sha256: check ? await this.approve(t.session, t.cwd, check) : null, on_base: String(r.on_base ?? 'fails'),
+        check_sha256: check && bytes ? await this.o.keep(bytes, check) : null, on_base: String(r.on_base ?? (bytes && docCheckIn(bytes) ? 'passes' : 'fails')),
         asserts: (r.asserts as string[] | undefined) ?? [], depth: String(r.depth), oracle: String(r.oracle), near_misses: (r.near_misses as string[] | undefined) ?? [],
         author: authorOf(String(r.source_line)), surface: surfaceOf(r.surface),
         ...(typeof r.expected_ms === 'number' ? { expected_ms: r.expected_ms } : {}), ...(typeof r.deadline_ms === 'number' ? { deadline_ms: r.deadline_ms } : {}),
@@ -596,9 +598,12 @@ export class AskTasks {
   }
   /** A check file's bytes in the session's folder, kept by digest; a check the folder doesn't hold as a file refuses the lock. */
   private async approve(session: string, cwd: string, check: string): Promise<string> {
+    return this.o.keep(await this.held(session, cwd, check), check);
+  }
+  private async held(session: string, cwd: string, check: string): Promise<Uint8Array> {
     const bytes = await this.bytesOf(session, cwd, check);
     if (!bytes) throw Error(`its check ${check} is not a file under the session's folder (a path or link out of it, a folder, nothing there, or the folder itself gone)`);
-    return this.o.keep(bytes, check);
+    return bytes;
   }
   /**
    * The verdicts a change to a file would make stale (#323): each standing verdict on another claim in the same repo
