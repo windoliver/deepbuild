@@ -1397,6 +1397,220 @@
           }
         }
       }
+    },
+    {
+      "file": "input_01_greenhouse.json",
+      "hash": "e55a857ee935b619299002971179b9ead40e7cd5acf435b4c719206387412b80",
+      "title": "Greenhouse: grow the vine along the trellis",
+      "steps": 720,
+      "words": [
+        "greenhouse",
+        "toggle",
+        "choice",
+        "stages",
+        "slider",
+        "ladder"
+      ],
+      "source": "input_01_greenhouse.wat",
+      "name": "input_01_greenhouse",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "3e88c1aa8945d2d6"
+        },
+        "frame": "d5d96eda19af9429e6b681fb975d08289785d466974cbb501baeb229c25083a8",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "lamp": [
+              [
+                1,
+                1
+              ]
+            ],
+            "water": [
+              [
+                1.5,
+                5
+              ]
+            ],
+            "season": [
+              [
+                2.5,
+                1
+              ]
+            ],
+            "crop": [
+              [
+                2,
+                2
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_02_safe.json",
+      "hash": "45f106ca380007030430b47f7e3fbbc15b45a3a9b4c938cd555713927c59a93c",
+      "title": "Safe: turn the dial to the notch, slide the bolt, open",
+      "steps": 720,
+      "words": [
+        "safe",
+        "dial",
+        "turn",
+        "drag",
+        "hover",
+        "ladder"
+      ],
+      "source": "input_02_safe.wat",
+      "name": "input_02_safe",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "7ee7e2a040edf25a"
+        },
+        "frame": "8147456efd27ad96bf6e20903b5933568b973eb7b7861276def87e6842907fa6",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dial": [
+              [
+                1,
+                210
+              ]
+            ],
+            "bolt": [
+              [
+                2,
+                1
+              ]
+            ],
+            "open": [
+              [
+                3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_03_rover.json",
+      "hash": "c5ee8931db89fe39604df8ab6d0503fefe3db5ae0340ada2e4589e1f59808d65",
+      "title": "Rover: drive to the flag with a stick and a gearbox",
+      "steps": 720,
+      "words": [
+        "rover",
+        "stick",
+        "actions",
+        "scroll",
+        "transport",
+        "ladder"
+      ],
+      "source": "input_03_rover.wat",
+      "name": "input_03_rover",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "4329e8abc93f9b31"
+        },
+        "frame": "724d1a6737276cef245b57ae6f4d11bfb1fbb5b3b37da994f5a7d246db403b3b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "gear": [
+              [
+                0.5,
+                4
+              ]
+            ],
+            "drive": [
+              [
+                1,
+                {
+                  "stick": "left",
+                  "x": 64,
+                  "y": 0
+                }
+              ],
+              [
+                3,
+                {
+                  "stick": "left",
+                  "x": 0,
+                  "y": 0
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_04_signal.json",
+      "hash": "6ad9433de31a9d8ac2c6a7495c81d48437f69ceb15adeaad6caac75d41576983",
+      "title": "Signal: power the gate and type the word",
+      "steps": 720,
+      "words": [
+        "signal",
+        "text",
+        "device",
+        "midi",
+        "point",
+        "ladder"
+      ],
+      "source": "input_04_signal.wat",
+      "name": "input_04_signal",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "2efde38435c0e817"
+        },
+        "frame": "a76218fbaadfb5ce8dbf7d120cf49badd15ab837a345b174b72336e1dfd2ead5",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "level": [
+              [
+                1,
+                110
+              ]
+            ],
+            "word": [
+              [
+                2,
+                "open"
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [

@@ -2061,7 +2061,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_input::module::with_test_kind("");
         }
     }
-    out.extend(test_registries::modules());
+    test_registries::extend(&mut out);
     #[cfg(feature = "test-leave-out-look")]
     out.retain(|m| m.manifest.name != "look");
     #[cfg(feature = "test-leave-out-text")]

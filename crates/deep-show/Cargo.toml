@@ -317,6 +317,7 @@ test-export-target-in-media = []
 # #308: the full set without the input module, and the test control kind test.dial.
 test-leave-out-input = []
 test-control-kind = []
+test-input-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.

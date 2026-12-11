@@ -191,6 +191,21 @@ pub fn with_test_kind(planted: &str) -> Module {
     }
 }
 
+pub fn with_unused_kind() -> Module {
+    Module {
+        manifest: manifest(),
+        register: |r| {
+            register(r);
+            let value = kit::entry(
+                "input.unused",
+                crate::session::Behavior::Number,
+                Planted::default(),
+            );
+            r.entry(kit::REGISTRY, "input.unused", value, "R6");
+        },
+    }
+}
+
 fn register_dial(r: &mut Registrar, planted: Planted) {
     register(r);
     let value = kit::entry("test.dial", crate::session::Behavior::Number, planted);
