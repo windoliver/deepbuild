@@ -1,0 +1,33 @@
+const PRICES_AT_1 = 'ext.stocks.prices@1';
+const text = { type: 'string' };
+const strict = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const said = (e: any) => String(e?.message ?? e);
+const got = { output: strict({ got: text }) };
+
+export default async function (deep: any): Promise<void> {
+  await deep.use(PRICES_AT_1);
+
+  deep.registerAction('ext.brief.read', { declares: 'read', reads: [], input: strict({}), ...got }, async () => {
+    try {
+      return { got: JSON.stringify({ ok: true, read: await deep.read(PRICES_AT_1) }) };
+    } catch (e) {
+      return { got: JSON.stringify({ ok: false, error: said(e) }) };
+    }
+  });
+
+  deep.registerAction('ext.brief.query_alerts', { declares: 'read', reads: [], input: strict({}), ...got }, async () => {
+    try {
+      return { got: JSON.stringify({ ok: true, rows: await deep.record.query({ kinds: ['ext.stocks.alert'] }) }) };
+    } catch (e) {
+      return { got: JSON.stringify({ ok: false, error: said(e) }) };
+    }
+  });
+
+  deep.registerAction('ext.brief.fetch_market', { declares: 'read', reads: [], input: strict({}), ...got }, async () => {
+    try {
+      return { got: JSON.stringify({ ok: true, answer: await deep.fetch({ url: 'https://api.market.example/q', method: 'GET', headers: {} }) }) };
+    } catch (e) {
+      return { got: JSON.stringify({ ok: false, error: said(e) }) };
+    }
+  });
+}

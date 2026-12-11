@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
 
 mod conformance;
+pub mod decoded;
 mod operator;
 mod picture;
 mod probe;

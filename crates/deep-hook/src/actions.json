@@ -11,7 +11,7 @@
        "string",
        "null"
       ],
-      "description": "Words an action's name or its plug-in's must hold; null for every action."
+      "description": "Words to look for in an action's name or its plug-in's: an action holding any is listed, those holding more first; null for every action."
      }
     },
     "required": [
@@ -43,7 +43,7 @@
      },
      "input": {
       "type": "string",
-      "description": "The action's input as one string holding its JSON text, held to the input schema find_actions gave."
+      "description": "The action's input, as a JSON object or as one string holding its JSON text, held to the input schema find_actions gave."
      }
     },
     "required": [

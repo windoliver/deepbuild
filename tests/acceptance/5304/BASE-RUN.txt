@@ -1,0 +1,50 @@
+#5304's acceptance tests on the base ded4ab3592 (main, Merge pull request #5325; cb7f02178a, the base named for this
+job, holds the same crates, packages and suites 41 and 2026), with only this folder added, Dec 10-11 2026 (PST),
+Node 26.14.0 on PATH, on a Mac shared with other sessions. Home folders are written ~, temp folders <tmp>.
+
+NOT RUN: no test of this suite ran on the base. Its run waited the whole 30 min for a test grant and got none:
+
+  $ node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5304 --testTimeout=600000
+  (started 00:13:59)
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+  (ended 00:44:00)
+
+Nothing ran bare around that grant. What did run:
+
+  - npm ci --ignore-scripts && npm run build --workspaces: exit 0. The supervisor workspace's build helper ran its own
+    cargo release build of deep-supervisor (16 s) outside a lease.
+  - scripts/lease cargo build --locked -q -p deep-replica --bin deep-replica --features env-plants, then
+    scripts/lease cargo build --locked -q -p deep-app --bin deep-app --features env-plants: both built (granted after
+    about 6 min; done at 00:13), into this checkout's target. The suite's own builds are the same commands.
+  - node node_modules/typescript/bin/tsc -p tests/acceptance/5304/tsconfig.json: no finding in this folder; one in
+    tests/acceptance/41/app/helpers.ts(291,37), TS6133 'req' is declared but its value is never read, which is main's.
+  - The AC3 judge (helpers.ts valueWords) on sample lines, outside vitest: it flags the base's "the last check was never."
+    and "it speaks contract none", and passes "it has never checked successfully here." and "its hello names no
+    contract".
+
+Per criterion, each NOT RUN, so INCONCLUSIVE, never a pass. What reading the base's code says each should show (not read
+from a run):
+
+  AC1 #5304.8624fec4 inset.test.ts, hub down after Set up: expected to fail "inset:": hub_down::section draws its line
+       and button with no inset of their own inside the list's 8 pt padding, where the Needs you heading and the rows add
+       8 pt more (16 pt).
+  AC1 #5304.8624fec4 inset.test.ts, older hub: expected to fail "inset:" and "gap:": the notice follows the hub-older
+       block with no margin.
+  AC2 #5304.b3ae64cb first-launch.test.ts: expected to fail: hub_down::place draws the notice whenever the list is
+       Unreachable, first launch included.
+  AC3 #5304.b2505b78 copy.test.ts, older-hub paragraph: expected to fail on "contract none" (copy hub.hub_older with
+       hub.none).
+  AC3 #5304.b2505b78 copy.test.ts, update line: expected to fail on "never." (packages/cli/src/update-check.ts).
+  twins.test.ts, all four: expected INCONCLUSIVE at their clean precondition, since the base already fails each
+       criterion; the plants hub-notice-at-list-edge, hub-notice-before-setup and older-hub-says-contract-none don't
+       exist on the base.
+
+The thresholds of the AC1 judges (the leftmost ink pixel, the line pitch of the paragraph's ink runs) have not been
+measured against a real picture yet; the first run on the merge base reads them.
+
+To run it on the base, from a checkout of ded4ab3592 with this folder added:
+
+  npm ci --ignore-scripts && npm run build --workspaces
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5304 --testTimeout=600000

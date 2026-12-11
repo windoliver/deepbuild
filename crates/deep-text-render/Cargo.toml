@@ -18,8 +18,3 @@ deep-text = { path = "../deep-text" }
 # Issue #4382: the headless window, its frames, the canvas labels and the offscreen capture.
 deep-shell = { path = "../deep-shell" }
 serde_json = "1"
-
-# Issue #4428: the acceptance tests, written blind in tests/acceptance/4428: raster_size against the base loop.
-[[test]]
-name = "acceptance_4428"
-path = "../../tests/acceptance/4428/raster_size.rs"

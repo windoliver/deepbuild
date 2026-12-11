@@ -1,0 +1,32 @@
+INCONCLUSIVE: the base run of tests/acceptance/434-oracle at f5e367b6ea did not happen. One attempt, Dec 10, with README.md's
+Run command (CARGO_TARGET_DIR set to this worktree's own target folder), got no test grant from scripts/throttle.mjs within
+its 60-minute wait, so nothing was built and no test ran; by AGENTS.md that is not run, and it was not run bare. Its whole
+output:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What was checked instead: `node node_modules/typescript/bin/tsc -p tests/acceptance/434-oracle/tsconfig.json` reports no
+error. Two small edits landed while the attempt was waiting (ac1's mesh lookup guards a primitive without indices; ac4
+reads an absent `receipt.clips` as no clips); neither changes the readings below.
+
+Expected at the base, by reading the tests against the blind suites' base runs (../434/*/BASE-FAILURE.txt), NOT observed:
+
+- AC1 #434.f8285f6a, the upstream round-trip case: BLOCKED before any export, since its three files are not in
+  ~/.cache/deepbuild-acceptance/upstream/ and the upstream's large-file store doesn't serve them to an automated fetch.
+- AC1 #434.f8285f6a, valid.gltf: fails. The base's export answers exported with a camera-only file, so receipt.validator
+  is absent and receipt.roundtrip is missing (roundtripRows' expect fails).
+- AC3 #434.140453bf, MeshoptCubeTest: fails. The base writes no meshopt output and no receipt.validator.
+- AC3 #434.140453bf, meshopt_one_step_off: fails. deep-show run refuses the planted name with bad_input.
+- AC4 #434.e9cb8223: fails. The receipt carries no triangles, vertices, uv_sets or materials, and the base stores no
+  validator report.
+- AC5 #434.cfc1af65, extras: fails. The base's file holds only the camera, so no node3d, mesh_instance_3d, planemesh,
+  material or joints, and the import check finds no UV sets or vertex colours.
+- AC5 #434.cfc1af65, the 3D suite's export cases: BLOCKED (needs that suite run as a private runner, after a decision).
+- AC7 #434.25910af4: fails. No mesh node named by `unequal` is in the base's file; the planted run is refused with bad_input.
+- AC10 #434.81f19798: fails. The re-import lists no Node1 for n05, n07 or n08; the planted run is refused with bad_input.
+- AC12 #434.f8e0a0c7: fails. The base's file has no node with EXT_mesh_gpu_instancing; the planted run is refused with
+  bad_input.
+
+None is expected to pass. Run the Run command once a grant is free to replace this file with an observed run.
