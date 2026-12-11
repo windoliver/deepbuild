@@ -73,3 +73,17 @@ fn a_png_that_is_not_sixteen_bit_greyscale_or_is_cut_short_reads_as_nothing() {
     assert_eq!(decode16(&whole[..whole.len() - 20]), None);
     assert_eq!(decode16(&whole[1..]), None);
 }
+
+#[test]
+fn a_16_bit_png_that_pillow_wrote_decodes_to_the_samples_pillow_was_given() {
+    let (cols, rows) = (33usize, 17usize);
+    let given: Vec<u16> = (0..rows)
+        .flat_map(|y| {
+            (0..cols).map(move |x| ((x * 1999 + y * y * 731 + (x * y) % 97 * 311) % 65536) as u16)
+        })
+        .collect();
+    let read = decode16(include_bytes!("../../fixtures/pillow-16-bit-33x17.png"))
+        .expect("Pillow's 16-bit grey PNG decodes");
+    assert_eq!((read.cols, read.rows), (cols, rows));
+    assert_eq!(read.samples, given);
+}
