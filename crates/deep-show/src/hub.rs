@@ -1216,12 +1216,15 @@ impl<'a> Hub<'a> {
         issues
     }
 
-    /// A new session for a document: its epochs from the scenario's start, the look's tokens
-    /// and the record's readings.
-    pub(crate) fn new_session(&self) -> DocSession {
+    /// A new session for `doc`: its epochs from the scenario's start, the look's tokens in the theme
+    /// `doc` names and the record's readings.
+    pub(crate) fn new_session(&self, doc: &Value) -> DocSession {
+        let theme = doc
+            .as_object()
+            .map_or("light", deep_canvas_marks::look::document_theme);
         let mut s = DocSession::new(
             self.scenario.epoch_start,
-            deep_canvas_marks::modules::look_tokens(&self.look),
+            deep_canvas_marks::modules::look_tokens(&self.look, theme),
         );
         s.set_readings(self.readings());
         s.set_decoded(self.media.recordings.clone());

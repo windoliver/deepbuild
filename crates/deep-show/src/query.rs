@@ -611,7 +611,7 @@ impl Hub<'_> {
 
     /// A fresh session holding `drawn`, evaluated at `t`.
     pub(crate) fn evaluated(&mut self, drawn: &Value, t: i64) -> DocSession {
-        let mut session = self.new_session();
+        let mut session = self.new_session(drawn);
         session.load(&mut self.sched, drawn);
         let view = default_view(drawn);
         session.frame(&mut self.sched, t, &view);
@@ -1008,16 +1008,21 @@ impl Hub<'_> {
         else {
             return Some(None);
         };
+        let theme = doc
+            .as_object()
+            .map_or("light", deep_canvas_marks::look::document_theme);
         let color = self
             .look
             .status
             .as_ref()
-            .and_then(|s| s.colors.get(state))
+            .and_then(|s| s.in_theme(theme).get(state))
             .map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"));
-        let key = Hasher::of(self.sched.hash(), "deep_query.status")
-            .text(source)
-            .text(state)
-            .finish();
+        let mut key = Hasher::of(self.sched.hash(), "deep_query.status");
+        key.text(source).text(state);
+        if theme == "dark" {
+            key.text(theme);
+        }
+        let key = key.finish();
         Some(Some((json!({"status": state, "color": color}), key)))
     }
 

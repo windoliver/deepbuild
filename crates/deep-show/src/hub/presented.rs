@@ -158,14 +158,7 @@ impl Hub<'_> {
                     }
                     let mut renderer = Renderer::new();
                     let prepared = renderer
-                        .prepare(
-                            d.as_object()?,
-                            0,
-                            &look.light,
-                            look.status.as_ref(),
-                            &record,
-                            &self.scenario.evidence,
-                        )
+                        .prepare(d.as_object()?, 0, &look, &record, &self.scenario.evidence)
                         .ok()?;
                     let png = snapshot::png(renderer.raster(&prepared, size, None), size);
                     log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);

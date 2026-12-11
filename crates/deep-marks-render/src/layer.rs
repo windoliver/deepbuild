@@ -107,7 +107,8 @@ pub fn status_marks(
 ) -> Result<Vec<deep_canvas_marks::scene::StatusMark>, Value> {
     let (look, _) = status_look(look)?;
     let palette = palette_of(&look, Theme::Light);
-    deep_canvas_marks::scene::status_marks(doc, items, record, look.status.as_ref(), palette)
+    let status = (look.status.as_ref(), Theme::Light.name());
+    deep_canvas_marks::scene::status_marks(doc, items, record, status, palette)
         .map_err(|r| refused(r.code, &r.path))
 }
 

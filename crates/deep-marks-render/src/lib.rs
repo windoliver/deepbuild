@@ -93,6 +93,15 @@ pub(crate) enum Theme {
     Dark,
 }
 
+impl Theme {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct View {
     zoom: f64,

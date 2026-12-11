@@ -246,6 +246,22 @@ pub struct Look {
     pub increased: Option<Increased>,
 }
 
+impl Look {
+    pub fn palette(&self, theme: &str) -> &Palette {
+        match theme {
+            "dark" => &self.dark,
+            _ => &self.light,
+        }
+    }
+}
+
+pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
+    match doc.get("look").and_then(|l| l.get("theme")) {
+        Some(Value::String(t)) if t == "dark" => "dark",
+        _ => "light",
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Increased {
     pub roles: BTreeMap<String, String>,
@@ -1330,22 +1346,8 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     let everywhere = (at == Distance::Everywhere)
         .then_some(look.status.as_ref())
         .flatten();
-    let themed = |theme: &str| def.get("themes").and_then(|t| t.get(theme)?.get("status")).is_some();
-    if let Some(status) = everywhere.filter(|_| themed("light") || themed("dark")) {
-        for theme in ["light", "dark"] {
-            if let Some((pair, distance)) = status
-                .nearest_pair(theme)
-                .filter(|(_, d)| *d < status.min_distance)
-            {
-                return Err(Refusal::StatusPair {
-                    theme,
-                    pair,
-                    distance,
-                });
-            }
-        }
-    }
     if let Some(status) = everywhere {
+        status_pairs(status)?;
         for (name, palette) in [("light", &look.light), ("dark", &look.dark)] {
             for (role, color) in palette.iter().filter(|(r, _)| *r != "ground") {
                 if let Some((state, distance)) = clash_in(*color, status, name) {
@@ -1370,6 +1372,22 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
         increased_contrast(&look)?;
     }
     Ok(look)
+}
+
+pub fn status_pairs(status: &Status) -> Result<(), Refusal> {
+    for theme in ["light", "dark"] {
+        if let Some((pair, distance)) = status
+            .nearest_pair(theme)
+            .filter(|(_, d)| *d < status.min_distance)
+        {
+            return Err(Refusal::StatusPair {
+                theme,
+                pair,
+                distance,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A look@1's roles in its light theme, as [`resolve_in`] resolves them, its fonts checked and the

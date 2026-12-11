@@ -580,7 +580,7 @@ pub(crate) fn play(
             let edge_rows = Edges::of(&scene, &composed, &mut kept_spans);
             // A stroke binding draws its outline around the object, exact (#386).
             if let Some(status) = status.as_ref().filter(|_| bound) {
-                status::strokes(&mut scene, status, &bindings, &args.states)?;
+                status::strokes(&mut scene, (status, &args.theme), &bindings, &args.states)?;
             }
             // #166: each mirror part's lookup, read back as the `reflection` target.
             scene.read_reflection = args.targets.contains("reflection");
@@ -761,7 +761,7 @@ pub(crate) fn play(
                     &scene,
                     &doc_look,
                     doc_look.role("ink").unwrap_or([0, 0, 0]),
-                    own.as_ref().unwrap_or(status),
+                    (own.as_ref().unwrap_or(status), &args.theme),
                     &bindings,
                     &args.states,
                     &mut text,
@@ -775,7 +775,7 @@ pub(crate) fn play(
                     _ => Mode::Line,
                 };
                 let mut st = lock(stage);
-                st.guard = Some(status::guard_of(status, distance, mode));
+                st.guard = Some(status::guard_of(status, &args.theme, distance, mode));
                 st.layer = Some(layer);
                 if n == args.from {
                     report = Some((marks, legend));
@@ -818,7 +818,7 @@ pub(crate) fn play(
                 sc.set_cutaway(scene.cutaway.clone());
                 sc.plant_edges(edges.0, edges.1, (edges.2, labels.memo()));
                 if let Some(status) = status.as_ref().filter(|_| bound) {
-                    status::strokes(&mut sc, status, &bindings, &args.states)?;
+                    status::strokes(&mut sc, (status, &args.theme), &bindings, &args.states)?;
                 }
                 Ok(sc)
             };
@@ -1302,7 +1302,7 @@ pub(crate) fn play(
                     sc.set_cutaway(scene.cutaway.clone());
                     sc.crop = crop;
                     if let Some(status) = status.as_ref().filter(|_| bound) {
-                        status::strokes(&mut sc, status, &bindings, &args.states)?;
+                        status::strokes(&mut sc, (status, &args.theme), &bindings, &args.states)?;
                     }
                     let mut settings = effects::settings(
                         &sc,
@@ -1336,7 +1336,7 @@ pub(crate) fn play(
                             &sc,
                             &doc_look,
                             doc_look.role("ink").unwrap_or([0, 0, 0]),
-                            &own,
+                            (&own, &args.theme),
                             &bindings,
                             &args.states,
                             &mut text,
