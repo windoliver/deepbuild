@@ -1,3 +1,3 @@
 {
-  "#4116.3be7044e": ["star-as-plain-name"]
+  "#4116.3be7044e": ["star-as-plain-name", "starred-name-overlaps-all", "double-star-skips-starred-name", "dotdot-past-star-settles"]
 }
