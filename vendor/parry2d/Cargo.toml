@@ -331,8 +331,9 @@ optional = true
 [dependencies.log]
 version = "0.4"
 
+# DeepBuild patch (windoliver/deepbuild#4980): the num-derive rav1e uses.
 [dependencies.num-derive]
-version = "0.5"
+version = "0.4"
 
 [dependencies.num-traits]
 version = "0.2"
