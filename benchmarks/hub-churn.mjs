@@ -60,7 +60,12 @@ const mb = (bytes) => `${(bytes / 1e6).toFixed(3)} MB`;
 class Blocked extends Error {}
 /** What a signal must stop or remove on the way out, as a lane killed partway does. */
 const leaving = new Set();
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { for (const leave of leaving) leave(); process.exit(1); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => {
+  for (const leave of [...leaving].reverse()) {
+    try { await leave(); } catch {}
+  }
+  process.exit(1);
+});
 
 function flag(name) {
   const at = process.argv.indexOf(`--${name}`);
@@ -648,7 +653,13 @@ async function run({ cli, home, cycles, killed, mix }) {
   // V8's optimizing tiers keep compiling long after warm-up: about 0.7 MB over 500 cycles, as much as the leaks this looks for.
   const hub = spawn(process.execPath, ['--inspect=127.0.0.1:0', '--no-opt', '--no-maglev', '--no-sparkplug', '--expose-gc', cli, 'hub', 'run'], { cwd: work, env: { ...env, HOME: home, DEEP_HUB_TEST_CONFIRM: confirm, DEEP_HUB_TEST_DRAFTS: drafts, NODE_EXTRA_CA_CERTS: source.ca, MallocSpaceEfficient: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
   const exited = new Promise((resolve) => hub.on('exit', resolve));
-  leaving.add(() => hub.kill('SIGTERM'));
+  const stopHub = async () => {
+    hub.kill('SIGTERM');
+    const killing = setTimeout(() => hub.kill('SIGKILL'), 30_000);
+    await exited;
+    clearTimeout(killing);
+  };
+  leaving.add(stopHub);
   let stderr = '';
   hub.stderr.setEncoding('utf8').on('data', (chunk) => { stderr = (stderr + chunk).slice(-8000); });
   let inspector;
@@ -1019,10 +1030,7 @@ async function run({ cli, home, cycles, killed, mix }) {
   } finally {
     inspector?.close();
     for (const conn of conns) conn.close();
-    hub.kill('SIGTERM');
-    const killing = setTimeout(() => hub.kill('SIGKILL'), 30_000);
-    await exited;
-    clearTimeout(killing);
+    await stopHub();
     source.close();
   }
 }
