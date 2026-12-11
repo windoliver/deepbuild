@@ -817,7 +817,11 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 return Some(Answer::Now(refusal.to_json()));
             }
         }
-        let found = if more { under_more_contrast(found) } else { found };
+        let found = if more {
+            under_more_contrast(found)
+        } else {
+            found
+        };
         return Some(Answer::Now(look_answer(&found, def)));
     }
     let look = match (command, input.get("look")) {
