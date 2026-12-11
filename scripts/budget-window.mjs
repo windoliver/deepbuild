@@ -120,8 +120,8 @@ function judged(task, established, cwd, baseCwd, approved) {
   try {
     const result = judgeTask(task, established, cwd, baseCwd, undefined, approved);
     limits = result.limits;
-    sides = { change: numbersOf(result.now), base: numbersOf(result.then) };
-    loads = [...result.now.loads, ...result.then?.loads ?? [], ...result.loads];
+    sides = result.now && { change: numbersOf(result.now), base: numbersOf(result.then) };
+    loads = [...result.now?.loads ?? [], ...result.then?.loads ?? [], ...result.loads];
     const targets = task.targets ? judgeTargets(task, cwd) : null;
     const cores = cpus().length, read = [...loads.flatMap(({ start, end }) => [start, end]), loadavg()[0]];
     const high = read.every(Number.isFinite) ? Math.max(...read) : null;
