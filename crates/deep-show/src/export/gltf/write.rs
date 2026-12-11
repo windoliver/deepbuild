@@ -76,6 +76,19 @@ fn encoded(t: &Typed) -> (Vec<u8>, usize) {
     (out, stride)
 }
 
+const QUANTIZATION: &str = "KHR_mesh_quantization";
+
+fn core_format(semantic: &str, t: &Typed) -> bool {
+    let unsigned = matches!(t.component, 5121 | 5123);
+    t.component == FLOAT
+        || semantic.starts_with('_')
+        || match semantic.split('_').next().unwrap_or(semantic) {
+            "TEXCOORD" | "COLOR" | "WEIGHTS" => t.normalized && unsigned,
+            "JOINTS" => !t.normalized && unsigned,
+            _ => false,
+        }
+}
+
 fn type_of(width: usize) -> &'static str {
     match width {
         1 => "SCALAR",
@@ -339,6 +352,15 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
     let mut json = Map::new();
     json.insert("asset".into(), json!({"version": "2.0", "generator": "deep-show export"}));
     let mut used: Vec<String> = plan.extensions.iter().cloned().collect();
+    let quantized = plan
+        .meshes
+        .iter()
+        .flat_map(|m| &m.prims)
+        .any(|p| p.attributes.iter().chain(p.targets.iter().flatten()).any(|(name, t)| !core_format(name, t)));
+    if quantized {
+        used.push(QUANTIZATION.into());
+        json.insert("extensionsRequired".into(), json!([QUANTIZATION]));
+    }
     used.sort();
     if !used.is_empty() {
         json.insert("extensionsUsed".into(), json!(used));
