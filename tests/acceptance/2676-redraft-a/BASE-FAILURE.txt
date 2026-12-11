@@ -1,0 +1,19 @@
+Base 1c55869618feab0f3be243530e77e1e0ed6185f5, Dec 10 2026, 16:30 to 16:57 PST, on a machine shared by about 20 sessions.
+
+BLOCKED: an unbuilt checkout. Neither test ran.
+
+Build: scripts/lease sh -c 'npm ci --no-audit --no-fund && npm run build --workspaces'
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `sh -c npm ci --no-audit --no-fund && npm run build --workspaces` runs under the throttle's grant with no lease
+  No build grant came in 27 minutes; stopped by PID at the job's 30-minute limit (exit 143). No packages/*/dist.
+
+Run: node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/2676-redraft-a/
+  Started 16:47, no test grant came in 10 minutes; stopped by PID (exit 143). No output.
+
+What each test would do on a built base:
+  AC5 #2676.21908497 ...: the base starts its sandbox-report streams at the supervisor's open and keeps the cheapest filter
+  its canary shows, on the helper's leash, so it is expected to hold unless that Mac's reports need the kernel's filter.
+  AC5 twin: the load hook rewrites the base's `const FILTERS = [REPORTS_BY_SUBSYSTEM, REPORTS_BY_KERNEL, REPORTS];`
+  to the sender filter alone; the test expects the budget check to throw naming the stream's instructions a second.
+
+Checked outside the test, at 16:38: load-writer.c builds with cc, and a 5 s run at 2,000 a second wrote 10,000
+messages that a `log stream` on the writer's process delivered in full (10,000).

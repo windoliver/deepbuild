@@ -287,6 +287,10 @@
         "deep-app-tested": {
           "spec": "* package=deep-app path=.",
           "why": "Issue #1457: the app binary holds the product alone, so its own tests build it again with the spike and fixtures features they read."
+        },
+        "chrono": {
+          "spec": "^0.4",
+          "why": "Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980 keeps it test-only)."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2053,6 +2057,10 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
+        },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #969: a terrain plate's 16-bit greyscale heightmap, decoded once per hash; already in the lockfile."
         }
       },
       "dev-dependencies": {
@@ -2941,6 +2949,14 @@
         "wasmparser": {
           "spec": "=0.263.0",
           "why": "Issue #238's blind suite: lists each fixture's operators with their offsets, so a test knows where each trap's instruction is."
+        }
+      }
+    },
+    "tests/acceptance/3977/wast/Cargo.toml": {
+      "dependencies": {
+        "wast": {
+          "spec": "=263.0.0",
+          "why": "Issue #3977's blind suite: reads the vendored .wast files into provider programs, apart from the code under test."
         }
       }
     },

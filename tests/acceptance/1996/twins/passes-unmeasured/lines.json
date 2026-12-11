@@ -1,0 +1,10 @@
+{
+  "scripts/tool-versions.mjs": [
+    {
+      "find": [
+        "          verdicts.push(['INCONCLUSIVE', `${fixture.name} ${output} changed, unmeasured: kind ${tool.kind} registers no delta measure for it`]);"
+      ],
+      "wrong": []
+    }
+  ]
+}

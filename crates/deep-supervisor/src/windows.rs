@@ -4,8 +4,12 @@ use std::env;
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, Stdio};
 use std::ptr::null_mut;
+
+mod pool;
+
+use pool::{drop_kept, give, number, semaphore_kept_by, take};
 
 type Handle = *mut c_void;
 
@@ -53,10 +57,6 @@ const MEDIUM_INTEGRITY: &str = "S-1-16-8192";
 const INHERITED_BY_ALL_INSIDE: u8 = 3;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
-const SEMAPHORE_MODIFY_STATE: u32 = 0x0002;
-const PROCESS_DUP_HANDLE: u32 = 0x0040;
-const DUPLICATE_CLOSE_SOURCE: u32 = 1;
-const DUPLICATE_SAME_ACCESS: u32 = 2;
 const TOKEN_ADJUST_DEFAULT: u32 = 0x0080;
 const TOKEN_DEFAULT_DACL: u32 = 6;
 const DISABLE_MAX_PRIVILEGE: u32 = 0x1;
@@ -79,8 +79,10 @@ const WRITE_KEPT_USAGE: &str = "helper write-kept <path> < text";
 const POOL_USAGE: &str = "helper semaphore <name> <tokens> <pid> | take <name> <most> | give <name> <count> | drop <pid> <handle>";
 const TIDY_USAGE: &str = "helper tidy <pid> low|box <name> [--read|--write <path>]...";
 const JOB_USAGE: &str = "helper job <name> [--unread <path>]... -- <program> [argument ...]";
-const LOW_USAGE: &str = "helper low <name> [--write <path>]... [--unread <path>]... -- <program> [argument ...]";
-const BOX_USAGE: &str = "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
+const LOW_USAGE: &str =
+    "helper low <name> [--write <path>]... [--unread <path>]... -- <program> [argument ...]";
+const BOX_USAGE: &str =
+    "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
 
 #[repr(C)]
 #[derive(Default)]
@@ -227,32 +229,83 @@ extern "system" {
     fn GetCurrentProcess() -> Handle;
     fn CloseHandle(handle: Handle) -> i32;
     fn GetLastError() -> u32;
-    fn CreateFileW(name: *const u16, access: u32, share: u32, security: *mut c_void, disposition: u32, flags: u32, template: Handle) -> Handle;
+    fn CreateFileW(
+        name: *const u16,
+        access: u32,
+        share: u32,
+        security: *mut c_void,
+        disposition: u32,
+        flags: u32,
+        template: Handle,
+    ) -> Handle;
     fn CreateJobObjectW(security: *mut c_void, name: *const u16) -> Handle;
     fn OpenJobObjectW(access: u32, inherit: i32, name: *const u16) -> Handle;
-    fn SetInformationJobObject(job: Handle, class: u32, information: *mut c_void, length: u32) -> i32;
-    fn QueryInformationJobObject(job: Handle, class: u32, information: *mut c_void, length: u32, returned: *mut u32) -> i32;
+    fn SetInformationJobObject(
+        job: Handle,
+        class: u32,
+        information: *mut c_void,
+        length: u32,
+    ) -> i32;
+    fn QueryInformationJobObject(
+        job: Handle,
+        class: u32,
+        information: *mut c_void,
+        length: u32,
+        returned: *mut u32,
+    ) -> i32;
     fn AssignProcessToJobObject(job: Handle, process: Handle) -> i32;
     fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
     fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
     fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
-    fn GetProcessTimes(process: Handle, created: *mut FileTime, exited: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+    fn GetProcessTimes(
+        process: Handle,
+        created: *mut FileTime,
+        exited: *mut FileTime,
+        kernel: *mut FileTime,
+        user: *mut FileTime,
+    ) -> i32;
     fn GetStdHandle(which: u32) -> Handle;
-    fn InitializeProcThreadAttributeList(list: *mut c_void, count: u32, flags: u32, size: *mut usize) -> i32;
-    fn UpdateProcThreadAttribute(list: *mut c_void, flags: u32, attribute: usize, value: *mut c_void, size: usize, previous: *mut c_void, returned: *mut usize) -> i32;
-    fn CreateProcessW(application: *const u16, command: *mut u16, process: *mut c_void, thread: *mut c_void, inherit: i32, flags: u32, environment: *mut c_void, folder: *const u16, startup: *mut StartupInfo, made: *mut ProcessInformation) -> i32;
+    fn InitializeProcThreadAttributeList(
+        list: *mut c_void,
+        count: u32,
+        flags: u32,
+        size: *mut usize,
+    ) -> i32;
+    fn UpdateProcThreadAttribute(
+        list: *mut c_void,
+        flags: u32,
+        attribute: usize,
+        value: *mut c_void,
+        size: usize,
+        previous: *mut c_void,
+        returned: *mut usize,
+    ) -> i32;
+    fn CreateProcessW(
+        application: *const u16,
+        command: *mut u16,
+        process: *mut c_void,
+        thread: *mut c_void,
+        inherit: i32,
+        flags: u32,
+        environment: *mut c_void,
+        folder: *const u16,
+        startup: *mut StartupInfo,
+        made: *mut ProcessInformation,
+    ) -> i32;
     fn WaitForSingleObject(handle: Handle, ms: u32) -> u32;
     fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
     fn LocalFree(memory: *mut c_void) -> *mut c_void;
-    fn CreateSemaphoreW(security: *mut c_void, initial: i32, most: i32, name: *const u16) -> Handle;
-    fn OpenSemaphoreW(access: u32, inherit: i32, name: *const u16) -> Handle;
-    fn ReleaseSemaphore(semaphore: Handle, count: i32, previous: *mut i32) -> i32;
-    fn DuplicateHandle(from: Handle, handle: Handle, to: Handle, made: *mut Handle, access: u32, inherit: i32, options: u32) -> i32;
     fn Thread32First(snapshot: Handle, entry: *mut ThreadEntry) -> i32;
     fn Thread32Next(snapshot: Handle, entry: *mut ThreadEntry) -> i32;
     fn OpenThread(access: u32, inherit: i32, tid: u32) -> Handle;
-    fn WriteFile(file: Handle, bytes: *const u8, length: u32, written: *mut u32, overlapped: *mut c_void) -> i32;
+    fn WriteFile(
+        file: Handle,
+        bytes: *const u8,
+        length: u32,
+        written: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
     fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
     fn DeleteFileW(name: *const u16) -> i32;
 }
@@ -260,22 +313,103 @@ extern "system" {
 #[link(name = "advapi32")]
 extern "system" {
     fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> i32;
-    fn GetTokenInformation(token: Handle, class: u32, info: *mut c_void, length: u32, needed: *mut u32) -> i32;
+    fn GetTokenInformation(
+        token: Handle,
+        class: u32,
+        info: *mut c_void,
+        length: u32,
+        needed: *mut u32,
+    ) -> i32;
     fn GetLengthSid(sid: *mut c_void) -> u32;
     fn InitializeAcl(acl: *mut c_void, length: u32, revision: u32) -> i32;
     fn AddAccessAllowedAce(acl: *mut c_void, revision: u32, mask: u32, sid: *mut c_void) -> i32;
-    fn SetSecurityInfo(handle: Handle, kind: u32, info: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
+    fn SetSecurityInfo(
+        handle: Handle,
+        kind: u32,
+        info: u32,
+        owner: *mut c_void,
+        group: *mut c_void,
+        dacl: *mut c_void,
+        sacl: *mut c_void,
+    ) -> u32;
     fn ConvertSidToStringSidW(sid: *mut c_void, text: *mut *mut u16) -> i32;
     fn ConvertStringSidToSidW(text: *const u16, sid: *mut *mut c_void) -> i32;
-    fn DuplicateTokenEx(token: Handle, access: u32, security: *mut c_void, level: u32, kind: u32, made: *mut Handle) -> i32;
-    fn SetTokenInformation(token: Handle, class: u32, information: *const c_void, length: u32) -> i32;
-    fn AddMandatoryAce(acl: *mut c_void, revision: u32, flags: u32, policy: u32, sid: *mut c_void) -> i32;
-    fn SetNamedSecurityInfoW(name: *const u16, kind: u32, information: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
-    fn CreateRestrictedToken(token: Handle, flags: u32, disabled_count: u32, disabled: *mut SidAndAttributes, deleted_count: u32, deleted: *mut c_void, restricted_count: u32, restricted: *mut SidAndAttributes, made: *mut Handle) -> i32;
-    fn CreateProcessAsUserW(token: Handle, application: *const u16, command: *mut u16, process: *mut c_void, thread: *mut c_void, inherit: i32, flags: u32, environment: *mut c_void, folder: *const u16, startup: *mut StartupInfo, made: *mut ProcessInformation) -> i32;
-    fn GetSecurityInfo(handle: Handle, kind: u32, info: u32, owner: *mut *mut c_void, group: *mut *mut c_void, dacl: *mut *mut c_void, sacl: *mut *mut c_void, descriptor: *mut *mut c_void) -> u32;
-    fn SetEntriesInAclW(count: u32, entries: *mut ExplicitAccess, old: *mut c_void, made: *mut *mut c_void) -> u32;
-    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(text: *const u16, revision: u32, descriptor: *mut *mut c_void, size: *mut u32) -> i32;
+    fn DuplicateTokenEx(
+        token: Handle,
+        access: u32,
+        security: *mut c_void,
+        level: u32,
+        kind: u32,
+        made: *mut Handle,
+    ) -> i32;
+    fn SetTokenInformation(
+        token: Handle,
+        class: u32,
+        information: *const c_void,
+        length: u32,
+    ) -> i32;
+    fn AddMandatoryAce(
+        acl: *mut c_void,
+        revision: u32,
+        flags: u32,
+        policy: u32,
+        sid: *mut c_void,
+    ) -> i32;
+    fn SetNamedSecurityInfoW(
+        name: *const u16,
+        kind: u32,
+        information: u32,
+        owner: *mut c_void,
+        group: *mut c_void,
+        dacl: *mut c_void,
+        sacl: *mut c_void,
+    ) -> u32;
+    fn CreateRestrictedToken(
+        token: Handle,
+        flags: u32,
+        disabled_count: u32,
+        disabled: *mut SidAndAttributes,
+        deleted_count: u32,
+        deleted: *mut c_void,
+        restricted_count: u32,
+        restricted: *mut SidAndAttributes,
+        made: *mut Handle,
+    ) -> i32;
+    fn CreateProcessAsUserW(
+        token: Handle,
+        application: *const u16,
+        command: *mut u16,
+        process: *mut c_void,
+        thread: *mut c_void,
+        inherit: i32,
+        flags: u32,
+        environment: *mut c_void,
+        folder: *const u16,
+        startup: *mut StartupInfo,
+        made: *mut ProcessInformation,
+    ) -> i32;
+    fn GetSecurityInfo(
+        handle: Handle,
+        kind: u32,
+        info: u32,
+        owner: *mut *mut c_void,
+        group: *mut *mut c_void,
+        dacl: *mut *mut c_void,
+        sacl: *mut *mut c_void,
+        descriptor: *mut *mut c_void,
+    ) -> u32;
+    fn SetEntriesInAclW(
+        count: u32,
+        entries: *mut ExplicitAccess,
+        old: *mut c_void,
+        made: *mut *mut c_void,
+    ) -> u32;
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        text: *const u16,
+        revision: u32,
+        descriptor: *mut *mut c_void,
+        size: *mut u32,
+    ) -> i32;
     fn GetAce(acl: *mut c_void, index: u32, ace: *mut *mut c_void) -> i32;
     fn AddAce(acl: *mut c_void, revision: u32, start: u32, aces: *mut c_void, length: u32) -> i32;
     fn EqualSid(one: *mut c_void, other: *mut c_void) -> i32;
@@ -284,7 +418,14 @@ extern "system" {
 #[link(name = "userenv")]
 extern "system" {
     fn DeriveAppContainerSidFromAppContainerName(name: *const u16, sid: *mut *mut c_void) -> i32;
-    fn CreateAppContainerProfile(name: *const u16, shown: *const u16, description: *const u16, capabilities: *mut c_void, count: u32, sid: *mut *mut c_void) -> i32;
+    fn CreateAppContainerProfile(
+        name: *const u16,
+        shown: *const u16,
+        description: *const u16,
+        capabilities: *mut c_void,
+        count: u32,
+        sid: *mut *mut c_void,
+    ) -> i32;
     fn DeleteAppContainerProfile(name: *const u16) -> i32;
     fn GetAppContainerFolderPath(sid: *const u16, path: *mut *mut u16) -> i32;
 }
@@ -295,7 +436,9 @@ extern "system" {
 }
 
 fn failed(call: &str) -> String {
-    format!("{call} failed with Windows error {}", unsafe { GetLastError() })
+    format!("{call} failed with Windows error {}", unsafe {
+        GetLastError()
+    })
 }
 
 fn invalid(handle: Handle) -> bool {
@@ -303,7 +446,10 @@ fn invalid(handle: Handle) -> bool {
 }
 
 fn wide(text: &str) -> Vec<u16> {
-    std::ffi::OsStr::new(text).encode_wide().chain(Some(0)).collect()
+    std::ffi::OsStr::new(text)
+        .encode_wide()
+        .chain(Some(0))
+        .collect()
 }
 
 fn token_user() -> Result<Vec<u64>, String> {
@@ -315,7 +461,13 @@ fn token_user() -> Result<Vec<u64>, String> {
         let mut needed = 0u32;
         GetTokenInformation(token, TOKEN_USER, null_mut(), 0, &mut needed);
         let mut user = vec![0u64; (needed as usize).div_ceil(8)];
-        let read = GetTokenInformation(token, TOKEN_USER, user.as_mut_ptr().cast(), needed, &mut needed);
+        let read = GetTokenInformation(
+            token,
+            TOKEN_USER,
+            user.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        );
         let why = failed("GetTokenInformation");
         CloseHandle(token);
         if read == 0 {
@@ -344,14 +496,32 @@ fn only_this_user() -> Result<Vec<u64>, String> {
 fn own_pipe(name: &str) -> Result<u8, String> {
     let mut acl = only_this_user()?;
     unsafe {
-        let pipe = CreateFileW(wide(name).as_ptr(), READ_CONTROL | WRITE_DAC, 0, null_mut(), OPEN_EXISTING, 0, null_mut());
+        let pipe = CreateFileW(
+            wide(name).as_ptr(),
+            READ_CONTROL | WRITE_DAC,
+            0,
+            null_mut(),
+            OPEN_EXISTING,
+            0,
+            null_mut(),
+        );
         if invalid(pipe) {
             return Err(failed(&format!("opening {name} to limit it to you")));
         }
-        let status = SetSecurityInfo(pipe, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, null_mut(), null_mut(), acl.as_mut_ptr().cast(), null_mut());
+        let status = SetSecurityInfo(
+            pipe,
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            acl.as_mut_ptr().cast(),
+            null_mut(),
+        );
         CloseHandle(pipe);
         if status != 0 {
-            return Err(format!("limiting {name} to you failed with Windows error {status}"));
+            return Err(format!(
+                "limiting {name} to you failed with Windows error {status}"
+            ));
         }
     }
     Ok(0)
@@ -365,8 +535,16 @@ fn join_job(name: &str) -> Result<(), String> {
         }
         let mut limits = ExtendedLimits::default();
         limits.basic.flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(job, JOB_EXTENDED_LIMIT_INFORMATION, (&raw mut limits).cast(), std::mem::size_of::<ExtendedLimits>() as u32) == 0 {
-            return Err(failed(&format!("having {name} end its processes with this one")));
+        if SetInformationJobObject(
+            job,
+            JOB_EXTENDED_LIMIT_INFORMATION,
+            (&raw mut limits).cast(),
+            std::mem::size_of::<ExtendedLimits>() as u32,
+        ) == 0
+        {
+            return Err(failed(&format!(
+                "having {name} end its processes with this one"
+            )));
         }
         if AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
             return Err(failed(&format!("joining the job object {name}")));
@@ -376,10 +554,23 @@ fn join_job(name: &str) -> Result<(), String> {
 }
 
 fn kept_from_restricted(path: &str) -> Result<(), String> {
-    for change in [["/deny", &format!("*{RESTRICTED_CODE}:(F)")], ["/grant", &format!("*{OWNER_RIGHTS}:(F)")]] {
-        let done = Command::new("icacls").arg(path).args(change).arg("/Q").creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    for change in [
+        ["/deny", &format!("*{RESTRICTED_CODE}:(F)")],
+        ["/grant", &format!("*{OWNER_RIGHTS}:(F)")],
+    ] {
+        let done = Command::new("icacls")
+            .arg(path)
+            .args(change)
+            .arg("/Q")
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         if !done.is_ok_and(|status| status.success()) {
-            return Err(format!("icacls could not keep a run as you from reading {path}"));
+            return Err(format!(
+                "icacls could not keep a run as you from reading {path}"
+            ));
         }
     }
     Ok(())
@@ -395,16 +586,42 @@ fn restricted_to_your_own() -> Result<Handle, String> {
         let mut needed = 0u32;
         GetTokenInformation(own, TOKEN_GROUPS, null_mut(), 0, &mut needed);
         let mut groups = vec![0u64; (needed as usize).div_ceil(8)];
-        if GetTokenInformation(own, TOKEN_GROUPS, groups.as_mut_ptr().cast(), needed, &mut needed) == 0 {
+        if GetTokenInformation(
+            own,
+            TOKEN_GROUPS,
+            groups.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        ) == 0
+        {
             let why = failed("GetTokenInformation");
             CloseHandle(own);
             return Err(why);
         }
         let listed = &*groups.as_ptr().cast::<TokenGroups>();
-        let enabled = std::slice::from_raw_parts(&raw const listed.first, listed.count as usize).iter().filter(|group| group.attributes & SE_GROUP_ENABLED != 0 && group.attributes & SE_GROUP_INTEGRITY == 0);
-        let mut sids: Vec<SidAndAttributes> = std::iter::once(user[0] as *mut c_void).chain(enabled.map(|group| group.sid)).chain(Some(sid_of(RESTRICTED_CODE)?)).map(|sid| SidAndAttributes { sid, attributes: 0 }).collect();
+        let enabled = std::slice::from_raw_parts(&raw const listed.first, listed.count as usize)
+            .iter()
+            .filter(|group| {
+                group.attributes & SE_GROUP_ENABLED != 0
+                    && group.attributes & SE_GROUP_INTEGRITY == 0
+            });
+        let mut sids: Vec<SidAndAttributes> = std::iter::once(user[0] as *mut c_void)
+            .chain(enabled.map(|group| group.sid))
+            .chain(Some(sid_of(RESTRICTED_CODE)?))
+            .map(|sid| SidAndAttributes { sid, attributes: 0 })
+            .collect();
         let mut token: Handle = null_mut();
-        let made = CreateRestrictedToken(own, DISABLE_MAX_PRIVILEGE, 0, null_mut(), 0, null_mut(), sids.len() as u32, sids.as_mut_ptr(), &mut token);
+        let made = CreateRestrictedToken(
+            own,
+            DISABLE_MAX_PRIVILEGE,
+            0,
+            null_mut(),
+            0,
+            null_mut(),
+            sids.len() as u32,
+            sids.as_mut_ptr(),
+            &mut token,
+        );
         let why = failed("CreateRestrictedToken");
         CloseHandle(own);
         if made == 0 {
@@ -423,7 +640,14 @@ fn default_dacl(token: Handle) -> Result<Vec<u64>, String> {
         let mut needed = 0u32;
         GetTokenInformation(token, TOKEN_DEFAULT_DACL, null_mut(), 0, &mut needed);
         let mut current = vec![0u64; (needed as usize).div_ceil(8).max(1)];
-        if GetTokenInformation(token, TOKEN_DEFAULT_DACL, current.as_mut_ptr().cast(), needed, &mut needed) == 0 {
+        if GetTokenInformation(
+            token,
+            TOKEN_DEFAULT_DACL,
+            current.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        ) == 0
+        {
             return Err(failed("GetTokenInformation"));
         }
         Ok(current)
@@ -431,7 +655,15 @@ fn default_dacl(token: Handle) -> Result<Vec<u64>, String> {
 }
 
 fn set_default_dacl(token: Handle, dacl: *mut c_void) -> Result<(), String> {
-    if unsafe { SetTokenInformation(token, TOKEN_DEFAULT_DACL, (&raw const dacl).cast(), std::mem::size_of::<*mut c_void>() as u32) } == 0 {
+    if unsafe {
+        SetTokenInformation(
+            token,
+            TOKEN_DEFAULT_DACL,
+            (&raw const dacl).cast(),
+            std::mem::size_of::<*mut c_void>() as u32,
+        )
+    } == 0
+    {
         return Err(failed("SetTokenInformation"));
     }
     Ok(())
@@ -457,8 +689,20 @@ fn makes_objects_restricted_can_open(token: Handle) -> Result<(), String> {
                 return Err(failed("GetAce"));
             }
             let head = &*ace.cast::<AceHeader>();
-            let denies_restricted = head.kind == ACCESS_DENIED_ACE_TYPE && EqualSid(ace.cast::<u8>().add(ACE_BYTES_BEFORE_SID as usize).cast(), restricted) != 0;
-            if !denies_restricted && AddAce(kept.as_mut_ptr().cast(), revision, ACE_APPENDED, ace, u32::from(head.size)) == 0 {
+            let denies_restricted = head.kind == ACCESS_DENIED_ACE_TYPE
+                && EqualSid(
+                    ace.cast::<u8>().add(ACE_BYTES_BEFORE_SID as usize).cast(),
+                    restricted,
+                ) != 0;
+            if !denies_restricted
+                && AddAce(
+                    kept.as_mut_ptr().cast(),
+                    revision,
+                    ACE_APPENDED,
+                    ace,
+                    u32::from(head.size),
+                ) == 0
+            {
                 return Err(failed("AddAce"));
             }
         }
@@ -467,12 +711,29 @@ fn makes_objects_restricted_can_open(token: Handle) -> Result<(), String> {
 }
 
 fn restricted_kept_out(old: *mut c_void, everything: u32) -> Result<*mut c_void, String> {
-    let entry = |mode: u32, sid: *mut c_void| ExplicitAccess { permissions: everything, mode, inheritance: 0, trustee: Trustee { multiple: null_mut(), operation: 0, form: TRUSTEE_IS_SID, kind: 0, sid } };
-    let mut entries = [entry(DENY_ACCESS, sid_of(RESTRICTED_CODE)?), entry(GRANT_ACCESS, sid_of(OWNER_RIGHTS)?)];
+    let entry = |mode: u32, sid: *mut c_void| ExplicitAccess {
+        permissions: everything,
+        mode,
+        inheritance: 0,
+        trustee: Trustee {
+            multiple: null_mut(),
+            operation: 0,
+            form: TRUSTEE_IS_SID,
+            kind: 0,
+            sid,
+        },
+    };
+    let mut entries = [
+        entry(DENY_ACCESS, sid_of(RESTRICTED_CODE)?),
+        entry(GRANT_ACCESS, sid_of(OWNER_RIGHTS)?),
+    ];
     let mut made: *mut c_void = null_mut();
-    let status = unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_mut_ptr(), old, &mut made) };
+    let status =
+        unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_mut_ptr(), old, &mut made) };
     if status != 0 {
-        return Err(format!("SetEntriesInAclW failed with Windows error {status}"));
+        return Err(format!(
+            "SetEntriesInAclW failed with Windows error {status}"
+        ));
     }
     Ok(made)
 }
@@ -481,17 +742,38 @@ fn restricted_kept_out_of(object: Handle, what: &str) -> Result<(), String> {
     unsafe {
         let mut dacl: *mut c_void = null_mut();
         let mut descriptor: *mut c_void = null_mut();
-        let read = GetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), &mut dacl, null_mut(), &mut descriptor);
+        let read = GetSecurityInfo(
+            object,
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            &mut dacl,
+            null_mut(),
+            &mut descriptor,
+        );
         if read != 0 {
-            return Err(format!("reading who may open {what} failed with Windows error {read}"));
+            return Err(format!(
+                "reading who may open {what} failed with Windows error {read}"
+            ));
         }
         let kept = restricted_kept_out(dacl, PROCESS_OR_THREAD_ALL_ACCESS);
         LocalFree(descriptor);
         let kept = kept?;
-        let set = SetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), kept, null_mut());
+        let set = SetSecurityInfo(
+            object,
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            kept,
+            null_mut(),
+        );
         LocalFree(kept);
         if set != 0 {
-            return Err(format!("keeping a run as you out of {what} failed with Windows error {set}"));
+            return Err(format!(
+                "keeping a run as you out of {what} failed with Windows error {set}"
+            ));
         }
     }
     Ok(())
@@ -503,7 +785,8 @@ fn objects_it_makes_keep_restricted_out(process: Handle, pid: u32) -> Result<(),
         if OpenProcessToken(process, TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, &mut token) == 0 {
             return Err(failed(&format!("opening process {pid}'s token")));
         }
-        let kept = default_dacl(token).and_then(|current| restricted_kept_out(current[0] as *mut c_void, GENERIC_ALL));
+        let kept = default_dacl(token)
+            .and_then(|current| restricted_kept_out(current[0] as *mut c_void, GENERIC_ALL));
         let set = kept.and_then(|kept| {
             let set = set_default_dacl(token, kept);
             LocalFree(kept);
@@ -538,11 +821,16 @@ fn threads_of(pid: u32) -> Result<Vec<u32>, String> {
 fn keep_out(pid: &str) -> Result<u8, String> {
     let pid: u32 = pid.parse().map_err(|_| KEEP_OUT_USAGE.to_string())?;
     unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | READ_CONTROL | WRITE_DAC, 0, pid);
+        let process = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | READ_CONTROL | WRITE_DAC,
+            0,
+            pid,
+        );
         if invalid(process) {
             return Err(failed(&format!("opening process {pid}")));
         }
-        let kept = objects_it_makes_keep_restricted_out(process, pid).and_then(|()| restricted_kept_out_of(process, &format!("process {pid}")));
+        let kept = objects_it_makes_keep_restricted_out(process, pid)
+            .and_then(|()| restricted_kept_out_of(process, &format!("process {pid}")));
         CloseHandle(process);
         kept?;
         for tid in threads_of(pid)? {
@@ -576,31 +864,66 @@ fn spelled_sid(sid: *mut c_void) -> Result<String, String> {
 
 fn write_kept(path: &str) -> Result<u8, String> {
     let mut text = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::stdin(), &mut text).map_err(|error| format!("reading what to write to {path}: {error}"))?;
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut text)
+        .map_err(|error| format!("reading what to write to {path}: {error}"))?;
     let you = spelled_sid(token_user()?[0] as *mut c_void)?;
-    let rule = format!("D:P(D;;FA;;;{RESTRICTED_CODE})(A;;FA;;;{OWNER_RIGHTS})(A;;FA;;;{you})(A;;FA;;;SY)");
+    let rule = format!(
+        "D:P(D;;FA;;;{RESTRICTED_CODE})(A;;FA;;;{OWNER_RIGHTS})(A;;FA;;;{you})(A;;FA;;;SY)"
+    );
     let scratch = format!("{path}.{}", std::process::id());
     unsafe {
         let mut descriptor: *mut c_void = null_mut();
-        if ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(&rule).as_ptr(), SDDL_REVISION_1, &mut descriptor, null_mut()) == 0 {
-            return Err(failed("ConvertStringSecurityDescriptorToSecurityDescriptorW"));
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            wide(&rule).as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        ) == 0
+        {
+            return Err(failed(
+                "ConvertStringSecurityDescriptorToSecurityDescriptorW",
+            ));
         }
-        let mut security = SecurityAttributes { length: std::mem::size_of::<SecurityAttributes>() as u32, descriptor, inherit: 0 };
-        let file = CreateFileW(wide(&scratch).as_ptr(), GENERIC_WRITE, 0, (&raw mut security).cast(), CREATE_NEW, FILE_ATTRIBUTE_NORMAL, null_mut());
+        let mut security = SecurityAttributes {
+            length: std::mem::size_of::<SecurityAttributes>() as u32,
+            descriptor,
+            inherit: 0,
+        };
+        let file = CreateFileW(
+            wide(&scratch).as_ptr(),
+            GENERIC_WRITE,
+            0,
+            (&raw mut security).cast(),
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL,
+            null_mut(),
+        );
         let why = failed(&format!("making {scratch}, which no run as you reads"));
         LocalFree(descriptor);
         if invalid(file) {
             return Err(why);
         }
         let mut written = 0u32;
-        let wrote = WriteFile(file, text.as_ptr(), text.len() as u32, &mut written, null_mut()) != 0 && written as usize == text.len();
+        let wrote = WriteFile(
+            file,
+            text.as_ptr(),
+            text.len() as u32,
+            &mut written,
+            null_mut(),
+        ) != 0
+            && written as usize == text.len();
         let why = failed(&format!("writing {scratch}"));
         CloseHandle(file);
         if !wrote {
             DeleteFileW(wide(&scratch).as_ptr());
             return Err(why);
         }
-        if MoveFileExW(wide(&scratch).as_ptr(), wide(path).as_ptr(), MOVEFILE_REPLACE_EXISTING) == 0 {
+        if MoveFileExW(
+            wide(&scratch).as_ptr(),
+            wide(path).as_ptr(),
+            MOVEFILE_REPLACE_EXISTING,
+        ) == 0
+        {
             let why = failed(&format!("putting {scratch} in place as {path}"));
             DeleteFileW(wide(&scratch).as_ptr());
             return Err(why);
@@ -610,7 +933,10 @@ fn write_kept(path: &str) -> Result<u8, String> {
 }
 
 fn run_in_job(name: &str, words: &[String]) -> Result<u8, String> {
-    let cut = words.iter().position(|word| word == "--").ok_or(JOB_USAGE)?;
+    let cut = words
+        .iter()
+        .position(|word| word == "--")
+        .ok_or(JOB_USAGE)?;
     let (unread, argv) = (&words[..cut], &words[cut + 1..]);
     let Some((program, arguments)) = argv.split_first() else {
         return Err(JOB_USAGE.to_string());
@@ -623,9 +949,17 @@ fn run_in_job(name: &str, words: &[String]) -> Result<u8, String> {
     }
     join_job(name)?;
     if !unread.is_empty() {
-        return start_with(restricted_to_your_own()?, argv, "as you, kept from the files its unread list names");
+        return start_with(
+            restricted_to_your_own()?,
+            argv,
+            "as you, kept from the files its unread list names",
+        );
     }
-    match Command::new(program).args(arguments).creation_flags(CREATE_NO_WINDOW).status() {
+    match Command::new(program)
+        .args(arguments)
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+    {
         Ok(status) => Ok(status.code().unwrap_or(1).clamp(0, 255) as u8),
         Err(error) => {
             eprintln!("{program} did not start: {error}");
@@ -645,7 +979,11 @@ fn as_one_argument(argument: &str) -> String {
             backslashes += 1;
             continue;
         }
-        let written = if c == '"' { backslashes * 2 + 1 } else { backslashes };
+        let written = if c == '"' {
+            backslashes * 2 + 1
+        } else {
+            backslashes
+        };
         quoted.extend(std::iter::repeat_n('\\', written));
         backslashes = 0;
         quoted.push(c);
@@ -659,10 +997,20 @@ fn container_of(name: &str) -> Result<(*mut c_void, String), String> {
     let mut sid: *mut c_void = null_mut();
     let named = wide(name);
     unsafe {
-        if CreateAppContainerProfile(named.as_ptr(), named.as_ptr(), named.as_ptr(), null_mut(), 0, &mut sid) != 0 {
+        if CreateAppContainerProfile(
+            named.as_ptr(),
+            named.as_ptr(),
+            named.as_ptr(),
+            null_mut(),
+            0,
+            &mut sid,
+        ) != 0
+        {
             let derived = DeriveAppContainerSidFromAppContainerName(named.as_ptr(), &mut sid);
             if derived != 0 || sid.is_null() {
-                return Err(format!("no AppContainer could be made or found as {name}: {derived:#x}"));
+                return Err(format!(
+                    "no AppContainer could be made or found as {name}: {derived:#x}"
+                ));
             }
         }
     }
@@ -678,25 +1026,52 @@ fn containers_folder_is_under(spelled: &str) -> Option<std::path::PathBuf> {
         let length = (0..).take_while(|&at| *text.add(at) != 0).count();
         let folder = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
         CoTaskMemFree(text.cast());
-        std::path::Path::new(&folder).ancestors().nth(3).map(std::path::Path::to_path_buf)
+        std::path::Path::new(&folder)
+            .ancestors()
+            .nth(3)
+            .map(std::path::Path::to_path_buf)
     }
 }
 
 fn access(path: &str, container: &str, rights: Option<&str>) -> Result<(), String> {
-    let inherited = if std::path::Path::new(path).is_dir() { "(OI)(CI)" } else { "" };
+    let inherited = if std::path::Path::new(path).is_dir() {
+        "(OI)(CI)"
+    } else {
+        ""
+    };
     let change = match rights {
-        Some(rights) => ["/grant".to_string(), format!("*{container}:{inherited}({rights})")],
+        Some(rights) => [
+            "/grant".to_string(),
+            format!("*{container}:{inherited}({rights})"),
+        ],
         None => ["/remove".to_string(), format!("*{container}")],
     };
-    let done = Command::new("icacls").arg(path).args(&change).arg("/Q").creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let done = Command::new("icacls")
+        .arg(path)
+        .args(&change)
+        .arg("/Q")
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
     match done {
         Ok(status) if status.success() => Ok(()),
-        _ => Err(format!("icacls could not {} the run's AppContainer on {path}", if rights.is_some() { "grant" } else { "remove" })),
+        _ => Err(format!(
+            "icacls could not {} the run's AppContainer on {path}",
+            if rights.is_some() { "grant" } else { "remove" }
+        )),
     }
 }
 
 fn start_contained(container: *mut c_void, argv: &[String]) -> Result<u8, String> {
-    let mut command = wide(&argv.iter().map(|argument| as_one_argument(argument)).collect::<Vec<_>>().join(" "));
+    let mut command = wide(
+        &argv
+            .iter()
+            .map(|argument| as_one_argument(argument))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
     unsafe {
         let mut size = 0usize;
         InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
@@ -704,8 +1079,22 @@ fn start_contained(container: *mut c_void, argv: &[String]) -> Result<u8, String
         if InitializeProcThreadAttributeList(attributes.as_mut_ptr().cast(), 1, 0, &mut size) == 0 {
             return Err(failed("InitializeProcThreadAttributeList"));
         }
-        let mut capabilities = SecurityCapabilities { container, capabilities: null_mut(), count: 0, reserved: 0 };
-        if UpdateProcThreadAttribute(attributes.as_mut_ptr().cast(), 0, SECURITY_CAPABILITIES_ATTRIBUTE, (&raw mut capabilities).cast(), std::mem::size_of::<SecurityCapabilities>(), null_mut(), null_mut()) == 0 {
+        let mut capabilities = SecurityCapabilities {
+            container,
+            capabilities: null_mut(),
+            count: 0,
+            reserved: 0,
+        };
+        if UpdateProcThreadAttribute(
+            attributes.as_mut_ptr().cast(),
+            0,
+            SECURITY_CAPABILITIES_ATTRIBUTE,
+            (&raw mut capabilities).cast(),
+            std::mem::size_of::<SecurityCapabilities>(),
+            null_mut(),
+            null_mut(),
+        ) == 0
+        {
             return Err(failed("UpdateProcThreadAttribute"));
         }
         let mut startup: StartupInfo = std::mem::zeroed();
@@ -714,8 +1103,23 @@ fn start_contained(container: *mut c_void, argv: &[String]) -> Result<u8, String
         startup.standard = STD_HANDLES.map(|which| GetStdHandle(which));
         startup.attributes = attributes.as_mut_ptr().cast();
         let mut made: ProcessInformation = std::mem::zeroed();
-        if CreateProcessW(std::ptr::null(), command.as_mut_ptr(), null_mut(), null_mut(), 1, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, null_mut(), std::ptr::null(), &mut startup, &mut made) == 0 {
-            eprintln!("{}", failed(&format!("starting {} in the run's AppContainer", argv[0])));
+        if CreateProcessW(
+            std::ptr::null(),
+            command.as_mut_ptr(),
+            null_mut(),
+            null_mut(),
+            1,
+            EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+            null_mut(),
+            std::ptr::null(),
+            &mut startup,
+            &mut made,
+        ) == 0
+        {
+            eprintln!(
+                "{}",
+                failed(&format!("starting {} in the run's AppContainer", argv[0]))
+            );
             return Ok(PROGRAM_DID_NOT_START);
         }
         WaitForSingleObject(made.process, INFINITE);
@@ -728,7 +1132,10 @@ fn start_contained(container: *mut c_void, argv: &[String]) -> Result<u8, String
 }
 
 fn run_contained(name: &str, words: &[String]) -> Result<u8, String> {
-    let cut = words.iter().position(|word| word == "--").ok_or(BOX_USAGE)?;
+    let cut = words
+        .iter()
+        .position(|word| word == "--")
+        .ok_or(BOX_USAGE)?;
     let (grants, argv) = (&words[..cut], &words[cut + 1..]);
     if argv.is_empty() || grants.len() % 2 != 0 {
         return Err(BOX_USAGE.to_string());
@@ -739,7 +1146,15 @@ fn run_contained(name: &str, words: &[String]) -> Result<u8, String> {
     if let Some(local) = containers_folder_is_under(&spelled) {
         env::set_var("LOCALAPPDATA", local);
     }
-    let held: Vec<(&str, &str)> = grants.chunks(2).map(|pair| (pair[1].as_str(), if pair[0] == "--write" { "M" } else { "RX" })).collect();
+    let held: Vec<(&str, &str)> = grants
+        .chunks(2)
+        .map(|pair| {
+            (
+                pair[1].as_str(),
+                if pair[0] == "--write" { "M" } else { "RX" },
+            )
+        })
+        .collect();
     for (path, rights) in &held {
         access(path, &spelled, Some(rights))?;
     }
@@ -761,21 +1176,49 @@ fn sid_of(spelled: &str) -> Result<*mut c_void, String> {
 
 fn labelled(path: &str, label: Option<(*mut c_void, u32)>) -> Result<(), String> {
     unsafe {
-        let bytes = ACL_HEADER_BYTES + ACE_BYTES_BEFORE_SID + label.map_or(0, |(sid, _)| GetLengthSid(sid));
+        let bytes =
+            ACL_HEADER_BYTES + ACE_BYTES_BEFORE_SID + label.map_or(0, |(sid, _)| GetLengthSid(sid));
         let mut acl = vec![0u64; (bytes as usize).div_ceil(8)];
         if InitializeAcl(acl.as_mut_ptr().cast(), bytes, ACL_REVISION) == 0 {
             return Err(failed("InitializeAcl"));
         }
-        let inherited = if std::path::Path::new(path).is_dir() { u32::from(INHERITED_BY_ALL_INSIDE) } else { 0 };
+        let inherited = if std::path::Path::new(path).is_dir() {
+            u32::from(INHERITED_BY_ALL_INSIDE)
+        } else {
+            0
+        };
         if let Some((sid, policy)) = label {
-            if AddMandatoryAce(acl.as_mut_ptr().cast(), ACL_REVISION, inherited, policy, sid) == 0 {
+            if AddMandatoryAce(
+                acl.as_mut_ptr().cast(),
+                ACL_REVISION,
+                inherited,
+                policy,
+                sid,
+            ) == 0
+            {
                 return Err(failed("AddMandatoryAce"));
             }
         }
-        let set = SetNamedSecurityInfoW(wide(path).as_ptr(), SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), acl.as_mut_ptr().cast());
+        let set = SetNamedSecurityInfoW(
+            wide(path).as_ptr(),
+            SE_FILE_OBJECT,
+            LABEL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            acl.as_mut_ptr().cast(),
+        );
         if set != 0 {
-            let how = match label { Some((_, policy)) if policy & NO_READ_UP != 0 => "keeping a run at low integrity from reading", Some(_) => "opening", None => "closing" };
-            return Err(format!("{how} {path} for a run at low integrity failed with Windows error {set}"));
+            let how = match label {
+                Some((_, policy)) if policy & NO_READ_UP != 0 => {
+                    "keeping a run at low integrity from reading"
+                }
+                Some(_) => "opening",
+                None => "closing",
+            };
+            return Err(format!(
+                "{how} {path} for a run at low integrity failed with Windows error {set}"
+            ));
         }
     }
     Ok(())
@@ -788,14 +1231,30 @@ fn token_at(low: *mut c_void) -> Result<Handle, String> {
             return Err(failed("OpenProcessToken"));
         }
         let mut token: Handle = null_mut();
-        let made = DuplicateTokenEx(own, TOKEN_ALL_ACCESS, null_mut(), IMPERSONATION, PRIMARY_TOKEN, &mut token);
+        let made = DuplicateTokenEx(
+            own,
+            TOKEN_ALL_ACCESS,
+            null_mut(),
+            IMPERSONATION,
+            PRIMARY_TOKEN,
+            &mut token,
+        );
         let why = failed("DuplicateTokenEx");
         CloseHandle(own);
         if made == 0 {
             return Err(why);
         }
-        let label = SidAndAttributes { sid: low, attributes: SE_GROUP_INTEGRITY };
-        if SetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, (&raw const label).cast(), std::mem::size_of::<SidAndAttributes>() as u32 + GetLengthSid(low)) == 0 {
+        let label = SidAndAttributes {
+            sid: low,
+            attributes: SE_GROUP_INTEGRITY,
+        };
+        if SetTokenInformation(
+            token,
+            TOKEN_INTEGRITY_LEVEL,
+            (&raw const label).cast(),
+            std::mem::size_of::<SidAndAttributes>() as u32 + GetLengthSid(low),
+        ) == 0
+        {
             return Err(failed("SetTokenInformation"));
         }
         Ok(token)
@@ -803,14 +1262,33 @@ fn token_at(low: *mut c_void) -> Result<Handle, String> {
 }
 
 fn start_with(token: Handle, argv: &[String], how: &str) -> Result<u8, String> {
-    let mut command = wide(&argv.iter().map(|argument| as_one_argument(argument)).collect::<Vec<_>>().join(" "));
+    let mut command = wide(
+        &argv
+            .iter()
+            .map(|argument| as_one_argument(argument))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
     unsafe {
         let mut startup: StartupInfo = std::mem::zeroed();
-        startup.size = (std::mem::size_of::<StartupInfo>() - std::mem::size_of::<*mut c_void>()) as u32;
+        startup.size =
+            (std::mem::size_of::<StartupInfo>() - std::mem::size_of::<*mut c_void>()) as u32;
         startup.flags = STARTF_USESTDHANDLES;
         startup.standard = STD_HANDLES.map(|which| GetStdHandle(which));
         let mut made: ProcessInformation = std::mem::zeroed();
-        let started = CreateProcessAsUserW(token, std::ptr::null(), command.as_mut_ptr(), null_mut(), null_mut(), 1, CREATE_NO_WINDOW, null_mut(), std::ptr::null(), &mut startup, &mut made);
+        let started = CreateProcessAsUserW(
+            token,
+            std::ptr::null(),
+            command.as_mut_ptr(),
+            null_mut(),
+            null_mut(),
+            1,
+            CREATE_NO_WINDOW,
+            null_mut(),
+            std::ptr::null(),
+            &mut startup,
+            &mut made,
+        );
         let why = failed(&format!("starting {} {how}", argv[0]));
         CloseHandle(token);
         if started == 0 {
@@ -827,12 +1305,21 @@ fn start_with(token: Handle, argv: &[String], how: &str) -> Result<u8, String> {
 }
 
 fn run_at_low(name: &str, words: &[String]) -> Result<u8, String> {
-    let cut = words.iter().position(|word| word == "--").ok_or(LOW_USAGE)?;
+    let cut = words
+        .iter()
+        .position(|word| word == "--")
+        .ok_or(LOW_USAGE)?;
     let (grants, argv) = (&words[..cut], &words[cut + 1..]);
-    if argv.is_empty() || grants.len() % 2 != 0 || grants.chunks(2).any(|pair| pair[0] != "--write" && pair[0] != "--unread") {
+    if argv.is_empty()
+        || grants.len() % 2 != 0
+        || grants
+            .chunks(2)
+            .any(|pair| pair[0] != "--write" && pair[0] != "--unread")
+    {
         return Err(LOW_USAGE.to_string());
     }
-    let (unread, writes): (Vec<&[String]>, Vec<&[String]>) = grants.chunks(2).partition(|pair| pair[0] == "--unread");
+    let (unread, writes): (Vec<&[String]>, Vec<&[String]>) =
+        grants.chunks(2).partition(|pair| pair[0] == "--unread");
     let medium = sid_of(MEDIUM_INTEGRITY)?;
     for pair in &unread {
         labelled(&pair[1], Some((medium, NO_WRITE_UP | NO_READ_UP)))?;
@@ -855,7 +1342,10 @@ fn takes_back_after_this_process(how: &str, name: &str, grants: &[String]) {
     let Ok(this_program) = env::current_exe() else {
         return;
     };
-    let folder = this_program.parent().map(std::path::Path::to_path_buf).unwrap_or_else(env::temp_dir);
+    let folder = this_program
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(env::temp_dir);
     let _ = Command::new(this_program)
         .current_dir(folder)
         .args(["tidy", &std::process::id().to_string(), how, name])
@@ -897,7 +1387,13 @@ fn members(name: &str) -> Vec<usize> {
             return Vec::new();
         }
         let mut list = vec![0usize; 1 + JOB_MEMBERS_READ_AT_ONCE];
-        let read = QueryInformationJobObject(job, JOB_BASIC_PROCESS_ID_LIST, list.as_mut_ptr().cast(), (list.len() * std::mem::size_of::<usize>()) as u32, null_mut());
+        let read = QueryInformationJobObject(
+            job,
+            JOB_BASIC_PROCESS_ID_LIST,
+            list.as_mut_ptr().cast(),
+            (list.len() * std::mem::size_of::<usize>()) as u32,
+            null_mut(),
+        );
         CloseHandle(job);
         if read == 0 {
             return Vec::new();
@@ -922,7 +1418,12 @@ fn started(pid: u32) -> Option<u64> {
         if invalid(process) {
             return None;
         }
-        let (mut created, mut exited, mut kernel, mut user) = (FileTime::default(), FileTime::default(), FileTime::default(), FileTime::default());
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FileTime::default(),
+            FileTime::default(),
+            FileTime::default(),
+            FileTime::default(),
+        );
         let read = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user);
         CloseHandle(process);
         (read != 0).then(|| (u64::from(created.high) << 32) | u64::from(created.low))
@@ -952,73 +1453,7 @@ fn processes(only: &[String]) -> Result<u8, String> {
     Ok(0)
 }
 
-fn number<T: std::str::FromStr>(word: Option<&String>) -> Result<T, String> {
-    word.and_then(|word| word.parse().ok()).ok_or_else(|| POOL_USAGE.to_string())
-}
-
-fn semaphore_kept_by(name: &str, tokens: i32, pid: u32) -> Result<u8, String> {
-    unsafe {
-        let semaphore = CreateSemaphoreW(null_mut(), tokens, tokens, wide(name).as_ptr());
-        if invalid(semaphore) {
-            return Err(failed(&format!("making the job pool's semaphore {name}")));
-        }
-        let keeper = OpenProcess(PROCESS_DUP_HANDLE, 0, pid);
-        let mut kept: Handle = null_mut();
-        let shared = !invalid(keeper) && DuplicateHandle(GetCurrentProcess(), semaphore, keeper, &mut kept, 0, 0, DUPLICATE_SAME_ACCESS) != 0;
-        let why = failed(&format!("giving process {pid} the job pool's semaphore {name}"));
-        if !invalid(keeper) {
-            CloseHandle(keeper);
-        }
-        CloseHandle(semaphore);
-        if !shared {
-            return Err(why);
-        }
-        println!("{}", kept as usize);
-    }
-    Ok(0)
-}
-
-fn opened(name: &str) -> Result<Handle, String> {
-    let semaphore = unsafe { OpenSemaphoreW(SYNCHRONIZE | SEMAPHORE_MODIFY_STATE, 0, wide(name).as_ptr()) };
-    if invalid(semaphore) {
-        return Err(failed(&format!("opening the job pool's semaphore {name}")));
-    }
-    Ok(semaphore)
-}
-
-fn take(name: &str, most: u32) -> Result<u8, String> {
-    let semaphore = opened(name)?;
-    let taken = (0..most).take_while(|_| unsafe { WaitForSingleObject(semaphore, 0) } == 0).count();
-    unsafe { CloseHandle(semaphore) };
-    println!("{taken}");
-    Ok(0)
-}
-
-fn give(name: &str, count: u32) -> Result<u8, String> {
-    let semaphore = opened(name)?;
-    let given = (0..count).take_while(|_| unsafe { ReleaseSemaphore(semaphore, 1, null_mut()) } != 0).count();
-    unsafe { CloseHandle(semaphore) };
-    println!("{given}");
-    Ok(0)
-}
-
-fn drop_kept(pid: u32, handle: usize) -> Result<u8, String> {
-    unsafe {
-        let keeper = OpenProcess(PROCESS_DUP_HANDLE, 0, pid);
-        if invalid(keeper) {
-            return Err(failed(&format!("opening process {pid}")));
-        }
-        let dropped = DuplicateHandle(keeper, handle as Handle, null_mut(), null_mut(), 0, 0, DUPLICATE_CLOSE_SOURCE);
-        let why = failed(&format!("closing process {pid}'s handle {handle}"));
-        CloseHandle(keeper);
-        if dropped == 0 {
-            return Err(why);
-        }
-    }
-    Ok(0)
-}
-
-fn main() -> ExitCode {
+pub fn run() -> i32 {
     let args: Vec<String> = env::args().collect();
     let done = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("own-pipe"), Some(name)) => own_pipe(name),
@@ -1037,10 +1472,10 @@ fn main() -> ExitCode {
         _ => Err(format!("usage: helper own-pipe <pipe> | {KEEP_OUT_USAGE} | {WRITE_KEPT_USAGE} | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
     };
     match done {
-        Ok(code) => ExitCode::from(code),
+        Ok(code) => i32::from(code),
         Err(why) => {
             eprintln!("{why}");
-            ExitCode::FAILURE
+            1
         }
     }
 }

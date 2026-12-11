@@ -198,6 +198,8 @@ wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]
 deep-app-tested = { package = "deep-app", path = ".", features = ["spike", "fixtures"] }
+# Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # Real pixels from GPUI's offscreen Metal renderer; AppKit needs the main thread, so no libtest
 # harness. Outside tests/ because a [[test]] entry must find its file: preflight's perf run drops
