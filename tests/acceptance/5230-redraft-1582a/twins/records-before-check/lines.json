@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/human-answers.ts": [
+    {
+      "find": [
+        "    if (claimed && cwd === undefined) {"
+      ],
+      "wrong": [
+        "    if (claimed && cwd === undefined && !claimed) {"
+      ]
+    }
+  ]
+}

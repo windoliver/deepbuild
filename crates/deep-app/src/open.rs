@@ -28,6 +28,7 @@ pub struct Selection {
     pending: Option<AnyView>,
     mount: Option<Mount>,
     shown: Shown,
+    shows: u64,
     /// Whether the window still opens where it opens (#1461): the first open ask, else the latest project, else the
     /// box alone. A layout that shows another page first doesn't.
     opens: bool,
@@ -86,6 +87,11 @@ pub fn shown_region(cx: &App) -> Option<Region> {
     cx.try_global::<Selection>()?.shown.region
 }
 
+pub fn shows(cx: &App) -> u64 {
+    cx.try_global::<Selection>()
+        .map_or(0, |selection| selection.shows)
+}
+
 /// The shipped page popped out into a window of its own.
 pub fn popped(cx: &App) -> Option<Kind> {
     cx.try_global::<Selection>()?
@@ -100,6 +106,7 @@ pub fn set_shell(regions: &Entity<Regions>, window: AnyWindowHandle, cx: &mut Ap
     selection.regions = Some(regions.downgrade());
     selection.window = Some(window);
     selection.shown = Shown::default();
+    selection.shows += 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -502,6 +509,7 @@ fn say(words: String, window: &mut Window, cx: &mut App) -> Result<Address, Stri
     if selection(cx).shown.region.is_none() {
         select(Kind::Home, cx);
         selection(cx).shown.region = Some(Region::Shipped(Kind::Home));
+        selection(cx).shows += 1;
     }
     selection(cx).shown.notice = Some(words.clone());
     window.refresh();
@@ -563,6 +571,7 @@ fn show(address: &Address, window: &mut Window, cx: &mut App) -> Result<Address,
         hand_keys(region, window, cx);
     }
     let changed = selection(cx).shown.address.as_ref() != Some(&full);
+    selection(cx).shows += 1;
     selection(cx).shown = Shown {
         region: Some(region),
         address: Some(full.clone()),
@@ -675,6 +684,7 @@ pub fn skip_open(session: &str, window: &mut Window, cx: &mut App) {
         Some(here) => *here = address.clone(),
         None => selection.opened.push(address.clone()),
     }
+    selection.shows += 1;
     selection.shown = Shown {
         region: Some(Region::Shipped(Kind::Session)),
         address: Some(address),
@@ -759,6 +769,7 @@ pub fn pop_out(address: Address, kind: Kind, cx: &mut App) {
     let opened = deep_shell::ui::open_window(options, cx, move |window, cx| {
         window.on_window_should_close(cx, |_, cx| {
             selection(cx).popped = None;
+            selection(cx).shows += 1;
             cx.refresh_windows();
             true
         });
@@ -766,6 +777,7 @@ pub fn pop_out(address: Address, kind: Kind, cx: &mut App) {
     });
     if let Ok((handle, _)) = opened {
         selection(cx).popped = Some((address, kind, handle));
+        selection(cx).shows += 1;
     }
     cx.refresh_windows();
 }
@@ -808,6 +820,7 @@ fn show_page(kind: Kind, name: &str, window: &mut Window, cx: &mut App) {
         return;
     }
     select(kind, cx);
+    selection(cx).shows += 1;
     selection(cx).shown = Shown {
         region: Some(Region::Shipped(kind)),
         address: Some(address),

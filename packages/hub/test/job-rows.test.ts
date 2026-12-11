@@ -17,10 +17,10 @@ describe("a running job's row", () => {
     expect(jobRow({ ...job, counter: { percent: 42.7 }, at: job.started + 10_000 }).progress).toBe('42%');
   });
 
-  it('with no counter says running and no count, from since, and that the job keeps running when the app or the session closes', () => {
+  it('with no counter says running and no count, from since, and that the job keeps running when the app or its agent closes', () => {
     const row = jobRow(job);
     expect(row).toMatchObject({ id: 'job:k', word: 'running', entry: 'running', since: job.started });
     expect(row.progress).toBeUndefined();
-    expect(row.why).toContain('keeps running when the app or the session closes');
+    expect(row.why).toContain('keeps running when the app or its agent closes');
   });
 });

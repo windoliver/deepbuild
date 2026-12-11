@@ -1,0 +1,45 @@
+Base commit 64f0bcbf9c (the first-draft suite of #969 on main 1c55869618), 2026-12-10, macOS arm64.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<scratchpad>/redraft-969-base-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/969-redraft-ac7b --testTimeout=3600000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-969-f41124/agent-aeb6f36b62b6f48b7/tests/acceptance/969-redraft-ac7b
+
+ ❯ ac7-before-after.test.ts (1 test | 1 failed) 31434ms
+   ❯ #969.4a3cb579 the eroded mountain beside the same mountain before erosion, drawn by the renderer, and one taste call on them (1)
+     × #969.4a3cb579 the check run draws the mountain before erosion and after an erode job with all three stages through deep-show's own frames, writes both for the PR, and reads PASS only from one recorded taste call on exactly those two frames, INCONCLUSIVE without it 2864ms
+
+ FAIL  ac7-before-after.test.ts > … > #969.4a3cb579 the check run draws the mountain before erosion and after an erode job with all three stages through deep-show's own frames, writes both for the PR, and reads PASS only from one recorded taste call on exactly those two frames, INCONCLUSIVE without it
+AssertionError: the asset-tools plug-in registers the kind erode and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
++ packages/jobs/asset-tools registers no job kind erode; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless
+
+ ❯ erodeTool ../969/helpers.ts:68:149
+ ❯ runTool ../969/helpers.ts:75:13
+ ❯ ac7-before-after.test.ts:63:19
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+Where it stops: step 2, the erode job. The base has no `erode` kind, so the test fails before any eroded frame or
+taste call is read; it never reads PASS.
+
+Step 1 ran and passed at the base: the mountain plate before erosion was presented (no issue) and drawn through the
+camera the document's `camera` names. The run wrote docs/evidence/969/969-redraft-ac7b/before.png, 640 × 480 RGBA,
+sha256 1c944b66a13da358980de8b571ef9fee9dcbbce9fc18300e952565377c6cbdb9: a ridged massif standing on a tilted plain,
+shaded, not blank.
+
+Probe, the same document alone (<scratchpad>/redraft-ac7b/probe-before.mjs, `deep-show run` with `deep_show` then
+`eval` with `pixels: true`, under `throttle.mjs test`):
+
+  status 0
+  ok true show outcome presented issues [] notices []
+  eval outcome evaluated snapshots [{"sha256":"1c944b66a13da358980de8b571ef9fee9dcbbce9fc18300e952565377c6cbdb9","w":640,"h":480,"marks":[],"legend":[]}]
+  stored true
+  png 640 x 480 depth 8 colour type 6 distinct colours 253 sha256 1c944b66a13da358980de8b571ef9fee9dcbbce9fc18300e952565377c6cbdb9
+
+The probe's frame and the test's are the same bytes. The picture was looked at: the plate fills the frame from the
+named camera, its ridges and the plain visible.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/969-redraft-ac7b/tsconfig.json
+(no error in tests/acceptance/969-redraft-ac7b)

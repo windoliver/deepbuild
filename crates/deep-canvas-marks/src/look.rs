@@ -31,15 +31,19 @@
 //! binds status, which the marks check judges ([`resolve_in`], [`clash_of`]), so an art film played
 //! on its own keeps any palette.
 
+mod color;
 mod drawn;
+mod increased;
 mod lit;
 
+pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
+use color::{delta, encode, lab, luminance, ratio};
+use increased::increased;
+pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
 
 use std::collections::BTreeMap;
 
-use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
-use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
 use crate::path;
@@ -711,107 +715,6 @@ fn derive(
     }))
 }
 
-/// An OKLab color as sRGB-encoded bytes, each channel clamped to the gamut and rounded.
-fn encode([l, a, b]: [f64; 3]) -> Rgb {
-    let c = oklab_to_srgb(Oklab { l, a, b });
-    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    [byte(c.r), byte(c.g), byte(c.b)]
-}
-
-/// An sRGB-encoded color in OKLab.
-fn lab(c: Rgb) -> Oklab {
-    srgb_to_oklab(Srgb {
-        r: f64::from(c[0]) / 255.0,
-        g: f64::from(c[1]) / 255.0,
-        b: f64::from(c[2]) / 255.0,
-    })
-}
-
-/// OKLab ΔE between two colors already in OKLab.
-fn delta(p: Oklab, q: Oklab) -> f64 {
-    ops::sqrt((p.l - q.l) * (p.l - q.l) + (p.a - q.a) * (p.a - q.a) + (p.b - q.b) * (p.b - q.b))
-}
-
-/// OKLab ΔE between two sRGB-encoded colors.
-pub fn distance(a: Rgb, b: Rgb) -> f64 {
-    delta(lab(a), lab(b))
-}
-
-/// Machado, Oliveira and Fernandes 2009's simulation matrices at full severity, applied in linear
-/// sRGB: protanopia, deuteranopia and tritanopia.
-const MACHADO_100: [(&str, [[f64; 3]; 3]); 3] = [
-    (
-        "protanopia",
-        [
-            [0.152286, 1.052583, -0.204868],
-            [0.114503, 0.786281, 0.099216],
-            [-0.003882, -0.048116, 1.051998],
-        ],
-    ),
-    (
-        "deuteranopia",
-        [
-            [0.367322, 0.860646, -0.227968],
-            [0.280085, 0.672501, 0.047413],
-            [-0.011820, 0.042940, 0.968881],
-        ],
-    ),
-    (
-        "tritanopia",
-        [
-            [1.255528, -0.076749, -0.178779],
-            [-0.078411, 0.930809, 0.147602],
-            [0.004733, 0.691367, 0.303900],
-        ],
-    ),
-];
-
-/// The nearest two colors come as seen or under a simulated deficiency: the vision and its
-/// OKLab ΔE.
-pub fn nearest_vision(a: Rgb, b: Rgb) -> (&'static str, f64) {
-    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
-    let oklab = |[r, g, b]: [f64; 3]| {
-        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
-    };
-    let (la, lb) = (lin(a), lin(b));
-    let mut nearest = ("seen", delta(oklab(la), oklab(lb)));
-    for (vision, m) in MACHADO_100 {
-        let sim = |c: [f64; 3]| m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
-        let d = delta(oklab(sim(la)), oklab(sim(lb)));
-        if d < nearest.1 {
-            nearest = (vision, d);
-        }
-    }
-    nearest
-}
-
-pub fn deuteranopia_distance(a: Rgb, b: Rgb) -> f64 {
-    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
-    let m = MACHADO_100[1].1;
-    let seen = |c: Rgb| {
-        let c = lin(c);
-        let [r, g, b] = m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
-        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
-    };
-    delta(seen(a), seen(b))
-}
-
-/// WCAG 2.x relative luminance of an sRGB-encoded color.
-fn luminance(c: Rgb) -> f64 {
-    let lin = |v: u8| deep_canvas::color::srgb_decode(f64::from(v) / 255.0);
-    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-}
-
-/// WCAG 2.x contrast ratio of two relative luminances.
-fn ratio(x: f64, y: f64) -> f64 {
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
-/// WCAG 2.x contrast ratio of two colors.
-pub fn contrast(a: Rgb, b: Rgb) -> f64 {
-    ratio(luminance(a), luminance(b))
-}
-
 /// Every font entry names a bundled face file (`bundled`), may be embedded and carries a license;
 /// each by its name with the family its face registers (#417).
 fn fonts(
@@ -1330,7 +1233,11 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     let everywhere = (at == Distance::Everywhere)
         .then_some(look.status.as_ref())
         .flatten();
-    let themed = |theme: &str| def.get("themes").and_then(|t| t.get(theme)?.get("status")).is_some();
+    let themed = |theme: &str| {
+        def.get("themes")
+            .and_then(|t| t.get(theme)?.get("status"))
+            .is_some()
+    };
     if let Some(status) = everywhere.filter(|_| themed("light") || themed("dark")) {
         for theme in ["light", "dark"] {
             if let Some((pair, distance)) = status
@@ -1491,106 +1398,6 @@ fn chrome(
                 let ratio = contrast(over(accent, *surface), *surface);
                 if ratio < ACCENT_FLOOR {
                     return Err(Refusal::AccentContrast { theme, on, ratio });
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn increased(
-    def: &Map<String, Value>,
-    themes: [(&Palette, &BTreeMap<String, Rgba>); 2],
-) -> Result<Option<Increased>, Refusal> {
-    let Some(given) = object(def.get("increase_contrast"), "increase_contrast")? else {
-        return Ok(None);
-    };
-    let bad = |path: &str| Refusal::Bad(format!("increase_contrast/{path}"));
-    if let Some(key) = given
-        .keys()
-        .find(|k| !["roles", "edge", "ring"].contains(&k.as_str()))
-    {
-        return Err(bad(key));
-    }
-    let given_role = |role: &str| {
-        themes
-            .iter()
-            .all(|(palette, alpha)| role_color(palette, alpha, role).is_some())
-    };
-    let mut roles = BTreeMap::new();
-    for (role, drawn) in object(given.get("roles"), "increase_contrast/roles")?
-        .into_iter()
-        .flatten()
-    {
-        match drawn.as_str() {
-            Some(drawn) if given_role(role) && given_role(drawn) => {
-                roles.insert(role.clone(), drawn.to_owned());
-            }
-            _ => return Err(bad(&format!("roles/{role}"))),
-        }
-    }
-    let edge = given
-        .get("edge")
-        .and_then(Value::as_str)
-        .filter(|edge| given_role(edge))
-        .ok_or_else(|| bad("edge"))?
-        .to_owned();
-    let ring = given
-        .get("ring")
-        .and_then(Value::as_f64)
-        .filter(|r| r.is_finite() && *r > 0.0)
-        .ok_or_else(|| bad("ring"))?;
-    Ok(Some(Increased { roles, edge, ring }))
-}
-
-/// Every ink tier's contrast on every fill a row is drawn on, in light then dark: the pairs the guard holds (#1458).
-pub fn ink_pairs(look: &Look) -> Vec<(&'static str, &'static str, &'static str, f64)> {
-    let mut out = Vec::new();
-    for (theme, palette, alpha) in [
-        ("light", &look.light, &look.light_alpha),
-        ("dark", &look.dark, &look.dark_alpha),
-    ] {
-        let surfaces = surfaces(palette, alpha);
-        for (role, ..) in INK_TIERS {
-            let Some(ink) = role_color(palette, alpha, role) else {
-                continue;
-            };
-            for (on, surface) in &surfaces {
-                out.push((theme, role, *on, contrast(over(ink, *surface), *surface)));
-            }
-        }
-    }
-    out
-}
-
-pub fn increased_contrast(look: &Look) -> Result<(), Refusal> {
-    let text = INK_TIERS
-        .iter()
-        .filter(|(_, floor, _)| *floor > 0.0)
-        .map(|(role, ..)| *role);
-    for (theme, palette, alpha) in [
-        ("light", &look.light, &look.light_alpha),
-        ("dark", &look.dark, &look.dark_alpha),
-    ] {
-        let surfaces = surfaces(palette, alpha);
-        for role in std::iter::once("ink").chain(text.clone()) {
-            let drawn = look
-                .increased
-                .as_ref()
-                .and_then(|i| i.roles.get(role))
-                .map_or(role, String::as_str);
-            let Some(tier) = role_color(palette, alpha, drawn) else {
-                continue;
-            };
-            for (on, surface) in &surfaces {
-                let ratio = contrast(over(tier, *surface), *surface);
-                if ratio < INCREASED_FLOOR {
-                    return Err(Refusal::IncreasedContrast {
-                        theme,
-                        role,
-                        on,
-                        ratio,
-                    });
                 }
             }
         }
