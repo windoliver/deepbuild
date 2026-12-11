@@ -49,15 +49,16 @@ hub, `deepbuild/meshgen` installed, `deep mcp`), then:
   ["deep.registerModel"]`, its code calling `deep.registerModel("noise", "http://127.0.0.1:<port>/v1")`, installed
   with `deep install`. The world is open only once `deep_job`'s list names `noise@1.0.0` among `drawing`'s tools.
 - **The probe** (`fixtures/loop-probe.mjs`, its own process): a cli connection on the hub's socket (`hello` with the
-  hub's `control.token`) that sends one line at a time, a method the hub doesn't serve (`loop.probe`), and the next
-  1 ms after each answer, logging when each was sent and answered. The hub refuses it on its event loop, so a line
-  waits for its answer while the event loop is held.
+  hub's `control.token`) that sends one line at a time, a method the hub doesn't serve (`loop.probe`), the next as
+  soon as the last is answered, and reports each line's send and answer times as it is answered. The hub refuses it
+  on its event loop, so a line waits for its answer while the event loop is held. No timer paces it or its reports
+  (the wait ratchet, `scripts/wait-ratchet.mjs`).
 - **A run**: one `deep_job` `run` of `drawing` on `noise@1.0.0` with `{prompt, frames: 1, size: [1024, 1024], alpha:
   false}`, its own prompt each run, so its own key and its own picture. It must be `done`; the fixture must have had
   exactly one call for that prompt (no cache hit, no join), at 1024x1024 with an answer of at least 4 MiB; `frame.0`'s
-  hash must be the fixture's PNG's, and the evidence store must hold it by that hash. The run's reading is the longest
-  round trip of the probe's lines in flight between the fixture's answer beginning to leave and `deep_job`'s reply,
-  in ms.
+  hash must be the fixture's PNG's, and the evidence store must hold it by that hash. Once the probe has had a line
+  answered that it sent after `deep_job`'s reply, the run's reading is the longest round trip of the probe's lines in
+  flight between the fixture's answer beginning to leave and that reply, in ms.
 - **Judged**: one warm-up run, then five, with `idleMark()` before and `idleSince()` after each and the one-minute load
   at each start and end, through `judgeLimit({limit: 20, runs, fingerprint: fingerprint(), loads, idle})`. FAIL fails;
   anything but PASS (off the reference Macs, on battery, Low Power Mode, a thermal state not nominal, a run that left

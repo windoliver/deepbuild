@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { childEnv, own, sleep } from '../../325/helpers.ts';
+import { childEnv, own } from '../../325/helpers.ts';
 import { REPO, TIMEOUT, deep, job, openWorld, shaOf, show, statusOf, stored, type Json, type World } from '../../125/jobs/helpers.ts';
 import { packageDigest } from '../../../../packages/extension-host/src/index.ts';
 
@@ -28,31 +28,41 @@ interface Benchmark {
   idleSince(mark: IdleMark): number | null;
   judgeLimit(input: { limit: number; runs: number[]; fingerprint: unknown; loads: { start: number; end: number }[]; idle: (number | null)[] }): Judged;
 }
-interface Side { said: Json[]; ready: Json | undefined; stderr(): string }
+interface Side { said: Json[]; trips: [number, number][]; ready: Json | undefined; stderr(): string; heard(found: (value: Json) => boolean): Promise<boolean> }
 interface Call { prompt: string; size: string; seed: number | null; status: number; bytes: number; png_bytes: number; png_sha256: string; answered: number; finished: number }
 interface Budget { w: World; log: string; endpoint: string; probe: Side }
-
-function within<T>(ms: number, work: Promise<T>, otherwise: T): Promise<T> {
-  return Promise.race([work, new Promise<T>((resolve) => { setTimeout(() => resolve(otherwise), ms).unref(); })]);
-}
 
 async function startSide(script: string, args: string[], home: string, readyKey: string): Promise<Side> {
   const child = spawn(process.execPath, [join(FIXTURES, script), ...args], { env: childEnv(home), stdio: ['ignore', 'pipe', 'pipe'] });
   own(child.pid);
   const said: Json[] = [];
+  const trips: [number, number][] = [];
+  const listeners = new Set<(value: Json | undefined) => void>();
+  let ended = false;
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => { err = (err + d).slice(-2000); });
-  const ready = await within(60_000, new Promise<Json | undefined>((resolve) => {
-    createInterface({ input: child.stdout! }).on('line', (text) => {
-      let value: Json | undefined;
-      try { value = JSON.parse(text) as Json; } catch { value = undefined; }
-      if (!value) return;
-      said.push(value);
-      if (readyKey in value || 'error' in value || 'refused' in value) resolve(value);
-    });
-    child.on('exit', () => resolve(undefined));
-  }), undefined);
-  return { said, ready, stderr: () => err };
+  createInterface({ input: child.stdout! }).on('line', (text) => {
+    let value: Json | undefined;
+    try { value = JSON.parse(text) as Json; } catch { value = undefined; }
+    if (!value) return;
+    if (Array.isArray(value.trip)) trips.push(value.trip as [number, number]);
+    else said.push(value);
+    for (const listen of [...listeners]) listen(value);
+  });
+  child.on('exit', () => { ended = true; for (const listen of [...listeners]) listen(undefined); });
+  const heard = (found: (value: Json) => boolean): Promise<boolean> => new Promise((resolve) => {
+    if (said.some(found)) return resolve(true);
+    if (ended) return resolve(false);
+    const listen = (value: Json | undefined): void => {
+      if (value !== undefined && !found(value)) return;
+      listeners.delete(listen);
+      resolve(value !== undefined);
+    };
+    listeners.add(listen);
+  });
+  const isReady = (value: Json): boolean => readyKey in value || 'error' in value || 'refused' in value;
+  const ready = (await heard(isReady)) ? said.find(isReady) : undefined;
+  return { said, trips, ready, stderr: () => err, heard };
 }
 
 function noisePackage(w: World, endpoint: string): string {
@@ -90,12 +100,11 @@ async function openBudgetWorld(): Promise<Budget> {
 }
 
 const callsOf = (log: string): Call[] => readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Call);
-const tripsOf = (probe: Side): [number, number][] => probe.said.flatMap((s) => (Array.isArray(s.trips) ? s.trips as [number, number][] : []));
-
 async function longestHoldWhileStored(b: Budget, prompt: string): Promise<number> {
   const r = await job(b.w, { op: 'run', kind: 'drawing', tool: TOOL, params: JSON.stringify({ prompt, frames: 1, size: SIZE, alpha: false }), inputs: [] });
   const replied = clock();
-  await sleep(300);
+  const probed = await b.probe.heard((v) => Array.isArray(v.trip) && Number(v.trip[0]) >= replied);
+  expect(probed, `the probe on the hub's socket had a line answered that it sent after deep_job's reply for "${prompt}": ${b.probe.stderr()}`).toBe(true);
   expect(statusOf(r), `the drawing "${prompt}" on ${TOOL} is done: ${r.text.slice(0, 1200)}`).toBe('done');
   const calls = callsOf(b.log).filter((c) => c.prompt === prompt);
   expect(calls.length, `the fixture got one call of its own for "${prompt}", so the run was no cache hit or join: ${show(calls)}`).toBe(1);
@@ -104,7 +113,7 @@ async function longestHoldWhileStored(b: Budget, prompt: string): Promise<number
   const sha = shaOf(r, 'frame.0');
   expect(sha, `frame.0 of "${prompt}" is kept as the PNG the fixture answered, byte for byte`).toBe(call.png_sha256);
   expect(stored(b.w, sha)?.length, `the evidence store holds frame.0 ${sha} by its hash`).toBe(call.png_bytes);
-  const during = tripsOf(b.probe).filter(([sent, back]) => back >= call.answered && sent <= replied);
+  const during = b.probe.trips.filter(([sent, back]) => back >= call.answered && sent <= replied);
   expect(during.length, `the probe had lines on the hub's socket between the fixture's answer and deep_job's reply for "${prompt}"`).toBeGreaterThan(0);
   return Math.max(...during.map(([sent, back]) => back - sent));
 }

@@ -6,6 +6,8 @@ The one test is BLOCKED, and none passes: the hub's core stops at its start beca
 under target/, so the world never opens and no run is timed. The run stopped at that first missing piece, a harness
 prerequisite, before the install of the images@1 model, which the base has no provider for. Only one run was spent on
 the base, as the brief allows; `cargo build --locked -p deep-hook` (README, How to run) is the step it lacked.
+The run was of this folder's first commit, 012cbe2dd2; its line numbers below are that file's. The later change to the
+probe and the test's waits (the wait ratchet) wasn't run: it changes nothing before the hub's start, where this stopped.
 
  RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1446-3c7e29/agent-afd95f9cfd35d39f7/tests/acceptance/1446/budget
 

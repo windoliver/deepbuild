@@ -6,7 +6,6 @@ const [socket, tokenFile] = process.argv.slice(2);
 const clock = () => performance.timeOrigin + performance.now();
 const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim();
 const sock = net.connect(socket);
-const trips = [];
 let buffer = '';
 let stage = 'greeting';
 let id = 0;
@@ -34,11 +33,11 @@ sock.setEncoding('utf8').on('data', (data) => {
       say({ ready: true, role: line.role });
       ping();
     } else if (line.id === `probe-${id}`) {
-      trips.push([sent, clock()]);
-      setTimeout(ping, 1);
+      const trip = [sent, clock()];
+      ping();
+      say({ trip });
     }
   }
 });
 sock.on('error', (error) => { say({ error: error.message }); process.exit(1); });
 sock.on('close', () => process.exit(0));
-setInterval(() => { if (trips.length) say({ trips: trips.splice(0) }); }, 100);
