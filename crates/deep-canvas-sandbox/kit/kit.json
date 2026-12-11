@@ -25,11 +25,12 @@
    "expect": {
     "refusals": [
      {
-      "rule": "proposal",
-      "what": "function 1 uses a vector instruction, v128.const, from the simd proposal",
-      "instruction": "v128.const",
+      "rule": "sandbox.relaxed_simd",
+      "what": "function 1 uses a relaxed vector instruction, f32x4.relaxed_madd, from the relaxed_simd proposal",
+      "instruction": "f32x4.relaxed_madd",
       "function": 1,
-      "proposal": "simd"
+      "offset": 165,
+      "proposal": "relaxed_simd"
      }
     ]
    }
