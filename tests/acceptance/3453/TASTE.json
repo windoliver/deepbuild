@@ -1,9 +1,14 @@
 {
   "issue": 3453,
   "criterion": "AC6",
-  "verdict": null,
-  "who": null,
-  "when": null,
-  "files": {},
-  "note": null
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), the session that built #3453, by the owner's delegation of taste criteria (AGENTS.md, Delivery); not the owner's own call",
+  "when": "2026-12-11T00:33:32Z",
+  "files": {
+    "run.json": "e8d1c3cf6efc6874a7e7966dae1da9411819dba6ef8980feb4f162d7d34542de",
+    "terminal-tab-dark.png": "6de637f7a35dacdd41a712d922b6c28d4418a45f1d7fef20056670477e9f02cb",
+    "terminal-tab-light.png": "b154086676eb3956d99eedf14f31e7c1bf53163110a8e6b8b4a0cb903925665b"
+  },
+  "note": "Pictures taken with ac6-shown's own steps (the replica on #1498's record, the sample written to session 01DD1498's terminal, its Terminal button clicked, one window screenshot, 3024x1964) by a script on Mac17,10, since the test stops at its reference-Mac gate before taking any. In light the tab draws the light look's ink on the white ground with the look's 16 colors, and in dark the dark look's snow ink on its night ground with the dark 16, both flush with the page; XY keeps the program's #2c2c2c on #000000 in both. On the merge base the replica drew its own #e8e8e8 on #101010 box in either appearance. Weak point, not a #3453 defect and the same on the merge base: bold and inverse draw as plain text, since the grid's runs don't apply a cell's attributes.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": "473a4732-5ac0-4f43-9ded-414c31e53c8a"}}
 }
