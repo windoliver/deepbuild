@@ -794,6 +794,59 @@ mod tests {
     }
 
     #[test]
+    fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() {
+        use image::ImageEncoder;
+        let dir = std::env::temp_dir().join(format!("deep-5328-app-{}", std::process::id()));
+        let keep = |sha: &str, bytes: &[u8]| {
+            let kept = dir.join(&sha[..2]);
+            std::fs::create_dir_all(&kept).expect("a folder");
+            std::fs::write(kept.join(&sha[2..]), bytes).expect("the file is kept");
+        };
+        let codes: Vec<u8> = (0..36_u16)
+            .flat_map(|i| (i % 6 * 13_107).to_ne_bytes())
+            .collect();
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&codes, 6, 6, image::ExtendedColorType::L16)
+            .expect("the heightmap is encoded");
+        let map = "d".repeat(64);
+        keep(&map, &png);
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a0", "params": params});
+        let terrain = json!({"height": {"heightmap": {"sha256": map, "range": [0, 10]}},
+                             "size": [20, 20], "spacing": 4});
+        let doc = json!({"size": [160, 120], "camera": "cam",
+            "assets": {"heightmap": {"sha256": map}},
+            "items": {
+                "cam": item("cam", "camera@1", json!({"position": [0, 30, 30], "target": [0, 5, 0], "fov": 40})),
+                "ground": item("ground", "plate@1", json!({"terrain": terrain})),
+            },
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1"}}});
+        let sha = "e".repeat(64);
+        keep(&sha, doc.to_string().as_bytes());
+        let _panel = crate::show::CanvasPanel::new(dir.clone());
+        let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+        let mut view = super::SceneView::on(dir.clone(), Some(gpu));
+        view.show(&sha);
+        let (room, offsets) = ([160, 120], Default::default());
+        let frame = super::Ask::Frame {
+            t: 0,
+            room,
+            offsets,
+        };
+        view.asks.send(frame).expect("the render thread runs");
+        let start = std::time::Instant::now();
+        while super::lock(&view.told).answered == 0 {
+            assert!(start.elapsed().as_secs() < 60, "the frame is answered");
+            std::thread::yield_now();
+        }
+        let told = super::lock(&view.told).clone();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(told.reason, None, "the heightmap plate is drawn");
+        assert_eq!(told.drawn, 1, "the frame has its slot");
+    }
+
+    #[test]
     fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
         let evidence: Value =
             serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))

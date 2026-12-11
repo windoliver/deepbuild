@@ -1,0 +1,175 @@
+import { PACK, layoutOf, paletteOf } from '../pixel/common.mjs';
+import { decodePng } from '../pixel/png.mjs';
+import { decodePixels } from './pixels.mjs';
+
+export { paletteOf };
+
+function imageOf(bytes, name = '') {
+  try {
+    const { width, height, data } = decodePng(bytes);
+    return { width, height, data, scale: 1 };
+  } catch {
+    const { width, height, depth, data } = decodePixels(bytes, name);
+    return { width, height, data, scale: depth === 16 ? 257 : 1 };
+  }
+}
+
+const offset = (img, x, y) => (y * img.width + x) * 4;
+const rgbaOf = (img, i) => Array.from(img.data.subarray(i, i + 4), (v) => v / img.scale);
+const hexOf = (p) => `#${p.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+const keyOf = (hex) => parseInt(hex.slice(1), 16);
+function colorKey(img, i) {
+  const [r, g, b] = [img.data[i], img.data[i + 1], img.data[i + 2]];
+  if (img.scale === 1) return (r << 16) | (g << 8) | b;
+  return r % 257 || g % 257 || b % 257 ? -1 : ((r / 257) << 16) | ((g / 257) << 8) | (b / 257);
+}
+function same(img, i, j) {
+  const d = img.data;
+  return d[i] === d[j] && d[i + 1] === d[j + 1] && d[i + 2] === d[j + 2] && d[i + 3] === d[j + 3];
+}
+const stripOf = (img) => (img.width % img.height === 0 ? { count: img.width / img.height, side: img.height } : { count: 1, side: img.width });
+
+function offPixels(img, palette, count, side, label) {
+  const keys = new Set(paletteOf(palette).map(keyOf));
+  const opaque = 255 * img.scale;
+  let soft;
+  let off;
+  for (let f = 0; f < count && !(soft && off); f++) {
+    for (let y = 0; y < img.height && !(soft && off); y++) {
+      for (let x = 0; x < side; x++) {
+        const i = offset(img, f * side + x, y);
+        const a = img.data[i + 3];
+        if (a !== 0 && a !== opaque) soft ??= `pixel.soft_alpha: ${label(f)}'s pixel (${x}, ${y}) has alpha ${Math.round(a / img.scale)}, not 0 or 255`;
+        else if (a !== 0 && !keys.has(colorKey(img, i))) off ??= `pixel.off_palette: ${label(f)}'s pixel (${x}, ${y}) is ${hexOf(rgbaOf(img, i).slice(0, 3))}, no color of the palette`;
+      }
+    }
+  }
+  return [soft, off].filter(Boolean);
+}
+
+export function gridHolds(assets, palette, cell) {
+  paletteOf(palette);
+  const found = [];
+  for (const { name, bytes, frame } of assets) {
+    let img;
+    try { img = imageOf(bytes, name); } catch (e) { found.push(`pixel.off_grid: ${name} isn't an image the check reads: ${e.message}`); continue; }
+    const { count, side } = frame === undefined ? stripOf(img) : { count: 1, side: img.width };
+    const label = (f) => `${name} frame ${frame ?? f + 1}`;
+    if (side % cell || img.height % cell) {
+      const [x, y] = side % cell ? [side - (side % cell), 0] : [0, img.height - (img.height % cell)];
+      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cell} px cells, so its pixel (${x}, ${y}) lies off the grid`);
+    }
+    found.push(...offPixels(img, palette, count, side, label));
+  }
+  return found;
+}
+
+export function coverageHolds(index, rules, pairs) {
+  const masks = Array.isArray(rules) ? rules : PACK.rules[rules];
+  if (!masks) return [`tiles.missing_mask: the rule set ${JSON.stringify(rules)} is none of ${Object.keys(PACK.rules).join(', ')}`];
+  const names = new Set(Array.isArray(index) ? index.map((row) => row.name) : Object.keys(index ?? {}));
+  return pairs.flatMap(([a, b]) => {
+    const missing = masks.filter((m) => !names.has(`${a}.${b}.${m}`));
+    return missing.length ? [`tiles.missing_mask: the pair ${a}.${b} has no tile for mask ${missing[0]}${Array.isArray(rules) ? '' : ` of ${rules}`}, and misses ${missing.length} of its ${masks.length} masks`] : [];
+  });
+}
+
+function boxOf(img, f, side) {
+  let box = null;
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < side; x++) {
+      if (img.data[offset(img, f * side + x, y) + 3] === 0) continue;
+      box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)] : [x, y, x, y];
+    }
+  }
+  return box;
+}
+
+function changed(img, side, f, g) {
+  let n = 0;
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < side; x++) if (!same(img, offset(img, f * side + x, y), offset(img, g * side + x, y))) n++;
+  return n;
+}
+
+const medianOf = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+export function framesHold(sprite, palette, { drift = 1, loop = false } = {}) {
+  let img;
+  try { img = imageOf(sprite); } catch (e) { return [`sprite.drift: the sprite isn't an image the check reads: ${e.message}`]; }
+  if (img.width % img.height) return [`sprite.drift: the sprite is ${img.width} × ${img.height} px, not a strip of square frames sharing one cell`];
+  const n = img.width / img.height;
+  const side = img.height;
+  const off = offPixels(img, palette, n, side, (f) => `frame ${f + 1}`);
+  if (off.length) return off;
+  const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));
+  for (let k = 1; k < n; k++) {
+    const [was, now] = [boxes[k - 1], boxes[k]];
+    if (!was !== !now) return [`sprite.drift: frame ${k + 1} ${now ? 'shows opaque pixels where' : 'has no opaque pixels, where'} frame ${k} ${now ? 'has none' : 'has some'}`];
+    if (!now) continue;
+    if (Math.abs(now[3] - was[3]) > drift) return [`sprite.drift: frame ${k + 1}'s baseline moves from row ${was[3]} to row ${now[3]}, past the drift of ${drift} px from frame ${k}`];
+    const moved = Math.max(...now.map((v, i) => Math.abs(v - was[i])));
+    if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from frame ${k}`];
+  }
+  if (!loop || n < 2) return [];
+  const steps = Array.from({ length: n - 1 }, (_, f) => changed(img, side, f, f + 1));
+  const m = medianOf(steps);
+  const found = [];
+  if (n >= 3) {
+    const wrap = changed(img, side, n - 1, 0);
+    if (wrap < m / 2 || wrap > 2 * m) found.push(`sprite.drift: the wrap from frame ${n} back to frame 1 changes ${wrap} pixels, outside half to twice the median change between neighbours (${m}), so the loop snaps`);
+  }
+  if (n % 2 === 0) {
+    const floor = Math.floor(m / 4);
+    const half = n / 2;
+    if (Array.from({ length: half }, (_, f) => changed(img, side, half + f, f)).every((d) => d <= floor)) {
+      found.push(`sprite.drift: frames ${half + 1} to ${n} repeat frames 1 to ${half} within the noise floor of ${floor} pixels, so the loop is a half cycle shown twice`);
+    }
+  }
+  return found;
+}
+
+export function paddingHolds(atlas, index, { cell, padding = 1, size }) {
+  let img;
+  try { img = imageOf(atlas); } catch (e) { return [`atlas.pack.padding: the atlas isn't an image the check reads: ${e.message}`]; }
+  if (img.width !== size || img.height !== size) return [`atlas.pack.padding: the atlas is ${img.width} × ${img.height} px, not ${size} × ${size}`];
+  const [w, h] = cell;
+  const { at } = layoutOf(cell, padding, size);
+  for (const [name, k] of Object.entries(index).sort(([, a], [, b]) => a - b)) {
+    const [x0, y0] = at(k);
+    for (let y = -padding; y < h + padding; y++) {
+      for (let x = -padding; x < w + padding; x++) {
+        const [ax, ay] = [x0 + x, y0 + y];
+        if ((x >= 0 && x < w && y >= 0 && y < h) || ax < 0 || ay < 0 || ax >= size || ay >= size) continue;
+        const [ex, ey] = [x0 + Math.min(w - 1, Math.max(0, x)), y0 + Math.min(h - 1, Math.max(0, y))];
+        if (!same(img, offset(img, ax, ay), offset(img, ex, ey))) return [`atlas.pack.padding: tile ${JSON.stringify(name)} (index ${k}) has the padding pixel (${ax}, ${ay}) at ${hexOf(rgbaOf(img, offset(img, ax, ay)))}, where its edge pixel (${ex}, ${ey}) is ${hexOf(rgbaOf(img, offset(img, ex, ey)))}: its ring doesn't repeat its edge`];
+      }
+    }
+  }
+  return [];
+}
+
+const MIDPOINTS = (w, h) => [[w, h / 2], [(3 * w) / 4, h / 8], [w / 4, h / 8], [0, h / 2], [w / 4, (7 * h) / 8], [(3 * w) / 4, (7 * h) / 8]];
+
+export function edgesHold(bases, tiles, rows) {
+  const read = Object.fromEntries(Object.entries(bases).map(([c, b]) => [c, imageOf(b)]));
+  for (const row of rows) {
+    if (!Array.isArray(row.edges)) continue;
+    if (!tiles[row.name]) return [`tiles.transitions.edges: tile ${row.name} is listed, and no file of it was written`];
+    const img = imageOf(tiles[row.name]);
+    const [w, h] = [img.width, img.height];
+    for (let i = 0; i < 6; i++) {
+      const [mx, my] = MIDPOINTS(w, h)[i];
+      const [x, y] = [Math.min(w - 1, Math.floor(mx + (w / 2 - mx) / 8)), Math.min(h - 1, Math.floor(my + (h / 2 - my) / 8))];
+      const got = rgbaOf(img, offset(img, x, y));
+      const far = (c) => rgbaOf(read[c], offset(read[c], x, y)).slice(0, 3).reduce((s, v, j) => s + (v - got[j]) ** 2, 0);
+      const classes = got[3] === 0 ? [] : row.pair.filter((c) => read[c]);
+      const near = Math.min(...classes.map(far));
+      const fills = classes.filter((c) => far(c) === near);
+      if (!fills.includes(row.edges[i])) return [`tiles.transitions.edges: tile ${row.name}'s edge ${i} is labelled ${row.edges[i]}, and ${fills.length ? fills.join(' or ') : 'no class'} fills its midpoint (${x}, ${y})`];
+    }
+  }
+  return [];
+}
