@@ -2,12 +2,25 @@ import net from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { Pushes } from '../src/pushes.js';
 import { withHub } from './hub.js';
 
 type Obj = Record<string, unknown>;
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+afterEach(() => { vi.useRealTimers(); });
+
+function arrivals() {
+  const looks = new Set<() => void>();
+  const until = <T>(found: () => T | undefined, what: string): Promise<T> => new Promise<T>((done, fail) => {
+    const look = () => { const v = found(); if (v) { looks.delete(look); clearTimeout(bound); done(v); } };
+    const bound = setTimeout(() => { looks.delete(look); fail(Error(what)); }, 15_000); // deadline: a push or a hub line arrives within a second; a program that sends none fails here instead of hanging
+    looks.add(look);
+    look();
+  });
+  return { until, arrived: () => { for (const look of [...looks]) look(); } };
+}
 
 const grid = (text: string[], revision: number): Obj => ({
   revision, cols: 20, fg: '#ffffff', bg: '#000000', cursor: { x: 0, y: text.length - 1 }, text,
@@ -25,38 +38,40 @@ function stand(cells: () => Obj, agents: () => Obj = () => ({}), feed = 0) {
 }
 
 it('a terminal subscription pushes only the rows a played call changed, and nothing for a read', async () => {
+  vi.useFakeTimers();
   let now = grid(['$', '', ''], 1);
   const hub = stand(() => now);
   expect(await hub.pushes.subscribeTerminal('app:1', 's1')).toEqual({ subscribed: true, cells: now });
   now = grid(['$ ls', 'README.md', ''], 2);
   hub.play({ call: 'cells', session: 's1', tab: 'terminal' });
-  await sleep(10);
+  await later(10);
   expect(hub.pushed, 'a read changes no grid and pushes nothing').toEqual([]);
   hub.play({ call: 'terminal_open', terminal: 't1' });
-  await sleep(10);
+  await later(10);
   expect(hub.pushed).toEqual([{ sub: 'app:1', frame: { cells: {
     revision: 2, cursor: { x: 0, y: 2 },
     rows: [0, 1].map((y) => ({ y, text: (now.text as string[])[y], runs: (now.runs as unknown[])[y], glyphs: (now.glyphs as unknown[])[y] })),
   } } }]);
   hub.play({ call: 'terminal_open', terminal: 't1' });
-  await sleep(10);
+  await later(10);
   expect(hub.pushed, 'a grid that stayed pushes nothing').toHaveLength(1);
   hub.pushes.unsubscribe('app:1');
   now = grid(['$ pwd', '', ''], 3);
   hub.play({ call: 'terminal_open', terminal: 't1' });
-  await sleep(10);
+  await later(10);
   expect(hub.pushed, 'an ended subscription is pushed nothing').toHaveLength(1);
 });
 
 it('a session whose feed is not all played is read again by the hub until it is, and each read that moved is pushed', async () => {
+  vi.useFakeTimers();
   const lines = ['$ make', 'built a', 'built b'];
   let reads = 0;
   const hub = stand(() => { reads += 1; return grid(lines.slice(0, Math.min(reads, 3)).concat(Array(3).fill('')).slice(0, 3), Math.min(reads, 3)); }, () => ({}), 3);
   await hub.pushes.subscribeTerminal('app:3', 's3');
-  await sleep(1500);
+  await later(1500);
   expect(hub.pushed.map((p) => (p.frame.cells as Obj).revision), 'the chunks dated after the subscribe reach the app with no call from it').toEqual([2, 3]);
   const settled = reads;
-  await sleep(600);
+  await later(600);
   expect(reads, 'a fed terminal is read no more').toBe(settled);
 });
 
@@ -72,6 +87,7 @@ it('an agents subscription pushes only the keys of the model that changed', () =
 });
 
 it("a subscribe the core runs after the hub already replaced it is dropped by the replacing subscribe, so nothing is held for it", async () => {
+  vi.useFakeTimers();
   let model: Obj = { servers: [] };
   let rows = ['$', '', ''];
   let revision = 1;
@@ -87,7 +103,7 @@ it("a subscribe the core runs after the hub already replaced it is dropped by th
   rows = ['$ ls', '', ''];
   revision = 2;
   hub.play({ call: 'terminal_open', terminal: 't1' });
-  await sleep(10);
+  await later(10);
   expect(hub.pushed.map((p) => p.sub)).toEqual(['c7:agents.subscribe:"2"', 'c7:terminal.subscribe:"4"']);
 });
 
@@ -96,19 +112,19 @@ it('an agents file made after the subscribe is pushed on every later write, not 
   try {
     const file = join(dir, 'agents', 'servers.json');
     const pushed: Obj[] = [];
+    const { until, arrived } = arrivals();
     const pushes = new Pushes({
       agents: () => ({ servers: existsSync(file) ? Object.keys(JSON.parse(readFileSync(file, 'utf8')) as Obj) : [] }),
       watched: () => ({ read: [file], run: [] }), cells: async () => ({}), played: () => undefined, feed: () => 0,
-      push: (_sub, json) => pushed.push(JSON.parse(json) as Obj),
+      push: (_sub, json) => { pushed.push(JSON.parse(json) as Obj); arrived(); },
     });
     pushes.subscribeAgents('app:4');
     const written: Obj = {};
-    const until = async (n: number): Promise<void> => { for (let i = 0; i < 100 && pushed.length < n; i++) await sleep(50); };
     mkdirSync(join(dir, 'agents'));
     for (const [n, name] of ['probe-one', 'probe-two', 'probe-three'].entries()) {
       written[name] = {};
       writeFileSync(file, JSON.stringify(written));
-      await until(n + 1);
+      await until(() => pushed.length >= n + 1 || undefined, `${name} is pushed`);
       expect(pushed.at(-1), `${name} is pushed`).toEqual({ agents: { servers: Object.keys(written) } });
     }
     pushes.unsubscribe('app:4');
@@ -122,8 +138,9 @@ it("the real hub pushes the app a server written into the agents' folder, on the
     const sock = net.connect(join(root, 'hub.sock'));
     let buf = '';
     const lines: Obj[] = [];
-    sock.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i)) as Obj); buf = buf.slice(i + 1); } });
-    const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 300; i++) { const v = f(); if (v) return v; await sleep(50); } throw Error('no answer from the hub'); };
+    const { until: arrival, arrived } = arrivals();
+    const until = <T>(found: () => T | undefined) => arrival(found, 'no answer from the hub');
+    sock.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i)) as Obj); buf = buf.slice(i + 1); } arrived(); });
     await until(() => lines[0]);
     sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() })}\n`);
     await until(() => lines.find((l) => l.role));
@@ -139,6 +156,7 @@ it("the real hub pushes the app a server written into the agents' folder, on the
 }, 60_000);
 
 it('a terminal subscription that ends while its first read waits is pushed nothing and read no more', async () => {
+  vi.useFakeTimers();
   let reads = 0;
   let answer: (grid: Obj) => void = () => undefined;
   const played: ((call: Obj) => void)[] = [];
@@ -153,7 +171,7 @@ it('a terminal subscription that ends while its first read waits is pushed nothi
   answer(grid(['$', '', ''], 1));
   await subscribing;
   for (const listener of played) listener({ call: 'terminal_open', terminal: 't9' });
-  await sleep(10);
+  await later(10);
   expect(reads, 'the ended subscription is read no more').toBe(1);
   expect(pushed).toEqual([]);
 });
