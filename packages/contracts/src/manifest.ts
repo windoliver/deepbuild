@@ -120,19 +120,38 @@ function checkJobs(jobs: unknown, tools: unknown, secrets: unknown): ContractIss
   return found;
 }
 const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
+const IMAGE_FIELDS = ['provider', 'model', 'license', 'sizes', 'timeout', 'max_bytes', 'concurrent', 'usd'];
+const LICENSE = /^(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9][A-Za-z0-9.+-]*)$/;
+const PIXELS = 8192;
+const whole = (n: unknown, least: number, most: number): boolean => Number.isSafeInteger(n) && (n as number) >= least && (n as number) <= most;
+function checkImageRow(row: Record<string, unknown>, at: string): ContractIssue[] {
+  const { model, license, sizes, timeout, max_bytes, concurrent, usd } = row;
+  const sized = Array.isArray(sizes) && sizes.length > 0 && sizes.every((s) => Array.isArray(s) && s.length === 2 && s.every((n) => whole(n, 1, PIXELS)));
+  return [
+    ...(typeof model === 'string' && model.length > 0 ? [] : [issue('required', `${at}/model`, model)]),
+    ...(typeof license === 'string' && LICENSE.test(license) ? [] : [issue('pattern', `${at}/license`, license)]),
+    ...(sized ? [] : [issue('type', `${at}/sizes`, sizes)]),
+    ...(typeof timeout === 'number' && timeout > 0 && timeout <= 3600 ? [] : [issue('range', `${at}/timeout`, timeout)]),
+    ...(whole(max_bytes, 1, 0xffffffff) ? [] : [issue('range', `${at}/max_bytes`, max_bytes)]),
+    ...(concurrent === undefined || whole(concurrent, 1, 255) ? [] : [issue('range', `${at}/concurrent`, concurrent)]),
+    ...(usd === undefined || (typeof usd === 'number' && usd >= 0 && Number.isFinite(usd)) ? [] : [issue('range', `${at}/usd`, usd)]),
+  ];
+}
 function checkModels(models: unknown, secrets: unknown): ContractIssue[] {
   if (!Array.isArray(models)) return [issue('type', '/models', models)];
   const named = new Set(Array.isArray(secrets) ? secrets.map((s: unknown) => (s as { name?: unknown } | null)?.name) : []);
   const seen = new Set<unknown>();
   return models.flatMap((m, i): ContractIssue[] => {
     const { name, secret, ...rest } = (typeof m === 'object' && m !== null ? m : {}) as Record<string, unknown>;
-    if (typeof m !== 'object' || m === null || Object.keys(rest).length) return [issue('type', `/models/${i}`, m)];
+    const image = rest.provider === 'images@1';
+    if (typeof m !== 'object' || m === null || Object.keys(rest).some((k) => !image || !IMAGE_FIELDS.includes(k))) return [issue('type', `/models/${i}`, m)];
     const twice = seen.has(name);
     seen.add(name);
     return [
       ...(typeof name === 'string' && MODEL_NAME.test(name) ? [] : [issue('pattern', `/models/${i}/name`, name)]),
       ...(twice ? [issue('enum', `/models/${i}/name`, name)] : []),
       ...(secret === undefined || named.has(secret) ? [] : [issue('required', `/models/${i}/secret`, secret)]),
+      ...(image ? checkImageRow(rest, `/models/${i}`) : []),
     ];
   });
 }
