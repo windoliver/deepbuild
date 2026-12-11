@@ -509,3 +509,127 @@ fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_wit
     );
     assert!(raised.is_empty(), "the device raised: {raised:?}");
 }
+
+fn built(kind: &str, params: serde_json::Value) -> deep_canvas_scene3d::geom::Mesh {
+    let doc = json!({"items": {}});
+    let ctx = deep_canvas_scene3d::builders::Ctx {
+        id: "it",
+        doc: &doc,
+        plants: Default::default(),
+        outlines: &[],
+        planted: None,
+        pool: None,
+    };
+    deep_canvas_scene3d::builders::build(kind, &params, &ctx).expect("the mesh builds")
+}
+
+fn camera(eye: [f64; 3]) -> deep_canvas_scene3d::scene::Camera {
+    let unit = |v: [f64; 3]| {
+        let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        v.map(|x| x / l)
+    };
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let forward = unit(eye.map(|x| -x));
+    let right = unit(cross(forward, [0.0, 1.0, 0.0]));
+    deep_canvas_scene3d::scene::Camera {
+        size: [1280.0, 800.0],
+        eye,
+        target: [0.0; 3],
+        right,
+        up: cross(right, forward),
+        forward,
+        perspective: true,
+        scale: 1400.0,
+        centre: [640.0, 400.0],
+        roll: [1.0, 0.0],
+        near: 0.01,
+        far: 0.0,
+    }
+}
+
+#[test]
+fn a_point_the_cover_finds_covered_is_one_some_triangle_covers() {
+    let meshes = [
+        built(
+            "lathe@1",
+            json!({"outline": [[0, 0], [0.4, 0], [0.4, 0.9], [0.45, 1.0], [0.3, 1.0], [0.3, 0.05], [0, 0.05]], "segments": 40}),
+        ),
+        built("ball@1", json!({"radius": 0.5, "segments": 24})),
+        built("slab@1", json!({"size": [1.0, 0.2, 0.6]})),
+    ];
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for mesh in &meshes {
+        for eye in [[2.0, 1.5, 3.0], [0.0, 4.0, 0.1], [-3.0, -0.5, 1.0]] {
+            let cam = camera(eye);
+            let proj = |p: [f64; 3]| {
+                let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+                let dot = |a: [f64; 3]| d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+                let k = cam.scale / dot(cam.forward);
+                [dot(cam.right) * k, dot(cam.up) * k]
+            };
+            let flat: Vec<[[f64; 2]; 3]> = (mesh.indices.as_chunks::<3>().0)
+                .iter()
+                .map(|t| t.map(|i| proj(mesh.positions[i as usize])))
+                .collect();
+            let cover = renderer::Cover::of(&flat);
+            let (mut hits, mut misses) = (0, 0);
+            for _ in 0..4000 {
+                let q = [next() * 1200.0 - 600.0, next() * 1200.0 - 600.0];
+                let all = flat.iter().any(|t| renderer::inside(t, q));
+                let near = cover
+                    .near(q)
+                    .any(|t| renderer::inside(&flat[t as usize], q));
+                assert_eq!(near, all, "{q:?} from {eye:?}");
+                if all {
+                    hits += 1
+                } else {
+                    misses += 1
+                }
+            }
+            assert!(
+                hits > 100 && misses > 100,
+                "the points miss the mesh: {hits} {misses}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_fine_meshs_contour_takes_a_frames_share_of_time() {
+    let mesh = built("ball@1", json!({"radius": 0.5, "segments": 512}));
+    let model = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let cam = camera([1.2, 0.8, 1.5]);
+    let start = std::time::Instant::now();
+    let edges = renderer::contour(&mesh, &model, &cam);
+    let took = start.elapsed();
+    eprintln!(
+        "contour of {} triangles: {} edges in {took:?}",
+        mesh.triangles(),
+        edges.len()
+    );
+    assert!(
+        edges.len() >= 200,
+        "the ball's outline has {} edges",
+        edges.len()
+    );
+    assert!(
+        took < std::time::Duration::from_millis(600),
+        "the contour took {took:?}"
+    );
+}

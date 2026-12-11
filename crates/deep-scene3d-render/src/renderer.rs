@@ -387,6 +387,82 @@ pub(super) fn silhouette(
     out
 }
 
+pub(super) fn inside([a, b, c]: &[[f64; 2]; 3], q: [f64; 2]) -> bool {
+    let side =
+        |p: [f64; 2], r: [f64; 2]| (r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0]);
+    let (x, y, z) = (side(*a, *b), side(*b, *c), side(*c, *a));
+    (x >= 0.0 && y >= 0.0 && z >= 0.0) || (x <= 0.0 && y <= 0.0 && z <= 0.0)
+}
+
+pub(super) struct Cover {
+    min: [f64; 2],
+    max: [f64; 2],
+    cell: f64,
+    side: usize,
+    cells: Vec<Vec<u32>>,
+    everywhere: Vec<u32>,
+}
+
+impl Cover {
+    pub(super) fn of(flat: &[[[f64; 2]; 3]]) -> Cover {
+        let bounds = |t: &[[f64; 2]; 3]| {
+            let lo = [0, 1].map(|k| t.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+            let hi = [0, 1].map(|k| t.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+            (lo, hi)
+        };
+        let finite = |(lo, hi): &([f64; 2], [f64; 2])| lo.iter().chain(hi).all(|v| v.is_finite());
+        let (mut min, mut max) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for (lo, hi) in flat.iter().map(bounds).filter(finite) {
+            for k in 0..2 {
+                min[k] = min[k].min(lo[k]);
+                max[k] = max[k].max(hi[k]);
+            }
+        }
+        let side = ((flat.len() as f64).sqrt().ceil() as usize).clamp(1, 256);
+        let reach = (max[0] - min[0]).max(max[1] - min[1]);
+        let cell = if reach.is_finite() && reach > 0.0 {
+            reach / side as f64
+        } else {
+            1.0
+        };
+        let mut grid = Cover {
+            min,
+            max,
+            cell,
+            side,
+            cells: vec![Vec::new(); side * side],
+            everywhere: Vec::new(),
+        };
+        for (i, t) in flat.iter().enumerate() {
+            let b = bounds(t);
+            let (lo, hi) = (grid.at(b.0), grid.at(b.1));
+            let span = (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1);
+            if !finite(&b) || span > side * side / 4 + 1 {
+                grid.everywhere.push(i as u32);
+                continue;
+            }
+            for y in lo[1]..=hi[1] {
+                for x in lo[0]..=hi[0] {
+                    grid.cells[y * side + x].push(i as u32);
+                }
+            }
+        }
+        grid
+    }
+
+    fn at(&self, q: [f64; 2]) -> [usize; 2] {
+        let k = |k: usize| ((q[k] - self.min[k]) / self.cell).floor().max(0.0) as usize;
+        [k(0).min(self.side - 1), k(1).min(self.side - 1)]
+    }
+
+    pub(super) fn near(&self, q: [f64; 2]) -> impl Iterator<Item = u32> + '_ {
+        let within = (0..2).all(|k| q[k] >= self.min[k] && q[k] <= self.max[k]);
+        let [x, y] = self.at(q);
+        let cell = within.then(|| &self.cells[y * self.side + x]);
+        cell.into_iter().flatten().chain(&self.everywhere).copied()
+    }
+}
+
 /// A builder's mesh's contour as seen from `cam` (#1162): in world space, each edge between a
 /// triangle that faces the camera and one that doesn't, and each edge only one triangle holds
 /// when that one faces it. Vertices at one position are one, so a mesh with split normals has
@@ -457,15 +533,8 @@ pub(super) fn contour(
         .iter()
         .map(|t| t.map(|i| proj(world[ids[i as usize] as usize])))
         .collect();
-    let covered = |q: [f64; 2]| {
-        flat.iter().any(|[a, b, c]| {
-            let side = |p: [f64; 2], r: [f64; 2]| {
-                (r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])
-            };
-            let (x, y, z) = (side(*a, *b), side(*b, *c), side(*c, *a));
-            (x >= 0.0 && y >= 0.0 && z >= 0.0) || (x <= 0.0 && y <= 0.0 && z <= 0.0)
-        })
-    };
+    let grid = Cover::of(&flat);
+    let covered = |q: [f64; 2]| grid.near(q).any(|t| inside(&flat[t as usize], q));
     let outer = |a: [f64; 3], b: [f64; 3]| {
         let (pa, pb) = (proj(a), proj(b));
         let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);
