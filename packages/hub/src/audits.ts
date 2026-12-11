@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import type { RecordedRun } from '@deepbuild/gate';
-import { isObj } from './hub-shared.js';
+import { isRecord as isObj } from '@deepbuild/contracts/json';
 import type { Plant } from './plant.js';
 
 export interface AuditConfig { rate: number; seed: number }

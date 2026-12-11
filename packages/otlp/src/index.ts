@@ -5,7 +5,7 @@
 // folds to `other` before it names a reading. Nothing here reads a clock for an event: every time comes from
 // the export, so a retried export appends nothing new.
 import { createHash } from 'node:crypto';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { readFacts } from '@deepbuild/adapters';
 import type { Connection, EventInput, RecordStore } from '@deepbuild/record';
@@ -199,7 +199,7 @@ export function startReceiver(options: ReceiverOptions): Promise<Receiver> {
 
   // Exports being handled: close() answers each before it drops a connection, so none is cut mid-commit.
   const inFlight = new Set<Promise<void>>();
-  const server = createServer((req, res) => {
+  const server = (process.getBuiltinModule('node:http') as typeof import('node:http')).createServer((req, res) => {
     const handled = handle(req, res).catch((error: unknown) => {
       const status = error instanceof HttpError ? error.status : 500;
       if (!res.headersSent) res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });

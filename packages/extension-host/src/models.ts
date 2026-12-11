@@ -1,4 +1,3 @@
-import { request } from 'node:http';
 import { setTimeout as pause } from 'node:timers/promises';
 import type { JsonValue } from '@deepbuild/contracts';
 import type { ModelAnswer, ModelFailure, ModelFill, ModelJob } from '@deepbuild/conformance';
@@ -38,7 +37,8 @@ const counted = (n: unknown): n is number => Number.isSafeInteger(n) && (n as nu
 const basePath = (endpoint: string): string => new URL(endpoint).pathname.replace(/\/+$/, '');
 const overdue = (deadline: number): Failed => ({ failure: 'timed_out', detail: `no answer within ${deadline} ms` });
 
-function send(at: ServiceAt, method: 'GET' | 'POST', path: string, headers: Record<string, string>, body: string | undefined, ms: number): Promise<{ status: number; text: string } | Failed> {
+async function send(at: ServiceAt, method: 'GET' | 'POST', path: string, headers: Record<string, string>, body: string | undefined, ms: number): Promise<{ status: number; text: string } | Failed> {
+  const { request } = await import('node:http');
   return new Promise((resolve) => {
     let settled = false;
     const settle = (out: { status: number; text: string } | Failed): void => {
