@@ -1,0 +1,46 @@
+The suite at the base, ded4ab3592, on 2026-12-11, macOS on Apple silicon, the machine shared with other sessions.
+
+Build, through the lease, in this worktree's own target/:
+  export PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60
+  scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+  exit 0; "Finished `dev` profile [unoptimized] target(s) in 13m 56s"
+
+Suite: INCONCLUSIVE, not run. Two tries, 55 min of waiting in all, and no test grant came:
+  node scripts/throttle.mjs test --wait 30 -- env NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/5327 --no-file-parallelism
+  INCONCLUSIVE no grant: no test grant came within 30 min
+  (the same with --wait 25)
+  INCONCLUSIVE no grant: no test grant came within 25 min
+The vitest file has not run at the base. Its count is the same rule the probe below applied to the same binary's frame
+of the same scenario, so it is expected to fail with
+  pixels outside the material's hue, by hue {"0°":1418,"30°":422,...}; the first: ...: expected 7806 to be 0
+after its guard passes (233,993 pixels in the material's hue, at least 153,600 needed). That is a reading of the
+probe, not of the test; rerun the suite when a grant comes and replace this note with its output.
+
+Typecheck:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/5327/tsconfig.json
+  exit 0
+
+Probes before the test was written, the same binary, one deep-show run each (the issue's scenario: deep_show, then
+{call: 'eval', doc, t: 0, pixels: true}; the frame read from <tmp>/blind-5327-*/<sha[0:2]>/<sha[2:]>), counted by
+the README's rule and by variants of it:
+
+  The sawtooth plate (this test's fixture): 640 × 480 RGBA PNG, 64,278 white background pixels, the plate in slate
+  around hue 220° (the frame's centre pixel rgb(117, 120, 127)); saturated magenta, red, yellow and cyan pixels
+  scattered over its far right half. The eval's frame_ms 132.9; the run 2.8 to 10.6 s.
+    chroma >= 32, hue > 15° from 220°:  7,806 outside the material's hue; 233,993 in it   (the README's rule)
+    chroma >= 16, hue > 30°:            8,231
+    chroma >= 24, hue > 30°:            8,008
+    chroma >= 32, hue > 30°:            7,696
+    chroma >= 48, hue > 30°:            5,767
+    chroma >= 64, hue > 30°:            5,390
+    the README rule's 7,806 by 30° hue band, as the test prints them (most magenta at 270° to 300° and red at 330°
+    to 30°): 0°: 1,418, 30°: 422, 60°: 118, 90°: 4, 120°: 3, 150°: 376, 180°: 7, 210°: 3, 240°: 245, 270°: 2,551,
+    300°: 352, 330°: 2,307
+
+  #969's un-eroded ridges plate (RIDGES in tests/acceptance/969/helpers.ts, 256 × 256 m at 1 m, the same camera),
+  the issue's control that "gives none": 92,195 white background pixels, no pixel of chroma above 12.
+    every variant above: 0 outside the material's hue; 214,872 in it by the README's rule
+
+  The sawtooth plate given a material@1 of base_color [0.55, 0.42, 0.22, 1] (a sand, to match the issue's word) draws
+  black with the scene's lights as they are (no light item), so the test keeps the issue's reproduction: no material,
+  the look's muted role.
