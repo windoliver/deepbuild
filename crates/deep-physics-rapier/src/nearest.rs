@@ -139,6 +139,7 @@ impl Rapier {
                 .total_cmp(&b.distance)
                 .then(a.rank.cmp(&b.rank))
                 .then(a.index.cmp(&b.index))
+                .then_with(|| self.body_of(a).cmp(self.body_of(b)))
         });
         found.truncate(n);
         Some(found)
