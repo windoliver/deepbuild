@@ -35,12 +35,14 @@ mod color;
 mod drawn;
 mod increased;
 mod lit;
+mod pairs;
 
 pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
 use color::{delta, encode, lab, luminance, ratio};
 use increased::increased;
 pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
+pub use pairs::status_pairs;
 
 use std::collections::BTreeMap;
 
@@ -248,6 +250,22 @@ pub struct Look {
     /// #1592: the status marks as the chrome draws them, when the look gives them.
     pub marks: Option<Marks>,
     pub increased: Option<Increased>,
+}
+
+impl Look {
+    pub fn palette(&self, theme: &str) -> &Palette {
+        match theme {
+            "dark" => &self.dark,
+            _ => &self.light,
+        }
+    }
+}
+
+pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
+    match doc.get("look").and_then(|l| l.get("theme")) {
+        Some(Value::String(t)) if t == "dark" => "dark",
+        _ => "light",
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1233,26 +1251,8 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     let everywhere = (at == Distance::Everywhere)
         .then_some(look.status.as_ref())
         .flatten();
-    let themed = |theme: &str| {
-        def.get("themes")
-            .and_then(|t| t.get(theme)?.get("status"))
-            .is_some()
-    };
-    if let Some(status) = everywhere.filter(|_| themed("light") || themed("dark")) {
-        for theme in ["light", "dark"] {
-            if let Some((pair, distance)) = status
-                .nearest_pair(theme)
-                .filter(|(_, d)| *d < status.min_distance)
-            {
-                return Err(Refusal::StatusPair {
-                    theme,
-                    pair,
-                    distance,
-                });
-            }
-        }
-    }
     if let Some(status) = everywhere {
+        status_pairs(status)?;
         for (name, palette) in [("light", &look.light), ("dark", &look.dark)] {
             for (role, color) in palette.iter().filter(|(r, _)| *r != "ground") {
                 if let Some((state, distance)) = clash_in(*color, status, name) {
