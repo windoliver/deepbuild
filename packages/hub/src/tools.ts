@@ -2,8 +2,8 @@
 // validators of the model APIs agents use take (every property required, an optional one nullable, no lengths or
 // ranges), and the hub's strict check of a call's arguments against it. Their descriptions come from tools.json,
 // which scripts/skill.mjs generates from the design's Building blocks table with the skill.
-import { readFileSync } from 'node:fs';
 import { activePlant, refuse, Refused } from './wire.js';
+const { readFileSync } = process.getBuiltinModule('node:fs');
 
 type Obj = Record<string, unknown>;
 type Schema = Obj;

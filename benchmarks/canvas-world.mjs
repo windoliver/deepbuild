@@ -26,11 +26,16 @@ const TESTS = {
   'tests/acceptance/212-redraft-3975/ac9-worker-buffers.test.ts': '#212.bc3751ef',
   'tests/acceptance/1467/budget.test.ts': '#1467.41fa94ba',
   'tests/acceptance/953-redraft-3442/budget.test.ts': '#953.7fa9a285',
+  'tests/acceptance/2677/start-footprint.test.ts': '#2677.03b2bfc7',
+  'tests/acceptance/2677/sessions.test.ts': ['#2677.e639eba5', '#2677.1f2fb669'],
+  'tests/acceptance/2677/feeds.test.ts': '#2677.e408f3bf',
 };
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The test's verdict: PASS only when its one test passed and none failed, else the state its failure opens with. */
 function verdictOf(code, output) {
+  const held = /\[((INCONCLUSIVE|BLOCKED|INVALID)\b.*)\]\s*$/m.exec(output);
+  if (held) return { status: held[2], reason: held[1] };
   if (code === 0 && /^ℹ pass 1$/m.test(output) && /^ℹ fail 0$/m.test(output)) return { status: 'PASS', reason: 'the test passed: all five runs within 1.20 times the reference record\'s time (empty for cells, 1,000 run events for deep_status) on a reference Mac' };
   if (code === 0 && /^\s*Tests\s+\d+ passed/m.test(output)) return { status: 'PASS', reason: 'the test passed: all five runs within its limit on a reference Mac' };
   const message = /AssertionError[^:]*: (.+)/.exec(output)?.[1] ?? /Error: (.+)/.exec(output)?.[1] ?? `the test exited ${code}`;
@@ -46,18 +51,19 @@ function judge(current) {
   return { status, targets: { [criterion]: { status, reason } }, reason: `${criterion}: ${reason}` };
 }
 
-const mode = process.argv[2];
+const [mode, only] = process.argv.slice(2);
+const criteria = [TESTS[mode] ?? []].flat();
 if (mode === 'judge' && process.argv.length === 3) {
   try { console.log(JSON.stringify(judge(JSON.parse(readFileSync(0, 'utf8'))?.current))); }
   catch (error) { console.log(JSON.stringify({ status: 'BLOCKED', targets: {}, reason: `invalid judge input: ${error.message}` })); }
-} else if (TESTS[mode] && process.argv.length === 3) {
+} else if (only ? criteria.length > 1 && criteria.includes(only) && process.argv.length === 4 : criteria.length === 1 && process.argv.length === 3) {
   // Uncoloured, so the reporter's summary lines read as verdictOf matches them.
   const { FORCE_COLOR, ...env } = process.env;
   const [root, file] = [mode.slice(0, mode.lastIndexOf('/')), mode.slice(mode.lastIndexOf('/') + 1)];
-  const args = mode.endsWith('.ts') ? ['node_modules/vitest/vitest.mjs', 'run', '--root', root, file, '--testTimeout=600000'] : ['--test', mode];
+  const args = mode.endsWith('.ts') ? ['node_modules/vitest/vitest.mjs', 'run', '--root', root, file, '--testTimeout=600000', ...(only ? ['-t', only] : [])] : ['--test', mode];
   const ran = spawnSync(process.execPath, args, { cwd: CHECKOUT, env: { ...env, NO_COLOR: '1' }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  console.log(JSON.stringify({ criterion: TESTS[mode], ...verdictOf(ran.status, `${ran.stdout}\n${ran.stderr}`) }));
+  console.log(JSON.stringify({ criterion: only ?? criteria[0], ...verdictOf(ran.status, `${ran.stdout}\n${ran.stderr}`) }));
 } else {
-  console.error(`use ${Object.keys(TESTS).join(' or ')}, or judge (JSON on stdin)`);
+  console.error(`use ${Object.entries(TESTS).map(([file, ids]) => (Array.isArray(ids) ? ids.map((id) => `${file} ${id}`).join(' or ') : file)).join(' or ')}, or judge (JSON on stdin)`);
   process.exitCode = 2;
 }

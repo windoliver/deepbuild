@@ -67,7 +67,7 @@ export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): P
     case 'paseo-owner': return core.paseoOwner(request.meta);
     case 'paseo-app-answer': return core.paseoAppAnswer(request.meta);
     case 'subscribe': return core.subscribe(request.sub, request.after, request.scope);
-    case 'waits': return core.waitsState();
+    case 'waits': return core.waitsState().finally(shedStartup);
     case 'lock-lost': return core.lockLost(request.path);
     case 'host-link': return core.hostLink(request.host, request.state, request.why);
     case 'stop': return core.stop(request.reason);

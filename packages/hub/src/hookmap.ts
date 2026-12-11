@@ -4,7 +4,8 @@
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { ADAPTERS, FOREIGN, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
-import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
+import type { HeldWindows } from '@deepbuild/asks';
+import { planWindowSignature, spentWindows } from '@deepbuild/asks/windows';
 import type { Runner } from '@deepbuild/runner';
 import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
@@ -44,6 +45,7 @@ const ownEvent = (name: string, moment: string): string =>
 
 /** Whether a kind's event must name the session it is about. */
 const aboutSession = new Map<string, boolean>();
+let warming = false;
 const needsSubject = (kind: string): boolean => {
   let needs = aboutSession.get(kind);
   if (needs === undefined) aboutSession.set(kind, (needs = ((getSchema(`${kind}@1`) as { required?: string[] }).required ?? []).includes('subject')));
@@ -210,7 +212,12 @@ export function warm(): void {
   for (const name of new Set(Object.values(ADAPTERS))) newest(name);
   // One request mapped ahead of the first, so the first hook's acknowledgement doesn't wait on compiling its checks.
   const payload = { session_id: 'warm', cwd: '/', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'warm' };
-  mapRequest({ v: 1, agent: 'claude-code', event: 'PreToolUse', seq: '0', id: '00000000000000000000000000', pid: 1, ppid: 1, matched: [], payload }, []);
+  warming = true;
+  try {
+    mapRequest({ v: 1, agent: 'claude-code', event: 'PreToolUse', seq: '0', id: '00000000000000000000000000', pid: 1, ppid: 1, matched: [], payload }, []);
+  } finally {
+    warming = false;
+  }
 }
 
 /** Parses one line. `first` is a connection's first line, the only place a hook request is read. */
@@ -248,7 +255,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const said = caller?.agent;
   const named = request.agent === name ? ownAgent(name) : request.agent;
   const agent = said && said !== ownAgent(name) ? said : request.agent;
-  const scrub = (text: string) => (helperBuilt() ? scrubText(text, { held }) : text && UNSCRUBBED);
+  const scrub = (text: string) => (warming ? text : helperBuilt() ? scrubText(text, { held }) : text && UNSCRUBBED);
   const meta: HookMeta = {
     id: request.id, seq: request.seq, agent, event, session: str(payload.session_id), cwd: str(payload.cwd),
     transcript: str(payload.transcript_path), pid: request.pid, ppid: request.ppid, matched: request.matched,

@@ -1,0 +1,22 @@
+{
+  "crates/deep-hook/src/main.rs": [
+    {
+      "find": [
+        "    let mut input = text.unwrap_or_default();"
+      ],
+      "wrong": [
+        "    let mut input = text.unwrap_or_default();",
+        "    let copies: Vec<String> = (0..5).map(|_| input.clone()).collect();"
+      ]
+    },
+    {
+      "find": [
+        "            eprint!(\"{stderr}\");"
+      ],
+      "wrong": [
+        "            eprint!(\"{stderr}\");",
+        "            std::hint::black_box(&copies);"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,6 @@
 // What crosses the socket and the threads: every socket line is one JSON object with `v`, and every refusal
 // is error@3's shape. Shared by the main thread, the parser workers and the core.
 import { execFile } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
 import { ulid as eventId } from '@deepbuild/record/ids';
 export { ulidTime } from '@deepbuild/record/ids';
 
@@ -91,11 +90,11 @@ export const startOf = (pid: number): Promise<string | undefined> => new Promise
 });
 
 /** Preserve the hook clock's normalization, then use the database-free event-ID entry. */
-export function ulid(ms: number, hex = randomBytes(10).toString('hex')): string {
+export function ulid(ms: number, hex = process.getBuiltinModule('node:crypto').randomBytes(10).toString('hex')): string {
   return eventId(Math.max(0, Math.floor(ms)), hex);
 }
 /** A ULID at `ms` whose random part is a hash of `key`, so the same source always gets the same ID and the record holds it once. */
-export const derivedId = (ms: number, key: string): string => ulid(ms, createHash('sha256').update(key).digest('hex').slice(0, 20));
+export const derivedId = (ms: number, key: string): string => ulid(ms, process.getBuiltinModule('node:crypto').createHash('sha256').update(key).digest('hex').slice(0, 20));
 
 /** An event a hook request maps to, its data held to its kind's catalogue fields; the core fills the counters. */
 export interface Draft { kind: string; v: number; id: string; ts: number; seq?: string; subject?: string; data: Record<string, unknown>; fill?: 'msg' | 'turn' | 'loads'; queued?: boolean }
@@ -277,7 +276,7 @@ export function signature(what: string, text: string, cwd = ''): string {
   let plain = cwd ? text.replaceAll(cwd, '<cwd>') : text;
   plain = plain.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>').replace(/\b(toolu|msg|req)_[0-9A-Za-z]+/g, '<id>')
     .replace(/\b[0-9a-f]{8,}\b/gi, '<hex>').replace(/\d{4,}/g, '<n>');
-  return `sig:${createHash('sha256').update(`${what}\0${plain}`).digest('hex').slice(0, 16)}`;
+  return `sig:${process.getBuiltinModule('node:crypto').createHash('sha256').update(`${what}\0${plain}`).digest('hex').slice(0, 16)}`;
 }
 
 /** What the agent gets of the extensions' joined tool.before reply (#350): their denies and their context blocks. */

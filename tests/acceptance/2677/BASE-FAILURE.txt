@@ -1,0 +1,258 @@
+Acceptance tests for #2677 at the base 1c55869618, written blind, run under node scripts/throttle.mjs test --wait 60 on a Mac17,10 (macOS 27.2, 26B8119) with Node v26.14.0; the repo pins 24.22.0, and an idle deep mcp read 19.78 MB under 24.22.0 and 19.11 MB under 26.14.0 in a probe, so the version moves no verdict.
+
+What the base shows, by criterion:
+- #2677.03b2bfc7 FAIL for the expected reason: footprint 136.27 MB at the median of five starts (limit 82 MB), peaks 169.30 to 186.57 MB (limit 96 MB).
+- #2677.e639eba5 idle deep mcp: skipped INCONCLUSIVE, the gate reading the Mac off mains power at that moment; the reading is over all three limits (20.20 MB at the median against 16.5 MB, 7.3 MB over an empty Node against 4 MB, peak 20.29 MB against 19 MB). Thirty sessions PASS at the base: setup writes deep-hook's own mcp (#3504), under 6 MB a session.
+- #2677.1f2fb669 waiters PASS at the base (1.47 to 1.51 MB, limit 5 MB); the PostToolUse deep-hook FAILS for the expected reason: 7.24 MB at the median (limit 6 MB).
+- #2677.e408f3bf the 1 GB feed PASSES at the base (peaks 38.13 and 38.23 MB, limit 64 MB; #2654's line cap). The archive test has no base reading: run 1 BLOCKED (the copy worker found no deep-evidence under target/), run 2 BLOCKED (the base hub did copy the 100 MB transcript at its start, transcript.archived with 100,042,569 bytes, but the test compared the archive's session: handle wrongly), run 3 of the fixed test got no grant within the hour and is INCONCLUSIVE.
+- #2677.353de900, #2677.74e9c19e, #2677.0503d5e2 are held by a task of benchmarks/budgets.json, not run here (5,000 cycles take about 90 minutes).
+
+=== Run 1: the whole suite, Dec 10 about 15:40 to 16:00 (deep-evidence not built under target/ for this run) ===
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2677-b7696b/agent-a1880789a2c563a6d
+
+stdout | tests/acceptance/2677/sessions.test.ts > #2677.e639eba5 an idle deep mcp, after initialize and tools/list, holds at most 16.5 MB, at most 4 MB more than a Node process that loads nothing, and peaks at most 19 MB, at the median of five runs
+#2677.e639eba5 idle deep mcp (/opt/homebrew/Cellar/node/26.14.0/bin/node ~/dev/claude-worktrees/github-issue-2677-b7696b/agent-a1880789a2c563a6d/packages/cli/dist/main.js mcp) on Mac17,10, macOS 27.2 (26B8119), one-minute load 140.22:
+run 1: deep mcp 31005 (16 tools listed) 19.66 MB, peak 19.76 MB; a Node process that loads nothing 12.88 MB
+run 2: deep mcp 33518 (16 tools listed) 20.29 MB, peak 20.29 MB; a Node process that loads nothing 12.77 MB
+run 3: deep mcp 35767 (16 tools listed) 20.20 MB, peak 20.20 MB; a Node process that loads nothing 12.91 MB
+run 4: deep mcp 37783 (16 tools listed) 20.35 MB, peak 20.35 MB; a Node process that loads nothing 13.06 MB
+run 5: deep mcp 40224 (16 tools listed) 20.34 MB, peak 20.34 MB; a Node process that loads nothing 13.44 MB
+
+ ↓ tests/acceptance/2677/sessions.test.ts > #2677.e639eba5 an idle deep mcp, after initialize and tools/list, holds at most 16.5 MB, at most 4 MB more than a Node process that loads nothing, and peaks at most 19 MB, at the median of five runs 384427ms [INCONCLUSIVE (a reading only: the machine is not on mains power): run 1: deep mcp 31005 (16 tools listed) 19.66 MB, peak 19.76 MB; a Node process that loads nothing 12.88 MB; run 2: deep mcp 33518 (16 tools listed) 20.29 MB, peak 20.29 MB; a Node process that loads nothing 12.77 MB; run 3: deep mcp 35767 (16 tools listed) 20.20 MB, peak 20.20 MB; a Node process that loads nothing 12.91 MB; run 4: deep mcp 37783 (16 tools listed) 20.35 MB, peak 20.35 MB; a Node process that loads nothing 13.06 MB; run 5: deep mcp 40224 (16 tools listed) 20.34 MB, peak 20.34 MB; a Node process that loads nothing 13.44 MB]
+stdout | tests/acceptance/2677/sessions.test.ts > #2677.e639eba5 with 30 sessions attached at once, each session past the first adds under 20 MB to the summed footprint of its own processes, the deep mcp, deep mcp actions and waiter deep setup writes for it
+#2677.e639eba5 on Mac17,10, macOS 27.2 (26B8119), one-minute load 205.34, one session (hub 123.75 MB):
+session 1 deep mcp 42632: 2.82 MB (a Node process that loads nothing: 13.04 MB)
+session 1 deep mcp actions 42684: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 1 waiter 42803: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+thirty sessions (hub 141.87 MB):
+session 1 deep mcp 42632: 2.82 MB (a Node process that loads nothing: 13.04 MB)
+session 1 deep mcp actions 42684: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 1 waiter 42803: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 2 deep mcp 43788: 2.88 MB (a Node process that loads nothing: 13.04 MB)
+session 2 deep mcp actions 43890: 1.59 MB (a Node process that loads nothing: 13.04 MB)
+session 2 waiter 44073: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 3 deep mcp 43835: 2.98 MB (a Node process that loads nothing: 13.04 MB)
+session 3 deep mcp actions 44108: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 3 waiter 44368: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 4 deep mcp 43794: 2.93 MB (a Node process that loads nothing: 13.04 MB)
+session 4 deep mcp actions 44105: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 4 waiter 44366: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 5 deep mcp 43833: 2.97 MB (a Node process that loads nothing: 13.04 MB)
+session 5 deep mcp actions 44008: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 5 waiter 44271: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 6 deep mcp 43791: 2.90 MB (a Node process that loads nothing: 13.04 MB)
+session 6 deep mcp actions 43897: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 6 waiter 44072: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 7 deep mcp 44567: 2.72 MB (a Node process that loads nothing: 13.04 MB)
+session 7 deep mcp actions 44696: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 7 waiter 44960: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 8 deep mcp 44613: 2.92 MB (a Node process that loads nothing: 13.04 MB)
+session 8 deep mcp actions 44887: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 8 waiter 45110: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 9 deep mcp 44581: 2.85 MB (a Node process that loads nothing: 13.04 MB)
+session 9 deep mcp actions 44756: 1.59 MB (a Node process that loads nothing: 13.04 MB)
+session 9 waiter 45019: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 10 deep mcp 44610: 2.90 MB (a Node process that loads nothing: 13.04 MB)
+session 10 deep mcp actions 44751: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 10 waiter 44962: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 11 deep mcp 44583: 2.70 MB (a Node process that loads nothing: 13.04 MB)
+session 11 deep mcp actions 44720: 1.59 MB (a Node process that loads nothing: 13.04 MB)
+session 11 waiter 44958: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 12 deep mcp 45745: 2.90 MB (a Node process that loads nothing: 13.04 MB)
+session 12 deep mcp actions 45849: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 12 waiter 45940: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 13 deep mcp 45824: 2.87 MB (a Node process that loads nothing: 13.04 MB)
+session 13 deep mcp actions 46139: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 13 waiter 46304: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 14 deep mcp 45778: 2.90 MB (a Node process that loads nothing: 13.04 MB)
+session 14 deep mcp actions 45955: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 14 waiter 46114: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 15 deep mcp 45780: 2.82 MB (a Node process that loads nothing: 13.04 MB)
+session 15 deep mcp actions 45957: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 15 waiter 46113: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 16 deep mcp 45826: 2.75 MB (a Node process that loads nothing: 13.04 MB)
+session 16 deep mcp actions 46135: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 16 waiter 46298: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 17 deep mcp 46778: 2.87 MB (a Node process that loads nothing: 13.04 MB)
+session 17 deep mcp actions 47036: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 17 waiter 47123: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 18 deep mcp 46654: 2.82 MB (a Node process that loads nothing: 13.04 MB)
+session 18 deep mcp actions 46727: 1.59 MB (a Node process that loads nothing: 13.04 MB)
+session 18 waiter 46915: 1.47 MB (a Node process that loads nothing: 13.04 MB)
+session 19 deep mcp 46678: 2.77 MB (a Node process that loads nothing: 13.04 MB)
+session 19 deep mcp actions 46773: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 19 waiter 46905: 1.47 MB (a Node process that loads nothing: 13.04 MB)
+session 20 deep mcp 46663: 2.69 MB (a Node process that loads nothing: 13.04 MB)
+session 20 deep mcp actions 46772: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 20 waiter 46910: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 21 deep mcp 46799: 2.70 MB (a Node process that loads nothing: 13.04 MB)
+session 21 deep mcp actions 47145: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 21 waiter 47233: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 22 deep mcp 47625: 2.88 MB (a Node process that loads nothing: 13.04 MB)
+session 22 deep mcp actions 47799: 1.64 MB (a Node process that loads nothing: 13.04 MB)
+session 22 waiter 48210: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 23 deep mcp 47624: 2.90 MB (a Node process that loads nothing: 13.04 MB)
+session 23 deep mcp actions 47752: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 23 waiter 48175: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 24 deep mcp 47635: 2.69 MB (a Node process that loads nothing: 13.04 MB)
+session 24 deep mcp actions 47870: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 24 waiter 48212: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 25 deep mcp 47623: 2.88 MB (a Node process that loads nothing: 13.04 MB)
+session 25 deep mcp actions 47826: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 25 waiter 48209: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 26 deep mcp 47634: 2.93 MB (a Node process that loads nothing: 13.04 MB)
+session 26 deep mcp actions 47871: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 26 waiter 48208: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 27 deep mcp 48694: 2.90 MB (a Node process that loads nothing: 13.04 MB)
+session 27 deep mcp actions 48873: 1.62 MB (a Node process that loads nothing: 13.04 MB)
+session 27 waiter 49116: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 28 deep mcp 48664: 2.92 MB (a Node process that loads nothing: 13.04 MB)
+session 28 deep mcp actions 48829: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 28 waiter 49088: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+session 29 deep mcp 48761: 2.87 MB (a Node process that loads nothing: 13.04 MB)
+session 29 deep mcp actions 48916: 1.61 MB (a Node process that loads nothing: 13.04 MB)
+session 29 waiter 49113: 1.51 MB (a Node process that loads nothing: 13.04 MB)
+session 30 deep mcp 48707: 2.69 MB (a Node process that loads nothing: 13.04 MB)
+session 30 deep mcp actions 48879: 1.57 MB (a Node process that loads nothing: 13.04 MB)
+session 30 waiter 49114: 1.49 MB (a Node process that loads nothing: 13.04 MB)
+
+ ✓ tests/acceptance/2677/sessions.test.ts > #2677.e639eba5 with 30 sessions attached at once, each session past the first adds under 20 MB to the summed footprint of its own processes, the deep mcp, deep mcp actions and waiter deep setup writes for it 26813ms
+stdout | tests/acceptance/2677/sessions.test.ts > #2677.1f2fb669 a waiter holds under 5 MB while it waits, read for each of 30 sessions attached at once
+#2677.1f2fb669 on Mac17,10, macOS 27.2 (26B8119), one-minute load 205.34:
+session 1 waiter 42803: waiting, 1.51 MB
+session 2 waiter 44073: waiting, 1.51 MB
+session 3 waiter 44368: waiting, 1.51 MB
+session 4 waiter 44366: waiting, 1.49 MB
+session 5 waiter 44271: waiting, 1.49 MB
+session 6 waiter 44072: waiting, 1.49 MB
+session 7 waiter 44960: waiting, 1.51 MB
+session 8 waiter 45110: waiting, 1.49 MB
+session 9 waiter 45019: waiting, 1.51 MB
+session 10 waiter 44962: waiting, 1.49 MB
+session 11 waiter 44958: waiting, 1.51 MB
+session 12 waiter 45940: waiting, 1.49 MB
+session 13 waiter 46304: waiting, 1.49 MB
+session 14 waiter 46114: waiting, 1.49 MB
+session 15 waiter 46113: waiting, 1.49 MB
+session 16 waiter 46298: waiting, 1.49 MB
+session 17 waiter 47123: waiting, 1.49 MB
+session 18 waiter 46915: waiting, 1.47 MB
+session 19 waiter 46905: waiting, 1.47 MB
+session 20 waiter 46910: waiting, 1.49 MB
+session 21 waiter 47233: waiting, 1.49 MB
+session 22 waiter 48210: waiting, 1.49 MB
+session 23 waiter 48175: waiting, 1.49 MB
+session 24 waiter 48212: waiting, 1.49 MB
+session 25 waiter 48209: waiting, 1.49 MB
+session 26 waiter 48208: waiting, 1.49 MB
+session 27 waiter 49116: waiting, 1.49 MB
+session 28 waiter 49088: waiting, 1.49 MB
+session 29 waiter 49113: waiting, 1.51 MB
+session 30 waiter 49114: waiting, 1.49 MB
+
+ ✓ tests/acceptance/2677/sessions.test.ts > #2677.1f2fb669 a waiter holds under 5 MB while it waits, read for each of 30 sessions attached at once 310ms
+stdout | tests/acceptance/2677/sessions.test.ts > #2677.1f2fb669 deep-hook, run as deep setup writes it for PostToolUse, peaks under 6 MB for a call with 1 MiB of output, at the median of five runs
+#2677.1f2fb669 PostToolUse with 1048576 bytes of output through `exec '~/dev/claude-worktrees/github-issue-2677-b7696b/agent-a1880789a2c563a6d/target/release/deep-hook' claude-code PostToolUse` on Mac17,10, macOS 27.2 (26B8119), one-minute load 205.34:
+run 1: exit 0, peak 8.29 MB
+run 2: exit 0, peak 8.27 MB
+run 3: exit 0, peak 7.19 MB
+run 4: exit 0, peak 7.18 MB
+run 5: exit 0, peak 7.24 MB
+
+ × tests/acceptance/2677/sessions.test.ts > #2677.1f2fb669 deep-hook, run as deep setup writes it for PostToolUse, peaks under 6 MB for a call with 1 MiB of output, at the median of five runs 733ms
+   → deep-hook peaked at 7.24 MB at the median for a PostToolUse with 1 MiB of output, 1.24 MB over the limit of under 6.00 MB: run 1: exit 0, peak 8.29 MB; run 2: exit 0, peak 8.27 MB; run 3: exit 0, peak 7.19 MB; run 4: exit 0, peak 7.18 MB; run 5: exit 0, peak 7.24 MB: expected 7242160 to be less than 6000000
+stdout | tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf deep mcp fed 1 GB with no newline stays under 64 MB of physical footprint, its peak included, and answers a tools/list after it
+#2677.e408f3bf on Mac17,10, macOS 27.2 (26B8119), one-minute load 203.87: fed 1000.00 MB with no newline in 0.7 s; deep mcp 54057 peaked at 38.13 MB; it said 
+
+ ✓ tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf deep mcp fed 1 GB with no newline stays under 64 MB of physical footprint, its peak included, and answers a tools/list after it 973ms
+ × tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf an archive pass over a 100 MB transcript that gained 1 MB raises the hub's resident memory by under 64 MB 606212ms
+   → BLOCKED: the pass at the hub's start: no transcript.archived for session 814c8a0f-c2f0-45ca-a306-6d7d5da1a6bd past 0 bytes within 10 minutes
+stdout | tests/acceptance/2677/start-footprint.test.ts > #2677.03b2bfc7 after a start on #16's 30-day record the hub's physical footprint is at most 82 MB and its peak at most 96 MB, at the median of five runs
+#2677.03b2bfc7 on Mac17,10, macOS 27.2 (26B8119), one-minute load 83.23, a record of 90600 events over 30 days, read 15 s after deep hub start --root returned:
+run 1: hub 18962 footprint 159.68 MB, peak 174.70 MB
+run 2: hub 27868 footprint 142.92 MB, peak 186.57 MB
+run 3: hub 37949 footprint 136.27 MB, peak 169.30 MB
+run 4: hub 48262 footprint 133.74 MB, peak 183.19 MB
+run 5: hub 57471 footprint 129.60 MB, peak 177.64 MB
+
+ × tests/acceptance/2677/start-footprint.test.ts > #2677.03b2bfc7 after a start on #16's 30-day record the hub's physical footprint is at most 82 MB and its peak at most 96 MB, at the median of five runs 135903ms
+   → the hub's footprint at the median of five starts is 136.27 MB, 54.27 MB over the limit of 82.00 MB: run 1: hub 18962 footprint 159.68 MB, peak 174.70 MB; run 2: hub 27868 footprint 142.92 MB, peak 186.57 MB; run 3: hub 37949 footprint 136.27 MB, peak 169.30 MB; run 4: hub 48262 footprint 133.74 MB, peak 183.19 MB; run 5: hub 57471 footprint 129.60 MB, peak 177.64 MB: expected 136266792 to be less than or equal to 82000000
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf an archive pass over a 100 MB transcript that gained 1 MB raises the hub's resident memory by under 64 MB
+Error: BLOCKED: the pass at the hub's start: no transcript.archived for session 814c8a0f-c2f0-45ca-a306-6d7d5da1a6bd past 0 bytes within 10 minutes
+ ❯ copyPast tests/acceptance/2677/feeds.test.ts:154:11
+    153|       if (found !== undefined) return found;
+    154|     }
+    155|     throw Error(`BLOCKED: ${what}: no transcript.archived for session …
+       |     ^
+    156|   };
+    157|   await fire('SessionStart', { source: 'resume' });
+ ❯ tests/acceptance/2677/feeds.test.ts:157:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/2677/sessions.test.ts > #2677.1f2fb669 deep-hook, run as deep setup writes it for PostToolUse, peaks under 6 MB for a call with 1 MiB of output, at the median of five runs
+AssertionError: deep-hook peaked at 7.24 MB at the median for a PostToolUse with 1 MiB of output, 1.24 MB over the limit of under 6.00 MB: run 1: exit 0, peak 8.29 MB; run 2: exit 0, peak 8.27 MB; run 3: exit 0, peak 7.19 MB; run 4: exit 0, peak 7.18 MB; run 5: exit 0, peak 7.24 MB: expected 7242160 to be less than 6000000
+ ❯ tests/acceptance/2677/sessions.test.ts:196:203
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/2677/start-footprint.test.ts > #2677.03b2bfc7 after a start on #16's 30-day record the hub's physical footprint is at most 82 MB and its peak at most 96 MB, at the median of five runs
+AssertionError: the hub's footprint at the median of five starts is 136.27 MB, 54.27 MB over the limit of 82.00 MB: run 1: hub 18962 footprint 159.68 MB, peak 174.70 MB; run 2: hub 27868 footprint 142.92 MB, peak 186.57 MB; run 3: hub 37949 footprint 136.27 MB, peak 169.30 MB; run 4: hub 48262 footprint 133.74 MB, peak 183.19 MB; run 5: hub 57471 footprint 129.60 MB, peak 177.64 MB: expected 136266792 to be less than or equal to 82000000
+ ❯ tests/acceptance/2677/start-footprint.test.ts:94:203
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed | 3 passed | 1 skipped (7)
+   Start at  15:38:22
+   Duration  1163.60s (tests 100%)
+
+RUN-EXIT 1
+
+=== Run 2: feeds.test.ts after building deep-evidence and checking for it, Dec 10 about 16:36 to 16:47 ===
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2677-b7696b/agent-a1880789a2c563a6d
+
+stdout | tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf deep mcp fed 1 GB with no newline stays under 64 MB of physical footprint, its peak included, and answers a tools/list after it
+#2677.e408f3bf on Mac17,10, macOS 27.2 (26B8119), Node v26.14.0, one-minute load 97.58: fed 1000.00 MB with no newline in 1.6 s; deep mcp 30062 peaked at 38.23 MB; it said 
+
+ ✓ tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf deep mcp fed 1 GB with no newline stays under 64 MB of physical footprint, its peak included, and answers a tools/list after it 2163ms
+ × tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf an archive pass over a 100 MB transcript that gained 1 MB raises the hub's resident memory by under 64 MB 606625ms
+   → BLOCKED: the pass at the hub's start: no transcript.archived for session 15093706-4204-4c4e-b093-2a3cea8b14cb past 0 bytes within 10 minutes
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2677/feeds.test.ts > #2677.e408f3bf an archive pass over a 100 MB transcript that gained 1 MB raises the hub's resident memory by under 64 MB
+Error: BLOCKED: the pass at the hub's start: no transcript.archived for session 15093706-4204-4c4e-b093-2a3cea8b14cb past 0 bytes within 10 minutes
+ ❯ copyPast tests/acceptance/2677/feeds.test.ts:155:11
+    153|       if (found !== undefined) return found;
+    154|     }
+    155|     throw Error(`BLOCKED: ${what}: no transcript.archived for session …
+       |           ^
+    156|   };
+    157|   await fire('SessionStart', { source: 'resume' });
+ ❯ tests/acceptance/2677/feeds.test.ts:158:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  16:36:05
+   Duration  611.57s (tests 100%)
+
+RUN-EXIT 1
+
+=== Run 3: the archive test after matching the archive's session: handle; it waited for a test grant from about 16:47 and was stopped by its PID at 17:14 with no grant, so it never ran (exit 143) ===
+
+RUN-EXIT 143
+

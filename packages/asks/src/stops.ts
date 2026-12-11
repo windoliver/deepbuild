@@ -5,7 +5,8 @@ import type { AdapterRegistry } from '@deepbuild/adapters';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { isObj } from './model.js';
-import type { Ask, HeldWindows, Obj, WindowReading, WindowReadings } from './model.js';
+import { spentWindows } from './windows.js';
+import type { Ask, HeldWindows, Obj } from './model.js';
 
 /** How old a stop may be, by deep-hook's stamp, when the core sees it, for an automatic continue (design: 10 minutes). */
 export const CONTINUE_WINDOW = 10 * 60_000;
@@ -107,9 +108,6 @@ export function signInText(agent: string, lapsed: boolean): { question: string; 
   };
 }
 
-export const planWindowSignature = (account: string): string => `sig:${sha256Hex(new TextEncoder().encode(`plan-window:${account}`)).slice(0, 16)}`;
-export const spentWindows = (windows: WindowReadings, now: number, share: number): [string, WindowReading][] =>
-  [...windows].filter(([, w]) => w.resets !== null && w.resets > now && w.used >= share).sort(([, a], [, b]) => a.resets! - b.resets!);
 export const windowHasRoomSince = (held: HeldWindows | undefined, since: number, now: number): boolean => {
   const read = [...(held?.readings ?? [])];
   return read.some(([, w]) => w.at > since) && spentWindows(read, now, held!.share).length === 0;

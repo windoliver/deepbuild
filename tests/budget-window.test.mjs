@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { dump, ended, fileIssue, fixture, followUps, fullWindow, hold, holder, issue, launch, logLines, LONG, marked, openWindow, recordOf, REGRESSED, sandbox, started, until } from './acceptance/1116/helpers.mjs';
+import { budgets, dump, ended, fileIssue, fixture, followUps, fullWindow, hold, holder, issue, launch, logLines, LONG, marked, openWindow, recordOf, REGRESSED, sandbox, started, until } from './acceptance/1116/helpers.mjs';
 
 test('a build whose grant wait is shorter than the window still starts when the window ends', LONG, async (t) => {
   const box = sandbox(t);
@@ -207,4 +207,25 @@ test('with chosen commits, a task the chosen commit adds runs with no merge-base
   assert.notEqual(row?.state, 'BLOCKED', `the task the commit adds was run on a merge base that lacks it\n${dump(box, run)}`);
   assert.equal(row?.sides?.base, null, dump(box, run));
   assert.deepEqual(recordOf(box, adding).unmeasured, [], dump(box, run));
+});
+
+test('a task judged only by its targets runs its command once in a window, and its judge gives its row (#2677)', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9316, repo = fixture(box);
+  openIssue(box, number, true);
+  const first = await fullWindow(box, repo, { ms: SLOW });
+  assert.match(first.stdout, /PASS budget-window: the first window on this machine marks/, dump(box, first));
+  const runs = join(box.dir, 'once-runs');
+  const once = `import { appendFileSync, readFileSync } from 'node:fs';
+if (process.argv[2] === 'judge') console.log(JSON.stringify({ status: 'FAIL', reason: 'grew ' + JSON.parse(readFileSync(0, 'utf8')).current.grew + ' over its target' }));
+else { appendFileSync(${JSON.stringify(runs)}, 'run\\n'); console.log(JSON.stringify({ grew: 7 })); }
+`;
+  const alone = { id: 'fixture-once', command: ['node', 'once.mjs'], margin: 0.5, limits: {}, targets: { grew: 0 }, targetsOnly: true, initialReason: 'Fixture for #2677.' };
+  repo.branch('a', repo.r1, number, { 'once.mjs': once, 'benchmarks/budgets.json': `${JSON.stringify({ tasks: [...JSON.parse(budgets()).tasks, alone] }, null, 2)}\n` });
+  const adding = repo.merge('a', number);
+  const run = await fullWindow(box, repo, { ms: SLOW });
+  const row = recordOf(box, adding)?.tests.find(({ id }) => id === 'fixture-once');
+  assert.equal(readFileSync(runs, 'utf8'), 'run\n', `the task's command ran other than once\n${dump(box, run)}`);
+  assert.equal(row?.state, 'FAIL', dump(box, run));
+  assert.match(row.note, /targets: grew 7 over its target/, dump(box, run));
 });

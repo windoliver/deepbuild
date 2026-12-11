@@ -54,7 +54,8 @@ export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, 
 import { askSource, doneYamlAsks, holdMsFor, over, readJson } from './settings.js';
 export { askSources, draftAskSettings, yourHoldMs } from './settings.js';
 import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, unpin, windowHasRoomSince, type Continued, type Stop } from './stops.js';
-export { planWindowSignature, signInAgentOf, signInSignature, spentWindows } from './stops.js';
+export { signInAgentOf, signInSignature } from './stops.js';
+export { planWindowSignature, spentWindows } from './windows.js';
 import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS } from './answers.js';
 export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';

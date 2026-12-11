@@ -1,5 +1,5 @@
 // Verdicts into the record: each one a new verdict.made event from the core, never an edit of a row.
-import { ulid } from '@deepbuild/record';
+import { ulid } from '@deepbuild/record/ids';
 import type { Connection, RecordStore } from '@deepbuild/record';
 import { staleReason } from './engine.js';
 import type { RecordedVerdict, Verdict } from './types.js';

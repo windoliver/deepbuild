@@ -11,6 +11,7 @@ import { readSinceStart, startReading, unread } from './process-reader.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
 const LAUNCH = ['--memory-reducer-gc-count=0', '--expose-gc'];
+const LAUNCH_ENV = { MallocSpaceEfficient: '1' };
 const DAY = 86_400_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const READINGS = { instructions: 'instructions', cpuMs: 'CPU time', wakeups: 'wakeups', footprintBytes: 'footprint' };
@@ -121,7 +122,7 @@ async function logEnd(app) {
 async function start(home, { env = {}, withinMs = 10_000 } = {}) {
   const socket = join(home, '.deepbuild', 'hub.sock');
   const t0 = performance.now();
-  const hub = spawn(process.execPath, [...LAUNCH, CLI, 'hub', 'run'], { env: { ...process.env, HOME: home, ...env }, stdio: 'ignore' });
+  const hub = spawn(process.execPath, [...LAUNCH, CLI, 'hub', 'run'], { env: { ...process.env, ...LAUNCH_ENV, HOME: home, ...env }, stdio: 'ignore' });
   for (;;) {
     try {
       await exchange(socket);
@@ -247,7 +248,7 @@ const modes = {
     mkdirSync(join(home, '.deepbuild'), { recursive: true });
     writeFileSync(join(home, '.deepbuild', 'rules.json'), readFileSync(new URL('../crates/deep-hook/default-rules.json', import.meta.url)));
     const t0 = performance.now();
-    const hub = spawn(process.execPath, [...LAUNCH, CLI, 'hub', 'run'], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const hub = spawn(process.execPath, [...LAUNCH, CLI, 'hub', 'run'], { env: { ...process.env, ...LAUNCH_ENV, HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
     const ended = new Promise((resolve) => hub.once('exit', resolve));
     let output = '', error = '';
     hub.stderr.on('data', (chunk) => { error += chunk; });

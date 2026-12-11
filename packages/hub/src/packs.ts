@@ -1,11 +1,12 @@
 // Installed data packs (#1820): immutable manifests and license files, pinned by owner/name@version.
 // Downloads and authority live in the library fetch job; this module never calls the network or admits bytes.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, type Hash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalize, isRecord as object, type JsonValue } from '@deepbuild/contracts';
 import { checkPacks, type Canvas, type PackChecks } from './canvas.js';
+import { shedStartup } from './settle.js';
 import { syncPath } from './vfs.js';
 
 type Obj = Record<string, unknown>;
@@ -41,7 +42,7 @@ function local(from: string, path: string): Buffer {
  * Reads a pack folder. The release's own packs name only their `name` and are read as `deepbuild/<name>` (#1720); no
  * other pack is installed under that owner, since the canvas core lists a `deepbuild/` pack as first-party.
  */
-export function readPack(from: string, shipped = false): PackVersion {
+function readManifest(from: string, shipped: boolean): { id: string; version: string; manifest: Obj; assets: PackAsset[] } {
   const m: unknown = JSON.parse(readFileSync(join(from, 'pack.json'), 'utf8'));
   if (shipped && object(m) && m.id === undefined && typeof m.name === 'string') m.id = `${FIRST_PARTY}/${m.name}`;
   if (!object(m) || typeof m.id !== 'string' || !ID.test(m.id) || typeof m.version !== 'string' || !VERSION.test(m.version)) throw Error('pack.json must name owner/name and an exact version');
@@ -52,7 +53,7 @@ export function readPack(from: string, shipped = false): PackVersion {
   for (const a of (m.assets ?? []) as unknown[]) {
     if (!object(a) || typeof a.path !== 'string' || !safe(a.path) || paths.has(a.path) || typeof a.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.size) || Number(a.size) < 0) throw Error(`${m.id}: asset ${object(a) ? String(a.path) : ''} needs a unique relative path, sha256 and size`);
     paths.add(a.path);
-    if (a.url === undefined) { a.hex = local(from, a.path).toString('hex'); continue; }
+    if (a.url === undefined) { a.hex = local(from, a.path); continue; }
     const l = a.license, u = a.upstream;
     if (typeof a.url !== 'string' || !object(l) || typeof l.id !== 'string' || !l.id || typeof l.terms !== 'string' || !l.terms || typeof l.shareable !== 'boolean' || (l.credit !== null && typeof l.credit !== 'string') || !object(u) || typeof u.url !== 'string' || typeof u.version !== 'string' || typeof u.modified !== 'string') throw Error(`${m.id}: ${a.path} needs its URL, license terms and pinned upstream`);
     for (const field of PUBLICATION_FIELDS) if (a[field] !== undefined && (typeof a[field] !== 'string' || !a[field])) throw Error(`${m.id}: ${a.path} names its ${field} as text, or leaves it out`);
@@ -73,18 +74,55 @@ export function readPack(from: string, shipped = false): PackVersion {
   if (object(m.recipes)) for (const [key, value] of Object.entries(m.recipes)) if (typeof value === 'string') m.recipes[key] = JSON.parse(local(from, value).toString('utf8')) as unknown;
   // #1493: a familiar-names pack's census, read in place of its file's name, as the canvas core reads it.
   if (typeof m.census === 'string') m.census = JSON.parse(local(from, m.census).toString('utf8')) as unknown;
-  return { id: m.id, version: m.version, ref: `${m.id}@${m.version}`, digest: hash(canonicalize(m as JsonValue)), manifest: m, assets };
+  return { id: m.id, version: m.version, manifest: m, assets };
+}
+
+const HEX_CHUNK = 1 << 16;
+function feed(digest: Hash, value: unknown): void {
+  if (Buffer.isBuffer(value)) {
+    digest.update('"');
+    for (let at = 0; at < value.length; at += HEX_CHUNK) digest.update(value.subarray(at, at + HEX_CHUNK).toString('hex'));
+    digest.update('"');
+    return;
+  }
+  if (value === null || typeof value !== 'object') {
+    digest.update(JSON.stringify(value));
+    return;
+  }
+  const list = Array.isArray(value);
+  const entries: [string | null, unknown][] = list ? value.map((item) => [null, item]) : Object.keys(value).sort().map((key) => [key, (value as Obj)[key]]);
+  digest.update(list ? '[' : '{');
+  entries.forEach(([key, item], i) => {
+    if (i) digest.update(',');
+    if (key !== null) digest.update(`${JSON.stringify(key)}:`);
+    feed(digest, item);
+  });
+  digest.update(list ? ']' : '}');
+}
+const digestOf = (manifest: Obj): string => {
+  const digest = createHash('sha256');
+  feed(digest, manifest);
+  return digest.digest('hex');
+};
+
+export function readPack(from: string, shipped = false): PackVersion {
+  const { id, version, manifest, assets } = readManifest(from, shipped);
+  const digest = digestOf(manifest);
+  for (const a of (manifest.assets ?? []) as Obj[]) if (Buffer.isBuffer(a.hex)) a.hex = a.hex.toString('hex');
+  return { id, version, ref: `${id}@${version}`, digest, manifest, assets };
 }
 
 /** The release's packs/ folder, beside the hub's code as in the checkout. */
 const SHIPPED = fileURLToPath(new URL('../../../packs/', import.meta.url));
 
 /** The packs the release ships: each folder of its packs/ that holds a pack.json, or why it can't be read. */
-function releasePacks(): { folder: string; pack?: PackVersion; error?: string }[] {
+function releasePacks(): { folder: string; pack?: Pick<PackVersion, 'id' | 'version' | 'ref' | 'digest'>; error?: string }[] {
   if (!existsSync(SHIPPED)) return [];
-  return readdirSync(SHIPPED).sort().filter((name) => existsSync(join(SHIPPED, name, 'pack.json'))).map((folder) => {
-    try { return { folder, pack: readPack(join(SHIPPED, folder), true) }; } catch (error) { return { folder, error: error instanceof Error ? error.message : String(error) }; }
+  const packs = readdirSync(SHIPPED).sort().filter((name) => existsSync(join(SHIPPED, name, 'pack.json'))).map((folder) => {
+    try { const { id, version, manifest } = readManifest(join(SHIPPED, folder), true); return { folder, pack: { id, version, ref: `${id}@${version}`, digest: digestOf(manifest) } }; } catch (error) { return { folder, error: error instanceof Error ? error.message : String(error) }; }
   });
+  shedStartup();
+  return packs;
 }
 
 /** A version the pack check refused (#1720), kept with its issues so it isn't checked again: `checks` counts the runs. */
@@ -166,7 +204,7 @@ export class Packs {
       if (held && held.digest !== pack.digest) rows.push({ ...row, state: 'refused', issues: [`${pack.ref} is installed with other bytes, and a published version never changes`] });
       else if (held) rows.push({ ...row, state: 'installed', issues: [], checks: held.checks ?? 0 });
       else if (refused?.digest === pack.digest) rows.push({ ...row, state: 'refused', issues: refused.issues, checks: refused.checks });
-      else if (canvas) fresh.push({ folder, pack });
+      else if (canvas) fresh.push({ folder, pack: readPack(join(SHIPPED, folder), true) });
       else rows.push({ ...row, state: 'not_checked', issues: [] });
     }
     if (!canvas || !fresh.length) return rows;

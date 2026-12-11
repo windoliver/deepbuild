@@ -578,6 +578,7 @@ export function validateBudgets(current, base, approved = []) {
     if (!Number.isFinite(task.margin) || task.margin < 0) throw Error(`${task.id}: invalid margin`);
     if (typeof task.initialReason !== 'string' || !task.initialReason.trim()) throw Error(`${task.id}: first measurement requires a reason`);
     if ('region' in task && (task.id === 'preflight' || typeof task.region !== 'string' || !/^\w+$/.test(task.region))) throw Error(`${task.id}: invalid region`);
+    if ('targetsOnly' in task && (typeof task.targetsOnly !== 'boolean' || (task.targetsOnly && (!task.targets || Object.keys(task.limits ?? {}).length)))) throw Error(`${task.id}: targetsOnly is a boolean, and a task judged only by its targets has targets and no limits`);
     const allowed = (key) => (task.id === 'preflight' ? ['elapsedMs', 'peakBytes'].includes(key) : metrics.includes(key) || isCount(key));
     if (!task.limits || Object.entries(task.limits).some(([key, value]) => !allowed(key) || !Number.isFinite(value) || value <= 0)) throw Error(`${task.id}: invalid limits`);
   }
@@ -667,6 +668,7 @@ function refusedLowering(budget, established, now, then, runs) {
 // The machine is read after the runs through `machineOf`, the caller's own fingerprint(), so a lane whose benchmark.mjs
 // answers for the machine is judged on that answer (#1838).
 export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerprint, approved = []) {
+  if (budget.targetsOnly) return { now: null, then: null, machine: machineOf(), loads: [], idle: [], limits: {}, instructions: null, region: null, work: null, lowering: null, outcome: null, regression: null };
   const held = established && !movedOnce(definition(budget), definition(established)) ? established : budget;
   const [now, then = null] = measure(budget.command, cwd, established && { command: established.command, cwd: baseCwd }, held.region);
   const work = then && judgeWork(budget.id, now.work, then.work, approved);
@@ -700,9 +702,10 @@ export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerp
 }
 
 // A task's report is its command's last stdout line; `<bench> judge` reads it on stdin and prints its verdict.
+const TARGETS_ONLY_TIMEOUT_MS = 6 * 3_600_000;
 export function judgeTargets(budget, cwd) {
   const last = (out) => JSON.parse(out.trim().split('\n').at(-1));
-  const ran = spawnSync(budget.command[0], budget.command.slice(1), { cwd, encoding: 'utf8', timeout: 3_600_000, maxBuffer: 512 * 1024 * 1024, env: bare() });
+  const ran = spawnSync(budget.command[0], budget.command.slice(1), { cwd, encoding: 'utf8', timeout: budget.targetsOnly ? TARGETS_ONLY_TIMEOUT_MS : 3_600_000, maxBuffer: 512 * 1024 * 1024, env: bare() });
   if (ran.status !== 0) return { status: 'BLOCKED', reason: `${budget.command.join(' ')} exited ${ran.status}: ${ran.stderr.slice(-1000)}` };
   const judged = spawnSync(budget.command[0], [budget.command[1], 'judge'], { cwd, encoding: 'utf8', input: JSON.stringify({ current: last(ran.stdout), base: null }), env: bare() });
   if (judged.status !== 0) return { status: 'BLOCKED', reason: `the judge exited ${judged.status}: ${judged.stderr.slice(-1000)}` };

@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": ["    const held = this.kept.has(claim);"],
+      "wrong": [
+        "    const held = this.kept.has(claim);",
+        "    if (held && !this.options.state().live.has(this.kept.get(claim)!.session)) { this.options.services.gate.written(claim); return; }"
+      ]
+    }
+  ]
+}

@@ -89,6 +89,10 @@ try {
   const names = `${candidate.slice(0, 12)} (candidate) and ${last.sha.slice(0, 12)} (last release${last.tag ? ` ${last.tag}` : ''})`;
   for (const task of tasks) {
     const old = before.get(task.id);
+    if (task.targetsOnly) {
+      console.log(`TARGETS ${task.id}: judged only by its targets, so not timed against the last release`);
+      continue;
+    }
     if (!old) {
       console.log(`NEW ${task.id}: not in the last release, so nothing to compare with`);
       continue;
