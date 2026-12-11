@@ -326,7 +326,22 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
 
 #[cfg(test)]
 mod tests {
-    use super::room;
+    use super::{room, stair};
+    use serde_json::json;
+
+    #[test]
+    fn a_stair_whose_document_sets_too_few_risers_is_refused_as_too_tall() {
+        let with = |risers: u64| json!({"kind": "arch.stair@1", "params": {"type": "straight", "rise": 2.6, "width": 0.9, "risers": risers}});
+        let codes = |item| -> Vec<&str> {
+            stair(&json!({}), "s", &item, None)
+                .iter()
+                .map(|i| i.code)
+                .collect()
+        };
+        assert_eq!(codes(with(10)), ["stair.riser-too-tall"]);
+        assert_eq!(codes(with(15)), Vec::<&str>::new());
+        assert_eq!(codes(with(0)), Vec::<&str>::new());
+    }
 
     #[test]
     fn the_fix_range_is_rounded_inward_and_empty_when_nothing_clears() {
