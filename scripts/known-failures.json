@@ -1,8 +1,8 @@
 {
   "failures": {
-    "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 1, Needs you lists 0 open asks and the session's page counts 1: the first draft finds rows by node names starting ask:, which rows lost with #1172 and #1459; its redraft awaits a swap. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
+    "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 1, Needs you lists 0 open asks and the session's page counts 1: the first draft finds rows by node names starting ask:, which rows lost with #1172 and #1459; its redraft awaits a swap. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)",
+    "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)",
+    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)"
   },
   "lint": {
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2
@@ -611,6 +611,13 @@
       "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
       "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
       "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/429/classes.test.ts › #429.776136eb classes are computed from the steps and inputs, never taken from the declaration › #429.776136eb integer steps compute exact, an f32 multiply same_machine (refused declared exact, naming step m; accepted declared live_only), object_id same_machine (refused declared exact, naming the input)",
+      "note": "",
+      "reason": "retired by #429.776136eb's two blind redrafts: this first draft's object_id operator is refused by check_operator before any class is computed (\"ids (reads object_id) computes as null (refused), not same_machine\", Mac run p429i on PR 5124 merged with main 91d3f7daa), so the test can never pass. tests/acceptance/429-redraft-classes/ (4 of 4) and tests/acceptance/429-redraft2-classes/ (2 of 2) build their object_id operators to the check's rules and pass.",
+      "approval": "#429, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session asked for the second redraft and this retirement on 2026-12-11 under the owner's standing words of 12-09 ~10:12Z (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/429-redraft2-classes/"
     }
   ]
 }

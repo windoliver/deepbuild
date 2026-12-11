@@ -21,12 +21,12 @@ fn a_data_role_near_a_status_color_is_refused_naming_both() {
 }
 
 #[test]
-fn a_theme_that_changes_more_than_palette_and_roles_is_refused() {
+fn a_theme_that_changes_more_than_palette_roles_and_status_is_refused() {
     let mut def = shipped("clean").unwrap();
-    def["themes"]["dark"]["status"] = json!({"pass": "#000000"});
+    def["themes"]["dark"]["status_treatment"] = json!({"core_min_px": 4});
     assert_eq!(
         resolve(&def),
-        Err(Refusal::Bad("themes/dark/status".into()))
+        Err(Refusal::Bad("themes/dark/status_treatment".into()))
     );
 }
 
@@ -39,7 +39,7 @@ fn the_clean_look_passes_its_own_guard() {
 fn a_status_color_too_close_to_a_ground_is_refused_unless_an_outline_holds_it() {
     let mut def = shipped("clean").unwrap();
     // Darker than the night ground allows: under 3:1 against it.
-    def["status"]["idle"] = json!("#5a0a0a");
+    def["themes"]["dark"]["status"]["idle"] = json!("#5a0a0a");
     assert_eq!(
         resolve(&def),
         Err(Refusal::Contrast {

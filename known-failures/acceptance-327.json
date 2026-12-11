@@ -1,6 +1,6 @@
 {
   "failures": {
-    "cargo -p deep-replica --test acceptance_327_card › ac6_each_kind_renders_from_its_fixture_with_question_options_deadline_default_and_its_fields": "fails on main b6317234f: the card says when its default applies as a moment (\"at 23:50\", #1458's one form) where #327's judge wants the time left (\"23 h\"). A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
+    "cargo -p deep-replica --test acceptance_327_card › ac6_each_kind_renders_from_its_fixture_with_question_options_deadline_default_and_its_fields": "fails on main b6317234f: the card says when its default applies as a moment (\"at 23:50\", #1458's one form) where #327's judge wants the time left (\"23 h\"). A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)"
   },
   "skips": [
     {
