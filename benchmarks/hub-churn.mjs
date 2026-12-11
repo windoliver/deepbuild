@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
@@ -309,6 +310,13 @@ function fromOs(pid) {
   // The hub holds its own listening socket, so none read means no reading.
   if (sockets < 1) throw new Blocked('lsof counted no sockets on the hub, which listens on one');
   return { sockets, children };
+}
+function commandsOf(pids) {
+  const listed = spawnSync('ps', ['-ww', '-o', 'pid=,args=', '-p', pids.join(',')], { encoding: 'utf8' });
+  return new Map(String(listed.stdout ?? '').split('\n').flatMap((row) => {
+    const [, pid, command] = /^\s*(\d+)\s+(.*)$/.exec(row) ?? [];
+    return pid ? [[Number(pid), command.replaceAll(homedir(), '~')]] : [];
+  }));
 }
 /**
  * The least of each count over ten seconds. A reload's old process or a tick's helper comes and goes, so one reading can
@@ -725,16 +733,22 @@ async function run({ cli, home, cycles, killed, mix }) {
     let seq = BigInt(Date.now()) * 1_000_000n;
     const made = { verdicts: new Map(), jobs: new Map(), actions: [] };
     const footprint = async () => {
-      let least = null;
+      const reads = [];
       for (let i = 0; i < 5; i++) {
         if (i) await sleep(200);
-        const bytes = readSinceStart(hub.pid).total.footprintBytes;
-        if (bytes === null) return null;
-        least = Math.min(least ?? bytes, bytes);
+        reads.push(readSinceStart(hub.pid));
       }
-      return least;
+      const least = (bytes) => (bytes.includes(null) ? null : Math.min(...bytes));
+      const own = (read) => read.processes.find((p) => p.pid === hub.pid)?.footprintBytes ?? null;
+      const { processes } = reads.at(-1);
+      const commands = commandsOf(processes.map((p) => p.pid));
+      return {
+        footprintBytes: least(reads.map(own)),
+        totalFootprintBytes: least(reads.map((read) => read.total.footprintBytes)),
+        processes: processes.map(({ pid, footprintBytes }) => ({ pid, command: commands.get(pid) ?? null, footprintBytes })),
+      };
     };
-    const reading = async (at) => ({ cycle: at, ...(await inspector.memory()), ...(mix ? { footprintBytes: await footprint() } : {}) });
+    const reading = async (at) => ({ cycle: at, ...(await inspector.memory()), ...(mix ? await footprint() : {}) });
 
     const cycle = async (n) => {
       const session = randomUUID();
