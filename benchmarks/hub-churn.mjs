@@ -1,4 +1,4 @@
-// The hub across churn (issue #824): node benchmarks/hub-churn.mjs [--cycles n] [--killed] [--home dir] [--merge-base].
+// The hub across churn (issue #824): node benchmarks/hub-churn.mjs [--cycles n] [--killed | --tenth-killed] [--home dir] [--merge-base], or judge.
 // A hub on a temp home runs fixed cycles: a session starts, ten tool calls with their hooks (an edit, a call whose
 // permission prompt is asked and answered and a commit among them, #1866), an ask created and answered, an action called
 // with a request ID that reads a 64 KB source and a series source's new set of 100 names now (#2650), a plug-in's send
@@ -18,6 +18,8 @@ import https from 'node:https';
 import net from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { readSinceStart } from './process-reader.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const WARMUP = 100;
@@ -25,6 +27,11 @@ const EVERY = 100;
 /** The issue's limits over 5,000 cycles, per 1,000 cycles, so a shorter run scales. 1 MB is 10^6 bytes. */
 const HEAP_PER_1000 = 200_000;
 const RSS_PER_1000 = 2_000_000;
+const TASK = 'hub-churn-month';
+const HOLDERS = 10;
+const SAMPLE_EVERY = 25;
+const SETTLE_MS = 15_000;
+const PAST_KEPT = 80;
 const STEP_MS = 60_000;
 /** How long a cycle gives the claim's verdict before its agent stops again, past the stop's own hold; and at all. */
 const TURN_MS = 15_000;
@@ -94,7 +101,7 @@ async function inspect(url) {
   };
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data);
-    if (message.method === 'NodeWorker.attachedToWorker') workers.set(message.params.sessionId, message.params.workerInfo.title);
+    if (message.method === 'NodeWorker.attachedToWorker') workers.set(message.params.sessionId, message.params.workerInfo);
     else if (message.method === 'NodeWorker.detachedFromWorker') workers.delete(message.params.sessionId);
     else if (message.method === 'NodeWorker.receivedMessageFromWorker') inbound(JSON.parse(message.params.message));
     else inbound(message);
@@ -116,6 +123,14 @@ async function inspect(url) {
     await send('Runtime.releaseObjectGroup', { objectGroup: 'churn' }, session);
     return result.value;
   };
+  const analysed = async (session) => {
+    chunks = [];
+    await send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }, session);
+    const read = heapOf(JSON.parse(chunks.join('')));
+    chunks = [];
+    return read;
+  };
+  const coreThread = () => [...workers].find(([, info]) => String(info.url).endsWith('/core-worker.js'))?.[0];
   return {
     close: () => socket.close(),
     /**
@@ -150,14 +165,17 @@ async function inspect(url) {
      */
     async stores() {
       const sizes = Object.fromEntries(Object.keys(STORES).map((key) => [key, null]));
+      let core = null;
       for (const session of threads()) {
-        chunks = [];
-        await send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }, session);
-        const found = storeSizes(JSON.parse(chunks.join('')));
-        chunks = [];
-        for (const [key, bytes] of Object.entries(found)) if (bytes !== null) sizes[key] = (sizes[key] ?? 0) + bytes;
+        const read = await analysed(session);
+        for (const [key, bytes] of Object.entries(read.sizes)) if (bytes !== null) sizes[key] = (sizes[key] ?? 0) + bytes;
+        if (session !== undefined && session === coreThread()) core = { classes: read.classes, holders: read.holders };
       }
-      return sizes;
+      return { sizes, core };
+    },
+    async coreClasses() {
+      const session = coreThread();
+      return session === undefined ? null : (await analysed(session)).classes;
     },
   };
 }
@@ -167,7 +185,7 @@ async function inspect(url) {
  * of the snapshot's strong edges (Cooper, Harvey and Kennedy's iteration over a post-order from the root). A store's
  * owner is found by its class's name and each field by its property's, so the merge base's hub is read the same way.
  */
-function storeSizes(snapshot) {
+function heapOf(snapshot) {
   const { meta } = snapshot.snapshot;
   const { nodes, edges, strings } = snapshot;
   const NF = meta.node_fields.length;
@@ -250,7 +268,18 @@ function storeSizes(snapshot) {
       }
     }
   }
-  return sizes;
+  const classes = {};
+  const SYNTHETIC = meta.node_types[TYPE].indexOf('synthetic');
+  let holders = [];
+  for (let i = 0; i < n; i++) {
+    if (po[i] < 0) continue;
+    const type = nodes[i * NF + TYPE];
+    if (type === OBJECT) classes[strings[nodes[i * NF + NAME]]] = (classes[strings[nodes[i * NF + NAME]]] ?? 0) + 1;
+    if (type === SYNTHETIC || (holders.length === HOLDERS && retained[po[i]] <= holders.at(-1).retainedBytes)) continue;
+    holders.push({ name: strings[nodes[i * NF + NAME]].slice(0, 200), type: meta.node_types[TYPE][type], selfBytes: nodes[i * NF + SELF], retainedBytes: retained[po[i]] });
+    holders = holders.sort((a, b) => b.retainedBytes - a.retainedBytes).slice(0, HOLDERS);
+  }
+  return { sizes, classes, holders };
 }
 
 /** The sockets the process holds and the processes under it, from the OS. */
@@ -473,7 +502,7 @@ function repository(work) {
   });
   const files = {
     [CHANGED]: valueModule('none'),
-    'test/value.test.mjs': "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport { value } from '../src/value.mjs';\n\ntest('the value module gives a value', () => assert.equal(typeof value, 'string'));\n",
+    'test/value.test.mjs': "import assert from 'node:assert/strict';\nimport { existsSync } from 'node:fs';\nimport { test } from 'node:test';\nimport { value } from '../src/value.mjs';\n\ntest('the value module gives a value', async () => {\n  for (let i = 0; value.startsWith('/') && !existsSync(value) && i < 600; i++) await new Promise((done) => setTimeout(done, 50));\n  assert.equal(typeof value, 'string');\n});\n",
     [CHECK]: 'node --test test/value.test.mjs\n',
     'package.json': `${JSON.stringify({ name: 'value', version: '1.0.0', type: 'module' })}\n`,
   };
@@ -511,9 +540,14 @@ async function sendsPackage(cli, home) {
     input: { type: 'object', properties: { to: { type: 'string' } }, required: ['to'], additionalProperties: false },
     output: { type: 'object', properties: { to: { type: 'string' } }, required: ['to'], additionalProperties: false },
   }, async (input: { to: string }) => ({ output: { to: input.to }, report: { verified: true, checked: 'sent nothing' } }));
+  deep.registerAction('ext.sends.mark', {
+    declares: 'change',
+    input: { type: 'object', properties: { to: { type: 'string' } }, required: ['to'], additionalProperties: false },
+    output: { type: 'object', properties: { to: { type: 'string' } }, required: ['to'], additionalProperties: false },
+  }, async (input: { to: string }) => ({ output: { to: input.to }, report: { verified: true, checked: 'changed nothing' } }));
 }
 `);
-  const manifest = { id: 'bench/sends', version: '1.0.0', digest: `d1:${'0'.repeat(64)}`, access: { words: [] }, checks: [], actions: ['ext.sends.note'], requires: { preview: ['deep.registerAction'] } };
+  const manifest = { id: 'bench/sends', version: '1.0.0', digest: `d1:${'0'.repeat(64)}`, access: { words: [] }, checks: [], actions: ['ext.sends.note', 'ext.sends.mark'], requires: { preview: ['deep.registerAction'] } };
   writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
   manifest.digest = packageDigest(dir);
   writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
@@ -589,7 +623,7 @@ const roomy = () => {
 };
 
 /** The fixed cycles against a hub, read through its inspector, and the hub stopped by PID. */
-async function run({ cli, home, cycles, killed }) {
+async function run({ cli, home, cycles, killed, mix }) {
   const root = join(home, '.deepbuild');
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const work = join(home, 'work');
@@ -636,7 +670,7 @@ async function run({ cli, home, cycles, killed }) {
       }
     }
     conns.push(app, cliConn);
-    const url = /ws:\/\/\S+/.exec(stderr)?.[0];
+    const url = [...stderr.matchAll(/ws:\/\/\S+/g)].at(-1)?.[0];
     if (!url) throw new Blocked(`the hub offers no inspector, so a full collection can't be forced: ${stderr}`);
     inspector = await inspect(url);
     // A platform that can't take the reading is BLOCKED before any cycle is spent on it.
@@ -677,13 +711,27 @@ async function run({ cli, home, cycles, killed }) {
     /** When each view was last read now, by its number. */
     const lastRead = [-Infinity, -Infinity];
     let seq = BigInt(Date.now()) * 1_000_000n;
+    const made = { verdicts: new Map(), jobs: new Map(), actions: [] };
+    const footprint = async () => {
+      let least = null;
+      for (let i = 0; i < 5; i++) {
+        if (i) await sleep(200);
+        const bytes = readSinceStart(hub.pid).total.footprintBytes;
+        if (bytes === null) return null;
+        least = Math.min(least ?? bytes, bytes);
+      }
+      return least;
+    };
+    const reading = async (at) => ({ cycle: at, ...(await inspector.memory()), ...(mix ? { footprintBytes: await footprint() } : {}) });
 
     const cycle = async (n) => {
       const session = randomUUID();
       const transcript = join(transcripts, `${session}.jsonl`);
       writeFileSync(transcript, '');
+      const early = mix && n % 10 === 9;
+      const dies = killed || early;
       // A killed session's agent is a process of its own (#1866); any other session's is this one.
-      const agent = killed ? standInSession(home, socket) : { pid: process.pid };
+      const agent = dies ? standInSession(home, socket) : { pid: process.pid };
       let prompt;
       const fire = async (event, extra = {}, ms = STEP_MS) => {
         const reply = await within(hook(socket, {
@@ -732,6 +780,7 @@ async function run({ cli, home, cycles, killed }) {
           throw new Blocked(`${error.message}; the job reads ${JSON.stringify(status?.result ?? status?.error)}`);
         });
         if (ended.data?.state !== 'finished') throw new Blocked(`cycle ${n}: the job didn't finish: ${JSON.stringify(ended.data)}`);
+        if (mix) made.jobs.set(job.result.job, JSON.stringify((await within(cliConn.call('job.status', { job: job.result.job }), `cycle ${n}: job.status`)).result ?? null));
       })();
       jobDone.catch(() => undefined);
       // A change asked for, its definition handed at once (#1866): what the edit below is judged by.
@@ -748,7 +797,7 @@ async function run({ cli, home, cycles, killed }) {
         if (saved.error) throw new Blocked(`the prompt's yes wasn't saved as a decision: ${JSON.stringify({ inbox, error: saved.error })}`);
       }
       const path = join(work, CHANGED);
-      const [from, to] = [readFileSync(path, 'utf8'), valueModule(`cycle-${n}-${session}`)];
+      const [from, to] = [readFileSync(path, 'utf8'), valueModule(early ? join(home, 'gone', session) : `cycle-${n}-${session}`)];
       await tool('Edit', { file_path: path, old_string: from, new_string: to, replace_all: false }, { effect: () => writeFileSync(path, to), response: { filePath: path, oldString: from, newString: to, replaceAll: false, structuredPatch: [], userModified: false } });
       // Committed once the hub has read the head the edit left: a hook's reply comes before its reading, where an agent's
       // own call takes longer than that.
@@ -759,8 +808,8 @@ async function run({ cli, home, cycles, killed }) {
       } });
       await frame(`cycle ${n}: commit.made`, of('commit.made'));
 
-      if (killed) agent.stdin.write('go\n');
-      const mcp = await within(connect(killed ? agent : socket, { hello: 'mcp', parent: killed ? { pid: agent.pid, start: startOf(agent.pid) } : parent, cwd: work }), `cycle ${n}: the MCP hello`);
+      if (dies) agent.stdin.write('go\n');
+      const mcp = await within(connect(dies ? agent : socket, { hello: 'mcp', parent: dies ? { pid: agent.pid, start: startOf(agent.pid) } : parent, cwd: work }), `cycle ${n}: the MCP hello`);
       if (mcp.role !== `mcp:${session}`) throw new Blocked(`cycle ${n}: the MCP connection didn't bind to its session: it is ${mcp.role}`);
       // What the session and the hub do at once here overlaps, so a cycle takes the longest part and not their sum.
       const asking = async () => {
@@ -795,15 +844,26 @@ async function run({ cli, home, cycles, killed }) {
         const drawn = await within(mcp.call('mcp.call', { tool: 'deep_show', arguments: { doc: DOC, document: shown(n), patch: null, removes: null, t: '0s', size: null, include: ['issues'], rev: null, camera: null, probes: null, sheet: null, mode: null, cursor: null, item: null, reference: null, select: null, span: null, depth: null } }), `cycle ${n}: deep_show`);
         if (drawn.result?.outcome !== 'presented') throw new Blocked(`cycle ${n}: deep_show: ${JSON.stringify(drawn.error ?? drawn.result)}`);
       };
+      const changing = async () => {
+        const call = { action: 'ext.sends.mark', request: `mark-${n}-${session}`, input: JSON.stringify({ to: `cycle-${n}` }) };
+        let done = await within(mcp.call('mcp.call', { tool: 'call_action', arguments: call }), `cycle ${n}: the change`);
+        if (done.result?.status === 'held') {
+          const yes = await within(cliConn.call('ask.answer', { ask: done.result.ask, option: 'approve' }), `cycle ${n}: the change's answer`);
+          if (yes.error) throw new Blocked(`cycle ${n}: the change's answer: ${JSON.stringify(yes.error)}`);
+          done = await within(mcp.call('mcp.call', { tool: 'call_action', arguments: call }), `cycle ${n}: the change, again`);
+        }
+        if (done.result?.status !== 'done') throw new Blocked(`cycle ${n}: the change didn't run: ${JSON.stringify(done.error ?? done.result)}`);
+        if (n % SAMPLE_EVERY === 9) made.actions.push({ session, call, result: JSON.stringify(done.result) });
+      };
       const checked = (async () => {
         const started = await within(app.call('run.start', { check: 'churn', claim: `claim:${ulid()}`, commit: '0'.repeat(40), argv: ['/usr/bin/true'], cwd: work }), `cycle ${n}: run.start`);
         if (started.error) throw new Blocked(`cycle ${n}: run.start: ${JSON.stringify(started.error)}`);
         await frame(`cycle ${n}: run.finished`, (event) => event.kind === 'run.finished' && event.subject === started.result.run);
       })();
       checked.catch(() => undefined);
-      await Promise.all([asking(), reading(), sending(), showing()]);
+      await Promise.all([asking(), reading(), sending(), showing(), ...(mix ? [changing()] : [])]);
       // A killed session's agent holds its connection to its end.
-      if (!killed) mcp.close();
+      if (!dies) mcp.close();
 
       const reloaded = (async () => {
         const installed = await within(cliConn.call('extension.install', { from: pkg }), `cycle ${n}: extension.install`);
@@ -812,30 +872,42 @@ async function run({ cli, home, cycles, killed }) {
       reloaded.catch(() => undefined);
       // The change is claimed at the stop, whose turn's usage its transcript holds, and judged to PASS (#1866).
       assistant([{ type: 'text', text: 'Done.' }], 'end_turn');
-      let stopped = await fire('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' });
+      const stopping = fire('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' });
+      stopping.catch(() => undefined);
+      let stopped = early ? undefined : await stopping;
       const claimed = await frame(`cycle ${n}: claim.made`, of('claim.made'));
       const judged = frame(`cycle ${n}: verdict.made`, (event) => event.kind === 'verdict.made' && event.subject === `claim:${claimed.id}` && event.data?.outcome !== 'PENDING', LATE_MS);
-      // A check that missed the stop's time, as on a busy machine, starts once the turn ends: an agent the stop's reply
-      // sent on takes that reply into its turn and stops again, and the hub holds the last of its stops for a minute.
-      let verdict;
-      while (!(verdict = await Promise.race([judged, sleep(TURN_MS)]))) {
-        entry({ promptId: prompt, type: 'user', message: { role: 'user', content: `Stop hook feedback:\n${JSON.parse(stopped.stdout || '{}').reason ?? ''}` } });
-        assistant([{ type: 'text', text: 'Done.' }], 'end_turn');
-        stopped = await fire('Stop', { stop_hook_active: true, last_assistant_message: 'Done.' }, LATE_MS);
-      }
-      if (verdict.data?.outcome !== 'PASS') throw new Blocked(`cycle ${n}: the claim's verdict isn't PASS: ${JSON.stringify(verdict.data)}`);
-      await fire('UserPromptSubmit', { prompt: 'what does the deploy say?' });
-      await fire('Stop', { last_assistant_message: "I'll check the deploy again in half a second." });
-      await frame(`cycle ${n}: promise.set`, of('promise.set'));
-      await frame(`cycle ${n}: promise.due`, of('promise.due'));
-      await fire('UserPromptSubmit', { prompt: 'and now?' });
-      await frame(`cycle ${n}: promise.woken`, of('promise.woken'));
-
-      await Promise.all([jobDone, checked, reloaded]);
-      if (killed) {
+      if (early) {
+        made.verdicts.set(claimed.id, judged.then((event) => JSON.stringify(event.data), () => null));
         await agent.kill();
         await frame(`cycle ${n}: session.gone`, of('session.gone'));
+        mkdirSync(join(home, 'gone'), { recursive: true });
+        writeFileSync(join(home, 'gone', session), '');
+        await stopping.catch(() => undefined);
       } else {
+        // A check that missed the stop's time, as on a busy machine, starts once the turn ends: an agent the stop's reply
+        // sent on takes that reply into its turn and stops again, and the hub holds the last of its stops for a minute.
+        let verdict;
+        while (!(verdict = await Promise.race([judged, sleep(TURN_MS)]))) {
+          entry({ promptId: prompt, type: 'user', message: { role: 'user', content: `Stop hook feedback:\n${JSON.parse(stopped.stdout || '{}').reason ?? ''}` } });
+          assistant([{ type: 'text', text: 'Done.' }], 'end_turn');
+          stopped = await fire('Stop', { stop_hook_active: true, last_assistant_message: 'Done.' }, LATE_MS);
+        }
+        if (verdict.data?.outcome !== 'PASS') throw new Blocked(`cycle ${n}: the claim's verdict isn't PASS: ${JSON.stringify(verdict.data)}`);
+        if (mix) made.verdicts.set(claimed.id, JSON.stringify(verdict.data));
+        await fire('UserPromptSubmit', { prompt: 'what does the deploy say?' });
+        await fire('Stop', { last_assistant_message: "I'll check the deploy again in half a second." });
+        await frame(`cycle ${n}: promise.set`, of('promise.set'));
+        await frame(`cycle ${n}: promise.due`, of('promise.due'));
+        await fire('UserPromptSubmit', { prompt: 'and now?' });
+        await frame(`cycle ${n}: promise.woken`, of('promise.woken'));
+      }
+
+      await Promise.all([jobDone, checked, reloaded]);
+      if (killed && !early) {
+        await agent.kill();
+        await frame(`cycle ${n}: session.gone`, of('session.gone'));
+      } else if (!early) {
         await fire('SessionEnd', { reason: 'other' });
         await frame(`cycle ${n}: session.end`, of('session.end'));
       }
@@ -846,18 +918,24 @@ async function run({ cli, home, cycles, killed }) {
     // Counted first: its walk of every thread's heap leaves about 20 MB resident, which a reading taken before it would
     // count as growth. The stores' snapshot walks it too.
     const afterWarmup = await openCounts(hub.pid, inspector);
-    const storesFirst = await inspector.stores();
-    const readings = [{ cycle: 0, ...(await inspector.memory()) }];
+    const { sizes: storesFirst } = await inspector.stores();
+    const readings = [await reading(0)];
+    const classesAt = Math.max(1, Math.round(cycles / 5));
+    let classesFirst = null;
     for (let n = 1; n <= cycles; n++) {
       await cycle(WARMUP + n);
+      if (mix && n === classesAt) {
+        await sleep(SETTLE_MS);
+        classesFirst = await inspector.coreClasses();
+      }
       if (n % EVERY !== 0) continue;
-      readings.push({ cycle: n, ...(await inspector.memory()) });
+      readings.push(await reading(n));
       // The window reading again, so the jobs never wait on one older than its window.
       await within(cliConn.call('windows.report', roomy()), 'windows.report');
     }
-    if (cycles % EVERY !== 0) readings.push({ cycle: cycles, ...(await inspector.memory()) });
+    if (cycles % EVERY !== 0) readings.push(await reading(cycles));
     const afterLast = await openCounts(hub.pid, inspector);
-    const storesLast = await inspector.stores();
+    const { sizes: storesLast, core } = await inspector.stores();
     const [first, last] = [readings[0], readings.at(-1)];
     const heapGrowthBytes = last.heapBytes - first.heapBytes;
     const rssGrowthBytes = last.rssBytes - first.rssBytes;
@@ -866,10 +944,76 @@ async function run({ cli, home, cycles, killed }) {
       const [first, last] = [storesFirst[key], storesLast[key]];
       return [key, first === null || last === null ? null : Math.round(((last - first) * 1000) / cycles)];
     }));
-    return {
+    const line = {
       bench: 'hub-churn', cycles, warmup: WARMUP, every: EVERY, readings, heapGrowthBytes, rssGrowthBytes,
       heapGrowthPer1000Bytes: Math.round((heapGrowthBytes * 1000) / cycles), rssGrowthPer1000Bytes: Math.round((rssGrowthBytes * 1000) / cycles),
       stores, open: { afterWarmup, afterLast }, killed,
+    };
+    if (!mix) return line;
+    const footprintGrowthBytes = first.footprintBytes === null || last.footprintBytes === null ? null : last.footprintBytes - first.footprintBytes;
+    const classesLast = core?.classes ?? null;
+    const classesOver = classesFirst && classesLast && Object.entries(classesLast).filter(([name, count]) => count > 1.01 * (classesFirst[name] ?? 0)).map(([name, count]) => ({ name, first: classesFirst[name] ?? 0, last: count }));
+    const differing = (was, now) => {
+      const [a, b] = [JSON.parse(was) ?? {}, JSON.parse(now) ?? {}];
+      return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
+    };
+    const opened = async (session, source, inside) => {
+      const transcript = join(transcripts, `${session}.jsonl`);
+      writeFileSync(transcript, '');
+      const fire = (event, extra = {}) => within(hook(socket, {
+        v: 1, agent: 'claude-code', event, seq: String(seq += 1000n), id: ulid(), pid: process.pid, ppid: process.pid, matched: [],
+        payload: { session_id: session, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra },
+      }), `${session}: ${event}`);
+      try {
+        await fire('SessionStart', { source });
+        return await inside();
+      } finally {
+        await fire('SessionEnd', { reason: 'other' }).catch(() => undefined);
+        rmSync(transcript, { force: true });
+      }
+    };
+    const retried = (session, call) => opened(session, 'resume', async () => {
+      const mcp = await within(connect(socket, { hello: 'mcp', parent, cwd: work }), `the retry of ${call.request}: the MCP hello`);
+      try {
+        if (mcp.role !== `mcp:${session}`) return { now: null, why: `its MCP connection bound to ${mcp.role}` };
+        const reply = await within(mcp.call('mcp.call', { tool: 'call_action', arguments: call }), `the retry of ${call.request}`);
+        return reply.result ? { now: JSON.stringify(reply.result) } : { now: null, why: JSON.stringify(reply.error) };
+      } finally {
+        mcp.close();
+      }
+    }).catch((error) => {
+      if (!(error instanceof Blocked)) throw error;
+      return { now: null, why: error.message };
+    });
+    const wereMade = new Map();
+    for (const [claim, kept] of made.verdicts) wereMade.set(claim, await kept);
+    for (let i = 0; i < PAST_KEPT; i++) await opened(randomUUID(), 'startup', async () => undefined);
+    const verdicts = new Map();
+    for (let after = 0; ;) {
+      const { result } = await within(app.call('events.read', { after, limit: 1000, kinds: ['verdict.made'] }), 'events.read');
+      if (!result?.events?.length) break;
+      for (const event of result.events) if (event.data?.outcome !== 'PENDING') verdicts.set(event.subject, JSON.stringify(event.data));
+      after = result.log_pos;
+    }
+    const changed = [];
+    for (const [claim, was] of wereMade) {
+      const now = verdicts.get(`claim:${claim}`) ?? null;
+      if (was === null || was !== now) changed.push({ claim: `claim:${claim}`, was: was && JSON.parse(was).outcome, now: now && JSON.parse(now).outcome });
+    }
+    for (const [job, was] of made.jobs) {
+      const now = JSON.stringify((await within(cliConn.call('job.status', { job }), `${job}: job.status`)).result ?? null);
+      if (was === 'null' || was !== now) changed.push({ job, fields: now === 'null' ? null : differing(was, now) });
+    }
+    for (const { session, call, result } of made.actions) {
+      const { now, why } = await retried(session, call);
+      if (now !== result) changed.push({ request: call.request, was: JSON.parse(result).status, now: now && JSON.parse(now).status, ...(why ? { why } : {}) });
+    }
+    return {
+      ...line, tenthKilled: true,
+      footprintGrowthBytes, footprintGrowthPer1000Bytes: footprintGrowthBytes === null ? null : Math.round((footprintGrowthBytes * 1000) / cycles),
+      classes: { first: { cycle: classesAt, counts: classesFirst }, last: { cycle: cycles, counts: classesLast } }, classesOver,
+      readBack: { claims: made.verdicts.size, jobs: made.jobs.size, requests: made.actions.length, requestsEvery: SAMPLE_EVERY }, changed,
+      holders: core?.holders ?? null,
     };
   } finally {
     inspector?.close();
@@ -915,7 +1059,7 @@ function runBase(side, cycles) {
   mkdirSync(home);
   const { DEEP_HUB_PLANT: _plant, ...env } = process.env;
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--cli', join(side.copy, 'packages/cli/dist/main.js'), '--cycles', String(cycles), '--home', home, ...(killed ? ['--killed'] : [])], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--cli', join(side.copy, 'packages/cli/dist/main.js'), '--cycles', String(cycles), '--home', home, ...(killed ? ['--killed'] : []), ...(mix ? ['--tenth-killed'] : [])], { env, stdio: ['ignore', 'pipe', 'ignore'] });
     side.stop = () => child.kill('SIGTERM');
     leaving.add(() => { child.kill('SIGTERM'); rmSync(side.copy, { recursive: true, force: true }); rmSync(scratch, { recursive: true, force: true }); });
     let out = '';
@@ -930,46 +1074,84 @@ function runBase(side, cycles) {
   });
 }
 
+function judgeMonth(line, targets) {
+  const over = (bytes) => (bytes * line.cycles) / targets.cycles;
+  const growth = (name, what) => {
+    const bytes = line?.[name];
+    if (!Number.isFinite(bytes)) return { status: 'INCONCLUSIVE', reason: `no reading of ${name}` };
+    const limit = over(targets[name]);
+    return bytes < limit ? { status: 'PASS', reading: bytes, limit }
+      : { status: 'FAIL', reading: bytes, limit, reason: `${what} grew ${mb(bytes)} over ${line.cycles} cycles, ${mb(Math.round((bytes * 1000) / line.cycles))} per 1,000; the target is under ${mb(limit)}` };
+  };
+  const classes = !Array.isArray(line?.classesOver) ? { status: 'INCONCLUSIVE', reason: "no class counts of the core thread's heap at both cycles" }
+    : !line.classesOver.length ? { status: 'PASS' }
+      : { status: 'FAIL', classes: line.classesOver, reason: `the core thread's heap at cycle ${line.classes.last.cycle} holds ${line.classesOver.length} class${line.classesOver.length === 1 ? '' : 'es'} more than 1% above its count at cycle ${line.classes.first.cycle}: ${line.classesOver.slice(0, HOLDERS).map((c) => `${c.name} ${c.first} to ${c.last}`).join(', ')}` };
+  const said = (c) => c.claim ? `${c.claim}'s verdict read ${c.was ?? 'nothing'} when made and ${c.now ?? 'nothing'} after the cycles`
+    : c.job ? `${c.job}'s row ${c.fields === null ? 'reads nothing' : `changed in ${c.fields.join(', ')}`} after the cycles`
+      : `the request ${c.request}'s retried result read ${c.was} when made and ${c.now ?? 'nothing'} after the cycles${c.why ? ` (${c.why})` : ''}`;
+  const read = line?.readBack;
+  const changed = !Array.isArray(line?.changed) || !read ? { status: 'INCONCLUSIVE', reason: 'no read-back of verdicts, retried results and job rows' }
+    : !read.claims || !read.jobs || !read.requests ? { status: 'INCONCLUSIVE', reason: `the read-back read ${read.claims} claims, ${read.jobs} jobs and ${read.requests} requests` }
+      : !line.changed.length ? { status: 'PASS', read }
+        : { status: 'FAIL', changed: line.changed, reason: `${line.changed.length} of what was made reads otherwise: ${line.changed.slice(0, HOLDERS).map(said).join('; ')}` };
+  const judged = { heapGrowthBytes: growth('heapGrowthBytes', "the hub's retained heap"), footprintGrowthBytes: growth('footprintGrowthBytes', "the hub's footprint"), classesOver: classes, changed };
+  const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => Object.values(judged).some((v) => v.status === s)) ?? 'PASS';
+  return { status, targets: judged, reason: Object.entries(judged).filter(([, v]) => v.status !== 'PASS').map(([k, v]) => `${k}: ${v.reason}`).join('; ') };
+}
+function monthTargets() {
+  const task = JSON.parse(budgetsText(join(ROOT, 'benchmarks/budgets.json'))).tasks.find((t) => t.id === TASK);
+  if (!task?.targets) throw Error(`${TASK} has no targets in benchmarks/budgets.json`);
+  return task.targets;
+}
+
 const cycles = Number(flag('cycles') ?? 5000);
 const killed = process.argv.includes('--killed');
+const mix = process.argv.includes('--tenth-killed');
 if (!Number.isSafeInteger(cycles) || cycles < 1) throw Error(`--cycles takes a whole number of cycles, not ${flag('cycles')}`);
-const given = flag('home');
-const home = given ?? join(realpathSync(mkdtempSync('/tmp/deep-churn-')), 'h');
-mkdirSync(home, { recursive: true });
-if (!given) leaving.add(() => rmSync(join(home, '..'), { recursive: true, force: true }));
-let base, beside;
-try {
-  base = process.argv.includes('--merge-base') ? await mergeBaseSide() : undefined;
-  beside = base && runBase(base, cycles);
-  const line = await run({ cli: flag('cli') ?? join(ROOT, 'packages/cli/dist/main.js'), home: realpathSync(home), cycles, killed });
-  if (beside) line.mergeBase = await beside;
-  if (line.mergeBase?.blocked) throw new Blocked(line.mergeBase.blocked);
-  console.log(JSON.stringify(line));
-  const failures = [];
-  const heapLimit = (HEAP_PER_1000 * cycles) / 1000;
-  const rssLimit = (RSS_PER_1000 * cycles) / 1000;
-  // What it left first: a leftover is the likelier cause of the growth below it.
-  const { afterWarmup, afterLast } = line.open;
-  for (const [key, word] of [['sockets', 'socket'], ['timers', 'timer'], ['children', 'child process']]) {
-    if (afterLast[key] !== afterWarmup[key]) failures.push(`the hub holds ${afterLast[key]} of ${word} after ${cycles} cycles, against ${afterWarmup[key]} after warm-up: ${word} left behind`);
+async function churn() {
+  const given = flag('home');
+  const home = given ?? join(realpathSync(mkdtempSync('/tmp/deep-churn-')), 'h');
+  mkdirSync(home, { recursive: true });
+  if (!given) leaving.add(() => rmSync(join(home, '..'), { recursive: true, force: true }));
+  let base, beside;
+  try {
+    base = process.argv.includes('--merge-base') ? await mergeBaseSide() : undefined;
+    beside = base && runBase(base, cycles);
+    const line = await run({ cli: flag('cli') ?? join(ROOT, 'packages/cli/dist/main.js'), home: realpathSync(home), cycles, killed, mix });
+    if (beside) line.mergeBase = await beside;
+    if (line.mergeBase?.blocked) throw new Blocked(line.mergeBase.blocked);
+    if (!mix) console.log(JSON.stringify(line));
+    const failures = [];
+    const heapLimit = (HEAP_PER_1000 * cycles) / 1000;
+    const rssLimit = (RSS_PER_1000 * cycles) / 1000;
+    // What it left first: a leftover is the likelier cause of the growth below it.
+    const { afterWarmup, afterLast } = line.open;
+    for (const [key, word] of [['sockets', 'socket'], ['timers', 'timer'], ['children', 'child process']]) {
+      if (afterLast[key] !== afterWarmup[key]) failures.push(`the hub holds ${afterLast[key]} of ${word} after ${cycles} cycles, against ${afterWarmup[key]} after warm-up: ${word} left behind`);
+    }
+    if (line.heapGrowthBytes >= heapLimit) {
+      // The store that grew most (#2650), by its key, so the growth names where it went.
+      const [key, most] = Object.entries(line.stores).filter(([, growth]) => growth !== null).sort(([, a], [, b]) => b - a)[0] ?? [];
+      const where = !key ? '' : most > 0 ? `; the store that grew most is ${key} (${STORES[key].what}), ${mb(most)} per 1,000` : '; none of the four stores #2650 bounds grew';
+      failures.push(`the hub's retained heap grew ${mb(line.heapGrowthBytes)} over ${cycles} cycles, ${mb(line.heapGrowthPer1000Bytes)} per 1,000; the limit is under ${mb(heapLimit)}${where}`);
+    }
+    if (line.rssGrowthBytes >= rssLimit) failures.push(`the hub's resident memory grew ${mb(line.rssGrowthBytes)} over ${cycles} cycles, ${mb(line.rssGrowthPer1000Bytes)} per 1,000; the limit is under ${mb(rssLimit)}`);
+    const missed = Object.entries(mix ? judgeMonth(line, monthTargets()).targets : {}).filter(([name, { status }]) => name !== 'heapGrowthBytes' && status !== 'PASS');
+    for (const failure of failures) console.log(`FAIL hub churn: ${failure}\n  Fix: Find what keeps growing per cycle and release it when its session, ask or extension ends.`);
+    for (const [name, { status, reason }] of missed) console.log(`${status} hub churn: ${name}: ${reason}\n  Fix: Find what keeps growing per cycle, or what an ended session takes with it, and keep only what the record answers for.`);
+    if (failures.length && !mix) process.exitCode = 1;
+    else if (!failures.length && !missed.length) console.log(`PASS hub churn: over ${cycles} cycles the retained heap grew ${mb(line.heapGrowthBytes)} and resident memory ${mb(line.rssGrowthBytes)}`);
+    if (mix) console.log(JSON.stringify(line));
+  } catch (error) {
+    if (!(error instanceof Blocked)) throw error;
+    console.log(`BLOCKED hub churn: ${error.message}\n  Fix: Run it where Node's inspector can force a full collection and read resident memory, and the hub answers.`);
+    process.exitCode = 1;
+  } finally {
+    // A run that stopped early stops the merge base's beside it, and waits while that removes its copy.
+    base?.stop?.();
+    await beside;
+    if (!given) rmSync(join(home, '..'), { recursive: true, force: true });
   }
-  if (line.heapGrowthBytes >= heapLimit) {
-    // The store that grew most (#2650), by its key, so the growth names where it went.
-    const [key, most] = Object.entries(line.stores).filter(([, growth]) => growth !== null).sort(([, a], [, b]) => b - a)[0] ?? [];
-    const where = !key ? '' : most > 0 ? `; the store that grew most is ${key} (${STORES[key].what}), ${mb(most)} per 1,000` : '; none of the four stores #2650 bounds grew';
-    failures.push(`the hub's retained heap grew ${mb(line.heapGrowthBytes)} over ${cycles} cycles, ${mb(line.heapGrowthPer1000Bytes)} per 1,000; the limit is under ${mb(heapLimit)}${where}`);
-  }
-  if (line.rssGrowthBytes >= rssLimit) failures.push(`the hub's resident memory grew ${mb(line.rssGrowthBytes)} over ${cycles} cycles, ${mb(line.rssGrowthPer1000Bytes)} per 1,000; the limit is under ${mb(rssLimit)}`);
-  for (const failure of failures) console.log(`FAIL hub churn: ${failure}\n  Fix: Find what keeps growing per cycle and release it when its session, ask or extension ends.`);
-  if (failures.length) process.exitCode = 1;
-  else console.log(`PASS hub churn: over ${cycles} cycles the retained heap grew ${mb(line.heapGrowthBytes)} and resident memory ${mb(line.rssGrowthBytes)}`);
-} catch (error) {
-  if (!(error instanceof Blocked)) throw error;
-  console.log(`BLOCKED hub churn: ${error.message}\n  Fix: Run it where Node's inspector can force a full collection and read resident memory, and the hub answers.`);
-  process.exitCode = 1;
-} finally {
-  // A run that stopped early stops the merge base's beside it, and waits while that removes its copy.
-  base?.stop?.();
-  await beside;
-  if (!given) rmSync(join(home, '..'), { recursive: true, force: true });
 }
+if (process.argv[2] === 'judge') console.log(JSON.stringify(judgeMonth(JSON.parse(readFileSync(0, 'utf8')).current, monthTargets())));
+else await churn();
