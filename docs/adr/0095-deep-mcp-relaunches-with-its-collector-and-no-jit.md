@@ -1,4 +1,4 @@
-# 0094: deep mcp relaunches with its collector and no JIT
+# 0095: deep mcp relaunches with its collector and no JIT
 
 Status: accepted (#2677). Criterion 4 holds an idle `deep mcp`, the command `node packages/cli/dist/main.js mcp` started with no flags, at 16.5 MB, within 4 MB of a Node process that loads nothing, and at a 19 MB peak (`tests/acceptance/2677/sessions.test.ts`). The decisions below are the ones written nowhere else.
 
