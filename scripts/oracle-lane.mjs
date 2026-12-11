@@ -356,7 +356,8 @@ function qualification(tool, name) {
   return missing ? `reading: ${tool} hasn't reproduced ${missing}` : `reading: no light fixture is flagged for ${tool}`;
 }
 
-const order = [...requests.keys()].sort((a, b) => Number(!fixtures.get(requests[b].fixture)?.probes?.length) - Number(!fixtures.get(requests[a].fixture)?.probes?.length) || a - b);
+const lightFirst = (i) => Number(!fixtures.get(requests[i].fixture)?.probes?.length);
+const order = [...requests.keys()].sort((a, b) => lightFirst(a) - lightFirst(b) || a - b);
 const answers = new Array(requests.length);
 const lightResults = new Map();
 let qualifiedThisRun = false;
@@ -390,7 +391,8 @@ for (const i of order) {
       const gate = qualification(tool, row.qualifies);
       if (!gate) continue;
       row.comparisons = row.comparisons.map((c) => (c.verdict === 'PASS' || c.verdict === 'FAIL' ? { ...c, verdict: 'INCONCLUSIVE', reason: gate, reading: true, measured: { verdict: c.verdict, reason: c.reason } } : c));
-      Object.assign(row, { verdict: 'INCONCLUSIVE', reason: gate, reading: true });
+      if (row.verdict === 'PASS' || row.verdict === 'FAIL') Object.assign(row, { verdict: 'INCONCLUSIVE', reason: gate });
+      row.reading = true;
     }
     reading = Object.values(toolRows).length > 0 && Object.values(toolRows).every((row) => row.reading);
   }

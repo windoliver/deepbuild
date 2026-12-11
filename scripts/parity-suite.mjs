@@ -173,9 +173,11 @@ function run(lane) {
       else if (twins.some((t) => t.verdict !== 'FAIL')) [verdict, reason] = ['BLOCKED', 'twin_not_run'];
     }
 
-    if (verdict === 'FAIL' && !reading) failedHere[f.name] = commit;
-    else if (verdict === 'PASS') delete failedHere[f.name];
-    else if (verdict === 'BLOCKED' && failedHere[f.name]) [verdict, reason] = ['FAIL', `${reason ?? 'not_run'}; it failed on ${failedHere[f.name]} and no run has passed since`];
+    if (lane === 'oracle') {
+      if (verdict === 'FAIL' && !reading) failedHere[f.name] = commit;
+      else if (verdict === 'PASS') delete failedHere[f.name];
+      else if (verdict === 'BLOCKED' && reason !== 'no_runner' && failedHere[f.name]) [verdict, reason] = ['FAIL', `${reason ?? 'not_run'}; it failed on ${failedHere[f.name]} and no run has passed since`];
+    }
 
     // Waivers and expected failures: BLOCKED with the entry's reason while the fixture fails, ended when it passes.
     const byBackend = options.planted === 'expected_failure_by_backend';
