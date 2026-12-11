@@ -28,6 +28,8 @@ const COMMON = {
 };
 const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties: { ...properties, ...COMMON }, required, additionalProperties: false });
 const PROMPT = { type: 'string', maxLength: 800 };
+const PICTURE = { seed: { type: 'integer', minimum: 0, maximum: 4294967295, default: 0 }, steps: { type: 'integer', minimum: 1, maximum: 200 } };
+const IMAGES = { dir: '.', entry: 'tool/images.mjs' };
 const TARGETS = {
   type: 'object',
   properties: {
@@ -60,7 +62,7 @@ const GLB = { media: 'model/gltf-binary' };
 const PNG = { media: 'image/png' };
 const JSON_FILE = { media: 'application/json' };
 
-const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string }>; output_checks: string[]; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object }> = {
+const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string }>; output_checks: string[]; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean }> = {
   mesh: {
     params: object({ prompt: PROMPT, targets: TARGETS, candidates: { type: 'integer', minimum: 1, maximum: 1, default: 1 } }, ['prompt']),
     inputs: { image: { ...PNG, many: true } },
@@ -69,12 +71,13 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
     fixture: { params: { prompt: '' }, inputs: {} },
   },
   texture: {
-    params: object({ prompt: PROMPT, edit: EDIT }, ['prompt']),
+    params: object({ prompt: PROMPT, edit: EDIT, ...PICTURE }, ['prompt']),
     inputs: { mesh: GLB },
     outputs: { mesh: GLB, map: PNG, record: JSON_FILE, region: { ...PNG, when: 'edit' } },
     output_checks: ['generate.record', 'asset.validate', 'asset.lighting', 'texture.coverage', 'texture.seams', 'texture.edit'],
     fixture: { params: { prompt: '' }, inputs: { mesh: '' } },
     pick: { pictures: ['region', 'map'], when: 'edit', question: 'Take this texture edit? It regenerated only the region it names and kept every other texel of its source.' },
+    images: true,
   },
   rig: {
     params: object({ height: { type: 'number', exclusiveMinimum: 0 } }, []),
@@ -96,12 +99,13 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
     params: object({
       prompt: PROMPT, frames: { type: 'integer', minimum: 1, maximum: 65535 },
       size: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 8192 }, minItems: 2, maxItems: 2 },
-      alpha: { type: 'boolean', default: true }, key: { type: 'string', pattern: '^#[0-9a-f]{6}$', default: '#ff00ff' }, reference: REFERENCE,
+      alpha: { type: 'boolean', default: true }, key: { type: 'string', pattern: '^#[0-9a-f]{6}$', default: '#ff00ff' }, reference: REFERENCE, ...PICTURE,
     }, ['prompt', 'frames', 'size']),
     inputs: { reference: { ...PNG, many: true } },
     outputs: { 'frame.*': PNG, record: JSON_FILE },
     output_checks: ['generate.record', 'drawing.fringe', 'drawing.reference'],
     fixture: { params: { prompt: '', frames: 1, size: [1, 1] }, inputs: {} },
+    images: true,
   },
 };
 
@@ -194,6 +198,7 @@ export default async function (deep: any): Promise<void> {
       output_checks: k.output_checks,
       ...(k.input_checks && { input_checks: k.input_checks }),
       ...(k.pick && { pick: k.pick }),
+      ...(k.images && { images: IMAGES }),
       qualification: { fixtures: [{ name: 'empty-prompt', params: k.fixture.params, inputs: k.fixture.inputs, expect: { record: '{}' } }] },
     });
   }

@@ -23,6 +23,7 @@ export interface JobKind {
   runner?: boolean;
   outside?: boolean;
   pick?: { pictures: string[]; when?: string; question: string };
+  images?: { dir: string; entry: string };
 }
 export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
@@ -46,7 +47,7 @@ export interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; c
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
  * none for a tool off the machine, whose files aren't here, and the host it runs on.
  */
-export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; secret?: string; qualified?: Qualified }[] }
+export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; secret?: string; qualified?: Qualified; model?: string }[] }
 export interface Qualified { triple: string; fixtures: Record<string, Record<string, string>> }
 /**
  * A paid call's run (#1923): the provider's host the tool may reach, its submission key, and the call journal it
@@ -166,6 +167,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
   if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
+  const images = k.images as { dir?: unknown; entry?: unknown } | undefined;
+  if (images !== undefined && !(isPlain(images) && [images.dir, images.entry].every((p) => typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')))) throw Error(`the job kind ${kind}'s images names the files that turn a registered image model's pictures into its outputs, as {dir, entry} inside its package`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   const pick = k.pick;
   if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, question, when}: the outputs a person's pick shows, by name, the question it asks, and the params' boolean or object it is asked for`);

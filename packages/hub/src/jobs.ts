@@ -44,6 +44,8 @@ type CheckSpec = Parameters<Host['runCheck']>[1];
 /** Each input's hash by name, a list input's as a list in its order (#154). */
 const hashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(sha256Hex) : sha256Hex(b)]));
+const givenHashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
+  Object.fromEntries(Object.entries(hashes(bytes)).filter(([, h]) => !Array.isArray(h) || h.length > 0));
 const JOB_OUTPUT: License = { name: 'job output', allows: [] };
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const paidIssue = (kind: string, key: string): string => `deep_job ${kind} ${key}`;
@@ -393,7 +395,7 @@ export class Jobs {
       kind, tool, key, build, cache, inputs: hashes(bytes), triple: this.d.triple, same_bytes: same,
       ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }),
     });
-    const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: hashes(bytes) };
+    const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
     const license = await this.inheritedLicense(bytes, pinned.descriptor.license);
     const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings: Record<string, number> = {}, made: Obj = {}, pick?: string): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: { ...made, ...madeBy }, license: { name: license.name, allows: [...license.allows] } }])), receipt: { ...readings, ...receipt(build, cache) }, ...(pick && { pick }) });
 
@@ -497,7 +499,7 @@ export class Jobs {
 
     // The paid gate comes after the host's report, so your yes isn't spent on a call that can't start; it is spent
     // only once the call does, after its price is reserved.
-    const usd = pinned.descriptor.cost?.usd ?? 0;
+    const usd = (pinned.descriptor.cost?.usd ?? 0) * (pinned.model !== undefined && Number.isSafeInteger(params.frames) ? (params.frames as number) : 1);
     let spend: { run: string; usd: number } | undefined;
     const issue = task && this.d.plant !== 'gen-skips-issue-budget' ? task : paidIssue(kind, key);
     if (usd > 0) {
@@ -687,7 +689,7 @@ export class Jobs {
     const made = this.recordedMadeBy(wrote.record);
     const kept: Record<string, string> = {};
     for (const n of outputs) kept[n] = await this.d.keep(wrote[n]!, `job:${kind}/${tool}#${n}`, license);
-    const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: hashes(bytes) };
+    const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
     for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
     const pick = await this.pick(held, params, kept, tool, kind, key);
     if (tables !== undefined && isObj(record)) {
