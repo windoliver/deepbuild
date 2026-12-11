@@ -278,6 +278,13 @@ fn main() {
                 eprintln!("deep-app: DEEP_APP_TEST_BOUND: {why}");
             }
         }
+        #[cfg(feature = "frame-log")]
+        if let Some(path) = std::env::var_os("DEEP_APP_FRAMES") {
+            if let Err(why) = deep_shell::ui::frame_log::open(std::path::Path::new(&path)) {
+                eprintln!("deep-app: DEEP_APP_FRAMES: {why}");
+                std::process::exit(1);
+            }
+        }
         let runtime = deep_app::new_runtime().expect("panel runtime");
         let opens = mode == Mode::Window && panel_dir.is_none();
         #[cfg(not(feature = "plant-spike-window"))]
