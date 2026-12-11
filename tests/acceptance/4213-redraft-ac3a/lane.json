@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: ac3-pictures.test.ts puts a tap at packages/hub/dist/deep-show, which every hub of this checkout runs as its canvas core while it is there, and runs #806's suite and #3222's 16-session script through it, each starting hubs, agent stand-ins and deep-show for many minutes", "slow": ["ac3-pictures.test.ts"] }
