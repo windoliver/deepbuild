@@ -96,6 +96,49 @@ fn register(r: &mut Registrar) {
             "fields": ["arch.wall@1/params/a", "arch.wall@1/params/b", "arch.slab@1/params/outline", "arch.stair@1/params/rise"],
         },
     }));
+    for (name, code, title, walls, at) in [
+        (
+            "opening-crosses-junction",
+            "opening.crosses-junction",
+            "A window across where another wall meets its wall",
+            [[0.0, 0.0, 5.4, 0.0], [3.6, 0.0, 3.6, 3.0]],
+            3.6,
+        ),
+        (
+            "opening-near-end",
+            "opening.near-end",
+            "A window at the very end of its wall",
+            [[0.0, 0.0, 4.0, 0.0], [0.0, 3.0, 4.0, 3.0]],
+            0.5,
+        ),
+    ] {
+        r.fixture(name, opened(title, walls, at), None)
+            .planted()
+            .sidecar(json!({
+                "codes": [code],
+                "covers": {"kinds": ["arch.opening@1"], "fields": ["arch.opening@1/params/at_along"]},
+            }));
+    }
+}
+
+/// A wall `w` and a second wall `x`, with a 1 m window on `w` centred `at` metres along it.
+fn opened(title: &str, walls: [[f64; 4]; 2], at: f64) -> Value {
+    let wall = |id: &str, [ax, ay, bx, by]: [f64; 4], order: &str| {
+        json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
+               "params": {"a": [ax, ay], "b": [bx, by], "thickness": 0.12, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
+    };
+    json!({
+        "format": 1, "profile": "figure", "title": title, "description": title,
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [2.5, 1, 1.5], "view_width": 10}},
+            "w": wall("w", walls[0], "a1"),
+            "x": wall("x", walls[1], "a2"),
+            "win": {"id": "win", "kind": "arch.opening@1", "name": "Window", "order": "a3", "parent": "w",
+                    "params": {"wall": "w", "type": "window", "at_along": at, "width": 1, "height": 1.2, "sill": 0.9}}
+        }
+    })
 }
 
 /// Two walls meeting at a corner with a door in one, a floor with a stair's well, a gable roof
