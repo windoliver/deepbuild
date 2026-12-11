@@ -405,6 +405,9 @@ pub fn recorded_check(pack: &Value, held: &Map<String, Value>) -> Option<Value> 
             .iter()
             .all(|k| p[*k] == pack[*k])
     };
+    if pack["programs"].as_object().is_some_and(|p| !p.is_empty()) {
+        return None;
+    }
     let at = packs().iter().position(same)?;
     let own = PACKS[at]
         .1
@@ -520,6 +523,9 @@ mod tests {
         let mut other = pack.clone();
         other["libs"]["behave.tree@1.0.0"]["exports"] = serde_json::json!(["bt_init"]);
         assert_eq!(super::recorded_check(&other, &held), None);
+        let mut programmed = pack.clone();
+        programmed["programs"] = serde_json::json!({"step": {"asset": sha, "fixtures": [sha]}});
+        assert_eq!(super::recorded_check(&programmed, &held), None);
     }
 
     /// Each asset a first-party pack's manifest lists is held here, at its sha256, and nothing else is.
