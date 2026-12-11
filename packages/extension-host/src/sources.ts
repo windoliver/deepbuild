@@ -16,7 +16,7 @@ import { BlockList, createConnection, isIP, type AddressInfo, type LookupFunctio
 import { Agent } from 'undici';
 import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
-import { keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
+import { credentialManagerDelete, credentialManagerGet, credentialManagerSet, keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
 import type { Entry, Ext, HostGrant, Manifest } from './host-types.js';
 import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
@@ -624,35 +624,45 @@ export function keychainStore(keychain?: string): SecretStore {
  * The Secret Service on Linux, over the session bus through the supervisor's helper: a value crosses its pipe, never a
  * command line another process could read, under the attributes the Keychain's item names.
  */
-export function secretServiceStore(): SecretStore {
+export const secretServiceStore = (): SecretStore => storeThroughHelper('the Secret Service', {
+  get: (key) => secretServiceGet(SERVICE, key),
+  set: (key, value) => secretServiceSet(SERVICE, key, `DeepBuild ${key}`, value),
+  delete: (key) => secretServiceDelete(SERVICE, key),
+});
+const credentialManagerStore = (): SecretStore => storeThroughHelper('the Credential Manager', {
+  get: (key) => credentialManagerGet(SERVICE, key),
+  set: (key, value) => credentialManagerSet(SERVICE, key, value),
+  delete: (key) => credentialManagerDelete(SERVICE, key),
+});
+function storeThroughHelper(store: string, calls: SecretStore): SecretStore {
   const named = (key: string): string => { if (!/^[A-Za-z0-9._/-]+$/.test(key)) throw Error(`${key} isn't a secret's key`); return key; };
   const why = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 200);
   return {
     async get(key) {
       try {
-        return await secretServiceGet(SERVICE, named(key));
+        return await calls.get(named(key));
       } catch (error) {
-        throw Error(`the Secret Service didn't read ${key}: ${why(error)}`);
+        throw Error(`${store} didn't read ${key}: ${why(error)}`);
       }
     },
     async set(key, value) {
       try {
-        await secretServiceSet(SERVICE, named(key), `DeepBuild ${key}`, value);
+        await calls.set(named(key), value);
       } catch (error) {
-        throw Error(`the Secret Service didn't keep ${key}: ${why(error)}`);
+        throw Error(`${store} didn't keep ${key}: ${why(error)}`);
       }
     },
     async delete(key) {
       try {
-        await secretServiceDelete(SERVICE, named(key));
+        await calls.delete(named(key));
       } catch (error) {
-        throw Error(`the Secret Service didn't remove ${key}: ${why(error)}`);
+        throw Error(`${store} didn't remove ${key}: ${why(error)}`);
       }
     },
   };
 }
-/** The OS secret store this platform has: the Keychain on macOS, the Secret Service on Linux. */
-export const osSecrets = (): SecretStore => (process.platform === 'darwin' ? keychainStore() : process.platform === 'linux' ? secretServiceStore() : noSecrets);
+/** The OS secret store this platform has: the Keychain on macOS, the Secret Service on Linux, the Credential Manager on Windows. */
+export const osSecrets = (): SecretStore => (process.platform === 'darwin' ? keychainStore() : process.platform === 'linux' ? secretServiceStore() : process.platform === 'win32' ? credentialManagerStore() : noSecrets);
 /** Opens your browser at a sign-in page. */
 const openBrowser = (url: string): Promise<void> => new Promise((done, fail) => {
   if (process.platform !== 'darwin') return fail(Error('this host opens no browser for a sign-in'));

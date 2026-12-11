@@ -3,7 +3,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use deep_canvas::schedule::Pool;
 
 fn plant() -> Option<String> {
-    std::env::var("DEEP_THREADS_PLANT").ok()
+    #[cfg(feature = "env-plants")]
+    return std::env::var("DEEP_THREADS_PLANT").ok();
+    #[cfg(not(feature = "env-plants"))]
+    None
 }
 
 fn cores() -> usize {

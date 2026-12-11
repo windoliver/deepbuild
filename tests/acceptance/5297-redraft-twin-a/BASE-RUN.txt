@@ -1,0 +1,34 @@
+The folder's run at the base cb7f02178a7bc47f4008119ea399cc2475b6d0fb (main), Dec 11, on the owner's Mac, cargo 1.99.1,
+with PATH=/opt/homebrew/opt/rustup/bin:$PATH:
+
+  node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/5297-redraft-twin-a/ac1-planted-twin.test.mjs
+
+== ac1-planted-twin.test.mjs  #5297.fcb6a357  NOT RUN
+
+  The throttle gave no test grant in its 60 minute wait (07:32:05Z to 08:32:06Z; one-minute load 20.5 at the start,
+  17.5 at the end, 15-minute load 19.6 to 31.7), so the test never started:
+
+    INCONCLUSIVE no grant: no test grant came within 60 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+    exit 3
+
+  "the check fails a release deep-show built with deep-threads/env-plants and deep-codecs/env-plants, strings naming
+  DEEP_CODECS_PLANT and DEEP_THREADS_PLANT in it (redraft a)" is INCONCLUSIVE at the base: not run, never a pass.
+
+== What the planted build meets at the base
+
+  cargo tree resolves the planted build's features without building anything. At the base it refuses them, so the
+  test's cargo build would exit 101 and the test read BLOCKED with these lines:
+
+    CARGO_TARGET_DIR=<worktree>/target/acceptance-5297-planted cargo tree --locked -p deep-show --features deep-threads/env-plants,deep-codecs/env-plants --depth 0
+
+    error: failed to select a version for `deep-codecs`.
+        ... required by package `deep-show v0.0.0 (<worktree>/crates/deep-show)`
+    versions that meet the requirements `*` (locked to 0.0.0) are: 0.0.0
+
+    package `deep-show` depends on `deep-codecs` with feature `env-plants` but `deep-codecs` does not have that feature.
+
+    failed to select a version for `deep-codecs` which could resolve this conflict
+    exit 101
+
+  <worktree> is the base's checkout under ~.
