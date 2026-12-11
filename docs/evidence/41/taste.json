@@ -8,5 +8,5 @@
     "update-check.png": "032c6809932dde42aa92673f44786dce6fc20baad809765d5b85a0d50b0f5939"
   },
   "call": "looks right",
-  "note": "Each is the screen it names at 1512 x 982 points, legible, nothing blank or cut off. Three nits in code this change does not touch, left for #41 follow-up work: the login-service notice and its Restart button sit at a 13 px inset against the sidebar rows 25 px and flush under the older-hub paragraph (hub_down::place); the older-hub paragraph says \"contract none\"; the update line says \"the last check was never\", which tests/acceptance/41/app/update-line.test.ts pins."
+  "note": "Each is the screen it names at 1512 x 982 points, legible, nothing blank or cut off. Three nits in code this change does not touch, filed as #5304: the login-service notice and its Restart button sit at a 13 px inset against the sidebar rows 25 px and flush under the older-hub paragraph (hub_down::place); the older-hub paragraph says \"contract none\"; the update line says \"the last check was never\", which tests/acceptance/41/app/update-line.test.ts pins."
 }
