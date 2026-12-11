@@ -35,7 +35,7 @@ export const alone = ['tests/acceptance/149/', 'tests/acceptance/1523/', 'tests/
   ...['cycles', 'planted', 'leftovers', 'sessions/readings', 'sessions/planted'].map((f) => `tests/acceptance/824/${f}.test.ts`), 'tests/acceptance/1285/', 'tests/acceptance/1294/', 'tests/acceptance/1507/', 'tests/acceptance/1998/', 'tests/acceptance/1999/', 'tests/acceptance/1848/', 'tests/acceptance/2653/', 'tests/acceptance/1868/', 'tests/acceptance/1868-redraft-ac2/',
   'tests/acceptance/1334-redraft-2565/'];
 
-export const LANE_FILE = /^tests\/acceptance\/(\d+)(-[a-z0-9-]+)?\/(?:([a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*)\/)?lane\.json$/;
+export const LANE_FILE = /^tests\/acceptance\/(\d+)(-[a-z0-9-]+)?\/(?:([a-z0-9-]+)\/)?lane\.json$/;
 function laneLists(text, folder, isFile) {
   let lane;
   try { lane = JSON.parse(text); } catch { return null; }
