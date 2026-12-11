@@ -3030,9 +3030,9 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                 }
             }
             Per::Item => {
-                let mut list = match sop.op.applies {
-                    Some(_) => kept.next().unwrap_or_default(),
-                    None => (0..items.len()).collect(),
+                let mut list = match sop.op.filters_items() {
+                    true => kept.next().unwrap_or_default(),
+                    false => (0..items.len()).collect(),
                 };
                 // Items by dependency depth, order key, then ID; or by depth, then the shuffle.
                 match &mut shuffle {

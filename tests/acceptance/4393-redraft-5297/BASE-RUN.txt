@@ -1,0 +1,56 @@
+The base run of this folder: neither twin ran. No test grant came within the hour AGENTS.md allows.
+
+Base 535c7eaf1a (main, also the merge base). crates/deep-threads, Cargo.lock, ../4393/ and ../4393-redraft-speed/ are as
+at ec34a00a62. Run on 2026-12-11 UTC on a Mac17,10 (Apple M5 Max, 18 cores), shared with other sessions. The one-minute
+load was about 9 to 47 (8.92 at 02:54Z, 46.71 at 03:24Z). Each file ran under
+PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec <file>,
+with no CARGO_TARGET_DIR set, so the planted target folder was ~/dev/claude-worktrees/<worktree>/target/acceptance-4393-redraft-5297.
+
+== ac1-threads-plant.test.mjs  #4393.2e056c3a  INCONCLUSIVE, not run
+
+  Asked for a test grant at 02:21:55Z. The throttle gave up after 3721 s and exited 3:
+    INCONCLUSIVE no grant: no test grant came within 60 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+== ac3-cap-plant.test.mjs  #4393.9031447c  INCONCLUSIVE, not run
+
+  Asked for a test grant at 03:24:08Z, after ac1 gave up. At about 03:25Z it was still waiting: testing had used its
+  hour. I stopped my own background task and confirmed no process of it was left. No grant, no build, no reading.
+
+== What the base should read: cargo's feature resolution only, not a test run
+
+  Both planted builds fail at the base at feature resolution, before compiling. cargo tree resolves the same features
+  without building. Run once each, with --locked --offline -e normal -i deep-threads:
+
+  -p deep-show --features deep-threads/env-plants  exits 101:
+    package `deep-show` depends on `deep-threads` with feature `env-plants` but `deep-threads` does not have that feature.
+  -p deep-threads -p deep-replica --features deep-replica/chrome-fixture,deep-threads/env-plants  exits 101:
+    error: none of the selected packages contains this feature: deep-threads/env-plants
+  -p deep-threads -p deep-replica --features deep-replica/chrome-fixture  (the feature dropped)  exits 0.
+
+  So at the base, failedPlantedBuilds() should get exit 101 for both binaries. Then:
+  - ac1 runs no stage and fails with two BLOCKED lines that name each cargo command and this error.
+  - ac3 fails with the same two lines before it asks for a timed grant.
+  Neither passes. This is expected, not observed: neither file got a grant.
+
+  Not run as tests, so no grant was needed: importing planted.mjs and running node --check on both files.
+    builtPlantedStages({}) gives "deep-replica --chrome-fx-check, …" and "deep-show scene3d build, 10,000 items".
+    With deep-replica failed it gives only the deep-show stage.
+    unbuilt({ 'deep-show': … }) gives "BLOCKED: deep-show: …".
+
+== The judges on the base's own planted pool  NOT RUN
+
+  The base reads DEEP_THREADS_PLANT in every build, so the same two files with the feature dropped run the planted
+  pool there. A scratch script, not committed, wrote copies of planted.mjs and both test files under
+  <tmp>/redraft-4393/base-plant/. The copies drop deep-threads/env-plants from both builds, use the target folder
+  acceptance-4393-redraft-5297-base-plant, and import ../4393/ and ../4393-redraft-speed/ by absolute path.
+  Their run asked for a test grant at 02:23:45Z and still had none at about 03:25Z. I stopped it then, under the same
+  one-hour bound, and confirmed no process of it was left. No build or reading was taken.
+  Neither twin's judge has been seen catching a real plant: the completion-order digests and the cap reading.
+
+== Checks before commit
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/repo-rules.mjs exits 1. It names no file of this folder. Its two
+  findings are this worktree's: BLOCKED licenses (no node_modules) and BLOCKED physics-build (no target/debug/deep-physics).
+  node scripts/public-text.mjs, with this folder staged, exits 1 on "2 studied names in public text (0 in the change,
+  2 in open issues)". Both are in issue bodies (#4813, #4443), not in this folder.

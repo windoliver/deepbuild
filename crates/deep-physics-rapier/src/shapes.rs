@@ -24,6 +24,9 @@ thread_local! {
 pub fn planted() -> Option<&'static str> {
     static PLANT: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
     *PLANT.get_or_init(|| {
+        if !cfg!(feature = "env-plants") {
+            return None;
+        }
         let named = std::env::var("DEEP_927_PLANT").ok()?;
         PLANTED.into_iter().find(|p| *p == named)
     })

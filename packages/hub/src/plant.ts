@@ -144,6 +144,7 @@ export type Plant =
   | 'why-second-reading' | 'blocked-bare' | 'stale-before-ask'
   | 'print-word-alone' | 'working-has-sentence' | 'word-holds-sentence'
   | 'deep-line-pr' | 'deep-repo-headings' | 'status-line-pr'
+  | 'merge-base-sentences' | 'blocked-row-pr'
   // #2019's: a reading that never reads a model-call retry, a FAIL read as sent back with no hold delivered, and a repeat
   // detector keyed on the command alone, one that notifies at every repeat, and one that raises an ask.
   | 'retry-reads-working' | 'sent-back-without-hold' | 'repeat-by-command' | 'repeat-notifies-each' | 'repeat-raises-ask'
@@ -338,6 +339,8 @@ export type Plant =
   | 'job-chain-last-output' | 'job-reencode-no-ask'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   | 'job-speech-tools-enum'
+  | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
+  | 'gen-rig-unchecked' | 'gen-rotates-vertices' | 'gen-forward-unchecked' | 'gen-whole-map' | 'gen-polls-fast'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
   | 'host-link-drops-every-connection' | 'host-link-resends-on-reconnect'
   // #1946's: a sudo rule that names only the script's path, a Remove it that undoes every change as root, and one that
@@ -397,7 +400,8 @@ export type Plant =
   | 'fix-record-without-proving-check'
   | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
-  | 'deep-show-rasterizes-each-drawn';
+  | 'deep-show-rasterizes-each-drawn'
+  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -440,6 +444,7 @@ const PLANTS: readonly string[] = [
   'why-second-reading', 'blocked-bare', 'stale-before-ask',
   'print-word-alone', 'working-has-sentence', 'word-holds-sentence',
   'deep-line-pr', 'deep-repo-headings', 'status-line-pr',
+  'merge-base-sentences', 'blocked-row-pr',
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
   'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'outsider-taken-in', 'claim-on-tool-calls',
@@ -528,6 +533,8 @@ const PLANTS: readonly string[] = [
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask',
+  'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
+  'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
@@ -558,6 +565,7 @@ const PLANTS: readonly string[] = [
   'permissions-instruction-files-only', 'permissions-drop-unmapped', 'env-redact-only',
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
   'deep-show-rasterizes-each-drawn',
+  'hub-process-open-to-runs', 'restart-token-open-to-runs',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

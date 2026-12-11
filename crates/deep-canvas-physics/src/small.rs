@@ -30,6 +30,7 @@ pub enum Planted {
     #[default]
     None,
     FirstShape,
+    SizesOnly,
 }
 
 /// How far a body at rest on a body of its own mass sinks at a contact frequency of `hz`, m.
@@ -72,7 +73,7 @@ pub fn issues(w: &World, planted: Planted) -> Vec<Value> {
     let mut out = Vec::new();
     for (id, b) in &w.bodies {
         let shapes = match planted {
-            Planted::None => b.shapes.len(),
+            Planted::None | Planted::SizesOnly => b.shapes.len(),
             Planted::FirstShape => 1,
         };
         let Some(extent) =
@@ -93,6 +94,7 @@ pub fn issues(w: &World, planted: Planted) -> Vec<Value> {
         }
         if extent < KEPT_POINTS_DISTANCE {
             out.extend(held_still(w, id, b, extent));
+            out.extend(paired(w, id, b, extent).filter(|_| planted != Planted::SizesOnly));
         }
         if sinks > MOST_SINK * extent {
             let hz = (ops::sqrt(2.0 * g / (MOST_SINK * extent)) / (2.0 * PI)).floor() + 1.0;
@@ -126,5 +128,17 @@ fn held_still(w: &World, id: &str, b: &Body, extent: f64) -> Option<Value> {
         "path": format!("contact_materials/{m}/friction_static"), "body": id, "extent": extent, "material": m, "t": Value::Null,
         "what": format!("body {id}'s thinnest extent, {extent} m, is under {KEPT_POINTS_DISTANCE} m, and its contact material {m} sets friction_static, so its pairs find their contacts anew at every step and keep none of the contact points a body this small rests on"),
         "fix": format!("Leave friction_static out of contact material {m}, or give body {id} a material without it.")}),
+    )
+}
+
+fn paired(w: &World, id: &str, b: &Body, extent: f64) -> Option<Value> {
+    let mut named = b.shapes.iter().filter_map(|u| u.material.as_ref());
+    let (i, row) = named.find_map(|m| crate::doc::row_naming(w, m))?;
+    let r = row.named(i);
+    Some(
+        json!({"check": SMALL_BODY, "code": SMALL_BODY, "kind": "pair", "severity": "warning", "ids": [id],
+        "path": format!("contact_pairs/{i}"), "body": id, "extent": extent, "row": i, "between": row.between, "t": Value::Null,
+        "what": format!("body {id}'s thinnest extent, {extent} m, is under {KEPT_POINTS_DISTANCE} m, and row {r} names its contact material, so its pairs find their contacts anew at every step and keep none of the contact points a body this small rests on"),
+        "fix": format!("Take body {id}'s contact material out of row {r}, or give body {id} a material no row names.")}),
     )
 }

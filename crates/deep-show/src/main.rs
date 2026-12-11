@@ -907,7 +907,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             })
             .collect::<Option<_>>()?,
     };
-    let size = px_size(c.get("size"), |n| (1..=8192).contains(n))?;
     let show = Box::new(Show {
         via,
         doc: c.get("doc")?.as_str()?.to_string(),
@@ -919,9 +918,10 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         },
         removes: strings(c.get("removes"))?,
         t: optional(c.get("t"), |t| flicks(t.as_str()?))?.unwrap_or(0),
-        size,
+        size: px_size(c.get("size"), |n| (1..=8192).contains(n))?,
         include,
         check: optional(c.get("check"), Value::as_bool)?.unwrap_or(false),
+        dry_run: optional(c.get("dry_run"), Value::as_bool)?.unwrap_or(false),
         claim: optional(c.get("claim"), |h| Some(h.as_str()?.to_string()))?,
     });
     // #411: a diagnostic mode, one of the closed list.
@@ -1457,7 +1457,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
                 "beside_panics" => Planted::BesidePanics,
-                other => terminal::planted(other)?,
+                other => terminal::planted(other).or_else(|| hub::session_planted(other))?,
             }),
         },
     };

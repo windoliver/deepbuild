@@ -93,6 +93,15 @@ pub(crate) enum Theme {
     Dark,
 }
 
+impl Theme {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct View {
     zoom: f64,
@@ -691,21 +700,6 @@ fn distance_0_03(input: &Map<String, Value>) -> bool {
     input.get("planted").and_then(Value::as_str) == Some("status_distance_0_03")
 }
 
-/// A look's answer: its definition, each theme's roles, (#417) each theme's opaque roles in OKLab as resolved, and
-/// (#1458) each ink tier's contrast on each fill a row is drawn on.
-fn look_answer(look: &Look, def: Value) -> Value {
-    let oklab = |m: &std::collections::BTreeMap<String, [f64; 3]>| {
-        Value::Object(m.iter().map(|(r, l)| (r.clone(), json!(l))).collect())
-    };
-    let contrast: Vec<Value> = look::ink_pairs(look)
-        .into_iter()
-        .map(|(theme, role, on, ratio)| json!({"theme": theme, "role": role, "on": on, "ratio": ratio}))
-        .collect();
-    json!({"ok": true, "look": def, "roles": roles(look),
-           "oklab": {"light": oklab(&look.light_oklab), "dark": oklab(&look.dark_oklab)},
-           "contrast": contrast})
-}
-
 /// A document the check refuses, as a drawing command answers it: the first error's code.
 fn refused_by_check(checked: &Value) -> Option<Value> {
     if checked["ok"] == json!(true) {
@@ -761,6 +755,37 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     } else {
         look::Distance::WhereStatusShows
     };
+    if command == "look" {
+        let more = match input.get("contrast").map(Value::as_str) {
+            None => false,
+            Some(Some("more")) => true,
+            Some(_) => return None,
+        };
+        let mut value = input.get("look").cloned();
+        if input.get("planted").and_then(Value::as_str) == Some("ignores_increase_contrast") {
+            if let Some(Value::String(id)) = &value {
+                value = look::shipped(id);
+            }
+            if let Some(Value::Object(def)) = &mut value {
+                def.remove("increase_contrast");
+            }
+        }
+        let (found, def) = match look(value.as_ref(), at)? {
+            Ok(found) => found,
+            Err(refusal) => return Some(Answer::Now(refusal.to_json())),
+        };
+        if more {
+            if let Err(refusal) = look::increased_contrast(&found) {
+                return Some(Answer::Now(refusal.to_json()));
+            }
+        }
+        let found = if more {
+            under_more_contrast(found)
+        } else {
+            found
+        };
+        return Some(Answer::Now(look_answer(&found, def)));
+    }
     let look = match (command, input.get("look")) {
         ("check" | "geometry" | "path", None) => None,
         (_, value) => match look(value, at)? {
@@ -768,10 +793,6 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             Err(refusal) => return Some(Answer::Now(refusal.to_json())),
         },
     };
-    if command == "look" {
-        let (look, def) = look?;
-        return Some(Answer::Now(look_answer(&look, def)));
-    }
     let skips = import_twin(input);
     let near = distance_0_03(input);
     let unwrapped = input.get("planted").and_then(Value::as_str) == Some("parallax_without_modulo");
@@ -1342,8 +1363,15 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 Some(Value::String(p)) if p == "decoder_ignores_orientation" => {
                     (false, false, false)
                 }
+                Some(Value::String(p)) if p == "status_colors_in_dark" => (false, false, false),
                 Some(_) => return None,
             };
+            let mut look = look;
+            if input.get("planted").and_then(Value::as_str) == Some("status_colors_in_dark") {
+                if let Some(s) = look.status.as_mut() {
+                    s.dark = s.colors.clone();
+                }
+            }
             Request::Render {
                 out: input.get("out")?.as_str()?.to_string(),
                 doc: doc(input.get("doc"))?,
@@ -1446,6 +1474,7 @@ mod graphs;
 pub mod grid_gpu;
 pub mod layer;
 mod live;
+mod look_answer;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -1458,6 +1487,7 @@ mod strips;
 #[cfg(target_os = "macos")]
 mod video;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
+use look_answer::{look_answer, under_more_contrast};
 
 /// #1215: a page point `[x, y]` in document u.
 fn point(v: &Value) -> Option<[f64; 2]> {

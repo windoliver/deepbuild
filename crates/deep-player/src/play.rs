@@ -131,7 +131,7 @@ impl Played {
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         look: deep_canvas_marks::look::Look,
     ) -> Result<Played, String> {
-        let tokens = deep_canvas_marks::modules::look_tokens(&look);
+        let tokens = deep_canvas_marks::modules::look_tokens(&look, "light");
         let form = deep_play::form::played(sealed, doc, track, read)
             .map_err(|i| refusal(format!("{}: {}", i.code, i.to_json())))?;
         let span = deep_canvas_media::doc::time(&form, form.pointer("/transport/span"))

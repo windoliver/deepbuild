@@ -1,0 +1,21 @@
+Base commit ded4ab3592 (main), 2026-12-10, macOS arm64, Node v26.14.0.
+
+INCONCLUSIVE: not run at the base. This worktree holds no node_modules, so vitest and tsc can't start, and `npm ci`,
+the workspace build and a test grant (both test slots held by other sessions) didn't fit this job's 30 minutes. No
+test was run bare. Run it at the base with the command in README.md, under the throttle with --wait 20.
+
+Expected at the base, unverified, each at its first step:
+
+- c1-files.test.ts: installing acceptance/bulk is refused at its qualification fixture `thirty`: the base gives the
+  tool no folder (`out`), so it answers {refused: "bulk-write: the host gave no folder for the outputs (out)"}; the host
+  takes outputs only through the stdout string.
+- c2-erode-folder.test.ts: erode ignores `out` and answers in base64 on stdout, so the folder holds no file:
+  `erode writes one file a output in the folder` expected [] to equal the six names.
+- c2-erode-cap.test.ts: runJobTool throws "deep-erode@1.0.0 wrote more than 67108864 bytes" (about 30 bytes a sample
+  as base64, so some 500 MB at 4,097²).
+
+Checked here without a test grant, by a probe run with node outside the suite:
+- fixtures/bulk/tool/write.mjs.fixture given `out` writes `a` and `b` of 2,097,159 bytes each, the letters repeated,
+  and answers {"files":["a","b"]}; given none it refuses.
+- erode at 1,025² with this suite's 4,097² stages, run bare: exit 0 in 3,001 ms at a 1-minute load of 91, answering
+  32,878,291 bytes on stdout (about 31 bytes a sample); drainage 9,945,578 bytes, height.f64 8,405,000.

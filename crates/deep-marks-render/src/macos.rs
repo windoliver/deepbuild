@@ -767,7 +767,7 @@ fn look_key(look: &Look, theme: Theme) -> ContentKey {
         k.text(family);
     }
     if let Some(status) = &look.status {
-        for (state, rgb) in &status.colors {
+        for (state, rgb) in status.in_theme(theme.name()) {
             k.text(state).bytes(rgb);
         }
     }
@@ -1481,8 +1481,7 @@ impl Renderer {
         }
         let shown =
             scene::bound_texts(doc, &items, record).map_err(|r| refused(r.code, &r.path))?;
-        let status = scene::status_marks(doc, &items, record, look.status.as_ref(), palette)
-            .map_err(|r| refused(r.code, &r.path))?;
+        let status = crate::layer::status_marks_in(doc, &items, record, look, view.theme)?;
         let texts: BTreeMap<String, String> = shown
             .iter()
             .map(|(id, s)| (id.clone(), s.text.clone()))

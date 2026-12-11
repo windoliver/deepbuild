@@ -17,7 +17,7 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::scope::{Event, Planted, Scope, Texts};
 use deep_canvas::show::{stamp, Writer, WriterKind};
 use deep_canvas_cells::emulator::{glyphs, mouse_report, Terminal};
-use deep_canvas_cells::palette::resolve;
+use deep_canvas_cells::palette::{resolve_in, ANSI};
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
 use deep_canvas_marks::select::{self, TextBox};
@@ -26,13 +26,19 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use vello_cpu::kurbo::Affine;
 
+use super::Plant;
+
 mod sourced;
 
 /// The history a hosted terminal keeps, in rows.
 const HISTORY: usize = 10_000;
-/// A terminal's palette defaults, as the hub's terminals draw them.
+/// The palette's default foreground and background, for a look that gives a terminal no colors.
 const FG: [u8; 3] = [0xe8, 0xe8, 0xe8];
 const BG: [u8; 3] = [0x10, 0x10, 0x10];
+
+fn terminal_colors(look: &Look, dark: bool) -> ([[u8; 3]; 16], [u8; 3], [u8; 3]) {
+    look::terminal_colors(if dark { &look.dark } else { &look.light }).unwrap_or((ANSI, BG, FG))
+}
 
 /// One revision of a document: its number, hash, canonical bytes and the document.
 struct Revision {
@@ -82,6 +88,7 @@ struct Term {
     selection: Option<((u16, u16), (u16, u16))>,
     pressing: bool,
     update_opened: Option<(u64, i64)>,
+    dark: Option<bool>,
 }
 
 impl Term {
@@ -120,6 +127,9 @@ pub struct Core {
     planted: select::Planted,
     /// The replica's clock, flicks since launch.
     clock: Arc<AtomicU64>,
+    dark: Option<bool>,
+    keeps_start_colors: bool,
+    ignores_attributes: bool,
 }
 
 fn sha256(bytes: &[u8]) -> String {
@@ -174,7 +184,7 @@ fn hex(c: [u8; 3]) -> String {
 }
 
 impl Core {
-    pub fn new(evidence: PathBuf, planted: select::Planted, clock: Arc<AtomicU64>) -> Core {
+    pub fn new(evidence: PathBuf, plant: Option<Plant>, clock: Arc<AtomicU64>) -> Core {
         let def = look::shipped("clean").expect("the clean look ships");
         let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
         Core {
@@ -184,8 +194,14 @@ impl Core {
             terms: BTreeMap::new(),
             serial: 0,
             look: look::resolve(&def, &bundled).expect("the clean look resolves"),
-            planted,
+            planted: select::Planted {
+                drawn_order: plant == Some(Plant::CopiesDrawnOrder),
+                draw_order: plant == Some(Plant::CopiesDrawOrder),
+            },
             clock,
+            dark: None,
+            keeps_start_colors: plant == Some(Plant::TerminalKeepsStartColors),
+            ignores_attributes: plant == Some(Plant::GridIgnoresAttributes),
         }
     }
 
@@ -286,14 +302,7 @@ impl Core {
         let read = document.as_object().expect("a document is an object");
         let mut renderer = Renderer::new();
         let drawn = renderer
-            .prepare(
-                read,
-                0,
-                &self.look.light,
-                self.look.status.as_ref(),
-                &Record::default(),
-                &self.evidence,
-            )
+            .prepare(read, 0, &self.look, &Record::default(), &self.evidence)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let mut shaper = deep_text::Shaper::new();
         let texts = select::texts(&drawn.frame, &mut shaper);
@@ -514,14 +523,19 @@ impl Core {
                     selection: None,
                     pressing: false,
                     update_opened: None,
+                    dark: self.keeps_start_colors.then(|| self.dark.unwrap_or(false)),
                 },
             );
         }
         let now = self.clock.load(Ordering::Relaxed) as i64;
+        let app = self.dark;
         let t = self.terms.get_mut(session).expect("opened above");
         t.close_update_held_past(now);
         if !output.is_empty() {
+            let (_, bg, fg) = terminal_colors(&self.look, t.dark.or(app).unwrap_or(false));
+            t.term.colors = [fg, bg];
             t.term.feed(output.as_bytes());
+            t.input.extend(std::mem::take(&mut t.term.replies));
             t.update_opened = t.term.update_open().map(|n| match t.update_opened {
                 Some(same) if same.0 == n => same,
                 _ => (n, now),
@@ -535,9 +549,16 @@ impl Core {
     }
 
     /// A terminal's grid as the session page's tab reads it: each row's text and its runs of `[from, to, fg, bg]`.
-    fn cells(&mut self, session: &str) -> Option<Value> {
+    fn cells(&mut self, session: &str, dark: Option<bool>) -> Option<Value> {
         let now = self.clock.load(Ordering::Relaxed) as i64;
+        self.dark = dark.or(self.dark);
+        let ignores_attributes = self.ignores_attributes;
         let t = self.terms.get_mut(session)?;
+        if !self.keeps_start_colors {
+            t.dark = dark.or(t.dark);
+        }
+        let (ansi, bg, fg) = terminal_colors(&self.look, t.dark.or(self.dark).unwrap_or(false));
+        t.term.colors = [fg, bg];
         t.close_update_held_past(now);
         let (x, y) = t.term.cursor();
         let rows = 0..t.term.rows();
@@ -554,26 +575,36 @@ impl Core {
                     .collect()
             })
             .collect();
+        type Run = (usize, usize, [u8; 3], [u8; 3], bool);
         let runs: Vec<Value> = rows
             .map(|r| {
-                let mut out: Vec<(usize, usize, [u8; 3], [u8; 3])> = Vec::new();
+                let mut out: Vec<Run> = Vec::new();
                 for (i, c) in t.term.row(r).iter().enumerate() {
-                    let (f, b) = (resolve(c.fg, FG), resolve(c.bg, BG));
+                    let resolved = (resolve_in(c.fg, fg, &ansi), resolve_in(c.bg, bg, &ansi));
+                    let ((f, b), bold) = match ignores_attributes {
+                        true => (resolved, false),
+                        false => (c.ink_and_ground(resolved.0, resolved.1), c.bold()),
+                    };
                     match out.last_mut() {
-                        Some(run) if run.2 == f && run.3 == b && run.1 == i => run.1 = i + 1,
-                        _ => out.push((i, i + 1, f, b)),
+                        Some(run) if run.2 == f && run.3 == b && run.4 == bold && run.1 == i => {
+                            run.1 = i + 1
+                        }
+                        _ => out.push((i, i + 1, f, b, bold)),
                     }
                 }
                 Value::Array(
                     out.into_iter()
-                        .map(|(a, b, f, g)| json!([a, b, hex(f), hex(g)]))
+                        .map(|(a, b, f, g, bold)| match bold {
+                            true => json!([a, b, hex(f), hex(g), "bold"]),
+                            false => json!([a, b, hex(f), hex(g)]),
+                        })
                         .collect(),
                 )
             })
             .collect();
         Some(
             json!({"revision": t.revision, "cols": t.term.cols(), "rows": t.term.rows(), "text": text,
-            "runs": runs, "glyphs": placed, "cursor": {"x": x, "y": y}, "bg": hex(BG), "fg": hex(FG)}),
+            "runs": runs, "glyphs": placed, "cursor": {"x": x, "y": y}, "bg": hex(bg), "fg": hex(fg)}),
         )
     }
 
@@ -621,9 +652,15 @@ impl Core {
             Some("tab") if self.terms.contains_key(session) => {
                 Ok(json!({"tab": call["tab"], "drawn": [{"kind": "cells@1", "text": "Terminal"}]}))
             }
-            Some("cells") => self
-                .cells(session)
-                .ok_or_else(|| refused("not_found", "no terminal in this session")),
+            Some("cells") => {
+                let dark = match call["appearance"].as_str() {
+                    Some("dark") => Some(true),
+                    Some("light") => Some(false),
+                    _ => None,
+                };
+                self.cells(session, dark)
+                    .ok_or_else(|| refused("not_found", "no terminal in this session"))
+            }
             Some("input") => {
                 let hid = call["hid"].as_bool().unwrap_or(false);
                 Ok(match (call["panel"].as_str(), call["tab"].as_str()) {
