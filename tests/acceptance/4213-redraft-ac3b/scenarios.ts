@@ -56,12 +56,18 @@ export const SUITE_806: Run[] = [
   twoFigures,
 ];
 
-export const SCRIPT_3222: Run[] = [{
-  name: '#3222\'s 16-session script',
+const KINDS = ['revision', 'patch', 'check', 'render_back_2d', 'render_back_3d'];
+
+const sixteenSessions = (name: string, seeded: boolean): Run => ({
+  name,
   assets: [],
   play: async (send) => {
-    const sent = await playSixteenSessions(send);
-    const kinds = ['revision', 'patch', 'check', 'render_back_2d', 'render_back_3d'];
-    if (kinds.some((k) => !sent[k])) throw Error(`BLOCKED: #3222's 16-session script wasn't played whole: it sent ${JSON.stringify(sent)}`);
+    const sent = await playSixteenSessions(send, seeded);
+    if (KINDS.some((k) => !sent[k])) throw Error(`BLOCKED: ${name} wasn't played whole: it sent ${JSON.stringify(sent)}`);
   },
-}];
+});
+
+export const SCRIPT_3222: Run[] = [
+  sixteenSessions('#3222\'s 16-session script', true),
+  sixteenSessions('#3222\'s 16-session script in a world file that seeds no document', false),
+];

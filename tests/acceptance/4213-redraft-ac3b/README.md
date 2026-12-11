@@ -67,6 +67,22 @@ and a patch's `base` and a render-back's `rev` come from the session's last repl
 sessions is this suite's choice, since the harness runs them side by side: a call goes when its session's seeded gaps
 say it would if no call took any time.
 
+The script is played in two worlds, each on a core of its own, both by the harness's own rules:
+
+- **The harness's own world file**, which seeds each 2D document empty at revision 0 (it writes this one when it is
+  given no `DEEP_HUB_TEST_SHOW`).
+- **A world file that seeds no document**, every document only placed on the panel (the harness uses whatever world
+  file `DEEP_HUB_TEST_SHOW` names, and writes nothing to it).
+
+The first draft's run on Linux showed that in the harness's own world the merge base never changes a writer layer's
+picture. The reason, as read from the base's code (`hub.rs` `current`, `presented.rs`) and not run apart: the seeded 2D documents are shared documents, which give no picture, and the only
+pictures are the 3D documents' 2D overlays, the same badge in every revision (the box moves in the scene, not the
+picture). Over that world alone, a core that reuses pictures can't fail, and the test said `BLOCKED`. In the world that
+seeds nothing, each session's 2D figure is its own document, with a picture that changes with its build bar's width at
+each whole revision and check. Its patches are refused there (a patch reaches only a seeded document, #1721); that is
+the merge base's behaviour too and is compared like any other line. The guard that some writer layer's picture changes
+counts over both worlds together.
+
 **The record** holds, per run, a hash of each line sent (the evidence store's path left out) and every `presented`
 with its writer layers' pictures, from the merge base's core on one platform. The record script plays every run twice
 and records nothing if the two plays differ.
@@ -137,8 +153,8 @@ if let Some(kept) = pictures.kept.get(&key).filter(|k| unchanged(k) || k.size ==
 
 So a writer layer whose document changed keeps its first picture. Both tests fail on it at their assertion, naming
 that writer layer: in #806's two figures Claude Code's layer of `01JB7D...01` keeps the picture of the first figure
-after its build bar moves, and in #3222's script each session's 2D layer keeps its revision-1 picture through its
-patches and revisions.
+after its build bar moves, and in #3222's script in the world that seeds no document each session's 2D layer keeps
+its first picture through its later revisions and checks.
 
 The lane lays the twin over the change. If the change rewrites that lookup so the line no longer matches, the twin
 reads `BLOCKED` in the before lane; remake it with the same one-place change in the change's own lookup (reuse a
@@ -159,7 +175,8 @@ the test above with `DEEP_BIN_DIR=<that checkout>/target/debug`.
   figures), played straight to the core. Its `settle` scenarios (a frame held by a fault; what they read is a time),
   its live tests and what its app draws need a hub, an app or real agents and are not played; their documents are
   the same boards the played scenarios present.
-- **The 16-session script's order across sessions and its playing without a hub** are this suite's (above).
+- **The 16-session script's order across sessions, its playing without a hub and its second world** are this
+  suite's (above).
 - **A writer layer** is an entry of `presented.layers` with a `layer` and a `doc`; the question card's row has no
   `doc` and is not one.
 
@@ -172,6 +189,7 @@ the test above with `DEEP_BIN_DIR=<that checkout>/target/debug`.
 
 ## The base
 
-Not run by this job: it ran nothing on this machine. On the merge base, with the record taken there, both tests are
-expected to pass (it is the record's own core), and both are expected to fail on the planted core. The record and
-those runs are the Spark's.
+This job ran nothing on its own machine. The first draft's one run, on Linux (aarch64) at the base: `tsc` exit 0, the
+record exit 0, the #806 test passed on the base and failed on the planted core; the #3222 test was `BLOCKED` on both,
+no picture changing in the harness's own world (above). This draft adds the second world; its record is taken again
+on the next run, since the record's runs changed.

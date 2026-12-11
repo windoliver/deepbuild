@@ -43,12 +43,12 @@ const ROTATION: [Dim, Kind][] = [['2d', 'patch'], ['2d', 'check'], ['2d', 'rende
 
 interface Step { i: number; k: number; at: number; dim: Dim; kind: Kind; value: number }
 
-function harnessWorld(): JsonObject {
+function harnessWorld(seeded: boolean): JsonObject {
   const sessions: JsonObject = {};
   const docs: JsonObject = {};
   for (let i = 0; i < SESSIONS; i++) {
     sessions[sessionId(i)] = { thread: sessionId(i), name: `Scripted session ${i}`, process: { pid: 0, start: 0 } };
-    docs[d2Of(i)] = { panel: 'main', document: { ...figure(240), items: {} } };
+    docs[d2Of(i)] = seeded ? { panel: 'main', document: { ...figure(240), items: {} } } : { panel: 'main' };
     docs[d3Of(i)] = { panel: 'main' };
   }
   return { sessions, record: {}, panels: { main: { rect: [0, 0, 800, 600] } }, docs };
@@ -75,11 +75,11 @@ function steps(): Step[] {
   return all.sort((a, b) => a.at - b.at || a.k - b.k || a.i - b.i);
 }
 
-export async function playSixteenSessions(send: (line: JsonObject) => Promise<JsonObject>): Promise<Record<string, number>> {
+export async function playSixteenSessions(send: (line: JsonObject) => Promise<JsonObject>, seeded: boolean): Promise<Record<string, number>> {
   const rev = new Map<string, number>();
   const sent: Record<string, number> = {};
   let patches = 0;
-  await send({ world: harnessWorld() });
+  await send({ world: harnessWorld(seeded) });
   for (const s of steps()) {
     const session = sessionId(s.i);
     const doc = s.dim === '2d' ? d2Of(s.i) : d3Of(s.i);
