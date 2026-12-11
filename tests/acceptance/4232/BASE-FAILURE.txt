@@ -1,0 +1,51 @@
+The #4232 suite at base commit 010bab90b (main, no implementation of #4232): NOT RUN.
+
+This blind job may not run cargo or any test on this machine (no grant), so nothing below is an observed reading.
+Each test's expected base reading is read from the base's code.
+
+pairs.rs (target acceptance_4232): does not compile at the base. It names Twin::PairRowsIgnored and
+Twin::EveryPairHooked, which crates/deep-physics-rapier/src/lib.rs's enum Twin does not hold at 010bab90b. That
+compile error is the base reading of every test in the file. Read as if those two variants existed and did nothing,
+each test would still fail at the base for its criterion's reason:
+
+  ac1_three_boxes_stop_at_4_247_m_25_48_m_and_2_548_m_within_1_percent_under_their_rows                 FAILED
+      doc.rs's world reader refuses the top-level field contact_pairs as unknown_field, so every kit row reads
+      "the world didn't run" with measured null.
+  ac1_swapping_the_two_ids_of_each_row_gives_the_same_step_hashes                                        FAILED
+      the bake is refused (ok false), so "the world is baked" fails.
+  ac1_the_planted_wrapper_reading_no_rows_stops_all_three_at_2_548_m_and_fails_naming_the_fixture_...    FAILED
+      refused worlds, measured null, not within 1% of 2.548 m.
+  ac2_a_restitution_row_bounces_the_ball_to_0_25_m_and_a_friction_only_row_leaves_it_under_1_mm          FAILED
+      both worlds refused for unknown_field contact_pairs.
+  ac2_the_planted_wrapper_reading_no_rows_leaves_the_ball_unbounced_and_fails                            FAILED
+      the row fails with no reading (measured null), so it names no reading.
+  ac3_the_check_refuses_a_second_row_for_a_pair_an_undeclared_material_a_negative_friction_and_...       FAILED
+      the three boxes' valid rows are refused (unknown_field contact_pairs), so "checks without a refusal" fails
+      first; the four cases' refusal names contact_pairs, never contact_pairs/1.
+  ac4_a_world_whose_rows_name_none_of_its_touching_pairs_steps_to_the_same_hashes_as_with_no_rows        FAILED
+      the world with rows is refused, so "the world is baked" fails.
+  ac4_five_1_cm_cubes_of_a_material_no_row_names_stand_in_a_world_whose_rows_name_others                 FAILED
+      the world is refused, so the stack doesn't run.
+  ac4_the_planted_wrapper_putting_every_pair_of_a_world_with_rows_under_its_hook_topples_...             FAILED
+      the world is refused: the row fails naming no reading and nothing sank (0, not past half a side).
+  ac5_the_cubes_with_their_own_material_in_a_row_raise_physics_small_body_as_a_warning_...               FAILED
+      the check refuses the world; no physics.small_body issue names contact_pairs, so all five cubes are unnamed.
+  ac5_the_planted_lint_reading_only_body_sizes_passes_the_cubes_in_a_row_with_no_warning_and_fails       FAILED
+      Run::new(Some("lint_reads_body_sizes_only")) is None at the base: runner/contact.rs plants no such name.
+  ac6_a_seek_to_1_s_equals_playing_and_a_checkpoint_restored_into_a_world_from_the_same_document_...     FAILED
+      the bake is refused (ok false), so "the three boxes are baked" fails.
+  ac8_the_kit_holds_the_contact_pair_fixture_once_and_rapier_passes_it_natively_on_macos_arm64           FAILED
+      no kit fixture holds contact_pairs, so the kit holds no three boxes' rows.
+  ac8_rapier_built_for_wasm32_passes_the_kits_contact_pair_fixtures                                      FAILED
+      the same.
+
+ac7-budget.test.ts (vitest, timed): compiles at the base; it names nothing the issue adds.
+
+  with no rows the 800-body world stays under its budget.step_p95, its step times listed beside ...      INCONCLUSIVE
+      off the reference Mac the reference-Mac rule reads INCONCLUSIVE and the test fails with "INCONCLUSIVE:". On
+      the reference Mac at the base it is expected to pass: the merge base is the base, and #2317's run read this
+      world under the budget. This half guards against a regression, so it fails no wrong program of its own.
+  with every pair of the 800-body world in a row the report lists the step's p50 and p95                 FAILED
+      the base's deep-physics check refuses contact_pairs (unknown_field), so physics-budget.mjs answers
+      {ok: false, issues} and the helper reports that the check didn't run; and with no before it lists no
+      hosts.app.after.

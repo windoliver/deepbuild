@@ -488,7 +488,6 @@ export class Channels {
     } catch (e) {
       return refuse(e instanceof Error ? e.message : String(e));
     }
-    await this.deps.append('channel.answered', { channel: c.name, thread_key: thread, answer, proof }, thread);
     this.asks = await this.deps.asks().catch(() => this.asks);
   }
   /**
