@@ -7,6 +7,7 @@ const HALF = Math.SQRT1_2;
 const TURNS = { '+z': [0, 0, 0, 1], '-z': [0, 1, 0, 0], '+x': [0, -HALF, 0, HALF], '-x': [0, HALF, 0, HALF] };
 const ARM = /shoulder|clavicle|arm|elbow|wrist|hand|finger|thumb/;
 const FILL = 0.6;
+const TEXEL_MARGIN = 0.05;
 
 export function budgetOf(params) {
   const base = CLASSES[params.budget];
@@ -35,7 +36,8 @@ function areaOf(tris) {
 function layout(area, budget) {
   const [lo, hi] = budget.texel;
   const fill = Math.max(FILL, budget.uv_fill_min);
-  return { texel_density: Math.min(hi, Math.max(lo, Math.sqrt((fill * budget.texture * budget.texture) / area))), resolution: budget.texture };
+  const density = Math.sqrt((fill * budget.texture * budget.texture) / area);
+  return { texel_density: Math.min(hi * (1 - TEXEL_MARGIN), Math.max(lo * (1 + TEXEL_MARGIN), density)), resolution: budget.texture };
 }
 
 function plan(params, inputs, { given, plant }) {

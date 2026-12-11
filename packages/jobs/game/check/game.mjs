@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CODES } from './codes.mjs';
-import { closestDistance, evaluate, faces, local, open, point } from './evaluate.mjs';
+import { closestDistance, evaluate, faces, local, open, point, unturned } from './evaluate.mjs';
 import { physics, shading } from './wasm.mjs';
 
 const CLASSES = JSON.parse(readFileSync(new URL('../tool/classes.json', import.meta.url), 'utf8'));
@@ -126,7 +126,9 @@ export function judge(spec) {
 
   const meshNodes = [...new Set(lod0.map((p) => p.node))];
   const sha = createHash('sha256').update(assetBytes).digest('hex');
-  const report = shading({ items: Object.fromEntries(meshNodes.map((n) => [`n${n}`, { kind: 'mesh.asset@1', params: { sha256: sha, node: n } }])) }, { assets: { [sha]: assetBytes.toString('base64') }, resolution: readings.texture_px || budget.texture, texel: budget.texel, uv_fill_min: budget.uv_fill_min });
+  const atRest = unturned(asset, roots[0]);
+  const restSha = createHash('sha256').update(atRest).digest('hex');
+  const report = shading({ items: Object.fromEntries(meshNodes.map((n) => [`n${n}`, { kind: 'mesh.asset@1', params: { sha256: restSha, node: n } }])) }, { assets: { [restSha]: atRest.toString('base64') }, resolution: readings.texture_px || budget.texture, texel: budget.texel, uv_fill_min: budget.uv_fill_min });
   const results = report.results ?? [];
   if (!results.length) say('uv_fill_min', `geometry.shading read nothing of LOD 0 (${JSON.stringify(report.blocked ?? report.error ?? null).slice(0, 300)})`);
   const triangles = results.reduce((s, r) => s + (r.triangles ?? 0), 0);

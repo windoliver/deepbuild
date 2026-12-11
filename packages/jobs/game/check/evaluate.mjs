@@ -14,6 +14,19 @@ export function open(bytes, what) {
   return { json, bin, bytes: b };
 }
 
+export function unturned(glb, root) {
+  const json = structuredClone(glb.json);
+  for (const key of ['rotation', 'translation', 'scale', 'matrix']) delete json.nodes[root][key];
+  const text = Buffer.from(JSON.stringify(json));
+  const chunk = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const bin = Buffer.concat([glb.bin, Buffer.alloc((4 - (glb.bin.length % 4)) % 4)]);
+  const head = (length, type) => { const h = Buffer.alloc(8); h.writeUInt32LE(length, 0); h.writeUInt32LE(type, 4); return h; };
+  const parts = [head(chunk.length, 0x4e4f534a), chunk, ...(bin.length ? [head(bin.length, 0x004e4942), bin] : [])];
+  const file = Buffer.alloc(12);
+  file.writeUInt32LE(0x46546c67, 0); file.writeUInt32LE(2, 4); file.writeUInt32LE(12 + parts.reduce((n, b) => n + b.length, 0), 8);
+  return Buffer.concat([file, ...parts]);
+}
+
 function raw({ json, bin }, index) {
   const a = json.accessors[index];
   const [, bytes] = COMPONENT[a.componentType];
