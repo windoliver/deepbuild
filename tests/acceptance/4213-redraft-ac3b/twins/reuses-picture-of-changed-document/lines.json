@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/hub/presented.rs": [
+    {
+      "find": ["                    if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {"],
+      "wrong": ["                    if let Some(kept) = pictures.kept.get(&key).filter(|k| unchanged(k) || k.size == size) {"]
+    }
+  ]
+}

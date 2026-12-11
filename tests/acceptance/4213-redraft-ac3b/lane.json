@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test builds deep-show in this checkout's target/ when no DEEP_BIN_DIR is given, and holds a canvas core for minutes playing #806's suite and #3222's 16-session script", "slow": ["ac3-presented-pictures.test.ts"] }
