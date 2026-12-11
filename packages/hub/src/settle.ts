@@ -4,6 +4,12 @@ export const COLLECTOR = '--expose-gc';
 
 export const NO_IDLE_COLLECTIONS = '--memory-reducer-gc-count=0';
 
+export const SPACE_EFFICIENT_MALLOC = { MallocSpaceEfficient: '1' };
+
+export function leaveSpaceEfficientMallocToTheHub(): void {
+  delete process.env.MallocSpaceEfficient;
+}
+
 export function relaunchWithoutIdleCollections(): void {
   if (process.platform === 'win32' || process.execArgv.includes(NO_IDLE_COLLECTIONS) || !process.execve) return;
   process.execve(process.execPath, [process.execPath, ...process.execArgv, NO_IDLE_COLLECTIONS, ...process.argv.slice(1)], process.env);
