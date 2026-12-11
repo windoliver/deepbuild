@@ -73,7 +73,7 @@ function flag(name) {
 }
 
 /** The hub's inspector over its WebSocket: its main thread, and each worker thread through NodeWorker. */
-async function inspect(url) {
+export async function inspect(url) {
   const socket = new WebSocket(url);
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
@@ -131,6 +131,7 @@ async function inspect(url) {
   const analysed = async (session) => {
     chunks = [];
     await send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }, session);
+    await send('HeapProfiler.disable', {}, session);
     const read = heapOf(JSON.parse(chunks.join('')));
     chunks = [];
     return read;
@@ -1163,4 +1164,4 @@ async function churn() {
   }
 }
 if (process.argv[2] === 'judge') console.log(JSON.stringify(judgeMonth(JSON.parse(readFileSync(0, 'utf8')).current, monthTargets())));
-else await churn();
+else if (import.meta.main) await churn();
