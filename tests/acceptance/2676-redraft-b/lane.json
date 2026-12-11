@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: the system log and the hub: stream.test.mjs starts a hub from the built CLI and reads its sandbox-report stream for 60 s with the kernel counters while it writes 2,000 system log messages a second, which every other log stream on the machine reads too","slow":["stream.test.mjs"]}

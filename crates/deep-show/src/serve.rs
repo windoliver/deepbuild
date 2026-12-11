@@ -1,8 +1,8 @@
 //! Issue #402: `deep-show serve`, the hub's terminal side on the wall clock, with real
 //! processes (technical design: Blocks for extensions that host something live; Panels and devices:
 //! Stream and raw input). Line 1 is the setup, a scenario with no calls (plus `clipboard`, the
-//! test clipboard, and `record`, a record the hub must never write a stream to); each later line
-//! is one call, answered by one line.
+//! test clipboard, `record`, a record the hub must never write a stream to, and `appearance`, the
+//! app's, #3453); each later line is one call, answered by one line.
 //!
 //! - A terminal's program runs on a PTY the hub opens, in a session of its own, and its panel
 //!   host is a process of its own (`deep-show host`), never the hub. The hub reads the program's
@@ -196,6 +196,7 @@ struct Serve {
     plant: Plant,
     /// The app windows `ax` left up, ended with the rest by their PIDs.
     windows: Vec<Child>,
+    dark: bool,
 }
 
 fn bad() -> Value {
@@ -382,6 +383,7 @@ impl Serve {
             record: optional(input.get("record"), |r| Some(r.as_str()?.to_string()))?,
             plant,
             windows: Vec::new(),
+            dark: crate::terminal::appearance(input)?.unwrap_or(false),
         })
     }
 
@@ -528,6 +530,7 @@ impl Serve {
             cols.to_string(),
             rows.to_string(),
             history.to_string(),
+            (if self.dark { "dark" } else { "light" }).to_string(),
         ];
         match self.plant {
             Plant::RepliesSecret | Plant::RepliesInSt => host_args.push("answers".into()),

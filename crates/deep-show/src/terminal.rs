@@ -36,7 +36,7 @@ const BG: [u8; 3] = [0x10, 0x10, 0x10];
 const CELL: [f64; 2] = [8.0, 16.0];
 
 /// What a terminal draws with (#1003): the look's 16 colors, its background and default text, in
-/// the theme the hub draws (light); xterm's 16 on the palette's defaults for a look with none.
+/// the appearance its window draws in (#3453); xterm's 16 on the palette's defaults for a look with none.
 pub struct Colors {
     ansi: Option<[[u8; 3]; 16]>,
     fg: [u8; 3],
@@ -44,8 +44,8 @@ pub struct Colors {
 }
 
 impl Colors {
-    pub fn of(look: &Look) -> Colors {
-        match look::terminal_colors(&look.light) {
+    pub fn of(look: &Look, dark: bool) -> Colors {
+        match look::terminal_colors(if dark { &look.dark } else { &look.light }) {
             Some((ansi, bg, fg)) => Colors {
                 ansi: Some(ansi),
                 fg,
@@ -103,6 +103,7 @@ pub struct Term {
     fed: usize,
     updates: Vec<Update>,
     update_opened: Option<(u64, i64)>,
+    dark: Option<bool>,
 }
 
 impl Term {
@@ -188,6 +189,7 @@ pub struct Terms {
     media: BTreeMap<String, Media>,
     /// The session pages opened, by session: the panel each opened in.
     pages: BTreeMap<String, String>,
+    dark: Option<bool>,
 }
 
 /// This issue's `deep-show run` calls.
@@ -200,8 +202,8 @@ pub enum TermCall {
         history: usize,
         feed: Vec<(i64, String)>,
     },
-    Cells(Target),
-    Cell(Target, u16, u16),
+    Cells(Target, Option<bool>),
+    Cell(Target, u16, u16, Option<bool>),
     Updates(Target, bool),
     Select(Target, (u16, u16), (u16, u16)),
     Find(Target, String),
@@ -236,6 +238,14 @@ fn u16_of(v: Option<&Value>) -> Option<u16> {
         .filter(|n| *n > 0)
 }
 
+pub fn appearance(c: &Map<String, Value>) -> Option<Option<bool>> {
+    optional(c.get("appearance"), |a| match a.as_str()? {
+        "dark" => Some(true),
+        "light" => Some(false),
+        _ => None,
+    })
+}
+
 /// One of this issue's calls, or `None` for a line that lacks a field it needs.
 pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
     let s = |k: &str| Some(c.get(k)?.as_str()?.to_string());
@@ -260,11 +270,12 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
                     .collect::<Option<_>>()?,
             },
         },
-        "cells" => TermCall::Cells(target(c)?),
+        "cells" => TermCall::Cells(target(c)?, appearance(c)?),
         "cell" => TermCall::Cell(
             target(c)?,
             u16::try_from(c.get("x")?.as_u64()?).ok()?,
             u16::try_from(c.get("y")?.as_u64()?).ok()?,
+            appearance(c)?,
         ),
         "updates" => TermCall::Updates(
             target(c)?,
@@ -490,6 +501,22 @@ impl<'a> Hub<'a> {
             .ok_or_else(|| json!({"code": "unknown_terminal"}))
     }
 
+    fn shown_in(&mut self, target: &Target, dark: Option<bool>) {
+        let Some(dark) = dark else { return };
+        self.terms.dark = Some(dark);
+        let id = match target {
+            Target::Terminal(id) => Some(id.clone()),
+            Target::Tab(session, _) => self.hosted_terminal(session),
+        };
+        if let Some(t) = id.and_then(|id| self.terms.terms.get_mut(&id)) {
+            t.dark = Some(dark);
+        }
+    }
+
+    fn colors_of(&self, t: &Term) -> Colors {
+        Colors::of(&self.look, t.dark.or(self.terms.dark).unwrap_or(false))
+    }
+
     /// The terminal the hub hosts for `session`: the one opened for it.
     fn hosted_terminal(&self, session: &str) -> Option<String> {
         self.terms
@@ -581,7 +608,7 @@ impl<'a> Hub<'a> {
         out["vsync"] = json!(vsync);
         // #1172: what the app's grid paints: its ground and ink, and each row's runs of one foreground and background.
         // They are the look's (#1003).
-        let colors = Colors::of(&self.look);
+        let colors = self.colors_of(t);
         let [fg, bg] = colors.defaults();
         out["bg"] = json!(hex(bg));
         out["fg"] = json!(hex(fg));
@@ -625,7 +652,7 @@ impl<'a> Hub<'a> {
         if x >= t.term.cols() || y >= t.term.rows() {
             return json!({"code": "out_of_range"});
         }
-        self.cell_drawn(t, &Colors::of(&self.look), &t.term.row(y)[usize::from(x)])
+        self.cell_drawn(t, &self.colors_of(t), &t.term.row(y)[usize::from(x)])
     }
 
     fn open(
@@ -673,6 +700,7 @@ impl<'a> Hub<'a> {
                 fed: 0,
                 updates: Vec::new(),
                 update_opened: None,
+                dark: None,
             },
         );
         json!({"opened": true, "terminal": terminal, "host": null, "program": null, "stream": format!("stream:{terminal}")})
@@ -799,11 +827,17 @@ impl<'a> Hub<'a> {
                 history,
                 feed,
             } => self.open(terminal, home, (*cols, *rows, *history), feed),
-            TermCall::Cells(target) => match self.term_of(target) {
-                Ok(t) => self.cells_reply(t),
-                Err(e) => e,
-            },
-            TermCall::Cell(target, x, y) => self.cell_reply(target, *x, *y),
+            TermCall::Cells(target, dark) => {
+                self.shown_in(target, *dark);
+                match self.term_of(target) {
+                    Ok(t) => self.cells_reply(t),
+                    Err(e) => e,
+                }
+            }
+            TermCall::Cell(target, x, y, dark) => {
+                self.shown_in(target, *dark);
+                self.cell_reply(target, *x, *y)
+            }
             TermCall::Updates(target, patches) => match self.term_of(target) {
                 Ok(t) => self.updates_reply(t, *patches),
                 Err(e) => e,
@@ -877,7 +911,7 @@ mod tests {
     #[test]
     fn a_terminal_draws_the_looks_sixteen_colors_and_a_programs_own_as_sent() {
         let look = crate::hub::shipped_look();
-        let colors = Colors::of(&look);
+        let colors = Colors::of(&look, false);
         let mut term = Terminal::new(4, 1, 0);
         // Bright black (ANSI 8), then the program's own true color at 1.5:1 on its own background.
         term.feed(b"\x1b[90ma\x1b[0m\x1b[38;2;44;44;44;48;2;0;0;0mb");
