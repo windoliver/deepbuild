@@ -125,6 +125,26 @@ fn register(r: &mut Registrar) {
             "codes": ["zone.open"],
             "covers": {"kinds": ["arch.zone@1"], "fields": ["arch.zone@1/params/outline"]},
         }));
+    r.fixture("stair-riser-too-tall", steep(), None)
+        .planted()
+        .sidecar(json!({
+            "codes": ["stair.riser-too-tall"],
+            "covers": {"kinds": ["arch.stair@1"], "fields": ["arch.stair@1/params/risers"]},
+        }));
+}
+
+fn steep() -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": "A stair set to ten risers over a 2.6 m rise",
+        "description": "A stair set to ten risers over a 2.6 m rise",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [0, 1.3, 1.5], "view_width": 8}},
+            "stair": {"id": "stair", "kind": "arch.stair@1", "name": "Stair", "order": "a1",
+                      "params": {"type": "straight", "rise": 2.6, "width": 0.9, "risers": 10}}
+        }
+    })
 }
 
 fn unclosed() -> Value {
@@ -912,7 +932,7 @@ fn stair(item: &Value, p: &Value, planted: Option<&str>) -> Result<(Mesh, Vec<V2
     if !["none", "left", "right", "both"].contains(&rails) {
         return Err("params/rails".into());
     }
-    let risers = rules::risers(rise, planted);
+    let risers = rules::risers_of(p, rise, planted);
     let r = rise / risers as f64;
     let split = match p.get("split") {
         None => 0,
