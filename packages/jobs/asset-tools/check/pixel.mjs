@@ -1,4 +1,4 @@
-import { PACK, layoutOf, paletteOf } from '../pixel/common.mjs';
+import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf } from '../pixel/common.mjs';
 import { decodePng } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
@@ -29,8 +29,14 @@ function same(img, i, j) {
 }
 const stripOf = (img) => (img.width % img.height === 0 ? { count: img.width / img.height, side: img.height } : { count: 1, side: img.width });
 
-function offPixels(img, palette, count, side, label) {
-  const keys = new Set(paletteOf(palette).map(keyOf));
+function paletteKeys(palette, palettes) {
+  try { return new Set(paletteOf(palette, palettes).map(keyOf)); } catch (e) {
+    if (e instanceof Refused) return e.message;
+    throw e;
+  }
+}
+
+function offPixels(img, keys, count, side, label) {
   const opaque = 255 * img.scale;
   let soft;
   let off;
@@ -47,8 +53,9 @@ function offPixels(img, palette, count, side, label) {
   return [soft, off].filter(Boolean);
 }
 
-export function gridHolds(assets, palette, cell) {
-  paletteOf(palette);
+export function gridHolds(assets, palette, cell, palettes = []) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
   const found = [];
   for (const { name, bytes, frame } of assets) {
     let img;
@@ -59,7 +66,7 @@ export function gridHolds(assets, palette, cell) {
       const [x, y] = side % cell ? [side - (side % cell), 0] : [0, img.height - (img.height % cell)];
       found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cell} px cells, so its pixel (${x}, ${y}) lies off the grid`);
     }
-    found.push(...offPixels(img, palette, count, side, label));
+    if (PALETTE_PLANT !== 'grid_id_skips_palette' || !/^[0-9a-f]{64}$/.test(palette)) found.push(...offPixels(img, keys, count, side, label));
   }
   return found;
 }
@@ -96,13 +103,15 @@ const medianOf = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-export function framesHold(sprite, palette, { drift = 1, loop = false } = {}) {
+export function framesHold(sprite, palette, { drift = 1, loop = false, palettes = [] } = {}) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
   let img;
   try { img = imageOf(sprite); } catch (e) { return [`sprite.drift: the sprite isn't an image the check reads: ${e.message}`]; }
   if (img.width % img.height) return [`sprite.drift: the sprite is ${img.width} × ${img.height} px, not a strip of square frames sharing one cell`];
   const n = img.width / img.height;
   const side = img.height;
-  const off = offPixels(img, palette, n, side, (f) => `frame ${f + 1}`);
+  const off = offPixels(img, keys, n, side, (f) => `frame ${f + 1}`);
   if (off.length) return off;
   const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));
   for (let k = 1; k < n; k++) {

@@ -430,6 +430,7 @@ const SPRITE = object({
   seed: U64,
 }, ['kind', 'cell', 'palette', 'seed']);
 const PNG = { media: 'image/png' };
+const PALETTES = { palette: { ...JSON_FILE, many: true } };
 const isPng = (b: Buffer): boolean => b.subarray(1, 4).toString('latin1') === 'PNG';
 const jsonOf = (v: unknown): any => JSON.parse(bytes(v).toString('utf8'));
 
@@ -448,9 +449,9 @@ function basesOf(p: Record<string, unknown>, s: Spec): Record<string, Buffer> {
 async function pixelJobs(deep: any): Promise<void> {
   await deep.registerCheck('pixel.grid', meshCheck('pixel.grid', (p, s) => {
     const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
-    return gridHolds(pixelAssets(s), grid.palette, grid.cell);
+    return gridHolds(pixelAssets(s), grid.palette, grid.cell, all(s.job?.inputs?.palette ?? []));
   }));
-  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1 })));
+  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []) })));
   await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
   await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {
     const rows = jsonOf(s.outputs?.tiles) as { name: string }[];
@@ -460,9 +461,9 @@ async function pixelJobs(deep: any): Promise<void> {
   const kinds = [
     { kind: 'atlas.pack', tool: 'deep-atlas@1.0.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
       fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
-    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true } }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges'],
+    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges'],
       fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
-    { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: {}, outputs: { sprite: PNG }, checks: ['pixel.grid', 'sprite.frames'],
+    { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: PALETTES, outputs: { sprite: PNG }, checks: ['pixel.grid', 'sprite.frames'],
       fixtures: [{ name: 'seed-195', params: { kind: 'hero', cell: 16, palette: 'dawn16', frames: 4, seed: 195 }, inputs: {}, expect: { sprite: fixture('pixel/seed-195.png') } }] },
   ];
   for (const k of kinds) {

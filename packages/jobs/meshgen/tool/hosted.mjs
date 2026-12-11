@@ -88,6 +88,8 @@ function edited(sourceGlb, made, edit, plant) {
   return { mesh: withImage(sourceGlb, base.image, map), map, region: encodeRgba(before.width, before.height, region) };
 }
 
+const palettesOf = (inputs) => [inputs.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
+
 function outputsOf(kind, params, inputs, files, plant) {
   if (kind === 'mesh') {
     const delivered = files.glb;
@@ -104,7 +106,7 @@ function outputsOf(kind, params, inputs, files, plant) {
   if (kind === 'animate') return { clip: files.glb };
   const frame = (i) => files[`frame_${i}`] ?? Buffer.alloc(0);
   const onGrid = (i) => {
-    try { return snapped(frame(i), params.size, params.pixel.palette); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
+    try { return snapped(frame(i), params.size, params.pixel.palette, palettesOf(inputs)); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
   };
   return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, params.pixel && plant !== 'drawing_unsnapped' ? onGrid(i) : frame(i)]));
 }
@@ -133,7 +135,7 @@ export async function run(kind) {
     if (kind === 'texture' && params.edit && params.edit.of !== sha256(Buffer.from(inputs.mesh, 'base64'))) {
       throw new Stopped({ refused: `edit.of names ${params.edit.of}, and the input mesh is ${sha256(Buffer.from(inputs.mesh, 'base64'))}` });
     }
-    const grid = kind === 'drawing' && params.pixel ? offGrid(params) : undefined;
+    const grid = kind === 'drawing' && params.pixel ? offGrid(params, palettesOf(inputs)) : undefined;
     if (grid) throw new Stopped({ refused: grid });
     const base = `http://${call.via ?? call.provider}`;
     const stage = STAGE[kind];
