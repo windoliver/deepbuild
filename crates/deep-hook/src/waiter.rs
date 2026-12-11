@@ -6,10 +6,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use deep_contracts::{parse, Value};
 
-use crate::{
-    address, agent_pid, alive, args_of, hub_plant, member, quoted, read_line, read_now, Got, Local,
-    SEND_BUDGET,
-};
+use crate::lines::{read_line, read_now, Got};
+use crate::{address, agent_pid, alive, args_of, hub_plant, member, quoted, Local, SEND_BUDGET};
 
 const WAITER_LOOK: Duration = Duration::from_millis(500);
 const WAITER_REFUSED: Duration = Duration::from_secs(5);
@@ -56,21 +54,50 @@ fn readable_or_exited(reader: &BufReader<Local>, agent: Option<u32>) -> Option<b
     if reader.buffer().contains(&b'\n') {
         return Some(false);
     }
-    let blank = Kevent { ident: 0, filter: 0, flags: 0, fflags: 0, data: 0, udata: std::ptr::null_mut() };
+    let blank = Kevent {
+        ident: 0,
+        filter: 0,
+        flags: 0,
+        fflags: 0,
+        data: 0,
+        udata: std::ptr::null_mut(),
+    };
     let kq = unsafe { kqueue() };
     if kq < 0 {
         return None;
     }
     let add = |change: Kevent| unsafe { kevent(kq, &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) } == 0;
     let fd = reader.get_ref().as_raw_fd();
-    let woke = if !add(Kevent { ident: fd as usize, filter: EVFILT_READ, flags: EV_ADD, ..blank }) {
+    let woke = if !add(Kevent {
+        ident: fd as usize,
+        filter: EVFILT_READ,
+        flags: EV_ADD,
+        ..blank
+    }) {
         None
-    } else if agent.is_some_and(|pid| !add(Kevent { ident: pid as usize, filter: EVFILT_PROC, flags: EV_ADD, fflags: NOTE_EXIT, ..blank })) {
+    } else if agent.is_some_and(|pid| {
+        !add(Kevent {
+            ident: pid as usize,
+            filter: EVFILT_PROC,
+            flags: EV_ADD,
+            fflags: NOTE_EXIT,
+            ..blank
+        })
+    }) {
         (io::Error::last_os_error().raw_os_error() == Some(ESRCH)).then_some(true)
     } else {
         let mut events = [blank; 2];
         loop {
-            let n = unsafe { kevent(kq, std::ptr::null(), 0, events.as_mut_ptr(), 2, std::ptr::null()) };
+            let n = unsafe {
+                kevent(
+                    kq,
+                    std::ptr::null(),
+                    0,
+                    events.as_mut_ptr(),
+                    2,
+                    std::ptr::null(),
+                )
+            };
             if n > 0 {
                 break Some(!events[..n as usize].iter().any(|e| e.filter == EVFILT_READ));
             }

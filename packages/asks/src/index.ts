@@ -61,7 +61,7 @@ import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
 import { answeredBy, APPROVAL_SOURCE, approversFor, firstRoute, handRefusal, handTargets, nextRoute, secondRouteDue, type HandTargets } from './routes.js';
 import { readThreads } from './chat-threads.js';
-import { Deadlines, seenCard } from './deadlines.js';
+import { Deadlines, firstHoldEnd, nextDue, seenCard } from './deadlines.js';
 import { allThrough, without } from './util.js';
 
 /** Once a thread holds this many open asks, its further asks fold into one exception, unless settings say otherwise. */
@@ -595,10 +595,7 @@ class AsksCore implements Asks {
     });
   }
 
-  heldUntil(): number | null {
-    const until = [...this.asks.values()].flatMap((a) => (a.held?.run ? [a.held.until] : []));
-    return until.length ? Math.min(...until) : null;
-  }
+  heldUntil(): number | null { return firstHoldEnd(this.asks.values()); }
 
   away(from: number, to: number): Promise<void> {
     return this.exclusive(async () => {
@@ -628,14 +625,7 @@ class AsksCore implements Asks {
 
   batchDue(): Promise<boolean> { return this.exclusive(async () => this.showing.batchDue(this.options.now())); }
   routeDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); const now = this.options.now(); return this.offline.size > 0 || this.open().some((a) => secondRouteDue(a, now)); }); }
-  dueAt(): Promise<number | null> {
-    return this.exclusive(async () => {
-      await this.sync();
-      const now = this.options.now();
-      const at = Math.min(this.showing.batchAt(now), this.heldUntil() ?? Infinity, ...this.open().flatMap((a) => [typeof a.data.deadline === 'number' ? a.data.deadline : Infinity, nextRoute(a)?.at ?? Infinity]));
-      return Number.isFinite(at) ? at : null;
-    });
-  }
+  dueAt(): Promise<number | null> { return this.exclusive(async () => { await this.sync(); return nextDue(this.open(), this.showing.batchAt(this.options.now()), this.heldUntil()); }); }
   checkDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); return this.open().some((a) => a.data.kind === 'unblock' && (a.block !== undefined || chatThread(a.data) !== undefined)); }); }
 
   card(handle: string): Promise<Card> {
