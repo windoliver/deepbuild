@@ -683,8 +683,7 @@ export class Core {
       this.state.appended(input, connection.session);
       this.beats.wakeAll();
       this.work?.wake();
-      if (kind === 'decision.created') this.approvals.clear();
-      if (kind.startsWith('ask.') || kind === 'card.taken_over' || kind.startsWith('delivery.') || kind === 'session.start' || kind === 'session.end' || kind === 'decision.created') this.askingSoon();
+      if (this.judging.approved.heard(kind) || kind.startsWith('ask.') || kind === 'card.taken_over' || kind.startsWith('delivery.') || kind === 'session.start' || kind === 'session.end') this.askingSoon();
       if (kind === 'verdict.made') this.github?.verdicts();
       fixRecords.appended(kind, data);
       // A deep_wait or deep_run waiting on what this event settles reads it again now, and answers before the
@@ -2114,21 +2113,10 @@ export class Core {
     const judged = [...this.state.live].filter(([id, l]) => l.judged || this.judging.nudgeable.has(id)).map(([id]) => id).sort();
     // A session whose cut-off turn started a send with no recorded end has its tool calls held for the gate (#85).
     const resend = [...this.delivery.unknownSends].filter(([, sends]) => sends.size).map(([id]) => id).sort();
-    const approved = (await Promise.all([...this.state.live].map(async ([id, l]) => ((await this.approvedOf(id, l.cwd)) ? [id] : [])))).flat().sort();
-    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}|${this.siblings.paths.any}|${approved.join(' ')}`;
+    const approved = await this.judging.approved.among(this.state.live), key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}|${this.siblings.paths.any}|${approved.join(' ')}`;
     if (key === this.askingSent) return;
     this.askingSent = key;
     this.asking(sessions, judged, resend, this.cantRun, this.siblings.paths.any, approved);
-  }
-  private approvals = new Map<string, Promise<boolean>>();
-  private approvedOf(session: string, cwd: string): Promise<boolean> {
-    const key = `${this.state.sessionHosts.get(session) ?? ''}\n${cwd}`;
-    let known = this.approvals.get(key);
-    if (!known) {
-      if (this.approvals.size >= 256) this.approvals.delete(this.approvals.keys().next().value!);
-      this.approvals.set(key, known = this.judging.approvedIn(session, cwd).catch(() => false));
-    }
-    return known;
   }
 
   /**

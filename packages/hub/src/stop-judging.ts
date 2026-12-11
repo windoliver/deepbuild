@@ -27,7 +27,7 @@ import { priceIn } from './price-table.js';
 import { plantedKeeps } from './plant.js';
 import { isAnswer, stopRule } from './stop-rule.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
-import { approveChange, approvedSpec, SPEC, specApproved, specDrift } from './approved-spec.js';
+import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { repoOf } from './shared-runs.js';
 import { GateRecord, type GateAsk } from './gate-record.js';
 import { headOf, routeOf } from './session-facts.js';
@@ -91,6 +91,7 @@ export class StopJudging {
 
   /** The asks each session's no-work stops were sent back on once (#82); a judged stop starts it again. */
   readonly idleSent = new Map<string, Set<string>>();
+  readonly approved = new ApprovedRepos({ hostOf: (session) => this.options.state().sessionHosts.get(session), record: () => this.options.services.record, trusted: (cwd) => this.options.services.trust.trusted(cwd), hostTrusted: (host, cwd) => this.options.services.hosts.sessions?.trusted(host, cwd) });
 
   /** Each session's completion prompts in a row (#82): a stop that says something starts the count again. */
   readonly completions = new Map<string, number>();
@@ -1217,12 +1218,6 @@ export class StopJudging {
         evidence: [{ at: r.claim, quote: `${SPEC} in ${r.cwd} differs from the revision you approved; ${r.claim}'s checks run the approved revision` }],
       },
     });
-  }
-
-  async approvedIn(session: string, cwd: string): Promise<boolean> {
-    const host = this.options.state().sessionHosts.get(session), remote = host && this.options.services.hosts.sessions;
-    if (remote) return (await Promise.all([this.options.services.trust.trusted(cwd).catch(() => false), remote.trusted(host!, cwd).catch(() => false)])).some(Boolean);
-    return specApproved(cwd, this.options.services.record).catch(() => false);
   }
 
   /**
