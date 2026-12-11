@@ -122,6 +122,23 @@ it('a terminal subscribe for no session drops the same connection\'s earlier one
   expect(hub.pushed).toEqual([]);
 });
 
+it('a terminal subscribed in dark is read in dark, for its reply and for every push', async () => {
+  vi.useFakeTimers();
+  const asked: unknown[] = [];
+  let revision = 1;
+  const played: ((call: Obj) => void)[] = [];
+  const pushes = new Pushes({
+    agents: () => ({}), watched: () => ({ read: [], run: [] }), feed: () => 0, push: () => undefined,
+    played: (listener) => played.push(listener),
+    cells: async (_session, appearance) => { asked.push(appearance); return grid([`$ ${revision}`, '', ''], revision); },
+  });
+  await pushes.subscribeTerminal('app:5', 's5', 'dark');
+  revision = 2;
+  for (const listener of played) listener({ call: 'terminal_open', terminal: 't5' });
+  await later(10);
+  expect(asked).toEqual(['dark', 'dark']);
+});
+
 it('an agents file made after the subscribe is pushed on every later write, not only the one that made it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pushes-'));
   try {

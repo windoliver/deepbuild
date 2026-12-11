@@ -1,0 +1,37 @@
+#435 AC16 blind redraft: the run at the base f982cff48a, Dec 9
+
+Result: NOT RUN TO THE END. INCONCLUSIVE for both tests. Neither passed.
+
+Command (from the tree's root, CARGO_TARGET_DIR the tree's own target/):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/435/materials-redraft-ac16 \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+What happened:
+  - The throttle's test grant came after about 52 minutes of waiting, on a machine running about 40 other throttled
+    builds and suites.
+  - vitest started (" RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-435-3542d5/<tree>/tests/acceptance/435/materials-redraft-ac16"),
+    and the file's beforeAll began `cargo build --locked --bin deep-gpu` in an empty target folder.
+  - At the hour AGENTS.md allows for testing, grant wait included, cargo had built for about 11 minutes. The run was
+    stopped by the PIDs this job started (throttle, npm exec, vitest, its worker, cargo). The throttle exited 143.
+  - No test reached its first assertion, so neither test failed or passed for any reason.
+
+The base's expected failure, read from its source and not proven by this run:
+  - Test 1 sends `{call: "probe", files: {...}}` first. crates/deep-gpu-layer/src/calls.rs at the base has no "probe" arm,
+    and its fallback answers refused("bad_input", "unknown call"). The test then fails at "the probe was answered, not
+    refused" (or at "refused the scenario", if the runner refuses the whole input).
+  - Test 2 runs `deep-gpu run --planted drops_lobe_texture`. The name isn't among the base's planted programs in
+    crates/deep-gpu-layer/src/main.rs, and the same "probe" call fails the run before any assertion about the twin.
+
+What was checked without the renderer (CPU only, scratch script over reference.ts and samples.ts, each sample read
+from the Khronos cache by its pinned SHA-256, candidates in a seeded order on every pixel of the frame):
+  IridescenceLamp     20 pixels held, material 1 (iridescence thickness texture, base color, metallic-roughness)
+  AnisotropyBarnLamp  20 pixels held, material 0 (anisotropy, clearcoat normal, normal, base color, metallic-roughness); about 51 s
+  SpecularTest        20 pixels held, materials 6, 12, 18 (specular, specular color)
+  AttenuationTest     20 pixels held, material 6 (thickness)
+  TransmissionTest    20 pixels held, materials 1 and 9 (transmission; metallic-roughness on 9)
+  SheenChair          20 pixels held, material 0 (base color, normal)
+  So the reference can find its 20 pixels in each sample's view. The test still picks them only where the `ids` target
+  shows the asset, which this run never reached.
+
+Not run: both tests, at the base, with or without the planted program. Rerun the command above when a grant is free.

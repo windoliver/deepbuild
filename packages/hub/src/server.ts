@@ -12,6 +12,7 @@ import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
+import { keepRunsAsYouOut } from '@deepbuild/supervisor';
 import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
@@ -1285,8 +1286,7 @@ class Hub {
       case 'agents.subscribe': case 'terminal.subscribe': {
         const sub = `${conn.id}:${method}:${JSON.stringify(id)}`;
         for (const held of conn.subs) if (held.startsWith(`${conn.id}:${method}:`)) this.unsubscribe(conn, held);
-        conn.subs.add(sub);
-        this.subs.set(sub, { conn, id, queued: 0, bytes: 0, held: [], next: 0, since: Date.now() });
+        conn.subs.add(sub); this.subs.set(sub, { conn, id, queued: 0, bytes: 0, held: [], next: 0, since: Date.now() });
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, sub } }).finally(() => { if (!this.subs.has(sub)) this.core.post({ op: 'unsubscribe', sub }); }));
       }
       case 'stream.subscribe': {
@@ -1471,7 +1471,16 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   process.stdout.on('error', () => undefined);
   process.stderr.on('error', () => undefined);
   (await import('./hub-log.js')).keepLog(join(root.logs, 'hub.log'), plant); // the hub that holds the lock holds its log to its size (#3548)
-  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken), lock, plant, vfs, options.safe === true);
+  if (process.platform === 'win32' && plant !== 'hub-process-open-to-runs') {
+    try {
+      keepRunsAsYouOut(process.pid);
+    } catch (error) {
+      lock.release();
+      process.stderr.write(`deep hub: a run as you couldn't be kept out of the hub's process, so no token is written: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 1;
+    }
+  }
+  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken, plant !== 'restart-token-open-to-runs'), lock, plant, vfs, options.safe === true);
   // On the installed hub a signal is a restart, not a stop (#2975): a command's child can send one with no confirmation,
   // and an exit 0 would keep the hub down till your next login. Logout and shutdown send it too, so it doesn't wait.
   const onSignal = hub.installed() ? RESTART_EXIT : 0;

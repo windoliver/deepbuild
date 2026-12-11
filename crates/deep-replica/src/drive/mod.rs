@@ -569,14 +569,7 @@ impl Replica {
         // #1498: the copy of the hub's canvas core, drawing into the replica's own evidence folder.
         let shared_clock = Arc::new(AtomicU64::new(0));
         let evidence = out.join("evidence");
-        let core = core::Core::new(
-            evidence.clone(),
-            deep_canvas_marks::select::Planted {
-                drawn_order: plant == Some(Plant::CopiesDrawnOrder),
-                draw_order: plant == Some(Plant::CopiesDrawOrder),
-            },
-            shared_clock.clone(),
-        );
+        let core = core::Core::new(evidence.clone(), plant, shared_clock.clone());
         let hub_copy = hubcopy::HubCopy::new(&events, core, agents, args["reads"].clone());
         hub_copy.answers_as(&hub_state);
         if from == "record_copy" {
@@ -674,6 +667,10 @@ impl Replica {
             let failing = failing.clone();
             let resting = kept_pointer.get();
             let (window, shell) = open_shell_with(options, &layout, cx, move |window, cx| {
+                window.set_appearance(
+                    deep_app::chrome::appearance(deep_app::chrome::is_dark(window)),
+                    cx,
+                );
                 // The pointer starts where the replica has it, before the window's first frame.
                 let at = MouseMoveEvent {
                     position: resting,

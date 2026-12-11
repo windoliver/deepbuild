@@ -22,8 +22,9 @@
 import { describe, expect, it, type TestContext } from 'vitest';
 import {
   AC6, bench, benchmark, carriedOrFail, cleanup, figures, fixed, loadProblem, machineProblem, mergeBase, mergeBaseSide, pairs, resolution, seed,
-  stopHub, thisSide, type Bench, type Figures, type Judged, type PairSample,
+  stopHub, thisSide, type Bench, type Figures, type Idle, type Judged, type PairSample,
 } from './helpers.ts';
+import { coresIdleBetween, readCounters } from '../../1018-audit-budgets-redraft-4609/helpers.ts';
 
 const LIMIT_MS = 5;
 const KEYS = 10_000;
@@ -60,7 +61,12 @@ describe(`${AC6} budgets on the reference Mac in the local preflight, compared w
       expect(bKept, `the merge base's record must hold the same ${KEYS} results`).toBeGreaterThanOrEqual(KEYS);
       await pairs(h, b, WARM, 'warm-up', carriedOrFail);
       const runs: PairSample[][] = [];
-      for (let r = 0; r < RUNS; r++) runs.push(await pairs(h, b, N, `run ${r + 1}`, carriedOrFail));
+      const idle: Idle[] = [];
+      for (let r = 0; r < RUNS; r++) {
+        const counters = readCounters();
+        runs.push(await pairs(h, b, N, `run ${r + 1}`, carriedOrFail));
+        idle.push(coresIdleBetween(counters, readCounters()));
+      }
 
       const carried = runs.map((run) => figures(run, 'b'));
       const ran = runs.map((run) => figures(run, 'a'));
@@ -72,7 +78,7 @@ describe(`${AC6} budgets on the reference Mac in the local preflight, compared w
       const results: [string, Judged, number][] = ([['carried', carried], ['ran', ran]] as const).map(([name, fs]) => [
         name,
         // What carrying adds can't be less than nothing: a negative reading is noise, and counts as 0 ms added.
-        judgeLimit({ limit: LIMIT_MS, runs: fs.map((f) => Math.max(0, f.adds)), fingerprint: machine }),
+        judgeLimit({ limit: LIMIT_MS, runs: fs.map((f) => Math.max(0, f.adds)), fingerprint: machine, idle }),
         resolution(fs.map((f) => f.floor)),
       ]);
       const said = results.map(([name, j, res]) => `${name} ${j.status}${j.reason ? ` (${j.reason})` : ''}, resolution ${res.toFixed(2)} ms`).join('; ');

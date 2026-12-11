@@ -4,7 +4,7 @@ import type { Obj } from './hub-shared.js';
 export interface PushSources {
   agents: () => Obj;
   watched: () => { read: string[]; run: string[] };
-  cells: (session: string) => Promise<Obj>;
+  cells: (session: string, appearance: string | undefined) => Promise<Obj>;
   played: (listener: (call: Obj) => void) => void;
   feed: (session: string) => number;
   push: (sub: string, json: string) => void;
@@ -34,7 +34,7 @@ export function changedCells(before: Obj, after: Obj): Obj | undefined {
 
 export class Pushes {
   private readonly agents = new Map<string, Obj>();
-  private readonly terminals = new Map<string, { session: string; grid: Obj }>();
+  private readonly terminals = new Map<string, { session: string; appearance: string | undefined; grid: Obj }>();
   private readonly feedReads = new Map<string, number>();
   private readonly waiting = new Map<string, object>();
   private readonly files = new FileWatch(() => {
@@ -55,7 +55,7 @@ export class Pushes {
     return { subscribed: true, agents: model };
   }
 
-  async subscribeTerminal(sub: string, session: string | null): Promise<Obj> {
+  async subscribeTerminal(sub: string, session: string | null, appearance?: string): Promise<Obj> {
     if (!this.listening) {
       this.listening = true;
       this.o.played((call) => { if (!READS.has(String(call.call))) this.terminalsMoved(); });
@@ -65,10 +65,10 @@ export class Pushes {
     this.terminals.delete(sub);
     const turn = {};
     this.waiting.set(sub, turn);
-    const grid = await this.o.cells(session);
+    const grid = await this.o.cells(session, appearance);
     if (this.waiting.get(sub) !== turn) return { subscribed: true, cells: grid };
     this.waiting.delete(sub);
-    this.terminals.set(sub, { session, grid });
+    this.terminals.set(sub, { session, appearance, grid });
     if (this.o.feed(session) > Number(grid.revision)) this.feedLater();
     return { subscribed: true, cells: grid };
   }
@@ -121,7 +121,7 @@ export class Pushes {
   private async readTerminals(): Promise<void> {
     let feeding = false;
     for (const [sub, held] of [...this.terminals]) {
-      const grid = await this.o.cells(held.session).catch(() => undefined);
+      const grid = await this.o.cells(held.session, held.appearance).catch(() => undefined);
       if (!grid || this.terminals.get(sub) !== held) continue;
       const cells = changedCells(held.grid, grid);
       held.grid = grid;

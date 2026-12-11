@@ -219,3 +219,44 @@ fn a_required_extension_the_import_doesnt_read_is_refused_naming_it() {
     let read = tetrahedron_listing("extensionsRequired", "KHR_mesh_quantization");
     assert!(import(&read, "", 0, &|_| None).is_ok());
 }
+
+#[test]
+fn a_lobe_texture_on_uv1_is_dropped_and_not_drawn_by_the_operator() {
+    let (mut doc, bin) = split(&tetrahedron()).map(|(d, b)| (d, b.to_vec())).unwrap();
+    doc["buffers"][0]["uri"] = json!(format!(
+        "data:application/octet-stream;base64,{}",
+        deep_canvas::base64::encode(&bin)
+    ));
+    doc["scenes"] = json!([{"nodes": [0]}]);
+    doc["extensionsUsed"] = json!(["KHR_materials_clearcoat", "KHR_texture_transform"]);
+    doc["images"] = json!([{"uri": format!(
+        "data:image/png;base64,{}",
+        deep_canvas::base64::encode(b"texels")
+    )}]);
+    doc["textures"] = json!([{"source": 0}]);
+    doc["materials"] = json!([{"extensions": {"KHR_materials_clearcoat": {
+        "clearcoatFactor": 1.0,
+        "clearcoatTexture": {"index": 0, "texCoord": 1},
+        "clearcoatRoughnessTexture": {"index": 0, "extensions": {"KHR_texture_transform": {"texCoord": 1}}},
+        "clearcoatNormalTexture": {"index": 0}
+    }}}]);
+    doc["meshes"][0]["primitives"][0]["material"] = json!(0);
+    let im = import(&serde_json::to_vec(&doc).unwrap(), "", 0, &|_| None).unwrap();
+    assert_eq!(
+        im.dropped,
+        [
+            (0, "KHR_materials_clearcoat/clearcoatTexture".to_string()),
+            (
+                0,
+                "KHR_materials_clearcoat/clearcoatRoughnessTexture".to_string()
+            ),
+        ]
+    );
+    let op = lobe_operator(&im.materials[0]).expect("the coat normal map's operator");
+    let outputs: Vec<&String> = op["params"]["outputs"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
+    assert_eq!(outputs, ["coat_normal"]);
+}
