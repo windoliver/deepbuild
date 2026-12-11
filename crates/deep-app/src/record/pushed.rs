@@ -375,4 +375,35 @@ mod tests {
         }
         assert_eq!(model("terminal:s"), Some(json!({ "revision": 2 })));
     }
+
+    #[test]
+    fn a_terminal_subscribed_in_another_appearance_drops_its_old_grid_even_when_refused() {
+        let socket = stand_in("appearance", |n, id| match n {
+            0 => vec![
+                json!({ "id": id, "result": { "subscribed": true, "cells": { "revision": 5, "bg": "dark" } } }),
+            ],
+            _ => vec![json!({ "id": id, "error": { "code": "busy" } })],
+        });
+        let client = HubClient::connect_within(&socket, Duration::from_secs(1))
+            .expect("the stand-in hub's hello");
+        PUSHED.with(|pushed| {
+            let mut pushed = pushed.borrow_mut();
+            pushed.client = Some(client);
+            pushed.call(
+                "terminal.subscribe",
+                json!({ "session": "a", "appearance": "dark" }),
+            );
+        });
+        assert_eq!(
+            model("terminal:a"),
+            Some(json!({ "revision": 5, "bg": "dark" }))
+        );
+        PUSHED.with(|pushed| {
+            pushed.borrow_mut().call(
+                "terminal.subscribe",
+                json!({ "session": "a", "appearance": "light" }),
+            );
+        });
+        assert_eq!(model("terminal:a"), None);
+    }
 }
