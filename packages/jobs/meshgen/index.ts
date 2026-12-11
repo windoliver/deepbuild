@@ -141,7 +141,8 @@ async function validateAll(spec: Spec): Promise<Judged> {
   for (const [name, glb] of glbOutputs(spec)) {
     const v = seen.find((s) => s.glb.equals(glb))?.v ?? (await validate(glb));
     seen.push({ glb, v });
-    errors += v.readings?.errors ?? 0;
+    if ('blocked' in v) return v;
+    errors += v.readings.errors ?? 0;
     found.push(...v.found.map((f: string) => `${name}: ${f}`));
   }
   return { found, readings: { errors } };
