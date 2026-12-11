@@ -1344,6 +1344,8 @@ redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
 redrafted['tests/acceptance/1578/card.test.ts'] = 'tests/acceptance/1578-redraft-card-1/';
 byHand.push('tests/acceptance/1578/card.test.ts');
+redrafted['tests/acceptance/4236/ac6-budgets.test.ts'] = 'tests/acceptance/4236-redraft-ac6/';
+byHand.push('tests/acceptance/4236/ac6-budgets.test.ts');
 
 const redrafted4382 = {
   'tests/acceptance/2661/ac6-canvas-record.test.mjs': 'tests/acceptance/2661-ac6-redraft-4382/',
