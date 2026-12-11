@@ -6,12 +6,24 @@ use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::lod::{self, Level, Lod};
 use deep_canvas_scene3d::scene::Camera;
 use deep_gpu::device::{Backend, Gpu};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+
+use crate::hub::Call;
 
 const AGX: ToneMap = ToneMap::Agx {
     white: 16.29,
     contrast: 1.25,
 };
+
+pub fn call(c: &Map<String, Value>) -> Option<Call> {
+    let inputs = c.get("inputs")?.as_array()?.iter();
+    Some(Call::Formula(
+        c.get("name")?.as_str()?.to_string(),
+        inputs
+            .map(|i| i.as_array()?.iter().map(Value::as_f64).collect())
+            .collect::<Option<_>>()?,
+    ))
+}
 
 pub fn reply(name: &str, inputs: &[Vec<f64>]) -> Value {
     if name == "ltc-edge" {

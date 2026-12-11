@@ -313,12 +313,6 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     })
 }
 
-/// A call's backend: one of the kit's.
-fn backend(c: &Map<String, Value>) -> Option<String> {
-    let b = c.get("backend")?.as_str()?;
-    kit::BACKENDS.contains(&b).then(|| b.to_string())
-}
-
 /// Who a call acts as: an agent's session or `deep show` from a process tree, or no one.
 fn acting(c: &Map<String, Value>) -> Option<Option<Via>> {
     match (c.get("session"), c.get("peer")) {
@@ -769,15 +763,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
-        "formula" => {
-            let inputs = c.get("inputs")?.as_array()?.iter();
-            return Some(Call::Formula(
-                c.get("name")?.as_str()?.to_string(),
-                inputs
-                    .map(|i| i.as_array()?.iter().map(Value::as_f64).collect())
-                    .collect::<Option<_>>()?,
-            ));
-        }
+        "formula" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {
@@ -805,14 +791,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden" => {
             return Some(Call::Golden {
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "record" => {
             return Some(Call::Record {
                 via: acting(c)?,
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "goldens" => {

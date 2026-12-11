@@ -699,11 +699,13 @@ mod revise;
 mod schedule_options;
 mod session;
 mod settle;
+mod shipped_look;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
 pub use flicks::flicks;
 pub use job::Job;
+pub use shipped_look::shipped_look;
 use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
@@ -864,13 +866,6 @@ pub enum PressPhase {
     Down,
     Up,
     Repeat,
-}
-
-/// The look render-back draws in: the shipped clean look, light.
-pub fn shipped_look() -> Look {
-    let def = look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    look::resolve(&def, &bundled).expect("the clean look resolves")
 }
 
 impl<'a> Hub<'a> {
