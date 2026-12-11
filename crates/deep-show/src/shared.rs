@@ -620,8 +620,13 @@ fn take_layer(doc: &mut Value, owners: &mut Owners, file: &Value) {
     let Some(layer) = file["layer"].as_str() else {
         return;
     };
-    if !file["meta"].is_null() {
-        doc["layers"][layer] = file["meta"].clone();
+    match &file["meta"] {
+        Value::Null => {
+            if let Some(Value::Object(layers)) = doc.get_mut("layers") {
+                layers.shift_remove(layer);
+            }
+        }
+        meta => doc["layers"][layer] = meta.clone(),
     }
     if !doc["items"].is_object() && file["items"].as_object().is_some_and(|i| !i.is_empty()) {
         doc["items"] = json!({});
@@ -995,6 +1000,16 @@ pub fn fill_layer(
             stamped.insert(id.clone(), entry);
         }
         view.insert(map.to_string(), Value::Object(stamped));
+    }
+    let agent = doc["layers"][layer]["writer"]
+        .as_str()
+        .and_then(writer_of_text)
+        .is_some_and(|w| w.kind == WriterKind::Agent);
+    let mut items = doc["items"].as_object().into_iter().flatten();
+    let holds = items.any(|(_, i)| i["layer"].as_str() == Some(layer))
+        || owners.values().any(|l| l == layer);
+    if let (true, false, Some(Value::Object(layers))) = (agent, holds, doc.get_mut("layers")) {
+        layers.shift_remove(layer);
     }
     Value::Object(view)
 }

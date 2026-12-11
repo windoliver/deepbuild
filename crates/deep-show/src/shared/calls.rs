@@ -852,8 +852,10 @@ impl Hub<'_> {
                 }
             }
             if let Some((fields, owners)) = &next.envelope_before {
-                for (id, l) in shared.doc["layers"].as_object().into_iter().flatten() {
-                    if fields.get("layers").and_then(|ls| ls.get(id)) != Some(l) {
+                let now = shared.doc["layers"].as_object();
+                let was = fields.get("layers").and_then(Value::as_object);
+                for id in now.into_iter().chain(was).flat_map(|l| l.keys()) {
+                    if now.and_then(|l| l.get(id)) != was.and_then(|l| l.get(id)) {
                         layers.insert(id.clone());
                     }
                 }

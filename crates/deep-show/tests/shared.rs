@@ -524,3 +524,65 @@ fn deleting_an_entry_no_layer_holds_restarts_whole() {
         after[0]
     );
 }
+
+#[test]
+fn a_second_agents_whole_revision_of_ids_another_layer_holds_adds_no_empty_layer() {
+    let rect = |id: &str, order: &str, w: u32| {
+        json!({"id": id, "kind": "rect@1", "name": id, "order": order,
+               "params": {"box": [0, 0, w, 20], "paint": {"fill": {"role": "muted"}}}})
+    };
+    let shown = |w: u32| {
+        json!({"format": 1, "profile": "board", "title": "Churn", "description": "Each session's.", "size": [320, 200],
+               "items": {"back": rect("back", "a0", 320), "bar": rect("bar", "a1", w)}})
+    };
+    let show = |session: &str, w: u32| json!({"call": "deep_show", "session": session, "doc": DOC, "document": shown(w)});
+    let extra = json!({
+        "sessions": {
+            "sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}},
+            "sess-beta": {"thread": "thread-beta", "name": "Beta", "process": {"pid": 4101, "start": 1000}}
+        },
+        "docs": {DOC: {"panel": "main"}},
+    });
+    let replies = run(
+        vec![show("sess-alpha", 10), show("sess-beta", 20), read()],
+        extra,
+    );
+    assert_eq!(replies[1]["outcome"], json!("presented"), "{}", replies[1]);
+    let doc = &replies[2]["document"];
+    let layers: Vec<&str> = doc["layers"]
+        .as_object()
+        .expect("layers")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let holder = doc["items"]["back"]["layer"].as_str().expect("back");
+    assert_eq!(layers, [holder], "{doc}");
+}
+
+#[test]
+fn an_agent_layer_a_whole_revision_leaves_empty_is_dropped_and_restarts_whole() {
+    let state = std::env::temp_dir().join(format!("deep-show-shared-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&state);
+    std::fs::create_dir_all(&state).expect("the state folder");
+    let extra = json!({"state": state});
+    let show = json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": {"items": {}}});
+    let revisions = json!({"call": "revisions", "doc": DOC});
+    let before = run(vec![show, revisions], extra.clone());
+    assert_eq!(before[0]["rev"], json!(1), "{}", before[0]);
+    let hash = before[1]["revisions"][1]["hash"].clone();
+    assert!(hash.is_string(), "{}", before[1]);
+    let after = run(vec![read()], extra);
+    let _ = std::fs::remove_dir_all(&state);
+    assert_eq!(after[0]["rev"], json!(1), "{}", after[0]);
+    assert_eq!(after[0]["hash"], hash, "{}", after[0]);
+    let layers = &after[0]["document"]["layers"];
+    assert!(layers.get("alpha-main").is_none(), "{}", after[0]);
+    assert!(layers.get("you-main").is_some(), "{}", after[0]);
+    assert!(
+        !codes(&after[0])
+            .iter()
+            .any(|c| c == "revision_hash_mismatch"),
+        "{}",
+        after[0]
+    );
+}
