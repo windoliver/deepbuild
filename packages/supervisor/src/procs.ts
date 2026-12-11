@@ -30,6 +30,18 @@ export const ownPipe = (pipe: string): Promise<void> => new Promise((done, fail)
   execFile(HELPER, ['own-pipe', pipe], { windowsHide: true }, (error, _stdout, stderr) => (error ? fail(Error(stderr.trim() || error.message)) : done()));
 });
 
+function helped(args: string[], input?: string): void {
+  try {
+    execFileSync(HELPER, args, { windowsHide: true, encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'], ...(input === undefined ? {} : { input }) });
+  } catch (error) {
+    throw Error(String((error as { stderr?: unknown }).stderr ?? '').trim() || (error instanceof Error ? error.message : String(error)));
+  }
+}
+
+export const keepRunsAsYouOut = (pid: number): void => helped(['keep-out', String(pid)]);
+
+export const writeKeptFromRunsAsYou = (file: string, text: string): void => helped(['write-kept', file], text);
+
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(file, args, { env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {

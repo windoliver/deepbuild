@@ -28,26 +28,32 @@ pub(crate) struct Belts {
     /// The world's up, which the planted level belt flattens its direction against.
     pub up: Vector,
     pub slip: f32,
+    pub rows: std::sync::Arc<crate::pairs::Rows>,
     pub ended: Option<Vec<(ColliderHandle, ColliderHandle, bool)>>,
 }
 
-/// `c` as a belt carrying at `speed` m/s; under the planted wrapper without the hook, `c` as it
-/// is. #2317: `anew`, `c` under the hook whatever its speed, so no pair it is in keeps its points.
+/// `c` as a belt at `speed` m/s (planted no-hook wrapper: as is); `anew` (#2317), always hooked;
+/// `paired` (#4232), its material's row number, marked for `reach` to hook it near a partner.
 pub(crate) fn carrying(
     c: ColliderBuilder,
-    (speed, still): (f64, Option<f64>),
+    (speed, still, paired): (f64, Option<f64>, u32),
     anew: bool,
     twin: Twin,
 ) -> ColliderBuilder {
     let speed = speed as f32;
     let belt = speed != 0.0 && twin != Twin::BeltWithoutHook;
-    if !belt && !anew && still.is_none() {
+    let alone = !belt && !anew && still.is_none();
+    if alone && paired == 0 {
         return c;
     }
-    let c = c.active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
+    let c = match alone {
+        true => c,
+        false => c.active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS),
+    };
+    let reach = if alone { crate::pairs::REACH } else { 0 };
     let held = still.map_or(0, |s| u128::from((s as f32).to_bits()) << 32);
     let carried = if belt { u128::from(speed.to_bits()) } else { 0 };
-    match held | carried {
+    match held | carried | u128::from(paired) << 64 | reach {
         0 => c,
         data => c.user_data(data),
     }
@@ -120,6 +126,7 @@ pub(crate) fn hook(
     world: &mut PhysicsWorld,
     bodies: &[(String, RigidBodyHandle)],
     (twin, up, slip): (Twin, Vector, f32),
+    rows: std::sync::Arc<crate::pairs::Rows>,
 ) -> Belts {
     for (_, h) in bodies {
         let rb = &world.bodies[*h];
@@ -145,10 +152,12 @@ pub(crate) fn hook(
             world.bodies[*h].user_data = packed(length, at);
         }
     }
+    crate::pairs::reach(world, &rows);
     Belts {
         twin,
         up,
         slip,
+        rows,
         ended: None,
     }
 }
@@ -229,6 +238,9 @@ impl PhysicsHooks for Belts {
         // taking its part in the contact's plane.
         let carried = surface(c.collider1) - surface(c.collider2);
         let held = held_by(&c.colliders[c.collider1], &c.colliders[c.collider2]);
+        let given = self
+            .rows
+            .given(&c.colliders[c.collider1], &c.colliders[c.collider2]);
         let slow = held.and_then(|_| {
             let m = c.rigid()?;
             let ends = (c.rigid_body1, c.rigid_body2);
@@ -247,6 +259,7 @@ impl PhysicsHooks for Belts {
             for p in m.solver_contacts.iter_mut() {
                 p.tangent_velocity = carried;
             }
+            crate::pairs::give(m, given);
             if let (Some(s), Some(true)) = (held, slow) {
                 *m.friction = s;
             }
