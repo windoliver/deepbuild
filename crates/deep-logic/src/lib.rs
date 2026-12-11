@@ -248,6 +248,7 @@ pub struct Logic {
     /// The library an interface's fixture runs on, by hash, while it runs (#416): it is under
     /// test there, so its own fixtures aren't asked of it again.
     under_test: Option<String>,
+    planted_under_test: Option<String>,
 }
 
 fn bad(what: &str) -> Value {
@@ -517,6 +518,11 @@ impl Logic {
             .ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
         let mut checked = piece::check(piece, &self.planted, &mut self.history).map_err(|r| r.0)?;
         self.fixtures(piece, &mut checked)?;
+        if let Some(planted) = &self.planted_under_test {
+            for item in &mut checked.items {
+                item.check_only = item.libraries.iter().any(|l| &l.hash == planted);
+            }
+        }
         Ok(checked)
     }
 

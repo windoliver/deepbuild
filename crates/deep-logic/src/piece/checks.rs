@@ -1306,6 +1306,7 @@ pub fn check_in(
             bytes,
             #[cfg(not(target_arch = "wasm32"))]
             compiled: Default::default(),
+            check_only: false,
             hash,
             given,
             step: d.step,

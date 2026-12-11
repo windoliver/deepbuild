@@ -510,6 +510,7 @@ pub struct Item {
     /// item (a restore's, a seek's, a fork's) is a fresh instance of it.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) compiled: std::cell::OnceCell<deep_sandbox_wasmtime::Program>,
+    pub(crate) check_only: bool,
     pub hash: String,
     /// The bytes as given, whose code offsets the sidecar's DWARF stands for.
     pub given: Vec<u8>,

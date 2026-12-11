@@ -394,7 +394,10 @@ impl crate::Logic {
                 fixtures: &[],
                 needs: &[],
             };
-            match self.interface_fixtures(piece_v, iface, &under) {
+            let outer = self.planted_under_test.replace(sha.clone());
+            let ran = self.interface_fixtures(piece_v, iface, &under);
+            self.planted_under_test = outer;
+            match ran {
                 Ok(_) => {
                     let mut r = refuse(format!(
                         "{}'s planted library {sha} passes every fixture: a planted library must fail one",
@@ -454,8 +457,10 @@ impl crate::Logic {
             line["call"] = json!("judge");
             line["rules"] = fixture.get("rules").cloned().unwrap_or(json!({}));
             let outer = self.under_test.replace(t.planted.clone());
+            let planted = self.planted_under_test.replace(t.planted.clone());
             let judged = self.judge(&line);
             self.under_test = outer;
+            self.planted_under_test = planted;
             let judged = judged.map_err(|r| {
                 r["refusals"]
                     .as_array()
