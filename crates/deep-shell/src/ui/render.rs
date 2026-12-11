@@ -642,7 +642,15 @@ impl Renderer {
             _ => ops.push(Op::Instances(index..index + 1)),
         };
         order.extend(0..scene.len());
-        order.sort_unstable_by_key(|&i| (scene[i].band, i));
+        let effects_last = super::chrome_layers::effects_last();
+        order.sort_unstable_by_key(|&i| {
+            let after_frame = effects_last
+                && matches!(
+                    scene[i].paint,
+                    Paint::Chrome(super::chrome_layers::Chrome::Effect(_))
+                );
+            (after_frame, scene[i].band, i)
+        });
         for &at in order.iter() {
             let p = &scene[at];
             let rect = device_rect(&p.bounds);
