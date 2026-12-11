@@ -44,8 +44,8 @@ interface LogReadsOptions {
   settled(): Promise<unknown>;
   /** The events the owner may see, as SQL (#1337): only the owner subscribes. */
   ownerSeen(): string;
-  /** Sends one event's JSON text to a subscriber; or, `caught` set, the frame marking that it reached its head. */
-  emit(sub: string, json: string, caught?: boolean): void;
+  /** Sends one event's JSON text to a subscriber; or, keyed `caught_up`, the frame marking that it reached its head. */
+  emit(sub: string, json: string, key?: 'caught_up' | 'push'): void;
   /** The planted wrong program, if a test named one. */
   plant(): string | undefined;
 }
@@ -205,7 +205,7 @@ export class LogReads {
         if (events.length === TURN) more = true;
         else if (s.head !== undefined) {
           // Its replay reached the head its reply named: one frame marks it, and every frame after it is live.
-          this.o.emit(sub, String(s.head), true);
+          this.o.emit(sub, String(s.head), 'caught_up');
           s.last = Math.max(s.last, s.head);
           delete s.head;
           more = true;

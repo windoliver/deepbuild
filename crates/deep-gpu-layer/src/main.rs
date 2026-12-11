@@ -589,6 +589,7 @@ pub enum Planted {
     PuffFullOpacity,
     LightAfterUpscale,
     FlickerWallTime,
+    PixelFontOutlined,
     // #1619: the screen's wrong programs (tests/acceptance/1619/README.md: Planted programs).
     ConvergenceAngleIgnored,
     TrackingWallTime,
@@ -682,6 +683,7 @@ pub enum Planted {
     ProbeCopiesReportedErrors,
     MergeSharesByPositions,
     CollectionProxyIgnoresMemberEdit,
+    StatusColorsInDark,
 }
 
 impl Planted {
@@ -808,6 +810,7 @@ impl Planted {
             "host_cache_by_doc_id" => Planted::HostCacheByDocId,
             "host_check_once" => Planted::HostCheckOnce,
             "guard_to_grey" => Planted::GuardToGrey,
+            "status_colors_in_dark" => Planted::StatusColorsInDark,
             "loads_everything" => Planted::LoadsEverything,
             "slow_gpu_frame" => Planted::SlowGpuFrame,
             "flare_fixed_ghosts" => Planted::FlareFixedGhosts,
@@ -1058,6 +1061,7 @@ impl Planted {
             "puff_full_opacity" => Planted::PuffFullOpacity,
             "light_after_upscale" => Planted::LightAfterUpscale,
             "flicker_wall_time" => Planted::FlickerWallTime,
+            "pixel_font_outlined" => Planted::PixelFontOutlined,
             "convergence_angle_ignored" => Planted::ConvergenceAngleIgnored,
             "tracking_wall_time" => Planted::TrackingWallTime,
             "keeps_latest_error" => Planted::KeepsLatestError,

@@ -438,6 +438,7 @@ impl Hub<'_> {
         let Some((doc, _)) = self.panel_document(panel) else {
             return refused("not_presented");
         };
+        let doc = self.with_derived_controls(panel, doc);
         if matches!(event, Event::Pad) && g.synthetic {
             return json!({"serial": null, "appended": []});
         }
@@ -502,7 +503,7 @@ impl Hub<'_> {
         let mut fielded = match self.field_input(panel, &doc, event, g, serial) {
             Ok((true, appended)) => {
                 return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended})
+                    "commits": [], "appended": appended});
             }
             Ok((false, appended)) => appended,
             Err(e) => return e,
@@ -624,7 +625,7 @@ impl Hub<'_> {
         match self.point_pointer(panel, &doc, event, g, serial) {
             Ok(Some(appended)) => {
                 return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended})
+                    "commits": [], "appended": appended});
             }
             Ok(None) => {}
             Err(e) => return e,
@@ -765,14 +766,7 @@ impl Hub<'_> {
         let record = self.record();
         let texts = match shown.as_object() {
             Some(d) => crate::snapshot::Renderer::new()
-                .prepare(
-                    d,
-                    0,
-                    &self.look.light,
-                    self.look.status.as_ref(),
-                    &record,
-                    &self.scenario.evidence,
-                )
+                .prepare(d, 0, &self.look, &record, &self.scenario.evidence)
                 .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
                 .unwrap_or_default(),
             None => Vec::new(),
@@ -888,8 +882,7 @@ impl Hub<'_> {
             .prepare(
                 doc.as_object().expect("a document is an object"),
                 t,
-                &self.look.light,
-                self.look.status.as_ref(),
+                &self.look,
                 &self.record(),
                 &self.scenario.evidence,
             )

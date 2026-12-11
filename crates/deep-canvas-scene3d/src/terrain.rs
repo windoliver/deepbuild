@@ -63,8 +63,10 @@ fn decode16(bytes: &[u8]) -> Option<Heightmap> {
     let mut buf = vec![0; reader.output_buffer_size()?];
     let frame = reader.next_frame(&mut buf).ok()?;
     let samples: Vec<u16> = buf[..frame.buffer_size()]
-        .chunks_exact(2)
-        .map(|b| u16::from_be_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_be_bytes(*b))
         .collect();
     (samples.len() == cols * rows).then_some(Heightmap {
         cols,

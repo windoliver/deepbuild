@@ -74,6 +74,8 @@ pub struct Faults {
     pub skip_copy_bounds: bool,
     pub keep_lane_nan: bool,
     pub skip_v128_store_pages: bool,
+    pub scalar_float_one_unit: bool,
+    pub integer_divide_as_float: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -456,7 +458,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
             blocks.push(Block {
                 function: i as u32,
                 ops: body.at[start..start + len].to_vec(),
-                units: weighted(&body.ops[start..start + len]),
+                units: weighted(&body.ops[start..start + len], faults),
             });
         }
         let first = blocks.len() - body.starts(faults).len();
@@ -738,8 +740,25 @@ fn store(op: &Operator<'_>) -> Option<(u64, u32, ValType)> {
     Some((m.offset, size, t))
 }
 
-fn units(op: &Operator<'_>) -> u32 {
+fn units(op: &Operator<'_>, faults: Faults) -> u32 {
     use Operator::*;
+    if faults.integer_divide_as_float
+        && matches!(
+            op,
+            I32DivS | I32DivU | I32RemS | I32RemU | I64DivS | I64DivU | I64RemS | I64RemU
+        )
+    {
+        return FLOAT_UNITS[2];
+    }
+    if float_result(op) != 0 && !faults.scalar_float_one_unit {
+        return FLOAT_UNITS[match op {
+            F32Sqrt | F64Sqrt => 3,
+            F32Div | F64Div => 2,
+            F32Ceil | F32Floor | F32Trunc | F32Nearest | F64Ceil | F64Floor | F64Trunc
+            | F64Nearest | F32DemoteF64 | F64PromoteF32 => 1,
+            _ => 0,
+        }];
+    }
     if classify(op).0 != "simd" {
         return 1;
     }
@@ -782,12 +801,13 @@ fn units(op: &Operator<'_>) -> u32 {
 }
 
 const SIMD_UNITS: [u32; 4] = [1, 2, 3, 9];
+const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15];
 
-fn weighted(ops: &[Operator<'_>]) -> Vec<u32> {
-    if ops.iter().all(|o| units(o) == 1) {
+fn weighted(ops: &[Operator<'_>], faults: Faults) -> Vec<u32> {
+    if ops.iter().all(|o| units(o, faults) == 1) {
         return Vec::new();
     }
-    ops.iter().map(units).collect()
+    ops.iter().map(|o| units(o, faults)).collect()
 }
 
 fn lane_result(op: &Operator<'_>) -> u8 {
@@ -1192,7 +1212,9 @@ impl Body<'_> {
         for (i, op) in self.ops.iter().enumerate() {
             e.at = self.at[i];
             if let Some(&(_, len)) = next.next_if(|(s, _)| *s == i) {
-                let charged = self.ops[i..i + len].iter().map(|o| i64::from(units(o)));
+                let charged = self.ops[i..i + len]
+                    .iter()
+                    .map(|o| i64::from(units(o, faults)));
                 charge(&mut e, charged.sum());
                 if let Some(base) = c.counted {
                     e.i(I::GlobalGet(base + block));

@@ -331,6 +331,39 @@ fn hex(c: [u8; 3]) -> String {
 }
 
 /// A terminal's grid as the cell grid shows it (README: `cells`), without its presentation.
+pub fn with_runs(
+    out: &mut Value,
+    term: &Terminal,
+    colors: &Colors,
+    drawn: impl Fn(&Cell) -> Value,
+) {
+    let [fg, bg] = colors.defaults();
+    out["bg"] = json!(hex(bg));
+    out["fg"] = json!(hex(fg));
+    out["runs"] = (0..term.rows())
+        .map(|y| color_runs(term.row(y), &drawn))
+        .collect();
+}
+
+/// A row's cells as `[from, to, fg, bg]` runs of one pair of colors.
+fn color_runs(row: &[Cell], drawn: impl Fn(&Cell) -> Value) -> Value {
+    let mut runs: Vec<(usize, usize, Value, Value, bool)> = Vec::new();
+    for (x, cell) in row.iter().enumerate() {
+        let shown = drawn(cell);
+        let (fg, bg, bold) = (shown["fg"].clone(), shown["bg"].clone(), cell.bold());
+        match runs.last_mut() {
+            Some(run) if run.2 == fg && run.3 == bg && run.4 == bold => run.1 = x + 1,
+            _ => runs.push((x, x + 1, fg, bg, bold)),
+        }
+    }
+    runs.into_iter()
+        .map(|(from, to, fg, bg, bold)| match bold {
+            true => json!([from, to, fg, bg, "bold"]),
+            false => json!([from, to, fg, bg]),
+        })
+        .collect()
+}
+
 pub fn grid_json(t: &Terminal, revision: u64) -> Value {
     let (x, y) = t.cursor();
     let rows: Vec<String> = (0..t.rows()).map(|r| Terminal::text_of(t.row(r))).collect();
@@ -418,8 +451,10 @@ pub(crate) fn grid_blocks(
 
 /// One cell as drawn in `colors`: its colors after the status rule when `status` is `Some`.
 pub fn cell_json(cell: &Cell, colors: &Colors, status: Option<(&[[u8; 3]], f64)>) -> Value {
-    let mut fg = colors.resolve(cell.fg, colors.fg);
-    let mut bg = colors.resolve(cell.bg, colors.bg);
+    let (mut fg, mut bg) = cell.ink_and_ground(
+        colors.resolve(cell.fg, colors.fg),
+        colors.resolve(cell.bg, colors.bg),
+    );
     if let Some((colors, min)) = status {
         fg = off_status(fg, colors, min);
         bg = off_status(bg, colors, min);
@@ -609,13 +644,9 @@ impl<'a> Hub<'a> {
         // #1172: what the app's grid paints: its ground and ink, and each row's runs of one foreground and background.
         // They are the look's (#1003).
         let colors = self.colors_of(t);
-        let [fg, bg] = colors.defaults();
-        out["bg"] = json!(hex(bg));
-        out["fg"] = json!(hex(fg));
-        let rows = (0..t.term.rows())
-            .map(|y| self.color_runs(t, &colors, y))
-            .collect();
-        out["runs"] = Value::Array(rows);
+        with_runs(&mut out, &t.term, &colors, |cell| {
+            self.cell_drawn(t, &colors, cell)
+        });
         out
     }
 
@@ -628,20 +659,6 @@ impl<'a> Hub<'a> {
             }
             Home::Panel(_) => cell_json(cell, drawn, None),
         }
-    }
-
-    /// A row's cells as `[from, to, fg, bg]` runs of one pair of colors.
-    fn color_runs(&self, t: &Term, colors: &Colors, y: u16) -> Value {
-        let mut runs: Vec<(usize, usize, Value, Value)> = Vec::new();
-        for (x, cell) in t.term.row(y).iter().enumerate() {
-            let drawn = self.cell_drawn(t, colors, cell);
-            let (fg, bg) = (drawn["fg"].clone(), drawn["bg"].clone());
-            match runs.last_mut() {
-                Some(run) if run.2 == fg && run.3 == bg => run.1 = x + 1,
-                _ => runs.push((x, x + 1, fg, bg)),
-            }
-        }
-        json!(runs)
     }
 
     fn cell_reply(&self, target: &Target, x: u16, y: u16) -> Value {

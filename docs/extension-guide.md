@@ -148,7 +148,7 @@ Sends a notice you asked for, citing fresh readings, once per key.
 
 In R1 · preview · `d1:36e4ba36532096240f95b0f05c921cf33d8dde11b955effc2e48195f3e225d76`
 
-Anything that leaves your machine for a person: an ask, or a standing rule.
+Anything that leaves your machine for a person: an ask, or a standing rule. A send through a host its grant doesn't name is refused, and its first refusal asks you once, on the trusted path, to grant that host to this copy of the package; after your yes, its next send through that host goes out. The refused send isn't sent again on its own.
 
 | Parameter | Type | Required |
 |---|---|---|

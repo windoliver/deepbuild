@@ -183,7 +183,7 @@ impl Hub<'_> {
         times: &[i64],
     ) -> Result<Vec<String>, Value> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
         let gpu = self
             .gpu3()

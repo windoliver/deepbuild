@@ -55,7 +55,8 @@ fn probe(job: &Map<String, Value>, image: &dyn Fn(&[u8]) -> Result<(), String>) 
     };
     let beside = path.parent().unwrap_or(Path::new(""));
     let read = |key: &str| -> Option<Vec<u8>> {
-        let uri = Path::new(key.split_once('/')?.1);
+        let uri = unescaped(key.split_once('/')?.1)?;
+        let uri = Path::new(&uri);
         if !uri.components().all(|c| matches!(c, Component::Normal(_))) {
             return None;
         }
@@ -63,4 +64,24 @@ fn probe(job: &Map<String, Value>, image: &dyn Fn(&[u8]) -> Result<(), String>) 
     };
     catch_unwind(AssertUnwindSafe(|| gltf::probe(&bytes, sha, &read, image)))
         .unwrap_or_else(|_| refusal("out_of_range", "the probe failed on the file".into()))
+}
+
+fn unescaped(uri: &str) -> Option<String> {
+    let bytes = uri.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = bytes.get(i + 1..i + 3)?;
+            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }

@@ -80,7 +80,7 @@ const DOCS = {
   'deep.schedule': 'Runs a job on a cadence: never overlapping, with a deadline per run and one catch-up run after sleep.',
   'deep.schedule.read': 'Reads a source the job declared among its readings, for the run under way: a job calls it as its context\'s `read`, and outside a run it is refused. Listing `deep.schedule` in `requires.preview` covers it.',
   'deep.secret': 'A handle to a secret: the hub adds its value to the request, and the extension never sees it.',
-  'deep.send': 'Anything that leaves your machine for a person: an ask, or a standing rule.',
+  'deep.send': 'Anything that leaves your machine for a person: an ask, or a standing rule. A send through a host its grant doesn\'t name is refused, and its first refusal asks you once, on the trusted path, to grant that host to this copy of the package; after your yes, its next send through that host goes out. The refused send isn\'t sent again on its own.',
   'deep.provide': 'An output other pieces may use, by its interface name@major: readings, actions, notice kinds, views or checks.',
   'deep.use': 'An output interface another piece provides, resolved by type to an installed provider, the one `from` names first; typed and pinned to a version.',
   'deep.read': 'Reads an output interface the package uses, through the provider the hub wired the use to: its value at the minor the use was built against, with a handle its model jobs may take, or missing when none provides it.',

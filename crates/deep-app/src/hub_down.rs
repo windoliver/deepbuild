@@ -281,13 +281,14 @@ pub fn place(
     empty: crate::empties::Empty,
     chrome: &chrome::Chrome,
 ) {
-    if matches!(empty, crate::empties::Empty::Unreachable { .. }) {
+    let before_setup = crate::setup::never_ran() && !planted("hub-notice-before-setup");
+    if matches!(empty, crate::empties::Empty::Unreachable { .. }) && !before_setup {
         let at = at.unwrap_or(drawn.len());
-        drawn.splice(at..at, section(chrome));
+        drawn.insert(at, section(chrome));
     }
 }
 
-fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
+fn section(chrome: &chrome::Chrome) -> AnyElement {
     refresh();
     let (first, note) = STATE
         .lock()
@@ -305,14 +306,17 @@ fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
             .child(words)
             .into_any_element()
     };
-    first
-        .map(|f| line("hub-down-item", f.words()))
-        .into_iter()
-        .chain(note.map(|n| line("hub-down-note", n)))
-        .chain(std::iter::once(
-            control("hub-down-fix", Control::Main, label, chrome)
-                .on_click(|_, _, cx| press(cx))
-                .into_any_element(),
-        ))
-        .collect()
+    let s = crate::chrome::sizes();
+    let edge = planted("hub-notice-at-list-edge");
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .when(!edge, |notice| {
+            notice.gap(s.space(1)).pt(s.space(1)).px(s.space(1))
+        })
+        .children(first.map(|f| line("hub-down-item", f.words())))
+        .children(note.map(|n| line("hub-down-note", n)))
+        .child(control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx)))
+        .into_any_element()
 }

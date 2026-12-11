@@ -31,6 +31,9 @@ plant-updater-resigns-ad-hoc = []
 # Issue #1408: the wrong programs a test selects with DEEP_HUB_PLANT, read only in a build with this feature. A release
 # build refuses it.
 env-plants = []
+# Issue #1609: the app writes each presented frame to the file DEEP_APP_FRAMES names, in no shipped build: the pacing lane
+# reads late frames from it.
+frame-log = []
 # Issue #124's wrong session rows, in no shipped build: deep-drive turns one on when it's planted, for the UI check,
 # through deep-replica's env-plants feature (#1662).
 plant-row = []
@@ -294,3 +297,9 @@ path = "../../tests/acceptance/4416/arming.rs"
 name = "acceptance_4431"
 path = "../../tests/acceptance/4431/app/events.rs"
 harness = false
+
+# Issue #5014: the Agents page and the Terminal tab drawn from hub pushes with no poll, on a stand-in hub, written blind
+# in tests/acceptance/5014; acceptance.test.mjs runs it with the env-plants feature its planted twins need.
+[[test]]
+name = "acceptance_5014"
+path = "../../tests/acceptance/5014-redraft-lint/main.rs"

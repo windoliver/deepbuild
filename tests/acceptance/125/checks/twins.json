@@ -1,0 +1,8 @@
+{
+  "#125.bfd0536f": ["lighting-ungrouped"],
+  "#125.d9e9a608": ["fringe-ignored"],
+  "#125.458d3f50": ["reference-area-only", "reference-colour-only"],
+  "#125.0e395d7f": ["coverage-alpha-only"],
+  "#125.ba28ddad": ["seams-unbaselined"],
+  "#125.e6b13777": ["weights-unchecked"]
+}

@@ -489,6 +489,11 @@ export class Agents {
     return this.loginPath().split(':').map((d) => join(d, binary)).find((f) => f.startsWith('/') && existsSync(f));
   }
   installed(): AgentFacts[] { return agentFacts().filter((a) => this.which(a.binary) !== undefined); }
+  watched(): { read: string[]; run: string[] } {
+    const own = ['servers.json', 'managed.json', 'skills.json', 'syncs'].map((name) => join(this.dir, name));
+    const files = agentFacts().flatMap((a) => (a.mcp ? [expand(a.mcp.file)] : []));
+    return { read: [...own, ...files], run: this.lookedFor() };
+  }
   /** Every path `installed` looks at: each agent's program in each folder of the login PATH (#2648). */
   lookedFor(): string[] {
     const dirs = this.loginPath().split(':');
