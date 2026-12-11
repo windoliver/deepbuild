@@ -1,0 +1,126 @@
+Base commit: 1c55869618feab0f3be243530e77e1e0ed6185f5 (origin/main, detached)
+Runs 1 and 2 were in this worktree at the base with only these test files added, uncommitted. Run 3 was at
+12f5529bcd, which is the base plus the commit of these test files.
+Machine: Mac17,10, macOS 27.2 arm64, 18 cores, Node v26.14.0, vitest 5.0.5, rustc 1.99.1 (58cf8f9c3 2026-10-13)
+CARGO_TARGET_DIR=<worktree>/target, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0
+
+Result: FAIL at the base, as expected. Run 3 ran ac1 to ac6 under a test grant: 15 of 16 tests fail, 1 passes (the
+AC5 planted twin, which is built test-side). Every failure is the base refusing the fixture text with
+text.glyph_missing, or having no face that holds it. ac7-size.test.ts was not run at the base, on the coordinator's
+call: it builds deep-app from an empty target. Runs 1 and 2 got no grant and were not run bare.
+
+== Run 3, per test
+node scripts/throttle.mjs test --wait 60 -- env NO_COLOR=1 npx vitest run --root tests/acceptance/1496 --no-file-parallelism --testTimeout=600000 ac1-scripts ac2-shaping ac3-atlas ac4-clusters ac5-thai-fit ac6-licenses
+with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target
+Started 2026-12-11T00:08:06Z (one-minute load 129.03); grant and vitest start 00:38:03Z; finished 00:49:53Z (load 99.72).
+The target folder was empty again by this run, so the first file's beforeAll rebuilt deep-text and deep-canvas-render:
+ac4-clusters.test.ts took 683 s, nearly all of it that build.
+Test Files 6 failed (6); Tests 15 failed | 1 passed (16); duration 709.54 s; exit 1.
+
+ac1-scripts.test.ts, 3 failed
+  FAIL each of the seven fixtures passes check in the clean look and draws ink at 13 u, every grapheme of its script
+       set in the first face of the look's order whose character map holds it
+       14 problems: check and raster refuse each of the seven fixtures with text.glyph_missing.
+  FAIL every shipped look lists the faces already listed first, all in one fixed fallback order, and passes check on
+       the seven fixtures
+       28 problems: check refuses each of the seven fixtures in each of the four shipped looks (clean, notebook_pencil,
+       chalk, dark_math), naming 한, क्ष, বাং, த, తె, ส, ש first. The fallback-order assertions raised none.
+  FAIL the clean look with the face that draws a script taken off its fallback list is refused by check and raster
+       with text.glyph_missing, naming the item and each grapheme no other face holds
+       7 problems: no face in the clean look holds 한, क्ष, বাং, த, తె, ส or ש, so there is none to take off.
+
+ac2-shaping.test.ts, 3 failed
+  FAIL the shaper reads क्ष as one grapheme of the Hindi fixture, and the canvas draws it in fewer glyphs than its three
+       code points
+       raster of the Hindi fixture refused: text.glyph_missing, "no face in the look draws `क्ष`".
+  FAIL each Thai mark of สวัสดีครับ draws over its base's ink, above its top, and the Hebrew line שלום עולם runs right
+       to left
+       raster of the Thai fixture refused: text.glyph_missing naming ส.
+  FAIL the Devanagari face with its GSUB, GPOS and GDEF tables stripped, drawn through the planted loader that takes a
+       face's bytes as read, fails the shaping check, naming क्ष
+       raster of the Hindi fixture refused: text.glyph_missing naming क्ष.
+
+ac3-atlas.test.ts, 2 failed
+  FAIL each of the seven fixtures drawn at 13 u in the live atlas frame holds its Vello CPU snapshot's summed coverage
+       within 2% and its centroid within 0.1 device px, at zoom 2
+       raster (the Vello CPU snapshot) of the Hangul fixture refused: text.glyph_missing naming 한.
+  FAIL the bar refuses a snapshot one device pixel lower than the frame, naming the run
+       the same refusal of the Hangul snapshot, before the bar is applied.
+
+ac4-clusters.test.ts, 4 failed
+  FAIL runs on graphemes 0 and 1 of क्षमा करें style every glyph of क्ष and of मा, the glyphs counting one index a
+       grapheme
+       raster with runs refused: text.glyph_missing naming क्ष.
+  FAIL a hit test across the ink of क्ष and of मा answers that grapheme's index, and the text has one caret a grapheme
+       boundary
+       raster refused: text.glyph_missing naming क्ष.
+  FAIL the fit check of क्षमा करें in boxes from 4 u to its width cuts on grapheme boundaries only, reports each cut
+       text as not fitting, and draws the cut it reports
+       raster at 4 u refused: text.glyph_missing naming क्ष.
+  FAIL the planted count by code point fails the run, hit and cut checks, naming क्ष
+       raster with runs refused: text.glyph_missing naming क्ष.
+
+ac5-thai-fit.test.ts, 1 failed, 1 passed
+  FAIL the Thai sentence in a 120 u box reports fits: false, and the fit check and the canvas cut it on one grapheme
+       boundary, ending in an ellipsis, its Thai drawn from the expected face
+       raster refused: text.glyph_missing.
+  PASS the planted cut inside a Thai cluster fails, naming the cluster (the twin is built test-side, so it passes at
+       any commit).
+
+ac6-licenses.test.ts, 2 failed
+  FAIL the faces that draw the seven scripts are new bundled faces, each with its license file beside it and embedding
+       bits that allow embedding, and every shipped look names each with embed: true and its license
+       7 problems: 한, क्ष, বাং, த, తె, ส and ש are drawn from no face, not a new bundled face.
+  FAIL each new face copied without its license file and with restricted embedding bits fails the font check, naming
+       its file
+       "new faces are bundled: expected 0 to be greater than 0".
+
+ac7-size.test.ts: not run at the base (see Result).
+
+== Build before runs 1 and 2
+scripts/lease cargo build --locked --bin deep-text --bin deep-canvas-render
+2026-12-10, finished in 13m 52s, exit 0.
+
+== Run 1
+node scripts/throttle.mjs test --wait 30 -- env NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target npx vitest run --root tests/acceptance/1496 --no-file-parallelism --testTimeout=600000
+2026-12-10T22:36:44Z to 23:06:44Z, one-minute load 64.72 before, 60.98 after
+INCONCLUSIVE no grant: no test grant came within 30 min
+exit 3
+
+== Run 2 (the same command)
+2026-12-10T23:06:56Z to 23:38:18Z, one-minute load 62.59 before, 82.98 after
+INCONCLUSIVE no grant: no test grant came within 30 min
+exit 3
+
+== Type check
+npx tsc -p tests/acceptance/1496/tsconfig.json: exit 0, no diagnostics.
+
+== What the base binaries answer (one probe of the built base binaries, not a run of these tests)
+- deep-canvas-render check and raster of 한국어 텍스트 in the clean look: refused,
+  {"ok":false,"code":"text.glyph_missing", issues naming {"item":"text","grapheme":"한"}, then 국, …}. No base face
+  maps any letter of the seven fixtures (each face's character map read test-side), so every fixture is refused.
+- deep-canvas-render look {"list":"shipped"}: clean, notebook_pencil, chalk, dark_math; each fallback list is
+  ["cjk","arabic","emoji"].
+- deep-text graphemes of क्षमा करें: breaks [3,5,6,7,10], so क्ष is already one grapheme at the base.
+- raster glyph rows carry font, id, grapheme, role, advance, outline (glyph frame, y down) and transform; runs style
+  rows by grapheme ("accent", "muted"); hit answers {"item":"text","index":0} and texts.text.carets one a boundary.
+- The planted font folder works at the base: a copy of deep-canvas-render beside a fonts folder whose
+  NotoSansArabic-Regular.ttf has its GSUB, GPOS and GDEF tags renamed draws مساحة in 5 glyphs (6 with the real face)
+  under planted "font_skips_digest", and answers {"ok":false,"code":"font_refused","file":"NotoSansArabic-Regular.ttf"}
+  without it.
+
+== Expected at the base, written before run 3 (run 3 matched each pass or fail for ac1 to ac6; ac4's fit test failed earlier than
+foretold, at raster's refusal)
+- ac1-scripts.test.ts: all three fail. Check and raster refuse every fixture with text.glyph_missing; every shipped
+  look passes the fallback-order assertions but check refuses the fixtures; the twin finds no face that holds the
+  first script grapheme, so there is no face to take off.
+- ac2-shaping.test.ts: all three fail. The graphemes reading passes ([3,5,6,7,10]) but raster refuses the Hindi,
+  Thai and Hebrew fixtures; the twin can't find the face that draws क्ष.
+- ac3-atlas.test.ts: both fail; render and raster refuse each fixture.
+- ac4-clusters.test.ts: all four fail; raster refuses the Hindi text, and deep-text fit sets it in Inter's .notdef,
+  so the fit check's cut isn't the canvas's.
+- ac5-thai-fit.test.ts: the main test fails (raster refuses the Thai sentence); the planted cut passes, naming the
+  cluster, as the twin is built test-side.
+- ac6-licenses.test.ts: both fail; no bundled face holds the seven scripts, and there is no new face to plant.
+- ac7-size.test.ts: the main test fails before bundling the app, since no face deep-text fonts lists holds any of the
+  seven scripts; the budget test passes.

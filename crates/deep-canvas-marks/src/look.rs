@@ -6,7 +6,7 @@
 //! naming the pair; one whose data roles come within `min_distance` (OKLab) of a status color,
 //! naming the role and the state; and one where a status color keeps less than 3:1 against the
 //! ground (without an outline that does) or no label color keeps 4.5:1 on it, naming the theme and
-//! the state. A theme may change palette and roles only, the legend is always automatic, and every
+//! the state. A theme may change palette, roles and status only, the legend is always automatic, and every
 //! font must be a bundled face that may be embedded.
 //!
 //! The app's chrome draws from the look's roles too (#882): ground, raised and divider; the one ink
@@ -31,15 +31,19 @@
 //! binds status, which the marks check judges ([`resolve_in`], [`clash_of`]), so an art film played
 //! on its own keeps any palette.
 
+mod color;
 mod drawn;
+mod increased;
 mod lit;
 
+pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
+use color::{delta, encode, lab, luminance, ratio};
+use increased::increased;
+pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
 
 use std::collections::BTreeMap;
 
-use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
-use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
 use crate::path;
@@ -76,6 +80,8 @@ const CHROME: [&str; 7] = [
     "ink_disabled",
 ];
 const FOCUS_FLOOR: f64 = 3.0;
+const ACCENT_FLOOR: f64 = 4.5;
+const INCREASED_FLOOR: f64 = 7.0;
 
 /// A look's terminal colors by ANSI index, and how far each keeps from the terminal background (#1003).
 const TERMINAL: [&str; 16] = [
@@ -132,6 +138,7 @@ pub fn word(state: &str) -> Option<&'static str> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Status {
     pub colors: BTreeMap<&'static str, Rgb>,
+    pub dark: BTreeMap<&'static str, Rgb>,
     pub glyphs: BTreeMap<&'static str, String>,
     /// The smallest side of a status mark's colored core, and a stroke's width, in px.
     pub core_min_px: f64,
@@ -145,31 +152,37 @@ pub struct Status {
 impl Status {
     /// The map as the core's `core.status` array holds it, which the look module contributes.
     pub fn to_json(&self) -> Value {
-        let colors: Map<String, Value> = self
-            .colors
-            .iter()
-            .map(|(s, c)| (s.to_string(), json!(c)))
-            .collect();
+        let by_state = |colors: &BTreeMap<&'static str, Rgb>| -> Map<String, Value> {
+            colors
+                .iter()
+                .map(|(s, c)| (s.to_string(), json!(c)))
+                .collect()
+        };
         let glyphs: Map<String, Value> = self
             .glyphs
             .iter()
             .map(|(s, g)| (s.to_string(), json!(g)))
             .collect();
-        json!({"colors": colors, "glyphs": glyphs, "core_min_px": self.core_min_px,
-               "outline": self.outline, "min_distance": self.min_distance})
+        json!({"colors": by_state(&self.colors), "dark": by_state(&self.dark), "glyphs": glyphs,
+               "core_min_px": self.core_min_px, "outline": self.outline, "min_distance": self.min_distance})
     }
 
-    /// The map back from `to_json`'s form; `None` unless every state has a color and a glyph.
+    /// The map back from `to_json`'s form; `None` unless every state has a color in each theme and a glyph.
     pub fn from_json(v: &Value) -> Option<Status> {
         let mut colors = BTreeMap::new();
+        let mut dark = BTreeMap::new();
         let mut glyphs = BTreeMap::new();
-        for state in STATES {
-            let c: Vec<u8> = v["colors"][state]
+        let rgb = |c: &Value| -> Option<Rgb> {
+            let c: Vec<u8> = c
                 .as_array()?
                 .iter()
                 .map(|x| x.as_u64().and_then(|x| u8::try_from(x).ok()))
                 .collect::<Option<_>>()?;
-            colors.insert(state, <[u8; 3]>::try_from(c.as_slice()).ok()?);
+            <[u8; 3]>::try_from(c.as_slice()).ok()
+        };
+        for state in STATES {
+            colors.insert(state, rgb(&v["colors"][state])?);
+            dark.insert(state, rgb(&v["dark"][state])?);
             glyphs.insert(state, v["glyphs"][state].as_str()?.to_string());
         }
         let outline = match &v["outline"] {
@@ -178,11 +191,33 @@ impl Status {
         };
         Some(Status {
             colors,
+            dark,
             glyphs,
             core_min_px: v["core_min_px"].as_f64()?,
             outline,
             min_distance: v["min_distance"].as_f64()?,
         })
+    }
+
+    pub fn in_theme(&self, theme: &str) -> &BTreeMap<&'static str, Rgb> {
+        if theme == "dark" {
+            &self.dark
+        } else {
+            &self.colors
+        }
+    }
+
+    pub fn nearest_pair(&self, theme: &str) -> Option<([&'static str; 2], f64)> {
+        let colors: Vec<_> = self.in_theme(theme).iter().collect();
+        colors
+            .iter()
+            .enumerate()
+            .flat_map(|(i, (a, ca))| {
+                colors[i + 1..]
+                    .iter()
+                    .map(move |(b, cb)| ([**a, **b], delta(lab(**ca), lab(**cb))))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 }
 
@@ -212,6 +247,14 @@ pub struct Look {
     pub sizes: Option<Sizes>,
     /// #1592: the status marks as the chrome draws them, when the look gives them.
     pub marks: Option<Marks>,
+    pub increased: Option<Increased>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Increased {
+    pub roles: BTreeMap<String, String>,
+    pub edge: String,
+    pub ring: f64,
 }
 
 /// The chrome's sizes, roles of the look as its colors are (#1458): `type`'s three text roles, the
@@ -353,6 +396,22 @@ pub enum Refusal {
         on: &'static str,
         ratio: f64,
     },
+    AccentContrast {
+        theme: &'static str,
+        on: &'static str,
+        ratio: f64,
+    },
+    IncreasedContrast {
+        theme: &'static str,
+        role: &'static str,
+        on: &'static str,
+        ratio: f64,
+    },
+    StatusPair {
+        theme: &'static str,
+        pair: [&'static str; 2],
+        distance: f64,
+    },
     /// A terminal color under 3:1 against the terminal's background (#1003).
     TerminalContrast {
         theme: &'static str,
@@ -410,6 +469,24 @@ impl Refusal {
             }),
             Refusal::FocusContrast { theme, on, ratio } => json!({
                 "ok": false, "code": "focus_contrast", "theme": theme, "role": "focus", "on": on, "ratio": ratio,
+            }),
+            Refusal::AccentContrast { theme, on, ratio } => json!({
+                "ok": false, "code": "accent_contrast", "theme": theme, "role": "accent", "on": on, "ratio": ratio,
+            }),
+            Refusal::IncreasedContrast {
+                theme,
+                role,
+                on,
+                ratio,
+            } => json!({
+                "ok": false, "code": "increased_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+            }),
+            Refusal::StatusPair {
+                theme,
+                pair,
+                distance,
+            } => json!({
+                "ok": false, "code": "status_pair_distance", "theme": theme, "pair": pair, "distance": distance,
             }),
             Refusal::TerminalContrast { theme, role, ratio } => json!({
                 "ok": false, "code": "terminal_contrast", "theme": theme, "role": role, "ratio": ratio,
@@ -505,9 +582,8 @@ fn theme(def: &Map<String, Value>, name: &'static str) -> Result<ThemeRoles, Ref
     if let Some(key) = over
         .into_iter()
         .flat_map(|o| o.keys())
-        .find(|k| *k != "palette" && *k != "roles")
+        .find(|k| !["palette", "roles", "status"].contains(&k.as_str()))
     {
-        // A theme changes palette and roles only.
         return Err(Refusal::Bad(format!("themes/{name}/{key}")));
     }
     // The look's own map with the theme's entries over it.
@@ -637,107 +713,6 @@ fn derive(
     } else {
         [1.0 - l, -a, -b]
     }))
-}
-
-/// An OKLab color as sRGB-encoded bytes, each channel clamped to the gamut and rounded.
-fn encode([l, a, b]: [f64; 3]) -> Rgb {
-    let c = oklab_to_srgb(Oklab { l, a, b });
-    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    [byte(c.r), byte(c.g), byte(c.b)]
-}
-
-/// An sRGB-encoded color in OKLab.
-fn lab(c: Rgb) -> Oklab {
-    srgb_to_oklab(Srgb {
-        r: f64::from(c[0]) / 255.0,
-        g: f64::from(c[1]) / 255.0,
-        b: f64::from(c[2]) / 255.0,
-    })
-}
-
-/// OKLab ΔE between two colors already in OKLab.
-fn delta(p: Oklab, q: Oklab) -> f64 {
-    ops::sqrt((p.l - q.l) * (p.l - q.l) + (p.a - q.a) * (p.a - q.a) + (p.b - q.b) * (p.b - q.b))
-}
-
-/// OKLab ΔE between two sRGB-encoded colors.
-pub fn distance(a: Rgb, b: Rgb) -> f64 {
-    delta(lab(a), lab(b))
-}
-
-/// Machado, Oliveira and Fernandes 2009's simulation matrices at full severity, applied in linear
-/// sRGB: protanopia, deuteranopia and tritanopia.
-const MACHADO_100: [(&str, [[f64; 3]; 3]); 3] = [
-    (
-        "protanopia",
-        [
-            [0.152286, 1.052583, -0.204868],
-            [0.114503, 0.786281, 0.099216],
-            [-0.003882, -0.048116, 1.051998],
-        ],
-    ),
-    (
-        "deuteranopia",
-        [
-            [0.367322, 0.860646, -0.227968],
-            [0.280085, 0.672501, 0.047413],
-            [-0.011820, 0.042940, 0.968881],
-        ],
-    ),
-    (
-        "tritanopia",
-        [
-            [1.255528, -0.076749, -0.178779],
-            [-0.078411, 0.930809, 0.147602],
-            [0.004733, 0.691367, 0.303900],
-        ],
-    ),
-];
-
-/// The nearest two colors come as seen or under a simulated deficiency: the vision and its
-/// OKLab ΔE.
-pub fn nearest_vision(a: Rgb, b: Rgb) -> (&'static str, f64) {
-    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
-    let oklab = |[r, g, b]: [f64; 3]| {
-        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
-    };
-    let (la, lb) = (lin(a), lin(b));
-    let mut nearest = ("seen", delta(oklab(la), oklab(lb)));
-    for (vision, m) in MACHADO_100 {
-        let sim = |c: [f64; 3]| m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
-        let d = delta(oklab(sim(la)), oklab(sim(lb)));
-        if d < nearest.1 {
-            nearest = (vision, d);
-        }
-    }
-    nearest
-}
-
-pub fn deuteranopia_distance(a: Rgb, b: Rgb) -> f64 {
-    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
-    let m = MACHADO_100[1].1;
-    let seen = |c: Rgb| {
-        let c = lin(c);
-        let [r, g, b] = m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
-        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
-    };
-    delta(seen(a), seen(b))
-}
-
-/// WCAG 2.x relative luminance of an sRGB-encoded color.
-fn luminance(c: Rgb) -> f64 {
-    let lin = |v: u8| deep_canvas::color::srgb_decode(f64::from(v) / 255.0);
-    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-}
-
-/// WCAG 2.x contrast ratio of two relative luminances.
-fn ratio(x: f64, y: f64) -> f64 {
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
-/// WCAG 2.x contrast ratio of two colors.
-pub fn contrast(a: Rgb, b: Rgb) -> f64 {
-    ratio(luminance(a), luminance(b))
 }
 
 /// Every font entry names a bundled face file (`bundled`), may be embedded and carries a license;
@@ -942,9 +917,13 @@ fn role_map(
 /// The nearest status color within `min_distance` of `color` (in OKLab), with its distance: the
 /// status color a data color clashes with (The status-color rule).
 pub fn clash(color: Rgb, status: &Status) -> Option<(&'static str, f64)> {
+    clash_in(color, status, "light")
+}
+
+pub fn clash_in(color: Rgb, status: &Status, theme: &str) -> Option<(&'static str, f64)> {
     let at = lab(color);
     status
-        .colors
+        .in_theme(theme)
         .iter()
         .map(|(s, c)| (*s, delta(at, lab(*c))))
         .filter(|(_, d)| *d < status.min_distance)
@@ -1008,18 +987,45 @@ pub fn status_map(def: &Map<String, Value>) -> Result<Status, Refusal> {
     };
     let mut status = Status {
         colors: BTreeMap::new(),
+        dark: BTreeMap::new(),
         glyphs: BTreeMap::new(),
         core_min_px,
         outline,
         min_distance: min,
     };
+    let themed = |theme: &str| {
+        let path = format!("themes/{theme}/status");
+        object(
+            def.get("themes")
+                .and_then(|t| t.get(theme))
+                .and_then(|t| t.get("status")),
+            &path,
+        )
+        .map(|map| (map, path))
+    };
+    let (light, dark) = (themed("light")?, themed("dark")?);
+    for (map, path) in [&light, &dark] {
+        if let Some(key) = map
+            .iter()
+            .flat_map(|m| m.keys())
+            .find(|k| !STATES.contains(&k.as_str()))
+        {
+            return Err(Refusal::Bad(format!("{path}/{key}")));
+        }
+    }
     for state in STATES {
-        let color = hex(status_map.and_then(|m| m.get(state)))
-            .ok_or_else(|| Refusal::Bad(format!("status/{state}")))?;
+        let color = |(over, path): &(Option<&Map<String, Value>>, String)| match over
+            .and_then(|m| m.get(state))
+        {
+            Some(v) => hex(Some(v)).ok_or_else(|| Refusal::Bad(format!("{path}/{state}"))),
+            None => hex(status_map.and_then(|m| m.get(state)))
+                .ok_or_else(|| Refusal::Bad(format!("status/{state}"))),
+        };
         let g = glyph(state)
             .filter(|g| !g.is_empty())
             .ok_or_else(|| Refusal::Bad(format!("status_treatment/glyph/{state}")))?;
-        status.colors.insert(state, color);
+        status.colors.insert(state, color(&light)?);
+        status.dark.insert(state, color(&dark)?);
         status.glyphs.insert(state, g.to_string());
     }
     Ok(status)
@@ -1169,7 +1175,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
         if at == Distance::WhereStatusShows {
             surfaces.retain(|(on, _)| *on == "ground");
         }
-        for (state, color) in &status.colors {
+        for (state, color) in status.in_theme(name) {
             let c = luminance(*color);
             let held = |s: Rgb| {
                 contrast(*color, s) >= 3.0
@@ -1189,6 +1195,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
             });
         }
     }
+    let increased = increased(def, [(&light, &light_alpha), (&dark, &dark_alpha)])?;
     let code = role_map(def, "code", &crate::code::CLASSES, [&light, &dark])?;
     let diff = role_map(def, "diff", &DIFF_MARKS, [&light, &dark])?;
     let sizes = sizes(def, &fonts)?;
@@ -1219,16 +1226,36 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
             .unwrap_or(DATA_DISTANCE),
         sizes,
         marks,
+        increased,
     };
     // Data colors keep the look's distance from every status color where status shows; the
     // ground sits behind them.
     let everywhere = (at == Distance::Everywhere)
         .then_some(look.status.as_ref())
         .flatten();
+    let themed = |theme: &str| {
+        def.get("themes")
+            .and_then(|t| t.get(theme)?.get("status"))
+            .is_some()
+    };
+    if let Some(status) = everywhere.filter(|_| themed("light") || themed("dark")) {
+        for theme in ["light", "dark"] {
+            if let Some((pair, distance)) = status
+                .nearest_pair(theme)
+                .filter(|(_, d)| *d < status.min_distance)
+            {
+                return Err(Refusal::StatusPair {
+                    theme,
+                    pair,
+                    distance,
+                });
+            }
+        }
+    }
     if let Some(status) = everywhere {
         for (name, palette) in [("light", &look.light), ("dark", &look.dark)] {
             for (role, color) in palette.iter().filter(|(r, _)| *r != "ground") {
-                if let Some((state, distance)) = clash(*color, status) {
+                if let Some((state, distance)) = clash_in(*color, status, name) {
                     return Err(Refusal::Distance {
                         theme: name,
                         role: role.clone(),
@@ -1245,6 +1272,9 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     ] {
         chrome(name, palette, alpha, everywhere)?;
         terminal(name, palette, alpha)?;
+    }
+    if look.increased.is_some() {
+        increased_contrast(&look)?;
     }
     Ok(look)
 }
@@ -1284,7 +1314,7 @@ pub fn clash_of(look: &Look, min: Option<f64>) -> Option<Refusal> {
             distance,
         };
         for (role, color) in palette.iter().filter(|(r, _)| *r != "ground") {
-            if let Some(found) = clash(*color, &status) {
+            if let Some(found) = clash_in(*color, &status, theme) {
                 return Some(named(role, found));
             }
         }
@@ -1294,7 +1324,7 @@ pub fn clash_of(look: &Look, min: Option<f64>) -> Option<Refusal> {
         let raised = palette.get("raised").copied().unwrap_or(ground);
         for (role, c) in alpha {
             for base in [ground, raised] {
-                if let Some(found) = clash(over(*c, base), &status) {
+                if let Some(found) = clash_in(over(*c, base), &status, theme) {
                     return Some(named(role, found));
                 }
             }
@@ -1325,7 +1355,8 @@ fn chrome(
             });
         }
         for base in [ground, raised] {
-            if let Some((state, distance)) = status.and_then(|s| clash(over(*c, base), s)) {
+            if let Some((state, distance)) = status.and_then(|s| clash_in(over(*c, base), s, theme))
+            {
                 return Err(Refusal::Distance {
                     theme,
                     role: role.clone(),
@@ -1362,28 +1393,16 @@ fn chrome(
                 return Err(Refusal::FocusContrast { theme, on, ratio });
             }
         }
-    }
-    Ok(())
-}
-
-/// Every ink tier's contrast on every fill a row is drawn on, in light then dark: the pairs the guard holds (#1458).
-pub fn ink_pairs(look: &Look) -> Vec<(&'static str, &'static str, &'static str, f64)> {
-    let mut out = Vec::new();
-    for (theme, palette, alpha) in [
-        ("light", &look.light, &look.light_alpha),
-        ("dark", &look.dark, &look.dark_alpha),
-    ] {
-        let surfaces = surfaces(palette, alpha);
-        for (role, ..) in INK_TIERS {
-            let Some(ink) = role_color(palette, alpha, role) else {
-                continue;
-            };
+        if let Some(accent) = color("accent") {
             for (on, surface) in &surfaces {
-                out.push((theme, role, *on, contrast(over(ink, *surface), *surface)));
+                let ratio = contrast(over(accent, *surface), *surface);
+                if ratio < ACCENT_FLOOR {
+                    return Err(Refusal::AccentContrast { theme, on, ratio });
+                }
             }
         }
     }
-    out
+    Ok(())
 }
 
 /// A role's color, opaque or at an alpha.

@@ -34,7 +34,7 @@
   "crates/deep-canvas-marks/src/lib.rs": 14,
   "crates/deep-canvas-marks/src/light.rs": 96,
   "crates/deep-canvas-marks/src/lines.rs": 59,
-  "crates/deep-canvas-marks/src/look.rs": 190,
+  "crates/deep-canvas-marks/src/look.rs": 177,
   "crates/deep-canvas-marks/src/look/drawn.rs": 7,
   "crates/deep-canvas-marks/src/look/tests.rs": 8,
   "crates/deep-canvas-marks/src/main.rs": 5,

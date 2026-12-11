@@ -22,7 +22,7 @@ import { sessionHomes } from './codex-settings.js';
 
 import { clockMoved, sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
 import { plantedKeeps } from './plant.js';
-import { buildRows, distinctTitles, ENTRY, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
+import { buildRows, distinctTitles, ENTRY, askInSight, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
 import { commitsBetween, headOf } from './session-facts.js';
 
@@ -670,7 +670,7 @@ export class SessionState {
       // next step, or folded into an exception, which shows it, has no row of its own (#22).
       const listedAsks = await this.options.services.asks.inbox();
       const stays = new Set(this.options.settings.plant === 'gone-ask-row-stays' ? listedAsks.filter((a) => a.outcome === 'unanswerable').map((a) => a.ask) : []);
-      const inbox = listedAsks.filter((a) => a.status === 'shown' || a.status === 'later' || stays.has(a.ask)).map((a) => a.ask);
+      const inbox = listedAsks.filter((a) => askInSight(a) || stays.has(a.ask)).map((a) => a.ask);
       const named = (await buildRows(this.options.services.raw, readings, inbox)).map((r) => (stays.has(r.id) ? { ...r, actions: [] } : r));
       await this.recall(readings.map((r) => r.id), all);
       const built = await this.titled(named, all);

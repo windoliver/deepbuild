@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cores: golden-store.test.ts builds deep-show and its dependencies whole with cargo on Windows, in a view of the checkout under the OS temp folder with its own target folder (the original suite's view and target, from ../4264/helpers.ts), then rebuilds deep-show once with its wrong program laid over", "slow": ["golden-store.test.ts"] }

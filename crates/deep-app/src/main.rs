@@ -671,10 +671,12 @@ mod notifications {
                 // macOS's Reduce Motion as it is now, not only at launch: the working marks hold still under it (#2021).
                 #[cfg(target_os = "macos")]
                 cx.update(|cx| {
-                    cx.set_reduce_motion(
-                        objc2_app_kit::NSWorkspace::sharedWorkspace()
-                            .accessibilityDisplayShouldReduceMotion(),
-                    )
+                    let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
+                    cx.set_reduce_motion(workspace.accessibilityDisplayShouldReduceMotion());
+                    deep_app::chrome::set_increased(
+                        workspace.accessibilityDisplayShouldIncreaseContrast(),
+                        cx,
+                    );
                 });
                 // #1431: the app's own reading, once each minute, off the UI thread: walking the heap takes milliseconds.
                 let background = cx.background_executor();
