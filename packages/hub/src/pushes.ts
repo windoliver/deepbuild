@@ -48,6 +48,7 @@ export class Pushes {
   constructor(private readonly o: PushSources) {}
 
   subscribeAgents(sub: string): Obj {
+    this.replaces(sub, 'agents.subscribe');
     const model = this.o.agents();
     this.agents.set(sub, model);
     this.watchAgents();
@@ -59,6 +60,7 @@ export class Pushes {
       this.listening = true;
       this.o.played((call) => { if (!READS.has(String(call.call))) this.terminalsMoved(); });
     }
+    this.replaces(sub, 'terminal.subscribe');
     this.terminals.delete(sub);
     const turn = {};
     this.waiting.set(sub, turn);
@@ -75,6 +77,13 @@ export class Pushes {
     this.terminals.delete(sub);
     this.waiting.delete(sub);
     if (!this.agents.size) this.files.close();
+  }
+
+  private replaces(sub: string, method: string): void {
+    const at = sub.indexOf(`:${method}:`);
+    if (at < 0) return;
+    const caller = sub.slice(0, at + method.length + 2);
+    for (const held of [...this.agents.keys(), ...this.terminals.keys(), ...this.waiting.keys()]) if (held !== sub && held.startsWith(caller)) this.unsubscribe(held);
   }
 
   private watchAgents(): void {
