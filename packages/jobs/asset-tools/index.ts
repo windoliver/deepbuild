@@ -6,6 +6,7 @@ import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
+import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
 
 const PARAMS = {
@@ -371,6 +372,37 @@ async function outsideJobs(deep: any): Promise<void> {
   await deep.registerJob('import.headless', { ...runner, schema: { params: object({}, []), inputs: { file: GLB } }, outputs: { report: JSON_FILE, log: { media: 'text/plain' } }, output_checks: ['asset.import'] });
 }
 
+const ERODE = object({
+  fluvial: { 'x-opaque': 'the fluvial stage {k, m = 0.5, uplift = 0, dt, steps, tolerance}, or none to skip it; the tool refuses a wrong field by name' },
+  thermal: { 'x-opaque': 'the thermal stage {talus = 35, rate = 0.5, steps, tolerance}, or none to skip it; the tool refuses a wrong field by name' },
+  droplets: { 'x-opaque': 'the droplet stage {count ≤ 4,000,000, seed, capacity = 4, erode = 0.3, deposit = 0.3, evaporate = 0.01, radius = 3}, or none to skip it; the tool refuses a wrong field by name' },
+  outlets: { 'x-opaque': 'edges, the default, or a list of [column, row] outlet cells' },
+  order: { type: 'array', items: { type: 'string', enum: ['fluvial', 'thermal', 'droplets'] }, default: ['fluvial', 'thermal', 'droplets'] },
+  range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+  spacing: { type: 'number', exclusiveMinimum: 0 },
+}, []);
+const RIDGE = { kind: 'plate@1', params: { terrain: { height: '20 - 0.5 * (abs(position.x) + abs(position.z)) + 2 * abs(position.x / 4 - floor(position.x / 4) - 0.5)', size: [16, 16], spacing: 1 } } };
+const GREY16 = { media: 'image/png' };
+
+async function erodeJob(deep: any): Promise<void> {
+  const from = (s: Spec) => bytes(s.job?.inputs?.from);
+  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))));
+  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))));
+  await deep.registerJob('erode', {
+    schema: { params: ERODE, inputs: { from: {} } },
+    outputs: { height: GREY16, flow: GREY16, deposit: GREY16, receipt: JSON_FILE, 'height.f64': { media: 'application/octet-stream' }, drainage: JSON_FILE },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: ['erode.volume', 'erode.drainage'],
+    qualification: { fixtures: [{
+      name: 'ridge-16',
+      params: { fluvial: { k: 1e-4, dt: 1000, uplift: 0.0005, steps: 4 }, thermal: { steps: 4 }, droplets: { count: 64, seed: 969 } },
+      inputs: { from: JSON.stringify(RIDGE) },
+      expect: { receipt: expected('ridge-16.erode.json') },
+    }] },
+  });
+  await deep.registerJobTool('erode', { tool: 'deep-erode@1.0.0', params: ERODE, run: { dir: 'erode', entry: 'run-erode.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+}
+
 export default async function (deep: any): Promise<void> {
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
@@ -417,4 +449,5 @@ export default async function (deep: any): Promise<void> {
   await modelingJobs(deep);
   await cadJob(deep);
   await outsideJobs(deep);
+  await erodeJob(deep);
 }
