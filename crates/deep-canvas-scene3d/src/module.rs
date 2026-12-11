@@ -346,6 +346,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
         "R6",
     );
+    r.entry(
+        "export.target@1",
+        "gltf",
+        json!({"writer": "scene3d", "fidelity": ["asset.validate", "asset.roundtrip"], "reader": crate::gltf::IMPORTER, "hidden": "left_out"}),
+        "R6",
+    );
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),

@@ -92,6 +92,33 @@ function listedHolds(json, report, expect) {
   return found;
 }
 
+function setsOf(json, prefix) {
+  return Math.max(0, ...(json.meshes ?? []).flatMap((m) => (m.primitives ?? []).map((p) => Object.keys(p.attributes ?? {}).filter((k) => k.startsWith(prefix)).length)));
+}
+
+function curveTangents(json) {
+  const count = (i) => json.accessors?.[i]?.count ?? 0;
+  return (json.animations ?? []).flatMap((a) => a.samplers ?? []).filter((s) => s.interpolation === 'CUBICSPLINE')
+    .filter((s) => count(s.output) === 3 * count(s.input)).reduce((sum, s) => sum + count(s.input), 0);
+}
+
+function channelHolds(json, report, expect) {
+  const meshes = Array.isArray(report.meshes) ? report.meshes : [];
+  const most = (k) => Math.max(0, ...meshes.map((m) => (Number.isInteger(m?.[k]) ? m[k] : NaN)));
+  const keys = [
+    ['uv_sets', setsOf(json, 'TEXCOORD_'), most('uv_sets')],
+    ['vertex_colors', setsOf(json, 'COLOR_'), most('vertex_colors')],
+    ['curve_tangents', curveTangents(json), report.curve_tangents],
+  ];
+  const found = [];
+  for (const [key, file, theirs] of keys) {
+    if (!Number.isInteger(expect[key])) continue;
+    if (file !== expect[key]) found.push(`${key}: expected ${expect[key]}, the file holds ${file}`);
+    if (theirs !== expect[key]) found.push(`${key}: expected ${expect[key]}, the report reads ${theirs ?? 'none'}`);
+  }
+  return found;
+}
+
 export function importHolds(file, reportBytes, logBytes, expect) {
   let report;
   try { report = JSON.parse(Buffer.from(reportBytes).toString('utf8')); } catch { return ['the importer\'s report isn\'t JSON']; }
@@ -103,7 +130,7 @@ export function importHolds(file, reportBytes, logBytes, expect) {
   for (const e of Array.isArray(report.errors) ? report.errors : []) found.push(`${who} reports the error: ${String(e).slice(0, 300)}`);
   const theirs = reported(report);
   for (const [name, value] of Object.entries(own)) if (theirs[name] !== value) found.push(`${who} imported ${theirs[name] ?? 'no count of'} ${name}, where the file holds ${value}`);
-  if (expect) found.push(...listedHolds(readGltf(file).json, report, expect));
+  if (expect) found.push(...listedHolds(readGltf(file).json, report, expect), ...channelHolds(readGltf(file).json, report, expect));
   return found;
 }
 
