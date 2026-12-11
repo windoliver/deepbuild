@@ -231,13 +231,20 @@ impl Played {
     ) -> Result<Mesh, Refused> {
         let at = format!("{path}/{}", self.at(k));
         if let Some((bytes, frames)) = &self.file {
-            return crate::gltf::frame(bytes, &frames[k]).or_else(|_| bad(at));
+            return crate::gltf::frame(bytes, &frames[k]).map_err(|fault| unread(&fault, at));
         }
         let bytes = read(&self.hashes[k]).ok_or(Refused {
             code: "asset_missing",
             path: at.clone(),
         })?;
         crate::gltf::mesh(&bytes, &Value::from(0)).or_else(|_| bad(at))
+    }
+}
+
+fn unread(fault: &str, at: String) -> Refused {
+    Refused {
+        code: crate::gltf::code(fault),
+        path: at,
     }
 }
 
@@ -263,7 +270,8 @@ pub(crate) fn played(
                 code: "asset_missing",
                 path: format!("{path}/asset"),
             })?;
-            let seq = crate::gltf::sequence(&bytes).or_else(|_| bad(format!("{path}/asset")))?;
+            let seq = crate::gltf::sequence(&bytes)
+                .map_err(|fault| unread(&fault, format!("{path}/asset")))?;
             let start = time(&Value::from(seq.start))
                 .ok_or(format!("{path}/asset"))
                 .or_else(bad)?;
@@ -277,7 +285,7 @@ pub(crate) fn played(
         None if listed.is_empty() => return bad(format!("{path}/frames")),
         None => (listed, None, 24.0, 0),
     };
-    let rate = match params.get("frame_rate") {
+    let rate = match params.get("frame_rate").filter(|v| !v.is_null()) {
         Some(v) => v
             .as_f64()
             .filter(|r| r.is_finite() && *r > 0.0)
@@ -305,12 +313,11 @@ pub fn sequence(
 ) -> Result<Mesh, Refused> {
     let played = played(params, path, read)?;
     let frames = played.len();
-    let rate_milli = (played.rate * 1000.0).round() as i128;
-    let num = i128::from(t - played.start) * rate_milli;
-    let den = FLICKS * 1000;
-    let f = num.div_euclid(den).clamp(0, frames as i128 - 1) as usize;
-    let frac = if f + 1 < frames && num >= 0 {
-        (num - f as i128 * den) as f64 / den as f64
+    let at = (t - played.start) as f64 / FLICKS as f64 * played.rate;
+    let whole = (at + 1e-9).floor();
+    let f = whole.clamp(0.0, (frames - 1) as f64) as usize;
+    let frac = if whole >= 0.0 && f + 1 < frames && at - whole > 1e-9 {
+        at - whole
     } else {
         0.0
     };
@@ -563,7 +570,11 @@ mod tests {
             "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes,
             "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": bin.len()}],
         });
-        let mut text = serde_json::to_vec(&doc).unwrap();
+        glb(&doc, &bin)
+    }
+
+    fn glb(doc: &Value, bin: &[u8]) -> Vec<u8> {
+        let mut text = serde_json::to_vec(doc).unwrap();
         while !text.len().is_multiple_of(4) {
             text.push(b' ');
         }
@@ -577,6 +588,13 @@ mod tests {
         out.extend(0x004E_4942u32.to_le_bytes());
         out.extend(bin);
         out
+    }
+
+    fn requiring(file: &[u8], extension: &str) -> Vec<u8> {
+        let len = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
+        let mut doc: Value = serde_json::from_slice(&file[20..20 + len]).unwrap();
+        doc["extensionsRequired"] = json!([extension]);
+        glb(&doc, &file[28 + len..])
     }
 
     fn played_at(params: Value, seconds: f64, file: &[u8]) -> Result<Mesh, Refused> {
@@ -634,5 +652,40 @@ mod tests {
             refused(json!({"asset": SHA, "frames": [SHA]}), &file),
             at("out_of_range")
         );
+        assert_eq!(
+            refused(
+                json!({"asset": SHA}),
+                &requiring(&file, "KHR_draco_mesh_compression")
+            ),
+            at("extension_required")
+        );
+    }
+
+    #[test]
+    fn a_ntsc_rate_sequence_plays_the_checks_frame_at_each_frame_boundary() {
+        let rate = 24000.0 / 1001.0;
+        let file = convert_sequence(8, rate, 0.0);
+        for k in 1..8 {
+            for interpolate in ["none", "linear"] {
+                let params = json!({"asset": SHA, "interpolate": interpolate});
+                let mesh = played_at(params, k as f64 / rate, &file).unwrap();
+                assert_eq!(
+                    first_x(&mesh),
+                    [k as f64, k as f64 + 10.0],
+                    "{k} {interpolate}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_frame_rate_plays_the_last_frame_and_a_null_one_keeps_the_default() {
+        let file = convert_sequence(3, 24.0, 0.0);
+        let huge = played_at(json!({"asset": SHA, "frame_rate": 1e300}), 1.0, &file).unwrap();
+        assert_eq!(first_x(&huge), [2.0, 12.0]);
+        let null = played_at(json!({"asset": SHA, "frame_rate": null}), 1.5 / 24.0, &file).unwrap();
+        assert_eq!(first_x(&null), [1.0, 11.0]);
+        let listed = played_at(json!({"frames": [SHA], "frame_rate": null}), 0.0, &file);
+        assert!(listed.is_ok(), "{listed:?}");
     }
 }
