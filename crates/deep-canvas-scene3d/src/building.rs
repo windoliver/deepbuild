@@ -119,6 +119,33 @@ fn register(r: &mut Registrar) {
                 "covers": {"kinds": ["arch.opening@1"], "fields": ["arch.opening@1/params/at_along"]},
             }));
     }
+    r.fixture("zone-open", unclosed(), None)
+        .planted()
+        .sidecar(json!({
+            "codes": ["zone.open"],
+            "covers": {"kinds": ["arch.zone@1"], "fields": ["arch.zone@1/params/outline"]},
+        }));
+}
+
+fn unclosed() -> Value {
+    let wall = |id: &str, a: [f64; 2], b: [f64; 2], order: &str| {
+        json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
+               "params": {"a": a, "b": b, "thickness": 0.12, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
+    };
+    json!({
+        "format": 1, "profile": "figure", "title": "A room whose walls leave one side open",
+        "description": "A room whose walls leave one side open",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [2, 1, 1.5], "view_width": 10}},
+            "s": wall("s", [0.0, 0.0], [4.0, 0.0], "a1"),
+            "e": wall("e", [4.0, 0.0], [4.0, 3.0], "a2"),
+            "n": wall("n", [4.0, 3.0], [0.0, 3.0], "a3"),
+            "room": {"id": "room", "kind": "arch.zone@1", "name": "Room", "order": "a4",
+                     "params": {"outline": [[0, 0], [4, 0], [4, 3], [0, 3]], "name": "Room"}}
+        }
+    })
 }
 
 /// A wall `w` and a second wall `x`, with a 1 m window on `w` centred `at` metres along it.
