@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -210,7 +210,7 @@ describe('#364 secrets on the trusted path', () => {
 
   it.runIf(process.platform === 'linux')('the Secret Service store keeps, reads and deletes a value in the Secret Service', async () => {
     // The session's own Secret Service, as the hub reaches it: nothing to stand in for it, so none here is BLOCKED.
-    if (!existsSync('/usr/bin/secret-tool') || !process.env.DBUS_SESSION_BUS_ADDRESS) throw Error('BLOCKED: no secret-tool or no session bus, so no Secret Service to keep a value in');
+    if (!process.env.DBUS_SESSION_BUS_ADDRESS) throw Error('BLOCKED: no session bus, so no Secret Service to keep a value in');
     const store = secretServiceStore();
     const key = `deepbuild/deepbuild/market/market_key_${process.pid}`;
     try {

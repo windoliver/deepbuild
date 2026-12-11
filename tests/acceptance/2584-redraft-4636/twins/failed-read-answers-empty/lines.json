@@ -1,0 +1,12 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "  return helperClient.ask(line);"
+      ],
+      "wrong": [
+        "  return line.startsWith('listening ') ? helperClient.ask(line).catch(() => ['']) : helperClient.ask(line);"
+      ]
+    }
+  ]
+}

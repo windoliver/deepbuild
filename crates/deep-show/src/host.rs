@@ -1,12 +1,12 @@
-//! Issue #402: the panel host for a terminal (`deep-show host <cols> <rows> <history> [planted]`),
-//! a process of its own, apart from the hub. It holds the terminal's emulator and cell grid and
-//! takes the program's output through its stream, on stdin, framed: `D` and the bytes the
-//! program wrote, `X` when the program's modes are reset (#990: it exited, or the shell took its
-//! terminal back), or `Q` and a query (its grid, rows of it, its modes, or a resize), answered on
-//! stdout as one JSON line, after every byte that came before it in the stream is applied. After
-//! each `D` frame it writes `R <hex>`, the emulator's answers to the program's queries in their
-//! order, for the hub to write to the program, `S <hex>` for each program-status report, and
-//! `A <bytes applied>`.
+//! Issue #402: the panel host for a terminal (`deep-show host <cols> <rows> <history> <appearance>
+//! [planted]`), a process of its own, apart from the hub. It holds the terminal's emulator and
+//! cell grid and takes the program's output through its stream, on stdin, framed: `D` and the
+//! bytes the program wrote, `X` when the program's modes are reset (#990: it exited, or the shell
+//! took its terminal back), or `Q` and a query (its grid, rows of it, its modes, or a resize),
+//! answered on stdout as one JSON line, after every byte that came before it in the stream is
+//! applied. After each `D` frame it writes `R <hex>`, the emulator's answers to the program's
+//! queries in their order, for the hub to write to the program, `S <hex>` for each program-status
+//! report, and `A <bytes applied>`.
 //!
 //! A clipboard read through the terminal's escape is counted and never answered. Only the planted
 //! twins report each read (`C <terminator>`) for the hub to answer, or drop every answer.
@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use deep_canvas_cells::emulator::Terminal;
 use serde_json::{json, Value};
 
-use crate::terminal::{cell_json, grid_json, Colors};
+use crate::terminal::{appearance, cell_json, grid_json, Colors};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -30,10 +30,14 @@ pub fn run(args: &[String]) -> i32 {
     let (Some(cols), Some(rows), Some(history)) = (n(1), n(2), n(3)) else {
         return 2;
     };
-    let planted = args.get(4).map(String::as_str);
+    let (dark, planted) = (
+        args.get(4).is_some_and(|a| a == "dark"),
+        args.get(5).map(String::as_str),
+    );
     let mut term = Terminal::new(cols as u16, rows as u16, history);
     // The look's terminal colors, as the hub draws them (#1003), and OSC 10 and 11 answer.
-    let colors = Colors::of(&crate::hub::shipped_look());
+    let look = crate::hub::shipped_look();
+    let mut colors = Colors::of(&look, dark);
     term.colors = colors.defaults();
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
@@ -95,7 +99,15 @@ pub fn run(args: &[String]) -> i32 {
             b'X' => term.reset_modes(),
             b'Q' => {
                 let q: Value = serde_json::from_slice(&buf).unwrap_or(Value::Null);
-                let reply = query(&mut term, &q, &colors);
+                let reply = match q.as_object().map(appearance) {
+                    Some(None) => json!({"code": "bad_input"}),
+                    Some(Some(Some(dark))) => {
+                        colors = Colors::of(&look, dark);
+                        term.colors = colors.defaults();
+                        query(&mut term, &q, &colors)
+                    }
+                    _ => query(&mut term, &q, &colors),
+                };
                 let _ = writeln!(out, "{reply}");
             }
             _ => return 2,
