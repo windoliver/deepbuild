@@ -152,6 +152,9 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+    pub skinning: Vec<crate::skins::Row>,
+    pub skinning_gpu_ms: f64,
+    pub palette_bytes: u64,
 }
 
 impl Counts {

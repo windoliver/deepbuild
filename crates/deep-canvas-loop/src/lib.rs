@@ -12,6 +12,7 @@ pub mod count;
 pub mod exposure;
 mod fixtures;
 pub mod framing;
+pub mod animation;
 pub mod noise;
 mod occluded;
 mod paths;
@@ -139,6 +140,20 @@ fn register(r: &mut Registrar) {
     )
     .check_report(scale::report);
     r.check(
+        animation::LOOP,
+        "any",
+        &[animation::LOOP, "loop.unreadable"],
+        |l, i| issues(animation::loop_report(l, i)),
+    )
+    .check_report(animation::loop_report);
+    r.check(
+        animation::CONTACTS,
+        "any",
+        &[animation::CONTACTS, "loop.unreadable"],
+        |l, i| issues(animation::contacts_report(l, i)),
+    )
+    .check_report(animation::contacts_report);
+    r.check(
         framing::KIND,
         "any",
         &[framing::CODE, "loop.unreadable"],
@@ -185,6 +200,18 @@ fn register(r: &mut Registrar) {
         "An item of a sized kind whose evaluated height is outside its size's range in m, past tolerance: a 20 m door where doors are 1.9 to 2.4 m.",
         "Set its height to the nearest end of the range.",
         true,
+    );
+    r.code(
+        animation::LOOP,
+        "A clip whose last pose is not its first: a bone turned past pose degrees between them, or the root moved past root m.",
+        "Key the clip's last pose as its first, or play it once instead of looping.",
+        false,
+    );
+    r.code(
+        animation::CONTACTS,
+        "A foot that slides: a bone below height m above the ground while it moves faster than speed m/s.",
+        "Match the item's travel to the clip's stride, or key the foot still while it is down.",
+        false,
     );
     r.code(
         exposure::CODE,

@@ -295,6 +295,9 @@ impl deep_canvas::schedule::Canonical for Channel {
 impl deep_canvas::schedule::Canonical for Clip {
     fn encode(&self, out: &mut Vec<u8>) {
         deep_canvas::schedule::Canonical::encode(&(&self.id, &self.span, &self.channels), out);
+        if let Some((asset, animation)) = &self.asset {
+            deep_canvas::schedule::Canonical::encode(&(asset, animation), out);
+        }
     }
 }
 impl deep_canvas::schedule::Canonical for Binding {

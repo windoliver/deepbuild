@@ -75,6 +75,7 @@ mod overflow;
 mod packs;
 mod physics;
 mod picks;
+mod plants;
 mod pixels;
 mod placement;
 #[cfg(feature = "test-accent")]

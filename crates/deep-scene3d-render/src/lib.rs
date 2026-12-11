@@ -80,6 +80,7 @@ pub mod sss;
 pub mod status;
 pub mod surface;
 mod sway;
+pub mod skins;
 pub mod targets;
 mod ties;
 mod tint;
@@ -2443,6 +2444,7 @@ impl Renderer {
             ],
             meshes: Kept::new(&MESHES),
             sways: sway::Sways::default(),
+            skins: skins::Skins::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
@@ -3484,6 +3486,52 @@ impl Renderer {
         }
     }
 
+    fn skinned_mesh(&mut self, device: &Device, s: &Solid, m: &deep_canvas_scene3d::geom::Mesh) {
+        if self.meshes.touch(&s.shape) && self.skins.holds(&s.shape) {
+            return;
+        }
+        let v = mesh::vertices(m);
+        let mesh = Mesh::swaying(device, &v, &m.indices);
+        self.skins.add(device, s, &v, &mesh.vertices);
+        let bytes = mesh.bytes();
+        self.meshes.insert(s.shape, mesh, bytes);
+        self.counts.meshes_built += 1;
+    }
+
+    fn preskin(&mut self, device: &Device, scene: &Scene) {
+        self.skins.timed = self.profiler.is_some();
+        self.skins.planted = self.planted.skins;
+        self.skins.preskin(device, scene);
+        self.counts.skinning.clone_from(&self.skins.rows);
+        self.counts.skinning_gpu_ms = self.skins.gpu_ms;
+        self.counts.palette_bytes = self.skins.palette_bytes;
+    }
+
+    fn skinning_per_pass(&mut self, ao: bool) {
+        if !self.planted.skins.per_pass {
+            return;
+        }
+        let mut passes = vec!["color".to_string()];
+        if ao {
+            passes.push("prepass".into());
+        }
+        passes.extend((self.counts.cascades_drawn.iter()).map(|k| format!("cascade.{k}")));
+        for &slot in &self.locals.stale {
+            for &(offset, _) in &self.locals.list[slot].map.faces {
+                passes.push(format!("local.{}.{offset}", self.locals.label(slot)));
+            }
+        }
+        let rows = std::mem::take(&mut self.counts.skinning);
+        self.counts.skinning = (rows.iter())
+            .flat_map(|r| {
+                passes.iter().map(|pass| skins::Row {
+                    pass: pass.clone(),
+                    ..r.clone()
+                })
+            })
+            .collect();
+    }
+
     /// #1431: starts a turn for the meshes and the maps: what earlier turns drew may be freed.
     fn turn(&mut self) {
         self.meshes.turn();
@@ -3496,6 +3544,7 @@ impl Renderer {
     fn free_unused(&mut self) {
         for (shape, _) in self.meshes.evict() {
             self.sways.remove(shape);
+            self.skins.remove(shape);
         }
         let gone = self.maps.free();
         if !gone.is_empty() {
@@ -3840,6 +3889,7 @@ impl Renderer {
         }
         self.sways
             .move_all(device, scene, self.planted.sway_first_frame_only);
+        self.preskin(device, scene);
         self.counts.overlay_rows = self.tints.table(device, &scene.tints, &self.picks);
         self.covers.table(device, scene, &self.picks, self.planted);
         self.insets
@@ -4454,6 +4504,7 @@ impl Renderer {
             }
             self.sways
                 .move_all(device, scene, self.planted.sway_first_frame_only);
+            self.preskin(device, scene);
             self.count_draws(scene);
             self.update_culls(device);
             return;
@@ -4499,6 +4550,7 @@ impl Renderer {
         self.counts.replayed += scene.layers.len() as u32;
         self.sways
             .move_all(device, scene, self.planted.sway_first_frame_only);
+        self.preskin(device, scene);
         self.count_draws(scene);
         self.update_culls(device);
     }
@@ -5347,6 +5399,7 @@ impl Renderer {
         }
         for s in &layer.solids {
             match &s.mesh {
+                Some(m) if s.skin.is_some() => self.skinned_mesh(device, s, m),
                 Some(m) => self.built_mesh(device, s.shape, m),
                 None => self.mesh(device, s.shape),
             }
@@ -6325,6 +6378,38 @@ impl Renderer {
         Some((gust, positions))
     }
 
+    pub fn read_skinned(
+        &self,
+        device: &Device,
+        solid: &Solid,
+    ) -> Option<deep_canvas_scene3d::gltf::skinned::SkinnedVertices> {
+        use deep_canvas_scene3d::gltf::skinned::{skin_vertex, SkinnedVertices};
+        solid.skin.as_ref()?;
+        let mesh = self.meshes.peek(&solid.shape)?;
+        let size = mesh.vertices.size();
+        let bytes = read_back(device, "scene3d preskinned vertices", size, |e, staging| {
+            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
+        })?;
+        let mut out = SkinnedVertices {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            tangents: Some(Vec::new()),
+        };
+        for v in bytemuck::cast_slice::<u8, f32>(&bytes).as_chunks::<{ mesh::FLOATS }>().0 {
+            let v = v.map(f64::from);
+            let (p, n, t) = skin_vertex(
+                &solid.model,
+                [v[0], v[1], v[2]],
+                [v[3], v[4], v[5]],
+                Some([v[11], v[12], v[13], v[14]]),
+            );
+            out.positions.push(p);
+            out.normals.push(n);
+            out.tangents.as_mut()?.push(t?);
+        }
+        Some(out)
+    }
+
     /// Every culled list as its cull last wrote it, read once the frame has drawn (#484). Nothing
     /// a frame draws reads this. An instancer's rows only; a probe's capture keeps every element
     /// (#1637), less those the camera's occlusion test hid under the planted program.
@@ -7061,7 +7146,9 @@ impl Renderer {
             jobs.push((SHADOW_PASS.into(), s));
         }
         jobs.extend(cascades);
-        if let Some(ao) = self.ao_frame() {
+        let ao_frame = self.ao_frame();
+        self.skinning_per_pass(ao_frame.is_some());
+        if let Some(ao) = ao_frame {
             let profiler = self.profiler.clone();
             jobs.push((
                 ao::OCCLUSION.into(),

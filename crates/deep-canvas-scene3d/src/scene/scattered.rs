@@ -23,6 +23,8 @@ pub fn evaluate_any(
     assets: Option<Assets<'_>>,
     outlines: Outlines<'_>,
 ) -> Result<Scene, Refused> {
+    let lowered = assets.and_then(|read| crate::skinning::with_spans(doc, read));
+    let doc = lowered.as_ref().unwrap_or(doc);
     let program = program_any(doc)?;
     evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
 }
@@ -621,7 +623,7 @@ pub(crate) fn corners_of(s: &Solid) -> Vec<Vec3> {
     let Some(mesh) = &s.mesh else {
         return Vec::new();
     };
-    let [lo, hi] = mesh.bounds();
+    let [lo, hi] = s.skin.as_ref().map_or_else(|| mesh.bounds(), |k| k.bounds);
     (0..8)
         .map(|c| {
             let p = [
@@ -734,16 +736,16 @@ pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
 #[allow(clippy::type_complexity)]
 pub(super) fn asset_scene(
     read: Assets<'_>,
-    id: &str,
-    params: &Value,
-    item: &Value,
+    (id, params, item): (&str, &Value, &Value),
     model: &Affine3,
     look: &Look3,
+    (program, t): (&Program, i64),
 ) -> Result<
     (
         Vec<Solid>,
         Vec<([[f64; 4]; 3], Value)>,
         Vec<(Shape, String)>,
+        Option<Arc<crate::skinning::Posed>>,
     ),
     Refused,
 > {
@@ -773,6 +775,13 @@ pub(super) fn asset_scene(
             })?)
         }
         None => None,
+    };
+    let mut posed = match skinned {
+        Some(_) => None,
+        None => crate::skinning::posed(read, sha, id, model, (program, t)).map_err(|p| Refused {
+            code: crate::gltf::code(&p),
+            path: format!("items/{id}/params/sha256"),
+        })?,
     };
     let variant = match params.get("variant") {
         None => None,
@@ -826,12 +835,24 @@ pub(super) fn asset_scene(
         if one.is_some_and(|n| !named(n)) {
             continue;
         }
-        let solid_model = match one {
-            Some(_) => *model,
-            None => matmul(model, &node.world),
+        let skinned_node = posed.as_mut().and_then(|ps| {
+            let k = ps.skeleton.skinned.iter().position(|s| s.node == node.index)?;
+            ps.drawn.push(node.index);
+            Some(k)
+        });
+        let solid_model = match (one, &posed, skinned_node) {
+            (_, _, Some(_)) => *model,
+            (Some(_), _, _) => *model,
+            (None, Some(ps), None) if ps.moves => matmul(model, &ps.worlds[node.index]),
+            (None, _, None) => matmul(model, &node.world),
         };
         for (p, prim) in node.primitives.iter().enumerate() {
             let mut mesh = prim.mesh.clone();
+            let skin = posed.as_ref().zip(skinned_node).and_then(|(ps, k)| {
+                let held = &ps.skeleton.skinned[k];
+                let at = held.primitives.iter().position(|sp| sp.index == prim.index)?;
+                Some(ps.solid_skin(k, at))
+            });
             if let Some(s) = &skinned {
                 let own = before..before + mesh.positions.len();
                 before = own.end;
@@ -866,11 +887,19 @@ pub(super) fn asset_scene(
                 .and_then(|m| imported.materials.get(m))
                 .is_some_and(|m| !m.lobes.is_empty());
             let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
+            if skin.is_some() {
+                mesh.tangents.clone_from(&prim.mesh.tangents);
+            }
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-            match &skinned {
+            match (&skinned, &skin) {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
-                Some(_) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                None => h.text(&format!(
+                (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
+                // #526: each item pre-skins its own copy of the bind mesh.
+                (None, Some(_)) => h.text(&format!(
+                    "{sha}#scene{scene_i}#{k}#{p}{}#skin{id}",
+                    tint.as_deref().unwrap_or_default()
+                )),
+                (None, None) => h.text(&format!(
                     "{sha}#scene{scene_i}#{k}#{p}{}",
                     tint.unwrap_or_default()
                 )),
@@ -914,6 +943,7 @@ pub(super) fn asset_scene(
                 batch: 0,
                 row: 0,
                 sway: None,
+                skin,
             };
             drawn_as.push((solid.shape, mat_id.clone()));
             match one.is_none() && !node.instances.is_empty() {
@@ -926,7 +956,7 @@ pub(super) fn asset_scene(
             }
         }
     }
-    Ok((out, lights, drawn_as))
+    Ok((out, lights, drawn_as, posed.map(Arc::new)))
 }
 
 fn vertex_colored(

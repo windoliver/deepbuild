@@ -265,6 +265,11 @@ impl Row {
         self.0.insert("sway".into(), Value::Object(rows));
     }
 
+    pub(crate) fn preskin(&mut self, rows: Vec<(String, Value)>) {
+        self.0.insert("preskin".into(), Value::Object(rows.into_iter().collect()));
+    }
+
+
     pub(crate) fn strokes<'a>(&mut self, dabs: impl Iterator<Item = &'a Dab>) {
         let rows: Vec<Value> = dabs
             .map(|d| json!({"id": d.id, "item": d.item, "anchor": d.anchor, "at": d.at}))
@@ -450,6 +455,7 @@ pub(crate) struct Played {
     pub(crate) timings: bool,
     pub(crate) hashes: BTreeMap<u64, String>,
     pub(crate) azimuth: f64,
+    pub(crate) lists: Map<String, Value>,
 }
 
 impl Played {
@@ -534,6 +540,9 @@ impl Played {
         if self.timings {
             reply["profiler"] =
                 json!({"name": "wgpu-profiler", "version": env!("DEEP_WGPU_PROFILER_VERSION")});
+        }
+        if !self.lists.is_empty() {
+            reply["lists"] = Value::Object(self.lists.clone());
         }
         reply
     }
@@ -1029,4 +1038,54 @@ pub(crate) fn captured(
         frame.insert("window".into(), json!(name));
     }
     Ok(())
+}
+
+pub(crate) struct Skinned {
+    posed: bool,
+    rows: Vec<deep_scene3d_render::skins::Row>,
+    cpu_us: f64,
+    gpu_ms: f64,
+    palette_bytes: u64,
+}
+
+impl Skinned {
+    pub(crate) fn of(scene: &Scene, timed: &[Scene], over: Option<&session3::Drawn>) -> Skinned {
+        let posed = scene.posed.iter().chain(timed.iter().flat_map(|s| &s.posed));
+        let mut s = Skinned {
+            posed: !scene.posed.is_empty(),
+            rows: Vec::new(),
+            cpu_us: posed.map(|p| p.cpu_us).sum(),
+            gpu_ms: 0.0,
+            palette_bytes: 0,
+        };
+        if let Some(d) = over {
+            s.add(&d.counts);
+        }
+        s
+    }
+
+    pub(crate) fn add(&mut self, c: &deep_scene3d_render::Counts) {
+        self.rows.extend(c.skinning.iter().cloned());
+        self.gpu_ms += c.skinning_gpu_ms;
+        self.palette_bytes += c.palette_bytes;
+    }
+
+    pub(crate) fn report(&self, row: &mut Row, counts: bool, timings: bool) {
+        if !self.posed && self.rows.is_empty() {
+            return;
+        }
+        if counts {
+            let rows: Vec<Value> = (self.rows.iter())
+                .map(|r| json!({"pass": r.pass, "item": r.item, "vertices": r.vertices}))
+                .collect();
+            row.0.insert("counts".into(), json!({"skinning": rows}));
+        }
+        if timings {
+            row.0.insert(
+                "skinning".into(),
+                json!({"cpu_us": self.cpu_us, "gpu_ms": self.gpu_ms,
+                    "palette_bytes": self.palette_bytes}),
+            );
+        }
+    }
 }
