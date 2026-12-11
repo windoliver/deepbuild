@@ -134,7 +134,7 @@ for (const dir of workspaces) {
   writeFileSync(join(pkg, rel, 'package.json'), `${JSON.stringify(dir === cli ? { ...kept, version } : kept, null, 2)}\n`);
 }
 
-const PLANT_VARIABLE = /DEEP_[A-Z]+_PLANT/;
+const PLANT_VARIABLE = /DEEP_[A-Z0-9_]+_PLANT/;
 if (hubPlant !== undefined) (await import(pathToFileURL(join(REPO, 'packages', 'hub', 'dist', 'plant.js')).href)).plantOf(hubPlant);
 const filesIn = (root) => filesUnder(root, '.').map((path) => join(root, path));
 const plantStandIn = (path, built) => {
@@ -144,7 +144,7 @@ const plantStandIn = (path, built) => {
 };
 for (const path of filesIn(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
   const built = readFileSync(path, 'utf8');
-  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
+  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z0-9_]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
   if (shipped !== built) writeFileSync(path, shipped);
 }
 
