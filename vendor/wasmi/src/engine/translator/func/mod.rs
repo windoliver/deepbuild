@@ -1699,6 +1699,9 @@ impl FuncTranslator {
             },
         };
         let offset = self.labels.try_resolve_label(label, instr)?;
+        if BranchOffset16::try_from(offset).is_err() {
+            return Ok(None);
+        }
         let fused = cmp_instr
             .try_into_cmp_branch_instr(offset, &mut self.layout)?
             .expect("cmp+branch fusion must succeed");
