@@ -1392,3 +1392,5 @@ Object.assign(redrafted, Object.fromEntries(redrafted1582));
 byHand.push(...redrafted1582.map(([path]) => path));
 redrafted['tests/acceptance/2584/listening.test.ts'] = 'tests/acceptance/2584-redraft-4636/';
 byHand.push('tests/acceptance/2584/listening.test.ts');
+redrafted['tests/acceptance/434-oracle/ac3-meshopt.test.ts'] = 'tests/acceptance/434-oracle-redraft-ac3/';
+byHand.push('tests/acceptance/434-oracle/ac3-meshopt.test.ts');
