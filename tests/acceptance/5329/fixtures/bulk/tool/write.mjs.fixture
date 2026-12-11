@@ -1,0 +1,29 @@
+import { closeSync, openSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+
+const CHUNK = 1 << 20;
+
+function writeLetters(path, first, bytes) {
+  const block = Buffer.alloc(CHUNK + 26);
+  for (let i = 0; i < block.length; i++) block[i] = first + (i % 26);
+  const fd = openSync(path, 'wx');
+  let at = 0;
+  while (at < bytes) {
+    const n = Math.min(CHUNK, bytes - at);
+    const from = at % 26;
+    writeSync(fd, block, from, n);
+    at += n;
+  }
+  closeSync(fd);
+}
+
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const { params, out } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+if (typeof out !== 'string') {
+  process.stdout.write(`${JSON.stringify({ refused: 'bulk-write: the host gave no folder for the outputs (out)' })}\n`);
+} else {
+  writeLetters(join(out, 'a'), 97, params.bytes);
+  writeLetters(join(out, 'b'), 65, params.bytes);
+  process.stdout.write(`${JSON.stringify({ files: ['a', 'b'] })}\n`);
+}
