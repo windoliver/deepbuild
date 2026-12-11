@@ -287,6 +287,10 @@
         "deep-app-tested": {
           "spec": "* package=deep-app path=.",
           "why": "Issue #1457: the app binary holds the product alone, so its own tests build it again with the spike and fixtures features they read."
+        },
+        "chrono": {
+          "spec": "^0.4",
+          "why": "Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980 keeps it test-only)."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
