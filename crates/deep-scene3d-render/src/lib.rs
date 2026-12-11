@@ -60,7 +60,7 @@ pub mod local;
 pub mod local_tone;
 pub mod maps;
 mod mask_code;
-mod mesh;
+pub mod mesh;
 pub mod mirror;
 mod module;
 pub mod motion;

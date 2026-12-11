@@ -10,8 +10,9 @@ import type { JobRecord, Runner } from '@deepbuild/runner';
 import type { Supervisor, Used } from '@deepbuild/supervisor';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
+import { toolPlantEnv } from './plant.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
-import type { ServedJob } from './models.js';
+import type { ImageCall, ImageTool, ServedJob } from './models.js';
 import { secretProxy, type SecretProxy } from './job-proxy.js';
 import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
@@ -243,12 +244,23 @@ class JobBlocked extends Error {
   }
 }
 /** A job kind as an install holds it (#1922), with the tools that joined it. */
-export interface JobListing { kind: string; plugin: string; descriptor: JobKind; tools: { tool: string; plugin: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; qualified?: Qualified }[] }
+export interface JobListing { kind: string; plugin: string; descriptor: JobKind; tools: { tool: string; plugin: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; qualified?: Qualified; secret?: string; model?: string }[] }
+const IMAGE_ALLOWS: ('export' | 'report' | 'post')[] = ['export', 'report', 'post'];
+const IMAGE_RUN_S = 3600;
+function imageTool(kind: JobKind, image: ImageTool): JobListing['tools'][number] {
+  const tool = `${image.name}@${image.version}`;
+  return {
+    tool, plugin: image.owner, build: null, provider: image.provider, model: image.name, ...(image.row.secret && { secret: image.row.secret }),
+    descriptor: { tool, params: kind.schema.params, run: kind.images!, qualification: null, cost: { usd: image.row.usd ?? 0 }, license: { name: image.row.license, allows: IMAGE_ALLOWS }, timeout_s: IMAGE_RUN_S },
+  };
+}
 
 interface JobToolsOptions {
   entries: Readonly<Record<string, Entry>>; supervisor: Supervisor; home: string; now(): number; files: HostFiles; plant: string | undefined;
   triple: string;
   secret?(owner: string, name: string): Promise<string | undefined>;
+  images?(): ImageTool[];
+  imageProxy?(model: string, call: ImageCall): Promise<{ via: string; close(): Promise<void> }>;
   /** The hub's canvas core (#518): a kind whose qualification names a core call is qualified there. */
   canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
@@ -262,9 +274,13 @@ export class JobTools {
   }
   jobs(): JobListing[] {
     const entries = Object.values(this.options.entries);
+    const images = this.options.images?.() ?? [];
     return entries.flatMap((e) => Object.entries(e.jobs?.kinds ?? {}).map(([kind, descriptor]) => ({
       kind, plugin: e.id, descriptor,
-      tools: entries.flatMap((t) => (t.jobs?.tools ?? []).filter((x) => x.kind === kind).map((x) => ({ tool: x.tool, plugin: t.id, build: x.build, ...(x.host && { host: x.host }), descriptor: x.descriptor, ...(x.provider ? { provider: x.provider } : {}), ...(x.qualified ? { qualified: x.qualified } : {}) }))),
+      tools: [
+        ...entries.flatMap((t) => (t.jobs?.tools ?? []).filter((x) => x.kind === kind).map((x) => ({ tool: x.tool, plugin: t.id, build: x.build, ...(x.host && { host: x.host }), descriptor: x.descriptor, ...(x.provider ? { provider: x.provider } : {}), ...(x.qualified ? { qualified: x.qualified } : {}) }))),
+        ...(descriptor.images ? images.map((image) => imageTool(descriptor, image)) : []),
+      ],
     })));
   }
 
@@ -277,6 +293,14 @@ export class JobTools {
   async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
     const { folder, held, owner } = this.jobTool(tool, kind);
     if (held.provider && !call) throw Error(`${tool} calls ${held.provider}, so its run needs its submission key and call journal`);
+    if (held.model !== undefined && call && this.options.imageProxy) {
+      const images = await this.options.imageProxy(held.model, call);
+      try {
+        return await this.runTool(folder, held.descriptor, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage);
+      } finally {
+        await images.close();
+      }
+    }
     let proxy: SecretProxy | undefined;
     if (held.provider && held.secret) {
       const value = await this.options.secret?.(owner, held.secret);
@@ -308,8 +332,11 @@ export class JobTools {
   private jobTool(tool: string, kind: string): { folder: string; held: HeldJobs['tools'][number]; owner: string } {
     const owner = Object.values(this.options.entries).find((e) => e.jobs?.tools.some((t) => t.kind === kind && t.tool === tool));
     const held = owner?.jobs!.tools.find((t) => t.kind === kind && t.tool === tool);
-    if (!owner || !held) throw Error(`${tool} isn't a qualified tool of ${kind}`);
-    return { folder: owner.folder, held, owner: owner.id };
+    if (owner && held) return { folder: owner.folder, held, owner: owner.id };
+    const listing = this.jobs().find((k) => k.kind === kind && k.descriptor.images);
+    const image = listing?.tools.find((t) => t.tool === tool && t.model !== undefined);
+    if (!listing || !image) throw Error(`${tool} isn't a qualified tool of ${kind}`);
+    return { folder: this.options.entries[listing.plugin]!.folder, held: { kind, ...image }, owner: image.plugin };
   }
 
   /**
@@ -379,7 +406,7 @@ export class JobTools {
       if (call) mkdirSync(dirname(call.journal), { recursive: true });
       const started = await supervisor.start({
         run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files })),
-        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(plant ? { DEEP_5329_PLANT: plant } : {}), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
         grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call ? { hosts: [call.via ?? call.provider] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });
