@@ -130,3 +130,27 @@ A TLA+ model of an agent closing its task through the hub's MCP tools (`packages
 ```
 
 The model is of the protocol, not the code: the hub's tests (`packages/hub/test/claim-defaults.test.ts`) and `tests/acceptance/4446` hold the code to each constant.
+
+# AgentToolDiscoverability
+
+A TLA+ model of an agent drawing through `deep_show` (`packages/hub/src/{tools,mcp-operations,canvas}.ts` and the canvas core's `crates/deep-show/src/hub.rs`, #4445): over `Calls` calls it starts a new document or works on one it has, sends the document as a JSON object or as its JSON text, and may ask for a dry run. Each constant is one thing the hub does:
+
+- `MintsDoc`: `doc: null` mints a document ID and the reply's `doc` gives it, so a new document needs no ID made beforehand.
+- `TakesObjects`: `document`, `patch`, `deep_job`'s `params` and `call_action`'s `input` take a JSON object as well as its JSON text.
+- `DryRunKeepsRev`: `dry_run: true` checks the document and returns its issues with the current `rev`, and makes no revision.
+
+`CanMintNewDocWithoutPreMint`: no call starting a document is stuck for want of an ID. `AcceptsNativeJsonObjects`: no call is refused for sending an object. `DryRunKeepsRevision`: no dry run advances `rev`.
+
+`AgentToolDiscoverability.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `needs-doc` | `doc` must be an ID minted beforehand | `CanMintNewDocWithoutPreMint` |
+| `strings-only` | an object is refused; only JSON text passes | `AcceptsNativeJsonObjects` |
+| `dry-run-writes` | a dry run makes a revision | `DryRunKeepsRevision` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config AgentToolDiscoverability.cfg AgentToolDiscoverability.tla
+```
+
+The model is of the protocol, not the code: `tests/acceptance/4445` holds the code to each constant.
