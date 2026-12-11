@@ -387,8 +387,8 @@ const GREY16 = { media: 'image/png' };
 
 async function erodeJob(deep: any): Promise<void> {
   const from = (s: Spec) => bytes(s.job?.inputs?.from);
-  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))));
-  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))));
+  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))), { outputs: ['height.f64'] });
+  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))), { outputs: ['drainage'] });
   await deep.registerJob('erode', {
     schema: { params: ERODE, inputs: { from: {} } },
     outputs: { height: GREY16, flow: GREY16, deposit: GREY16, receipt: JSON_FILE, 'height.f64': { media: 'application/octet-stream' }, drainage: JSON_FILE },

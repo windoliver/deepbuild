@@ -1,0 +1,8 @@
+{
+  "id": "acceptance/bulk",
+  "version": "1.0.0",
+  "digest": "d1:0000000000000000000000000000000000000000000000000000000000000000",
+  "jobs": ["bulk.write"],
+  "job_tools": [{ "kind": "bulk.write", "tool": "bulk-write@1.0.0" }],
+  "requires": { "preview": ["deep.registerJob", "deep.registerJobTool"] }
+}
