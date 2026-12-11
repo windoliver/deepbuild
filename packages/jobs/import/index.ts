@@ -61,7 +61,7 @@ const LOOK = { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)
 const VDB_FIELDS = { grid: { type: 'string', minLength: 1 } };
 const SPRITES_FIELDS = {
   layers: LAYERS_MERGED,
-  pixel: { type: 'object', properties: { palette: { enum: Object.keys(PIXEL.palettes) }, cell: { enum: PIXEL.cells } }, required: ['palette', 'cell'], additionalProperties: false },
+  pixel: { type: 'object', properties: { palette: { enum: Object.keys(PIXEL.palettes) }, cell: { type: 'integer', enum: PIXEL.cells } }, required: ['palette', 'cell'], additionalProperties: false },
 };
 const MIDI_FIELDS = {
   map: { type: 'object', propertyNames: { pattern: '^(0|[1-9][0-9]?|1[01][0-9]|12[0-7])$' }, additionalProperties: { 'x-opaque': 'the score.music@1 instrument this program plays: {source, stem, bass}' } },
