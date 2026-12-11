@@ -1,0 +1,19 @@
+Twin: run-takes-shell-line (twins/run-takes-shell-line/lines.json), for #26.e335d28b.
+
+Tree: `git archive 850a2d2bf1267211780180b489cc7612e5368b2b` extracted under <tmp>/twin-tree (no .git), the twin's two
+edits laid on packages/hub/src/tools.ts and packages/hub/src/mcp-operations.ts (each matched at one place), this folder
+copied in, then `scripts/lease npm ci --no-audit --no-fund` and `scripts/lease npm run build --workspaces` there (the
+first try of npm ci got no build grant in 30 min; the second, with DEEP_LEASE_WAIT=60, ran). The built
+packages/hub/dist/tools.js holds deep_run's `command` field and dist/mcp-operations.js its `/bin/sh -c` run.
+target/debug/deep-hook is a copy of the base build from the worktree: the twin changes no Rust.
+
+Command:
+  node <tmp>/twin-tree/scripts/throttle.mjs test --wait 60 -- npm --prefix <tmp>/twin-tree exec -- vitest run --root <tmp>/twin-tree tests/acceptance/26-redraft-tools-b
+
+Result: NOT RUN (INCONCLUSIVE). Grant wait: 60 min, no test grant came.
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Expected when it runs: test 1 passes (deep_run stays on the allowlist); test 2 fails, its list holding
+"deep_run takes command" and "deep_run.command: the shell line in this field ran". Unverified until a run gets a grant.
