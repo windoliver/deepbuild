@@ -7,6 +7,7 @@
 //! away a call is answered within a second that the hub is unreachable, never with a success.
 
 use crate::local::Local;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
@@ -26,9 +27,12 @@ use super::{
     address, home, hub_plant, member, quoted, read_line, set_cwd, setting, worktree_hub, Got,
 };
 
+mod llms;
+
 /// The two action tools and the codes' pages, as the hub lists them.
 const DATA: &str = include_str!("actions.json");
 const DEEP: &str = include_str!("deep.json");
+const RESOURCES: &str = include_str!("resources.json");
 /// How long the hub has to take the connection and name its role.
 const UNREACHABLE: Duration = Duration::from_millis(1000);
 /// Longer than any call the hub holds open, as `deep mcp` waits for any client but Codex.
@@ -640,6 +644,15 @@ pub fn serve(rest: &[String]) -> ExitCode {
     };
     let tools = list(member(&listed, "tools")).to_vec();
     let codes = list(member(&data, "codes")).to_vec();
+    let resources = OnceCell::new();
+    let generated = || resources.get_or_init(|| parse(RESOURCES).expect("resources.json is JSON"));
+    let served = || {
+        if deep {
+            list(member(generated(), "resources"))
+        } else {
+            &[]
+        }
+    };
     let instructions = member(&listed, "instructions")
         .cloned()
         .expect("the server's data holds instructions");
@@ -871,7 +884,10 @@ pub fn serve(rest: &[String]) -> ExitCode {
                     send(
                         &id,
                         "result",
-                        object(vec![("resources", Value::Array(listed.collect()))]),
+                        object(vec![(
+                            "resources",
+                            Value::Array(listed.chain(served().iter().cloned()).collect()),
+                        )]),
                     );
                 }
                 "resources/read" => {
@@ -883,14 +899,29 @@ pub fn serve(rest: &[String]) -> ExitCode {
                     let code = uri.strip_prefix("deep://codes/").filter(|c| {
                         !c.is_empty() && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
                     });
-                    match code
-                        .and_then(|c| codes.iter().find(|page| string(member(page, "code")) == c))
-                    {
-                        Some(page) => {
+                    let page = match served().iter().find(|r| string(member(r, "uri")) == uri) {
+                        Some(listed) => Some((
+                            member(listed, "mimeType").cloned().unwrap_or(Value::Null),
+                            match member(member(generated(), "texts").unwrap_or(&empty), &uri) {
+                                Some(Value::String(fixed)) => fixed.clone(),
+                                _ => llms::page(
+                                    member(generated(), "llms").unwrap_or(&empty),
+                                    &folder,
+                                ),
+                            },
+                        )),
+                        None => code
+                            .and_then(|c| {
+                                codes.iter().find(|page| string(member(page, "code")) == c)
+                            })
+                            .map(|page| (text("application/json"), ordered(page))),
+                    };
+                    match page {
+                        Some((mime, body)) => {
                             let content = object(vec![
                                 ("uri", Value::String(uri.clone())),
-                                ("mimeType", text("application/json")),
-                                ("text", Value::String(ordered(page))),
+                                ("mimeType", mime),
+                                ("text", Value::String(body)),
                             ]);
                             send(
                                 &id,
@@ -899,20 +930,30 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             );
                         }
                         None => {
-                            let all: Vec<String> = codes
-                                .iter()
-                                .map(|p| format!("deep://codes/{}", string(member(p, "code"))))
-                                .collect();
+                            let under = |prefix: &str| {
+                                let uris = served().iter().map(|r| string(member(r, "uri")));
+                                uris.filter(|u| u.starts_with(prefix)).collect::<Vec<_>>()
+                            };
+                            let message = if deep && uri.starts_with("deep://guides/") {
+                                let all = under("deep://guides/").join(", ");
+                                format!("No resource {uri}; the guides are {all}.")
+                            } else if deep && uri.starts_with("deep://examples/") {
+                                let all = under("deep://examples/").join(", ");
+                                format!("No resource {uri}; the starter examples are {all}.")
+                            } else {
+                                let all: Vec<String> = codes
+                                    .iter()
+                                    .map(|p| format!("deep://codes/{}", string(member(p, "code"))))
+                                    .collect();
+                                format!(
+                                    "No resource {uri}; the codes' pages are {}.",
+                                    all.join(", ")
+                                )
+                            };
                             send(
                                 &id,
                                 "error",
-                                failure(
-                                    if alone { -32602.0 } else { -32002.0 },
-                                    format!(
-                                        "No resource {uri}; the codes' pages are {}.",
-                                        all.join(", ")
-                                    ),
-                                ),
+                                failure(if alone { -32602.0 } else { -32002.0 }, message),
                             );
                         }
                     }

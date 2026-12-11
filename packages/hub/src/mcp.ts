@@ -10,7 +10,7 @@ import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
 import { EXAMPLES, example } from './examples.js';
-import { guide, guideNames, llmsText } from './llms.js';
+import { deepResources, guide, guideNames, llmsText } from './llms.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
@@ -327,11 +327,7 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools } });
         break;
       case 'resources/list':
-        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? [
-          ...EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })),
-          { uri: 'deep://llms.txt', name: 'llms.txt', description: 'Start here: this repo\'s spec checks, the installed packs and the happy path, with links to the examples and guides.', mimeType: 'text/markdown' },
-          ...guideNames().map((name) => ({ uri: `deep://guides/${name}`, name, description: guide(name)!.title, mimeType: 'text/markdown' })),
-        ] : [])] } });
+        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? deepResources() : [])] } });
         break;
       case 'resources/read': {
         const uri = String(params.uri);
