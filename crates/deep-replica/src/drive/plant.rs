@@ -107,6 +107,7 @@ pub enum Plant {
     FighterErrorByStep,
     FighterIgnoresListing,
     ShaperIgnoresOuter,
+    TerminalKeepsStartColors,
 }
 
 impl Plant {
@@ -171,6 +172,7 @@ impl Plant {
             "fighter-error-by-step" => Some(Plant::FighterErrorByStep),
             "fighter-ignores-listing" => Some(Plant::FighterIgnoresListing),
             "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
+            "terminal-keeps-start-colors" => Some(Plant::TerminalKeepsStartColors),
             _ => None,
         }
     }
