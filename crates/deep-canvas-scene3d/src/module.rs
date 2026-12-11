@@ -501,7 +501,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             crate::descriptions::describe(r, spec.kind);
         }
         if spec.kind == "mesh.sequence@1" {
-            r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "");
+            r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "")
+                .refs(&[Decl::new("params/asset", Holds::Asset, names::ASSET)]);
             crate::descriptions::describe(r, spec.kind);
         }
         // The local and area lights and the material (#421).
