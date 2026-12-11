@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/959/ac1-ridge.test.ts › AC1 #959.cff22b0c sight that a ridge blocks, cell for cell against a brute-force ray march › AC1 #959.cff22b0c a planted library that ignores the heights sees behind the ridge and fails, naming the cell",
+      "note": "",
+      "reason": "retired by #5367: its planted library sense_ignores_heights@1 runs under the 10,000,000 fuel cap a step, its driver item's budget, at one unit an integer instruction; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the planted item traps fuel at step 2 and its first miss is that trap, not a cell behind the ridge, and the test fails on that, not on the planted library seeing behind the ridge; the real library's test still passes; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's planted library, whose step fits the fuel cap only at one unit an integer instruction; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

@@ -149,5 +149,13 @@ path = "../../tests/acceptance/5335/chains.rs"
 name = "acceptance_5335_float_free"
 path = "../../tests/acceptance/5335/float_free.rs"
 
+[[test]]
+name = "acceptance_5367_chains"
+path = "../../tests/acceptance/5367/chains.rs"
+
+[[test]]
+name = "acceptance_5367_unchanged"
+path = "../../tests/acceptance/5367/unchanged.rs"
+
 [target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
 sha2 = { version = "0.10", features = ["asm"] }
