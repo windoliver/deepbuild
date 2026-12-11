@@ -27,7 +27,15 @@ function sentOnce(): (params: unknown) => unknown {
     if (typeof outputs !== 'object' || outputs === null) return params;
     if (held?.deref() === outputs) return { ...asked, spec: { ...asked!.spec, outputs: null }, outputs: 'held' };
     held = new WeakRef(outputs);
-    return { ...asked, outputs: 'hold' };
+    const first = new Map<string, string>();
+    const same: Record<string, string> = {};
+    const sent = Object.fromEntries(Object.entries(outputs).map(([name, value]) => {
+      const earlier = typeof value === 'string' ? first.get(value) : undefined;
+      if (earlier !== undefined) same[name] = earlier;
+      else if (typeof value === 'string') first.set(value, name);
+      return [name, earlier === undefined ? value : null];
+    }));
+    return { ...asked, spec: { ...asked!.spec, outputs: sent }, outputs: 'hold', same };
   };
 }
 

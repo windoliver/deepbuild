@@ -120,8 +120,10 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
   const schedules = new Map();
   let heldOutputs;
   const specOf = (params) => {
-    if (params?.outputs === 'hold') heldOutputs = params.spec.outputs;
-    else if (params?.outputs !== 'held') return params?.spec;
+    if (params?.outputs === 'hold') {
+      heldOutputs = params.spec.outputs;
+      for (const [name, earlier] of Object.entries(params.same ?? {})) heldOutputs[name] = heldOutputs[earlier];
+    } else if (params?.outputs !== 'held') return params?.spec;
     if (!heldOutputs) throw Error('the host named outputs this package was never sent');
     return { ...params.spec, outputs: { ...heldOutputs } };
   };
