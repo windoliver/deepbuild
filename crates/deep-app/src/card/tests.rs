@@ -136,7 +136,7 @@ fn a_card_the_commands_covered_arms_only_after_its_interval_runs_anew() {
         .update_window(window.into(), |_, window, cx| {
             card.update(cx, |card, cx| {
                 let mut states = Vec::new();
-                let mut state = |card: &mut Card, t: u64| {
+                let state = |card: &mut Card, t: u64| {
                     let controller = card.controller.as_mut().unwrap();
                     controller.tick(t);
                     controller.state_name()
