@@ -190,7 +190,7 @@ const MAX_DEPTH = 64;
 
 /** An expression parsed, or an error naming why. Names are identifiers, or logic array paths with dots. */
 export function parse(text: string): Node {
-  const tokens = text.match(/\s*(\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][\w.]*|&&|\|\||==|!=|<=|>=|[-+*/%^<>!?:(),])/gy)?.map((t) => t.trim()) ?? [];
+  const tokens = text.match(/\s*(\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][\w.]*(?:\[\d+\])?|&&|\|\||==|!=|<=|>=|[-+*/%^<>!?:(),])/gy)?.map((t) => t.trim()) ?? [];
   if (tokens.join('').length !== text.replace(/\s+/g, '').length) throw Error(`can't read the expression ${text}`);
   let i = 0;
   const peek = (): string | undefined => tokens[i];
@@ -294,6 +294,10 @@ function numberOf(v: unknown, row: number): number {
   const x = Array.isArray(v) ? v[row] : v;
   return typeof x === 'boolean' ? Number(x) : x === null ? NaN : Number(x ?? 0);
 }
+const indexed = (id: string): Place => {
+  const [, path = id, row = '0'] = /^(.+)\[(\d+)\]$/.exec(id) ?? [];
+  return { path, row: Number(row) };
+};
 function boundTo(tree: Node, where: (id: string) => Place, values: Values): At {
   return bound(tree, (id) => {
     const { path, row } = where(id);
@@ -311,7 +315,7 @@ export function goalTest(when: string, play: PlayIface | undefined): { reads: st
   const tree = parse(when);
   const ids = idents(tree);
   for (const id of ids) if (!names.has(id) && !id.includes('.')) throw Error(`the goal ${when} reads ${id}, which the play interface doesn't declare`);
-  const where = (id: string): Place => names.get(id) ?? { path: id, row: 0 };
+  const where = (id: string): Place => names.get(id) ?? indexed(id);
   let last: { values: Values; at: At } | undefined;
   return {
     reads: [...new Set(ids.map((id) => where(id).path))],
