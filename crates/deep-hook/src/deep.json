@@ -437,23 +437,33 @@
     "type": "object",
     "properties": {
      "doc": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "pattern": "^[0-9A-Za-z]{26}$",
-      "description": "The document, by the doc ID the hub minted for your claim, ask or prompt."
+      "description": "The document, by the doc ID the hub minted for your claim, ask or prompt, or one an earlier reply's doc gave; null to start a new document, whose ID the reply's doc gives."
      },
      "document": {
       "type": [
        "string",
        "null"
       ],
-      "description": "A whole revision, as one string holding its JSON text (serialize the object; an object here is refused): the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back."
+      "description": "A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back."
      },
      "patch": {
       "type": [
        "string",
        "null"
       ],
-      "description": "A patch to the document, as one string holding its JSON text, instead of a whole revision; null for none."
+      "description": "A patch to the document, as a JSON object or as one string holding its JSON text, instead of a whole revision; null for none."
+     },
+     "dry_run": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "true to check document or patch without keeping it: the reply carries its issues and the current rev, and no revision is made. null for false."
      },
      "removes": {
       "type": [
@@ -645,6 +655,7 @@
      "doc",
      "document",
      "patch",
+     "dry_run",
      "removes",
      "t",
      "size",
@@ -1909,7 +1920,7 @@
        "string",
        "null"
       ],
-      "description": "run: the kind's params as JSON text; null for its defaults."
+      "description": "run: the kind's params, as a JSON object or as its JSON text; null for its defaults."
      },
      "inputs": {
       "type": [

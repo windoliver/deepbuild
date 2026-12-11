@@ -131,7 +131,6 @@ impl Hub<'_> {
         if job.codec == "web" {
             return self.export_web(job, &doc);
         }
-        // #468: a still as one glTF file, outside export.target@1 (Export: glTF).
         if job.codec == "gltf" {
             return self.export_gltf(job, &doc);
         }

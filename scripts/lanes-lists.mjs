@@ -1401,3 +1401,5 @@ redrafted['tests/acceptance/969/ac7-taste.test.ts'] = 'tests/acceptance/969-redr
 byHand.push('tests/acceptance/969/ac7-taste.test.ts');
 redrafted['tests/acceptance/2584/listening.test.ts'] = 'tests/acceptance/2584-redraft-4636/';
 byHand.push('tests/acceptance/2584/listening.test.ts');
+redrafted['tests/acceptance/434-oracle/ac3-meshopt.test.ts'] = 'tests/acceptance/434-oracle-redraft-ac3/';
+byHand.push('tests/acceptance/434-oracle/ac3-meshopt.test.ts');

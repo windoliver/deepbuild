@@ -941,7 +941,7 @@ fn text_spec_of(
         .map(f64::round)
         .filter(|w| (1.0..=1000.0).contains(w))
         .map_or(400, |w| w as u16);
-    let size = num(params.get("size")).unwrap_or(13.0);
+    let size = crate::pixel::text_size(&font, params, &path)?;
     // #1966: a list's items start `indent` in from its box's edge, `gap` apart.
     let list = crate::lines::list(params, size, &path)?;
     let flow = flow_of(params, &path)?;
