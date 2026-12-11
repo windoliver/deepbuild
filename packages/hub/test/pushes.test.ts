@@ -107,6 +107,21 @@ it("a subscribe the core runs after the hub already replaced it is dropped by th
   expect(hub.pushed.map((p) => p.sub)).toEqual(['c7:agents.subscribe:"2"', 'c7:terminal.subscribe:"4"']);
 });
 
+it('a terminal subscribe for no session drops the same connection\'s earlier one, even one the core runs after the hub ended it', async () => {
+  vi.useFakeTimers();
+  let rows = ['$', '', ''];
+  let revision = 1;
+  const hub = stand(() => grid(rows, revision));
+  hub.pushes.unsubscribe('c7:terminal.subscribe:"5"');
+  await hub.pushes.subscribeTerminal('c7:terminal.subscribe:"5"', 's1');
+  expect(await hub.pushes.subscribeTerminal('c7:terminal.subscribe:"6"', null)).toEqual({ subscribed: false });
+  rows = ['$ ls', '', ''];
+  revision = 2;
+  hub.play({ call: 'terminal_open', terminal: 't1' });
+  await later(10);
+  expect(hub.pushed).toEqual([]);
+});
+
 it('an agents file made after the subscribe is pushed on every later write, not only the one that made it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pushes-'));
   try {
