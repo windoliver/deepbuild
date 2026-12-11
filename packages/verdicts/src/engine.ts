@@ -102,9 +102,8 @@ const sameMap = (a: Record<string, string>, b: Record<string, string>): boolean 
 const byEnd = (a: Run, b: Run): number => a.ended - b.ended || (a.run < b.run ? -1 : a.run > b.run ? 1 : 0);
 
 class Selection {
-  private readonly runs: Run[];
-  private readonly changes: Map<string, string[]>;
-  private readonly carries = new Map<string, boolean>();
+  private readonly byCheck = new Map<string, Run[]>();
+  private readonly changes = new Map<string, string[]>();
   /** The paths a check's runs read on a commit, by `${check}\0${commit}`. */
   private readonly reads = new Map<string, Set<string>>();
   /** Whether some check on the claim declares a glob that matches a path. */
@@ -118,41 +117,36 @@ class Selection {
       if (records) records.push(r);
       else byId.set(r.run, [r]);
     }
-    this.runs = [];
     for (const [id, records] of byId) {
       // Only a run ID with more than one record is compared, by content: identical copies are one record.
       const copies = records.length === 1 ? records : [...new Map(records.map((r) => [canonical(r), r])).values()];
-      if (copies.length === 1) { this.runs.push(copies[0]!); continue; }
+      if (copies.length === 1) {
+        const run = copies[0]!;
+        const group = this.byCheck.get(run.check);
+        if (group) group.push(run);
+        else this.byCheck.set(run.check, [run]);
+        continue;
+      }
       for (const r of copies) {
         const byCheck = this.conflicts.get(r.check) ?? new Map<string, Set<RunOutcome>>();
         byCheck.set(id, (byCheck.get(id) ?? new Set<RunOutcome>()).add(r.outcome));
         this.conflicts.set(r.check, byCheck);
       }
     }
-    this.runs.sort(byEnd);
+    for (const runs of this.byCheck.values()) runs.sort(byEnd);
     // Reads count from every record of the check on a commit, a conflicting one included.
     for (const r of claim.runs) {
+      if (!r.reads.length) continue;
       const at = `${r.check}\0${r.commit}`;
       const reads = this.reads.get(at) ?? new Set<string>();
       for (const path of r.reads) reads.add(path);
       this.reads.set(at, reads);
     }
-    this.changes = new Map();
-    for (const c of claim.changes) this.changes.set(c.from, [...(this.changes.get(c.from) ?? []), ...c.paths]);
-  }
-  /**
-   * Whether the claim's commit keeps a check's result from an earlier commit: the claim names the change, and no
-   * changed path is an input of the check. A path is an input when the check declares none, matches one of its
-   * globs, was read by its runs there, is a `SHARED` manifest, or matches no glob any check on the claim declares.
-   */
-  private carry(c: ClaimCheck, from: string): boolean {
-    const key = `${c.check}\0${from}`;
-    let carries = this.carries.get(key);
-    if (carries === undefined) {
-      carries = this.declaredCarry(c, from) && !this.readChanged(c, from).length;
-      this.carries.set(key, carries);
+    for (const { from, paths } of claim.changes) {
+      const changed = this.changes.get(from) ?? [];
+      for (const path of paths) changed.push(path);
+      this.changes.set(from, changed);
     }
-    return carries;
   }
   /** The change from `from` is named and touches no declared input of the check, nor a path no check declares. */
   private declaredCarry(c: ClaimCheck, from: string): boolean {
@@ -163,7 +157,7 @@ class Selection {
   /** The changed paths, in order, that runs of the check on `from` read. */
   private readChanged(c: ClaimCheck, from: string): string[] {
     const reads = this.reads.get(`${c.check}\0${from}`);
-    return reads ? sorted(this.changes.get(from) ?? []).filter((p) => reads.has(p)) : [];
+    return reads ? sorted((this.changes.get(from) ?? []).filter((p) => reads.has(p))) : [];
   }
   private isCovered(path: string): boolean {
     let covered = this.covered.get(path);
@@ -173,44 +167,40 @@ class Selection {
     }
     return covered;
   }
-  /** A run whose key matches its check and whose evidence is kept. */
-  private keyed(c: ClaimCheck, r: Run): boolean {
-    return r.check === c.check && r.outcome !== 'uncounted' && (!r.timing || r.timing.outcome === 'counts') && r.digest === c.digest
-      && sameMap(r.environment, c.environment) && sameMap(r.tools, c.tools) && r.kept;
-  }
-  /** A check's runs on the claim's commit whose timing report says they can't count (#87): INVALID, or a reading. */
-  untimed(c: ClaimCheck): Run[] {
-    return this.runs.filter((r) => r.timing && r.timing.outcome !== 'counts' && r.commit === this.claim.commit && r.check === c.check && r.digest === c.digest);
-  }
-  /** Why each of a check's uncounted runs on the claim's commit doesn't count, where it says. */
-  uncounted(c: ClaimCheck): string[] {
-    return this.runs.flatMap((r) => (r.outcome === 'uncounted' && r.uncounted_because && r.commit === this.claim.commit && r.check === c.check && r.digest === c.digest ? [r.uncounted_because] : []));
-  }
-  /** A check's counted runs: its key matches, its evidence is kept, and it ran on the claim's commit or carries. */
-  counted(c: ClaimCheck): Run[] {
-    return this.runs.filter((r) => this.keyed(c, r) && (r.commit === this.claim.commit || this.carry(c, r.commit)));
-  }
-  /**
-   * Why the check's result is stale: results its declarations would carry from earlier commits are withdrawn,
-   * because runs of it there read paths the changes touched, and no run of it on the claim's commit counts yet.
-   * Null otherwise. Its inputs changed, so it runs again on the claim's commit.
-   */
-  stale(c: ClaimCheck): string | null {
-    if (this.counted(c).some((r) => r.commit === this.claim.commit)) return null;
+  select(c: ClaimCheck): { runs: Run[]; rejected: Run[]; stale: string | null } {
+    const runs: Run[] = [];
+    const rejected: Run[] = [];
+    const carries = new Map<string, boolean>();
     const withdrawn = new Map<string, { runs: string[]; paths: string[] }>();
-    for (const r of this.runs) {
-      if (r.commit === this.claim.commit || !this.keyed(c, r) || !this.declaredCarry(c, r.commit)) continue;
-      const paths = this.readChanged(c, r.commit);
-      if (paths.length) withdrawn.set(r.commit, { runs: [...(withdrawn.get(r.commit)?.runs ?? []), r.run], paths });
+    for (const r of this.byCheck.get(c.check) ?? []) {
+      if (r.digest !== c.digest) continue;
+      if (r.outcome === 'uncounted' || (r.timing && r.timing.outcome !== 'counts')) {
+        if (r.commit === this.claim.commit) rejected.push(r);
+        continue;
+      }
+      if (!r.kept || !sameMap(r.environment, c.environment) || !sameMap(r.tools, c.tools)) continue;
+      if (r.commit === this.claim.commit) {
+        runs.push(r);
+        continue;
+      }
+      if (!carries.has(r.commit)) {
+        const declared = this.declaredCarry(c, r.commit);
+        const paths = declared ? this.readChanged(c, r.commit) : [];
+        carries.set(r.commit, declared && !paths.length);
+        if (paths.length) withdrawn.set(r.commit, { runs: [], paths });
+      }
+      if (carries.get(r.commit)) runs.push(r);
+      else withdrawn.get(r.commit)?.runs.push(r.run);
     }
-    if (!withdrawn.size) return null;
+
+    if (!withdrawn.size || runs.some((r) => r.commit === this.claim.commit)) return { runs, rejected, stale: null };
     const why = [...withdrawn].sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([commit, w]) => `its runs on ${commit} read ${w.paths.join(', ')}, which changed, so ${w.runs.join(', ')} no longer carry`);
-    return `stale: ${why.join('; ')}; it runs again on ${this.claim.commit}`;
+    return { runs, rejected, stale: `stale: ${why.join('; ')}; it runs again on ${this.claim.commit}` };
   }
   /** The newest passed run of a check with journey steps, on any commit. */
   lastPass(check: string): Run | undefined {
-    return this.runs.filter((r) => r.check === check && r.outcome === 'passed' && r.steps).at(-1);
+    return this.byCheck.get(check)?.findLast((r) => r.outcome === 'passed' && r.steps);
   }
 }
 
@@ -223,9 +213,9 @@ export function selectReruns(claim: ClaimInput): { rerun: string[]; kept: Record
   const rerun: string[] = [];
   const kept: Record<string, string[]> = {};
   for (const c of claim.checks) {
-    const runs = sel.counted(c);
+    const { runs, stale } = sel.select(c);
     if (runs.length) kept[c.check] = runs.map((r) => r.run);
-    if (!runs.length || sel.stale(c) !== null) rerun.push(c.check);
+    if (!runs.length || stale !== null) rerun.push(c.check);
   }
   return { rerun, kept };
 }
@@ -270,13 +260,11 @@ const stood = (r: Run): string => (r.reading ? `, where it stood: ${r.reading.qu
 
 function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
   const id = c.check;
-  const runs = sel.counted(c);
+  const { runs, rejected, stale } = sel.select(c);
   const need = runsNeeded(c);
   const needed = need.ok ? need.needed : 0;
   const base = baseFailed(claim, c);
   const passes = runs.filter((r) => r.outcome === 'passed' && r.tests_run > 0);
-  // A mark, not a row: the withdrawn runs don't count, and the check runs again on the claim's commit.
-  const stale = c.state === 'never_started' ? null : sel.stale(c);
   const rows: Row[] = [];
   const row = (result: Result, reason: string, item = reason, closes = item, unblock?: string): void => {
     rows.push({ result, reason: `${id}: ${reason}`, item, closes, ...(unblock === undefined ? {} : { unblock }) });
@@ -320,16 +308,18 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
       row('INVALID', `two records of ${run} differ (${sorted(outcomes).join(', ')}), so neither counts`, 'two records of one run ID differ', 'one record per run ID');
     }
     for (const reason of unique(runs.flatMap((r) => (r.contract?.outcome === 'INVALID' ? r.contract.reasons : [])))) row('INVALID', reason);
-    for (const r of sel.untimed(c)) {
-      const timing = r.timing!;
+    const uncounted = new Set<string>();
+    for (const r of rejected) {
+      if (!runs.length && r.outcome === 'uncounted' && r.uncounted_because) uncounted.add(r.uncounted_because);
+      const timing = r.timing;
+      if (!timing || timing.outcome === 'counts') continue;
       const reasons = timing.reasons.length ? timing.reasons : [`timing report ${timing.outcome} with no reasons from ${r.run}`];
       for (const reason of reasons) {
         if (timing.outcome === 'INVALID') row('INVALID', reason);
         else row('INCONCLUSIVE', `a reading, not a timing: ${reason}`);
       }
     }
-    // A check whose only runs are uncounted, each saying why, has nothing more to wait for: INCONCLUSIVE, naming why.
-    if (!runs.length) for (const why of unique(sel.uncounted(c))) row('INCONCLUSIVE', `uncounted: ${why}`);
+    for (const why of uncounted) row('INCONCLUSIVE', `uncounted: ${why}`);
     // An INVALID report makes its check INVALID whether or not it gives reasons.
     const silent = runs.filter((r) => r.contract?.outcome === 'INVALID' && !r.contract.reasons.length).map((r) => r.run);
     if (silent.length) row('INVALID', `contract report INVALID with no reasons from ${silent.join(', ')}`, 'a contract report is INVALID with no reasons');
@@ -403,7 +393,7 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
     check: c, rows, runs, fails, short, inherits: inherited, base, unblocks: rows.flatMap((r) => (r.result === outcome && r.unblock !== undefined ? [r.unblock] : [])),
     result: {
       check: id, outcome, reasons, counted: runs.map((r) => r.run), clean: passes.length, needed,
-      inherited: inherited && outcome === 'BLOCKED', never_started: c.state === 'never_started', stale,
+      inherited: inherited && outcome === 'BLOCKED', never_started: c.state === 'never_started', stale: c.state === 'never_started' ? null : stale,
     },
   };
 }
