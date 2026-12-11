@@ -1,6 +1,6 @@
 //! The rewrite (canvas primitives: Logic: sandbox), once at check and the same on every machine:
 //! every float result or arithmetic lane that is NaN becomes the one canonical NaN; each block charges
-//! its instructions' [`units`] to the fuel, and each `memory.fill` and `memory.copy` one more a byte;
+//! its instructions' units to the fuel, and each `memory.fill` and `memory.copy` one more a byte;
 //! each call charges its frame's height to the stack, 8 bytes a parameter, local and value-stack slot
 //! plus 64; `memory.grow` traps; and the start function becomes the export `sandbox.start`. The
 //! rewritten bytes, by hash, are what runs, so a trap lands at the same function and offset in
@@ -738,28 +738,50 @@ fn store(op: &Operator<'_>) -> Option<(u64, u32, ValType)> {
     Some((m.offset, size, t))
 }
 
-pub fn units(op: &Operator<'_>) -> u32 {
+fn units(op: &Operator<'_>) -> u32 {
     use Operator::*;
     if classify(op).0 != "simd" {
         return 1;
     }
     let class = match op {
-        F32x4Div | F64x2Div | F32x4Sqrt | F64x2Sqrt => 3,
-        I64x2Mul
-        | I8x16Popcnt
-        | I8x16Swizzle
-        | I8x16Shuffle { .. }
-        | I32x4TruncSatF32x4U
-        | I32x4TruncSatF64x2UZero
-        | F32x4ConvertI32x4U
-        | F64x2ConvertLowI32x4U => 2,
+        I64x2Mul => 3,
+        I8x16Splat
+        | I16x8Splat
+        | I32x4Splat
+        | I64x2Splat
+        | F32x4Splat
+        | F64x2Splat
+        | I8x16ExtractLaneS { .. }
+        | I8x16ExtractLaneU { .. }
+        | I16x8ExtractLaneS { .. }
+        | I16x8ExtractLaneU { .. }
+        | I32x4ExtractLane { .. }
+        | I64x2ExtractLane { .. }
+        | F32x4ExtractLane { .. }
+        | F64x2ExtractLane { .. }
+        | I8x16ReplaceLane { .. }
+        | I16x8ReplaceLane { .. }
+        | I32x4ReplaceLane { .. }
+        | I64x2ReplaceLane { .. }
+        | F32x4ReplaceLane { .. }
+        | F64x2ReplaceLane { .. }
+        | I8x16Bitmask
+        | I16x8Bitmask
+        | I32x4Bitmask
+        | I64x2Bitmask
+        | I8x16AllTrue
+        | I16x8AllTrue
+        | I32x4AllTrue
+        | I64x2AllTrue
+        | V128AnyTrue => 2,
+        I32x4DotI16x8S => 1,
         _ if lane_result(op) != 0 => 1,
         _ => 0,
     };
     SIMD_UNITS[class]
 }
 
-pub const SIMD_UNITS: [u32; 4] = [1, 1, 1, 1];
+const SIMD_UNITS: [u32; 4] = [1, 2, 3, 9];
 
 fn weighted(ops: &[Operator<'_>]) -> Vec<u32> {
     if ops.iter().all(|o| units(o) == 1) {
