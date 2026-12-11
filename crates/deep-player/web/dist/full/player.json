@@ -2,12 +2,12 @@
   "wasm_bindgen": "0.2.129",
   "set": "full",
   "files": {
-    "player.js": "700553f12a622747579bfa910a5978aa125bc3f57d75d8d00e2a8b991e3ab952",
-    "player_bg.wasm": "bf07444330542e05737938f72d09c6453e259cd9793998d47098a4be60f7e0ce"
+    "player.js": "bbe4370ea7393a5c4d34cd6f8ccca7e8c064814f3798fa338ad7d231510f00cc",
+    "player_bg.wasm": "c020708a98c54ed1df718cad0c9b1dbc1c44234ccc601e369096d8d2c37c7882"
   },
   "core_version": "0.0.0",
-  "set_digest": "fd20e445a93a9bf96f1fc535e4e586a1d682822d1b22750535199a669438eabb",
-  "runtime_digest": "7371ec3795e2d8bb7a088f67a0ed52b3f2e03162e6244ba5e01cc26585edca40",
+  "set_digest": "92ed1f648883b8e700cb7409d0ae4f6620c40ce68b6360e4dcaf3baf119be6a3",
+  "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "modules": [
     "building",
     "cells",
