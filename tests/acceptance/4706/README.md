@@ -34,8 +34,9 @@ GitHub-hosted `windows-11-arm` runner), which runs the same commands.
   `reads.rs`.
 - It stops only the hubs it started, by PID: the first hub of the second test by the PID its `hub.health` names, the rest
   through `cleanup`. Nothing is stopped by name or port.
-- Every missing thing fails with `BLOCKED` at the start of its message; nothing skips. Off Windows all four tests read
-  BLOCKED, the wrong programs too (checked on a Mac).
+- Every missing thing fails with `BLOCKED` at the start of its message; nothing skips. Off Windows all four tests should
+  read BLOCKED, the wrong programs too, since each starts with `requireWindows`; that check wasn't run (on the Mac it was
+  tried on, no test grant came within its wait, so it is INCONCLUSIVE).
 
 ## What the suite assumes of the account it runs as
 
