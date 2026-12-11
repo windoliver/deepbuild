@@ -634,6 +634,13 @@ export class Core {
           return playedCheck(spec as DocSpec, {
             modules: async () => (((await this.canvasSide.canvasCall({ call: 'registry' })).modules ?? []) as unknown[]).map((m) => String(isObj(m) ? m.name : m)),
             run: (play) => kinds.run(play, { checkout, deadline, now: this.now }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop }),
+            blocked: async (ask) => {
+              const [owner] = (await this.raw(`SELECT session_id FROM claims WHERE id = ?`, [run.claim.slice('claim:'.length)])) as { session_id: string | null }[];
+              const session = owner?.session_id ?? undefined;
+              const by = session ? { session, agent: this.state.sessions.get(session)?.agent ?? 'claude-code' } : {};
+              await this.asks.raise(this.connection('core', by), 'check.unblock', { ...ask, deadline: this.now() + 2 * DAY, unblocks: [run.claim], proves: run.check })
+                .catch((error: unknown) => process.stderr.write(`deep hub: ${run.check}'s unblock ask wasn't raised: ${error instanceof Error ? error.message : String(error)}\n`));
+            },
           });
         }
         // A review reads the diff from the merge base to the claim's snapshot, both in the hub's object store, which
