@@ -83,8 +83,8 @@ export interface ClaimCheck {
  * be proven: at the base it sees what held when the definition was fixed. Files by their path in the checkout.
  */
 export interface StatePin { digests: string[]; files: Record<string, string>; pinned: Record<string, string> }
-/** How a claim's definition stands when its checks start (#322): locked; waiting for a lock on its way, which the hold waits for; pending with none; or held by a cause outside the code. */
-export type DefinitionState = 'locked' | 'waiting' | 'pending' | { blocked: string };
+/** How a claim's definition stands when its checks start (#322): locked; waiting for a lock on its way, which the hold waits for; pending with none yet; none, on a task no definition or prompt opened, judged on the spec alone; or held by a cause outside the code. */
+export type DefinitionState = 'locked' | 'waiting' | 'pending' | 'none' | { blocked: string };
 /**
  * A green stop's loop reading beside its background work (#965): its session, the origin of the prompt that opened its
  * turn, the soonest wake-up or cron job due, and what starts its checks whatever the loop does: a claim the agent made
@@ -876,7 +876,7 @@ export class GateRunner {
   // A definition still to lock stands as a pending check, so the claim never passes on the spec alone; one held by a
   // cause outside the code, such as the plan window at your reserve, as a check missing it, so the claim is BLOCKED.
   private definitionEntry(claim: Claim, definition: DefinitionState, snapshot: string): void {
-    if (definition === 'locked') return;
+    if (definition === 'locked' || definition === 'none') return;
     const check: ClaimCheck = { check: DEFINITION, approved: null, command: DEFINITION, covers: [], depth: 'unit', on_base: 'passes', asserts: [], holds: false };
     if (definition === 'pending' || definition === 'waiting') claim.entries.set(DEFINITION, { check, claim: claim.claim, commit: snapshot, lane: 'fast', runs: [], base: null, outcome: null, running: true, stale: false });
     else {

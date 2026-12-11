@@ -399,6 +399,42 @@ pub fn interfaces() -> Vec<(String, String, Value)> {
         .collect()
 }
 
+pub fn recorded_check(pack: &Value, held: &Map<String, Value>) -> Option<Value> {
+    let same = |p: &Value| {
+        ["name", "version", "origin", "libs", "interfaces"]
+            .iter()
+            .all(|k| p[*k] == pack[*k])
+    };
+    if pack["programs"].as_object().is_some_and(|p| !p.is_empty()) {
+        return None;
+    }
+    let at = packs().iter().position(same)?;
+    let own = PACKS[at]
+        .1
+        .iter()
+        .map(|(_, b)| deep_canvas_sandbox::rewrite::hash(b));
+    if own.clone().any(|sha| !held.contains_key(&sha))
+        || held.iter().any(|(sha, b)| assets().get(sha) != Some(b))
+    {
+        return None;
+    }
+    let recorded: Value = serde_json::from_str(JUDGED).ok()?;
+    let judged = recorded.get(format!(
+        "{}@{}",
+        pack["name"].as_str()?,
+        pack["version"].as_str()?
+    ))?;
+    let interfaces = parsed()[at]
+        .interfaces
+        .values()
+        .map(|i| {
+            Some(json!({"name": i.name, "label": i.label, "digest": i.digest,
+                        "judged": judged.get(&i.label)?}))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!({"ok": true, "interfaces": interfaces}))
+}
+
 pub fn judged_now() -> Value {
     let mut out = Map::new();
     for p in packs() {
@@ -460,6 +496,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_first_party_pack_takes_its_recorded_check_only_with_its_own_bytes() {
+        let pack = super::packs()
+            .iter()
+            .find(|p| p["name"] == "behave")
+            .unwrap();
+        let held = super::assets().clone();
+        let checked = super::recorded_check(pack, &held).expect("behave@1.0.0's recorded check");
+        let labels: Vec<&str> = (checked["interfaces"].as_array().unwrap().iter())
+            .map(|i| i["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["bt@1", "perceive.lib@1"]);
+        assert!(checked["interfaces"][0]["judged"]
+            .as_array()
+            .is_some_and(|j| j.len() == 3));
+        let mut changed = held.clone();
+        let sha = pack["libs"]["behave.tree@1.0.0"]["asset"].as_str().unwrap();
+        changed.insert(sha.into(), serde_json::json!("AAAA"));
+        assert_eq!(super::recorded_check(pack, &changed), None);
+        let mut missing = held.clone();
+        missing.remove(sha);
+        assert_eq!(super::recorded_check(pack, &missing), None);
+        let mut other = pack.clone();
+        other["libs"]["behave.tree@1.0.0"]["exports"] = serde_json::json!(["bt_init"]);
+        assert_eq!(super::recorded_check(&other, &held), None);
+        let mut programmed = pack.clone();
+        programmed["programs"] = serde_json::json!({"step": {"asset": sha, "fixtures": [sha]}});
+        assert_eq!(super::recorded_check(&programmed, &held), None);
     }
 
     /// Each asset a first-party pack's manifest lists is held here, at its sha256, and nothing else is.

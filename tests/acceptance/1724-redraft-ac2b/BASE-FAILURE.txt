@@ -1,0 +1,18 @@
+Base a636fdc718: NOT RUN.
+
+Why: this worktree has no node_modules, no built CLI (packages/cli/dist/main.js) and no target/debug/deep-hook or
+target/{debug,release}/deep-show. The run needs npm ci, the workspace build and two cargo builds under scripts/lease,
+then a throttled vitest run of two live-hub tests with GPU render-backs; that does not fit the job's 30 minutes.
+The typecheck (tsc -p tests/acceptance/1724-redraft-ac2b/tsconfig.json) was not run either: no node_modules.
+
+Expected at the base, from reading its code (not proven): the first test fails. The handed definition's requirements
+name spec checks by name, which the base covers only through drafted check files (stop-judging.ts runClaim: a
+requirement is covered by a definition check whose name equals its `check`), so the claim's verdict is not PASS
+from the three spec runs alone. Whether the twin test fails at the base, and at which step, is unknown until run.
+
+To run:
+  npm ci
+  scripts/lease npm run build --workspaces
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -q -p deep-hook
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -q -p deep-show
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1724-redraft-ac2b --no-file-parallelism --testTimeout=1200000

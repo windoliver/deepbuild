@@ -68,10 +68,12 @@ export interface KindsOptions {
   /** The evidence store's root, whose catalogs a catalog kind's spec carries (#194). */
   evidence?: string;
   jobs?(): { list(): Record<string, unknown>; run(args: Record<string, unknown>, caller?: string): Promise<Record<string, unknown>> } | undefined;
+  shipped?(plugin: string): Promise<void>;
 }
 export interface CheckKinds {
   list(): { kind: string; routes: string[] }[];
   reaches(kind: string, route: 'spec' | 'definition' | 'pr' | 'number'): boolean;
+  plugin(kind: string): string | undefined;
   deadline(kind: string): number;
   definitionSpec(bytes: Uint8Array): CheckSpec | undefined;
   claimChecks(words: string, cwd: string, base: string, sample: string | null): Promise<{ check: ClaimCheck; spec: CheckSpec }[]>;

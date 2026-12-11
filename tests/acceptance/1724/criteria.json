@@ -1,0 +1,27 @@
+[
+  {
+    "n": 1,
+    "id": "#1724.35652ea7",
+    "text": "The scene run completes with every call answered without `isError`. Each render-back's most common color covers under 60% of its snapshot, and the patched item's `visible` box moves the way the patch says. On the merge base it fails at the first call answered with `isError` or a refusal, naming the call."
+  },
+  {
+    "n": 2,
+    "id": "#1724.49880eed",
+    "text": "The claim's verdict is PASS from the three checks' runs alone, and a planted twin of the document with an item floating 0.2 m above the slab makes `geometry.audit` FAIL and the verdict FAIL, naming the item."
+  },
+  {
+    "n": 3,
+    "id": "#1724.2ba10ffd",
+    "text": "The run raises no ask, and its record holds no event written by `you`; a planted run that answers itself through an ask fails, naming the ask."
+  },
+  {
+    "n": 4,
+    "id": "#1724.c899d04b",
+    "text": "The game run reads BLOCKED with one unblock ask naming #171 while the build lacks `logic`. Once it has `logic`, it reads PASS only on #1164's board end state and the bot's playtest runs, each replayed."
+  },
+  {
+    "n": 5,
+    "id": "#1724.62872105",
+    "text": "The run's readings (calls, refusals, rounds, tokens) are kept as evidence by hash, and never pass or fail it."
+  }
+]

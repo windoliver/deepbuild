@@ -150,6 +150,7 @@ class Kinds {
   }
   /** Whether a gate run may name `kind` by `route`. */
   reaches(kind: string, route: Route): boolean { return this.held.get(kind)?.routes.includes(route) ?? (route === 'definition' && kind in PLUGIN_KINDS); }
+  plugin(kind: string): string | undefined { return this.held.has(kind) ? undefined : PLUGIN_KINDS[kind]; }
   /** The deadline a kind's run gets when its check names none: its budget's time. */
   deadline(kind: string): number { return this.held.get(kind)?.fill.budget?.time_ms ?? (kind in PLUGIN_KINDS ? PLUGIN_MS : 0); }
 
@@ -252,6 +253,7 @@ class Kinds {
     const held = this.held.get(spec.kind);
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
+      await this.o.shipped?.(plugin);
       const given = await withImports(withCatalogs(spec, this.o.evidence), this.o);
       if (!('kind' in given)) return given;
       const ran = await this.o.extensions()?.runCheck(spec.kind, given, ctx);

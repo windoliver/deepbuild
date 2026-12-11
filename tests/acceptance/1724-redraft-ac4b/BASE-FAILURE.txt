@@ -1,0 +1,18 @@
+Base commit: 1c55869618 (main's head, the merge base)
+Command: NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1724-redraft-ac4b --no-file-parallelism --testTimeout=5400000
+
+Result: NOT RUN at the base.
+
+Why: the job had 30 minutes, and this worktree held no builds: no node_modules, no packages/*/dist, no target folder.
+A run needs npm ci and npm run build --workspaces, cargo build of deep-hook, two fresh deep-show builds (with and
+without logic, each in its own target folder, as the tests make them) and two wasm builds of #1164's rules program, then
+three live-hub game runs. On a shared, loaded Mac those builds alone take far longer than the budget, so none was
+started. Nothing here is proven at the base: each of the three tests is unrun, neither PASS nor FAIL.
+
+What a base run is expected to show (unverified): the tests stop no earlier than their own setup, BLOCKED where a build
+is missing, and otherwise at the first contract the base lacks (README: Contracts), naming it.
+
+What did run at the base, after npm ci (under scripts/lease):
+- node node_modules/typescript/bin/tsc -p tests/acceptance/1724-redraft-ac4b/tsconfig.json: exit 0, no errors.
+- PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/repo-rules.mjs: "PASS secrets", and no line names this folder
+  (it exits 1 on one BLOCKED line that is not this folder's: physics-build, with target/debug/deep-physics not built).

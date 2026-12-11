@@ -1737,9 +1737,9 @@ class Host implements ExtensionHost {
         const at = typeof target === 'string' ? target.lastIndexOf('@') : -1;
         const rev = at > 0 ? Number((target as string).slice(at + 1)) : NaN;
         if (typeof target !== 'string' || !Number.isSafeInteger(rev) || rev < 0) throw Error('deep.canvas.play takes "<doc>@<rev>" first');
-        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at))) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
-        const r = (isPlain(run) ? run : {}) as Record<string, unknown>;
         const running = this.plays.get(ext);
+        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at)) && running?.input?.piece !== target) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
+        const r = (isPlain(run) ? run : {}) as Record<string, unknown>;
         const input = running?.input;
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);

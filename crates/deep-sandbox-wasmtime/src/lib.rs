@@ -295,7 +295,7 @@ impl Program {
         Program::kept_on(bytes, pages, faults, written, Tier::Optimized)
     }
 
-    pub(crate) fn kept_on(
+    pub fn kept_on(
         bytes: &[u8],
         pages: Option<u64>,
         faults: Faults,
