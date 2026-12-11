@@ -16,8 +16,8 @@ const RANGE: [f64; 2] = [0.0, 10.0];
 const RAMP_EXPRESSION: &str = "(position.x + 10) / 2";
 const STRONG_DIFFERENCE: u8 = 64;
 
-fn folder() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deep-5328-{}", std::process::id()));
+fn folder(call: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("deep-5328-{call}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the test's folder");
     dir
 }
@@ -81,6 +81,17 @@ fn view3d(dir: &Path, name: &str, doc: &Value, assets: Value) -> Value {
            "capture": [0], "targets": ["final"], "assets": assets})
 }
 
+fn host(dir: &Path, name: &str, doc: &Value, assets: Value) -> Value {
+    let path = dir.join(format!("{name}.json"));
+    std::fs::write(&path, doc.to_string()).expect("the document is written");
+    let look: Value =
+        serde_json::from_str(include_str!("../../deep-canvas-marks/looks/clean.json"))
+            .expect("the clean look");
+    let doc_look = deep_canvas_effects::particles::neutral_look(doc);
+    json!({"call": "host", "kind": "return_card", "doc": path, "look": look, "doc_look": doc_look,
+           "size": SIZE, "frames": 1, "capture": [0], "targets": ["final"], "assets": assets})
+}
+
 fn run(dir: &Path, calls: Value) -> Vec<Value> {
     let line = json!({"out": dir, "calls": calls}).to_string();
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
@@ -124,9 +135,10 @@ fn strongly_different(a: &[u8], b: &[u8]) -> usize {
         .count()
 }
 
-#[test]
-fn a_heightmap_plate_in_view3d_reads_its_png_from_the_calls_assets_and_draws_its_heights() {
-    let dir = folder();
+type Call = fn(&Path, &str, &Value, Value) -> Value;
+
+fn ramp_frames(name: &str, call: Call) -> [Vec<u8>; 3] {
+    let dir = folder(name);
     let (sha, file) = ramp_heightmap(&dir);
     let license = json!({"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true,
                          "credit": "Made by the #5328 test."});
@@ -139,13 +151,17 @@ fn a_heightmap_plate_in_view3d_reads_its_png_from_the_calls_assets_and_draws_its
     let mut held = serde_json::Map::new();
     held.insert(sha, json!(file));
     let calls = json!([
-        view3d(&dir, "mapped", &mapped, Value::Object(held)),
-        view3d(&dir, "written", &written, json!({})),
-        view3d(&dir, "flat", &flat, json!({})),
+        call(&dir, "mapped", &mapped, Value::Object(held)),
+        call(&dir, "written", &written, json!({})),
+        call(&dir, "flat", &flat, json!({})),
     ]);
     let replies = run(&dir, calls);
-    let [mapped, written, flat] = [0, 1, 2].map(|k| reds(&dir, &replies[k]));
+    let frames = [0, 1, 2].map(|k| reds(&dir, &replies[k]));
     let _ = std::fs::remove_dir_all(&dir);
+    frames
+}
+
+fn assert_the_heightmap_draws_the_ramp([mapped, written, flat]: [Vec<u8>; 3]) {
     assert!(
         strongly_different(&written, &flat) > 100,
         "the ramp's silhouette is not the flat plate's"
@@ -155,4 +171,14 @@ fn a_heightmap_plate_in_view3d_reads_its_png_from_the_calls_assets_and_draws_its
         0,
         "the heightmap draws the ramp its samples give"
     );
+}
+
+#[test]
+fn a_heightmap_plate_in_view3d_reads_its_png_from_the_calls_assets_and_draws_its_heights() {
+    assert_the_heightmap_draws_the_ramp(ramp_frames("view3d", view3d));
+}
+
+#[test]
+fn a_heightmap_plate_in_a_host_reads_its_png_from_the_calls_assets_and_draws_its_heights() {
+    assert_the_heightmap_draws_the_ramp(ramp_frames("host", host));
 }
