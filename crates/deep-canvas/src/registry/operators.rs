@@ -1,4 +1,9 @@
+use serde_json::Value;
+
 use super::{Applies, Cost, Keyed, Operator, Per, Registrar, Run, StepRate};
+
+pub type AppliesIds = fn(&Value) -> std::collections::HashSet<String>;
+pub type AppliesIn<'a> = Box<dyn Fn(&str, &Value) -> bool + Send + Sync + 'a>;
 
 impl Registrar {
     pub fn operator(
@@ -15,6 +20,7 @@ impl Registrar {
             writes: writes.iter().map(|s| s.to_string()).collect(),
             per: Per::Item,
             applies: None,
+            applies_ids: None,
             run: None,
             step: None,
             rate: None,
@@ -30,6 +36,26 @@ impl Registrar {
 }
 
 impl Operator {
+    pub fn applies_ids(&mut self, ids: AppliesIds) -> &mut Self {
+        self.applies_ids = Some(ids);
+        self
+    }
+
+    pub fn filters_items(&self) -> bool {
+        self.applies.is_some() || self.applies_ids.is_some()
+    }
+
+    pub fn applies_in<'a>(&self, doc: &'a Value) -> AppliesIn<'a> {
+        match (self.applies_ids, self.applies) {
+            (Some(ids), _) => {
+                let ids = ids(doc);
+                Box::new(move |id, _| ids.contains(id))
+            }
+            (None, Some(applies)) => Box::new(move |id, item| applies(doc, id, item)),
+            (None, None) => Box::new(|_, _| true),
+        }
+    }
+
     pub fn document(&mut self) -> &mut Self {
         self.per = Per::Document;
         self

@@ -337,11 +337,11 @@ const CONVERT_FIXTURES = [
   { name: 'lwo3-panel', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('panel-lwo3.lwo') }, expect: {} },
 ];
 
-interface Imported { file?: string; report?: string; log?: string; failed?: string }
+interface Imported { file?: string; report?: string; log?: string; failed?: string; expect?: { dropped?: number } }
 function imports(spec: Spec & { imports?: Imported[] }): string[] {
   if (Array.isArray(spec.imports)) {
     if (!spec.imports.length) return ['asset.import: the check names no file to import'];
-    return spec.imports.flatMap((i) => (i.failed ? [i.failed] : importHolds(bytes(i.file), bytes(i.report), bytes(i.log))));
+    return spec.imports.flatMap((i) => (i.failed ? [i.failed] : importHolds(bytes(i.file), bytes(i.report), bytes(i.log), i.expect)));
   }
   if (!spec.outputs?.report) return ['asset.import: no import ran, so nothing was parsed'];
   return importHolds(bytes(spec.job?.inputs?.file), bytes(spec.outputs.report), bytes(spec.outputs.log));

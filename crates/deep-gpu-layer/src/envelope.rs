@@ -68,7 +68,6 @@ struct FixtureStub {
     gpu_bytes: u64,
 }
 
-/// The test meter: each fixture's frames and the process readings.
 struct Stub {
     fixtures: BTreeMap<String, FixtureStub>,
     seek_ms: f64,

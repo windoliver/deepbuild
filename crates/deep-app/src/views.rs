@@ -34,6 +34,7 @@ mod layout;
 mod read;
 mod regions;
 mod rules_page;
+mod sidebar_rows;
 mod terminal;
 use decided_page::decided_page;
 use keyboard::{item_at, keyboard_id};
@@ -41,6 +42,7 @@ pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
 use rules_page::rules_page;
+pub use sidebar_rows::SidebarRows;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -484,41 +486,6 @@ struct Renaming {
     _entered: Subscription,
 }
 
-/// The sidebar's open session, drawn in the selected fill with a bar at its leading edge, and the one keyboard focus
-/// is on, drawn with the focus ring (#1003). Each is a session, not a row, so a row that moves keeps them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SidebarRows {
-    pub selected: Option<String>,
-    pub focused: Option<String>,
-}
-
-impl SidebarRows {
-    /// `key` over the sidebar's `sessions` in their order: up and down move the focus ring a row, return or space
-    /// opens the focused session. Whether it changed anything.
-    pub fn key(&mut self, key: &str, sessions: &[String]) -> bool {
-        let Some(last) = sessions.len().checked_sub(1) else {
-            return false;
-        };
-        let at = self
-            .focused
-            .as_ref()
-            .and_then(|f| sessions.iter().position(|s| s == f));
-        let to = match key {
-            "down" => at.map_or(0, |i| (i + 1).min(last)),
-            "up" => at.map_or(0, |i| i.saturating_sub(1)),
-            "enter" | "space" if at.is_some() => {
-                let changed = self.selected != self.focused;
-                self.selected = self.focused.clone();
-                return changed;
-            }
-            _ => return false,
-        };
-        let changed = at != Some(to);
-        self.focused = Some(sessions[to].clone());
-        changed
-    }
-}
-
 thread_local! {
     static SIDEBAR_ROWS: std::cell::Cell<(Option<usize>, Option<usize>)> = const { std::cell::Cell::new((None, None)) };
 }
@@ -663,6 +630,7 @@ impl Shipped {
                         || row.project.to_lowercase().starts_with(&words)
                 }) {
                     self.rows.focused = Some(row.id.clone());
+                    self.rows.pointer = false;
                 }
             }
             _ => return,
@@ -814,6 +782,7 @@ impl Shipped {
             self.rows = SidebarRows {
                 selected: id(selected),
                 focused: id(focused),
+                pointer: false,
             };
             if self.rows.focused.is_some() {
                 window.focus(&self.focus_handle, cx);
@@ -1057,6 +1026,7 @@ impl Shipped {
         self.rows = SidebarRows {
             selected: Some(id.to_owned()),
             focused: Some(id.to_owned()),
+            pointer: true,
         };
         window.focus(&self.focus_handle, cx);
         #[cfg(feature = "plant-row-skips-open")]
@@ -1623,31 +1593,33 @@ fn project_heading(
     id: &str,
     title: &str,
     focused: Option<&str>,
+    pointer: bool,
     chrome: &chrome::Chrome,
     cx: &mut Context<Shipped>,
 ) -> ObservedElement<Stateful<Div>> {
     let name = id.strip_prefix("heading:").unwrap_or(id);
     let project = crate::list::project_id((name != "none").then_some(name));
     let row = format!("project:{project}");
-    let ringed = focused == Some(row.as_str());
+    let keys = focused == Some(row.as_str());
     let address = Address::new(crate::address::Place::Project, &project);
     let s = sizes();
     list_heading(id, title, None).child(
         observed(ElementId::Name(row.clone().into()))
             .role(Role::Button)
             .aria_label(title.to_owned())
-            .when(ringed, |row| row.aria_active_descendant())
+            .when(keys, |row| row.aria_active_descendant())
             .absolute()
             .inset_0()
             .rounded(s.radius)
-            .border(s.ring)
-            .border_color(if ringed {
+            .border(chrome.ring)
+            .border_color(if keys && !pointer {
                 chrome.focus
             } else {
                 chrome.focus.opacity(0.)
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.rows.focused = Some(row.clone());
+                this.rows.pointer = true;
                 window.focus(&this.focus_handle, cx);
                 crate::open::open(&address, window, cx).ok();
                 cx.notify();
@@ -1675,6 +1647,7 @@ pub fn focus_list(window: &mut Window, cx: &mut App) {
                     .or(rows.first())
                     .map(|row| row.id.clone());
             }
+            list.rows.pointer = false;
             cx.notify();
         });
     }
@@ -2073,7 +2046,14 @@ impl Render for Shipped {
                                 }));
                             } else {
                                 drawn.push(
-                                    project_heading(id, title, focused.as_deref(), chrome, cx)
+                                    project_heading(
+                                        id,
+                                        title,
+                                        focused.as_deref(),
+                                        self.rows.pointer,
+                                        chrome,
+                                        cx,
+                                    )
                                         .into_any_element(),
                                 );
                             }
@@ -2091,6 +2071,7 @@ impl Render for Shipped {
                                 width: self.list_room.get().map(|area| area.width),
                             };
                             let mut drawn_row = plants.of(row, selected, ring, shape, now, window);
+                            drawn_row.ringed = ring && !self.rows.pointer;
                             drawn_row.place = place(n);
                             drawn.push(self.row_in_view(row, drawn_row, window, cx));
                         }
@@ -2118,6 +2099,7 @@ impl Render for Shipped {
                                         ElementId::Name(id.clone().into()),
                                         entry,
                                         words.clone(),
+                                        chrome.dark,
                                     )
                                     .h(s.space(4))
                                     .pl(s.space(2))
@@ -2167,7 +2149,7 @@ impl Render for Shipped {
                 // list, so the list is as wide as its rows and its inset.
                 page.bg(chrome.ground)
                     .border_r(s.hairline)
-                    .border_color(chrome.divider)
+                    .border_color(chrome.edge)
                     .track_focus(&self.focus_handle)
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                         this.hovered = *hovered;
@@ -2555,7 +2537,7 @@ impl Render for Shipped {
                 };
                 let reads = |id: &'static str, name: &str| {
                     let (entry, text) = reading(name);
-                    marked(id, entry, text)
+                    marked(id, entry, text, chrome.dark)
                 };
                 let card = Some(shown.clone())
                     .filter(|shown| *shown != task)
@@ -2747,6 +2729,7 @@ impl Render for Shipped {
                     "line-status",
                     &state,
                     format!("{task} · {}", state.text(now)),
+                    chrome.dark,
                 ))
                 .children(placed("line"))
             }

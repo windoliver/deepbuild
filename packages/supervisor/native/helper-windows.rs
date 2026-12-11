@@ -57,6 +57,25 @@ const SEMAPHORE_MODIFY_STATE: u32 = 0x0002;
 const PROCESS_DUP_HANDLE: u32 = 0x0040;
 const DUPLICATE_CLOSE_SOURCE: u32 = 1;
 const DUPLICATE_SAME_ACCESS: u32 = 2;
+const TOKEN_ADJUST_DEFAULT: u32 = 0x0080;
+const TOKEN_DEFAULT_DACL: u32 = 6;
+const DISABLE_MAX_PRIVILEGE: u32 = 0x1;
+const TH32CS_SNAPTHREAD: u32 = 4;
+const PROCESS_OR_THREAD_ALL_ACCESS: u32 = 0x001F_FFFF;
+const GENERIC_ALL: u32 = 0x1000_0000;
+const GENERIC_WRITE: u32 = 0x4000_0000;
+const GRANT_ACCESS: u32 = 1;
+const DENY_ACCESS: u32 = 3;
+const TRUSTEE_IS_SID: u32 = 0;
+const ACCESS_DENIED_ACE_TYPE: u8 = 1;
+const ACE_APPENDED: u32 = u32::MAX;
+const ERROR_INVALID_PARAMETER: u32 = 87;
+const CREATE_NEW: u32 = 1;
+const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+const MOVEFILE_REPLACE_EXISTING: u32 = 1;
+const SDDL_REVISION_1: u32 = 1;
+const KEEP_OUT_USAGE: &str = "helper keep-out <pid>";
+const WRITE_KEPT_USAGE: &str = "helper write-kept <path> < text";
 const POOL_USAGE: &str = "helper semaphore <name> <tokens> <pid> | take <name> <most> | give <name> <count> | drop <pid> <handle>";
 const TIDY_USAGE: &str = "helper tidy <pid> low|box <name> [--read|--write <path>]...";
 const JOB_USAGE: &str = "helper job <name> [--unread <path>]... -- <program> [argument ...]";
@@ -152,6 +171,57 @@ struct ProcessInformation {
     tid: u32,
 }
 
+#[repr(C)]
+struct ThreadEntry {
+    size: u32,
+    usage: u32,
+    tid: u32,
+    owner: u32,
+    base_priority: i32,
+    delta_priority: i32,
+    flags: u32,
+}
+
+#[repr(C)]
+struct Trustee {
+    multiple: *mut c_void,
+    operation: u32,
+    form: u32,
+    kind: u32,
+    sid: *mut c_void,
+}
+
+#[repr(C)]
+struct ExplicitAccess {
+    permissions: u32,
+    mode: u32,
+    inheritance: u32,
+    trustee: Trustee,
+}
+
+#[repr(C)]
+struct SecurityAttributes {
+    length: u32,
+    descriptor: *mut c_void,
+    inherit: i32,
+}
+
+#[repr(C)]
+struct AclHeader {
+    revision: u8,
+    unused: u8,
+    size: u16,
+    count: u16,
+    unused_too: u16,
+}
+
+#[repr(C)]
+struct AceHeader {
+    kind: u8,
+    flags: u8,
+    size: u16,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> Handle;
@@ -179,6 +249,12 @@ extern "system" {
     fn OpenSemaphoreW(access: u32, inherit: i32, name: *const u16) -> Handle;
     fn ReleaseSemaphore(semaphore: Handle, count: i32, previous: *mut i32) -> i32;
     fn DuplicateHandle(from: Handle, handle: Handle, to: Handle, made: *mut Handle, access: u32, inherit: i32, options: u32) -> i32;
+    fn Thread32First(snapshot: Handle, entry: *mut ThreadEntry) -> i32;
+    fn Thread32Next(snapshot: Handle, entry: *mut ThreadEntry) -> i32;
+    fn OpenThread(access: u32, inherit: i32, tid: u32) -> Handle;
+    fn WriteFile(file: Handle, bytes: *const u8, length: u32, written: *mut u32, overlapped: *mut c_void) -> i32;
+    fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+    fn DeleteFileW(name: *const u16) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -197,6 +273,12 @@ extern "system" {
     fn SetNamedSecurityInfoW(name: *const u16, kind: u32, information: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
     fn CreateRestrictedToken(token: Handle, flags: u32, disabled_count: u32, disabled: *mut SidAndAttributes, deleted_count: u32, deleted: *mut c_void, restricted_count: u32, restricted: *mut SidAndAttributes, made: *mut Handle) -> i32;
     fn CreateProcessAsUserW(token: Handle, application: *const u16, command: *mut u16, process: *mut c_void, thread: *mut c_void, inherit: i32, flags: u32, environment: *mut c_void, folder: *const u16, startup: *mut StartupInfo, made: *mut ProcessInformation) -> i32;
+    fn GetSecurityInfo(handle: Handle, kind: u32, info: u32, owner: *mut *mut c_void, group: *mut *mut c_void, dacl: *mut *mut c_void, sacl: *mut *mut c_void, descriptor: *mut *mut c_void) -> u32;
+    fn SetEntriesInAclW(count: u32, entries: *mut ExplicitAccess, old: *mut c_void, made: *mut *mut c_void) -> u32;
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(text: *const u16, revision: u32, descriptor: *mut *mut c_void, size: *mut u32) -> i32;
+    fn GetAce(acl: *mut c_void, index: u32, ace: *mut *mut c_void) -> i32;
+    fn AddAce(acl: *mut c_void, revision: u32, start: u32, aces: *mut c_void, length: u32) -> i32;
+    fn EqualSid(one: *mut c_void, other: *mut c_void) -> i32;
 }
 
 #[link(name = "userenv")]
@@ -322,14 +404,209 @@ fn restricted_to_your_own() -> Result<Handle, String> {
         let enabled = std::slice::from_raw_parts(&raw const listed.first, listed.count as usize).iter().filter(|group| group.attributes & SE_GROUP_ENABLED != 0 && group.attributes & SE_GROUP_INTEGRITY == 0);
         let mut sids: Vec<SidAndAttributes> = std::iter::once(user[0] as *mut c_void).chain(enabled.map(|group| group.sid)).chain(Some(sid_of(RESTRICTED_CODE)?)).map(|sid| SidAndAttributes { sid, attributes: 0 }).collect();
         let mut token: Handle = null_mut();
-        let made = CreateRestrictedToken(own, 0, 0, null_mut(), 0, null_mut(), sids.len() as u32, sids.as_mut_ptr(), &mut token);
+        let made = CreateRestrictedToken(own, DISABLE_MAX_PRIVILEGE, 0, null_mut(), 0, null_mut(), sids.len() as u32, sids.as_mut_ptr(), &mut token);
         let why = failed("CreateRestrictedToken");
         CloseHandle(own);
         if made == 0 {
             return Err(why);
         }
+        if let Err(why) = makes_objects_restricted_can_open(token) {
+            CloseHandle(token);
+            return Err(why);
+        }
         Ok(token)
     }
+}
+
+fn default_dacl(token: Handle) -> Result<Vec<u64>, String> {
+    unsafe {
+        let mut needed = 0u32;
+        GetTokenInformation(token, TOKEN_DEFAULT_DACL, null_mut(), 0, &mut needed);
+        let mut current = vec![0u64; (needed as usize).div_ceil(8).max(1)];
+        if GetTokenInformation(token, TOKEN_DEFAULT_DACL, current.as_mut_ptr().cast(), needed, &mut needed) == 0 {
+            return Err(failed("GetTokenInformation"));
+        }
+        Ok(current)
+    }
+}
+
+fn set_default_dacl(token: Handle, dacl: *mut c_void) -> Result<(), String> {
+    if unsafe { SetTokenInformation(token, TOKEN_DEFAULT_DACL, (&raw const dacl).cast(), std::mem::size_of::<*mut c_void>() as u32) } == 0 {
+        return Err(failed("SetTokenInformation"));
+    }
+    Ok(())
+}
+
+fn makes_objects_restricted_can_open(token: Handle) -> Result<(), String> {
+    let current = default_dacl(token)?;
+    let old = current[0] as *mut c_void;
+    if old.is_null() {
+        return Ok(());
+    }
+    let restricted = sid_of(RESTRICTED_CODE)?;
+    unsafe {
+        let header = &*old.cast::<AclHeader>();
+        let revision = u32::from(header.revision);
+        let mut kept = vec![0u64; usize::from(header.size).div_ceil(8)];
+        if InitializeAcl(kept.as_mut_ptr().cast(), u32::from(header.size), revision) == 0 {
+            return Err(failed("InitializeAcl"));
+        }
+        for index in 0..u32::from(header.count) {
+            let mut ace: *mut c_void = null_mut();
+            if GetAce(old, index, &mut ace) == 0 {
+                return Err(failed("GetAce"));
+            }
+            let head = &*ace.cast::<AceHeader>();
+            let denies_restricted = head.kind == ACCESS_DENIED_ACE_TYPE && EqualSid(ace.cast::<u8>().add(ACE_BYTES_BEFORE_SID as usize).cast(), restricted) != 0;
+            if !denies_restricted && AddAce(kept.as_mut_ptr().cast(), revision, ACE_APPENDED, ace, u32::from(head.size)) == 0 {
+                return Err(failed("AddAce"));
+            }
+        }
+        set_default_dacl(token, kept.as_mut_ptr().cast())
+    }
+}
+
+fn restricted_kept_out(old: *mut c_void, everything: u32) -> Result<*mut c_void, String> {
+    let entry = |mode: u32, sid: *mut c_void| ExplicitAccess { permissions: everything, mode, inheritance: 0, trustee: Trustee { multiple: null_mut(), operation: 0, form: TRUSTEE_IS_SID, kind: 0, sid } };
+    let mut entries = [entry(DENY_ACCESS, sid_of(RESTRICTED_CODE)?), entry(GRANT_ACCESS, sid_of(OWNER_RIGHTS)?)];
+    let mut made: *mut c_void = null_mut();
+    let status = unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_mut_ptr(), old, &mut made) };
+    if status != 0 {
+        return Err(format!("SetEntriesInAclW failed with Windows error {status}"));
+    }
+    Ok(made)
+}
+
+fn restricted_kept_out_of(object: Handle, what: &str) -> Result<(), String> {
+    unsafe {
+        let mut dacl: *mut c_void = null_mut();
+        let mut descriptor: *mut c_void = null_mut();
+        let read = GetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), &mut dacl, null_mut(), &mut descriptor);
+        if read != 0 {
+            return Err(format!("reading who may open {what} failed with Windows error {read}"));
+        }
+        let kept = restricted_kept_out(dacl, PROCESS_OR_THREAD_ALL_ACCESS);
+        LocalFree(descriptor);
+        let kept = kept?;
+        let set = SetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), kept, null_mut());
+        LocalFree(kept);
+        if set != 0 {
+            return Err(format!("keeping a run as you out of {what} failed with Windows error {set}"));
+        }
+    }
+    Ok(())
+}
+
+fn objects_it_makes_keep_restricted_out(process: Handle, pid: u32) -> Result<(), String> {
+    unsafe {
+        let mut token: Handle = null_mut();
+        if OpenProcessToken(process, TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, &mut token) == 0 {
+            return Err(failed(&format!("opening process {pid}'s token")));
+        }
+        let kept = default_dacl(token).and_then(|current| restricted_kept_out(current[0] as *mut c_void, GENERIC_ALL));
+        let set = kept.and_then(|kept| {
+            let set = set_default_dacl(token, kept);
+            LocalFree(kept);
+            set
+        });
+        CloseHandle(token);
+        set
+    }
+}
+
+fn threads_of(pid: u32) -> Result<Vec<u32>, String> {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if invalid(snapshot) {
+            return Err(failed("CreateToolhelp32Snapshot"));
+        }
+        let mut entry: ThreadEntry = std::mem::zeroed();
+        entry.size = std::mem::size_of::<ThreadEntry>() as u32;
+        let mut threads = Vec::new();
+        let mut more = Thread32First(snapshot, &mut entry);
+        while more != 0 {
+            if entry.owner == pid {
+                threads.push(entry.tid);
+            }
+            more = Thread32Next(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+        Ok(threads)
+    }
+}
+
+fn keep_out(pid: &str) -> Result<u8, String> {
+    let pid: u32 = pid.parse().map_err(|_| KEEP_OUT_USAGE.to_string())?;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | READ_CONTROL | WRITE_DAC, 0, pid);
+        if invalid(process) {
+            return Err(failed(&format!("opening process {pid}")));
+        }
+        let kept = objects_it_makes_keep_restricted_out(process, pid).and_then(|()| restricted_kept_out_of(process, &format!("process {pid}")));
+        CloseHandle(process);
+        kept?;
+        for tid in threads_of(pid)? {
+            let thread = OpenThread(READ_CONTROL | WRITE_DAC, 0, tid);
+            if invalid(thread) {
+                if GetLastError() == ERROR_INVALID_PARAMETER {
+                    continue;
+                }
+                return Err(failed(&format!("opening thread {tid} of process {pid}")));
+            }
+            let kept = restricted_kept_out_of(thread, &format!("thread {tid} of process {pid}"));
+            CloseHandle(thread);
+            kept?;
+        }
+    }
+    Ok(0)
+}
+
+fn spelled_sid(sid: *mut c_void) -> Result<String, String> {
+    unsafe {
+        let mut text: *mut u16 = null_mut();
+        if ConvertSidToStringSidW(sid, &mut text) == 0 {
+            return Err(failed("ConvertSidToStringSidW"));
+        }
+        let length = (0..).take_while(|&at| *text.add(at) != 0).count();
+        let spelled = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast());
+        Ok(spelled)
+    }
+}
+
+fn write_kept(path: &str) -> Result<u8, String> {
+    let mut text = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut text).map_err(|error| format!("reading what to write to {path}: {error}"))?;
+    let you = spelled_sid(token_user()?[0] as *mut c_void)?;
+    let rule = format!("D:P(D;;FA;;;{RESTRICTED_CODE})(A;;FA;;;{OWNER_RIGHTS})(A;;FA;;;{you})(A;;FA;;;SY)");
+    let scratch = format!("{path}.{}", std::process::id());
+    unsafe {
+        let mut descriptor: *mut c_void = null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(&rule).as_ptr(), SDDL_REVISION_1, &mut descriptor, null_mut()) == 0 {
+            return Err(failed("ConvertStringSecurityDescriptorToSecurityDescriptorW"));
+        }
+        let mut security = SecurityAttributes { length: std::mem::size_of::<SecurityAttributes>() as u32, descriptor, inherit: 0 };
+        let file = CreateFileW(wide(&scratch).as_ptr(), GENERIC_WRITE, 0, (&raw mut security).cast(), CREATE_NEW, FILE_ATTRIBUTE_NORMAL, null_mut());
+        let why = failed(&format!("making {scratch}, which no run as you reads"));
+        LocalFree(descriptor);
+        if invalid(file) {
+            return Err(why);
+        }
+        let mut written = 0u32;
+        let wrote = WriteFile(file, text.as_ptr(), text.len() as u32, &mut written, null_mut()) != 0 && written as usize == text.len();
+        let why = failed(&format!("writing {scratch}"));
+        CloseHandle(file);
+        if !wrote {
+            DeleteFileW(wide(&scratch).as_ptr());
+            return Err(why);
+        }
+        if MoveFileExW(wide(&scratch).as_ptr(), wide(path).as_ptr(), MOVEFILE_REPLACE_EXISTING) == 0 {
+            let why = failed(&format!("putting {scratch} in place as {path}"));
+            DeleteFileW(wide(&scratch).as_ptr());
+            return Err(why);
+        }
+    }
+    Ok(0)
 }
 
 fn run_in_job(name: &str, words: &[String]) -> Result<u8, String> {
@@ -379,24 +656,17 @@ fn as_one_argument(argument: &str) -> String {
 }
 
 fn container_of(name: &str) -> Result<(*mut c_void, String), String> {
+    let mut sid: *mut c_void = null_mut();
+    let named = wide(name);
     unsafe {
-        let mut sid: *mut c_void = null_mut();
-        let named = wide(name);
         if CreateAppContainerProfile(named.as_ptr(), named.as_ptr(), named.as_ptr(), null_mut(), 0, &mut sid) != 0 {
             let derived = DeriveAppContainerSidFromAppContainerName(named.as_ptr(), &mut sid);
             if derived != 0 || sid.is_null() {
                 return Err(format!("no AppContainer could be made or found as {name}: {derived:#x}"));
             }
         }
-        let mut text: *mut u16 = null_mut();
-        if ConvertSidToStringSidW(sid, &mut text) == 0 {
-            return Err(failed("ConvertSidToStringSidW"));
-        }
-        let length = (0..).take_while(|&at| *text.add(at) != 0).count();
-        let spelled = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
-        LocalFree(text.cast());
-        Ok((sid, spelled))
     }
+    Ok((sid, spelled_sid(sid)?))
 }
 
 fn containers_folder_is_under(spelled: &str) -> Option<std::path::PathBuf> {
@@ -752,6 +1022,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let done = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("own-pipe"), Some(name)) => own_pipe(name),
+        (Some("keep-out"), Some(pid)) => keep_out(pid),
+        (Some("write-kept"), Some(path)) => write_kept(path),
         (Some("job"), Some(name)) => run_in_job(name, &args[3..]),
         (Some("box"), Some(name)) => run_contained(name, &args[3..]),
         (Some("low"), Some(name)) => run_at_low(name, &args[3..]),
@@ -762,7 +1034,7 @@ fn main() -> ExitCode {
         (Some("take"), Some(name)) => number(args.get(3)).and_then(|most| take(name, most)),
         (Some("give"), Some(name)) => number(args.get(3)).and_then(|count| give(name, count)),
         (Some("drop"), pid) => number(pid).and_then(|pid| number(args.get(3)).and_then(|handle| drop_kept(pid, handle))),
-        _ => Err(format!("usage: helper own-pipe <pipe> | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
+        _ => Err(format!("usage: helper own-pipe <pipe> | {KEEP_OUT_USAGE} | {WRITE_KEPT_USAGE} | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
     };
     match done {
         Ok(code) => ExitCode::from(code),
