@@ -808,6 +808,7 @@ impl Planted {
             "ao_contact_blur" => Planted::Ao(AoPlant::ContactBlur),
             "ao_stale_blur" => Planted::Ao(AoPlant::StaleBlur),
             "ao_contact_skips_blur" => Planted::Ao(AoPlant::ContactSkipsBlur),
+            "contact_counts_receiver" => Planted::Ao(AoPlant::ContactCountsReceiver),
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
