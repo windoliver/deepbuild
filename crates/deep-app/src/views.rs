@@ -31,18 +31,20 @@ mod context_menu;
 mod decided_page;
 mod keyboard;
 mod layout;
+mod pushes;
 mod read;
 mod regions;
 mod rules_page;
 mod sidebar_rows;
 mod terminal;
 use decided_page::decided_page;
-use keyboard::{item_at, keyboard_id};
+use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
 use rules_page::rules_page;
 pub use sidebar_rows::SidebarRows;
+pub use terminal::drawn_terminal;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -64,10 +66,7 @@ pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
 pub(crate) const CUT_TO: usize = 24;
 /// The panel the hub's canvas core knows a session's page by.
 pub(crate) const SESSION_PAGE: &str = "session-page";
-/// How often an open terminal tab reads its grid again.
 const TERMINAL_TICK: Duration = Duration::from_millis(250);
-/// How often the Agents page reads the hub's model again.
-const AGENTS_TICK: Duration = Duration::from_secs(2);
 /// In no shipped build (#1457). What a replica's fixture panels read through `deepbuild.needs_you`, and its virtual clock: the inbox projection at
 /// a log position. The replica, the live capture and the registry checks set it before opening the shell. No view
 /// reads it: every view draws the record through the one reader, with the same tree in the app and in a replica
@@ -252,9 +251,7 @@ struct TerminalTab {
     /// #1498: the cells the core's selection holds, each row's `[from, row, to]`, and whether your press is down.
     outline: Vec<[u16; 3]>,
     pressing: bool,
-    /// Whether its grid is polled now: only while it is shown (#2661).
-    polled: bool,
-    _poll: Option<Task<()>>,
+    read_at: Option<u64>,
     dark: bool,
 }
 
@@ -276,9 +273,8 @@ pub struct Shipped {
     pub(crate) agents: Option<serde_json::Value>,
     pub(crate) reviewing: Option<String>,
     pub(crate) diff_open: std::collections::BTreeSet<usize>,
-    /// Whether the Agents page's model is polled now: only while the page is shown (#2661).
-    agents_polled: bool,
-    _agents_poll: Option<Task<()>>,
+    agents_read_at: Option<u64>,
+    pushes_seen: u64,
     /// When the soonest age the view shows next reads differently, and the timer that draws it then (#1546).
     age_tick: Option<(u64, Task<()>)>,
     /// The list as drawn, by the one rule for when rows move (#1461), and whether the pointer is over it.
@@ -529,8 +525,8 @@ impl Shipped {
             agents: None,
             reviewing: None,
             diff_open: Default::default(),
-            agents_polled: false,
-            _agents_poll: None,
+            agents_read_at: None,
+            pushes_seen: 0,
             age_tick: None,
             kept: crate::list::Kept::default(),
             hovered: false,
@@ -961,6 +957,10 @@ impl Shipped {
 
     /// The record moved: a view draws again, but a session's page for the events of its own session alone (#1482).
     fn record_moved(&mut self, cx: &mut Context<Self>) {
+        if self.take_pushed() {
+            cx.notify();
+            return;
+        }
         if self.kind == Kind::Session && !crate::plain::planted("page-redraws-every-session") {
             if let Some(session) = crate::open::opened_session(cx) {
                 if !crate::record::moved_for(&session, cx) {
@@ -1057,28 +1057,6 @@ impl Shipped {
                 && crate::open::popped(cx) != Some(self.kind))
     }
 
-    /// Polls the Agents page's model while the page is shown (#2661): right after the frame that shows it, then each
-    /// [`AGENTS_TICK`], until the first tick it isn't shown. The next draw that shows it starts it again.
-    fn poll_agents(&mut self, cx: &mut Context<Self>) {
-        if self.kind != Kind::Agents || self.agents_polled || !self.page_shown(cx) {
-            return;
-        }
-        self.agents_polled = true;
-        self._agents_poll = Some(cx.spawn(async move |this, cx| loop {
-            let shown = this.update(cx, |this, cx| {
-                this.agents_polled = this.page_shown(cx);
-                if this.agents_polled {
-                    this.read_agents(cx);
-                }
-                this.agents_polled
-            });
-            if !matches!(shown, Ok(true)) {
-                return;
-            }
-            cx.background_executor().timer(AGENTS_TICK).await;
-        }));
-    }
-
     /// Whether the open Terminal tab is drawn: its session's page is shown (#2661).
     fn terminal_shown(&self, cx: &App) -> bool {
         let session = crate::open::opened_session(cx);
@@ -1087,37 +1065,6 @@ impl Shipped {
                 .terminal
                 .as_ref()
                 .is_some_and(|tab| session.as_deref() == Some(tab.session.as_str()))
-    }
-
-    /// Polls the open Terminal tab's grid while it is shown (#2661), as [`Shipped::poll_agents`] polls: each
-    /// [`TERMINAL_TICK`], at once when `now`, after the frame that shows it.
-    fn poll_terminal(&mut self, now: bool, cx: &mut Context<Self>) {
-        let shown = self.terminal_shown(cx);
-        let Some(tab) = self.terminal.as_mut().filter(|tab| shown && !tab.polled) else {
-            return;
-        };
-        tab.polled = true;
-        tab._poll = Some(cx.spawn(async move |this, cx| {
-            if !now {
-                cx.background_executor().timer(TERMINAL_TICK).await;
-            }
-            loop {
-                let shown = this.update(cx, |this, cx| {
-                    let shown = this.terminal_shown(cx);
-                    if let Some(tab) = this.terminal.as_mut() {
-                        tab.polled = shown;
-                    }
-                    if shown {
-                        this.read_terminal(cx);
-                    }
-                    shown
-                });
-                if !matches!(shown, Ok(true)) {
-                    return;
-                }
-                cx.background_executor().timer(TERMINAL_TICK).await;
-            }
-        }));
     }
 
     /// #1498: your pointer on the terminal tab's grid, to the core ([`crate::select::grid`]).
@@ -1516,52 +1463,6 @@ pub fn list_rows(_: &App) -> Vec<ListRow> {
     LIST_ROWS.with(|rows| rows.borrow().clone())
 }
 
-/// The rows of `items` the keyboard walks: every row, and each project's heading as `project:<project>` (#1462).
-fn keyboard_rows(items: &[crate::list::Item]) -> Vec<ListRow> {
-    // An ask's project is its session's.
-    let ask_projects: HashMap<String, String> = crate::record::with_view(|view| {
-        let table = view.table();
-        view.inbox
-            .iter()
-            .filter_map(|ask| {
-                let session = ask["session"].as_str()?;
-                Some((ask["ask"].as_str()?.to_owned(), table.project(session)))
-            })
-            .collect()
-    })
-    .unwrap_or_default();
-    let mut rows = Vec::new();
-    let mut project = String::new();
-    for item in items {
-        match item {
-            crate::list::Item::Heading { id, title, .. } if id != crate::list::HEADING => {
-                let Some(name) = id.strip_prefix("heading:") else {
-                    continue;
-                };
-                let id = crate::list::project_id((name != "none").then_some(name));
-                project = title.clone();
-                rows.push(ListRow {
-                    id: format!("project:{id}"),
-                    title: title.clone(),
-                    project: title.clone(),
-                    address: Address::new(crate::address::Place::Project, &id),
-                });
-            }
-            crate::list::Item::Heading { .. } => {}
-            crate::list::Item::Row(row) => rows.push(ListRow {
-                id: row.id.clone(),
-                title: row.title.clone(),
-                project: match ask_projects.get(&row.id) {
-                    Some(project) => project.clone(),
-                    None => project.clone(),
-                },
-                address: row.address.clone(),
-            }),
-        }
-    }
-    rows
-}
-
 /// A project's heading (#1461) and, inside it, the row the keyboard reaches it by, `project:<project>`, which opens
 /// the project's page (#1462).
 fn project_heading(
@@ -1840,8 +1741,8 @@ impl Render for Shipped {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The ages this frame writes, from here on, set the view's next tick (#1546).
         states::ages_written();
-        // A page shown again reads the hub once now, and polls it while it stays shown (#2661).
-        self.poll_agents(cx);
+        // A page shown again reads the hub once now, and the hub pushes what changes while it stays shown (#2661, #5014).
+        self.read_shown_agents(cx);
         self.follow_appearance(window, cx);
         let chrome = chrome::of(window);
         // While setup hasn't finished, the count says so, never a number of asks (#1002).
@@ -2029,7 +1930,7 @@ impl Render for Shipped {
                                         chrome,
                                         cx,
                                     )
-                                        .into_any_element(),
+                                    .into_any_element(),
                                 );
                             }
                         }

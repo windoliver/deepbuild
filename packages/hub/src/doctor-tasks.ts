@@ -105,7 +105,7 @@ export class DoctorTasks {
     if (real(this.d.root) !== real(installedRoot())) return Promise.resolve();
     return this.serial(async () => {
       let state = await this.state();
-      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && !state.open.size && state.readings === this.lastReadings)) return;
+      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && state.readings === this.lastReadings)) return;
       this.stopInputsChanged = false;
       const inputs = stopInputs(process.env, process.cwd());
       this.stopInputsWatched = this.stopInputsWatch.set(inputs.read, inputs.run);

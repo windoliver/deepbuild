@@ -10,7 +10,7 @@ export interface CoreLink {
   started: Promise<{ hooks: string[] }>;
   close(): Promise<void>;
 }
-type OnFrame = (sub: string, event: string, caught?: boolean) => void;
+type OnFrame = (sub: string, event: string, key?: 'caught_up' | 'push') => void;
 
 export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
   const worker = new Worker(new URL('./core-worker.js', import.meta.url), { workerData: { core: options }, resourceLimits: YOUNG });
@@ -18,9 +18,9 @@ export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why
   let n = 0;
   let started!: (v: { hooks: string[] }) => void;
   const ready = new Promise<{ hooks: string[] }>((resolve) => { started = resolve; });
-  worker.on('message', (m: { pathsLeased?: boolean; op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
+  worker.on('message', (m: { pathsLeased?: boolean; op?: string; n?: number; sub?: string; event?: string; key?: 'caught_up' | 'push'; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
     if (m.op === 'rebuilding') return onRebuilding(m.at);
-    if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.caught);
+    if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.key);
     if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? [], m.pathsLeased === true);
     if (m.op === 'acking') return onAcking(m.session!);
     if (m.op === 'scrub') return onScrub(m.values ?? []);

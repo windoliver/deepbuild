@@ -1,0 +1,15 @@
+{
+  "tests/acceptance/46/helpers.ts": [
+    {
+      "find": [
+        "    return `cannot read the machine: ${(e as Error).message}`;",
+        "  }"
+      ],
+      "wrong": [
+        "    return `cannot read the machine: ${(e as Error).message}`;",
+        "  }",
+        "  if (model === 'Mac17,10') return `not a reference Mac: ${model} / ${chip} / ${gib} GiB`;"
+      ]
+    }
+  ]
+}
