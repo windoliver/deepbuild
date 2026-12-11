@@ -1,0 +1,16 @@
+What fails at the base, 38fdb42f5e, and why (BASE-RUN.txt holds the run).
+
+## column.test.ts AC2 #5198.5cce1672: fails at its premise, as expected
+
+ FAIL  column.test.ts > AC2 #5198.5cce1672 … > AC2 #5198.5cce1672: a planted page that draws the evidence into a 0-pt column and arms its card anyway fails #3234's shown criterion (AC1 #3234.3085aabe), naming the picture
+AssertionError: the planted page (README, Plants: zero-column-arms) is the one the criterion names: its picture in a 0-pt column, its card armed, the first draft's judge passing it: expected [ Array(1) ] to deeply equal []
++   "the card for ask:<ULID> (\"Which header for the checkout page?\") at 960x640 with zero-column-arms draws 551bc571d2c6ddb39b376ab02dfbbe3dfcef69e94dd213e5bc7f6417eb4be2b5 in no column 0 pt wide",
+
+The base has no plant `zero-column-arms`: `deep_app::plain::planted` matches only the names the app asks for, and no
+code asks for this one, so `DEEP_HUB_PLANT=zero-column-arms` draws main's page, whose evidence column is 320 pt wide at
+960x640 (`card-evidence` [520,0,640,1280] device px). The picture shows whole and the card arms rightly, so the run is
+not the wrong program the criterion names and the test stops at its premise. It fails this way on any build without
+the plant. Once #5198 adds it (README, Plants), the premise holds and the test passes only if #3234 AC1's judge,
+redrafted, names the picture.
+
+Every other test of this folder passes at the base.

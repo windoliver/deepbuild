@@ -112,6 +112,7 @@ impl Render for AskPage {
             !ended,
         );
         let fixed = crate::plain::planted("ask-page-fixed-lane");
+        let zero = crate::plain::planted("zero-column-arms");
         let lane = match evidence {
             Some(evidence) => div()
                 .size_full()
@@ -119,7 +120,12 @@ impl Render for AskPage {
                 .child(
                     div()
                         .flex_1()
-                        .min_w(if fixed { px(0.) } else { sizes().page_min / 2. })
+                        .min_w(if fixed || zero {
+                            px(0.)
+                        } else {
+                            sizes().page_min / 2.
+                        })
+                        .when(zero, |column| column.flex_none().w(px(0.)))
                         .h_full()
                         .child(evidence),
                 )

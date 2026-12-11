@@ -1,0 +1,90 @@
+#5198's blind suite at the base, 38fdb42f5eebafef7d92dbbd0a9020e3da88bc37 (main), 2026-12-09, run from this checkout on
+a Mac17,10 (Apple M5 Max) shared with other sessions. Every home folder below is written as ~, every temp folder as <tmp>.
+
+Type-check: `node node_modules/typescript/bin/tsc -p tests/acceptance/3234-redraft-5198/tsconfig.json` exits 0.
+
+Builds, under `scripts/lease` (it ran under the throttle's build grant with no lease: no CLI was built yet), with
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 into this checkout's target/: `npm run build --workspaces` (after `npm ci
+--ignore-scripts`), `cargo build --locked -q -p deep-hook --bin deep-hook`, `cargo build --locked -q -p deep-evidence`,
+and `deep-drive` with `env-plants,deep-app/test-confirm` and with `deep-app/test-confirm`, each copied to #1101's
+`<tmp>/da1101-bin-<uid>-<checkout>/`. All exit 0.
+
+The run: `node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root
+tests/acceptance/3234-redraft-5198 --no-file-parallelism --testTimeout=1800000 --reporter=verbose`, queued 15:30, the
+grant came at 15:49, exit 1. The same invocation ran one scratch file beside the suite, `probe.test.ts` (two tests that
+wrote what one sample reads, plain and with `ask-page-fixed-lane`, to a scratch file), since deleted and not committed;
+its two lines are left in the output and its readings are at the end.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5198-868a80/agent-aee2f220bf3aff85e/tests/acceptance/3234-redraft-5198
+
+ ✓ fold.test.ts > AC1 #3234.3085aabe the accepting option waits for the pictures below the fold, judged by the drive's frame > AC1 #3234.3085aabe and AC3 #5198.f64a5b3c: in a replica, a taste ask with four pictures, two below the fold, presents its accepting option not armed reading that 2 of 4 are not shown yet; a press on it writes nothing; once both are scrolled into view for the arming interval it arms and the answer is taken 5999ms
+ ✓ fold.test.ts > AC1 #3234.3085aabe the accepting option waits for the pictures below the fold, judged by the drive's frame > AC1 #3234.3085aabe and AC3 #5198.f64a5b3c wrong program: a planted card that arms at presentation fails, naming the two hashes 5275ms
+ ✓ column.test.ts > AC1 #5198.38a4112c the redrafted drawnIn reads a picture in a 0-pt column as not drawn whole > AC1 #5198.38a4112c: #3234's redrafted drawnIn reads a picture inside a 0-pt-wide column as not drawn whole 3575ms
+ ✓ column.test.ts > AC1 #5198.38a4112c the redrafted drawnIn reads a picture in a 0-pt column as not drawn whole > AC1 #5198.38a4112c wrong program: the first draft's drawnIn, reading the tree alone, reads the same picture as drawn whole and fails, naming it 1ms
+ × column.test.ts > AC2 #5198.5cce1672 a page that draws its picture into a 0-pt column and arms anyway fails #3234's AC1 > AC2 #5198.5cce1672: a planted page that draws the evidence into a 0-pt column and arms its card anyway fails #3234's shown criterion (AC1 #3234.3085aabe), naming the picture 1400ms
+   → the planted page (README, Plants: zero-column-arms) is the one the criterion names: its picture in a 0-pt column, its card armed, the first draft's judge passing it: expected [ Array(1) ] to deeply equal []
+ ✓ column.test.ts > #5148's criteria, judged by the drive's frame > AC1 #5148.7a4fb237 and AC3 #5198.f64a5b3c: in a replica at 960x640, a taste ask with one picture draws that picture whole and the card arms after the arming interval 1256ms
+ ✓ column.test.ts > #5148's criteria, judged by the drive's frame > AC2 #5148.de4526fe and AC3 #5198.f64a5b3c: at 960x640 no part of the lane, the card's options or the box is past the window's right edge 0ms
+ ✓ column.test.ts > #5148's criteria, judged by the drive's frame > AC3 #5148.2d7bfc46 and AC3 #5198.f64a5b3c: a planted page that keeps the fixed-width lane fails the first criterion, naming the picture 0ms
+ ✓ probe.test.ts > probe clean 948ms
+ ✓ probe.test.ts > probe ask-page-fixed-lane 847ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  column.test.ts > AC2 #5198.5cce1672 a page that draws its picture into a 0-pt column and arms anyway fails #3234's AC1 > AC2 #5198.5cce1672: a planted page that draws the evidence into a 0-pt column and arms its card anyway fails #3234's shown criterion (AC1 #3234.3085aabe), naming the picture
+AssertionError: the planted page (README, Plants: zero-column-arms) is the one the criterion names: its picture in a 0-pt column, its card armed, the first draft's judge passing it: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the card for ask:01M9EK19BE8RH0T9ZQHZZQVAQR (\"Which header for the checkout page?\") at 960x640 with zero-column-arms draws 551bc571d2c6ddb39b376ab02dfbbe3dfcef69e94dd213e5bc7f6417eb4be2b5 in no column 0 pt wide",
++ ]
+
+ ❯ column.test.ts:40:196
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 9 passed (10)
+   Start at  15:49:01
+   Duration  30.24s (tests 99%, import 1%)
+
+
+## Per test
+
+| Test | Criterion | At the base |
+|---|---|---|
+| fold.test.ts AC1 | #3234.3085aabe, #5198.f64a5b3c | pass |
+| fold.test.ts AC1 wrong program (`arms-at-presentation`) | #3234.3085aabe, #5198.f64a5b3c | pass: the plant is caught, naming exactly the two hashes below the fold |
+| column.test.ts AC1 | #5198.38a4112c | pass: in the `ask-page-fixed-lane` run the picture's node lies inside `card-evidence`, 0 pt wide, and the redrafted judge reads it drawn whole in no sample |
+| column.test.ts AC1 wrong program | #5198.38a4112c | pass: the first draft's `drawnIn`, on the same samples, reads the picture drawn whole (scale 0.6) inside that column |
+| column.test.ts AC2 | #5198.5cce1672 | fail, expected: the base has no plant `zero-column-arms` (BASE-FAILURE.txt) |
+| column.test.ts #5148 AC1 | #5148.7a4fb237, #5198.f64a5b3c | pass |
+| column.test.ts #5148 AC2 | #5148.de4526fe, #5198.f64a5b3c | pass |
+| column.test.ts #5148 AC3 (`ask-page-fixed-lane`) | #5148.2d7bfc46, #5198.f64a5b3c | pass: the planted page fails #5148 AC1's judge, naming the picture |
+
+## One sample of each 960x640 page, read both ways (the scratch probe, 800 ms after the page drew its picture)
+
+Plain (main's page):
+  path: window [0,0,1920,1280] > ask/<ULID> [520,0,1400,1280] > card-evidence [520,0,640,1280] > picture:551bc571… [552,32,320,200]
+  redrafted drawnIn: whole, scale 1, "62964 of 62964 pixels inside its bounds show it"
+  first draft's drawnIn: whole, scale 1
+  accepting option: armed
+  the picture's colours, top and bottom: 67,171,119 and 183,97,73; the frame at (554,34) and (712,82): 67,171,119;
+  at (712,182) and (869,229): 183,97,73
+
+With ask-page-fixed-lane:
+  path: window [0,0,1920,1280] > ask/<ULID> [520,0,1400,1280] > card-evidence [520,0,0,1280] > picture:551bc571… [552,32,192,120]
+  redrafted drawnIn: not whole, scale 0.6, "0 of 22420 pixels inside its bounds show it"
+  first draft's drawnIn: whole, scale 0.6
+  accepting option: presented
+  the frame at (554,34): 255,255,255; (648,62): 28,30,35; (648,122) and (741,149): 255,255,255: the page, not the picture
+  nodes 0 pt wide with a height: card-evidence [520,0,0,1280]
+
+So at the base the first draft's judge reads a picture with no pixel on screen as drawn whole at half its size or
+more, and the redrafted judge does not (#5198 AC1); the card itself refuses to arm there, as #5198 says.
