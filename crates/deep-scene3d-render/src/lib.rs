@@ -8,6 +8,7 @@
 //! target and writes the slot.
 
 pub mod air;
+pub mod area;
 mod albedo;
 pub mod ao;
 mod backdrop;
@@ -26,7 +27,7 @@ mod casters;
 mod clear;
 pub mod colored;
 mod readback;
-pub(crate) use readback::{read_back, read_layer, read_level, read_texture};
+pub(crate) use readback::{read_back, read_back_u32, read_layer, read_level, read_texture};
 pub mod clouds;
 mod cover;
 pub mod created;
@@ -1338,14 +1339,6 @@ fn read_list(device: &Device, view: &cull::View) -> Vec<u32> {
 /// A batch's name: its (prototype mesh key, material).
 fn batch_name(key: &SetKey) -> String {
     format!("{:x}.{}", shape_code(key.0), key.3)
-}
-
-/// A buffer's first word, to the CPU: only ever a report's, or the planted path's.
-fn read_back_u32(device: &Device, buffer: &wgpu::Buffer) -> u32 {
-    read_back(device, "scene3d cull count", 4, |e, staging| {
-        e.copy_buffer_to_buffer(buffer, 0, staging, 0, 4)
-    })
-    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// What a culled batch draws with (#484): the pipelines for each of the opaque solids', whose

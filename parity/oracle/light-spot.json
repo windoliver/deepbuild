@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "oracle-light-spot",
+  "profile": "scene",
+  "title": "oracle-light-spot",
+  "description": "oracle-light-spot: an oracle-lane fixture document.",
+  "size": [320,240],
+  "camera": "cam",
+  "transport": {"span":"1s"},
+  "requires": {"modules":{"scene3d":"^1"}},
+  "layers": {"main":{"writer":"agent:parity","title":"main","order":"a0"}},
+  "items": {
+    "cam": {"id":"cam","name":"cam","order":"a000","layer":"main","kind":"camera@1","params":{"projection":"perspective","position":[0,4,3],"target":[0,0,0],"fov":40,"near":0.05,"far":200}},
+    "sky": {"id":"sky","name":"sky","order":"a001","layer":"main","kind":"sky@1","params":{"top":[0,0,0,1],"low":[0,0,0,1],"ambient_top":[0,0,0],"ambient_low":[0,0,0],"exposure":0}},
+    "white": {"id":"white","name":"white","order":"a002","layer":"main","kind":"material@1","params":{"base_color":[1,1,1,1],"metallic":0,"roughness":1}},
+    "floor": {"id":"floor","name":"floor","order":"a003","layer":"main","kind":"mark.box@1","params":{"size":[40,0.1,40]},"at":{"pos":[0,-0.05,0]},"material":"white"},
+    "spot": {"id":"spot","name":"spot","order":"a004","layer":"main","kind":"light.spot@1","params":{"power":12.566,"inner":30,"outer":30,"range":40,"color":[1,1,1]},"at":{"pos":[0,1,0],"rot":[-90,0,0]}}
+  }
+}

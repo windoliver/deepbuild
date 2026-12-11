@@ -39,6 +39,7 @@ mod film_operator;
 mod film_viewer;
 mod films;
 mod forms;
+mod formula;
 mod frames;
 mod function;
 mod gate;
@@ -310,12 +311,6 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         named,
         by: optional(c.get("by"), |b| Some(b.as_str()?.to_string()))?,
     })
-}
-
-/// A call's backend: one of the kit's.
-fn backend(c: &Map<String, Value>) -> Option<String> {
-    let b = c.get("backend")?.as_str()?;
-    kit::BACKENDS.contains(&b).then(|| b.to_string())
 }
 
 /// Who a call acts as: an agent's session or `deep show` from a process tree, or no one.
@@ -768,6 +763,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
+        "formula" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {
@@ -795,14 +791,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden" => {
             return Some(Call::Golden {
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "record" => {
             return Some(Call::Record {
                 via: acting(c)?,
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "goldens" => {
