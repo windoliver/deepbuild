@@ -85,8 +85,9 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/2376/tsconfig.json
 ```
 
 No hub, no built CLI, no Rust, no GPU, no network. Each test spawns the tool it names with `node` and reads its one
-JSON line; the pixel checks are imported in-process, except under a plant, where they run in a child process. The
-folder runs alone (`lane.json`) only because every folder with a `lane.json` does; nothing in it is timed.
+JSON line; the pixel checks are imported in-process, except under a plant, where they run in a child process. Nothing
+in the folder needs the machine to itself and nothing in it is timed, so it has no `lane.json` and runs in the shared
+lane.
 
 ## Choices this suite made beyond the brief
 
