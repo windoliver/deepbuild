@@ -469,7 +469,9 @@ mod tests {
             "NotoEmoji-Regular.ttf" => include_bytes!("../fonts/NotoEmoji-Regular.ttf"),
             "NotoSansKR-Regular.otf" => include_bytes!("../fonts/NotoSansKR-Regular.otf"),
             "NotoSansHebrew-Regular.ttf" => include_bytes!("../fonts/NotoSansHebrew-Regular.ttf"),
-            "NotoSansDevanagari-Regular.ttf" => include_bytes!("../fonts/NotoSansDevanagari-Regular.ttf"),
+            "NotoSansDevanagari-Regular.ttf" => {
+                include_bytes!("../fonts/NotoSansDevanagari-Regular.ttf")
+            }
             "NotoSansBengali-Regular.ttf" => include_bytes!("../fonts/NotoSansBengali-Regular.ttf"),
             "NotoSansTamil-Regular.ttf" => include_bytes!("../fonts/NotoSansTamil-Regular.ttf"),
             "NotoSansTelugu-Regular.ttf" => include_bytes!("../fonts/NotoSansTelugu-Regular.ttf"),

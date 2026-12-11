@@ -52,6 +52,18 @@ fn a_devanagari_face_without_its_shaping_tables_is_named_by_the_cluster_it_sets_
         fallback: &["Noto Sans Devanagari"],
         ..Spec::label(text)
     });
-    assert_eq!(shaper.missing(&Spec { fallback: &["Noto Sans Devanagari"], ..Spec::label(text) }, text), Vec::<String>::new());
-    assert_eq!(clusters_set_as_their_code_points(&run, text), vec![text.to_owned()]);
+    assert_eq!(
+        shaper.missing(
+            &Spec {
+                fallback: &["Noto Sans Devanagari"],
+                ..Spec::label(text)
+            },
+            text
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        clusters_set_as_their_code_points(&run, text),
+        vec![text.to_owned()]
+    );
 }
