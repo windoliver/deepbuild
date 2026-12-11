@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
-import { copyHome, descendants, perSecond, plant, readerOrBlocked, removeHome, seedThirtyDayHome, SETTLE_MS, sleep, startHub, unbuiltReason } from './idle-hub.mjs';
+import { copyHome, descendants, perSecond, plant, readerOrBlocked, removeHome, seedThirtyDayHome, SETTLE_MS, startHub, unbuiltReason } from './idle-hub.mjs';
 
 const MESSAGES_A_SECOND = 2000;
 const READ_MS = 20_000;
@@ -22,7 +22,7 @@ after(() => { if (seed) removeHome(seed); });
 function writeSystemLog() {
   const logger = spawn('/usr/bin/logger', ['-t', 'deep-2676'], { stdio: ['pipe', 'ignore', 'ignore'] });
   let n = 0;
-  const timer = setInterval(() => {
+  const timer = setInterval(() => { // deadline: paces 200 messages each 100 ms for the issue's 2,000 a second, a rate no event sets
     let lines = '';
     for (let i = 0; i < MESSAGES_A_SECOND / 10; i++) lines += `idle hub check message ${++n}\n`;
     logger.stdin.write(lines);
@@ -36,12 +36,12 @@ async function streamFailures(imports) {
   const failures = [];
   let streams = [];
   try {
-    await sleep(SETTLE_MS);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // deadline: the issue's 15 s for the hub to settle, a span no event announces
     streams = descendants(running.hub.pid).filter((p) => /\/usr\/bin\/log stream/.test(p.command));
     if (!streams.length) return [`the hub keeps no sandbox-report stream: no /usr/bin/log stream under ${running.hub.pid}`];
     const stopWriting = writeSystemLog();
     const readings = streams.map((p) => ({ ...p, reading: reader.startReading(p.pid) }));
-    await sleep(READ_MS);
+    await new Promise((resolve) => setTimeout(resolve, READ_MS)); // deadline: the 20 s span the streams are read over while the log is written, which no event announces
     stopWriting();
     for (const p of readings) {
       const own = perSecond(p.reading.stop()).processes.find((q) => q.pid === p.pid);
@@ -50,7 +50,7 @@ async function streamFailures(imports) {
     }
   } finally {
     await running.stop();
-    await sleep(5000);
+    await new Promise((resolve) => setTimeout(resolve, 5000)); // deadline: 5 s for the hub's streams to end after it, whose exits no event tells this process since they are not its children
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     for (const p of streams) if (alive(p.pid)) { failures.push(`the stream ${p.pid} (${p.command}) outlived its hub`); process.kill(p.pid, 'SIGTERM'); }
     removeHome(home);

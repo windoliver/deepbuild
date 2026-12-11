@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { asApp, CLI, copyHome, eventsSince, logEnd, plant, removeHome, ROOT, seedThirtyDayHome, sleep, startHub, unbuiltReason } from './idle-hub.mjs';
+import { asApp, CLI, copyHome, eventsSince, frameOrDeadline, logEnd, plant, removeHome, ROOT, seedThirtyDayHome, startHub, unbuiltReason } from './idle-hub.mjs';
 
 const OFF_MS = 1000;
 const DEFAULT_MS = 1000;
@@ -44,15 +44,19 @@ async function seenTimes(imports, stopTimers) {
   try {
     if (stopTimers) running.hub.kill('SIGUSR2');
     const from = await logEnd(app);
+    await app.call('stream.subscribe', { after: from });
+    const namesAsk = (e) => e.subject === ask.id || e.data?.ask === ask.id || String(e.subject ?? '').includes(ask.id);
+    const defaultSeen = frameOrDeadline(app, (e) => e.kind === 'ask.defaulted' && namesAsk(e), ask.deadline + WAIT_MS - Date.now());
     const off = spawnSync(process.execPath, [CLI, 'off'], { cwd: join(home, 'work'), env: { ...process.env, HOME: home, NODE_OPTIONS: '' }, encoding: 'utf8', timeout: 60_000 });
     const written = statSync(join(home, '.deepbuild', 'gates.json')).mtimeMs;
-    let watch;
-    for (const until = Date.now() + WAIT_MS; !watch && Date.now() < until; await sleep(50)) watch = (await eventsSince(app, from, ['holds.watch'])).find((e) => e.data?.cause === 'off' && e.data?.on === true);
+    const isOff = (e) => e.kind === 'holds.watch' && e.data?.cause === 'off' && e.data?.on === true;
+    await frameOrDeadline(app, isOff, WAIT_MS);
+    const watch = (await eventsSince(app, from, ['holds.watch'])).find(isOff);
     if (off.status !== 0) failures.push(`deep off exited ${off.status}: ${off.stderr}`);
     else if (!watch) failures.push(`deep off: not seen within ${WAIT_MS / 1000} s of gates.json being written`);
     else if (watch.ts - written > OFF_MS) failures.push(`deep off: seen ${Math.round(watch.ts - written)} ms after gates.json was written, over ${OFF_MS} ms`);
-    while (Date.now() < ask.deadline + WAIT_MS) await sleep(250);
-    const taken = (await eventsSince(app, 0, ['ask.defaulted'])).find((e) => e.subject === ask.id || e.data?.ask === ask.id || String(e.subject ?? '').includes(ask.id));
+    await defaultSeen;
+    const taken = (await eventsSince(app, 0, ['ask.defaulted'])).find(namesAsk);
     if (!taken) failures.push(`the ask ${ask.id} ("${ask.question}") never took its default: no ask.defaulted ${WAIT_MS / 1000} s after its deadline`);
     else if (taken.ts - ask.deadline > DEFAULT_MS) failures.push(`the ask ${ask.id} ("${ask.question}") took its default ${Math.round(taken.ts - ask.deadline)} ms after its deadline, over ${DEFAULT_MS} ms`);
     return failures;

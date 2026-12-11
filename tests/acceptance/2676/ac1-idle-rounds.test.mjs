@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { idleFailures, plant, readerOrBlocked, readIdleRounds, removeHome, seedThirtyDayHome, unbuiltReason } from './idle-hub.mjs';
+import { idleFailures, readerOrBlocked, readIdleRounds, removeHome, seedThirtyDayHome, twin, unbuiltReason } from './idle-hub.mjs';
 
 let seed;
 let reader;
@@ -23,6 +23,6 @@ test('an idle hub with 30 days of history and every process it keeps stay within
 
 test('a planted hub that keeps one 250 ms timer that does nothing fails naming the wakeups', { timeout: 900_000 }, async (t) => {
   if (blocked) return t.skip(blocked);
-  const rounds = await readIdleRounds(reader, seed, [plant('timer-250ms')]);
+  const rounds = await readIdleRounds(reader, seed, [twin('timer-250ms')]);
   assert.match(idleFailures(rounds).join('\n'), /^wakeups: /m);
 });

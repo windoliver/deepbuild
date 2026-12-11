@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism, loadavg } from 'node:os';
 import { after, before, test } from 'node:test';
-import { copyHome, perSecond, plant, READ_MS, readerOrBlocked, removeHome, seedThirtyDayHome, SETTLE_MS, sleep, startHub, unbuiltReason } from './idle-hub.mjs';
+import { copyHome, perSecond, READ_MS, readerOrBlocked, removeHome, seedThirtyDayHome, SETTLE_MS, startHub, twin, unbuiltReason } from './idle-hub.mjs';
 
 const REFERENCE_MACS = ['Mac15,7', 'Mac15,12', 'Mac17,10', 'Mac18,1'];
 const ALL_PERCENT = 0.1;
@@ -33,9 +33,9 @@ async function shareFailures(imports) {
   const home = copyHome(seed);
   const running = await startHub(home, imports);
   try {
-    await sleep(SETTLE_MS);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // deadline: the issue's 15 s for the hub to settle, a span no event announces
     const reading = reader.startReading(running.hub.pid);
-    await sleep(READ_MS);
+    await new Promise((resolve) => setTimeout(resolve, READ_MS)); // deadline: the issue's 60 s reading span, which no event announces
     const rates = perSecond(reading.stop());
     const own = rates.processes.find((p) => p.pid === running.hub.pid);
     const failures = [];
@@ -56,5 +56,5 @@ test("on a reference Mac the idle hub and every process it keeps use under 0.1% 
 
 test('a planted hub that spins 2 ms every 100 ms fails naming its share of a core', { timeout: 300_000 }, async (t) => {
   if (blocked) return t.skip(blocked);
-  assert.match((await shareFailures([plant('spins-2ms-every-100ms')])).join('\n'), /^share of a core: the hub's own process uses/m);
+  assert.match((await shareFailures([twin('spins-2ms-every-100ms')])).join('\n'), /^share of a core: the hub's own process uses/m);
 });

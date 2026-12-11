@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
-import { CLI, copyHome, perSecond, plant, READ_MS, readerOrBlocked, removeHome, ROOT, seedThirtyDayHome, SETTLE_MS, sleep, startHub, unbuiltReason } from './idle-hub.mjs';
+import { CLI, copyHome, endOrKill, perSecond, READ_MS, readerOrBlocked, removeHome, ROOT, seedThirtyDayHome, SETTLE_MS, startHub, twin, unbuiltReason } from './idle-hub.mjs';
 
 const SESSIONS = 30;
 const STAND_IN = join(ROOT, 'benchmarks/hub-sessions.mjs');
@@ -60,9 +60,9 @@ async function perSessionCost(waiterCommand) {
     const waiter = waiterCommand ?? hooksOf('Stop').find((h) => h.asyncRewake).command;
     const server = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')).mcpServers.deepbuild;
     for (let n = 1; n <= SESSIONS; n++) sessions.push(await openSession(home, env, { hooks, waiter, server }, n));
-    await sleep(SETTLE_MS);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // deadline: the issue's 15 s for the sessions to settle, a span no event announces
     const readings = sessions.flatMap(({ processes }) => processes.map((p) => ({ ...p, reading: reader.startReading(p.pid) })));
-    await sleep(READ_MS);
+    await new Promise((resolve) => setTimeout(resolve, READ_MS)); // deadline: the issue's 60 s reading span, which no event announces
     const read = readings.map((p) => ({ role: p.role, pid: p.pid, ...perSecond(p.reading.stop()).total }));
     return Object.fromEntries(['deep mcp', 'waiter'].map((role) => {
       const mine = read.filter((p) => p.role === role);
@@ -71,8 +71,7 @@ async function perSessionCost(waiterCommand) {
     }));
   } finally {
     for (const { child } of sessions) child.stdin.end();
-    await sleep(500);
-    for (const { child } of sessions) if (child.exitCode === null) child.kill('SIGKILL');
+    await Promise.all(sessions.map(({ child }) => endOrKill(child, 500)));
     await running.stop();
     removeHome(home);
   }
@@ -94,6 +93,6 @@ test('each of 30 idle sessions adds at most 0.2 wakeups a second and no CPU the 
 
 test('a planted waiter that polls each second fails naming the waiter', { timeout: 1_200_000 }, async (t) => {
   if (blocked) return t.skip(blocked);
-  const failures = sessionFailures(await perSessionCost(`'${process.execPath}' '${plant('waiter-polls-each-second')}'`));
+  const failures = sessionFailures(await perSessionCost(`'${process.execPath}' '${twin('waiter-polls-each-second')}'`));
   assert.match(failures.join('\n'), /^wakeups: .*the waiter [1-9]/m);
 });

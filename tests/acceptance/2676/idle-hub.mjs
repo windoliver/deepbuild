@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -11,7 +12,7 @@ export const SETTLE_MS = 15_000;
 export const READ_MS = 60_000;
 export const ROUNDS = 7;
 export const plant = (name) => fileURLToPath(new URL(`plants/${name}.mjs`, import.meta.url));
-export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const twin = (name) => fileURLToPath(new URL(`twins/${name}.mjs`, import.meta.url));
 const DAY = 86_400_000;
 
 export function unbuiltReason() {
@@ -64,35 +65,45 @@ export function removeHome(home) {
   rmSync(home, { recursive: true, force: true });
 }
 
-function answers(socket) {
+export function endOrKill(child, ms) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => {
-    const sock = net.connect(socket).on('error', () => resolve(false)).once('data', () => { sock.destroy(); resolve(true); });
-    sock.setTimeout(2000, () => { sock.destroy(); resolve(false); });
+    const late = setTimeout(() => child.kill('SIGKILL'), ms); // deadline: kills a process still running ms after it was told to end, so a hang ends
+    child.once('exit', () => { clearTimeout(late); resolve(); });
+  });
+}
+
+function readyLine(hub, stderrSoFar) {
+  return new Promise((resolve, reject) => {
+    const late = setTimeout(() => reject(Error(`the hub printed no ready line within 120 s: ${stderrSoFar()}`)), 120_000); // deadline: turns a hub that never becomes ready into a failure, not a hang
+    hub.once('exit', (code) => { clearTimeout(late); reject(Error(`the hub exited ${code}: ${stderrSoFar()}`)); });
+    createInterface({ input: hub.stdout }).on('line', (text) => {
+      let line;
+      try { line = JSON.parse(text); } catch { return; }
+      if (line?.ready === true && line.pid === hub.pid) { clearTimeout(late); resolve(); }
+    });
   });
 }
 
 export async function startHub(home, imports = [], extraEnv = {}) {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(DEEP_|NODE_OPTIONS|CLAUDE|ANTHROPIC)/.test(key))), HOME: home, ...extraEnv };
   if (imports.length) env.NODE_OPTIONS = imports.map((file) => `--import=${file}`).join(' ');
-  const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { cwd: join(home, 'work'), env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { cwd: join(home, 'work'), env, stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   hub.stderr.setEncoding('utf8').on('data', (chunk) => { stderr = (stderr + chunk).slice(-4000); });
-  const exited = new Promise((resolve) => hub.once('exit', resolve));
   const socket = join(home, '.deepbuild', 'hub.sock');
-  const t0 = Date.now();
-  while (!(await answers(socket))) {
-    if (hub.exitCode !== null) throw Error(`the hub exited ${hub.exitCode}: ${stderr}`);
-    if (Date.now() - t0 > 120_000) throw Error(`the hub did not answer within 120 s: ${stderr}`);
-    await sleep(100);
+  try {
+    await readyLine(hub, () => stderr);
+  } catch (error) {
+    hub.kill('SIGKILL');
+    throw error;
   }
   return {
     hub,
     socket,
     async stop() {
       if (hub.exitCode === null) hub.kill('SIGTERM');
-      const late = setTimeout(() => hub.kill('SIGKILL'), 20_000);
-      await exited;
-      clearTimeout(late);
+      await endOrKill(hub, 20_000);
     },
   };
 }
@@ -131,9 +142,9 @@ export async function readIdleRounds(reader, seed, imports, count = ROUNDS) {
       const home = copyHome(seed);
       hubs.push({ home, ...(await startHub(home, imports)) });
     }
-    await sleep(SETTLE_MS);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // deadline: the issue's 15 s for the hubs to settle, a span no event announces
     const readings = hubs.map(({ hub }) => reader.startReading(hub.pid));
-    await sleep(READ_MS);
+    await new Promise((resolve) => setTimeout(resolve, READ_MS)); // deadline: the issue's 60 s reading span, which no event announces
     return readings.map((reading) => perSecond(reading.stop()));
   } finally {
     for (const { stop, home } of hubs) { await stop(); removeHome(home); }
@@ -155,6 +166,7 @@ export function asApp(home, socket) {
     let buffer = '';
     let n = 0;
     const app = {
+      frames: new Set(),
       call: (method, params) => new Promise((done) => {
         const id = `t${++n}`;
         waiting.set(id, done);
@@ -171,9 +183,20 @@ export function asApp(home, socket) {
         buffer = buffer.slice(i + 1);
         if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
         else if (line.role) resolve(app);
+        else if (line.event) for (const listener of app.frames) listener(line.event);
         else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
       }
     });
+  });
+}
+
+export function frameOrDeadline(app, matches, ms) {
+  return new Promise((resolve) => {
+    let late;
+    const finish = () => { clearTimeout(late); app.frames.delete(listener); resolve(); };
+    const listener = (event) => { if (matches(event)) finish(); };
+    app.frames.add(listener);
+    late = setTimeout(finish, Math.max(0, ms)); // deadline: stops waiting for a frame that never comes, so a missing event fails instead of hanging
   });
 }
 
