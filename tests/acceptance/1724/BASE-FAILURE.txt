@@ -1,16 +1,29 @@
-#1724 acceptance tests at base 1c55869618: NOT RUN.
+#1724 acceptance tests at base 1c55869618: 11 of 11 fail, 5 files, 473.8 s.
 
-Why: this job's worktree at the base holds no node_modules, no packages/cli/dist/main.js, no target/debug/deep-hook
-and no deep-show build. A run needs npm ci, npm run build --workspaces, a leased cargo build of deep-hook and
-deep-show (and, for game.test.ts, #1164's wasm32 rules program and a second deep-show built with
---features test-leave-out-logic into its own CARGO_TARGET_DIR). Those builds don't fit the job's 30 minutes on the
-shared Mac, so no test was started and no grant was taken. The type-check (npx tsc -p tests/acceptance/1724) was not
-run either: it needs node_modules.
+Which suite: the files of commit ad480fde55, before the world trusted the repo (the next commit adds
+<home>/.claude.json with hasTrustDialogAccepted for the repo). The suite as it stands after that change has not been
+run at the base.
 
-What the base is expected to show, unproven: each file fails before any assertion with a message starting
-"BLOCKED:" naming the missing build (helpers.ts, prerequisites). Once built, the scene run is expected to fail at the
-first call answered with isError or a refusal, naming it ("the scene run fails at call <n>, <name> (<tool>)"). The
-game run's PASS branch and its twin fail BLOCKED on a logic-less core and the BLOCKED branch fails BLOCKED on the
-default core, by design. Whether criteria 3 and 5 already pass at the base once the scene run completes is unknown.
+How: run by the coordinating job, with the CLI built, target/debug/deep-hook and target/debug/deep-show (default
+features, so the logic module is in), under
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1724 --testTimeout=1800000
+Machine load during the run: about 100 to 150 (1-minute load average).
 
-The implementer records the real base run here before verification.
+scene.test.ts, claim.test.ts, asks.test.ts, readings.test.ts (8 tests): each fails at call 1, after about 57 s:
+  #1724.<criterion> the scene run fails at call 1, deep_kinds sheet (deep_kinds): answered with isError:
+  {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (it did not answer in time);
+  nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}
+The scene's planted twin (a recipe no pack holds) fails the same way, at call 1 rather than call 3:
+  expected '#1724.35652ea7 the scene run fails at…' to match /fails at call 3, deep_show of the whole revision \(deep_show\)/
+Not proven by this run: whether `deep_kinds sheet` answers on the base when the machine is quiet. The answer is
+`unavailable` ("did not answer in time") under load, so the scene's later calls (deep_show, the patch, render-back,
+deep_claim, deep_run) were never reached at the base.
+
+game.test.ts (3 tests):
+- without logic: BLOCKED: #1724.c899d04b this branch needs the hub's canvas core built without logic
+  (cargo build --locked -p deep-show --features test-leave-out-logic); ~/dev/claude-worktrees/doneright/github-issue-1724-117d9a/target/debug/deep-show has it
+- with logic, PASS, and its planted twin: BLOCKED: the rules program rules doesn't build: cargo build --locked
+  --release --target wasm32-unknown-unknown failed: ... cannot update the lock file
+  ~/dev/claude-worktrees/doneright/github-issue-1724-117d9a/tests/acceptance/1164/rules/Cargo.lock because --locked was passed
+  This is a base fact: since #1552 added a wgpu-hal patch to .cargo/config.toml, #1164's rules lock is stale on the
+  base. The game run's PASS branch can't reach the hub until that lock is renewed.

@@ -139,6 +139,7 @@ export async function openRun(spec: string, label: string, seed: (home: string) 
   const work = join(tmp, 'work');
   mkdirSync(work);
   const commit = makeRepo(work, spec);
+  writeFileSync(join(home, '.claude.json'), `${JSON.stringify({ projects: { [realpathSync(work)]: { allowedTools: [], hasTrustDialogAccepted: true } } }, null, 2)}\n`);
   seed(home);
   const hub = await startHub(home);
   const stand = Stand.start(home, realpathSync(work), 'claude-code', uuidOf(`1724:${label}:${randomBytes(4).toString('hex')}`));

@@ -25,7 +25,10 @@ rules program through `tests/acceptance/1164/helpers.ts` (`program('rules')`, ca
 ## The world
 
 Each test makes a temp folder with a home (`makeHome` from #806), a git repo of its own under it whose one commit holds
-the repo's spec `.deepbuild/done.yaml`, and the checkout's real hub (`deep hub run`, #806's `startHub`) with no world
+the repo's spec `.deepbuild/done.yaml`, that repo trusted before the hub and the session start through Claude Code's
+own workspace trust (`<home>/.claude.json`, `projects[<repo realpath>].hasTrustDialogAccepted: true`, one of the
+three routes #322's `projectTrusted` reads; the route writes no event as `you`, which criterion 3 forbids), and the
+checkout's real hub (`deep hub run`, #806's `startHub`) with no world
 file, no plant and no seam. The scripted agent is #806's stand-in (`Stand`): one process whose hooks go through
 deep-hook's wire and whose `deep mcp` is its child. It holds only the `deep` server's tools; its calls are fixed here.
 Processes are stopped by PID (#806's `cleanup`). No model, no network, no paid call.
