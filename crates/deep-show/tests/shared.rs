@@ -7,6 +7,7 @@
 //! Each drives `deep-show run` as the acceptance tests do.
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
 
@@ -35,8 +36,12 @@ fn run(calls: Vec<Value>, extra: Value) -> Vec<Value> {
     run_on(board(), calls, extra)
 }
 
+static RUNS: AtomicUsize = AtomicUsize::new(0);
+
 fn run_on(document: Value, calls: Vec<Value>, extra: Value) -> Vec<Value> {
-    let evidence = std::env::temp_dir().join(format!("deep-show-shared-{}", std::process::id()));
+    let n = RUNS.fetch_add(1, Ordering::Relaxed);
+    let evidence =
+        std::env::temp_dir().join(format!("deep-show-shared-{}-{n}", std::process::id()));
     let mut scenario = json!({
         "evidence": evidence,
         "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
