@@ -255,6 +255,7 @@ struct TerminalTab {
     /// Whether its grid is polled now: only while it is shown (#2661).
     polled: bool,
     _poll: Option<Task<()>>,
+    dark: bool,
 }
 
 /// One shipped view, drawn as a panel.
@@ -1049,32 +1050,6 @@ impl Shipped {
         });
     }
 
-    /// Opens the Terminal tab of `session`'s page on what the hub's canvas core holds for it.
-    fn open_terminal(&mut self, session: String, cx: &mut Context<Self>) {
-        let call = |call| crate::record::call("canvas.user", json!({ "call": call }));
-        let page = call(json!({"call": "session_page", "session": session, "panel": SESSION_PAGE}));
-        let tab = call(json!({"call": "tab", "session": session, "tab": "terminal"}));
-        let words = tab
-            .as_ref()
-            .and_then(|tab| tab["drawn"][0]["text"].as_str())
-            .filter(|_| page.is_some())
-            .map_or(copy::text("views.no_terminal").to_owned(), str::to_owned);
-        let focus = cx.focus_handle();
-        TERMINAL_KEYS.with(|keys| *keys.borrow_mut() = Some(focus.clone()));
-        self.terminal = Some(TerminalTab {
-            session,
-            focus,
-            screen: None,
-            words,
-            outline: Vec::new(),
-            pressing: false,
-            polled: false,
-            _poll: None,
-        });
-        self.read_terminal(cx);
-        self.poll_terminal(false, cx);
-    }
-
     /// Whether the view's page is drawn: in a window of its own, or as the shell's page region (#2661).
     fn page_shown(&self, cx: &App) -> bool {
         self.popped
@@ -1867,7 +1842,7 @@ impl Render for Shipped {
         states::ages_written();
         // A page shown again reads the hub once now, and polls it while it stays shown (#2661).
         self.poll_agents(cx);
-        self.poll_terminal(true, cx);
+        self.follow_appearance(window, cx);
         let chrome = chrome::of(window);
         // While setup hasn't finished, the count says so, never a number of asks (#1002).
         let unfinished = crate::setup::count();

@@ -327,6 +327,14 @@ pub fn force_dark(dark: Option<bool>) {
     FORCED.with(|forced| forced.set(dark));
 }
 
+pub fn appearance(dark: bool) -> WindowAppearance {
+    if dark {
+        WindowAppearance::Dark
+    } else {
+        WindowAppearance::Light
+    }
+}
+
 /// Whether the window draws in dark: macOS's appearance for it, unless the replica set one.
 pub fn is_dark(window: &Window) -> bool {
     FORCED.with(Cell::get).unwrap_or(matches!(
