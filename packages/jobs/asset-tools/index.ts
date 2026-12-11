@@ -432,7 +432,7 @@ const SPRITE = object({
 const ROWS = object({
   palette: PALETTE,
   cell: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2 },
-  legend: { type: 'object', additionalProperties: { oneOf: [{ type: 'integer', minimum: 0, maximum: 255 }, { enum: ['none'] }] } },
+  legend: { type: 'object', propertyNames: { pattern: '^[ -~]$' }, additionalProperties: { oneOf: [{ type: 'integer', minimum: 0, maximum: 255 }, { type: 'string', enum: ['none'] }] } },
   frames: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
 }, ['palette', 'cell', 'legend', 'frames']);
 const KEY_ROWS = { palette: 'dawn16', cell: [8, 8], legend: { '.': 'none', o: 9, '#': 1 }, frames: [['..ooo...', '.o...o..', '.o...o..', '..ooo...', '...o....', '...oo...', '...o....', '...oo#..']] };
