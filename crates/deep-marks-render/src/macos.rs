@@ -1481,9 +1481,7 @@ impl Renderer {
         }
         let shown =
             scene::bound_texts(doc, &items, record).map_err(|r| refused(r.code, &r.path))?;
-        let status = (look.status.as_ref(), view.theme.name());
-        let status = scene::status_marks(doc, &items, record, status, palette)
-            .map_err(|r| refused(r.code, &r.path))?;
+        let status = crate::layer::status_marks_in(doc, &items, record, look, view.theme)?;
         let texts: BTreeMap<String, String> = shown
             .iter()
             .map(|(id, s)| (id.clone(), s.text.clone()))

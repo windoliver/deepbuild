@@ -35,12 +35,14 @@ mod color;
 mod drawn;
 mod increased;
 mod lit;
+mod pairs;
 
 pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
 use color::{delta, encode, lab, luminance, ratio};
 use increased::increased;
 pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
+pub use pairs::status_pairs;
 
 use std::collections::BTreeMap;
 
@@ -1275,22 +1277,6 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
         increased_contrast(&look)?;
     }
     Ok(look)
-}
-
-pub fn status_pairs(status: &Status) -> Result<(), Refusal> {
-    for theme in ["light", "dark"] {
-        if let Some((pair, distance)) = status
-            .nearest_pair(theme)
-            .filter(|(_, d)| *d < status.min_distance)
-        {
-            return Err(Refusal::StatusPair {
-                theme,
-                pair,
-                distance,
-            });
-        }
-    }
-    Ok(())
 }
 
 /// A look@1's roles in its light theme, as [`resolve_in`] resolves them, its fonts checked and the

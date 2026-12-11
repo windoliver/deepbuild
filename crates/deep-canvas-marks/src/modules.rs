@@ -25,6 +25,8 @@ use deep_text::{Role, Shaped, Shaper};
 use serde_json::{json, Map, Value};
 
 use counter::counter;
+use look_tokens::type_of;
+pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
 
 use crate::look::Status;
 use crate::relations;
@@ -208,6 +210,7 @@ pub struct Run {
 mod atlas_frame;
 mod counter;
 mod decimation;
+mod look_tokens;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
 
@@ -786,83 +789,6 @@ pub fn clean() -> crate::look::Look {
     let def = crate::look::shipped("clean").expect("the clean look ships");
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     crate::look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// The look's tokens: each role's color as `[r, g, b]`.
-pub fn tokens(palette: &Palette) -> BTreeMap<String, Value> {
-    palette
-        .iter()
-        .map(|(role, rgb)| (role.clone(), json!(rgb)))
-        .collect()
-}
-
-/// The session token that carries a look's font roles beside its colors (#239).
-pub const TYPE_TOKEN: &str = "type";
-
-pub const THEME_TOKEN: &str = "theme";
-
-/// [`tokens`] of the look's `theme`, and under [`TYPE_TOKEN`] each font role it sets in
-/// another family than the bundled role's, so text is shaped in the look's type (Look `look@1`:
-/// a role may name a font) while a look that names none keeps its tokens as they were (#239).
-pub fn look_tokens(look: &crate::look::Look, theme: &str) -> BTreeMap<String, Value> {
-    let (palette, role_fonts, ty) = match theme {
-        "dark" => (&look.dark, &look.dark_fonts, &look.dark_type),
-        _ => (&look.light, &look.light_fonts, &look.light_type),
-    };
-    let mut out = tokens(palette);
-    let bundled = scene::Type::default();
-    let fonts: Map<String, Value> = role_fonts
-        .keys()
-        .filter_map(|role| {
-            let family = ty.family(role)?;
-            (bundled.family(role) != Some(family)).then(|| (role.clone(), json!(family)))
-        })
-        .collect();
-    // #297: and its fallback faces, so a grapheme the run's face lacks is set in the first that
-    // has it, as an entry text's range assumes.
-    let fallback = &ty.fallback;
-    if !fonts.is_empty() || !fallback.is_empty() {
-        out.insert(
-            TYPE_TOKEN.into(),
-            json!({ "fonts": fonts, "fallback": fallback }),
-        );
-    }
-    if theme == "dark" {
-        out.insert(THEME_TOKEN.into(), json!(theme));
-    }
-    out
-}
-
-pub fn theme_of(tokens: &BTreeMap<String, Value>) -> &str {
-    tokens
-        .get(THEME_TOKEN)
-        .and_then(Value::as_str)
-        .unwrap_or("light")
-}
-
-/// The type a session's tokens set text in: [`TYPE_TOKEN`]'s font roles over the bundled ones,
-/// and its fallback faces.
-fn type_of(tokens: &BTreeMap<String, Value>) -> scene::Type {
-    let mut ty = scene::Type::default();
-    let fonts = tokens
-        .get(TYPE_TOKEN)
-        .and_then(|t| t.get("fonts"))
-        .and_then(Value::as_object);
-    let face = |f: &Value| {
-        let f = f.as_str()?;
-        deep_text::FACES.iter().find(|face| face.family == f)
-    };
-    for (role, family) in fonts.into_iter().flatten() {
-        if let Some(face) = face(family) {
-            ty.fonts.insert(role.clone(), face.family);
-        }
-    }
-    let fallback = tokens.get(TYPE_TOKEN).and_then(|t| t.get("fallback"));
-    let fallback = fallback.and_then(Value::as_array).into_iter().flatten();
-    ty.fallback = fallback
-        .filter_map(|f| face(f).map(|face| face.family))
-        .collect();
-    ty
 }
 
 /// The roles from the session's tokens, with the clean look's status map.
