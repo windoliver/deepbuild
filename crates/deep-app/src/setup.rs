@@ -458,6 +458,10 @@ pub fn needed() -> bool {
     disk() != Disk::Finished
 }
 
+pub fn never_ran() -> bool {
+    needed() && disk() == Disk::NotStarted
+}
+
 /// Whether `root` holds nothing of DeepBuild's: the app's claim on it (#994) and its own folder (#1808) aren't setup.
 fn nothing_here(root: &Path) -> bool {
     std::fs::read_dir(root).map_or(true, |mut entries| {
