@@ -3415,15 +3415,15 @@ fn status_box(kind: &str, item: &Value, params: Option<&Value>) -> Option<([f64;
     }
 }
 
-/// Every status binding's mark, in binding ID order, from the look's status map by the state the
-/// record gives its source. A fill colors a rect or a circle; a stroke rings and a badge marks a
-/// rect, a circle or a text. A source the record doesn't hold is `ref_unresolved`, never a guess,
+/// Every status binding's mark, in binding ID order, from the look's status map in `theme` by the
+/// state the record gives its source. A fill colors a rect or a circle; a stroke rings and a badge
+/// marks a rect, a circle or a text. A source the record doesn't hold is `ref_unresolved`, never a guess,
 /// and a filled mark under the look's `core_min_px` is `status_too_small`.
 pub fn status_marks(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     record: &Record,
-    status: Option<&crate::look::Status>,
+    (status, theme): (Option<&crate::look::Status>, &str),
     palette: &Palette,
 ) -> Result<Vec<StatusMark>, Refused> {
     let Some(Value::Object(bindings)) = doc.get("status_bindings") else {
@@ -3481,7 +3481,7 @@ pub fn status_marks(
         let Some(&state) = crate::look::STATES.iter().find(|s| *s == state) else {
             return refuse("out_of_range", format!("{path}/source: {state}"));
         };
-        let color = status.colors[state];
+        let color = status.in_theme(theme)[state];
         let named = |r: &str| {
             role(
                 palette,

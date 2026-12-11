@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show or deep-logic and #544's assembler with cargo and copies them out of target/; ac01 and ac04 run deep-show several times on 120 and 40 logic steps", "timed": [], "slow": ["ac01-menu.test.ts", "ac04-budget.test.ts"] }

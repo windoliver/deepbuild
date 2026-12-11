@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use super::{Applies, Cost, Keyed, Operator, Per, Registrar, Run, StepRate};
 
-pub type AppliesIds = fn(&Value) -> std::collections::HashSet<String>;
+pub type AppliesIds = fn(&Value) -> std::collections::BTreeSet<String>;
 pub type AppliesIn<'a> = Box<dyn Fn(&str, &Value) -> bool + Send + Sync + 'a>;
 
 impl Registrar {

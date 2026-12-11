@@ -106,8 +106,18 @@ pub fn status_marks(
     look: &Value,
 ) -> Result<Vec<deep_canvas_marks::scene::StatusMark>, Value> {
     let (look, _) = status_look(look)?;
-    let palette = palette_of(&look, Theme::Light);
-    deep_canvas_marks::scene::status_marks(doc, items, record, look.status.as_ref(), palette)
+    status_marks_in(doc, items, record, &look, Theme::Light)
+}
+
+pub(crate) fn status_marks_in(
+    doc: &serde_json::Map<String, Value>,
+    items: &serde_json::Map<String, Value>,
+    record: &deep_canvas_marks::scene::Record,
+    look: &deep_canvas_marks::look::Look,
+    theme: Theme,
+) -> Result<Vec<deep_canvas_marks::scene::StatusMark>, Value> {
+    let status = (look.status.as_ref(), theme.name());
+    deep_canvas_marks::scene::status_marks(doc, items, record, status, palette_of(look, theme))
         .map_err(|r| refused(r.code, &r.path))
 }
 

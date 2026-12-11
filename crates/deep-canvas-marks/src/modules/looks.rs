@@ -36,6 +36,7 @@ impl Canonical for Status {
     fn encode(&self, out: &mut Vec<u8>) {
         (&self.colors, &self.glyphs, self.core_min_px, &self.outline).encode(out);
         self.min_distance.encode(out);
+        self.dark.encode(out);
     }
 }
 
@@ -92,9 +93,13 @@ fn pack_looks(manifest: &Value) -> Vec<(String, String)> {
                 ));
             }
         }
-        if let Err(r) =
-            crate::look::resolve_in(def, &bundled, crate::look::Distance::WhereStatusShows)
-        {
+        let held = crate::look::resolve_in(def, &bundled, crate::look::Distance::WhereStatusShows)
+            .and_then(|look| {
+                look.status
+                    .as_ref()
+                    .map_or(Ok(()), crate::look::status_pairs)
+            });
+        if let Err(r) = held {
             out.push((id.clone(), r.to_json().to_string()));
             continue;
         }
@@ -240,7 +245,11 @@ fn finish_kind() -> deep_canvas::kinds::Entry {
                     json!({}),
                 ),
                 param("deband", ParamType::Str, json!("none")),
-                param("deband_lsb", ParamType::Json("0..2 (8-bit steps)"), json!(1)),
+                param(
+                    "deband_lsb",
+                    ParamType::Json("0..2 (8-bit steps)"),
+                    json!(1),
+                ),
                 param(
                     "ao",
                     ParamType::Json(
