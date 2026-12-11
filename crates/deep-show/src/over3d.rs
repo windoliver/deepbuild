@@ -286,7 +286,7 @@ impl Hub<'_> {
             .prepare(
                 flat.as_object().expect("a document is an object"),
                 t,
-                &look,
+                look,
                 &record,
                 &self.scenario.evidence,
             )
@@ -322,7 +322,7 @@ impl Hub<'_> {
             let map: &Map<String, Value> = part.as_object().expect("a document is an object");
             let look = &this.look;
             this.renderer
-                .prepare(map, t, &look, &record, &this.scenario.evidence)
+                .prepare(map, t, look, &record, &this.scenario.evidence)
         };
         let base = match drawing {
             Some(d) => {
