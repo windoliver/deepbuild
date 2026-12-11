@@ -937,7 +937,7 @@ impl Card {
             return control(id, kind, choice.label.clone(), chrome)
                 .when(alike, |control| control.bg(transparent_black()))
                 .when_some(state, |control, state| control.aria_value(state))
-                .border(sizes().ring)
+                .border(chrome.ring)
                 .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
                 .when(focused, |control| control.aria_active_descendant())
                 .children((!beside.is_empty()).then(|| {
@@ -969,7 +969,7 @@ impl Card {
         control(id, kind, label, chrome)
             .when(alike, |control| control.bg(transparent_black()))
             .when_some(state, |control, state| control.aria_value(state))
-            .border(sizes().ring)
+            .border(chrome.ring)
             .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
             .when(focused, |control| control.aria_active_descendant())
             .children(key)

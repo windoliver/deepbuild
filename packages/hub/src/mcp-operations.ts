@@ -836,14 +836,15 @@ export class McpOperations {
     const id = ulid(ts);
     // What the agent expects each check to show, stamped now, before any run it could have seen.
     const predictions = ((args.predictions ?? []) as { check: string; expects: string }[]).map((p) => ({ ...p, at: ts }));
-    const bound = await this.options.schedule.queue(async () => {
+    const [bound, open] = await this.options.schedule.queue(async () => {
       const defaulted = await this.claimDefaults(session, args);
+      const unnamed = typeof args.task_ref === 'string' && args.task_ref.startsWith('session:') ? await this.unnamedBesides(session, args.task_ref) : undefined;
       try {
         await this.options.events.append(this.agentConnection(session), { v: 2, id, kind: 'claim.made', ts, data: { ...defaulted, predictions } as JsonValue });
       } catch (error) {
         throw this.refusedAppend(error, 'deep_claim');
       }
-      return defaulted;
+      return [defaulted, unnamed] as const;
     });
     const cwd = this.options.state().sessions.get(session)?.cwd;
     const dirty = typeof args.commit === 'string' || !cwd ? 0 : await uncommittedIn(cwd);
@@ -859,7 +860,15 @@ export class McpOperations {
     const task = sql(bound.task_ref);
     const answers = await this.options.schedule.queue(async () => this.options.delivery().deliver(await this.options.delivery().answers.waitingFor(session, `a.session_id IN (SELECT session_id FROM claims WHERE subject_ref = '${task}')
       AND EXISTS (SELECT 1 FROM events e INDEXED BY events_session_bounds WHERE e.session_id = a.session_id AND e.kind IN ('session.start', 'session.end') AND e.kind = 'session.end')`), 'next_prompt'));
-    return { session, claim: `claim:${id}`, event: id, ...bound, ...(dirty ? { uncommitted: `${dirty} tracked file${dirty === 1 ? '' : 's'} changed in ${cwd} since ${bound.commit} ${dirty === 1 ? 'is' : 'are'}n't in this claim: commit and claim again to have ${dirty === 1 ? 'it' : 'them'} checked.` } : {}), ...(answers ? { answers } : {}) };
+    return { session, claim: `claim:${id}`, event: id, ...bound, ...(dirty ? { uncommitted: `${dirty} tracked file${dirty === 1 ? '' : 's'} changed in ${cwd} since ${bound.commit} ${dirty === 1 ? 'is' : 'are'}n't in this claim: commit and claim again to have ${dirty === 1 ? 'it' : 'them'} checked.` } : {}), ...(answers ? { answers } : {}),
+      ...(open ? { no_task: `No task names ${bound.task_ref}, so this claim waits on a definition that never comes; this session's open task is ${open}: claim that.`, next: { tool: 'deep_claim', example_args: { task_ref: open } } } : {}) };
+  }
+
+  private async unnamedBesides(session: string, task_ref: string): Promise<string | undefined> {
+    const [named] = await this.options.services.record.raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [task_ref]);
+    if (named) return undefined;
+    const open = await this.openTask(session);
+    return open === task_ref ? undefined : open;
   }
 
   private async claimDefaults(session: string, args: Obj): Promise<{ task_ref: string; attempt: number; commit: string; scope: string }> {
@@ -872,11 +881,14 @@ export class McpOperations {
     const [{ last } = { last: 0 }] = (await this.options.services.record.raw(`SELECT COALESCE(MAX(attempt), 0) AS last FROM claims WHERE subject_ref = ?`, [task_ref])) as { last: number }[];
     return { task_ref, attempt: typeof args.attempt === 'number' ? args.attempt : Number(last) + 1, commit, scope: typeof args.scope === 'string' ? args.scope : 'session' };
   }
+  private async openTask(session: string): Promise<string | undefined> {
+    const [open] = (await this.options.services.record.raw(`SELECT task_ref FROM tasks WHERE state NOT IN ('closed', 'withdrawn') AND thread = (SELECT json_extract(data, '$.thread') FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1) ORDER BY created DESC LIMIT 1`, [session])) as { task_ref: string }[];
+    return open ? String(open.task_ref) : undefined;
+  }
   private async taskOf(session: string): Promise<string | undefined> {
-    const raw = this.options.services.record.raw.bind(this.options.services.record);
-    const [open] = (await raw(`SELECT task_ref FROM tasks WHERE state NOT IN ('closed', 'withdrawn') AND thread = (SELECT json_extract(data, '$.thread') FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1) ORDER BY created DESC LIMIT 1`, [session])) as { task_ref: string }[];
-    if (open) return String(open.task_ref);
-    const [asked] = (await raw(`SELECT json_extract(data, '$.msg') AS msg FROM events WHERE session_id = ? AND kind = 'user.ask' AND COALESCE(json_extract(data, '$.from'), '') <> 'subagent' AND json_extract(data, '$.msg') IS NOT NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { msg: number }[];
+    const open = await this.openTask(session);
+    if (open) return open;
+    const [asked] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.msg') AS msg FROM events WHERE session_id = ? AND kind = 'user.ask' AND COALESCE(json_extract(data, '$.from'), '') <> 'subagent' AND json_extract(data, '$.msg') IS NOT NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { msg: number }[];
     return asked ? `session:${letters(session)}#${String(asked.msg)}` : undefined;
   }
 

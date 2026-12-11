@@ -363,14 +363,6 @@ pub fn glyph(entry: &str) -> &'static str {
         .unwrap_or("?")
 }
 
-/// The color the look gives a status-map entry, as `0xrrggbb`. Only a status mark is drawn in it.
-pub fn color(entry: &str) -> u32 {
-    look()["status"][entry]
-        .as_str()
-        .and_then(|hex| u32::from_str_radix(hex.trim_start_matches('#'), 16).ok())
-        .unwrap_or(0)
-}
-
 /// A state as a status mark and its words: "✓ PASS".
 pub fn mark(state: &State, now: u64) -> String {
     copy::fill("states.mark", &[&glyph(state.entry()), &state.text(now)])

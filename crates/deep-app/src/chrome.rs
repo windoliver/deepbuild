@@ -14,6 +14,7 @@
 //! marks, one drawn glyph per state in a slot of their own (`crate::icons` draws both).
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use deep_canvas_marks::look::{self, Look, Rgba as Rgba8};
@@ -41,6 +42,9 @@ pub struct Chrome {
     pub accent: Hsla,
     pub session_readout: Hsla,
     pub session_line: Hsla,
+    pub edge: Hsla,
+    pub ring: Pixels,
+    pub dark: bool,
 }
 
 impl Chrome {
@@ -80,6 +84,33 @@ fn color([r, g, b, a]: Rgba8) -> Hsla {
     .into()
 }
 
+static INCREASED: AtomicBool = AtomicBool::new(false);
+
+pub fn set_increased(on: bool, cx: &mut App) {
+    if INCREASED.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    if cx.has_global::<Theme>() {
+        let dark = matches!(Theme::global(cx).appearance, ThemeAppearance::Dark);
+        theme(dark, cx);
+        crate::hosted::refresh(cx);
+    }
+    cx.refresh_windows();
+}
+
+pub fn increased() -> bool {
+    INCREASED.load(Ordering::Relaxed)
+}
+
+fn drawn_as(name: &str, increased: bool) -> &str {
+    look()
+        .increased
+        .as_ref()
+        .filter(|_| increased)
+        .and_then(|i| i.roles.get(name))
+        .map_or(name, String::as_str)
+}
+
 /// A role of the look in light or dark; the clean look defines every chrome role in both.
 fn role(name: &str, dark: bool) -> Hsla {
     let look = look();
@@ -96,25 +127,46 @@ fn role(name: &str, dark: bool) -> Hsla {
         .unwrap_or_else(|| panic!("the clean look has no {name} role"))
 }
 
-/// The chrome in light (`dark: false`) or dark.
+/// The chrome in light (`dark: false`) or dark, as macOS's Increase Contrast has it now.
 pub fn chrome(dark: bool) -> &'static Chrome {
-    static LIGHT: OnceLock<Chrome> = OnceLock::new();
-    static DARK: OnceLock<Chrome> = OnceLock::new();
-    (if dark { &DARK } else { &LIGHT }).get_or_init(|| Chrome {
-        ground: role("ground", dark),
-        raised: role("raised", dark),
+    static CHROMES: [OnceLock<Chrome>; 4] = [const { OnceLock::new() }; 4];
+    let increased = increased();
+    CHROMES[usize::from(dark) * 2 + usize::from(increased)].get_or_init(|| chrome_in(dark, increased))
+}
+
+fn chrome_in(dark: bool, increased: bool) -> Chrome {
+    let drawn = |name: &str| role(drawn_as(name, increased), dark);
+    let under = look().increased.as_ref().filter(|_| increased);
+    let ring = under.map_or(sizes().ring, |i| px(i.ring as f32));
+    let edge = under.map_or("divider", |i| i.edge.as_str());
+    Chrome {
+        ground: drawn("ground"),
+        raised: drawn("raised"),
         divider: role("divider", dark),
-        ink_primary: role("ink_primary", dark),
-        ink_secondary: role("ink_secondary", dark),
-        ink_disabled: role("ink_disabled", dark),
-        muted: role("muted", dark),
-        hover: role("hover", dark),
-        selected: role("selected", dark),
-        focus: role("focus", dark),
-        accent: role("accent", dark),
-        session_readout: role("session_readout", dark),
-        session_line: role("session_line", dark),
-    })
+        ink_primary: drawn("ink_primary"),
+        ink_secondary: drawn("ink_secondary"),
+        ink_disabled: drawn("ink_disabled"),
+        muted: drawn("muted"),
+        hover: drawn("hover"),
+        selected: drawn("selected"),
+        focus: drawn("focus"),
+        accent: drawn("accent"),
+        session_readout: drawn("session_readout"),
+        session_line: drawn("session_line"),
+        edge: role(edge, dark),
+        ring,
+        dark,
+    }
+}
+
+pub fn status_color(entry: &str, dark: bool) -> Hsla {
+    let status = look().status.as_ref().expect("the clean look has a status map");
+    let entry = look::STATES
+        .into_iter()
+        .find(|state| *state == entry)
+        .unwrap_or("idle");
+    let [r, g, b] = status.in_theme(if dark { "dark" } else { "light" })[entry];
+    color([r, g, b, 255])
 }
 
 /// One text role (#1458): its size, line height and weight.
@@ -275,6 +327,14 @@ pub fn force_dark(dark: Option<bool>) {
     FORCED.with(|forced| forced.set(dark));
 }
 
+pub fn appearance(dark: bool) -> WindowAppearance {
+    if dark {
+        WindowAppearance::Dark
+    } else {
+        WindowAppearance::Light
+    }
+}
+
 /// Whether the window draws in dark: macOS's appearance for it, unless the replica set one.
 pub fn is_dark(window: &Window) -> bool {
     FORCED.with(Cell::get).unwrap_or(matches!(
@@ -304,10 +364,7 @@ fn theme(dark: bool, cx: &mut App) {
         let [r, g, b] = bytes(color, c.ground);
         self::color([r, g, b, 255])
     };
-    let fail = {
-        let v = crate::states::color("fail");
-        self::color([(v >> 16) as u8, (v >> 8) as u8, v as u8, 255])
-    };
+    let fail = status_color("fail", dark);
     let on = |fill: Hsla| {
         let fill = bytes(fill, c.ground);
         let better = look::contrast(bytes(c.ground, c.ground), fill)
@@ -396,4 +453,39 @@ pub fn follow(window: &Window, cx: &mut App) {
             window.refresh();
         })
         .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn increase_contrast_draws_the_secondary_ink_and_the_lists_edge_in_the_primary_ink_and_a_3_pt_ring() {
+        for dark in [false, true] {
+            let (plain, more) = (chrome_in(dark, false), chrome_in(dark, true));
+            assert_ne!(plain.ink_secondary, plain.ink_primary);
+            assert_eq!(plain.edge, plain.divider);
+            assert_eq!(more.ink_secondary, more.ink_primary);
+            assert_eq!(more.edge, more.ink_primary);
+            assert_eq!(f32::from(more.ring), 3.0);
+            assert_eq!(plain.ring, sizes().ring);
+            let rest = |c: &Chrome| {
+                [
+                    c.ground,
+                    c.raised,
+                    c.divider,
+                    c.ink_primary,
+                    c.ink_disabled,
+                    c.muted,
+                    c.hover,
+                    c.selected,
+                    c.focus,
+                    c.accent,
+                    c.session_readout,
+                    c.session_line,
+                ]
+            };
+            assert_eq!(rest(&plain), rest(&more), "nothing else changes");
+        }
+    }
 }
