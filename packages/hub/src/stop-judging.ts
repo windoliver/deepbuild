@@ -841,7 +841,7 @@ export class StopJudging {
     if (live.claim && live.claimTurn === live.turn && !live.workedSinceClaim) {
       // An agent paseo runs with no hooks of its own claims through deep_claim alone: its turn's end runs the gate on
       // that claim, the repo's spec checks at its commit (#55).
-      if (unseenTools(meta.agent) && !this.lanes.has(live.claim)) await this.specClaim(meta, live.claim);
+      if (unseenTools(meta.agent) && !this.lanes.has(live.claim)) await this.specClaim(meta, live.claim, 'pending');
       return live;
     }
     // The head as the turn's last commits left it, read by the chain follow() started.
@@ -868,8 +868,9 @@ export class StopJudging {
     if (!locked && !(await this.specRan(s.cwd, claim))) return;
     if (this.ranClaims.has(claim)) return;
     this.ranClaims.add(claim);
+    const [opened] = locked ? [] : await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? UNION ALL SELECT 1 FROM events e, json_each(e.data, '$.tasks') t WHERE e.kind = 'user.ask' AND t.value = ? LIMIT 1`, [row.task, row.task]);
     if (locked) await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim);
-    else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim);
+    else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, opened ? 'pending' : 'none');
     await this.lanes.get(claim)?.catch(() => undefined);
     await this.options.services.gate.turnEnded(claim, [], this.options.services.now(), { session, origin: 'person', due: null, starter: 'claim' });
   }
@@ -882,14 +883,14 @@ export class StopJudging {
   }
 
   /** A deep_claim with no locked definition, of a session paseo's plugin gates or one deep_run ran every spec check for, judged on the repo's spec at the claim's commit (#55). */
-  private async specClaim(meta: HookMeta, claim: string): Promise<void> {
+  private async specClaim(meta: HookMeta, claim: string, definition: DefinitionState): Promise<void> {
     const [row] = (await this.options.services.record.raw(`SELECT data FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { data: string }[];
     if (!row) return;
     const d = JSON.parse(row.data) as Obj;
     const commit = typeof d.commit === 'string' ? d.commit : '0'.repeat(40);
     // The spec is read at the folder's HEAD (#1864), never at a commit the agent's deep_claim named.
     const base = (await headOf(meta.cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
-    await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition: 'pending' });
+    await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition });
   }
 
   /** The turn's task: the one the prompt that opened the turn named, kept at the prompt; after a restart, the newest a person named; else the session's own. */
@@ -1040,7 +1041,7 @@ export class StopJudging {
       // The wiki's review passes for a claim on a PR (#2748), those whose scope covers what it changed, read beside what follows.
       const passes = pr && !host && this.options.settings.plant !== 'review-without-caller' ? passesAt(this.options.services.root.dir, this.options.settings.plant, r.cwd, r.base) : undefined;
       passes?.catch(() => undefined);
-      const reads = Promise.all([r.definition === 'pending' ? undefined : this.sessionLog(r.session), hasSpec ? (remote ? Promise.all([this.options.services.trust.trusted(r.cwd).catch(() => false), remote.trusted(host!, r.cwd)]).then((t) => t.some(Boolean)) : this.projectTrusted(r.cwd)) : false]);
+      const reads = Promise.all([r.definition === 'pending' || r.definition === 'none' ? undefined : this.sessionLog(r.session), hasSpec ? (remote ? Promise.all([this.options.services.trust.trusted(r.cwd).catch(() => false), remote.trusted(host!, r.cwd)]).then((t) => t.some(Boolean)) : this.projectTrusted(r.cwd)) : false]);
       reads.catch(() => undefined);
       if (!r.joins && !host) {
         await this.options.services.openItems.atClaim({ session: r.session, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', task: r.task, cwd: r.cwd, base: r.base, message, transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), same })
