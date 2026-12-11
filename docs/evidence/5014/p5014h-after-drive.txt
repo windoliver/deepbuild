@@ -1,0 +1,5 @@
+#5014 after · app ~/mac-runs/p5014h.noindex/target/debug/deep-app
+deep open page/agents exit 0
+probe-one: shown 615 ms after the write
+probe-two: shown 275 ms after the write
+probe-three: shown 288 ms after the write
