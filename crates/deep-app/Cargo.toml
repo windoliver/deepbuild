@@ -25,9 +25,15 @@ plant-tab-text = []
 # Issue #41's wrong program, in no shipped build (tests/acceptance/41/app): an app that takes every hub hello as covering
 # it, so it calls methods the hub doesn't list.
 plant-calls-unlisted = []
+# Issue #1833's wrong program, in no shipped build (tests/acceptance/1833): with DEEP_APP_PLANT=updater-resigns-ad-hoc,
+# `--update-from` signs the new app ad hoc and skips the check that it keeps the running app's designated requirement.
+plant-updater-resigns-ad-hoc = []
 # Issue #1408: the wrong programs a test selects with DEEP_HUB_PLANT, read only in a build with this feature. A release
 # build refuses it.
 env-plants = []
+# Issue #1609: the app writes each presented frame to the file DEEP_APP_FRAMES names, in no shipped build: the pacing lane
+# reads late frames from it.
+frame-log = []
 # Issue #124's wrong session rows, in no shipped build: deep-drive turns one on when it's planted, for the UI check,
 # through deep-replica's env-plants feature (#1662).
 plant-row = []
@@ -190,11 +196,13 @@ objc2-core-media = { version = "0.3", default-features = false, features = ["std
 # configures among them (the versions already in the tree).
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
 wgpu = { version = "30", default-features = false, features = ["std", "metal"] }
-pollster = "0.4"
+futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
 wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]
 deep-app-tested = { package = "deep-app", path = ".", features = ["spike", "fixtures"] }
+# Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # Real pixels from GPUI's offscreen Metal renderer; AppKit needs the main thread, so no libtest
 # harness. Outside tests/ because a [[test]] entry must find its file: preflight's perf run drops
@@ -289,3 +297,9 @@ path = "../../tests/acceptance/4416/arming.rs"
 name = "acceptance_4431"
 path = "../../tests/acceptance/4431/app/events.rs"
 harness = false
+
+# Issue #5014: the Agents page and the Terminal tab drawn from hub pushes with no poll, on a stand-in hub, written blind
+# in tests/acceptance/5014; acceptance.test.mjs runs it with the env-plants feature its planted twins need.
+[[test]]
+name = "acceptance_5014"
+path = "../../tests/acceptance/5014-redraft-lint/main.rs"

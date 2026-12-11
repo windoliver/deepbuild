@@ -234,6 +234,14 @@ pub fn shown() -> Option<(String, Entity<Card>)> {
     SHOWN.with(|cell| cell.borrow().clone())
 }
 
+pub fn covered(covered: bool, window: &Window, cx: &mut App) {
+    if let Some((_, card)) = shown() {
+        card.update(cx, |card, cx| {
+            card.cover(covered, crate::shown::seen(window), window, cx)
+        });
+    }
+}
+
 /// The card, while its ask's page is the page shown (#1461).
 pub fn showing(cx: &App) -> Option<Entity<Card>> {
     let address = crate::open::current(cx)?;
@@ -415,6 +423,7 @@ pub struct Card {
     failed: Option<SharedString>,
     /// It's an ask's page's card (#1461), drawn in the page's lane with the box as its words, never as a prompt.
     page: bool,
+    covered: bool,
     /// The control the keyboard is on (#1462).
     at: Option<Target>,
     /// On its page, the rows above its last block scroll (#1808), and the last block's bounds say whether it's all in
@@ -460,6 +469,7 @@ impl Card {
             down: None,
             failed: None,
             page: false,
+            covered: false,
             at: None,
             rows: ScrollHandle::new(),
             last: Default::default(),
@@ -937,7 +947,7 @@ impl Card {
             return control(id, kind, choice.label.clone(), chrome)
                 .when(alike, |control| control.bg(transparent_black()))
                 .when_some(state, |control, state| control.aria_value(state))
-                .border(sizes().ring)
+                .border(chrome.ring)
                 .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
                 .when(focused, |control| control.aria_active_descendant())
                 .children((!beside.is_empty()).then(|| {
@@ -969,7 +979,7 @@ impl Card {
         control(id, kind, label, chrome)
             .when(alike, |control| control.bg(transparent_black()))
             .when_some(state, |control, state| control.aria_value(state))
-            .border(sizes().ring)
+            .border(chrome.ring)
             .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
             .when(focused, |control| control.aria_active_descendant())
             .children(key)
@@ -1004,7 +1014,10 @@ impl Focusable for Card {
 
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        banded(deep_shell::Band::Card, self.card(window, cx))
+        if self.covered {
+            return div().into_any_element();
+        }
+        banded(deep_shell::Band::Card, self.card(window, cx)).into_any_element()
     }
 }
 

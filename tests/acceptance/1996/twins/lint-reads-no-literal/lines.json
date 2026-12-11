@@ -1,0 +1,12 @@
+{
+  "scripts/tool-versions.mjs": [
+    {
+      "find": [
+        "    for (const m of readFileSync(file, 'utf8').matchAll(/\"basisu[ @]v?(\\d+\\.\\d+\\.\\d+[^\"]*)\"/g)) bad.push(`${file.slice(root.length + 1)}: the key names basisu ${m[1]}, written by hand, where Cargo.lock pins basisu ${locked}`);"
+      ],
+      "wrong": [
+        "    for (const m of readFileSync(file, 'utf8').matchAll(/\"basisu[ @]v?x(\\d+\\.\\d+\\.\\d+[^\"]*)\"/g)) bad.push(`${file.slice(root.length + 1)}: the key names basisu ${m[1]}, written by hand, where Cargo.lock pins basisu ${locked}`);"
+      ]
+    }
+  ]
+}

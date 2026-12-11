@@ -89,6 +89,18 @@ impl Cell {
             link: 0,
         }
     }
+
+    pub fn ink_and_ground(&self, fg: [u8; 3], bg: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+        if self.attrs & super::INVERSE == 0 {
+            (fg, bg)
+        } else {
+            (bg, fg)
+        }
+    }
+
+    pub fn bold(&self) -> bool {
+        self.attrs & super::BOLD != 0
+    }
 }
 
 pub fn glyphs(row: &[Cell]) -> Vec<(usize, String)> {

@@ -36,7 +36,7 @@ const BG: [u8; 3] = [0x10, 0x10, 0x10];
 const CELL: [f64; 2] = [8.0, 16.0];
 
 /// What a terminal draws with (#1003): the look's 16 colors, its background and default text, in
-/// the theme the hub draws (light); xterm's 16 on the palette's defaults for a look with none.
+/// the appearance its window draws in (#3453); xterm's 16 on the palette's defaults for a look with none.
 pub struct Colors {
     ansi: Option<[[u8; 3]; 16]>,
     fg: [u8; 3],
@@ -44,8 +44,8 @@ pub struct Colors {
 }
 
 impl Colors {
-    pub fn of(look: &Look) -> Colors {
-        match look::terminal_colors(&look.light) {
+    pub fn of(look: &Look, dark: bool) -> Colors {
+        match look::terminal_colors(if dark { &look.dark } else { &look.light }) {
             Some((ansi, bg, fg)) => Colors {
                 ansi: Some(ansi),
                 fg,
@@ -103,6 +103,7 @@ pub struct Term {
     fed: usize,
     updates: Vec<Update>,
     update_opened: Option<(u64, i64)>,
+    dark: Option<bool>,
 }
 
 impl Term {
@@ -188,6 +189,7 @@ pub struct Terms {
     media: BTreeMap<String, Media>,
     /// The session pages opened, by session: the panel each opened in.
     pages: BTreeMap<String, String>,
+    dark: Option<bool>,
 }
 
 /// This issue's `deep-show run` calls.
@@ -200,8 +202,8 @@ pub enum TermCall {
         history: usize,
         feed: Vec<(i64, String)>,
     },
-    Cells(Target),
-    Cell(Target, u16, u16),
+    Cells(Target, Option<bool>),
+    Cell(Target, u16, u16, Option<bool>),
     Updates(Target, bool),
     Select(Target, (u16, u16), (u16, u16)),
     Find(Target, String),
@@ -236,6 +238,14 @@ fn u16_of(v: Option<&Value>) -> Option<u16> {
         .filter(|n| *n > 0)
 }
 
+pub fn appearance(c: &Map<String, Value>) -> Option<Option<bool>> {
+    optional(c.get("appearance"), |a| match a.as_str()? {
+        "dark" => Some(true),
+        "light" => Some(false),
+        _ => None,
+    })
+}
+
 /// One of this issue's calls, or `None` for a line that lacks a field it needs.
 pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
     let s = |k: &str| Some(c.get(k)?.as_str()?.to_string());
@@ -260,11 +270,12 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
                     .collect::<Option<_>>()?,
             },
         },
-        "cells" => TermCall::Cells(target(c)?),
+        "cells" => TermCall::Cells(target(c)?, appearance(c)?),
         "cell" => TermCall::Cell(
             target(c)?,
             u16::try_from(c.get("x")?.as_u64()?).ok()?,
             u16::try_from(c.get("y")?.as_u64()?).ok()?,
+            appearance(c)?,
         ),
         "updates" => TermCall::Updates(
             target(c)?,
@@ -320,6 +331,39 @@ fn hex(c: [u8; 3]) -> String {
 }
 
 /// A terminal's grid as the cell grid shows it (README: `cells`), without its presentation.
+pub fn with_runs(
+    out: &mut Value,
+    term: &Terminal,
+    colors: &Colors,
+    drawn: impl Fn(&Cell) -> Value,
+) {
+    let [fg, bg] = colors.defaults();
+    out["bg"] = json!(hex(bg));
+    out["fg"] = json!(hex(fg));
+    out["runs"] = (0..term.rows())
+        .map(|y| color_runs(term.row(y), &drawn))
+        .collect();
+}
+
+/// A row's cells as `[from, to, fg, bg]` runs of one pair of colors.
+fn color_runs(row: &[Cell], drawn: impl Fn(&Cell) -> Value) -> Value {
+    let mut runs: Vec<(usize, usize, Value, Value, bool)> = Vec::new();
+    for (x, cell) in row.iter().enumerate() {
+        let shown = drawn(cell);
+        let (fg, bg, bold) = (shown["fg"].clone(), shown["bg"].clone(), cell.bold());
+        match runs.last_mut() {
+            Some(run) if run.2 == fg && run.3 == bg && run.4 == bold => run.1 = x + 1,
+            _ => runs.push((x, x + 1, fg, bg, bold)),
+        }
+    }
+    runs.into_iter()
+        .map(|(from, to, fg, bg, bold)| match bold {
+            true => json!([from, to, fg, bg, "bold"]),
+            false => json!([from, to, fg, bg]),
+        })
+        .collect()
+}
+
 pub fn grid_json(t: &Terminal, revision: u64) -> Value {
     let (x, y) = t.cursor();
     let rows: Vec<String> = (0..t.rows()).map(|r| Terminal::text_of(t.row(r))).collect();
@@ -407,8 +451,10 @@ pub(crate) fn grid_blocks(
 
 /// One cell as drawn in `colors`: its colors after the status rule when `status` is `Some`.
 pub fn cell_json(cell: &Cell, colors: &Colors, status: Option<(&[[u8; 3]], f64)>) -> Value {
-    let mut fg = colors.resolve(cell.fg, colors.fg);
-    let mut bg = colors.resolve(cell.bg, colors.bg);
+    let (mut fg, mut bg) = cell.ink_and_ground(
+        colors.resolve(cell.fg, colors.fg),
+        colors.resolve(cell.bg, colors.bg),
+    );
     if let Some((colors, min)) = status {
         fg = off_status(fg, colors, min);
         bg = off_status(bg, colors, min);
@@ -488,6 +534,22 @@ impl<'a> Hub<'a> {
             .terms
             .get(&id)
             .ok_or_else(|| json!({"code": "unknown_terminal"}))
+    }
+
+    fn shown_in(&mut self, target: &Target, dark: Option<bool>) {
+        let Some(dark) = dark else { return };
+        self.terms.dark = Some(dark);
+        let id = match target {
+            Target::Terminal(id) => Some(id.clone()),
+            Target::Tab(session, _) => self.hosted_terminal(session),
+        };
+        if let Some(t) = id.and_then(|id| self.terms.terms.get_mut(&id)) {
+            t.dark = Some(dark);
+        }
+    }
+
+    fn colors_of(&self, t: &Term) -> Colors {
+        Colors::of(&self.look, t.dark.or(self.terms.dark).unwrap_or(false))
     }
 
     /// The terminal the hub hosts for `session`: the one opened for it.
@@ -581,14 +643,10 @@ impl<'a> Hub<'a> {
         out["vsync"] = json!(vsync);
         // #1172: what the app's grid paints: its ground and ink, and each row's runs of one foreground and background.
         // They are the look's (#1003).
-        let colors = Colors::of(&self.look);
-        let [fg, bg] = colors.defaults();
-        out["bg"] = json!(hex(bg));
-        out["fg"] = json!(hex(fg));
-        let rows = (0..t.term.rows())
-            .map(|y| self.color_runs(t, &colors, y))
-            .collect();
-        out["runs"] = Value::Array(rows);
+        let colors = self.colors_of(t);
+        with_runs(&mut out, &t.term, &colors, |cell| {
+            self.cell_drawn(t, &colors, cell)
+        });
         out
     }
 
@@ -603,20 +661,6 @@ impl<'a> Hub<'a> {
         }
     }
 
-    /// A row's cells as `[from, to, fg, bg]` runs of one pair of colors.
-    fn color_runs(&self, t: &Term, colors: &Colors, y: u16) -> Value {
-        let mut runs: Vec<(usize, usize, Value, Value)> = Vec::new();
-        for (x, cell) in t.term.row(y).iter().enumerate() {
-            let drawn = self.cell_drawn(t, colors, cell);
-            let (fg, bg) = (drawn["fg"].clone(), drawn["bg"].clone());
-            match runs.last_mut() {
-                Some(run) if run.2 == fg && run.3 == bg => run.1 = x + 1,
-                _ => runs.push((x, x + 1, fg, bg)),
-            }
-        }
-        json!(runs)
-    }
-
     fn cell_reply(&self, target: &Target, x: u16, y: u16) -> Value {
         let t = match self.term_of(target) {
             Ok(t) => t,
@@ -625,7 +669,7 @@ impl<'a> Hub<'a> {
         if x >= t.term.cols() || y >= t.term.rows() {
             return json!({"code": "out_of_range"});
         }
-        self.cell_drawn(t, &Colors::of(&self.look), &t.term.row(y)[usize::from(x)])
+        self.cell_drawn(t, &self.colors_of(t), &t.term.row(y)[usize::from(x)])
     }
 
     fn open(
@@ -673,6 +717,7 @@ impl<'a> Hub<'a> {
                 fed: 0,
                 updates: Vec::new(),
                 update_opened: None,
+                dark: None,
             },
         );
         json!({"opened": true, "terminal": terminal, "host": null, "program": null, "stream": format!("stream:{terminal}")})
@@ -799,11 +844,17 @@ impl<'a> Hub<'a> {
                 history,
                 feed,
             } => self.open(terminal, home, (*cols, *rows, *history), feed),
-            TermCall::Cells(target) => match self.term_of(target) {
-                Ok(t) => self.cells_reply(t),
-                Err(e) => e,
-            },
-            TermCall::Cell(target, x, y) => self.cell_reply(target, *x, *y),
+            TermCall::Cells(target, dark) => {
+                self.shown_in(target, *dark);
+                match self.term_of(target) {
+                    Ok(t) => self.cells_reply(t),
+                    Err(e) => e,
+                }
+            }
+            TermCall::Cell(target, x, y, dark) => {
+                self.shown_in(target, *dark);
+                self.cell_reply(target, *x, *y)
+            }
             TermCall::Updates(target, patches) => match self.term_of(target) {
                 Ok(t) => self.updates_reply(t, *patches),
                 Err(e) => e,
@@ -877,7 +928,7 @@ mod tests {
     #[test]
     fn a_terminal_draws_the_looks_sixteen_colors_and_a_programs_own_as_sent() {
         let look = crate::hub::shipped_look();
-        let colors = Colors::of(&look);
+        let colors = Colors::of(&look, false);
         let mut term = Terminal::new(4, 1, 0);
         // Bright black (ANSI 8), then the program's own true color at 1.5:1 on its own background.
         term.feed(b"\x1b[90ma\x1b[0m\x1b[38;2;44;44;44;48;2;0;0;0mb");

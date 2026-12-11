@@ -38,7 +38,8 @@ fn the_pack_schema_holds_the_checks_keys_and_lists() {
         sorted(RECIPE_KEYS),
         "a recipe's keys"
     );
-    assert_eq!(keys(&defs["step"]), sorted(STEP_KEYS), "a step's keys");
+    let step_keys = [STEP_KEYS, &programs::STEP_FIELDS].concat();
+    assert_eq!(keys(&defs["step"]), sorted(&step_keys), "a step's keys");
     assert_eq!(
         keys(&defs["kind"]),
         sorted(super::super::pack_kinds::KIND_KEYS),

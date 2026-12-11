@@ -1,0 +1,195 @@
+#434 part A (tests/acceptance/434/export) at the base 1c55869618, one run:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/434/export --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+All 7 tests fail, none passes, each for the expected reason:
+- AC1, AC4, AC5 (export), AC6 (export): the base exports the document but its receipt carries no `validator` (no asset.validate, no round trip).
+- AC2: the base writes the boxes and the wall with no glTF material at all, so no part carries its material's color.
+- AC5 (import check): the base probe admits the lid but reports no `meshes[].uv_sets`, `vertex_colors` or `curve_tangents`.
+- AC6 (drops_unlisted_item): the base refuses the scenario `bad_input`, since it knows no such planted program.
+The first file includes the cold build of deep-show and deep-gpu (most of the 1096 s).
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-434-538e3f/agent-ae17ce23f59ddfaef/tests/acceptance/434/export
+
+ ❯ ac5-fixture.test.ts (2 tests | 2 failed) 1069997ms
+   ❯ AC5 #434.cfc1af65 an exported fixture validates, keeps its geometry hashes and typed extras, and the import check reads UV sets, vertex colours and curve tangents (2)
+     × AC5 #434.cfc1af65 the lid asset exports with no validator errors, its primitive's geometry hash equal before and after, its extras kept with their JSON types, and the import check's uv_sets and vertex_colors holding on the exported file 4296ms
+     × AC5 #434.cfc1af65 the import check takes uv_sets, vertex_colors and curve_tangents from the file and the probe's report, passing the lid's and failing each mismatch naming the key, the expected and the found value 2217ms
+ ❯ ac1-house.test.ts (1 test | 1 failed) 7995ms
+   ❯ AC1 #434.f8285f6a an exported house passes the Khronos glTF Validator and re-imports to the same geometry hashes (1)
+     × AC1 #434.f8285f6a the house's .glb has no validator errors, and every primitive's round-trip hash is the re-imported primitive's geometry hash 4545ms
+ ❯ ac4-counts.test.ts (1 test | 1 failed) 5653ms
+   ❯ AC4 #434.e9cb8223 the validator's own counts equal the receipt's (1)
+     × AC4 #434.e9cb8223 the house and a scene with a sampled clip each report triangles, vertices, UV sets, materials and animations in the pinned validator's report equal to their receipts 3373ms
+ ❯ ac2-status-color.test.ts (1 test | 1 failed) 5123ms
+   ❯ AC2 #434.1e707b93 a status color never leaves in an export (1)
+     × AC2 #434.1e707b93 each part exports with its own material's base color, a material-less mark with its paint's color, and no material in the file holds a status color 2914ms
+ ❯ ac6-listed.test.ts (2 tests | 2 failed) 5146ms
+   ❯ AC6 #434.27515aff a 3D text label, a 3D line mark and a particles item are listed by item in the receipt's warnings (2)
+     × AC6 #434.27515aff the work product exports validated, with label, line and sparks each listed by item in the receipt's warnings 2706ms
+     × AC6 #434.27515aff a planted exporter that leaves label out of the warnings fails the round trip as unlisted, naming label, and writes no file 389ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-house.test.ts > AC1 #434.f8285f6a an exported house passes the Khronos glTF Validator and re-imports to the same geometry hashes > AC1 #434.f8285f6a the house's .glb has no validator errors, and every primitive's round-trip hash is the re-imported primitive's geometry hash
+AssertionError: receipt.validator is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:25:64
+     23|
+     24| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     25|   expect(isObject(v), `${what} is an object, got ${brief(v)}`).toBe(tr…
+       |                                                                ^
+     26|   return v as JsonObject;
+     27| }
+ ❯ validatorFailures helpers.ts:267:13
+ ❯ ac1-house.test.ts:23:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  ac2-status-color.test.ts > AC2 #434.1e707b93 a status color never leaves in an export > AC2 #434.1e707b93 each part exports with its own material's base color, a material-less mark with its paint's color, and no material in the file holds a status color
+AssertionError: AC2 #434.1e707b93: the painted scene's export:
+  crate is written with no material, where crate's material has base color [0.8, 0.1, 0.1, 1]
+  post is written with no material, where post's material has base color [0.05, 0.45, 0.4, 1]
+  wall is written with no material, where wall's material has base color [0.8, 0.1, 0.1, 1]
+  plain is written with no material, where its paint has a color: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "crate is written with no material, where crate's material has base color [0.8, 0.1, 0.1, 1]",
++   "post is written with no material, where post's material has base color [0.05, 0.45, 0.4, 1]",
++   "wall is written with no material, where wall's material has base color [0.8, 0.1, 0.1, 1]",
++   "plain is written with no material, where its paint has a color",
++ ]
+
+ ❯ none ../../1938/helpers.ts:49:73
+     47| /** No failures; the message lists them. */
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ ac2-status-color.test.ts:60:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  ac4-counts.test.ts > AC4 #434.e9cb8223 the validator's own counts equal the receipt's > AC4 #434.e9cb8223 the house and a scene with a sampled clip each report triangles, vertices, UV sets, materials and animations in the pinned validator's report equal to their receipts
+AssertionError: house.glb: receipt.validator is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:25:64
+     23|
+     24| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     25|   expect(isObject(v), `${what} is an object, got ${brief(v)}`).toBe(tr…
+       |                                                                ^
+     26|   return v as JsonObject;
+     27| }
+ ❯ ac4-counts.test.ts:53:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  ac5-fixture.test.ts > AC5 #434.cfc1af65 an exported fixture validates, keeps its geometry hashes and typed extras, and the import check reads UV sets, vertex colours and curve tangents > AC5 #434.cfc1af65 the lid asset exports with no validator errors, its primitive's geometry hash equal before and after, its extras kept with their JSON types, and the import check's uv_sets and vertex_colors holding on the exported file
+AssertionError: receipt.validator is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:25:64
+     23|
+     24| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     25|   expect(isObject(v), `${what} is an object, got ${brief(v)}`).toBe(tr…
+       |                                                                ^
+     26|   return v as JsonObject;
+     27| }
+ ❯ validatorFailures helpers.ts:267:13
+ ❯ ac5-fixture.test.ts:41:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  ac5-fixture.test.ts > AC5 #434.cfc1af65 an exported fixture validates, keeps its geometry hashes and typed extras, and the import check reads UV sets, vertex colours and curve tangents > AC5 #434.cfc1af65 the import check takes uv_sets, vertex_colors and curve_tangents from the file and the probe's report, passing the lid's and failing each mismatch naming the key, the expected and the found value
+AssertionError: the probe reports each mesh's UV and colour sets: expected [ [ undefined, undefined ] ] to deeply equal [ [ 2, 1 ] ]
+
+- Expected
++ Received
+
+  [
+    [
+-     2,
+-     1,
++     undefined,
++     undefined,
+    ],
+  ]
+
+ ❯ ac5-fixture.test.ts:70:120
+     68|     admittedMesh(entry, 'the lid asset');
+     69|     const meshes = arr(entry['meshes'], 'the probe entry\'s meshes').m…
+     70|     expect(meshes.map((m) => [m['uv_sets'], m['vertex_colors']]), 'the…
+       |                                                                                                                        ^
+     71|     expect(entry['curve_tangents'], 'the probe reports the CUBICSPLINE…
+     72|     none(probeHolds(source, entry, { uv_sets: UV_SETS, vertex_colors: …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  ac6-listed.test.ts > AC6 #434.27515aff a 3D text label, a 3D line mark and a particles item are listed by item in the receipt's warnings > AC6 #434.27515aff the work product exports validated, with label, line and sparks each listed by item in the receipt's warnings
+AssertionError: receipt.validator is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:25:64
+     23|
+     24| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     25|   expect(isObject(v), `${what} is an object, got ${brief(v)}`).toBe(tr…
+       |                                                                ^
+     26|   return v as JsonObject;
+     27| }
+ ❯ ac6-listed.test.ts:35:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  ac6-listed.test.ts > AC6 #434.27515aff a 3D text label, a 3D line mark and a particles item are listed by item in the receipt's warnings > AC6 #434.27515aff a planted exporter that leaves label out of the warnings fails the round trip as unlisted, naming label, and writes no file
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportReplies helpers.ts:64:19
+ ❯ ac6-listed.test.ts:45:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  7 failed (7)
+   Start at  14:22:47
+   Duration  1096.29s (tests 100%)
+
+exit 1

@@ -29,6 +29,13 @@ pub(crate) fn read_back(
     staging.slice(..).get_mapped_range().ok()
 }
 
+pub(crate) fn read_back_u32(device: &Device, buffer: &wgpu::Buffer) -> u32 {
+    read_back(device, "scene3d cull count", 4, |e, staging| {
+        e.copy_buffer_to_buffer(buffer, 0, staging, 0, 4)
+    })
+    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
 pub(crate) fn read_texture(
     device: &Device,
     texture: &wgpu::Texture,

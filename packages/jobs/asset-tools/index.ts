@@ -6,7 +6,9 @@ import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
+import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
+import { coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds } from './check/pixel.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -371,6 +373,104 @@ async function outsideJobs(deep: any): Promise<void> {
   await deep.registerJob('import.headless', { ...runner, schema: { params: object({}, []), inputs: { file: GLB } }, outputs: { report: JSON_FILE, log: { media: 'text/plain' } }, output_checks: ['asset.import'] });
 }
 
+const ERODE = object({
+  fluvial: { 'x-opaque': 'the fluvial stage {k, m = 0.5, uplift = 0, dt, steps, tolerance}, or none to skip it; the tool refuses a wrong field by name' },
+  thermal: { 'x-opaque': 'the thermal stage {talus = 35, rate = 0.5, steps, tolerance}, or none to skip it; the tool refuses a wrong field by name' },
+  droplets: { 'x-opaque': 'the droplet stage {count ≤ 4,000,000, seed, capacity = 4, erode = 0.3, deposit = 0.3, evaporate = 0.01, radius = 3}, or none to skip it; the tool refuses a wrong field by name' },
+  outlets: { 'x-opaque': 'edges, the default, or a list of [column, row] outlet cells' },
+  order: { type: 'array', items: { type: 'string', enum: ['fluvial', 'thermal', 'droplets'] }, default: ['fluvial', 'thermal', 'droplets'] },
+  range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+  spacing: { type: 'number', exclusiveMinimum: 0 },
+}, []);
+const RIDGE = { kind: 'plate@1', params: { terrain: { height: '20 - 0.5 * (abs(position.x) + abs(position.z)) + 2 * abs(position.x / 4 - floor(position.x / 4) - 0.5)', size: [16, 16], spacing: 1 } } };
+const GREY16 = { media: 'image/png' };
+
+async function erodeJob(deep: any): Promise<void> {
+  const from = (s: Spec) => bytes(s.job?.inputs?.from);
+  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))), { outputs: ['height.f64'] });
+  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))), { outputs: ['drainage'] });
+  await deep.registerJob('erode', {
+    schema: { params: ERODE, inputs: { from: {} } },
+    outputs: { height: GREY16, flow: GREY16, deposit: GREY16, receipt: JSON_FILE, 'height.f64': { media: 'application/octet-stream' }, drainage: JSON_FILE },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: ['erode.volume', 'erode.drainage'],
+    qualification: { fixtures: [{
+      name: 'ridge-16',
+      params: { fluvial: { k: 1e-4, dt: 1000, uplift: 0.0005, steps: 4 }, thermal: { steps: 4 }, droplets: { count: 64, seed: 969 } },
+      inputs: { from: JSON.stringify(RIDGE) },
+      expect: { receipt: expected('ridge-16.erode.json') },
+    }] },
+  });
+  await deep.registerJobTool('erode', { tool: 'deep-erode@1.0.0', params: ERODE, run: { dir: 'erode', entry: 'run-erode.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+}
+
+const pixelPack: { cells: number[]; rules: Record<string, number[]> } = JSON.parse(readFileSync(new URL('./pixel/pixel.json', import.meta.url), 'utf8'));
+const PALETTE = { oneOf: [{ type: 'string', minLength: 1 }, { type: 'array', items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, minItems: 1, maxItems: 32 }] };
+const U64 = { oneOf: [{ type: 'integer', minimum: 0 }, { type: 'string', pattern: '^[0-9]{1,20}$' }] };
+const CLASS = { type: 'string', pattern: '^[a-z][a-z0-9_]*$' };
+const ATLAS = object({
+  inputs: { type: 'object', propertyNames: { pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }, additionalProperties: SHA },
+  cell: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4096 }, minItems: 2, maxItems: 2 },
+  padding: { type: 'integer', minimum: 0, maximum: 64, default: 1 },
+  size: { type: 'integer', minimum: 1, maximum: 4096 },
+}, ['inputs', 'cell', 'size']);
+const TRANSITIONS = object({
+  bases: { type: 'object', propertyNames: { pattern: CLASS.pattern }, additionalProperties: SHA },
+  pairs: { type: 'array', minItems: 1, items: { type: 'array', items: CLASS, minItems: 2, maxItems: 2 } },
+  rules: { enum: Object.keys(pixelPack.rules) },
+  mask: { enum: ['straight', 'ragged'], default: 'ragged' },
+  seed: U64,
+  palette: PALETTE,
+}, ['bases', 'pairs', 'rules', 'seed', 'palette']);
+const SPRITE = object({
+  kind: { enum: ['creature', 'item', 'tile', 'hero'] },
+  cell: { type: 'integer', enum: pixelPack.cells },
+  palette: PALETTE,
+  frames: { type: 'integer', minimum: 1, maximum: 255, default: 1 },
+  seed: U64,
+}, ['kind', 'cell', 'palette', 'seed']);
+const PNG = { media: 'image/png' };
+const isPng = (b: Buffer): boolean => b.subarray(1, 4).toString('latin1') === 'PNG';
+const jsonOf = (v: unknown): any => JSON.parse(bytes(v).toString('utf8'));
+
+function pixelAssets(s: Spec): { name: string; bytes: Buffer; frame?: number }[] {
+  const frame = (n: string): number | undefined => (/^frame\.\d+$/.test(n) ? Number(n.slice(6)) + 1 : undefined);
+  return Object.entries(s.outputs ?? {}).map(([name, v]) => ({ name, bytes: bytes(v), frame: frame(name) })).filter((a) => isPng(a.bytes))
+    .sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(({ frame: f, ...a }) => (f === undefined ? a : { ...a, frame: f }));
+}
+
+function basesOf(p: Record<string, unknown>, s: Spec): Record<string, Buffer> {
+  const bySha = new Map(all(s.job?.inputs?.bases).map((b) => [createHash('sha256').update(b).digest('hex'), b]));
+  return Object.fromEntries(Object.entries(p.bases as Record<string, string>).map(([c, h]) => [c, bySha.get(h) ?? Buffer.alloc(0)]));
+}
+
+async function pixelJobs(deep: any): Promise<void> {
+  await deep.registerCheck('pixel.grid', meshCheck('pixel.grid', (p, s) => {
+    const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
+    return gridHolds(pixelAssets(s), grid.palette, grid.cell);
+  }));
+  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1 })));
+  await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
+  await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {
+    const rows = jsonOf(s.outputs?.tiles) as { name: string }[];
+    return edgesHold(basesOf(p, s), Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])), rows);
+  }));
+  await deep.registerCheck('atlas.pack.padding', meshCheck('atlas.pack.padding', (p, s) => paddingHolds(bytes(s.outputs?.atlas), jsonOf(s.outputs?.index), { cell: p.cell, padding: p.padding ?? 1, size: p.size })));
+  const kinds = [
+    { kind: 'atlas.pack', tool: 'deep-atlas@1.0.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
+      fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
+    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true } }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges'],
+      fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
+    { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: {}, outputs: { sprite: PNG }, checks: ['pixel.grid', 'sprite.frames'],
+      fixtures: [{ name: 'seed-195', params: { kind: 'hero', cell: 16, palette: 'dawn16', frames: 4, seed: 195 }, inputs: {}, expect: { sprite: fixture('pixel/seed-195.png') } }] },
+  ];
+  for (const k of kinds) {
+    await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'pixel', entry: k.entry }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+  }
+}
+
 export default async function (deep: any): Promise<void> {
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
@@ -394,6 +494,7 @@ export default async function (deep: any): Promise<void> {
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
     output_checks: ['data.derived'],
+    delta: { table: 'changed_rows' },
     qualification: {
       fixtures: [{
         name: 'sites-by-region',
@@ -417,4 +518,6 @@ export default async function (deep: any): Promise<void> {
   await modelingJobs(deep);
   await cadJob(deep);
   await outsideJobs(deep);
+  await erodeJob(deep);
+  await pixelJobs(deep);
 }

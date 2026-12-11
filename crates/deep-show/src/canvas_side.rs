@@ -57,6 +57,7 @@ struct CanvasSide {
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
     shown_at: BTreeMap<String, Shown>,
+    answered_layers: hub::presented::AnsweredLayers,
     again: BTreeSet<String>,
     reread: bool,
     beside_world: Option<Arc<World>>,
@@ -422,6 +423,7 @@ impl CanvasSide {
             sessions_held: Map::new(),
             bound: BTreeMap::new(),
             shown_at: BTreeMap::new(),
+            answered_layers: Default::default(),
             again: BTreeSet::new(),
             reread: false,
             beside_world: None,
@@ -717,6 +719,7 @@ impl CanvasSide {
         if call.get("call").and_then(Value::as_str) == Some("presented") {
             let doc = call.get("doc").and_then(Value::as_str);
             let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
+            let presented = presented.map(|p| self.answered_layers.only_changed(p));
             let held = self.calls.count();
             let answer = json!({"ok": true, "reply": {}, "presented": presented, "held": held, "played": replayed});
             return (begin(false), Turn::Answer(answer));
@@ -840,7 +843,7 @@ impl CanvasSide {
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
     fn answer(
-        &self,
+        &mut self,
         hub: &hub::Hub,
         reply: Value,
         doc: Option<&str>,
@@ -860,6 +863,7 @@ impl CanvasSide {
             }
             _ => None,
         };
+        let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
         json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
     }

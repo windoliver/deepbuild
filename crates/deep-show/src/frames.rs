@@ -22,6 +22,7 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
+pub(crate) mod disclosure;
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
@@ -223,7 +224,7 @@ impl<'a> Hub<'a> {
         frames: bool,
         readings: Option<&BTreeMap<String, Value>>,
     ) -> (Vec<OpIssue>, Option<Painted>) {
-        let mut base = self.new_session();
+        let mut base = self.new_session(doc);
         if let Some(r) = readings {
             base.set_readings(r.clone());
         }
@@ -556,13 +557,12 @@ impl<'a> Hub<'a> {
             }
         }
         if e.texts {
-            reply["texts"] = Value::Object(
-                drawing
-                    .as_ref()
-                    .and_then(|d| d.drawing.as_deref())
-                    .map(crate::film_audit::drawn_texts)
-                    .unwrap_or_default(),
-            );
+            let mut texts = (drawing.as_ref())
+                .and_then(|d| d.drawing.as_deref())
+                .map(crate::film_audit::drawn_texts)
+                .unwrap_or_default();
+            texts.extend(self.disclosed_texts(document.as_ref(), t));
+            reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
         if e.shown {
@@ -1021,6 +1021,7 @@ impl<'a> Hub<'a> {
             size: None,
             include: Vec::new(),
             check: false,
+            dry_run: false,
             claim: None,
         })))
     }
@@ -1103,7 +1104,7 @@ impl<'a> Hub<'a> {
     /// A new batch of a document's source: each column hashed once as it arrives.
     pub fn batch(&mut self, doc: &str, source: &str, columns: &BTreeMap<String, Vec<u8>>) -> Value {
         if !self.sessions.contains_key(doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&Value::Null);
             self.sessions.insert(doc.to_string(), fresh);
         }
         let session = self.sessions.get_mut(doc).expect("made above");

@@ -177,13 +177,14 @@ fn wgpu_swatches(
         ))
     }
     .expect("a surface on the layer");
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        compatible_surface: Some(&surface),
-        ..Default::default()
-    }))
-    .expect("an adapter");
+    let adapter =
+        futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        }))
+        .expect("an adapter");
     let (device, queue) =
-        pollster::block_on(adapter.request_device(&Default::default())).expect("a device");
+        futures::executor::block_on(adapter.request_device(&Default::default())).expect("a device");
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC

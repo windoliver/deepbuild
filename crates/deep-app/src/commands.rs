@@ -704,6 +704,7 @@ impl Palette {
     /// Shows it with an empty query, its input focused; `back` takes focus again once it hides.
     pub fn show(&mut self, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
         self.shown = true;
+        crate::card::covered(true, window, cx);
         self.back = back;
         self.selected = 0;
         self.query.update(cx, |query, cx| {
@@ -715,6 +716,7 @@ impl Palette {
 
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shown = false;
+        crate::card::covered(false, window, cx);
         self.preferences = false;
         if let Some(back) = self.back.take() {
             window.focus(&back, cx);

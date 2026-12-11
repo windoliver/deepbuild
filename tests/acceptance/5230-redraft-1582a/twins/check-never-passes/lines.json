@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/human-answers.ts": [
+    {
+      "find": [
+        "      const { run } = await this.options.services.runs.start({ check: name, claim: `claim:${id}`, commit, argv: ['/bin/sh', '-c', check.run], command: check.run, cwd: checkout.dir, ...(resource?.key === undefined ? {} : { env: { DEEP_RESOURCE_KEY: resource.key } }) }, deadline);"
+      ],
+      "wrong": [
+        "      const { run } = await this.options.services.runs.start({ check: name, claim: `claim:${id}`, commit, argv: ['/bin/sh', '-c', 'exit 1'], command: 'exit 1', cwd: checkout.dir, ...(resource?.key === undefined ? {} : { env: { DEEP_RESOURCE_KEY: resource.key } }) }, deadline);"
+      ]
+    }
+  ]
+}
