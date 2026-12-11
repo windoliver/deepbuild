@@ -9,6 +9,6 @@ Written blind from issue #4116, docs/technical-design.md (Dogfooding) and base c
 
 Inputs: the issue body, the design, AGENTS.md, and at the base `scripts/known-lists.mjs`, `scripts/known-failures-check.mjs`, `known-failures/acceptance-3863.json`, `known-failures/packages-leases.json`, `packages/leases/test/keys.test.ts`.
 
-At the base all four tests fail at their assertions: no `skips` entry exists for either #3863 test, `refuses a**` fails in the leases file, and three `failures` entries name #4116. The wrong program is the merge base itself, so no planted twin is needed.
+At the base three tests fail at their assertions: no `skips` entry exists for either #3863 test, and three `failures` entries name #4116. The leases-run test of `#4116.da963e1b` can't rely on the base: the before lane lays in the change's own `packages/leases/test/keys.test.ts`, which then passes on the base source. So it has a planted twin (`twins.json`, line form): `root-keys-granted` stops `settle` in `packages/leases/src/index.ts` refusing a key that starts at a single `/`, and the file's `refuses /src/a.ts, naming it: starts at /` case then fails, so the test fails at its assertion.
 
 Setup: `npm ci` and `npm run build --workspaces` (the leases test imports built workspace packages).
