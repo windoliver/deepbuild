@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts a real hub in a temp HOME with deep-hook and a stand-in Claude Code session, and its three document checks run through the hub's canvas core, deep-show from this checkout's target/, which draws the 3D scene on the GPU", "timed": [], "slow": ["verdict.test.ts"] }
