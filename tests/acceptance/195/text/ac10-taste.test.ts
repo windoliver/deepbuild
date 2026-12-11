@@ -1,14 +1,3 @@
-// AC10 #195.b3a91ed0: Shown to you: screenshots of the fixture sprites, the transition tiles, the packed atlas and the
-// text 128 in the indexed look, taken by the check run from the renderer's own output, are attached to the PR and shown
-// to you in the session. Whether they look right is one taste call, recorded; without it the run stays INCONCLUSIVE,
-// never PASS, and no criterion above reads a picture to judge it
-//
-// The check run (README: The taste call): 40 fixture sprites of 16 px packed by atlas.pack into a 512 px atlas, and the
-// floor, wall and water transitions (corners_and_sides) packed the same way, each run as its tool; `deep-canvas-render
-// raster` draws the sprites and the transition tiles as atlas tile sets over those atlases and the sprites' atlas whole;
-// `deep-gpu run` draws "128" in pixel@1/3x5 on the indexed look (`final`). Each PNG is written exactly as the renderer
-// wrote it to docs/evidence/195/ with its SHA-256. Then TASTE.json: none, or a call on other pictures, is INCONCLUSIVE,
-// never a pass; `looks_wrong` fails; `looks_right` on exactly these pictures passes. It judges no picture.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

@@ -1,7 +1,3 @@
-// Test-side tools for the #195 jobs suite (README: The surface under test): the criteria's IDs, the two jobs run as the
-// hub runs a tool, their output checks called as the hub calls them, check/pixel.mjs's judgments, the tiles a
-// transitions run writes, the lazy builds of deep-canvas-render and deep-show through #3569's helper, and how a failure
-// names a tile, a pair, a mask or an edge.
 import { pathToFileURL } from 'node:url';
 import { expect } from 'vitest';
 import { binary } from '../../3569/helpers.ts';

@@ -1,10 +1,3 @@
-// Test-side tools for #195's text-and-pictures acceptance tests (README: Surfaces). The indexed look, the frame and
-// index-target readers come from ../../464/helpers.ts, `deep-show run` from ../../161/helpers.ts, raster, atlas sets and
-// the asset store from ../../1653/helpers.ts, PNG writing and the seeded generator from ../../467/helpers.ts, and the
-// asset-tools plug-in's folder from ../../969/helpers.ts, all read only. This file adds the lazy builds, the shipped
-// pixel@1 pack read as data, the text fixture and its expected cells, the two-GPU record, the pixel jobs run as their
-// tools, and the fixtures the pictures draw. Nothing here stands in for the renderer, the pack check or a job.
-
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

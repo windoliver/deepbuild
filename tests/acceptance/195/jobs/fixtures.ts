@@ -1,6 +1,3 @@
-// The #195 jobs suite's fixtures and its way into the asset-tools plug-in, with no test runner in them, so the budget
-// script reads them too: RGBA PNGs written here, the 40 sprites, the base tiles, the rule sets' masks worked from the
-// pack's rules, and the plug-in's tools registered through a stand-in `deep` and run from their own folder.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';

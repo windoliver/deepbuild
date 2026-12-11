@@ -1,8 +1,3 @@
-// AC6 #195.97e2af32: tiles.transitions with edges_6 for water and grass writes the terrain and six edge labels of each
-// of its 64 tiles, and the 6 by 6 pointy odd hex fixture's terrain recipe, given only those tiles, finds a tile for
-// every cell; each declared label equals the class whose base tile fills that edge's midpoint, by the job's own
-// fixture, and a planted job that numbers edges clockwise fails that fixture, naming the tile and the edge.
-// README: The surface under test; Readings (the fixture's sand read as grass, precedence grass before water).
 import { describe, expect, it } from 'vitest';
 import { FLOOR, cellsOf, check, describeErrors, putAssets, terrainDoc, tilesOf, useDir, wanted, type JsonObject, type JsonValue, type Terrain } from '../../536/helpers.ts';
 import { decodePng } from '../../467/helpers.ts';

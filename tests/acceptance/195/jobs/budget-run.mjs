@@ -1,7 +1,3 @@
-// #195.d0a5fda4's readings, one per mode, each the last stdout line as JSON: `pack` times atlas.pack on 200 tiles of
-// 16 px into a 512 px atlas, `transitions` times tiles.transitions on floor, wall and water with corners_and_sides
-// (47 tiles for each of three pairs), each as the hub runs its tool; `checks` times pixel.grid, tiles.coverage and
-// sprite.frames from check/pixel.mjs, each on one sheet. A run that doesn't do the work exits 1.
 import { pathToFileURL } from 'node:url';
 import {
   MASKS, PIXEL_CHECKS, RIM, atlasJob, basePng, hex, rgbaPng, runTool, spritePng, tileNames, toolFor, transitionsJob,

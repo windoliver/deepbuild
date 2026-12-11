@@ -1,13 +1,3 @@
-// AC9 #195.ad1ad2e5: Text "128" in the shipped 3 × 5 font at scale 2, in a 320 × 180 indexed look, covers exactly the
-// cells its glyph rows list, each as a 2 × 2 block of target pixels, with glyph origins 8 target pixels apart (advance 4
-// at scale 2), the same indices on two GPUs; a glyph whose row is 4 cells wide in the 3 × 5 font is refused at pack
-// check, naming the font and the glyph; and a planted renderer that sets the font through the outline rasterizer leaves
-// a cell soft or missing and fails, naming the pixel
-//
-// `deep-gpu run` draws a text@1 item `font: "pixel@1/3x5"`, `scale: 2`, at target pixel (40, 30) of #464's 320 × 180
-// indexed look at scale 4 (`film2d`, `targets: ["indices"]`); the wanted pixels come from the glyph rows of
-// packs/pixel-1.0.0/pack.json, origin g at x = 40 + 8g. The two-GPU leg compares with the record DEEPBUILD_SECOND_GPU_RECORD_195
-// names, BLOCKED without it. The pack check is `deep-show run`'s `install_pack`, as #161's suite drives it.
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

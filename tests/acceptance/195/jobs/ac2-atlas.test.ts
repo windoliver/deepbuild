@@ -1,7 +1,3 @@
-// AC2 #195.c9dd6e81: atlas.pack packs 40 fixture sprites of 16 px into a 512 px atlas with a 1 px extruded padding and
-// a name index, byte for byte the same on macOS arm64 and Linux x86_64, and a rerun is a cache hit; an atlas tile set
-// draws the tile the index names door_open; and a planted packer that leaves the padding empty fails its own padding
-// check, naming the first tile. README: The surface under test; Readings.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

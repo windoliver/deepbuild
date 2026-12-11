@@ -1,7 +1,3 @@
-// AC3 #195.7f0820ce: tiles.transitions from floor, wall and water base tiles with corners_and_sides makes 47 tiles for
-// each of the three pairs, and tiles.coverage passes; a planted rule set missing the T-junction mask fails
-// tiles.coverage, naming the pair and that mask; and with edges_6 it makes 64 tiles a pair, while a planted job that
-// makes only the 16 four-edge masks fails, naming the first six-edge mask. README: The surface under test; Readings.
 import { describe, expect, it } from 'vitest';
 import { FULL, MASKS, T_JUNCTION, basePng, transitionsJob, type RuleSet } from './fixtures.ts';
 import {

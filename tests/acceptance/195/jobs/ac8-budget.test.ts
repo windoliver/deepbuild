@@ -1,8 +1,3 @@
-// AC8 #195.d0a5fda4: Budgets, on the reference Mac in the local preflight, compared with the merge base: packing 200
-// tiles of 16 px takes under 1 s, 47 transitions for three pairs under 2 s, each pixel check under 50 ms per sheet, and
-// a piece that draws a packed atlas gains no work per frame over one drawn from loose tiles.
-// The timings are the budget window's: one reading here, with the load, and INCONCLUSIVE. The work per frame is a
-// count, read on any machine through `deep-show run`'s `frames`. README: The budget.
 import { spawnSync } from 'node:child_process';
 import { loadavg } from 'node:os';
 import { join } from 'node:path';
