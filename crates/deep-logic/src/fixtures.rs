@@ -20,7 +20,7 @@ fn bad(what: &str) -> Value {
 }
 
 /// The bytes a piece carries as asset `sha`, or the build's first-party packs do (#416).
-fn stored(piece_v: &Value, sha: &str) -> Option<Vec<u8>> {
+pub(crate) fn stored(piece_v: &Value, sha: &str) -> Option<Vec<u8>> {
     let held = piece_v.get("assets").and_then(|a| a.get(sha));
     B64.decode(held.or(crate::first_party::assets().get(sha))?.as_str()?)
         .ok()
@@ -39,7 +39,12 @@ fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
 }
 
 /// One fixture's first difference from what it expects, as a refusal names it.
-fn differs(lib: &Lib, fixture: &str, expect: &Value, bake: &Value) -> Option<Value> {
+pub(crate) fn differs(
+    (role, label): (&str, &str),
+    fixture: &str,
+    expect: &Value,
+    bake: &Value,
+) -> Option<Value> {
     let mut steps: Vec<(i64, &Map<String, Value>)> = expect
         .get("arrays")
         .and_then(Value::as_object)
@@ -58,10 +63,10 @@ fn differs(lib: &Lib, fixture: &str, expect: &Value, bake: &Value) -> Option<Val
                 got.as_array().cloned().unwrap_or_default(),
             );
             if let Some(index) = (0..w.len().max(g.len())).find(|i| !same(w.get(*i), g.get(*i))) {
-                return Some(
-                    json!({"rule": "fixture", "what": format!("{}'s fixture {fixture} expects {name}[{index}] {} at step {step}; the run gives {}", lib.label, w.get(index).unwrap_or(&Value::Null), g.get(index).unwrap_or(&Value::Null)),
-                    "library": lib.label, "fixture": fixture, "step": step, "array": name, "index": index, "expected": w.get(index), "actual": g.get(index)}),
-                );
+                let mut r = json!({"rule": "fixture", "what": format!("{label}'s fixture {fixture} expects {name}[{index}] {} at step {step}; the run gives {}", w.get(index).unwrap_or(&Value::Null), g.get(index).unwrap_or(&Value::Null)),
+                    "fixture": fixture, "step": step, "array": name, "index": index, "expected": w.get(index), "actual": g.get(index)});
+                r[role] = json!(label);
+                return Some(r);
             }
         }
     }
@@ -79,10 +84,10 @@ fn differs(lib: &Lib, fixture: &str, expect: &Value, bake: &Value) -> Option<Val
             .find(|c| c["step"].as_i64().map(|k| k.to_string()).as_deref() == Some(step.as_str()))
             .map(|c| &c["deep_hash"]);
         if got != Some(want) {
-            return Some(
-                json!({"rule": "fixture", "what": format!("{}'s fixture {fixture} expects full-state hash {want} at step {step}", lib.label),
-                "library": lib.label, "fixture": fixture, "step": step.parse::<i64>().ok(), "field": "deep_hash"}),
-            );
+            let mut r = json!({"rule": "fixture", "what": format!("{label}'s fixture {fixture} expects full-state hash {want} at step {step}"),
+                "fixture": fixture, "step": step.parse::<i64>().ok(), "field": "deep_hash"});
+            r[role] = json!(label);
+            return Some(r);
         }
     }
     None
@@ -221,7 +226,7 @@ impl Logic {
             let det = det.map_err(|r| (vec![r], false))?;
             let ns = started.elapsed().as_nanos() as u64;
             if let Some(r) = differs(
-                lib,
+                ("library", &lib.label),
                 id,
                 fixture.get("expect").unwrap_or(&Value::Null),
                 &bake,
@@ -364,8 +369,9 @@ impl Logic {
                 json!({"name": label, "hash": lib.hash, "pack": pack.id, "fixtures": records, "interfaces": implemented}),
             );
         }
+        let programs = self.admit_programs(pack_v, &assets).map_err(refused)?;
         Ok(
-            json!({"ok": true, "pack": pack.id, "installed": true, "libraries": libraries, "interfaces": interfaces}),
+            json!({"ok": true, "pack": pack.id, "installed": true, "libraries": libraries, "interfaces": interfaces, "programs": programs}),
         )
     }
 

@@ -292,8 +292,7 @@ pub fn show(hub: &mut Hub<'_>) -> Value {
         let Ok(drawn) = hub.renderer.prepare(
             drawable.as_object().expect("a document is an object"),
             0,
-            &palette,
-            hub.look.status.as_ref(),
+            &hub.look,
             &record,
             &hub.scenario.evidence,
         ) else {

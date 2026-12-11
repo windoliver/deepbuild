@@ -2121,6 +2121,43 @@
     }
   },
   {
+    "source": "job.pick",
+    "kind": "taste",
+    "fixture": {
+      "ask": {
+        "kind": "taste",
+        "may_answer": "verified_channel",
+        "question": "Take the texture edit gen-a@1.0.0 made of faces 12-40 on 4b2d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d? The region it changed is shown beside the result.",
+        "options": [
+          {
+            "id": "take",
+            "label": "Take it",
+            "decision": "none"
+          },
+          {
+            "id": "redo",
+            "label": "Don't take it",
+            "decision": "none"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "redo",
+        "provisional": false,
+        "owner": "you",
+        "key": "5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "job.unblock",
     "kind": "unblock",
     "fixture": {

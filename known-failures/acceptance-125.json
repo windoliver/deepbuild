@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/125/probe/probe.test.ts › AC5 #125.71e60e06 the mesh probe's counts against the Khronos glTF Validator's on the CC0 and CC BY sample models › AC5 #125.71e60e06 the probe of each of the 139 pinned CC0 or CC BY Khronos sample models gives the validator's triangles, vertices, UV sets, materials and animations",
+      "note": "",
+      "reason": "retired by #125: the first draft fails on the work on four files alone: CubeVisibility and LightVisibility (KHR_node_visibility), SheenWoodLeatherSofa (EXT_texture_webp) and SpecGlossVsMetalRough (KHR_materials_pbrSpecularGlossiness) each list their extension in extensionsRequired, and the design's probe refuses such a file with extension_required and sends it through the convert job, so it gives no counts for them. tests/acceptance/125/probe-redraft-a/ is its test: it fails at the base and passes on the work, 2 of 2. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). AC5's redrafts on the work: probe-redraft-a passes both its tests, probe-redraft-b fails both, on the first draft's four refused files and on MeshPrimitiveModes and PrimitiveModeNormalsTest (2026-12-11)",
+      "redraft": "tests/acceptance/125/probe-redraft-a/ac5-probe-counts.test.ts"
+    },
+    {
+      "id": "tests/acceptance/125/probe-redraft-b/probe-counts.test.ts › AC5 #125.71e60e06 the mesh probe gives the counts the Khronos glTF Validator reports › AC5 #125.71e60e06 the probe of each of the 141 CC0 or CC BY Khronos sample models gives the validator's triangles, vertices, UV sets, materials and animations",
+      "note": "",
+      "reason": "retired by #125: this redraft asks for counts on files the probe refuses by design: CubeVisibility and LightVisibility (KHR_node_visibility), SheenWoodLeatherSofa (EXT_texture_webp) and SpecGlossVsMetalRough (KHR_materials_pbrSpecularGlossiness) each list their extension in extensionsRequired, and the design's probe refuses such a file with extension_required and sends it through the convert job, so it gives no counts for them; MeshPrimitiveModes and PrimitiveModeNormalsTest hold meshes with no triangles, which ADR 0045 refuses with mode_unread. Its twin fails because CubeVisibility, a sample that places a mesh more than once, is one of the refused files. tests/acceptance/125/probe-redraft-a/ is AC5's test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). AC5's redrafts on the work: probe-redraft-a passes both its tests, probe-redraft-b fails both, on the first draft's four refused files and on MeshPrimitiveModes and PrimitiveModeNormalsTest (2026-12-11)",
+      "redraft": "tests/acceptance/125/probe-redraft-a/ac5-probe-counts.test.ts"
+    },
+    {
+      "id": "tests/acceptance/125/probe-redraft-b/probe-counts.test.ts › AC5 #125.71e60e06 the mesh probe gives the counts the Khronos glTF Validator reports › AC5 #125.71e60e06 a planted probe that counts a mesh once per node that places it fails on each sample that places a mesh more than once, naming its triangles",
+      "note": "",
+      "reason": "retired by #125: this redraft asks for counts on files the probe refuses by design: CubeVisibility and LightVisibility (KHR_node_visibility), SheenWoodLeatherSofa (EXT_texture_webp) and SpecGlossVsMetalRough (KHR_materials_pbrSpecularGlossiness) each list their extension in extensionsRequired, and the design's probe refuses such a file with extension_required and sends it through the convert job, so it gives no counts for them; MeshPrimitiveModes and PrimitiveModeNormalsTest hold meshes with no triangles, which ADR 0045 refuses with mode_unread. Its twin fails because CubeVisibility, a sample that places a mesh more than once, is one of the refused files. tests/acceptance/125/probe-redraft-a/ is AC5's test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). AC5's redrafts on the work: probe-redraft-a passes both its tests, probe-redraft-b fails both, on the first draft's four refused files and on MeshPrimitiveModes and PrimitiveModeNormalsTest (2026-12-11)",
+      "redraft": "tests/acceptance/125/probe-redraft-a/ac5-probe-counts.test.ts"
+    }
+  ]
+}

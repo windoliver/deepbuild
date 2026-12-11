@@ -1,0 +1,12 @@
+{
+  "gen-hosted@1.0.0": {
+    "provider": "hosted@1",
+    "model": "hosted-gen-2",
+    "forward": "+z",
+    "fill": "#808080",
+    "license": { "name": "LicenseRef-hosted-paid-plan", "allows": ["export", "report", "post"] },
+    "credits": { "mesh": 20, "texture": 10, "rig": 5, "animate": 3, "drawing": 4 },
+    "credit_usd": 0.02,
+    "terms": { "regions": null, "use": null }
+  }
+}

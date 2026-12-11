@@ -1,7 +1,7 @@
 // A plug-in's model jobs (#366): `deep.runner.run` goes to the runner R1 built, on your own agent, headless on your
 // plan. Here are the job's shape as the plug-in gives it, the prompt the agent reads and what its run answered. The
 // host checks each handle against the plug-in's grant before any of this, and filters what the answer cites after.
-import { mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -12,6 +12,7 @@ import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ServedJob } from './models.js';
+import { secretProxy, type SecretProxy } from './job-proxy.js';
 import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
@@ -130,18 +131,51 @@ export class Jobs {
 
 /** How long one run of a job tool may take (#1922), and the most it may write on stdout. */
 const JOB_MS = 120_000;
-const JOB_OUT = 64 * 1024 * 1024; // #154: a 60 s stereo 24-bit stem, as base64, passes 16 MiB
+const JOB_OUT = 256 * 1024 * 1024; // #154: a 60 s stereo 24-bit stem, as base64, passes 16 MiB; #125: a 50 MB mesh twice, as base64
+const JOB_FILES = 1024 * 1024 * 1024;
 /** The longest stderr line read for a counter (#1925); a counter's line is far shorter. */
 const COUNTER_LINE = 4096;
 /**
- * A tool's answer, `{outputs}` with each output's bytes in base64, as bytes by name. A tool refuses an input by
- * answering `{refused}` instead (#3035), naming what in it, as a tool's host does with a 422.
+ * A tool's answer, `{outputs}` with each output's bytes in base64 and `{files}`, the files it left in `folder` (#5329),
+ * as bytes by name. A tool refuses an input by answering `{refused}` instead (#3035), as a tool's host does with a 422.
  */
-function outputsOf(tool: string, answer: unknown): Record<string, Uint8Array> {
-  const { outputs, refused } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown };
+function outputsOf(tool: string, answer: unknown, folder?: string): Record<string, Uint8Array> {
+  const { outputs, refused, failed, blocked, files } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown; failed?: unknown; blocked?: unknown; files?: unknown };
   if (typeof refused === 'string') throw Object.assign(Error(refused), { name: 'JobRefused' });
+  if (typeof failed === 'string') throw Error(failed);
+  if (typeof blocked === 'object' && blocked !== null && !Array.isArray(blocked)) throw new JobBlocked(`${tool} holds the run: ${JSON.stringify(blocked)}`, blocked as Record<string, JsonValue>);
+  const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files);
+  if (written && outputs === undefined) return written;
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
-  return Object.fromEntries(Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))]));
+  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(written, n));
+  if (both !== undefined) throw Error(`${tool} wrote ${both} both as a file and in {outputs}`);
+  return Object.fromEntries([...Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))] as const), ...Object.entries(written ?? {})]);
+}
+function ownFile(path: string): { fd: number; size: number } | undefined {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return undefined; }
+  const stat = fstatSync(fd);
+  if (stat.isFile() && stat.nlink === 1) return { fd, size: stat.size };
+  closeSync(fd);
+  return undefined;
+}
+function filesOf(tool: string, folder: string, files: unknown): Record<string, Uint8Array> {
+  if (!Array.isArray(files) || !files.every((n) => typeof n === 'string')) throw Error(`${tool} named its {files} as no list of names`);
+  const left = new Set(readdirSync(folder));
+  const written: [string, Uint8Array][] = [];
+  let size = 0;
+  for (const name of new Set(files as string[])) {
+    const file = left.has(name) ? ownFile(join(folder, name)) : undefined;
+    if (!file) throw Error(`${tool} named ${name} in {files}, which is no file of its own in its outputs' folder`);
+    try {
+      size += file.size;
+      if (size > JOB_FILES) throw Error(`${tool} wrote more than ${JOB_FILES} bytes of files`);
+      written.push([name, readFileSync(file.fd)]);
+    } finally {
+      closeSync(file.fd);
+    }
+  }
+  return Object.fromEntries(written);
 }
 function csvDifference(wrote: string, expected: string): string | undefined {
   const lines = (t: string): string[][] | undefined => (t.includes('"') || !t.endsWith('\n') ? undefined : t.slice(0, -1).split('\n').map((l) => l.split(',')));
@@ -214,6 +248,7 @@ export interface JobListing { kind: string; plugin: string; descriptor: JobKind;
 interface JobToolsOptions {
   entries: Readonly<Record<string, Entry>>; supervisor: Supervisor; home: string; now(): number; files: HostFiles; plant: string | undefined;
   triple: string;
+  secret?(owner: string, name: string): Promise<string | undefined>;
   /** The hub's canvas core (#518): a kind whose qualification names a core call is qualified there. */
   canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
@@ -240,9 +275,25 @@ export class JobTools {
   }
 
   async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
-    const { folder, held } = this.jobTool(tool, kind);
+    const { folder, held, owner } = this.jobTool(tool, kind);
     if (held.provider && !call) throw Error(`${tool} calls ${held.provider}, so its run needs its submission key and call journal`);
-    return this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call } : undefined, stop, watch, usage);
+    let proxy: SecretProxy | undefined;
+    if (held.provider && held.secret) {
+      const value = await this.options.secret?.(owner, held.secret);
+      if (value === undefined) throw new JobBlocked(`${tool}'s secret ${held.secret} isn't set`, { secret: held.secret, reason: `${owner}'s secret ${held.secret}, which ${tool} calls ${held.provider} with, isn't set` });
+      proxy = await secretProxy(held.provider, value);
+    }
+    try {
+      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage);
+    } finally {
+      await proxy?.close();
+    }
+  }
+
+  async jobSecretMissing(tool: string, kind: string): Promise<string | undefined> {
+    const { held, owner } = this.jobTool(tool, kind);
+    if (!held.provider || !held.secret) return undefined;
+    return (await this.options.secret?.(owner, held.secret)) === undefined ? held.secret : undefined;
   }
 
   async jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }> {
@@ -254,11 +305,11 @@ export class JobTools {
     return { weights, capabilities: Array.isArray(r.capabilities) ? r.capabilities.filter((c): c is string => typeof c === 'string') : [] };
   }
 
-  private jobTool(tool: string, kind: string): { folder: string; held: HeldJobs['tools'][number] } {
+  private jobTool(tool: string, kind: string): { folder: string; held: HeldJobs['tools'][number]; owner: string } {
     const owner = Object.values(this.options.entries).find((e) => e.jobs?.tools.some((t) => t.kind === kind && t.tool === tool));
     const held = owner?.jobs!.tools.find((t) => t.kind === kind && t.tool === tool);
     if (!owner || !held) throw Error(`${tool} isn't a qualified tool of ${kind}`);
-    return { folder: owner.folder, held };
+    return { folder: owner.folder, held, owner: owner.id };
   }
 
   /**
@@ -297,9 +348,9 @@ export class JobTools {
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
   private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
-    const input = Buffer.from(JSON.stringify({ params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) }));
+    const given = { params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) };
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
-    if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', input.toString('utf8')));
+    if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', JSON.stringify(given)));
     // A tool of the canvas core (#518) takes its input while an export draws: only an export runs it.
     if ('core' in tool.run) throw Error(`${tool.tool} runs in the canvas core while an export draws, so no job runs it on its own`);
     const { supervisor } = this.options;
@@ -307,45 +358,52 @@ export class JobTools {
     // tool under a symlinked hub home that checks it is the main module would see two paths and never run.
     const dir = realpathSync(join(folder, tool.run.dir));
     const run = `run:${ulid(this.options.now())}`;
-    const out: Buffer[] = [];
-    let size = 0;
-    const text = new StringDecoder('utf8');
-    let line = '';
-    const counters = (chunk: Buffer) => {
-      const lines = (line + text.write(chunk)).split('\n');
-      line = lines.pop()!;
-      // A line longer than any counter's is the tool's own text, so it isn't kept to the end.
-      if (line.length > COUNTER_LINE) line = '';
-      for (const l of lines) {
-        const counter = counterOf(l);
-        if (counter) watch!(counter);
-      }
-    };
-    if (call) mkdirSync(dirname(call.journal), { recursive: true });
-    const started = await supervisor.start({
-      run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input,
-      env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-      grant: { read: [NODE_HOME, ...NODE_LIBS, dir], ...(call ? { write: [dirname(call.journal)], hosts: [call.provider] } : {}) },
-      output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
-    });
-    if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
-    const end = () => void supervisor.signal(run, 'SIGTERM').catch(() => undefined);
-    if (stop?.aborted) end();
-    stop?.addEventListener('abort', end, { once: true });
+    const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
+    const plant = process.env.DEEP_5329_PLANT;
+    mkdirSync(files, { recursive: true });
     try {
-      const exit = await within(JOB_MS, `${tool.tool}'s run`, supervisor.wait(run));
-      if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
-      if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
+      const out: Buffer[] = [];
+      let size = 0;
+      const text = new StringDecoder('utf8');
+      let line = '';
+      const counters = (chunk: Buffer) => {
+        const lines = (line + text.write(chunk)).split('\n');
+        line = lines.pop()!;
+        // A line longer than any counter's is the tool's own text, so it isn't kept to the end.
+        if (line.length > COUNTER_LINE) line = '';
+        for (const l of lines) {
+          const counter = counterOf(l);
+          if (counter) watch!(counter);
+        }
+      };
+      if (call) mkdirSync(dirname(call.journal), { recursive: true });
+      const started = await supervisor.start({
+        run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files })),
+        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(plant ? { DEEP_5329_PLANT: plant } : {}), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+        grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call ? { hosts: [call.via ?? call.provider] } : {}) },
+        output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
+      });
+      if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
+      const end = () => void supervisor.signal(run, 'SIGTERM').catch(() => undefined);
+      if (stop?.aborted) end();
+      stop?.addEventListener('abort', end, { once: true });
+      try {
+        const exit = await within(tool.timeout_s === undefined ? JOB_MS : tool.timeout_s * 1000, `${tool.tool}'s run`, supervisor.wait(run));
+        if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
+        if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
+      } finally {
+        const used = usage && supervisor.used(run);
+        if (used) usage(used);
+        stop?.removeEventListener('abort', end);
+        await supervisor.cleanup(run).catch(() => undefined);
+      }
+      if (size > JOB_OUT) throw Error(`${tool.tool} wrote more than ${JOB_OUT} bytes`);
+      let answer: unknown;
+      try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
+      return outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files);
     } finally {
-      const used = usage && supervisor.used(run);
-      if (used) usage(used);
-      stop?.removeEventListener('abort', end);
-      await supervisor.cleanup(run).catch(() => undefined);
+      rmSync(files, { recursive: true, force: true });
     }
-    if (size > JOB_OUT) throw Error(`${tool.tool} wrote more than ${JOB_OUT} bytes`);
-    let answer: unknown;
-    try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
-    return outputsOf(tool.tool, answer);
   }
   /**
    * A tool's qualification by the canvas core (#518): the core's `call` on the tool by name, with a plug-in's program
@@ -376,7 +434,7 @@ export class JobTools {
       if (!own && !listed.has(check) && !ext.released) refuse(`${entry.id}'s manifest names the check ${check}, which is neither its own name nor an output check of a job kind it registers`);
     }
     const tools: HeldJobs['tools'] = [];
-    for (const { kind, tool, host, provider } of manifest.job_tools ?? []) {
+    for (const { kind, tool, host, provider, secret } of manifest.job_tools ?? []) {
       const raw = ext.jobTools.find((t) => t.kind === kind && (t.tool as { tool?: unknown } | null)?.tool === tool);
       if (!raw) return refuse(`${entry.id}'s manifest declares the tool ${tool} of ${kind}, which its code doesn't register`);
       let descriptor: JobTool;
@@ -426,7 +484,7 @@ export class JobTools {
       for (const f of fixtures) differs.push(...unlisted(f.name, f.rows, written[f.name]!));
       if (differs.length) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification ${differs.join('; and ')}, and it doesn't join ${kind}`);
       const qualified = fixtures.length && 'dir' in descriptor.run ? { qualified: { triple: this.options.triple, fixtures: ran } } : {};
-      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...qualified });
+      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...(secret ? { secret } : {}), ...qualified });
     }
     return { kinds, tools };
   }

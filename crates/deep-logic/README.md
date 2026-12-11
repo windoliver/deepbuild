@@ -13,6 +13,7 @@ The logic module, `logic@1` (#531, #532, #534; design: The logic module): a logi
 - `src/pages.rs`: world pages (#211): the `pages` field, the page store (memory, then disk), moves before a step, write-backs by hash, the page map and its root, the move queue, the `pages` and `pages_full` traps, and what checkpoints and saves keep of them.
 - `src/piece/emits.rs`: an item's `emits` (#544, #293): each kind's fields, its cap a step and whether its rows carry an offset in the step, and a row as the occurrence list holds it.
 - `src/piece/fires.rs`: an item's `fires` (#194, #1834): its fire region, cleared before a step and read after it; `src/module/tuning.rs`: `logic.tuning`, a catalog's tuning rows moved and the two bakes compared step by step.
+- `src/programs.rs`: a pack's `programs` at `pack_check` (#413): each carried at its asset and admitted only once its fixtures bake to their expected arrays and pass `logic.determinism`.
 - `src/lib.rs`: the JSON calls, bakes and bake keys; `src/golden.rs`: a golden's runtime digest, which is the seal's of the logic and sandbox modules this runner holds (#1920); `src/main.rs`: the command line and `--planted`.
 - The browser's runtime goes in `web/logic.mjs`; it has no turn clock yet, so `web_plan` refuses `clock: on_input` by name. The acceptance tests are in `tests/acceptance/531`, `532`, `534`, `544`, `545` and `293`.
 

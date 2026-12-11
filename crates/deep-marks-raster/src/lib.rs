@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas_marks::animated;
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::modules::{self as modules, Run, StatusDrawing};
 use deep_canvas_marks::noise_fill::{self, NoiseFill};
 use deep_canvas_marks::path;
-use deep_canvas_marks::scene::{self, Fill, Mark, Palette, Record, Rgb, Slot, StatusMark};
+use deep_canvas_marks::scene::{self, Fill, Mark, Record, Rgb, Slot, StatusMark};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{brush, image, image_at, sampler, shape, Scopes};
@@ -642,16 +643,18 @@ impl Renderer {
         Renderer { corner, ..self }
     }
 
-    /// `doc` evaluated at `t` and its draw list, with every image decoded.
+    /// `doc` evaluated at `t` and its draw list in `look`'s theme the document names, with every image decoded.
     pub fn prepare(
         &mut self,
         doc: &Map<String, Value>,
         t: i64,
-        palette: &Palette,
-        status: Option<&deep_canvas_marks::look::Status>,
+        look: &Look,
         record: &Record,
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
+        let theme = deep_canvas_marks::look::document_theme(doc);
+        let palette = look.palette(theme);
+        let status = look.status.as_ref();
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
@@ -661,7 +664,7 @@ impl Renderer {
             .unwrap_or(items);
         let frame =
             scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
-        let marks = scene::status_marks(doc, &items, record, status, palette)
+        let marks = scene::status_marks(doc, &items, record, (status, theme), palette)
             .or_else(|r| unfit(r.code, r.path))?;
         let status = Arc::new(modules::status_drawing(
             marks,

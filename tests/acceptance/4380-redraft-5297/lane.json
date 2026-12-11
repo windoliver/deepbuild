@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ktx2.test.ts builds a release maps tool of its own with cargo through the throttle, with the C++ reference transcoder basisu_c_sys 0.9.1 compiled from source and deep-codecs with env-plants, minutes cold, then runs the transcoder over 18 KTX2 cases", "timed": [], "slow": ["ktx2.test.ts"] }

@@ -1015,8 +1015,8 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .map_err(|r| refused(r.code, &r.path))?;
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
-    let marks = scene::status_marks(&req.doc, &items, &record, req.look.status.as_ref(), palette)
-        .map_err(|r| refused(r.code, &r.path))?;
+    let marks =
+        crate::layer::status_marks_in(&req.doc, &items, &record, &req.look, req.view.theme)?;
     let (prims, _) = status::layout(&marks, &status::occupied(&frame), palette, frame.size, zoom);
     let size = |v: f64| {
         u16::try_from((v * zoom).round() as i64)
