@@ -12,6 +12,7 @@ import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ServedJob } from './models.js';
+import { secretProxy, type SecretProxy } from './job-proxy.js';
 import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
@@ -130,7 +131,7 @@ export class Jobs {
 
 /** How long one run of a job tool may take (#1922), and the most it may write on stdout. */
 const JOB_MS = 120_000;
-const JOB_OUT = 64 * 1024 * 1024; // #154: a 60 s stereo 24-bit stem, as base64, passes 16 MiB
+const JOB_OUT = 256 * 1024 * 1024; // #154: a 60 s stereo 24-bit stem, as base64, passes 16 MiB; #125: a 50 MB mesh twice, as base64
 /** The longest stderr line read for a counter (#1925); a counter's line is far shorter. */
 const COUNTER_LINE = 4096;
 /**
@@ -138,8 +139,10 @@ const COUNTER_LINE = 4096;
  * answering `{refused}` instead (#3035), naming what in it, as a tool's host does with a 422.
  */
 function outputsOf(tool: string, answer: unknown): Record<string, Uint8Array> {
-  const { outputs, refused } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown };
+  const { outputs, refused, failed, blocked } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown; failed?: unknown; blocked?: unknown };
   if (typeof refused === 'string') throw Object.assign(Error(refused), { name: 'JobRefused' });
+  if (typeof failed === 'string') throw Error(failed);
+  if (typeof blocked === 'object' && blocked !== null && !Array.isArray(blocked)) throw new JobBlocked(`${tool} holds the run: ${JSON.stringify(blocked)}`, blocked as Record<string, JsonValue>);
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
   return Object.fromEntries(Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))]));
 }
@@ -214,6 +217,7 @@ export interface JobListing { kind: string; plugin: string; descriptor: JobKind;
 interface JobToolsOptions {
   entries: Readonly<Record<string, Entry>>; supervisor: Supervisor; home: string; now(): number; files: HostFiles; plant: string | undefined;
   triple: string;
+  secret?(owner: string, name: string): Promise<string | undefined>;
   /** The hub's canvas core (#518): a kind whose qualification names a core call is qualified there. */
   canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
@@ -240,9 +244,25 @@ export class JobTools {
   }
 
   async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
-    const { folder, held } = this.jobTool(tool, kind);
+    const { folder, held, owner } = this.jobTool(tool, kind);
     if (held.provider && !call) throw Error(`${tool} calls ${held.provider}, so its run needs its submission key and call journal`);
-    return this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call } : undefined, stop, watch, usage);
+    let proxy: SecretProxy | undefined;
+    if (held.provider && held.secret) {
+      const value = await this.options.secret?.(owner, held.secret);
+      if (value === undefined) throw new JobBlocked(`${tool}'s secret ${held.secret} isn't set`, { secret: held.secret, reason: `${owner}'s secret ${held.secret}, which ${tool} calls ${held.provider} with, isn't set` });
+      proxy = await secretProxy(held.provider, value);
+    }
+    try {
+      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage);
+    } finally {
+      await proxy?.close();
+    }
+  }
+
+  async jobSecretMissing(tool: string, kind: string): Promise<string | undefined> {
+    const { held, owner } = this.jobTool(tool, kind);
+    if (!held.provider || !held.secret) return undefined;
+    return (await this.options.secret?.(owner, held.secret)) === undefined ? held.secret : undefined;
   }
 
   async jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }> {
@@ -254,11 +274,11 @@ export class JobTools {
     return { weights, capabilities: Array.isArray(r.capabilities) ? r.capabilities.filter((c): c is string => typeof c === 'string') : [] };
   }
 
-  private jobTool(tool: string, kind: string): { folder: string; held: HeldJobs['tools'][number] } {
+  private jobTool(tool: string, kind: string): { folder: string; held: HeldJobs['tools'][number]; owner: string } {
     const owner = Object.values(this.options.entries).find((e) => e.jobs?.tools.some((t) => t.kind === kind && t.tool === tool));
     const held = owner?.jobs!.tools.find((t) => t.kind === kind && t.tool === tool);
     if (!owner || !held) throw Error(`${tool} isn't a qualified tool of ${kind}`);
-    return { folder: owner.folder, held };
+    return { folder: owner.folder, held, owner: owner.id };
   }
 
   /**
@@ -325,7 +345,7 @@ export class JobTools {
     const started = await supervisor.start({
       run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input,
       env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-      grant: { read: [NODE_HOME, ...NODE_LIBS, dir], ...(call ? { write: [dirname(call.journal)], hosts: [call.provider] } : {}) },
+      grant: { read: [NODE_HOME, ...NODE_LIBS, dir], ...(call ? { write: [dirname(call.journal)], hosts: [call.via ?? call.provider] } : {}) },
       output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
     });
     if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
@@ -333,7 +353,7 @@ export class JobTools {
     if (stop?.aborted) end();
     stop?.addEventListener('abort', end, { once: true });
     try {
-      const exit = await within(JOB_MS, `${tool.tool}'s run`, supervisor.wait(run));
+      const exit = await within(tool.timeout_s === undefined ? JOB_MS : tool.timeout_s * 1000, `${tool.tool}'s run`, supervisor.wait(run));
       if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
       if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
     } finally {
@@ -376,7 +396,7 @@ export class JobTools {
       if (!own && !listed.has(check) && !ext.released) refuse(`${entry.id}'s manifest names the check ${check}, which is neither its own name nor an output check of a job kind it registers`);
     }
     const tools: HeldJobs['tools'] = [];
-    for (const { kind, tool, host, provider } of manifest.job_tools ?? []) {
+    for (const { kind, tool, host, provider, secret } of manifest.job_tools ?? []) {
       const raw = ext.jobTools.find((t) => t.kind === kind && (t.tool as { tool?: unknown } | null)?.tool === tool);
       if (!raw) return refuse(`${entry.id}'s manifest declares the tool ${tool} of ${kind}, which its code doesn't register`);
       let descriptor: JobTool;
@@ -426,7 +446,7 @@ export class JobTools {
       for (const f of fixtures) differs.push(...unlisted(f.name, f.rows, written[f.name]!));
       if (differs.length) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification ${differs.join('; and ')}, and it doesn't join ${kind}`);
       const qualified = fixtures.length && 'dir' in descriptor.run ? { qualified: { triple: this.options.triple, fixtures: ran } } : {};
-      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...qualified });
+      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...(secret ? { secret } : {}), ...qualified });
     }
     return { kinds, tools };
   }

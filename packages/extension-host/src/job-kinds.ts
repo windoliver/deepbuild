@@ -22,6 +22,7 @@ export interface JobKind {
   qualification: { fixtures: JobFixture[]; core?: string };
   runner?: boolean;
   outside?: boolean;
+  pick?: { pictures: string[]; when?: string; question: string };
 }
 export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
@@ -36,19 +37,22 @@ export interface JobTool {
   tool: string; params: Schema; run: { dir: string; entry: string } | { url: string } | { core: true }; qualification: unknown; cost?: { usd: number };
   weights?: Weight[]; needs?: string[];
   outputs?: string[];
-  terms?: { identifiers: 'keep' };
+  terms?: Terms;
+  license?: { name: string; allows: ('export' | 'report' | 'post')[] };
+  timeout_s?: number;
 }
+export interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
 /**
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
  * none for a tool off the machine, whose files aren't here, and the host it runs on.
  */
-export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; qualified?: Qualified }[] }
+export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; secret?: string; qualified?: Qualified }[] }
 export interface Qualified { triple: string; fixtures: Record<string, Record<string, string>> }
 /**
  * A paid call's run (#1923): the provider's host the tool may reach, its submission key, and the call journal it
  * appends to, `{key, provider}` before its request leaves and `{key, provider, task}` when the provider answers.
  */
-export interface JobCall { provider: string; key: string; journal: string }
+export interface JobCall { provider: string; key: string; journal: string; via?: string; plant?: string }
 /** A job's input files by name: one file each, or a list for an input declared `many` (#154). */
 export type JobBytes = Record<string, Uint8Array | Uint8Array[]>;
 /** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
@@ -163,6 +167,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
   if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
+  const pick = k.pick;
+  if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, question, when}: the outputs a person's pick shows, by name, the question it asks, and the params' boolean or object it is asked for`);
   for (const f of fixtures as Partial<JobFixture>[]) {
     if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !texts(f.expect)) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs (as text or {base64}) and expected outputs as text`);
     if (f.rows !== undefined && !(isPlain(f.rows) && Object.values(f.rows).every((o) => isPlain(o) && Object.values(o).every((l) => Array.isArray(l) && l.every(isPlain))))) throw Error(`the job kind ${kind}'s qualification fixture ${f.name}'s rows are {output: {field: [entry]}}`);
@@ -204,9 +210,21 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   }
   if (!isPlain(t.params)) throw Error(`${t.tool} declares no params schema`);
   if (t.cost !== undefined && !(isPlain(t.cost) && typeof t.cost.usd === 'number' && t.cost.usd >= 0)) throw Error(`${t.tool}'s cost is {usd}, a price per run`);
-  if (t.terms !== undefined && !(isPlain(t.terms) && t.terms.identifiers === 'keep' && Object.keys(t.terms).length === 1)) throw Error(`${t.tool}'s terms are {identifiers: "keep"}, for a tool whose provider's terms forbid altering identifiers in what it makes`);
+  if (t.terms !== undefined && !termsHold(t.terms)) throw Error(`${t.tool}'s terms are {identifiers: "keep", regions: {excluded, clause}, use: {only, clause}}, each optional: identifiers its provider's terms forbid altering, the regions its output isn't licensed in and the uses it is limited to, each with its clause`);
+  if (t.license !== undefined && !(isPlain(t.license) && typeof t.license.name === 'string' && !!t.license.name && Array.isArray(t.license.allows) && t.license.allows.every((a) => a === 'export' || a === 'report' || a === 'post'))) throw Error(`${t.tool}'s license is {name, allows}: the licence its provider gives what it makes, as an SPDX ID or LicenseRef, and what it allows of export, report and post`);
+  if (t.timeout_s !== undefined && !(typeof t.timeout_s === 'number' && t.timeout_s > 0 && t.timeout_s <= 3600)) throw Error(`${t.tool}'s timeout_s is how long one run may take, in seconds, up to an hour`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
   return plain(t) as unknown as JobTool;
+}
+
+function termsHold(terms: unknown): boolean {
+  if (!isPlain(terms)) return false;
+  const { identifiers, regions, use, ...rest } = terms;
+  const listed = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && !!x);
+  const clause = (v: unknown): boolean => typeof v === 'string' && !!v;
+  return !Object.keys(rest).length && (identifiers === undefined || identifiers === 'keep')
+    && (regions === undefined || (isPlain(regions) && listed(regions.excluded) && clause(regions.clause)))
+    && (use === undefined || (isPlain(use) && listed(use.only) && clause(use.clause)));
 }
 
 /** Every file under a folder, by its path in it, sorted. */

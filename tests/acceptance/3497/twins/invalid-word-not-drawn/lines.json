@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/rows.rs": [
+    {
+      "find": [
+        "        let word = states::shown(&row.word);"
+      ],
+      "wrong": [
+        "        let word = if row.word == \"INVALID\" { \"\" } else { states::shown(&row.word) };"
+      ]
+    }
+  ]
+}

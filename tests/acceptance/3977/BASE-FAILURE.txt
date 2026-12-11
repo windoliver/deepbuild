@@ -1,0 +1,54 @@
+# #3977 acceptance suite on the base commit 1c55869618, 2026-12-10, macOS arm64, Node v24.
+# The run used a copy of the checkout at the base (no .git, target or node_modules) at <tmp>/base-tree, holding this
+# folder, with crates/deep-logic/Cargo.toml wired as the README's "Wiring" says. The wiring was made only in that copy.
+#
+# Rust, run once: 1-minute load 82 at start and 95 at end:
+#   CARGO_TARGET_DIR=<tmp>/base-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+#     node scripts/throttle.mjs test --wait 60 -- cargo test --locked --no-fail-fast -p deep-logic \
+#     --test acceptance_3977_v128_store_rollback --test acceptance_3977_v128_global_save
+# Three tests fail, each at its own check, for the criterion's reason: check refuses every v128 program
+# (subset_refused, proposal simd). None failed on an import, a build or a timeout.
+#   #3977.1f5399fe  v128_store_rollback.rs: the program with i8x16.splat and v128.store is refused
+#   #3977.44a757d6  v128_global_save.rs (both tests): the program with a v128 global is refused
+#
+# TypeScript, INCONCLUSIVE, not run:
+#   node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/3977 --no-file-parallelism
+#   It waited 40 minutes for a test grant. The 1-minute load rose from 75 to 148, with dozens of other sessions'
+#   builds and proofs queued. At the hour this job may spend testing, it was stopped by its own PID with no grant.
+#   No vitest file ran at the base.
+#   Each TS test's expected base failure, from the base's surfaces:
+#   - ac1, ac2 and ac3's fuel test: deep-sandbox's run answers subset_refused for the first v128 program, so ran()
+#     fails "ran (ok: true)". The x86_64 tests run arm64 first and fail there before any build in the VM.
+#   - ac3's refusal test: each relaxed op is refused with rule "proposal" and proposal "simd", never with
+#     "sandbox.relaxed_simd" and an offset.
+# tsc -p tests/acceptance/3977/tsconfig.json: INCONCLUSIVE, not run. No build grant came within 30 minutes.
+#
+# The converter (wast/) was built under scripts/lease and run once on each vendored file:
+#   simd_f32x4 772, simd_f32x4_arith 1803, simd_f64x2 793, simd_i32x4_arith 181, simd_conversions 232, simd_splat 158,
+#   canonicalize-nan 16, edge-of-memory 5, load_splat_out_of_bounds 2 (1 assert_trap): 3,962 assertions, every exit 0.
+# A check of those programs unrewritten in Node's own WebAssembly engine was queued under the test throttle and got no
+# grant: INCONCLUSIVE, not run.
+
+== cargo test (failures, as printed) ==
+running 2 tests
+test a_snapshot_loaded_into_a_fresh_world_keeps_all_16_bytes_of_a_v128_global ... FAILED
+test a_save_written_at_step_0_and_opened_keeps_all_16_bytes_of_a_v128_global ... FAILED
+
+---- a_snapshot_loaded_into_a_fresh_world_keeps_all_16_bytes_of_a_v128_global stdout ----
+panicked at crates/deep-logic/../../tests/acceptance/3977/v128_global_save.rs:21:29:
+#3977.44a757d6: a logic item with a v128 global and a save slot is checked: {"ok":false,"code":"subset_refused","item":"v","refusals":[{"rule":"proposal","what":"global 2 has the vector type v128","proposal":"simd"},{"rule":"proposal","what":"global 2 uses v128.const from the simd proposal","instruction":"v128.const","global":2,"proposal":"simd"},{"rule":"proposal","what":"function 0 uses a vector instruction, v128.const, from the simd proposal","instruction":"v128.const","function":0,"proposal":"simd"},{"rule":"proposal","what":"function 1 uses a vector instruction, v128.store, from the simd proposal","instruction":"v128.store","function":1,"proposal":"simd"}]}
+
+---- a_save_written_at_step_0_and_opened_keeps_all_16_bytes_of_a_v128_global stdout ----
+panicked at crates/deep-logic/../../tests/acceptance/3977/v128_global_save.rs:21:29:
+#3977.44a757d6: a logic item with a v128 global and a save slot is checked: {"ok":false,"code":"subset_refused","item":"v","refusals":[...the same four refusals...]}
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+running 1 test
+test rolling_back_to_step_4_restores_page_3_that_only_v128_store_wrote_bit_for_bit ... FAILED
+
+---- rolling_back_to_step_4_restores_page_3_that_only_v128_store_wrote_bit_for_bit stdout ----
+panicked at crates/deep-logic/../../tests/acceptance/3977/v128_store_rollback.rs:21:29:
+#3977.1f5399fe: a logic item that stores a v128 is checked: {"ok":false,"code":"subset_refused","item":"splats","refusals":[{"rule":"proposal","what":"function 1 uses a vector instruction, i8x16.splat, from the simd proposal","instruction":"i8x16.splat","function":1,"proposal":"simd"},{"rule":"proposal","what":"function 1 uses a vector instruction, v128.store, from the simd proposal","instruction":"v128.store","function":1,"proposal":"simd"}]}
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

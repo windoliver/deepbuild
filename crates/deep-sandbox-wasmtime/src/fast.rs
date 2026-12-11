@@ -20,6 +20,8 @@ pub(crate) fn engine() -> &'static Engine {
             .consume_fuel(true)
             .set_max_recursion_depth(1 << 16)
             .set_max_stack_height(1 << 24)
+            .wasm_simd(true)
+            .wasm_relaxed_simd(false)
             .wasm_tail_call(false)
             .wasm_extended_const(false)
             .wasm_multi_memory(false)

@@ -60,6 +60,7 @@ pub(crate) struct Args {
     pub(crate) states: BTreeMap<String, String>,
     pub(crate) cold: bool,
     pub(crate) theme: String,
+    pub(crate) drawn_in: &'static str,
     pub(crate) status: Option<Status>,
     pub(crate) surface: Surface,
     pub(crate) packs: Vec<(Option<String>, PathBuf)>,
@@ -588,6 +589,11 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .map_or(3, |m| m.min(64) as i64),
         cutaway: call.get("cutaway").filter(|c| !c.is_null()).cloned(),
         states,
+        drawn_in: if theme == "dark" && planted != Some(Planted::StatusColorsInDark) {
+            "dark"
+        } else {
+            "light"
+        },
         theme,
         status,
         cold: call["cold"].as_bool().unwrap_or(false),

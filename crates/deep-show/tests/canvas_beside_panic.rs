@@ -49,14 +49,14 @@ fn a_render_back_that_panics_beside_the_line_ends_the_core_at_once() {
     );
     let back = json!({"call": {"call": "render_back", "session": SESSION, "doc": DOC, "t": 0, "rev": 1, "size": [320, 200]}});
     writeln!(stdin, "{back}").expect("written");
-    let pid = child.id() as libc::pid_t;
+    let pid = child.id();
     let (exited, exit) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = exited.send(child.wait().expect("the core's state"));
     });
     let ended = exit.recv_timeout(Duration::from_secs(20)).ok();
     if ended.is_none() {
-        unsafe { libc::kill(pid, libc::SIGKILL) };
+        stop(pid);
         exit.recv().ok();
     }
     std::fs::remove_dir_all(&evidence).ok();
@@ -66,4 +66,21 @@ fn a_render_back_that_panics_beside_the_line_ends_the_core_at_once() {
         Some(101),
         "the core ends as a panic ends it, with 101"
     );
+}
+
+#[cfg(unix)]
+fn stop(pid: u32) {
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+}
+
+#[cfg(windows)]
+fn stop(pid: u32) {
+    let system = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:/Windows".into());
+    let _ = Command::new(
+        std::path::Path::new(&system)
+            .join("System32")
+            .join("taskkill.exe"),
+    )
+    .args(["/F", "/PID", &pid.to_string()])
+    .output();
 }

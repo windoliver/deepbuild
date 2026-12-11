@@ -329,8 +329,7 @@ impl State {
             .prepare(
                 &self.shown.drawable,
                 t,
-                &palette,
-                self.hub.look.status.as_ref(),
+                &self.hub.look,
                 &record,
                 &self.hub.scenario.evidence,
             )
@@ -405,14 +404,12 @@ impl State {
 
 impl Shown {
     fn with_nodes(mut self, hub: &Hub<'static>, revision: &Value, panel: [f64; 4]) -> Self {
-        let palette = hub.look.light.clone();
         let px_size = crate::snapshot::px([panel[2], panel[3]]);
         let mut renderer = crate::snapshot::Renderer::new();
         if let Ok(drawn) = renderer.prepare(
             &self.drawable,
             0,
-            &palette,
-            hub.look.status.as_ref(),
+            &hub.look,
             &hub.record(),
             &hub.scenario.evidence,
         ) {
