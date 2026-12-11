@@ -73,6 +73,49 @@ async function approveSpec(record: Pick<RecordStore, 'keep' | 'append'>, connect
   await record.append(connection, { v: 1, id: ulid(now()), kind: 'decision.created', ts: now(), data: { key, scope: `repo:${key.slice(0, 32)}`, answer: `approved in ${await topOf(folder)}`, ask }, evidence });
 }
 
+async function specApproved(folder: string, record: Pick<RecordStore, 'raw'>): Promise<boolean> {
+  return ((await record.raw(`SELECT 1 FROM events WHERE kind = 'decision.created' AND writer = 'core' AND json_extract(data, '$.key') = ? LIMIT 1`, [await keyOf(folder)])) as unknown[]).length > 0;
+}
+
+interface ApprovalReads {
+  hostOf(session: string): string | undefined;
+  record(): Pick<RecordStore, 'raw'>;
+  trusted(cwd: string): Promise<boolean>;
+  hostTrusted(host: string, cwd: string): Promise<boolean> | undefined;
+}
+
+export class ApprovedRepos {
+  private readonly known = new Map<string, Promise<boolean>>();
+  constructor(private readonly reads: ApprovalReads) {}
+
+  heard(kind: string): boolean {
+    if (kind !== 'decision.created') return false;
+    this.known.clear();
+    return true;
+  }
+
+  async among(live: Iterable<[string, { cwd: string }]>): Promise<string[]> {
+    return (await Promise.all([...live].map(async ([id, l]) => ((await this.of(id, l.cwd)) ? [id] : [])))).flat().sort();
+  }
+
+  private of(session: string, cwd: string): Promise<boolean> {
+    const host = this.reads.hostOf(session);
+    const key = `${host ?? ''}\n${cwd}`;
+    let known = this.known.get(key);
+    if (!known) {
+      if (this.known.size >= 256) this.known.delete(this.known.keys().next().value!);
+      this.known.set(key, known = this.read(host, cwd).catch(() => false));
+    }
+    return known;
+  }
+
+  private async read(host: string | undefined, cwd: string): Promise<boolean> {
+    const remote = host ? this.reads.hostTrusted(host, cwd) : undefined;
+    if (remote) return (await Promise.all([this.reads.trusted(cwd).catch(() => false), remote.catch(() => false)])).some(Boolean);
+    return specApproved(cwd, this.reads.record());
+  }
+}
+
 /** The revision kept for the repo `folder` is in, with the blob id its bytes have there; undefined for a repo with none. */
 async function keptSpec(record: Pick<RecordStore, 'raw' | 'resolve'>, folder: string): Promise<(Revision & { kept: Kept }) | undefined> {
   const rows = (await record.raw(`SELECT evidence, json_extract(data, '$.answer') AS answer FROM events WHERE kind = 'decision.created' AND writer = 'core' AND json_extract(data, '$.key') = ? ORDER BY log_pos DESC`, [await keyOf(folder)])) as { evidence: string | null; answer: string }[];

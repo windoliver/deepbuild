@@ -86,6 +86,8 @@ mod hdr;
 #[cfg(target_os = "macos")]
 #[path = "probes/notification_center.rs"]
 mod notification_center;
+#[path = "probes/screenshot.rs"]
+mod screenshot;
 #[cfg(not(target_os = "macos"))]
 #[path = "probes/unsupported.rs"]
 mod unsupported;
@@ -104,6 +106,9 @@ enum Mode {
     CaptureDevices { store: PathBuf },
     ColorCheck { planted: Option<String> },
     CaptureSeam,
+    Screenshot { png: PathBuf, check: bool },
+    NotificationGrant,
+    UpdateFrom { release: PathBuf },
 }
 
 fn main() {
@@ -160,6 +165,20 @@ fn main() {
     let _ = deep_app::actions::MENUS_SET.set(menu_bar::windows_menu);
     if mode == Mode::NotificationCenter {
         notification_center::print();
+        return;
+    }
+    if mode == Mode::NotificationGrant {
+        notification_center::grant();
+        return;
+    }
+    if let Mode::UpdateFrom { release } = &mode {
+        match deep_app::update::from(release) {
+            Ok(line) => println!("{line}"),
+            Err(why) => {
+                eprintln!("deep-app: {why}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     if mode == Mode::HubNeeds {
@@ -258,6 +277,7 @@ fn main() {
     }
     // A `deepbuild://` link the OS hands the app waits for the tick, which can open it (#1460).
     let (links, linked) = std::sync::mpsc::channel::<String>();
+    let shot = matches!(mode, Mode::Screenshot { .. });
     let app = application();
     app.on_open_urls(move |urls| {
         for url in urls {
@@ -305,7 +325,16 @@ fn main() {
                 Default::default()
             };
             // #1808's planted app opens at the opening size, centred, whatever it kept.
-            let (bounds, display_id) = if deep_app::plain::planted("opens-at-opening-size") {
+            let (bounds, display_id) = if shot {
+                let (wide, tall) = screenshot::POINTS;
+                let reference = size(px(wide as f32), px(tall as f32));
+                let centred = Bounds::centered(None, reference, cx).origin;
+                let whole = point(
+                    px(f32::from(centred.x).round()),
+                    px(f32::from(centred.y).round()),
+                );
+                (WindowBounds::Windowed(Bounds::new(whole, reference)), None)
+            } else if deep_app::plain::planted("opens-at-opening-size") {
                 deep_app::frame::opening(&Default::default(), cx)
             } else {
                 deep_app::frame::opening(&kept, cx)
@@ -340,7 +369,7 @@ fn main() {
                     let handle = window.window_handle();
                     deep_app::shown::start(vec![view], handle, &deep_app::hub::address(), cx);
                 }
-                window.on_next_frame(move |_, cx| {
+                window.on_next_frame(move |window, cx| {
                     let ms = started.elapsed().as_secs_f64() * 1000.0;
                     eprintln!("first-frame-ms {ms:.1}");
                     if std::env::var_os("DEEP_APP_EXIT_AFTER_FIRST_FRAME").is_some() {
@@ -353,6 +382,9 @@ fn main() {
                         Mode::CaptureDevices { store } => capture_devices::start(store, cx),
                         #[cfg(target_os = "macos")]
                         Mode::CaptureSeam => capture_seam::start(cx),
+                        Mode::Screenshot { png, check } => {
+                            screenshot::start(png, check, window, cx)
+                        }
                         // The other modes ran before the window opened.
                         _ => {}
                     }
@@ -399,7 +431,7 @@ fn main() {
         // Every window reads the record; only the one app of a user notifies (#994). The planted build shows the spike's
         // made-up count and no record.
         #[cfg(not(feature = "plant-spike-window"))]
-        if mode == Mode::Window {
+        if mode == Mode::Window || shot {
             notifications::start(held, linked, reopen, cx);
         }
         #[cfg(feature = "plant-spike-window")]
@@ -410,7 +442,7 @@ fn main() {
         menu_bar::show_title(&deep_app::menu_bar_title(&deep_app::sessions()));
         let (window, palette) = open_shell(cx);
         #[cfg(not(feature = "plant-spike-window"))]
-        if opens {
+        if opens || shot {
             load_installed(window, palette, cx);
         }
         #[cfg(feature = "plant-spike-window")]
@@ -463,7 +495,31 @@ fn args() -> (Option<PathBuf>, Option<String>, Mode) {
             "--set-up" => mode = Mode::SetUp,
             "--hub-needs" => mode = Mode::HubNeeds,
             "--hub-check" => mode = Mode::HubCheck,
-            "--check-for-updates" => mode = Mode::CheckForUpdates,
+            "--check-for-updates" => {
+                mode = match mode {
+                    Mode::Screenshot { png, .. } => Mode::Screenshot { png, check: true },
+                    _ => Mode::CheckForUpdates,
+                }
+            }
+            "--screenshot" => {
+                let png = PathBuf::from(args.next().expect("--screenshot takes the PNG to write"));
+                let check = match mode {
+                    Mode::Window => false,
+                    Mode::CheckForUpdates => true,
+                    other => panic!(
+                        "--screenshot takes the window or --check-for-updates, not {other:?}"
+                    ),
+                };
+                mode = Mode::Screenshot { png, check };
+            }
+            "--notification-grant" => mode = Mode::NotificationGrant,
+            "--update-from" => {
+                mode = Mode::UpdateFrom {
+                    release: PathBuf::from(
+                        args.next().expect("--update-from takes a release folder"),
+                    ),
+                }
+            }
             "--notification-center" => mode = Mode::NotificationCenter,
             "--capture-bug" => {
                 mode = Mode::CaptureBug {

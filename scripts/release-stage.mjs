@@ -10,7 +10,7 @@
 //               scripts/npm-launcher.mjs. This platform's deep-hook package is its optional dependency.
 //   deep-hook-<platform>-<arch>/  `@deepbuild/deep-hook-<platform>-<arch>`, for this host's platform and linux-x64 and
 //               linux-arm64: bin/deep-hook, bin/deep-js-list (checks-command's test lister), bin/deep-evidence (the evidence store's SHA-256) and SQLite's native module,
-//               and this host's bin/deep-show and bin/fonts, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify.
+//               and this host's bin/deep-show and bin/fonts, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify, macOS's signed there, hardened, with the identity DEEP_APP_SIGN names (#1833).
 // <dir>/stage.json lists the package folders, each with its built tree when it has one.
 //   node scripts/release-stage.mjs --out <dir> --here
 // lays out the same two packages for this host alone, from this checkout as it is already built (no npm ci, no
@@ -61,6 +61,7 @@ const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.e
 run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
 run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
+const identity = [undefined, '', '-'].includes(process.env.DEEP_APP_SIGN) ? undefined : process.env.DEEP_APP_SIGN;
 const DXC = join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Windows Kits', '10', 'Redist', 'D3D', process.arch === 'arm64' ? 'arm64' : 'x64');
 const builds = new Map([[HOST, join(REPO, 'target', 'release')]]);
 const LINUX = { x64: ['x86_64-unknown-linux-musl', 'x86_64-linux-musl'], arm64: ['aarch64-unknown-linux-musl', 'aarch64-linux-musl'] };
@@ -190,10 +191,11 @@ for (const [platform, release] of builds) {
   };
   for (const [name, from] of Object.entries(sources)) {
     if (!existsSync(from)) fail(`${from} is not built for ${platform}`);
-    for (const dir of [join(hookPkg, 'bin'), built]) {
+    for (const dir of [built, join(hookPkg, 'bin')]) {
       mkdirSync(dir, { recursive: true });
-      copyFileSync(from, join(dir, name));
+      copyFileSync(dir === built ? from : join(built, name), join(dir, name));
       chmodSync(join(dir, name), 0o755);
+      if (dir === built && os === 'darwin' && identity) run('codesign', ['--force', '--options', 'runtime', '--timestamp', ...(name === 'deep-show' ? ['--entitlements', join(REPO, 'scripts', 'jit.entitlements')] : []), '--sign', identity, join(dir, name)]);
     }
   }
   if (sources[program('deep-show')]) for (const dir of [join(hookPkg, 'bin'), built]) copy(join(REPO, 'crates', 'deep-text', 'fonts'), join(dir, 'fonts'));
