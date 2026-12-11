@@ -272,7 +272,7 @@ fn skinned_two_uv_tetrahedron() -> Vec<u8> {
         ("TEXCOORD_0", 5126, "VEC2", floats(&[0.; 8])),
         ("TEXCOORD_1", 5126, "VEC2", floats(&[1.; 8])),
         ("TANGENT", 5126, "VEC4", floats(&[1., 0., 0., 1.].repeat(4))),
-        ("JOINTS_0", 5121, "VEC4", vec![0, 1, 2, 3].repeat(4)),
+        ("JOINTS_0", 5121, "VEC4", [0, 1, 2, 3].repeat(4)),
         (
             "WEIGHTS_0",
             5126,
