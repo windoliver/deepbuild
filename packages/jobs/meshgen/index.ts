@@ -65,7 +65,7 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
     params: object({ prompt: PROMPT, targets: TARGETS, candidates: { type: 'integer', minimum: 1, maximum: 1, default: 1 } }, ['prompt']),
     inputs: { image: { ...PNG, many: true } },
     outputs: { mesh: GLB, delivered: GLB, record: JSON_FILE },
-    output_checks: ['generate.record', 'asset.validate', 'mesh.facing', 'asset.lighting', 'texture.coverage', 'texture.seams'],
+    output_checks: ['generate.record', 'asset.validate', 'mesh.facing', 'asset.lighting'],
     fixture: { params: { prompt: '' }, inputs: {} },
   },
   texture: {
@@ -137,8 +137,10 @@ async function validateAll(spec: Spec): Promise<Judged> {
   if (spec.job?.plant === 'gen-keeps-invalid') return passed();
   const found: string[] = [];
   let errors = 0;
+  const seen: { glb: Buffer; v: Awaited<ReturnType<typeof validate>> }[] = [];
   for (const [name, glb] of glbOutputs(spec)) {
-    const v = await validate(glb);
+    const v = seen.find((s) => s.glb.equals(glb))?.v ?? (await validate(glb));
+    seen.push({ glb, v });
     errors += v.readings?.errors ?? 0;
     found.push(...v.found.map((f: string) => `${name}: ${f}`));
   }

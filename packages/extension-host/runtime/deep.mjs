@@ -118,6 +118,13 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
   const sources = new Map();
   // Its scheduled jobs by name (#365), asked by the host for each run.
   const schedules = new Map();
+  let heldOutputs;
+  const specOf = (params) => {
+    if (params?.outputs === 'hold') heldOutputs = params.spec.outputs;
+    else if (params?.outputs !== 'held') return params?.spec;
+    if (!heldOutputs) throw Error('the host named outputs this package was never sent');
+    return { ...params.spec, outputs: { ...heldOutputs } };
+  };
   // Each returns how to drop what it kept.
   const keep = {
     'deep.registerCheck': keeper(checks),
@@ -168,9 +175,10 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
         return (await load(deep, params)) ?? null;
       }
       if (method === 'run') {
+        const spec = specOf(params);
         const runner = checks.get(params?.type);
         if (!runner) throw Error(`no check kind ${params?.type} is registered here`);
-        return await scope.run(params.scope, () => runner(params.spec, params.ctx));
+        return await scope.run(params.scope, () => runner(spec, params.ctx));
       }
       if (method === 'env.up' || method === 'env.down') {
         const env = environments.get(params?.name);

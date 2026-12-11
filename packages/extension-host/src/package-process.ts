@@ -19,6 +19,18 @@ const COMMAND_LINE_TOOLS = '/Library/Developer/CommandLineTools';
 const DECLARES = /^deep\.(?:register[A-Z]\w*|on|store|provide|use|schedule)$/;
 const holdsOpen = (ext: Ext): boolean => ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((source) => source.variant === 'stream');
 
+function sentOnce(): (params: unknown) => unknown {
+  let held: WeakRef<object> | undefined;
+  return (params) => {
+    const asked = params as { spec?: { outputs?: unknown } } | null;
+    const outputs = asked?.spec?.outputs;
+    if (typeof outputs !== 'object' || outputs === null) return params;
+    if (held?.deref() === outputs) return { ...asked, spec: { ...asked!.spec, outputs: null }, outputs: 'held' };
+    held = new WeakRef(outputs);
+    return { ...asked, outputs: 'hold' };
+  };
+}
+
 function interpreter(folder: string): { read: string[]; env: Record<string, string> } {
   const none = { read: [], env: {} };
   const first = readFileSync(join(folder, 'main'), 'utf8').split('\n', 1)[0] ?? '';
@@ -162,7 +174,8 @@ export class PackageProcesses {
       let ended = false;
       socket.once('close', () => { if (!ended) this.host.gone(ext); });
       ext.ask = (method, params) => this.asked(ext, kept, method, params);
-      kept.wire = (method, params) => wire.call(method, params);
+      const outputsOnce = sentOnce();
+      kept.wire = (method, params) => wire.call(method, method === 'run' ? outputsOnce(params) : params);
       kept.last = this.host.now();
       kept.end = async () => {
         ended = true;
