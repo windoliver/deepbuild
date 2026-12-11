@@ -1,0 +1,18 @@
+Base run: NOT RUN here.
+
+Base: origin/main 8afde86fe0ee661fd9f15e0b74368cc97b6df0d7.
+Command it would have run:
+  cargo test --locked -p deep-app --features env-plants --test acceptance_5014 --no-fail-fast
+
+Why not run: no GO for b5014x. The blind job asked at the queue; coord-test-runs held b5014x for a script while build
+slots were full, and moved the base run into the implementer's own unit (queue line WITHDRAWN b5014x
+2026-12-08T21:33:19Z). Nothing was started.
+
+Expected at the base: the target cannot build, because the surface the README names doesn't exist there:
+- deep_app::views::drawn_terminal() (ac2_terminal.rs) is no function of the base, a compile error;
+- no agents.subscribe or terminal.subscribe hub method, and no push frames carrying "agents" or "cells";
+- no plants agents-poll-250ms or terminal-poll-250ms.
+Even past the build, the base polls: agents.read every 2 s (AGENTS_TICK) and canvas.user cells every 250 ms
+(TERMINAL_TICK), so both zero-reads tests would FAIL.
+
+The implementer's run checks the base build and records the compiler errors in the PR.
