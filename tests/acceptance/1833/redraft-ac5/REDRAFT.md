@@ -71,9 +71,10 @@ it", not a copy of `setUpLine`'s text: no assertion reads its words).
   shell's fails the /bin/zsh test: Set up doesn't succeed (redraft ac5)`. It runs the
   redrafted success test's body, in the same scene, with the stand-in app in the real app's place, and passes only
   when that body fails with `must succeed when deep and its runtime are on the login shell's PATH` (`failsWith`).
-- **How it is meant to fail, not yet seen run** (the base run got no test grant; `BASE-RUN.txt`): `deep` isn't on
-  launchd's PATH, so the stand-in app's `deep setup` doesn't start (`spawnSync deep ENOENT`), it exits 1, and the
-  redrafted body fails at its first assertion.
+- **How it fails:** at the base run the twin test passed, so the redrafted body failed on the stand-in app at its
+  first assertion, `must succeed when deep and its runtime are on the login shell's PATH`: Set up exited non-zero.
+  The cause is meant to be that `deep` isn't on launchd's PATH, so the stand-in app's `deep setup` doesn't start
+  (`spawnSync deep ENOENT`); the run doesn't print the stand-in app's stderr, so that cause is not seen in it.
 
 ## Run
 
@@ -86,5 +87,5 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1833/redraft-ac5/tsconf
 On macOS, with cargo on PATH (`/opt/homebrew/opt/rustup/bin` first) and `npm ci` done. The build first is optional:
 `appBinary` builds the app through `scripts/lease` itself and copies it to `target/acceptance-41-app/`. No workspace
 build is needed: the stand-in `deep` is found on the login shell's PATH, so the checkout's CLI is never run. The base
-run is in `BASE-RUN.txt`: the app built and the folder type-checks, but no test grant came within 120 minutes, so
-none of the three tests has run yet; each is INCONCLUSIVE until a run under a grant.
+run is in `BASE-RUN.txt`: the app built, the folder type-checks, and under a test grant all three tests pass, the
+two redrafted success tests on the right app and the twin on the wrong one.
