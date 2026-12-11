@@ -300,14 +300,7 @@ impl Core {
         let read = document.as_object().expect("a document is an object");
         let mut renderer = Renderer::new();
         let drawn = renderer
-            .prepare(
-                read,
-                0,
-                &self.look.light,
-                self.look.status.as_ref(),
-                &Record::default(),
-                &self.evidence,
-            )
+            .prepare(read, 0, &self.look, &Record::default(), &self.evidence)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let mut shaper = deep_text::Shaper::new();
         let texts = select::texts(&drawn.frame, &mut shaper);
