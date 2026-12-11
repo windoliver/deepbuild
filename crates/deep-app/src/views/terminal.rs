@@ -34,12 +34,11 @@ impl Shipped {
             words,
             outline: Vec::new(),
             pressing: false,
-            polled: false,
-            _poll: None,
+            read_at: Some(crate::open::shows(cx)),
             dark,
         });
         self.read_terminal(cx);
-        self.poll_terminal(false, cx);
+        self.planted_poll("terminal-poll-250ms", cx);
     }
 
     pub(super) fn follow_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -48,7 +47,7 @@ impl Shipped {
             tab.dark = dark;
             self.read_terminal(cx);
         }
-        self.poll_terminal(true, cx);
+        self.read_shown_terminal(cx);
     }
 
     pub(super) fn read_terminal(&mut self, cx: &mut Context<Self>) {
@@ -59,6 +58,10 @@ impl Shipped {
         else {
             return;
         };
+        crate::record::subscribe(
+            "terminal.subscribe",
+            json!({ "session": session, "tab": "terminal", "appearance": appearance(dark) }),
+        );
         let call = json!({"call": {"call": "cells", "session": session, "tab": "terminal", "appearance": appearance(dark)}});
         crate::record::call_off(self, "canvas.user", call, cx, move |this, reply, cx| {
             let tab = this
@@ -91,6 +94,7 @@ impl Shipped {
             return;
         }
         self.terminal = None;
+        crate::record::subscribe("terminal.subscribe", json!({ "session": null }));
         if crate::plain::planted("terminal-poll-outlives-view") {
             cx.spawn(async move |_, cx| loop {
                 let call =
@@ -104,7 +108,17 @@ impl Shipped {
     }
 }
 
+thread_local! {
+    static DRAWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn drawn_terminal() -> Vec<String> {
+    DRAWN.with(|drawn| drawn.borrow().clone())
+}
+
 pub(super) fn terminal_view(tab: &TerminalTab, chrome: &chrome::Chrome) -> AnyElement {
+    let rows = tab.screen.iter().flat_map(|screen| &screen.rows);
+    DRAWN.with(|drawn| *drawn.borrow_mut() = rows.map(|row| row.text.clone()).collect());
     let Some(screen) = tab.screen.clone() else {
         return label("terminal-words", tab.words.clone()).into_any_element();
     };

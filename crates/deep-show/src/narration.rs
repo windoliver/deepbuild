@@ -775,7 +775,7 @@ impl Hub<'_> {
             layer["look"] = look.clone();
         }
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(&layer);
         session.load(&mut sched, &layer);
         session.frame(&mut sched, 0, &default_view(&layer));
         let painted = crate::frames::drawing_of(&sched, &session)?;

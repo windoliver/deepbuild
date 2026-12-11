@@ -1,0 +1,82 @@
+NOT RUN on the base: INCONCLUSIVE, no test grant in the hour.
+
+Base: fe5c2e690b (origin/main). The suite was asked for twice under the throttle and no grant came either time,
+so no test of it has run, on the base or on a planted fix. Nothing below is a test run.
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 tests/acceptance/5382/
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+$ node scripts/throttle.mjs test --wait 25 -- node <scratch>/runs.mjs <checkout> <scratch>/runs
+  (one grant for four runs: the suite on the base, on a planted fix, and each twin's file on the fix with its twin laid)
+INCONCLUSIVE no grant: no test grant came within 25 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What the base gives the tests' assertions, read outside the test runner (listings, no test file run):
+
+1. The surface of criterion 1's test on #125's folders, the same command it runs:
+
+$ node scripts/affected.mjs --list --settled --wide tests/acceptance/125/jobs/helpers.ts tests/acceptance/125/checks/helpers.ts tests/acceptance/125/probe/helpers.ts
+parallel vitest: tests/acceptance/125/checks/coverage.test.ts tests/acceptance/125/checks/fringe.test.ts tests/acceptance/125/checks/lighting.test.ts tests/acceptance/125/checks/reference.test.ts tests/acceptance/125/checks/seams.test.ts tests/acceptance/125/checks/weights.test.ts tests/acceptance/125/jobs/ac1-character.test.ts tests/acceptance/125/jobs/ac10-forward.test.ts tests/acceptance/125/jobs/ac15-edit.test.ts tests/acceptance/125/jobs/ac17-budgets.test.ts tests/acceptance/125/jobs/ac2-paid.test.ts tests/acceptance/125/jobs/ac3-urls.test.ts tests/acceptance/125/jobs/ac4-terms.test.ts tests/acceptance/125/jobs/ac7-quad.test.ts tests/acceptance/125/jobs/ac8-animate.test.ts tests/acceptance/125/jobs/ac9-kinds.test.ts tests/acceptance/125/probe/pictures.test.ts tests/acceptance/125/probe/probe.test.ts
+timed vitest: tests/acceptance/125-redraft-ac17a/ac17-budgets.test.ts tests/acceptance/125-redraft-ac17b/budgets.test.ts (--timed runs them)
+(exit 0, 37 s)
+
+   Every one of the 18 files sits in `parallel`, where the test wants `timed` for jobs/ac17-budgets.test.ts, `slow`
+   for jobs/' nine other files and probe/'s two, and `alone` for checks/' six. Expected failure: the deepEqual of
+   "#125's jobs/, checks/ and probe/ lane files take effect", at its assertion. The planted-suite test reads the same
+   code (LANE_FILE reads no lane file in a subfolder named neither redraft nor oracle), so
+   tests/acceptance/9419/jobs/plain.test.mjs is expected in `parallel node`, failing its first block assertion.
+
+2. The surface of criterion 2's test, scripts/lanes.mjs imported in a process of its own:
+
+   aloneReasons['tests/acceptance/125/probe/'] = undefined   (also jobs/ and checks/: undefined)
+
+   Expected failure: assert.match of "#125's probe/ lane file gives a why ...", at its assertion, since the base
+   neither reads probe/lane.json nor would its why, "gpu and shared: ...", match the reason pattern.
+
+3. The same reading with a planted fix laid in this worktree and then taken back (git status after: only
+   tests/acceptance/5382/ untracked):
+   - plant: scripts/lanes-lists.mjs line 38, LANE_FILE's subfolder part `([a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*)`
+     widened to `([a-z0-9-]+)`; tests/acceptance/125/probe/lane.json's why starting "shared: the GPU; " in place of
+     "gpu and shared: ".
+
+   == planted fix
+   tests/acceptance/125/jobs/ac1-character.test.ts: alone true, timed false, slow true
+   tests/acceptance/125/jobs/ac17-budgets.test.ts: alone true, timed true, slow true
+   tests/acceptance/125/checks/coverage.test.ts: alone true, timed false, slow false
+   tests/acceptance/125/probe/probe.test.ts: alone true, timed false, slow true
+   tests/acceptance/125/probe/pictures.test.ts: alone true, timed false, slow true
+   aloneReasons['tests/acceptance/125/jobs/'] = "shared: the hub's job journal"
+   aloneReasons['tests/acceptance/125/checks/'] = "shared: process"
+   aloneReasons['tests/acceptance/125/probe/'] = "shared: the GPU"
+
+   == planted fix + twin subfolder-lists-unread
+   scripts/lanes-lists.mjs edit 1: matches at 1 place(s) (line 1098)
+   tests/acceptance/125/jobs/ac1-character.test.ts: alone true, timed false, slow false
+   tests/acceptance/125/jobs/ac17-budgets.test.ts: alone true, timed false, slow false
+   tests/acceptance/125/checks/coverage.test.ts: alone true, timed false, slow false
+   tests/acceptance/125/probe/probe.test.ts: alone true, timed false, slow false
+   tests/acceptance/125/probe/pictures.test.ts: alone true, timed false, slow false
+   (reasons as with the fix)
+
+   == planted fix + twin subfolder-reason-unread
+   scripts/lanes.mjs edit 1: matches at 1 place(s) (line 269)
+   (lists as with the fix)
+   aloneReasons['tests/acceptance/125/jobs/'] = undefined
+   aloneReasons['tests/acceptance/125/checks/'] = undefined
+   aloneReasons['tests/acceptance/125/probe/'] = undefined
+
+Each twin applies at the base: its find line matches the base file at exactly one place.
+
+   $ node <scratch>/lay.mjs <checkout> tests/acceptance/5382/twins/subfolder-lists-unread/lines.json
+   scripts/lanes-lists.mjs edit 1: matches at 1 place(s) (line 1098)
+   applies
+   $ node <scratch>/lay.mjs <checkout> tests/acceptance/5382/twins/subfolder-reason-unread/lines.json
+   scripts/lanes.mjs edit 1: matches at 1 place(s) (line 269)
+   applies
+
+Still to run, once a test grant comes: the suite on the base (both files expected to fail at their assertions, as
+above), on a fix (all three tests expected to pass), and subfolder-lanes.test.mjs with subfolder-lists-unread and
+probe-reason.test.mjs with subfolder-reason-unread laid over the fix (each expected to fail at its assertion).

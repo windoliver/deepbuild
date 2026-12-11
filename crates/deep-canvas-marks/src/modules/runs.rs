@@ -32,6 +32,19 @@ impl Canonical for TextSpec {
     }
 }
 
+impl Canonical for Shown {
+    fn encode(&self, out: &mut Vec<u8>) {
+        (
+            &self.bound,
+            &self.text,
+            self.stale,
+            self.age,
+            self.changes_at,
+        )
+            .encode(out);
+    }
+}
+
 impl Canonical for Run {
     fn encode(&self, out: &mut Vec<u8>) {
         self.spec.encode(out);

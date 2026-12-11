@@ -89,6 +89,33 @@ pub fn applied(doc: &Value, picked: &BTreeMap<String, String>) -> Value {
     out
 }
 
+pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
+    let entries = form.get("track").and_then(Value::as_array);
+    let mut out = BTreeMap::new();
+    for (id, c) in form
+        .get("controls")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let Some(set) = c.get("variant").and_then(Value::as_str) else {
+            continue;
+        };
+        let entry = (c.get("class").and_then(Value::as_str) == Some("document"))
+            .then(|| {
+                entries?.iter().rfind(|e| {
+                    e["control"] == id.as_str() && e["t"].as_i64().is_some_and(|et| et <= t)
+                })
+            })
+            .flatten();
+        let pick = entry.map(|e| &e["value"]).or_else(|| c.get("default"));
+        if let Some(name) = pick.and_then(Value::as_str) {
+            out.insert(set.to_string(), name.to_string());
+        }
+    }
+    out
+}
+
 /// The option names a control picks among: a variant choice's set's options, a choice's
 /// `options`, or a stages control's stage IDs.
 pub fn option_names(doc: &Value, control: &Value) -> Vec<String> {

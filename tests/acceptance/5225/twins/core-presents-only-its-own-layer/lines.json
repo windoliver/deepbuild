@@ -1,0 +1,21 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        let held = self.calls.count();",
+        "        json!({\"ok\": true, \"reply\": reply, \"presented\": presented, \"held\": held, \"played\": played})"
+      ],
+      "wrong": [
+        "        let held = self.calls.count();",
+        "        let mut presented = presented;",
+        "        if let Some(p) = presented.as_mut() {",
+        "            let shown = p[\"doc\"].clone();",
+        "            if let Some(Value::Array(layers)) = p.get_mut(\"layers\") {",
+        "                layers.retain(|layer| layer[\"doc\"] == shown);",
+        "            }",
+        "        }",
+        "        json!({\"ok\": true, \"reply\": reply, \"presented\": presented, \"held\": held, \"played\": played})"
+      ]
+    }
+  ]
+}

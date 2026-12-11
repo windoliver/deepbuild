@@ -94,6 +94,8 @@ pub const NEEDS: &[&str] = &[
     "card.used",
     "memory.list",
     "view.crashed",
+    "agents.subscribe",
+    "terminal.subscribe",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";
@@ -132,13 +134,21 @@ pub fn older(hello: &Value) -> Option<String> {
             "hub.hub_missing",
             &[&missing.join(", "), &copy::text(HUB_FIX)],
         )),
-        _ => Some(copy::fill(
+        Some(_) => Some(copy::fill(
             "hub.hub_older",
             &[
-                &contract.unwrap_or(copy::text("hub.none")),
+                &contract.unwrap_or_default(),
                 &CONTRACT,
                 &copy::text(HUB_FIX),
             ],
+        )),
+        None if crate::plain::planted("older-hub-says-contract-none") => Some(copy::fill(
+            "hub.hub_older",
+            &[&"none", &CONTRACT, &copy::text(HUB_FIX)],
+        )),
+        None => Some(copy::fill(
+            "hub.hub_older_unnamed",
+            &[&CONTRACT, &copy::text(HUB_FIX)],
         )),
     }
 }
@@ -227,7 +237,7 @@ pub struct HubClient {
 }
 
 const SOON: Duration = Duration::from_secs(1);
-static CALLS: std::sync::Mutex<Option<HubClient>> = std::sync::Mutex::new(None);
+static CALLS: std::sync::Mutex<Option<(PathBuf, HubClient)>> = std::sync::Mutex::new(None);
 
 pub fn call_soon(method: &str, params: Value, queues: bool) -> Option<Result<Value, HubError>> {
     let mut kept = match CALLS.try_lock() {
@@ -241,12 +251,14 @@ pub fn call_soon(method: &str, params: Value, queues: bool) -> Option<Result<Val
     } else {
         SOON
     };
-    let reply = match kept.take().map_or_else(|| HubClient::app_within(wait), Ok) {
+    let socket = address();
+    let held = kept.take().filter(|(held, _)| *held == socket);
+    let reply = match held.map_or_else(|| HubClient::app_within(wait), |(_, client)| Ok(client)) {
         Ok(mut client) => {
             client.wait = wait;
             let reply = client.call(method, params);
             if matches!(reply, Ok(_) | Err(HubError::Refused(_))) {
-                *kept = Some(client);
+                *kept = Some((socket, client));
             }
             reply
         }
@@ -260,7 +272,7 @@ impl HubClient {
         Self::connect_within(path, Duration::from_secs(10))
     }
 
-    fn connect_within(path: &Path, wait: Duration) -> Result<Self, HubError> {
+    pub(crate) fn connect_within(path: &Path, wait: Duration) -> Result<Self, HubError> {
         let stream = Socket::connect(path)?;
         stream.set_read_timeout(Some(wait))?;
         let writer = stream.try_clone()?;
@@ -350,6 +362,10 @@ impl HubClient {
         Self::app_within(Duration::from_secs(10))
     }
 
+    pub(crate) fn app_soon() -> Result<Self, HubError> {
+        Self::app_within(SOON)
+    }
+
     fn app_within(wait: Duration) -> Result<Self, HubError> {
         let socket = address();
         let token = std::fs::read_to_string(token(&socket))?;
@@ -373,13 +389,18 @@ impl HubClient {
     }
 
     /// One method call: its result, or the hub's refusal.
+    pub fn last_id(&self) -> String {
+        format!("app#{}", self.ids)
+    }
+
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, HubError> {
         self.ids += 1;
         let id = format!("app#{}", self.ids);
         self.send(json!({ "v": 1, "id": id, "method": method, "params": params }))?;
         loop {
             let mut line = self.read()?;
-            if line.get("id").and_then(Value::as_str) != Some(id.as_str()) {
+            let own = line.get("id").and_then(Value::as_str) == Some(id.as_str());
+            if !own || !(line.get("result").is_some() || line.get("error").is_some()) {
                 self.pending.push_back(line);
                 continue;
             }

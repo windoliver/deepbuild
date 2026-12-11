@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: each file builds deep-show (full) and, for AC10 and AC12, deep-gpu with cargo into the checkout's target folder, and every test runs deep-show run exports into temporary evidence stores", "timed": [], "slow": ["ac10-matrix-round-trip.test.ts", "ac11-look-at-sweep.test.ts", "ac12-instances-clips-shear.test.ts"] }

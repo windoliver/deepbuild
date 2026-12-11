@@ -1,0 +1,10 @@
+{
+  "id": "test/stocks",
+  "version": "1.0.0",
+  "digest": "d1:0000000000000000000000000000000000000000000000000000000000000000",
+  "access": { "words": ["hosts"] },
+  "actions": ["ext.stocks.send_summary"],
+  "requires": {
+    "preview": ["deep.send", "deep.registerAction"]
+  }
+}

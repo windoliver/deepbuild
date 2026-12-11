@@ -11,5 +11,6 @@
     "window-from-item-dark.png": "e9046e99c68c78ae90c7b5697dde5994afc02018121693f0610d7a25f18a3902",
     "run.json": "5d4479904ed1761800b5079b54358600b1bca6abf8b7bf6a846dac1c904b7fd7"
   },
-  "note": "The pictures in docs/evidence/1809, byte for byte. The item draws the mark and \"2 asks need you\" alone, and the window a press on it reopened shows the first open ask's card, in light and dark; the list's foot line \"Notifications are off: turn on Allow notifications for DeepBuild in System Settings\" wraps whole. Seen in passing and outside this criterion: at the list's default width the ask rows' titles are cut short, in dark mid-letter with no ellipsis (#5067)."
+  "note": "The pictures in docs/evidence/1809, byte for byte. The item draws the mark and \"2 asks need you\" alone, and the window a press on it reopened shows the first open ask's card, in light and dark; the list's foot line \"Notifications are off: turn on Allow notifications for DeepBuild in System Settings\" wraps whole. Seen in passing and outside this criterion: at the list's default width the ask rows' titles are cut short, in dark mid-letter with no ellipsis (#5067).",
+  "maker": {"agent": {"model": null, "session": null}}
 }

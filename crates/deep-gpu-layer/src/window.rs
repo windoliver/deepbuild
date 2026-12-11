@@ -121,11 +121,22 @@ pub fn headless_context(gpu: Arc<deep_gpu::device::Gpu>) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
         deep_shell::ui::platform::current_platform(true).text_system(),
         Arc::new(()),
-        move || {
-            let device = gpu.device();
-            Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
+        {
+            let gpu = gpu.clone();
+            move || {
+                let device = gpu.recover()?;
+                Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
+            }
         },
     );
+    cx.rebuild_renderers_when(move || {
+        let device = gpu.device();
+        if device.is_lost() {
+            u64::MAX
+        } else {
+            device.epoch
+        }
+    });
     cx.update(|cx| {
         deep_app::init(cx);
         cx.set_reduce_motion(false);

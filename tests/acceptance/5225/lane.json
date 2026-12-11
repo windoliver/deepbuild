@@ -1,0 +1,1 @@
+{ "alone": true, "why": "ac1-reply.test.ts holds one deep-show canvas with 256 documents on its panel; ac2-drawn.test.ts starts a hub that runs this checkout's deep-show, shows 64 documents through deep show and opens the app's window (deep-app --canvas, a release build with canvas-fixture) on macOS", "timed": [], "slow": ["ac1-reply.test.ts", "ac2-drawn.test.ts"] }

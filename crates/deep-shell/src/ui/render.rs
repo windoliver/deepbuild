@@ -159,6 +159,34 @@ pub struct Renderer {
     copy_after: Option<(wgpu::Texture, wgpu::Texture)>,
 }
 
+fn compile_on_first_use(device: &Wgpu) {
+    const LABEL: &str = "deep-shell compiled on first use";
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(LABEL),
+        source: wgpu::ShaderSource::Wgsl(
+            "@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { return vec4<f32>(f32(i), 0.0, 0.0, 1.0); }".into(),
+        ),
+    });
+    drop(
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(LABEL),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: None,
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        }),
+    );
+}
+
 struct Completions {
     wake: Option<mpsc::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -561,6 +589,9 @@ impl Renderer {
         damage: Option<&[Bounds<Pixels>]>,
         clear: Hsla,
     ) {
+        if super::frame_log::compiles_now() {
+            compile_on_first_use(&self.device);
+        }
         self.images
             .retain(|_, (image, ..)| image.strong_count() > 0);
         let mut scratch = std::mem::take(&mut self.scratch);
@@ -642,7 +673,15 @@ impl Renderer {
             _ => ops.push(Op::Instances(index..index + 1)),
         };
         order.extend(0..scene.len());
-        order.sort_unstable_by_key(|&i| (scene[i].band, i));
+        let effects_last = super::chrome_layers::effects_last();
+        order.sort_unstable_by_key(|&i| {
+            let after_frame = effects_last
+                && matches!(
+                    scene[i].paint,
+                    Paint::Chrome(super::chrome_layers::Chrome::Effect(_))
+                );
+            (after_frame, scene[i].band, i)
+        });
         for &at in order.iter() {
             let p = &scene[at];
             let rect = device_rect(&p.bounds);
@@ -1060,16 +1099,18 @@ impl Offscreen {
 
     pub fn new(size: [u32; 2]) -> Result<Offscreen, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            force_fallback_adapter: false,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no adapter: {e}"))?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("deep-shell offscreen"),
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no device: {e}"))?;
+        let adapter =
+            futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                force_fallback_adapter: false,
+                ..Default::default()
+            }))
+            .map_err(|e| format!("no adapter: {e}"))?;
+        let (device, queue) =
+            futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("deep-shell offscreen"),
+                ..Default::default()
+            }))
+            .map_err(|e| format!("no device: {e}"))?;
         Ok(Offscreen::on(
             &Wgpu::new(device, Arc::default()),
             &queue,

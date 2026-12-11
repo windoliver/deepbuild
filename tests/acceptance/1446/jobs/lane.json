@@ -1,0 +1,14 @@
+{
+  "alone": true,
+  "why": "shared: every file starts real hubs (deep hub run) in temp homes from this checkout's packages/*/dist, installs deepbuild/meshgen and test image-model packages, and serves loopback image fixtures (two over TLS with a CA made by openssl), with held calls and a model that answers late; the hosted test answers a job.paid ask through deep inbox answer",
+  "timed": [],
+  "slow": [
+    "ac2-https.test.ts",
+    "ac3-down.test.ts",
+    "ac4-answers.test.ts",
+    "ac5-calls.test.ts",
+    "ac6-qualify.test.ts",
+    "ac7-cost.test.ts",
+    "ac8-plain-http.test.ts"
+  ]
+}

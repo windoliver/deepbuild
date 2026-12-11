@@ -1,5 +1,3 @@
-use std::sync::OnceLock;
-
 use deep_text::fonts::{plant, Planted};
 use deep_text::{set_reader, unicode, Shaped, Shaper, Spec};
 
@@ -22,10 +20,9 @@ fn without_shaping_tables(face: &[u8]) -> Vec<u8> {
 }
 
 fn devanagari_stripped(file: &str) -> Option<&'static [u8]> {
-    static STRIPPED: OnceLock<Vec<u8>> = OnceLock::new();
     if file == DEVANAGARI {
         let face = include_bytes!("../fonts/NotoSansDevanagari-Regular.ttf");
-        return Some(STRIPPED.get_or_init(|| without_shaping_tables(face)));
+        return Some(without_shaping_tables(face).leak());
     }
     deep_fonts::read(file)
 }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-show build (every module) up to date with cargo through scripts/lease in this tree's target and draws one 640 × 480 frame; no criterion names a time, so nothing is timed", "slow": ["sawtooth-hue.test.ts"] }

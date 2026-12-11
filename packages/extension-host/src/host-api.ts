@@ -87,7 +87,7 @@ export interface InstallFrom {
   grant?: { record?: string[]; text?: boolean; projects?: string[]; hosts?: HostGrant[]; docs?: string[] };
 }
 export interface PackageTests { passed: boolean; testsRun: number; failures: { test: string; message: string }[] }
-export interface Conformance { id: string; version: string; digest: string; passed: boolean; reasons: string[] }
+export interface Conformance { id: string; version: string; digest: string; passed: boolean; reasons: string[]; ungranted?: HostGrant[] }
 export interface Loaded { status: 'loaded'; id: string; version: string; place: 'hub' | 'sandbox'; run: string | null }
 export interface Refused { status: 'refused'; id: string; version: string; reason: string }
 export type Load = Loaded | Refused;
@@ -152,6 +152,7 @@ export interface ExtensionHost {
   check(pkg: Installed): Promise<Conformance>;
   /** Whether a conformance result is kept for this id and version, passed or failed; a load with none is refused. */
   checked(pkg: Installed): boolean;
+  grantHosts(pkg: Installed, hosts: readonly HostGrant[]): void;
   load(pkg: Installed): Promise<Load>;
   /** Stops a loaded package and loads it again, as a new load (#2402). */
   restart(id: string): Promise<Load>;
@@ -232,6 +233,7 @@ export interface ExtensionHost {
   runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>>;
   /** What a tool off the machine's host reports before a call (#1924): the weight files it holds, by hash, and its capabilities. */
   jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }>;
+  jobSecretMissing(tool: string, kind: string): Promise<string | undefined>;
   /** One search or fetch of a loaded library source (#1731), its calls the hub's; `noAnswer` when one got none. */
   libraryCall(name: string, op: 'search' | 'fetch', arg: unknown): Promise<{ value: unknown; noAnswer: boolean }>;
   /** A file a library's fetch named, downloaded through its source by the hub (#1731); `status` null when its host gave no answer. */

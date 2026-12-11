@@ -1,0 +1,13 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "function askHelper(line: string): Promise<string[]> {"
+      ],
+      "wrong": [
+        "function askHelper(line: string): Promise<string[]> {",
+        "  if (process.platform === 'win32') return Promise.resolve([]);"
+      ]
+    }
+  ]
+}
