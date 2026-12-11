@@ -45,7 +45,7 @@ export function run(cmd: string, args: string[], o: { env?: Record<string, strin
     let timedOut = false;
     child.stdout.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
     child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, o.timeoutMs ?? 600_000);
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, o.timeoutMs ?? 600_000); // deadline: a command still running then is killed, so a hang fails instead of stalling the suite
     child.on('error', (error) => { stderr += String(error); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr, ms: performance.now() - started, timedOut }); });
   });
