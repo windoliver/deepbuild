@@ -1,0 +1,92 @@
+#125 part P (tests/acceptance/125/jobs), one run at the base commit 1c55869618feab0f3be243530e77e1e0ed6185f5.
+
+Command:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/125/jobs --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Test Files  10 failed (10)
+Tests  26 failed (26)
+No test passed. Every hub test fails because packages/jobs/meshgen does not exist at the base, so there is no plug-in
+deepbuild/meshgen to install; the budgets.json test fails because no perf-lane task names #125.19f0b411. Each planted
+twin fails the same way: its judge finds no failure matching the planted program, only the missing plug-in.
+
+Results:
+  × AC17 #125.19f0b411 the perf lane has a task whose reason names #125.19f0b411, and the budgets are valid against the merge base's
+  × AC17 #125.19f0b411 read at the provider, the tool polls first after its submit, then no sooner than Retry-After's 7 s, then no sooner than 5 s
+  × AC17 #125.19f0b411 the planted gen-polls-fast polls every second whatever Retry-After says
+  × AC17 #125.19f0b411 on the reference Mac, a mesh job of a 50 MB result adds under 1 s beside the provider's time and stores the result in under 2 s (five runs after a warm-up)
+  × AC10 #125.e25103c2 the mesh has one root node forward turning +X to +Z, every node, position, inverse bind matrix and channel as delivered, and made_by holds both axes
+  × AC10 #125.e25103c2 the planted gen-rotates-vertices turns the positions themselves
+  × AC10 #125.e25103c2 rig and animate on a mesh with no recorded forward axis are BLOCKED by mesh.forward naming its SHA-256, with no call
+  × AC10 #125.e25103c2 the planted gen-forward-unchecked calls with the axis unknown
+  × AC2 #125.bf1d6abf a $0.40 mesh run from a session whose task's issue budget is $0.30 is BLOCKED with its budget and ask, and nothing reaches the provider
+  × AC2 #125.bf1d6abf the planted gen-skips-issue-budget calls the provider over the issue budget
+  × AC2 #125.bf1d6abf with no standing rule the run is held on an ask and nothing reaches the provider until your yes
+  × AC2 #125.bf1d6abf the planted gen-calls-while-held calls the provider before the ask is answered
+  × AC4 #125.7ffd03bf terms excluding the EU refuse a run for region DE, quoting the clause, before any ask or call
+  × AC4 #125.7ffd03bf terms for research or evaluation only refuse a run for use ship, quoting the clause, and let use research through
+  × AC4 #125.7ffd03bf the planted gen-terms-unchecked calls the provider under terms that exclude your region and your use
+  × AC3 #125.c657456d each file is downloaded once, no reply, output or record holds a signed URL, and after the URLs lapse the rerun is a cache hit that asks the provider nothing
+  × AC3 #125.c657456d the planted gen-keeps-url writes the signed URL into made_by and the record
+  × AC3 #125.c657456d the planted gen-downloads-again downloads again on a rerun with the same key
+  × AC7 #125.53e58f60 the rig on a mesh with quad ratio 0.25 fails mesh.quad_ratio naming 0.25 and remesh quad with no call, reserve, charge or ask; the quad grid's rig is done
+  × AC7 #125.53e58f60 the planted gen-rig-unchecked rigs the low-quad mesh at the provider
+  × AC1 #125.5b38f88e the character is kept by hash with made_by and LicenseRef-hosted-paid-plan, and an invalid delivery fails asset.validate naming its code and pointer, keeping nothing
+  × AC1 #125.5b38f88e the planted gen-keeps-invalid keeps a mesh the validator fails
+  × AC15 #125.8412907e editing the head's faces leaves every texel outside the dilated region as the source's, and the pick's pictures are the region then the map
+  × AC15 #125.8412907e the planted gen-whole-map keeps the provider's whole regenerated map
+  × AC9 #125.709c3cf6 mesh, texture, rig, animate and drawing are listed by deepbuild/meshgen with gen-hosted@1.0.0 at their prices, gen-second@1.0.0 joins mesh, and test/meshgen-rival is refused naming mesh and deepbuild/meshgen
+  × AC8 #125.d0755f1c animate on the generated character is done with one clip and its record, made_by naming the model, the action and the input
+
+Failure reasons:
+  AC1 #125.5b38f88e the character is kept by hash with made_by and LicenseRef-hosted-paid-plan, and an invalid delivery fails asset.validate naming its code and pointer, keeping nothing
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC1 #125.5b38f88e the planted gen-keeps-invalid keeps a mesh the validator fails
+    gen-keeps-invalid: a failure matches /fails the Khronos glTF Validator|was kept where an item could name it/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC10 #125.e25103c2 the mesh has one root node forward turning +X to +Z, every node, position, inverse bind matrix and channel as delivered, and made_by holds both axes
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC10 #125.e25103c2 the planted gen-rotates-vertices turns the positions themselves
+    gen-rotates-vertices: a failure matches /the positions of mesh body primitive 0 differ/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC10 #125.e25103c2 rig and animate on a mesh with no recorded forward axis are BLOCKED by mesh.forward naming its SHA-256, with no call
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC10 #125.e25103c2 the planted gen-forward-unchecked calls with the axis unknown
+    gen-forward-unchecked: a failure matches /no recorded forward axis, (reached the provider|isn't BLOCKED)/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC15 #125.8412907e editing the head's faces leaves every texel outside the dilated region as the source's, and the pick's pictures are the region then the map
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC15 #125.8412907e the planted gen-whole-map keeps the provider's whole regenerated map
+    gen-whole-map: a failure matches /^\d+ texels outside the region's UV charts/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC17 #125.19f0b411 the perf lane has a task whose reason names #125.19f0b411, and the budgets are valid against the merge base's
+    benchmarks/budgets.json has a task whose reason names #125.19f0b411: expected false to be true // Object.is equality
+  AC17 #125.19f0b411 read at the provider, the tool polls first after its submit, then no sooner than Retry-After's 7 s, then no sooner than 5 s
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC17 #125.19f0b411 the planted gen-polls-fast polls every second whatever Retry-After says
+    gen-polls-fast: a failure matches /where Retry-After said 7 s|sooner than 5 s/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC17 #125.19f0b411 on the reference Mac, a mesh job of a 50 MB result adds under 1 s beside the provider's time and stores the result in under 2 s (five runs after a warm-up)
+    Error: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install
+  AC2 #125.bf1d6abf a $0.40 mesh run from a session whose task's issue budget is $0.30 is BLOCKED with its budget and ask, and nothing reaches the provider
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC2 #125.bf1d6abf the planted gen-skips-issue-budget calls the provider over the issue budget
+    gen-skips-issue-budget: a failure matches /issue budget of \$0\.30 reached the provider|isn't BLOCKED naming its budget/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC2 #125.bf1d6abf with no standing rule the run is held on an ask and nothing reaches the provider until your yes
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC2 #125.bf1d6abf the planted gen-calls-while-held calls the provider before the ask is answered
+    gen-calls-while-held: a failure matches /a paid call left the machine while its run was held/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC3 #125.c657456d each file is downloaded once, no reply, output or record holds a signed URL, and after the URLs lapse the rerun is a cache hit that asks the provider nothing
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC3 #125.c657456d the planted gen-keeps-url writes the signed URL into made_by and the record
+    gen-keeps-url: a failure matches /holds the provider's signed URL/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC3 #125.c657456d the planted gen-downloads-again downloads again on a rerun with the same key
+    gen-downloads-again: a failure matches /went to the provider again|isn't a done cache hit/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC4 #125.7ffd03bf terms excluding the EU refuse a run for region DE, quoting the clause, before any ask or call
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC4 #125.7ffd03bf terms for research or evaluation only refuse a run for use ship, quoting the clause, and let use research through
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC4 #125.7ffd03bf the planted gen-terms-unchecked calls the provider under terms that exclude your region and your use
+    gen-terms-unchecked under region terms: a failure matches /wasn't refused for your region DE|reached the provider/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC7 #125.53e58f60 the rig on a mesh with quad ratio 0.25 fails mesh.quad_ratio naming 0.25 and remesh quad with no call, reserve, charge or ask; the quad grid's rig is done
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC7 #125.53e58f60 the planted gen-rig-unchecked rigs the low-quad mesh at the provider
+    gen-rig-unchecked: a failure matches /quad ratio 0\.25 reached the provider|isn't refused by the input check mesh\.quad_ratio/; the failures were: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected false to be true // Object.is equality
+  AC8 #125.d0755f1c animate on the generated character is done with one clip and its record, made_by naming the model, the action and the input
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
+  AC9 #125.709c3cf6 mesh, texture, rig, animate and drawing are listed by deepbuild/meshgen with gen-hosted@1.0.0 at their prices, gen-second@1.0.0 joins mesh, and test/meshgen-rival is refused naming mesh and deepbuild/meshgen
+    packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install: expected [ Array(1) ] to deeply equal []
