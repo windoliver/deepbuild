@@ -1,0 +1,52 @@
+Base run of tests/acceptance/1833 at 1c55869618, on 2026-12-10, macOS 27.2 (arm64), Node 24.22.0
+
+NOT RUN: INCONCLUSIVE, no grant. The suite was asked for a test grant twice and the throttle gave none:
+
+  $ node scripts/throttle.mjs test --wait 20 -- npx vitest run --root tests/acceptance/1833 package-signing update-signature clean-mac --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+  INCONCLUSIVE no grant: no test grant came within 20 min
+  exit 3
+
+  $ DEEP_1833_SOAK_MS=120000 node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/1833 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+Together these waits used the hour AGENTS.md gives a test run, so no test ran bare and none ran again. No test below has an
+observed base result. The readings below are what each test is written to give at this base. They are expected results,
+not observations.
+
+Expected at the base, with DEEP_1833_RELEASE, DEEP_1833_PREVIOUS_RELEASE and DEEP_1833_DEVELOPER_ID unset (this Mac has
+no Developer ID, no notarization credentials and no signed release):
+
+  package-signing.test.ts
+    AC7 #1833.010615cf each Mach-O in the release's darwin deep-hook packages ...    BLOCKED: no signed release to test: DEEP_1833_RELEASE names none ...
+    AC7 #1833.010615cf (wrong program) ... signed ad hoc fails ...                     PASS (the judge names bin/deep-hook, the Developer ID and "ad hoc")
+  update-signature.test.ts
+    AC4 #1833.95e1859e the previous release's app, updated to this one, ...            BLOCKED: no signed release to test: DEEP_1833_PREVIOUS_RELEASE names none ...
+    AC4 #1833.95e1859e (wrong program) ... updater-resigns-ad-hoc ...                  BLOCKED: no signed release to test: DEEP_1833_RELEASE names none ...
+  clean-mac.test.ts
+    AC2 #1833.d264a48e with no Node or npm on the Mac, the release app's Set up ...    BLOCKED: no signed release to test ... (here, past that, also BLOCKED: this is no clean Mac: Node or npm is installed at /opt/homebrew/bin/node ...)
+    AC2 #1833.d264a48e (wrong program) a record holding an ask ...                    PASS
+    AC3 #1833.3436ed4e the release's app download is under 80 MB                       BLOCKED: no signed release to test ...
+    AC3 #1833.3436ed4e Set up from the release app on a clean Mac takes under 30 s     BLOCKED: no signed release to test ...
+    AC3 #1833.3436ed4e (wrong program) a download of 80,000,001 bytes ...              PASS
+  soak.test.ts (DEEP_1833_SOAK_MS=120000; benchmarks/hub-soak.mjs and the leak-file-per-session plant are at the base)
+    AC6 #1833.39fce63d over a full 8-hour soak with 30 sessions ...                    INCONCLUSIVE: the soak ran 120000 ms (DEEP_1833_SOAK_MS), shorter than the criterion's 8 hours, if the hub's numbers hold; FAIL naming the metric if they don't
+    AC6 #1833.39fce63d (wrong program) a hub that leaks one file per session ...       PASS (the soak's report FAILs, naming openFiles and its count)
+
+The named suites, also not run at this base for the same reason:
+  AC1 tests/acceptance/19/setup/watchonly.test.ts: the issue says it fails at the base. The hub holds a Claude Stop for
+      its line before any approval (holdFor, packages/hub/src/server.ts), so "AC6 right after install the hub held the
+      Stop" is the expected failure.
+  AC5 tests/acceptance/41/app/finder.test.ts and AC8 tests/acceptance/41/app/screens.test.ts need deep-app built with
+      cargo, which wasn't built here.
+
+What did run, outside vitest:
+  - npm ci and npm run build --workspaces under scripts/lease: exit 0. cargo build --locked -q -p deep-hook under
+    scripts/lease: exit 0.
+  - node node_modules/typescript/bin/tsc -p tests/acceptance/1833/tsconfig.json: exit 0.
+  - A probe of codesign and spctl on this Mac. A copy of /usr/bin/true, re-signed with `codesign --force --sign -`,
+    passes `codesign --verify --strict` (exit 0), and `codesign -d -vvv -r-` shows `Signature=adhoc`,
+    `TeamIdentifier=not set` and no Authority line, with its requirement as `# designated => cdhash H"..."` on stdout.
+    `spctl --assess --type execute -vv` writes `source=` and `origin=` lines on stderr. These are the formats
+    helpers.ts reads.

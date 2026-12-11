@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: watchonly.test.ts runs cargo build -p deep-hook into this checkout's target/ through #19's helpers, then deep setup, which starts a hub through the launchd stand-in that runs deep-hook from there; each test owns that hub, stops it by PID and reads the Stop's acknowledgement off a forwarder at the address setting", "slow": ["watchonly.test.ts"] }

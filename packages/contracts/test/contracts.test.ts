@@ -50,6 +50,11 @@ describe('the lint refuses schemas the validator or a generator cannot serve', (
     expect(problemsOf(record({ a: { type: 'string', minLength: -1 } })).length).toBeGreaterThan(0);
     expect(problemsOf(record({ a: { type: ['string', 'null'], enum: ['x'] } as unknown as Schema })).length).toBeGreaterThan(0);
   });
+
+  it('an exclusive bound that is no number, beside a number and an integer that take exclusive bounds', () => {
+    expect(problemsOf(record({ a: { type: 'number', exclusiveMinimum: 0 }, b: { type: 'integer', exclusiveMaximum: 10 } }))).toEqual([]);
+    expect(problemsOf(record({ a: { type: 'number', exclusiveMinimum: '0' } as unknown as Schema }))).toEqual([expect.objectContaining({ path: '/properties/a/exclusiveMinimum', reason: 'exclusiveMinimum must be a number' })]);
+  });
 });
 
 describe('the generators refuse names that would collide', () => {

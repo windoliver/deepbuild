@@ -16,6 +16,11 @@ export function declareCheck(ext: Ext, type: string, declared: unknown): void {
     }
     ext.checkCodes.set(type, [...(codes as string[])]);
   }
+  const outputs = (declared as { outputs?: unknown } | undefined)?.outputs;
+  if (outputs !== undefined) {
+    if (!texts(outputs)) throw Error(`deep.registerCheck: ${type} declares the outputs of its job it reads by name`);
+    ext.checkOutputs.set(type, [...(outputs as string[])]);
+  }
   const params = (declared as { params?: unknown } | undefined)?.params;
   if (params !== undefined) {
     if (!isPlain(params)) {
@@ -25,4 +30,10 @@ export function declareCheck(ext: Ext, type: string, declared: unknown): void {
     }
     ext.checkParams.set(type, structuredClone(params));
   }
+}
+
+export function outputsRead<T extends object>(spec: T, reads: string[] | undefined): T {
+  const outputs = (spec as { outputs?: unknown }).outputs;
+  if (!reads || !isPlain(outputs)) return spec;
+  return { ...spec, outputs: Object.fromEntries(reads.filter((n) => Object.hasOwn(outputs, n)).map((n) => [n, outputs[n]])) };
 }

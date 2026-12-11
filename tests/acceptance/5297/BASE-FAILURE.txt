@@ -1,0 +1,19 @@
+Base run of tests/acceptance/5297 by the blind job, at 535c7eaf1a (HEAD of the worktree, no fix; first parent ec34a00a62, the base the job was named), on the Mac (darwin-arm64, Node v26.14.0), 2026-12-11.
+
+Result: INCONCLUSIVE, not run. No test grant came within the 60-minute wait, so the throttle never started node --test, and neither test ran: not the first (release-stage.mjs --here and strings on target/release/deep-show), not the planted twin. No cargo build ran for this suite, and none ran bare. AGENTS.md caps testing at an hour, grant waits included, so the job did not run it again. The base output is the parent's to append below.
+
+Before it: npm ci --no-audit --no-fund (exit 0), and scripts/lease npm run build --workspaces --if-present under a build grant (exit 0).
+
+==> PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/5297/ac1-release-plants.test.mjs
+started 2026-12-11T02:22:02Z
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+ended 2026-12-11T03:24:04Z
+
+Expected at the base, from the issue and these base sources (read, not a test run):
+- First test: release-stage.mjs --out <tmp> --here refuses with "a planted program's variable is named in what would ship, so a shipped program could read it: deep-hook-darwin-arm64/bin/deep-show", and strings target/release/deep-show names DEEP_CODECS_PLANT, DEEP_HUB_PLANT and DEEP_THREADS_PLANT, because each is read in a build with no plant feature:
+    crates/deep-threads/src/lib.rs:6:    std::env::var("DEEP_THREADS_PLANT").ok()
+    crates/deep-app/src/list/patch.rs:101:    let whole = std::env::var_os("DEEP_HUB_PLANT").is_some() && cfg!(feature = "env-plants")
+    crates/deep-codecs/src/maps.rs:238:    std::env::var("DEEP_CODECS_PLANT").is_ok_and(|p| p == name)
+- Planted twin: BLOCKED, as crates/deep-threads/Cargo.toml and crates/deep-codecs/Cargo.toml have no [features] table, so cargo refuses --features deep-threads/env-plants,deep-codecs/env-plants before it compiles.

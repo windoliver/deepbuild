@@ -23,8 +23,8 @@ use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Blend, Drawn, Mark, Planted, Record, Rgb, Scope};
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
-    bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
-    stroke, Canvas, Scopes,
+    bez, brush, image_at, level_name, pixel_text, rasterizer, rect, sampler, settings, shape,
+    solid, solid_at, stroke, Canvas, Scopes,
 };
 use deep_shell::ui::label::{shape as shape_label, Label};
 use serde_json::{json, Map, Value};
@@ -357,11 +357,6 @@ impl<C: Glyphs> Painter<'_, C> {
         Ok(())
     }
 
-    fn text(&mut self, label: &Label, origin: [f64; 2], color: Rgb) {
-        let shaped = shape_label(label);
-        self.glyphs(&shaped, origin, (None, color), (&[], None));
-    }
-
     /// A shaped run's glyphs at `origin`, each in its run's role or the text's: one glyph run for
     /// each stretch of them in one face, size, slant and paint (#468: a drop's copy of the run is
     /// one more glyph run).
@@ -565,6 +560,7 @@ impl<C: Glyphs> Painter<'_, C> {
 
     fn mark(&mut self, mark: &Mark) -> Result<(), Value> {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(&mut self.ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,
@@ -1015,8 +1011,8 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .map_err(|r| refused(r.code, &r.path))?;
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
-    let marks = scene::status_marks(&req.doc, &items, &record, req.look.status.as_ref(), palette)
-        .map_err(|r| refused(r.code, &r.path))?;
+    let marks =
+        crate::layer::status_marks_in(&req.doc, &items, &record, &req.look, req.view.theme)?;
     let (prims, _) = status::layout(&marks, &status::occupied(&frame), palette, frame.size, zoom);
     let size = |v: f64| {
         u16::try_from((v * zoom).round() as i64)

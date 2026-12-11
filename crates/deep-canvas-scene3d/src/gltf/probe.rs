@@ -4,13 +4,13 @@ use std::sync::OnceLock;
 use serde_json::{json, Value};
 
 use super::{
-    accessor_in, import_from, index_rows, local, reads, split, topology, unread_required, world,
-    Animation, Fault, Imported, LOBES, READ,
+    accessor_in, import_from, index_rows, local, picture, reads, split, texcoords, topology,
+    unread_required, world, Animation, Fault, Imported, LOBES, READ,
 };
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 16] = [
+pub const PLANTED: [&str; 17] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -27,6 +27,7 @@ pub const PLANTED: [&str; 16] = [
     "skips_clearcoat_normal",
     "variants_ignored",
     "drops_lobe_texture",
+    "probe-counts-instances",
 ];
 
 static PLANTED_NOW: OnceLock<String> = OnceLock::new();
@@ -313,6 +314,24 @@ pub fn probe(
     }
 }
 
+fn curve_tangents(doc: &Value, rows: &[Vec<Vec<f64>>]) -> usize {
+    let count = |a: Option<&Value>| {
+        a.and_then(Value::as_u64)
+            .and_then(|i| rows.get(i as usize))
+            .map_or(0, Vec::len)
+    };
+    doc.get("animations")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|a| a.get("samplers").and_then(Value::as_array).into_iter().flatten())
+        .filter(|s| s.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE"))
+        .map(|s| (count(s.get("input")), count(s.get("output"))))
+        .filter(|(keys, values)| *values == 3 * *keys)
+        .map(|(keys, _)| keys)
+        .sum()
+}
+
 fn probed(
     bytes: &[u8],
     sha: &str,
@@ -382,9 +401,17 @@ fn probed(
         })
     };
     let mut meshes = Vec::new();
-    let (mut triangles, mut vertices, mut primitives) = (0usize, 0usize, 0usize);
+    let mut counts = Counts::default();
+    let mut placing = vec![0usize; list("meshes").len()];
+    for node in list("nodes") {
+        let placed = node.get("mesh").and_then(Value::as_u64);
+        if let Some(p) = placed.and_then(|m| placing.get_mut(m as usize)) {
+            *p += 1;
+        }
+    }
     for (m, mesh) in list("meshes").iter().enumerate() {
-        let mut held = 0;
+        let (mut held, mut mesh_vertices) = (0, 0);
+        let (mut uv_sets, mut vertex_colors) = (0usize, 0usize);
         for (p, prim) in mesh
             .get("primitives")
             .and_then(Value::as_array)
@@ -392,7 +419,7 @@ fn probed(
             .flatten()
             .enumerate()
         {
-            primitives += 1;
+            counts.primitives += 1;
             let here = format!("/meshes/{m}/primitives/{p}");
             let at = |k: &str| {
                 prim.pointer(&format!("/attributes/{k}"))
@@ -407,7 +434,14 @@ fn probed(
                     }
                 })?;
             let n = positions.len();
-            vertices += n;
+            mesh_vertices += n;
+            let sets = |prefix: &str| {
+                prim.get("attributes")
+                    .and_then(Value::as_object)
+                    .map_or(0, |a| a.keys().filter(|k| k.starts_with(prefix)).count())
+            };
+            uv_sets = uv_sets.max(sets("TEXCOORD_"));
+            vertex_colors = vertex_colors.max(sets("COLOR_"));
             for (name, a) in prim
                 .get("attributes")
                 .and_then(Value::as_object)
@@ -458,13 +492,36 @@ fn probed(
             if mode.is_none() {
                 held += topology::triangles(prim, indices).len() / 3;
             }
+            counts.uv_sets = counts.uv_sets.max(texcoords(prim).len());
+            counts.tangents |= at("TANGENT").is_some();
+            let weights: Vec<&Vec<Vec<f64>>> = prim
+                .get("attributes")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter(|(name, _)| name.starts_with("WEIGHTS_"))
+                .filter_map(|(_, a)| rows.get(a.as_u64()? as usize))
+                .collect();
+            for v in 0..n {
+                let carried = weights
+                    .iter()
+                    .flat_map(|set| &set[v])
+                    .filter(|w| **w != 0.0)
+                    .count();
+                counts.max_influences = counts.max_influences.max(carried);
+            }
         }
-        triangles += held;
+        let times = match planted("probe-counts-instances") {
+            true => placing[m],
+            false => 1,
+        };
+        counts.triangles += held * times;
+        counts.vertices += mesh_vertices * times;
         let name = mesh
             .get("name")
             .and_then(Value::as_str)
             .map_or_else(|| m.to_string(), str::to_string);
-        meshes.push(json!({"name": name, "triangles": held}));
+        meshes.push(json!({"name": name, "triangles": held, "uv_sets": uv_sets, "vertex_colors": vertex_colors}));
     }
     let scene = doc.get("scene").and_then(Value::as_u64).unwrap_or(0);
     let roots = match doc.pointer(&format!("/scenes/{scene}/nodes")) {
@@ -501,18 +558,53 @@ fn probed(
             )
         })?;
     }
-    let mut report = report(
-        &doc,
-        sha,
-        &ids,
-        &im,
-        meshes,
-        [triangles, vertices, primitives],
-    );
+    let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
     }
     Ok(report)
+}
+
+#[derive(Default)]
+struct Counts {
+    triangles: usize,
+    vertices: usize,
+    primitives: usize,
+    uv_sets: usize,
+    tangents: bool,
+    max_influences: usize,
+}
+
+fn texture_role(field: &str) -> &str {
+    match field {
+        "emission" => "emissive",
+        "normal_map" => "normal",
+        other => other,
+    }
+}
+
+fn textures(im: &Imported) -> Vec<Value> {
+    let mut seen = std::collections::HashSet::new();
+    im.materials
+        .iter()
+        .flat_map(|m| {
+            let maps = m.params["maps"].as_object().into_iter().flatten();
+            let normal = m.params.get("normal_map").map(|v| ("normal_map", v));
+            let lobes = m.lobes.iter().map(|l| (l.output, &l.map));
+            maps.map(|(field, v)| (field.as_str(), v))
+                .chain(normal)
+                .chain(lobes)
+        })
+        .filter(|&(field, map)| seen.insert((texture_role(field), map["sha256"].as_str())))
+        .map(|(field, map)| {
+            let read = map["sha256"]
+                .as_str()
+                .and_then(|sha| im.images.iter().find(|(s, _)| s == sha))
+                .and_then(|(_, bytes)| picture::format_and_size(bytes));
+            json!({"role": texture_role(field), "size": read.map(|r| r.1), "format": read.map(|r| r.0)})
+        })
+        .collect()
 }
 
 fn report(
@@ -521,7 +613,7 @@ fn report(
     ids: &[String],
     im: &Imported,
     meshes: Vec<Value>,
-    [triangles, vertices, primitives]: [usize; 3],
+    counts: Counts,
 ) -> Value {
     let count = |k: &str| doc.get(k).and_then(Value::as_array).map_or(0, Vec::len);
     let nodes: Vec<Value> = doc
@@ -606,18 +698,23 @@ fn report(
         "probe": {"mesh": {
             "nodes": count("nodes"),
             "meshes": count("meshes"),
-            "primitives": primitives,
-            "triangles": triangles,
-            "vertices": vertices,
+            "primitives": counts.primitives,
+            "triangles": counts.triangles,
+            "vertices": counts.vertices,
             "bounds": bounds,
+            "uv_sets": counts.uv_sets,
+            "tangents": counts.tangents,
             "materials": count("materials"),
+            "textures": textures(im),
             "skins": count("skins"),
             "joints": joints,
+            "max_influences": counts.max_influences,
             "extensions_used": doc.get("extensionsUsed").cloned().unwrap_or(json!([])),
             "ids": nodes,
             "instances": instances,
             "animations": animations,
             "variants": im.variants,
+            "generator": doc.pointer("/asset/generator").and_then(Value::as_str),
         }},
     })
 }

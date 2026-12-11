@@ -1,0 +1,216 @@
+{
+ "format": "pacing.report@1",
+ "mode": "reference",
+ "claim": "FAIL",
+ "why": "open-session: frame 11 (press row) created the pipeline \"deep-shell compiled on first use\" after the first settled frame, and 17 more",
+ "machine": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "memory_bytes": 68719476736,
+  "build": "26B8119",
+  "power": "ac",
+  "low_power": false,
+  "thermal": "fair",
+  "reference": true,
+  "floor": false
+ },
+ "load": {
+  "idle_cores": 6.96,
+  "cores": 18,
+  "idle_floor": 1,
+  "load_1m": 32.37
+ },
+ "refresh_ms": 8.33,
+ "journeys": [
+  {
+   "name": "open-session",
+   "claim": "FAIL",
+   "why": "open-session: frame 11 (press row) created the pipeline \"deep-shell compiled on first use\" after the first settled frame, and 17 more",
+   "budget": {
+    "late_per_s": 50.25,
+    "longest_ms": 38.26
+   },
+   "runs": [
+    {
+     "late": 1,
+     "motion_s": 0.027,
+     "late_per_s": 37.04,
+     "longest_ms": 27.13,
+     "frames": 1,
+     "idle_cores": 11.07,
+     "first_settled_ms": 1467.8,
+     "peak_gpu_bytes": 54607872
+    },
+    {
+     "late": 1,
+     "motion_s": 0.028,
+     "late_per_s": 35.71,
+     "longest_ms": 28.49,
+     "frames": 1,
+     "idle_cores": 10.71,
+     "first_settled_ms": 1488.1,
+     "peak_gpu_bytes": 54607872
+    },
+    {
+     "late": 1,
+     "motion_s": 0.03,
+     "late_per_s": 33.33,
+     "longest_ms": 29.8,
+     "frames": 1,
+     "idle_cores": 9.29,
+     "first_settled_ms": 1471.57,
+     "peak_gpu_bytes": 54607872
+    },
+    {
+     "late": 1,
+     "motion_s": 0.033,
+     "late_per_s": 30.3,
+     "longest_ms": 33.13,
+     "frames": 1,
+     "idle_cores": 6.96,
+     "first_settled_ms": 1474.52,
+     "peak_gpu_bytes": 54607872
+    },
+    {
+     "late": 1,
+     "motion_s": 0.027,
+     "late_per_s": 37.04,
+     "longest_ms": 27.2,
+     "frames": 1,
+     "idle_cores": 11.01,
+     "first_settled_ms": 1458.04,
+     "peak_gpu_bytes": 54607872
+    }
+   ],
+   "late_per_s": 37.04,
+   "longest_ms": 33.13,
+   "late": [
+    {
+     "step": "press row",
+     "frame": 11,
+     "at_ms": 58.06,
+     "ms": 27.13
+    },
+    {
+     "step": "press row",
+     "frame": 11,
+     "at_ms": 59.78,
+     "ms": 28.49
+    },
+    {
+     "step": "press row",
+     "frame": 10,
+     "at_ms": 63.99,
+     "ms": 29.8
+    },
+    {
+     "step": "press row",
+     "frame": 10,
+     "at_ms": 67.45,
+     "ms": 33.13
+    },
+    {
+     "step": "press row",
+     "frame": 10,
+     "at_ms": 59.27,
+     "ms": 27.2
+    }
+   ],
+   "pipelines": [
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 11,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    },
+    {
+     "pipeline": "deep-shell compiled on first use",
+     "frame": 10,
+     "step": "press row"
+    }
+   ],
+   "work": [],
+   "refresh_ms": 8.33
+  }
+ ],
+ "asks": []
+}

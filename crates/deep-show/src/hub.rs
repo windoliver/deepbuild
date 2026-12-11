@@ -525,6 +525,7 @@ pub enum Planted {
     TwoCallsOnOneDocument,
     CheckBesidePatch,
     BesidePanics,
+    StatusColorsInDark,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -672,6 +673,7 @@ pub struct Show {
     pub size: Option<[u16; 2]>,
     pub include: Vec<Include>,
     pub check: bool,
+    pub dry_run: bool,
     pub claim: Option<String>,
 }
 
@@ -685,6 +687,7 @@ mod back;
 mod bands;
 mod call;
 mod claim;
+mod dry_run;
 mod flicks;
 mod job;
 mod machine;
@@ -694,6 +697,7 @@ pub(crate) mod presented;
 mod reply;
 mod revise;
 mod schedule_options;
+mod session;
 mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
@@ -706,6 +710,7 @@ use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
+pub(crate) use session::planted as session_planted;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -1216,18 +1221,6 @@ impl<'a> Hub<'a> {
         issues
     }
 
-    /// A new session for a document: its epochs from the scenario's start, the look's tokens
-    /// and the record's readings.
-    pub(crate) fn new_session(&self) -> DocSession {
-        let mut s = DocSession::new(
-            self.scenario.epoch_start,
-            deep_canvas_marks::modules::look_tokens(&self.look),
-        );
-        s.set_readings(self.readings());
-        s.set_decoded(self.media.recordings.clone());
-        s
-    }
-
     /// The record as one frame reads it: every object's state and reading.
     pub fn record(&self) -> Record {
         let mut record = Record::default();
@@ -1727,7 +1720,7 @@ impl<'a> Hub<'a> {
         });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
-        if let Ok(doc) = &stamped {
+        if let (Ok(doc), false) = (&stamped, show.dry_run) {
             self.take_look(doc);
         }
         let mut notices = Vec::new();
@@ -1786,16 +1779,7 @@ impl<'a> Hub<'a> {
                 }
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
-                issues.extend(
-                    self.sandbox
-                        .provide(&self.startup.sealed, &show.doc, &built),
-                );
-                let rows = self
-                    .sandbox
-                    .provided
-                    .get(&show.doc)
-                    .cloned()
-                    .unwrap_or_default();
+                let rows = self.provided_rows(show, &built, &mut issues);
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
@@ -1925,6 +1909,9 @@ impl<'a> Hub<'a> {
                 timing,
                 &mut reply,
             );
+        }
+        if show.dry_run {
+            return self.dry_run_reply(base_rev, &issues, reply);
         }
         self.import_assets(stamped.as_ref(), &mut issues, &mut reply);
         let error = self.issue_reply(&issues, &mut reply);

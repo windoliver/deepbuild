@@ -146,7 +146,9 @@ class Module {
       }
       case 'integer':
       case 'number':
-        if ('minimum' in schema || 'maximum' in schema) text = `deep_contracts::NumberRule { min: ${bound(schema, 'minimum', float)}, max: ${bound(schema, 'maximum', float)} }`;
+        if (['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'].some((k) => k in schema)) {
+          text = `deep_contracts::NumberRule { min: ${bound(schema, 'minimum', float)}, max: ${bound(schema, 'maximum', float)}, exclusive_min: ${bound(schema, 'exclusiveMinimum', float)}, exclusive_max: ${bound(schema, 'exclusiveMaximum', float)} }`;
+        }
         break;
       case 'array': {
         const items = this.rule(schema.items as Schema);

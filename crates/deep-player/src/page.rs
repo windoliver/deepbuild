@@ -66,6 +66,10 @@ pub struct Player {
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
     #[cfg(feature = "full")]
     view: Option<deep_canvas::scope::Scope>,
+    #[cfg(feature = "full")]
+    disclosing: Option<crate::gpu::Disclosing>,
+    #[cfg(feature = "full")]
+    line: Option<String>,
     pads: crate::pads::Pads,
     looks: u32,
 }
@@ -105,6 +109,10 @@ impl Player {
             clicked: None,
             #[cfg(feature = "full")]
             view: None,
+            #[cfg(feature = "full")]
+            disclosing: None,
+            #[cfg(feature = "full")]
+            line: None,
         })
     }
 
@@ -315,9 +323,25 @@ impl Player {
             crate::draw::Frame::Scene(scene, look, light, over) => {
                 let drew = gpu.show3d(&scene, &look, &light, &over, size);
                 self.measured = self.measure.on.then_some(scene);
+                self.disclosing = drew.then(|| gpu.disclosing(&p.shown())).flatten();
+                if drew && self.disclosing.is_none() {
+                    self.line = None;
+                }
                 drew
             }
         }
+    }
+
+    #[cfg(feature = "full")]
+    pub fn disclosure(&mut self) -> String {
+        if let Some(d) = self.disclosing.as_ref() {
+            let Some(line) = d.line() else {
+                return json!({"pending": true}).to_string();
+            };
+            self.line = line;
+            self.disclosing = None;
+        }
+        json!({"line": self.line}).to_string()
     }
 
     /// An entry of the page's own pointer or keys on control `control` at the shown time, its

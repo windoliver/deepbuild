@@ -39,7 +39,7 @@ const supported = (): string[] => {
   return [...stateless].reverse().concat([...held].reverse());
 };
 const CACHED = new Set(['server/discover', 'tools/list', 'resources/list', 'resources/read']);
-const pages = async () => ({ ...(await import('./codes.js')), ...(await import('./examples.js')) });
+const pages = async () => ({ ...(await import('./codes.js')), ...(await import('./examples.js')), ...(await import('./llms.js')) });
 const unreachable = (why: string): Refusal => refusal('unavailable', '', `The DeepBuild hub is unreachable (${why}); nothing was recorded. Call again once it is back.`, '', true);
 
 /**
@@ -328,13 +328,24 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         setImmediate(shedStartup);
         break;
       case 'resources/list': {
-        const { CODES, EXAMPLES } = await pages();
-        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })) : [])] } });
+        const { CODES, EXAMPLES, guide, guideNames } = await pages();
+        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? [
+          ...EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })),
+          { uri: 'deep://llms.txt', name: 'llms.txt', description: 'Start here: this repo\'s spec checks, the installed packs and the happy path, with links to the examples and guides.', mimeType: 'text/markdown' },
+          ...guideNames().map((name) => ({ uri: `deep://guides/${name}`, name, description: guide(name)!.title, mimeType: 'text/markdown' })),
+        ] : [])] } });
         break;
       }
       case 'resources/read': {
-        const { CODES, EXAMPLES, codePage, example } = await pages();
+        const { CODES, EXAMPLES, codePage, example, guide, guideNames, llmsText } = await pages();
         const uri = String(params.uri);
+        const guided = server === 'deep' && uri.startsWith('deep://guides/');
+        if (server === 'deep' && (uri === 'deep://llms.txt' || guided)) {
+          const text = guided ? guide(uri.slice('deep://guides/'.length))?.text : llmsText(process.cwd());
+          if (text === undefined) send({ id, error: { code: alone ? -32602 : -32002, message: `No resource ${uri}; the guides are ${guideNames().map((name) => `deep://guides/${name}`).join(', ')}.` } });
+          else send({ id, result: { contents: [{ uri, mimeType: 'text/markdown', text }] } });
+          break;
+        }
         const starters = server === 'deep' && uri.startsWith('deep://examples/');
         const page = starters ? example(uri.slice('deep://examples/'.length))?.document : /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
         if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: starters ? `No resource ${uri}; the starter examples are ${EXAMPLES.map((e) => `deep://examples/${e.family}`).join(', ')}.` : `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });

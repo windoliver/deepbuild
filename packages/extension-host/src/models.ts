@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import type { JsonValue } from '@deepbuild/contracts';
 import type { ModelAnswer, ModelFailure, ModelFill, ModelJob } from '@deepbuild/conformance';
@@ -5,7 +6,8 @@ import type { LeaseTable } from '@deepbuild/leases';
 import { ulid, type RecordStore } from '@deepbuild/record';
 import { dependents } from './compose.js';
 import { CORE, heldToKit, message } from './host-shared.js';
-import type { Entry, Ext, RegisteredModel, ServiceAt } from './host-types.js';
+import type { Entry, Ext, ImageRow, RegisteredModel, ServiceAt } from './host-types.js';
+import { IMAGES, ImageReader, imageProxy, loopback, post, type ImageAsk, type Pictured, type Posted } from './images.js';
 
 export const MODEL = 'model@1';
 const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
@@ -14,6 +16,11 @@ const RESULT_CAP = 8192;
 const NAMES_MS = 5000;
 const LEASE_RETRY_MS = 250;
 const HOUR_MS = 3_600_000;
+const QUALIFYING = ['a red cube on a white table, studio light', 'a blue sphere in tall green grass at dusk'];
+const QUALIFYING_SEED = 7;
+const ANSWER_SLACK = 65_536;
+const SAME_HOST_HOPS = 3;
+const ANY_ANSWER_BYTES = 256 * 1024 * 1024;
 
 export interface ModelService { piece: string; model: string; endpoint: string; host: string | null; keyed: boolean }
 export interface ModelReach {
@@ -21,6 +28,8 @@ export interface ModelReach {
   gpus(host: string | null): Promise<string[]>;
 }
 export interface ServedJob { job: string; result?: string; failed?: string }
+export interface ImageTool { name: string; owner: string; version: string; row: ImageRow; provider: string }
+export interface ImageCall { key?: string; journal?: string; plant?: string }
 type Basis = 'reported' | 'estimated';
 interface Completed { content: string; model: { name: string; basis: Basis }; usage: { input: number; output: number; basis: Basis } }
 interface Failed { failure: ModelFailure; detail: string }
@@ -66,6 +75,8 @@ async function send(at: ServiceAt, method: 'GET' | 'POST', path: string, headers
 }
 
 export class Models {
+  private readonly reader = new ImageReader();
+  private readonly gates = new Map<string, { open: number; waiting: (() => void)[] }>();
   constructor(private readonly o: ModelsOptions) {}
 
   private async headers(piece: string, model: RegisteredModel): Promise<Record<string, string>> {
@@ -83,7 +94,9 @@ export class Models {
     if (!declared) throw Error(`deep.registerModel: ${name} isn't a model ${id}'s manifest declares, so no kit held it`);
     const owner = loaded.find((e) => e.entry.id !== id && e.models.has(name));
     if (owner) throw Error(`the model ${name} is already registered by ${owner.entry.id}`);
-    const model = await this.open(id, { name, endpoint, host: host ?? null, secret: declared.secret ?? null });
+    const model = declared.provider === IMAGES
+      ? await this.openImage(id, { name, endpoint, host: host ?? null, secret: declared.secret ?? null, image: declared as ImageRow })
+      : await this.open(id, { name, endpoint, host: host ?? null, secret: declared.secret ?? null });
     if (model.refused !== undefined && ext.mode !== 'conformance') throw Error(`deep.registerModel: ${name} isn't opened: ${model.refused}`);
     ext.models.set(name, model);
     return null;
@@ -93,13 +106,14 @@ export class Models {
     const reasons: string[] = [];
     for (const model of models) {
       if (model.refused !== undefined) reasons.push(`its model ${model.name} isn't opened: ${model.refused}`);
+      else if (model.image) reasons.push(...await this.qualifyImage(piece, run, model));
       else reasons.push(...await heldToKit(MODEL, `model ${model.name}`, (revision) => this.fill(piece, run, model, revision)));
     }
     return reasons;
   }
 
   async serve(piece: string, name: string, prompt: string, deadline: number, loaded: Ext[]): Promise<ServedJob | undefined> {
-    const provider = loaded.find((e) => e.live && e.models.has(name));
+    const provider = loaded.find((e) => e.live && e.models.has(name) && !e.models.get(name)!.image);
     if (!provider) return undefined;
     const ran = await this.run(piece, loaded.find((e) => e.entry.id === piece)?.run ?? null, provider.models.get(name)!, prompt, deadline);
     await this.used(piece, provider.entry.id);
@@ -126,6 +140,113 @@ export class Models {
       } catch { served = model.name; }
     }
     return { ...model, at: opened.at, served };
+  }
+
+  images(loaded: Ext[]): ImageTool[] {
+    return loaded.filter((e) => e.live && e.mode === 'loaded').flatMap((e) => [...e.models.values()]
+      .filter((m) => m.image && m.refused === undefined)
+      .map((m) => ({ name: m.name, owner: e.entry.id, version: e.entry.version, row: m.image!, provider: new URL(m.endpoint).host })));
+  }
+
+  async proxy(name: string, call: ImageCall, loaded: Ext[]): Promise<{ via: string; close(): Promise<void> }> {
+    const ext = loaded.find((e) => e.live && e.mode === 'loaded' && e.models.get(name)?.image);
+    if (!ext) throw Error(`no loaded package registers the image model ${name}`);
+    const model = ext.models.get(name)!;
+    return imageProxy(name, model.image!.sizes, (ask) => this.picture(ext.entry.id, ext.run, model, ask, call));
+  }
+
+  private async openImage(piece: string, model: RegisteredModel): Promise<RegisteredModel> {
+    const url = new URL(model.endpoint);
+    if (url.protocol === 'http:' && !loopback(url)) throw Error(`deep.registerModel: ${model.name}'s endpoint ${model.endpoint} is plain http on ${url.hostname.replace(/^\[|\]$/g, '')}, which isn't a loopback address: a model off this machine is reached over https`);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw Error(`deep.registerModel: ${model.name}'s endpoint ${model.endpoint} is reached over https, or plain http on loopback`);
+    if (url.protocol === 'https:') return model;
+    const reach = this.o.reach;
+    if (!reach) return { ...model, refused: 'this hub reaches no model service' };
+    const keyed = model.secret !== null && (await this.o.key(piece, model.secret)) !== undefined;
+    const opened = await reach.open({ piece, model: model.name, endpoint: model.endpoint, host: model.host, keyed });
+    return 'refused' in opened ? { ...model, refused: opened.refused } : { ...model, at: opened.at };
+  }
+
+  private async qualifyImage(piece: string, run: string | null, model: RegisteredModel): Promise<string[]> {
+    const fails = (why: string): string[] => [`its model ${model.name} fails ${IMAGES}'s qualification: ${why}, so it isn't registered`];
+    const pixels: string[] = [];
+    for (const prompt of QUALIFYING) {
+      const got = await this.picture(piece, run, model, { prompt, size: model.image!.sizes[0]!, seed: QUALIFYING_SEED }, {});
+      if ('blocked' in got) return fails(`${got.case}: ${got.blocked.reason}`);
+      if ('refused' in got) return fails(got.refused);
+      if ('failed' in got) return fails(got.failed);
+      pixels.push(got.pixels);
+    }
+    return pixels[0] === pixels[1] ? fails(`fixed: the prompts "${QUALIFYING[0]}" and "${QUALIFYING[1]}" answered one picture`) : [];
+  }
+
+  private async gate(name: string, limit: number, unbounded: boolean): Promise<() => void> {
+    if (unbounded) return () => undefined;
+    const gate = this.gates.get(name) ?? { open: 0, waiting: [] };
+    this.gates.set(name, gate);
+    if (gate.open < limit) gate.open += 1;
+    else await new Promise<void>((resolve) => gate.waiting.push(resolve));
+    return () => {
+      const next = gate.waiting.shift();
+      if (next) next();
+      else gate.open -= 1;
+    };
+  }
+
+  private async picture(piece: string, run: string | null, model: RegisteredModel, ask: ImageAsk, call: ImageCall): Promise<Pictured> {
+    const row = model.image!;
+    const done = await this.gate(model.name, row.concurrent ?? 1, call.plant === 'images-unbounded');
+    try {
+      return await this.drawn(piece, run, model, row, ask, call);
+    } finally {
+      done();
+    }
+  }
+
+  private async drawn(piece: string, run: string | null, model: RegisteredModel, row: ImageRow, ask: ImageAsk, call: ImageCall): Promise<Pictured> {
+    const hosted = row.usd !== undefined;
+    const ms = row.timeout * 1000;
+    const key = model.secret === null ? undefined : await this.o.key(piece, model.secret);
+    if (model.secret !== null && key === undefined) return { blocked: { model: model.name, reason: `${piece}'s secret ${model.secret}, which ${model.name} is called with, isn't set` }, case: 'unreachable' };
+    const from = this.o.now();
+    const job = `run:${ulid(from)}`;
+    const held = hosted ? undefined : await this.lease(piece, run, model.host, ms);
+    if (held && 'failure' in held) return { blocked: { model: model.name, reason: held.detail }, case: held.failure === 'timed_out' ? 'timeout' : 'unreachable' };
+    if (hosted && (row.usd ?? 0) > 0 && call.journal) appendFileSync(call.journal, `${JSON.stringify({ key: call.key, provider: new URL(model.endpoint).host })}\n`);
+    const any = call.plant === 'images-stores-any';
+    const got = await this.posted(model, row, ask, key, ms, any ? ANY_ANSWER_BYTES : Math.ceil((row.max_bytes * 4) / 3) + ANSWER_SLACK);
+    const to = this.o.now();
+    const ended = ulid(to);
+    const answered = 'status' in got || 'over' in got;
+    const cost = hosted ? { usd: answered ? row.usd! : 0 } : { gpu_hours: held ? (held.devices * (to - held.at)) / HOUR_MS : 0, host: model.host ?? 'local' };
+    const cause = 'failure' in got ? (got.failure === 'timeout' ? 'timed_out' : 'unknown') : 'redirect' in got ? 'refusal' : undefined;
+    await this.o.record.append(CORE, {
+      v: 3, id: ended, kind: 'job.ended', subject: job, ts: to,
+      data: { job, state: 'finished', model: model.name, ...('usd' in cost ? { cost_usd: cost.usd } : { cost_gpu_hours: cost.gpu_hours }), from, to, ...(cause && { cause }) },
+    });
+    if (held) await this.release(held.leases, [ended]);
+    if ('redirect' in got) return { blocked: { model: model.name, redirect: got.redirect, reason: `${model.name} answered with a redirect to ${got.redirect}, off its host ${new URL(model.endpoint).host}, and DeepBuild never follows one` }, case: 'redirect' };
+    if ('failure' in got) return { blocked: { model: model.name, reason: got.failure === 'timeout' ? `${model.name} gave no answer within ${row.timeout} s` : `${model.name} is unreachable: ${got.detail}` }, case: got.failure };
+    if ('over' in got) return { refused: `over_max_bytes: ${model.name}'s answer is over ${got.over} bytes, more than a picture of max_bytes ${row.max_bytes} takes` };
+    if (got.status !== 200) return { failed: `status ${got.status}: the image model ${model.name} answered with status ${got.status}` };
+    const read = await this.reader.read(got.body, ask.size, row.max_bytes, any);
+    if (!('png' in read)) return read;
+    return { ...read, made: { model: row.model, cost } };
+  }
+
+  private async posted(model: RegisteredModel, row: ImageRow, ask: ImageAsk, key: string | undefined, ms: number, cap: number): Promise<Posted | { redirect: string }> {
+    const url = new URL(model.endpoint);
+    const body = JSON.stringify({ model: row.model, prompt: ask.prompt, size: `${ask.size[0]}x${ask.size[1]}`, seed: ask.seed, n: 1, response_format: 'b64_json', ...(ask.steps !== undefined && { num_inference_steps: ask.steps }) });
+    const headers = { host: url.host, 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)), ...(key !== undefined && { authorization: `Bearer ${key}` }) };
+    const until = Date.now() + ms;
+    let path = `${basePath(model.endpoint)}/images/generations`;
+    for (let hop = 0; ; hop += 1) {
+      const got = await post(model.at ?? url, path, headers, body, Math.max(1, until - Date.now()), cap);
+      if (!('status' in got) || got.status < 300 || got.status > 399 || got.location === undefined || hop === SAME_HOST_HOPS) return got;
+      const next = new URL(got.location, new URL(path, url));
+      if (next.protocol !== url.protocol || next.host !== url.host) return { redirect: next.host };
+      path = `${next.pathname}${next.search}`;
+    }
   }
 
   private async complete(piece: string, model: RegisteredModel, prompt: string, schema: JsonValue, deadline: number): Promise<Completed | Failed> {
