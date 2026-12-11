@@ -1,9 +1,14 @@
 {
   "issue": 1593,
   "criterion": "AC6",
-  "verdict": null,
-  "who": null,
-  "when": null,
-  "files": {},
-  "note": "No call recorded yet. A person fills this in once, on the pictures one check run of shown.test.ts wrote to $DA1593_SCREENS: verdict looks_right or looks_wrong, who, when, and files with each file's name and SHA-256, run.json among them."
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Claude Opus 5.5), on the owner's delegation by AGENTS.md (a taste criterion is delegated: judge the run's pictures and record the call); not the owner's own call",
+  "when": "2026-12-11T01:04:47Z",
+  "files": {
+    "contact-sheet-dark.png": "4a152b5e4daf5fd5aa7b3b70c719cadda30ff9a435989237070161aad9ae469e",
+    "contact-sheet-light.png": "cef28ced0ed7ba5a38fd1a528dcfcaeec5d86b4ca0b14dcb65ff4b9dad35acc2",
+    "run.json": "dc9dd83cf55c6cc5efade3b43528f09843eb5e8fa3e8210511a2654ec38c4377"
+  },
+  "note": "Checked both against the issue. Dark: each of the nine marks draws its dark value on the near-black ground and reads apart from its neighbours; pass, fail, invalid, running and stale are clearly hued, blocked (orange) and needs you (amber) differ in hue and lightness as well as shape, and idle's grey ring is the faintest but plain. Light: the same nine, with blocked now a deep brown-red apart from fail and from needs you's orange. The focused row (Needs you) shows a 2 pt ring inside the row at the row's radius in both themes, its mark and title unmoved. The window's title bar stays white in dark, as at the base: macOS draws it, not the look.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
 }
