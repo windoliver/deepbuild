@@ -36,11 +36,13 @@ import type { Asks, Delivery } from '@deepbuild/asks';
 import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
-import { RecordError, ulid, type Connection, type EventInput } from '@deepbuild/record';
+import { RecordError, ulid, type Connection, type EventInput, type RecordStore } from '@deepbuild/record';
 import { solveLine } from '@deepbuild/gate';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
+import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, liveFetch, readIssue, recordedFetch } from './github-source.js';
 import { headOf } from './session-facts.js';
+import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
 
@@ -180,6 +182,7 @@ function hasForm(s: Surface): boolean {
 
 interface AskTaskOptions {
   raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
+  resolve?: RecordStore['resolve'];
   asks: () => Asks;
   now: () => number;
   plant: Plant | undefined;
@@ -397,8 +400,10 @@ export class AskTasks {
     await this.o.spaces.fill(t.cwd, handed as unknown as Obj);
     const head = await (this.o.far?.(t.session)?.head(t.cwd) ?? headOf(t.cwd)).catch(() => undefined);
     if (!head) return;
-    // A drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
-    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
+    // A requirement an approved spec check already covers reuses it by name; a drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
+    const spec = this.o.resolve ? await approvedSpec(t.cwd, head.sha, { raw: this.o.raw, resolve: this.o.resolve } as Pick<RecordStore, 'raw' | 'resolve'>).catch(() => undefined) : undefined;
+    const reused = new Set(spec ? approvedChecks(spec).map((c) => c.check) : []);
+    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !reused.has(r.check) && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
     if (outsideCheck) {
       const reason = `its drafted check ${String(outsideCheck.check)} is not under ${DRAFTED}, where each definition's drafted checks are kept behind the ${DRAFTED} guard`;
       await this.reading(t.session, t.agent, `The definition of ${t.task_ref} was not locked: ${reason}.`);
@@ -423,7 +428,7 @@ export class AskTasks {
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
-        check_sha256: check ? await this.approve(t.session, t.cwd, check) : null, on_base: String(r.on_base ?? 'fails'),
+        check_sha256: check && !reused.has(check) ? await this.approve(t.session, t.cwd, check) : null, on_base: String(r.on_base ?? 'fails'),
         asserts: (r.asserts as string[] | undefined) ?? [], depth: String(r.depth), oracle: String(r.oracle), near_misses: (r.near_misses as string[] | undefined) ?? [],
         author: authorOf(String(r.source_line)), surface: surfaceOf(r.surface),
         ...(typeof r.expected_ms === 'number' ? { expected_ms: r.expected_ms } : {}), ...(typeof r.deadline_ms === 'number' ? { deadline_ms: r.deadline_ms } : {}),

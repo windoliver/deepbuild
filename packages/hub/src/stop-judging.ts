@@ -1079,7 +1079,7 @@ export class StopJudging {
       if (hasSpec && trusted && this.options.settings.plant !== 'drafted-spec-only') {
         const release = releaseNames.length ? await this.releaseChecks(r.cwd, r.commit, approved?.spec) : [];
         // A named release check runs on the merge only, even when the ordinary done claim names it too.
-        checks.push(...spec.filter((c) => !releaseNames.includes(c.check)), ...release);
+        checks.push(...spec.filter((c) => !releaseNames.includes(c.check)).map((c) => ({ ...c, covers: r.requirements.filter((q) => q.check === c.check).map((q) => q.req) })), ...release);
       } else if (hasSpec) {
         this.watchOnlyClaims.add(r.claim);
         if (!this.toldUntrusted.has(r.session)) {
