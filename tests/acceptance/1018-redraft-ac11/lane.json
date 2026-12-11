@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: decide.test.ts times carried reads in real hubs against a 50 µs budget and ratio.test.ts measures slot time in five-session samples; both start hubs that run deep-hook from target/", "timed": ["decide.test.ts", "ratio.test.ts"], "slow": ["decide.test.ts", "ratio.test.ts"] }
