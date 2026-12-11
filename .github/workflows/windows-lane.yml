@@ -23,6 +23,15 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Player sets
+        shell: pwsh
+        run: |
+          $sets = 'crates/deep-player/web/dist/sets.json'
+          if (Test-Path $sets) {
+            $named = (Get-Content $sets -Raw | ConvertFrom-Json).sets.PSObject.Properties.Value
+            $commits = @($named | ForEach-Object { $_.wasm.commit; $_.glue.commit } | Sort-Object -Unique)
+            git fetch --no-tags --depth=1 origin @commits
+          }
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
