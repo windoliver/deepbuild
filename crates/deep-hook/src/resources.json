@@ -1,0 +1,95 @@
+{
+ "resources": [
+  {
+   "uri": "deep://examples/figure2d",
+   "name": "figure2d",
+   "description": "A 2D figure: one circle.",
+   "mimeType": "application/json"
+  },
+  {
+   "uri": "deep://examples/scene3d",
+   "name": "scene3d",
+   "description": "A 3D scene: a box on a floor under a sun, seen through one camera.",
+   "mimeType": "application/json"
+  },
+  {
+   "uri": "deep://examples/physics",
+   "name": "physics",
+   "description": "A physics world: a ball dropped onto a floor, drawn by a scene.",
+   "mimeType": "application/json"
+  },
+  {
+   "uri": "deep://examples/motion",
+   "name": "motion",
+   "description": "A motion sequence: a circle slid by one keyed channel.",
+   "mimeType": "application/json"
+  },
+  {
+   "uri": "deep://examples/play",
+   "name": "play",
+   "description": "A playable piece: a slider the viewer drags drives a circle through a driver.",
+   "mimeType": "application/json"
+  },
+  {
+   "uri": "deep://llms.txt",
+   "name": "llms.txt",
+   "description": "Start here: this repo's spec checks, the installed packs and the happy path, with links to the examples and guides.",
+   "mimeType": "text/markdown"
+  },
+  {
+   "uri": "deep://guides/canvas",
+   "name": "canvas",
+   "description": "Drawing on a canvas",
+   "mimeType": "text/markdown"
+  },
+  {
+   "uri": "deep://guides/film",
+   "name": "film",
+   "description": "Making a film",
+   "mimeType": "text/markdown"
+  },
+  {
+   "uri": "deep://guides/game",
+   "name": "game",
+   "description": "Making a game",
+   "mimeType": "text/markdown"
+  },
+  {
+   "uri": "deep://guides/app-drive",
+   "name": "app-drive",
+   "description": "Driving the app",
+   "mimeType": "text/markdown"
+  },
+  {
+   "uri": "deep://guides/hosts",
+   "name": "hosts",
+   "description": "Changing a host",
+   "mimeType": "text/markdown"
+  }
+ ],
+ "texts": {
+  "deep://examples/figure2d": "{\"format\":1,\"profile\":\"figure\",\"title\":\"Starter figure\",\"description\":\"One accent circle on a 2D figure.\",\"size\":[640,360],\"requires\":{\"modules\":{\"marks2d\":\"^1\"}},\"items\":{\"dot\":{\"id\":\"dot\",\"kind\":\"circle@1\",\"name\":\"Dot\",\"order\":\"a0\",\"params\":{\"center\":[320,180],\"r\":60,\"paint\":{\"fill\":{\"role\":\"accent\"}}}}}}",
+  "deep://examples/scene3d": "{\"format\":1,\"profile\":\"scene\",\"title\":\"Starter scene\",\"description\":\"A box on a floor, lit by the sun and seen through one camera.\",\"size\":[640,360],\"camera\":\"cam\",\"requires\":{\"modules\":{\"scene3d\":\"^1\"}},\"items\":{\"cam\":{\"id\":\"cam\",\"kind\":\"camera@1\",\"name\":\"Camera\",\"order\":\"a0\",\"params\":{\"projection\":\"perspective\",\"position\":[3,2,5],\"target\":[0,0.5,0],\"fov\":40}},\"sun\":{\"id\":\"sun\",\"kind\":\"light.sun@1\",\"name\":\"Sun\",\"order\":\"a1\",\"params\":{},\"at\":{\"pos\":[0,5,0]}},\"floor\":{\"id\":\"floor\",\"kind\":\"mark.box@1\",\"name\":\"Floor\",\"order\":\"a2\",\"params\":{\"size\":[6,0.1,6],\"paint\":{\"fill\":{\"role\":\"muted\"}}},\"at\":{\"pos\":[0,-0.05,0]}},\"box\":{\"id\":\"box\",\"kind\":\"mark.box@1\",\"name\":\"Box\",\"order\":\"a3\",\"params\":{\"size\":[1,1,1],\"paint\":{\"fill\":{\"role\":\"accent\"}}},\"at\":{\"pos\":[0,0.5,0]}}}}",
+  "deep://examples/physics": "{\"format\":1,\"profile\":\"scene\",\"title\":\"Starter physics\",\"description\":\"A ball falls onto a floor in a physics world.\",\"size\":[640,360],\"camera\":\"cam\",\"transport\":{\"span\":\"1s\",\"frame_rate\":[60,1]},\"requires\":{\"modules\":{\"scene3d\":\"^1\",\"physics\":\"^1\"}},\"worlds\":{\"lab\":{\"kind\":\"physics.world@1\",\"dimensions\":3,\"step_rate\":120,\"substeps\":4,\"gravity\":[0,-9.81,0],\"mode\":\"dynamic\",\"capacity\":{\"bodies\":2,\"shapes\":2,\"joints\":0,\"contacts\":16,\"particles\":0},\"contact_materials\":{\"m\":{\"friction\":0.5,\"restitution\":0.3,\"density\":1000}},\"shapes\":{\"floor\":{\"kind\":\"box\",\"half\":[3,0.1,3]},\"ball\":{\"kind\":\"sphere\",\"radius\":0.3}},\"bodies\":{\"floor\":{\"kind\":\"static\",\"shapes\":[{\"shape\":\"floor\",\"contact_material\":\"m\"}],\"pose\":{\"pos\":[0,-0.1,0]}},\"ball\":{\"kind\":\"dynamic\",\"shapes\":[{\"shape\":\"ball\",\"contact_material\":\"m\"}],\"pose\":{\"pos\":[0,2,0]}}},\"outputs\":{\"ball\":{\"from\":\"ball\",\"read\":\"pose\",\"to\":\"items/ball/at\"}}}},\"items\":{\"cam\":{\"id\":\"cam\",\"kind\":\"camera@1\",\"name\":\"Camera\",\"order\":\"a0\",\"params\":{\"projection\":\"perspective\",\"position\":[3,2,5],\"target\":[0,0.8,0],\"fov\":40}},\"floor\":{\"id\":\"floor\",\"kind\":\"mark.box@1\",\"name\":\"Floor\",\"order\":\"a1\",\"params\":{\"size\":[6,0.2,6],\"paint\":{\"fill\":{\"role\":\"muted\"}}},\"at\":{\"pos\":[0,-0.1,0]}},\"ball\":{\"id\":\"ball\",\"kind\":\"mark.sphere@1\",\"name\":\"Ball\",\"order\":\"a2\",\"params\":{\"size\":[0.6,0.6,0.6],\"paint\":{\"fill\":{\"role\":\"accent\"}}},\"at\":{\"pos\":[0,2,0]}}}}",
+  "deep://examples/motion": "{\"format\":1,\"profile\":\"figure\",\"title\":\"Starter motion\",\"description\":\"A circle slides across the figure over two seconds.\",\"size\":[640,360],\"transport\":{\"span\":\"2s\",\"frame_rate\":[60,1]},\"requires\":{\"modules\":{\"marks2d\":\"^1\",\"motion\":\"^1\"}},\"items\":{\"dot\":{\"id\":\"dot\",\"kind\":\"circle@1\",\"name\":\"Dot\",\"order\":\"a0\",\"params\":{\"center\":[320,180],\"r\":40,\"paint\":{\"fill\":{\"role\":\"accent\"}}},\"at\":{\"pos\":[0,0,0]}}},\"channels\":{\"slide\":{\"target\":\"items/dot/at/pos/0\",\"type\":\"f32\",\"keys\":{\"k0\":{\"t\":\"0s\",\"value\":-200,\"interp\":\"linear\"},\"k1\":{\"t\":\"2s\",\"value\":200,\"interp\":\"linear\"}}}}}",
+  "deep://examples/play": "{\"format\":1,\"profile\":\"figure\",\"title\":\"Starter play\",\"description\":\"A slider the viewer drags sets the radius of a circle.\",\"size\":[640,360],\"requires\":{\"modules\":{\"marks2d\":\"^1\",\"motion\":\"^1\",\"input\":\"^1\"}},\"items\":{\"dot\":{\"id\":\"dot\",\"kind\":\"circle@1\",\"name\":\"Dot\",\"order\":\"a0\",\"params\":{\"center\":[320,180],\"r\":40,\"paint\":{\"fill\":{\"role\":\"accent\"}}}}},\"controls\":{\"size\":{\"kind\":\"slider\",\"class\":\"document\",\"label\":\"Size\",\"role\":\"slider\",\"range\":[10,120],\"default\":40,\"increment\":1}},\"drivers\":{\"grow\":{\"target\":\"items/dot/params/r\",\"expr\":\"s\",\"vars\":{\"s\":\"controls/size/value\"}}}}",
+  "deep://guides/canvas": "# Drawing on a canvas\n\nStart from a piece recipe, or from a kind deep_kinds lists. Check the document with deep_show before you render it. Then render small and read its issues. Fix by patch, changing one item at a time, and render in full only once the numbers pass; judge by numbers, never by eye. When no kind or field does what the piece needs, raise an open item with deep_open_item naming the missing kind or field, instead of approximating it. When a logic step needs more fuel than its step ceiling, which deep_kinds lists by step rate, budget class and host, split the work across steps and keep the progress in memory. For a formula, run the typeset job with deep_job: it turns LaTeX or Typst into an SVG with one id per term, which a vector@1 item imports, so a step moves the terms two formulas share; never set a formula as text. A new document needs no ID first: call deep_show with doc null and the document as an object, and the reply's doc names it; dry_run true checks it without making a revision.\n\n- deep_kinds. Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages.\n- deep_show. Draw a canvas document, a figure, a map, a chart or a sheet, on your own claim, ask or prompt, in your own layer; it answers presented, refused or not presented, with the document's issues and snapshots by hash.\n- deep_query. Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; or what costs most, its items and assets ranked by the meter's own terms. It reads only what your session may read.\n- deep_job. List the job kinds and the tools that qualified for each, and run a kind on one tool pinned by name@version, outside the hub's process; a rerun with the same tool, params and input bytes is a cache hit that starts no process.\n\n- Canvas, never: Drawn outside its panel or over the question card.\n- Screen and panel, never: Drawn over the question card, run past its grant, painted in the status colors except through a status binding, pushed to you, or taken as proof.\n- Physics, never: Code run per step, a body created mid-run, a GPU simulation's result used in a check, or a claim passed by a clip.\n- Media, never: Sound that starts without your gesture, a capture without the system picker or the OS permission, or without its indicator, a microphone combined with network access you didn't see, or a voice cloned from evidence.\n- Job (R6, with the agent tools for scenes), never: Run in the canvas core or a frame, change a document, count as a verdict, or hand an item an output before the kind's output checks pass.\n",
+  "deep://guides/film": "# Making a film\n\nA film is a canvas document with a timeline, made in the canvas working order (deep://guides/canvas). A film's brief names the craft checks it wants, which hold it to the brief's thresholds and never pass it on their own; before its first render, read each one's description, thresholds and fix in the guide `craft` with deep_kinds.\n\n- deep_show. Draw a canvas document, a figure, a map, a chart or a sheet, on your own claim, ask or prompt, in your own layer; it answers presented, refused or not presented, with the document's issues and snapshots by hash.\n- deep_query. Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; or what costs most, its items and assets ranked by the meter's own terms. It reads only what your session may read.\n- deep_job. List the job kinds and the tools that qualified for each, and run a kind on one tool pinned by name@version, outside the hub's process; a rerun with the same tool, params and input bytes is a cache hit that starts no process.\n\n- Screen and panel, never: Drawn over the question card, run past its grant, painted in the status colors except through a status binding, pushed to you, or taken as proof.\n- Physics, never: Code run per step, a body created mid-run, a GPU simulation's result used in a check, or a claim passed by a clip.\n- Media, never: Sound that starts without your gesture, a capture without the system picker or the OS permission, or without its indicator, a microphone combined with network access you didn't see, or a voice cloned from evidence.\n- Canvas, never: Drawn outside its panel or over the question card.\n- Job (R6, with the agent tools for scenes), never: Run in the canvas core or a frame, change a document, count as a verdict, or hand an item an output before the kind's output checks pass.\n",
+  "deep://guides/game": "# Making a game\n\nStart from the playable example at deep://examples/play, or from a game recipe deep_kinds lists, and read the guide `logic` with deep_kinds before you write a logic step. Check the document with deep_show and dry_run true, then show it; fix by patch, one item at a time, and judge by its issues and numbers, never by eye. The game is done only once the checks the spec names pass.\n\n- deep_kinds. Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages.\n- deep_show. Draw a canvas document, a figure, a map, a chart or a sheet, on your own claim, ask or prompt, in your own layer; it answers presented, refused or not presented, with the document's issues and snapshots by hash.\n- deep_query. Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; or what costs most, its items and assets ranked by the meter's own terms. It reads only what your session may read.\n\n- Canvas, never: Drawn outside its panel or over the question card.\n- Screen and panel, never: Drawn over the question card, run past its grant, painted in the status colors except through a status binding, pushed to you, or taken as proof.\n- Physics, never: Code run per step, a body created mid-run, a GPU simulation's result used in a check, or a claim passed by a clip.\n- Media, never: Sound that starts without your gesture, a capture without the system picker or the OS permission, or without its indicator, a microphone combined with network access you didn't see, or a voice cloned from evidence.\n",
+  "deep://guides/app-drive": "# Driving the app\n\nBring your worktree's stack up with deep_env, then drive a replica of the app with deep_drive, reading its text snapshots before its screenshots. Close each replica once you are done with it. What a replica shows is never proof; a check the spec names that drives it is.\n\n- deep_env. Bring your worktree's own stack up, on ports leased to that worktree, ready only once its health route answers, or take it down; every process runs through the supervisor.\n- deep_drive. Drive a replica, a headless copy of the app on a fixture or on a read-only copy of your record. Launch it, act on what you locate by role and name, label or text, open a page by its address, wait for it to settle, see it as text snapshots, screenshots and recordings, and close it to free it. At most two run on a machine, under a lease.\n\n- Environment and lease, never: A process stopped that DeepBuild can't prove it started.\n- Screen and panel, never: Drawn over the question card, run past its grant, painted in the status colors except through a status binding, pushed to you, or taken as proof.\n",
+  "deep://guides/hosts": "# Changing a host\n\nA change that needs root on a host is the person's to run: write the script in your working folder, propose it with deep_root_plan with each step's undo, and wait for their answer; they run it with deep host run in their own terminal. Your own stack needs no root: deep_env runs it on ports leased to your worktree.\n\n- deep_root_plan. Propose a root plan for a host, with the script you wrote there, locked by its hash, and each step with its undo or null when it has none. The person reads it, says yes or no, and runs it themselves with deep host run in their own terminal, where sudo asks for their password.\n- deep_env. Bring your worktree's own stack up, on ports leased to that worktree, ready only once its health route answers, or take it down; every process runs through the supervisor.\n\n- Ask, never: Answered by an agent, or by an extension except by naming a decision, rule, budget or request of yours that the core checks.\n- Environment and lease, never: A process stopped that DeepBuild can't prove it started.\n"
+ },
+ "llms": {
+  "page": "# DeepBuild in \u0001\n\nSpec checks: \u0002\nPacks: \u0003\n\n## Happy path\n\n1. deep_status: where your session stands and what to call next.\n2. Do the work. For a canvas piece, start from an example below and call deep_show with doc null and the document as a JSON object; the reply's doc names the new document, and dry_run true checks it without making a revision.\n3. Commit, then deep_claim at that commit with what you expect each spec check to show.\n4. deep_run each spec check for that claim: one name, fast, all, or several joined by commas.\n5. deep_status: only the checks' verdict says the task is done, never your word.\n\n## Read next\n\n- deep://examples/<family>, a starter document: figure2d, scene3d, physics, motion, play.\n- deep://guides/<name>, a working order and its tools: canvas, film, game, app-drive, hosts.\n- deep://codes/<code>: what a refusal code means and how to fix it.\n",
+  "noSpec": "none: this folder has no .deepbuild/done.yaml, so no check can decide a task here; propose one with deep_propose.",
+  "checks": [
+   "none: .deepbuild/done.yaml names no check.",
+   "\u0001.",
+   "\u0001; a done claim needs \u0002."
+  ],
+  "packs": [
+   "none installed on this hub.",
+   "\u0001. deep_kinds lists each one's kinds and recipes."
+  ]
+ }
+}

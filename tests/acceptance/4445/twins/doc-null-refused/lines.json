@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "export function checkArguments(tool: string, args: unknown): Obj {"
+      ],
+      "wrong": [
+        "export function checkArguments(tool: string, args: unknown): Obj {",
+        "  if (tool === 'deep_show' && isObj(args) && (args.doc === null || args.doc === undefined)) throw refuse('required', '/params/arguments/doc', 'Give doc; it is required.', null);"
+      ]
+    }
+  ]
+}
