@@ -131,7 +131,8 @@ fn role(name: &str, dark: bool) -> Hsla {
 pub fn chrome(dark: bool) -> &'static Chrome {
     static CHROMES: [OnceLock<Chrome>; 4] = [const { OnceLock::new() }; 4];
     let increased = increased();
-    CHROMES[usize::from(dark) * 2 + usize::from(increased)].get_or_init(|| chrome_in(dark, increased))
+    CHROMES[usize::from(dark) * 2 + usize::from(increased)]
+        .get_or_init(|| chrome_in(dark, increased))
 }
 
 fn chrome_in(dark: bool, increased: bool) -> Chrome {
@@ -160,7 +161,10 @@ fn chrome_in(dark: bool, increased: bool) -> Chrome {
 }
 
 pub fn status_color(entry: &str, dark: bool) -> Hsla {
-    let status = look().status.as_ref().expect("the clean look has a status map");
+    let status = look()
+        .status
+        .as_ref()
+        .expect("the clean look has a status map");
     let entry = look::STATES
         .into_iter()
         .find(|state| *state == entry)
@@ -460,7 +464,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn increase_contrast_draws_the_secondary_ink_and_the_lists_edge_in_the_primary_ink_and_a_3_pt_ring() {
+    fn increase_contrast_draws_the_secondary_ink_and_the_lists_edge_in_the_primary_ink_and_a_3_pt_ring(
+    ) {
         for dark in [false, true] {
             let (plain, more) = (chrome_in(dark, false), chrome_in(dark, true));
             assert_ne!(plain.ink_secondary, plain.ink_primary);
