@@ -1429,6 +1429,11 @@
       "file": "tiles.md",
       "name": "tiles",
       "title": "Tiles: an atlas tile set's cells by number, and the mode that shows them"
+    },
+    {
+      "file": "lesson.md",
+      "name": "lesson",
+      "title": "A 3D lesson: props from builders, a look, timing, shots and taps"
     }
   ],
   "batches": {

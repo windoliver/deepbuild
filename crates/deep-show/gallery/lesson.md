@@ -1,0 +1,49 @@
+# A 3D lesson: a scene that plays its story and answers taps
+
+A lesson is one document: 3D props built from builders, 2D text and cards over them, a look, timing, camera shots and controls. Build it from these parts, by hand, and present it with deep_show; every refusal names a path and its fix.
+
+## Props
+
+- Build each prop from a builder, never from boxes standing in for it: `lathe@1` for a jar, mug, battery or balloon (an `outline` of `[radius, height]` points), `tube@1` for a frame, a handle or a string (`path`, `radius`), `coil@1` for a spring, `slab@1` for a shelf, a page or a card, `extrude@1` for a profile.
+- A thin `tube@1` under about 5 mm across vanishes at a desk view: give steam or wisps a radius of 0.006 to 0.012 m, alpha 0.35 to 0.5.
+- A part you cut open with `cutaway@1` shows its `cap` role only where it cuts solid material: model it as a closed outline, not a thin hollow shell. `applies_to` names an item, a collection or a parent; a glass part under the cut keeps its own shading.
+- `material@1 pattern: "wood"` rings run around the part's own height (Y), about 11 cm apart times `pattern_scale`: lay a plank's height along its length, or raise `pattern_scale`.
+- Hinged or turning parts (a page, a lid, a crank): a top-level `assemblies` entry `{"motion": {"kind": "turn", "axis": [0, 0, 1], "pivot": [x, y, z], "range": [0, 90]}, "value": 0}`, the parts `parent: "<assembly>"`, and a channel on `assemblies/<id>/value` in degrees. Never key a part's `at/rot` for this.
+- Text on a face: `inset@1` with `face: "<item>#front|back|left|right|top|bottom"` (and `#side` on a slab). Text on the outside of a turned board: turn it `at.rot: [180, 0, 0]` and put the inset on `#bottom`. At most 8 projected insets show in one view.
+
+## The look
+
+- A look is an asset, never fields in the document: `look` takes only `asset` and `theme`. Start from a copy of a shipped look file (`clean.json`, `notebook_pencil.json`, `chalk.json`, `dark_math.json`, in DeepBuild's `crates/deep-canvas-marks/looks/`), give the copy a new `id`, store it with deep_evidence (it answers the sha256), and name it `look: {"asset": "<id>@1"}` with `assets: {"<id>": {"sha256": …, "license": …}}`. A look needs `palette`, `roles` with `ground` and `ink`, and its `fonts` as the shipped files list them; a refusal names the field inside it as `look/asset/<path>`.
+- A look may add its own roles (`card`, `bar`, …) in `palette` and `roles`; a colour with alpha (`#rrggbbaa`) draws over what is behind it, for cards and a control bar.
+- Ink lines over the whole frame: the look's `edges: {"role": "ink", "width": 1, "angle": 30}`. On some items only: leave `edges` off and give those items' `material@1` `ink: {"role": "ink", "weight": 1}`; it outlines built and blended meshes too.
+- Pencil hatching: the look's `basis: "drawing"` and a `fills` entry of kind `hatch` (it takes `angle, gap, width, cross, follow, by_tone, stipple, min_width`); an item takes it as `paint.fill: {"fill": "<name>", "role": "ink"}`. `by_tone` is a list of bands, darkest first, each `{"below": <tone 0..1>, "passes": <n>, "cross": <bool>}`.
+- Glow: the glowing part's `material@1 emission` (fully saturated, `base_color` dark) and the look's `bloom: {"radius": 0.85, "intensity": 0.5}` with no `threshold`. `emission_strength` is in nits under the camera's exposure: a face reads full at about 1.2 × 2^EV100 nits (about 3000 at exposure 11.3, about 30 at EV100 4.6); stay under about 1.5 times that. A `light.point@1` beside it, in its colour, tints what is around it. Never use `unlit` for glow.
+- `sky@1 ambient_top` and `ambient_low` are linear radiance under the exposure: about 30 to 40 a channel is a soft room fill at EV100 near 5.
+- Fonts: text@1 `font` is `body` (Inter, any weight), `mono`, `math`, `serif` (Source Serif 4, Regular only: a bold heading is `body`) or `hand` (Caveat); `style: "italic"` slants it. A glyph a face lacks is set in the look's `fallback` faces: add `body` for subscripts, or use `runs` with `size` and `shift`.
+- The bundled faces hold no UI pictograms: draw icons from `rect@1`, `circle@1` and `path@1` (`d` takes SVG arcs, so an ellipse is two arcs).
+- Each shipped status colour stays 3:1 against `ground` and 4.5:1 against `ink` or `ground`; a refusal names the state (`look/asset/status/<state>`): darken it in the look's `status` map.
+
+## Timing
+
+- Keyed channels: `{"target": "<path>", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0, "interp": {"ease": {"name": "in_out_cubic"}}}, "k1": {"t": "2s", "value": 1}}}` on `items/<id>/at/pos/1`, `items/<id>/adjust/opacity`, `items/<group>/params/opacity`, `items/<material>/params/emission_strength`, `data/<name>` or `assemblies/<id>/value`.
+- Text that fades in and out in order: a `cues@1` item and `"packs": ["deepbuild/verbs@1.0.0"]` at the top level; cues run one after another (`when: after`, `with` or `at`), so you never compute key times. A `fade_in`'s targets read 0 before its cue.
+- Fade a cluster with a `group@1` parent: a channel on `items/<group>/params/opacity` fades every child, 2D and 3D. A `frame@1`'s opacity does not.
+- Words that change: a `data` entry `{"source": "story", "value": "first"}`, an `enum` channel on `data/<name>` whose keys hold the strings, and a text `template: "{data/<name>}"`; it works inside `inset@1.content` too. A number: an `f32` channel the same way, shown as `"{data/<name>} J"`.
+- A driver reads time through a var: `"vars": {"tt": "time"}`, then `"expr": "min(1, max(0, (tt - 1.6) / 0.8))"`.
+- Loop the piece with `transport.loop: "wrap"`.
+
+## Camera
+
+- Top-level `shots`: `{"start": "0s", "end": "6s", "camera": "cam", "move": "push", "frame": {"keep": ["<item>"]}}`, later ones with `"join": {"glide": {"span": "0.8s"}}`. Moves: hold, push, pull, pan, orbit. Where framing from items won't do, give the shot `target` and `orbit: {azimuth, elevation, distance}`.
+- deep_show with no document and `camera: "<camera id>"` draws through that camera even while shots pose another; `t` picks the moment, `sheet: {"views": [...]}` several at once.
+
+## Taps
+
+- A toggle: a `controls` entry `{"kind": "toggle", "class": "document", "label": "Tap the battery", "role": "switch", "default": false, "targets": {"battery": "battery"}}` with `requires.modules.input: "^1"`; tapping the item flips `controls/<id>/value`.
+- Show the tap with a driver: `{"target": "items/<material>/params/emission_strength", "expr": "v*30", "vars": {"v": "controls/<id>/value"}, "range": [0, 30]}`. A number a story sets and a tap raises: an `f32` channel on `data/j`, and a driver `{"target": "data/jj", "expr": "max(j, 120*v)", "vars": {"j": "data/j", "v": "controls/<id>/value"}}` shown as `"{data/jj} J"`. Words that change on a tap: one text per state, each faded by a driver on its `adjust.opacity`.
+- Check a tap: send the document with that control's `default: true`, look at the snapshot at the same t, and send it back with `default: false`.
+
+## Reading a reply
+
+- A 3D reply's `hidden` lists see-through parts (blended glass, liquids, steam) because they write no object ID; they still draw. Judge them from the snapshot.
+- A patch's `set` reaches `items/<id>/adjust` whole or one field. Channels, drivers, shots and assets are not items: change them with a whole-document send.

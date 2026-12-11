@@ -183,6 +183,7 @@ const INSTALLED: &[(&str, &str)] = &[
     ),
     ("logic.md", include_str!("../gallery/logic.md")),
     ("tiles.md", include_str!("../gallery/tiles.md")),
+    ("lesson.md", include_str!("../gallery/lesson.md")),
     // #548: logic@1's example, and its program's source.
     (
         "logic-counter.json",
@@ -347,8 +348,7 @@ pub(crate) struct Ladder {
 pub(crate) struct Corpus {
     dir: Option<PathBuf>,
     pub(crate) examples: Vec<Example>,
-    /// `(name, title, file)`.
-    guides: Vec<(String, String, String)>,
+    pub(crate) guides: Vec<(String, String, String)>,
     pub(crate) batches: Value,
 }
 

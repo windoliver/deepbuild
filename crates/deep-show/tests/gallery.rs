@@ -78,3 +78,55 @@ fn every_gallery_example_presents_with_no_error() {
         assert_eq!(shown["outcome"], json!("presented"), "{file}: {shown}");
     }
 }
+
+#[test]
+fn the_first_listing_page_names_every_installed_guide_and_read_answers_each() {
+    let index: Value = serde_json::from_slice(
+        &std::fs::read(gallery().join("gallery.json")).expect("the gallery index"),
+    )
+    .expect("JSON");
+    let names: Vec<&str> = index["guides"]
+        .as_array()
+        .expect("guides")
+        .iter()
+        .filter_map(|g| g["name"].as_str())
+        .collect();
+    assert!(names.contains(&"lesson"));
+    let mut calls = vec![json!({"call": "deep_kinds", "op": "list"})];
+    calls.extend(
+        names
+            .iter()
+            .map(|n| json!({"call": "deep_kinds", "op": "read", "guide": n})),
+    );
+    let evidence = std::env::temp_dir().join(format!("deep-show-guides-{}", std::process::id()));
+    let scenario = json!({
+        "evidence": evidence,
+        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
+        "panels": {"p1": {"rect": [0, 0, 1280, 800]}},
+        "docs": {},
+        "calls": calls,
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-show starts");
+    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
+    let out = child.wait_with_output().expect("deep-show exits");
+    let _ = std::fs::remove_dir_all(&evidence);
+    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    let replies = answer["replies"].as_array().expect("replies");
+    let listed: Vec<&str> = replies[0]["guides"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the first page lists the guides: {}", replies[0]))
+        .iter()
+        .filter_map(|g| g["name"].as_str())
+        .collect();
+    assert_eq!(listed, names);
+    for (name, reply) in names.iter().zip(&replies[1..]) {
+        let text = reply["text"].as_str().unwrap_or_default();
+        assert!(!text.is_empty(), "read answers guide {name}: {reply}");
+    }
+}

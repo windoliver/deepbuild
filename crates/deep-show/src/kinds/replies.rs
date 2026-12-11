@@ -368,6 +368,7 @@ impl Hub<'_> {
         // page they took a small room (#2896) whole, so each page held one entry.
         if (row0, entry0) == (0, 0) {
             out["packs"] = self.packs_listed();
+            out["guides"] = self.guides_listed();
         } else if let Some(o) = out.as_object_mut() {
             o.remove("modules");
             o.remove("interfaces");
@@ -424,6 +425,14 @@ impl Hub<'_> {
             out["next"] = json!(n);
         }
         out
+    }
+
+    pub(super) fn guides_listed(&self) -> Value {
+        let guides = self.corpus().map(|c| c.guides).unwrap_or_default();
+        guides
+            .into_iter()
+            .map(|(name, title, _)| json!({"name": name, "title": title}))
+            .collect()
     }
 
     /// The packs installed here (#1720), each with its version and origin, its recipes and the

@@ -86,7 +86,7 @@
   "crates/deep-show/src/jobs.rs": 10,
   "crates/deep-show/src/joins.rs": 47,
   "crates/deep-show/src/kept.rs": 38,
-  "crates/deep-show/src/kinds.rs": 133,
+  "crates/deep-show/src/kinds.rs": 132,
   "crates/deep-show/src/kinds/replies.rs": 43,
   "crates/deep-show/src/kinds/tests.rs": 7,
   "crates/deep-show/src/kinds_word.rs": 8,
