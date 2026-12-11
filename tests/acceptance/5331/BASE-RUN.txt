@@ -1,0 +1,37 @@
+Issue: #5331
+Base: 5f49cd7ce3 (main ded4ab3592 with #4445's e2a068bfa9 merged)
+Result: INCONCLUSIVE, not run. The suite never started at the base: two test-grant waits of 30 minutes each ended
+  with no grant, and by AGENTS.md no grant in the wait means not run, never run bare. No failure was observed, so this
+  is not a BASE-FAILURE.txt.
+
+Built first in the checkout, each under scripts/lease, each exit 0, with the checkout's own target/:
+  npm ci; npm run build --workspaces; cargo build --locked -q -p deep-hook
+Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/5331/tsconfig.json, exit 0.
+Date: 2026-12-11  macOS 27.2  Node v26.14.0
+
+Command, run twice:
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5331
+Its output, both times:
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+The throttle's log (~/.deepbuild/throttle/log) for this checkout's two test requests:
+  2026-12-11T08:38:04.700Z timeout test, waited 1800082 ms
+  2026-12-11T09:08:11.331Z timeout test, waited 1800036 ms
+Why no grant came, read once from the throttle's log and table after the second timeout: the test class admits 2 at a
+  time; the log's blocker lists name a test grant held since 2026-12-11T01:18:44Z by another checkout's soak run
+  (--wait 240 --hold 560), and just after 09:08 UTC the table held both test grants with 29 test requests queued.
+
+Expected at the base, read from the source and not observed: crates/deep-hook/src/actions.rs answers resources/list
+with deep://codes/<code> only, and resources/read of any other URI with -32002 "No resource <uri>; the codes' pages
+are ...". deep mcp in the same folder lists and reads deep://llms.txt, deep://guides/canvas, film, game, app-drive and
+hosts, and deep://examples/figure2d, scene3d, physics, motion and play. So:
+  #5331.384fc3b9 should fail at its last assertion: deep-hook's sorted deep:// list lacks those eleven URIs.
+  #5331.658f2bfb should fail at its last assertion: its list of differing URIs names all eleven, each with
+    deep-hook's -32002 reply.
+The first run with a grant (the implementation's proof run, or this job again) records the observed failure.
+
+Twins: each lines.json was laid on crates/deep-hook/src/actions.rs at this base by a script that matches its find
+lines as scripts/proof-runs.mjs does (one place each: line 683), and cargo check --locked -p deep-hook passed with each
+laid ("Checking deep-hook", "Finished", exit 0, no warning beyond the workspace's unused fontdb patch); actions.rs was
+then restored. Neither twin was run against the tests, which needs the same test grant.

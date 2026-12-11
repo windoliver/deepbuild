@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: resources.test.ts starts the built target/debug/deep-hook mcp and the built deep mcp (packages/cli/dist) as children in a temp home and folder, so it needs cargo build -p deep-hook and npm run build --workspaces first", "timed": [], "slow": [] }
