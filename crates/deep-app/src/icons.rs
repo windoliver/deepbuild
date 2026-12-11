@@ -60,12 +60,12 @@ pub fn planted_18(color: Hsla) -> Option<Svg> {
 
 /// The status mark for a status-map entry: its drawn glyph in the mark's slot, tinted in the entry's color, turned
 /// `turns` quarter turns, as a working mark turns at each event (#2021).
-pub fn mark(entry: &str, turns: usize) -> Div {
-    mark_at(entry, sizes().mark, turns)
+pub fn mark(entry: &str, turns: usize, dark: bool) -> Div {
+    mark_at(entry, sizes().mark, turns, dark)
 }
 
 /// [`mark`] drawn `size` on a side, as a contact sheet enlarges it.
-pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize) -> Div {
+pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize, dark: bool) -> Div {
     let entry = look::STATES
         .into_iter()
         .find(|state| *state == entry)
@@ -89,7 +89,7 @@ pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize) -> Div {
     let drawn = svg()
         .data(&bytes(Drawing::Mark(shape)))
         .size(size)
-        .text_color(rgb(states::color(entry)));
+        .text_color(crate::chrome::status_color(entry, dark));
     slot.child(if turns == 0 {
         drawn
     } else {
