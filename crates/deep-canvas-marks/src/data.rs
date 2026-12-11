@@ -835,15 +835,15 @@ fn encoded(
     Ok(props)
 }
 
-/// Row `i`'s value of a property, through its scale.
 fn prop_number(props: &Props, rows: &Rows, prop: &str, i: usize) -> Option<f64> {
-    match props.get(prop)? {
-        Encoded::Column { column, scale } => {
+    match props.get(prop) {
+        Some(Encoded::Column { column, scale }) => {
             let v = rows.columns.get(column)?.number(i)?;
             Some(scale.as_ref().map_or(v, |s| s.map(v)))
         }
-        Encoded::Const(v) => v.as_f64(),
-        Encoded::Matrix { .. } => None,
+        Some(Encoded::Const(v)) => v.as_f64(),
+        Some(Encoded::Matrix { .. }) => None,
+        None => rows.columns.get(prop)?.number(i),
     }
 }
 

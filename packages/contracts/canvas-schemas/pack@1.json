@@ -137,6 +137,23 @@
         "required": ["exports", "fixtures", "planted", "digest"]
       }
     },
+    "programs": {
+      "$comment": "#413: each whole logic program, name@version, carried as data and admitted once its fixtures pass (Pack: programs).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "asset": { "type": "string" },
+          "links": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "asset": { "type": "string" } }, "required": ["name", "asset"] } },
+          "reads": { "type": "object", "additionalProperties": { "type": "string", "enum": ["control", "array"], "x-closure": { "closed": "record", "reopens_if": "a program reads something other than a control or a logic array", "mark": "exhaustive" } } },
+          "writes": { "type": "object" },
+          "emits": { "type": "object" },
+          "budget": { "type": "object" },
+          "fixtures": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["asset", "fixtures"]
+      }
+    },
     "layouts": {
       "type": "object",
       "additionalProperties": {
@@ -352,7 +369,7 @@
       "properties": {
         "op": {
           "type": "string",
-          "enum": ["mark", "item", "builder", "recipe", "cue", "shot", "marker", "strip", "transition", "driver", "place", "value"],
+          "enum": ["mark", "item", "builder", "recipe", "cue", "shot", "marker", "strip", "transition", "driver", "place", "value", "control", "logic"],
           "x-closure": {
             "closed": "record",
             "reopens_if": "a core release that adds a map the document holds",
@@ -368,7 +385,11 @@
         "when": {},
         "channels": { "type": "object" },
         "parent": {},
-        "adjust": {}
+        "adjust": {},
+        "program": { "type": "string" },
+        "reads": { "type": "object", "additionalProperties": { "type": "string" } },
+        "step_rate": { "type": "number" },
+        "clock": { "type": "string", "enum": ["fixed", "on_input"], "x-closure": { "closed": "determinism", "reopens_if": "never: a logic item steps on a fixed clock or on input, so a replay steps it the same", "mark": "exhaustive" } }
       },
       "required": ["op"],
       "additionalProperties": false

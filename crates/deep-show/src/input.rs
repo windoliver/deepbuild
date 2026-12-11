@@ -438,6 +438,7 @@ impl Hub<'_> {
         let Some((doc, _)) = self.panel_document(panel) else {
             return refused("not_presented");
         };
+        let doc = self.with_derived_controls(panel, doc);
         if matches!(event, Event::Pad) && g.synthetic {
             return json!({"serial": null, "appended": []});
         }
