@@ -401,9 +401,10 @@ version = "1"
 features = ["derive"]
 optional = true
 
+# DeepBuild patch (windoliver/deepbuild#4980): the downcast-rs wayland-backend uses; its std gives DowncastSync.
 [dependencies.downcast-rs]
-version = "2"
-features = ["sync"]
+version = "1.2"
+features = ["std"]
 optional = true
 default-features = false
 
