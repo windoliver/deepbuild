@@ -525,6 +525,7 @@ pub enum Planted {
     TwoCallsOnOneDocument,
     CheckBesidePatch,
     BesidePanics,
+    StatusColorsInDark,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -965,6 +966,11 @@ impl<'a> Hub<'a> {
             vias: BTreeMap::new(),
             shapings: HashMap::new(),
         };
+        if scenario.planted == Some(Planted::StatusColorsInDark) {
+            if let Some(s) = hub.look.status.as_mut() {
+                s.dark = s.colors.clone();
+            }
+        }
         deep_text::cache::record();
         // The store's packs, each checked once here and never on a document's open: a pack the
         // others require first, so its kit finds what it builds on (#142).

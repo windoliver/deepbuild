@@ -1457,6 +1457,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
                 "beside_panics" => Planted::BesidePanics,
+                "status_colors_in_dark" => Planted::StatusColorsInDark,
                 other => terminal::planted(other)?,
             }),
         },

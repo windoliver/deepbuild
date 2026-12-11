@@ -1397,8 +1397,15 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 Some(Value::String(p)) if p == "decoder_ignores_orientation" => {
                     (false, false, false)
                 }
+                Some(Value::String(p)) if p == "status_colors_in_dark" => (false, false, false),
                 Some(_) => return None,
             };
+            let mut look = look;
+            if input.get("planted").and_then(Value::as_str) == Some("status_colors_in_dark") {
+                if let Some(s) = look.status.as_mut() {
+                    s.dark = s.colors.clone();
+                }
+            }
             Request::Render {
                 out: input.get("out")?.as_str()?.to_string(),
                 doc: doc(input.get("doc"))?,
