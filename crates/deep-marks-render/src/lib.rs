@@ -706,6 +706,29 @@ fn look_answer(look: &Look, def: Value) -> Value {
            "contrast": contrast})
 }
 
+fn under_more_contrast(mut look: Look) -> Look {
+    let Some(increased) = look.increased.clone() else {
+        return look;
+    };
+    for (palette, alpha) in [
+        (&mut look.light, &mut look.light_alpha),
+        (&mut look.dark, &mut look.dark_alpha),
+    ] {
+        for (role, drawn) in &increased.roles {
+            let opaque = palette.get(drawn).copied();
+            let blended = alpha.get(drawn).copied();
+            palette.remove(role);
+            alpha.remove(role);
+            if let Some(color) = opaque {
+                palette.insert(role.clone(), color);
+            } else if let Some(color) = blended {
+                alpha.insert(role.clone(), color);
+            }
+        }
+    }
+    look
+}
+
 /// A document the check refuses, as a drawing command answers it: the first error's code.
 fn refused_by_check(checked: &Value) -> Option<Value> {
     if checked["ok"] == json!(true) {
@@ -761,6 +784,33 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     } else {
         look::Distance::WhereStatusShows
     };
+    if command == "look" {
+        let more = match input.get("contrast").map(Value::as_str) {
+            None => false,
+            Some(Some("more")) => true,
+            Some(_) => return None,
+        };
+        let mut value = input.get("look").cloned();
+        if input.get("planted").and_then(Value::as_str) == Some("ignores_increase_contrast") {
+            if let Some(Value::String(id)) = &value {
+                value = look::shipped(id);
+            }
+            if let Some(Value::Object(def)) = &mut value {
+                def.remove("increase_contrast");
+            }
+        }
+        let (found, def) = match look(value.as_ref(), at)? {
+            Ok(found) => found,
+            Err(refusal) => return Some(Answer::Now(refusal.to_json())),
+        };
+        if more {
+            if let Err(refusal) = look::increased_contrast(&found) {
+                return Some(Answer::Now(refusal.to_json()));
+            }
+        }
+        let found = if more { under_more_contrast(found) } else { found };
+        return Some(Answer::Now(look_answer(&found, def)));
+    }
     let look = match (command, input.get("look")) {
         ("check" | "geometry" | "path", None) => None,
         (_, value) => match look(value, at)? {
@@ -768,10 +818,6 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             Err(refusal) => return Some(Answer::Now(refusal.to_json())),
         },
     };
-    if command == "look" {
-        let (look, def) = look?;
-        return Some(Answer::Now(look_answer(&look, def)));
-    }
     let skips = import_twin(input);
     let near = distance_0_03(input);
     let unwrapped = input.get("planted").and_then(Value::as_str) == Some("parallax_without_modulo");

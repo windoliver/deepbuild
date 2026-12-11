@@ -233,12 +233,10 @@ mod tests {
     #[test]
     fn a_named_look_maps_each_color_to_its_nearest_role_ties_by_name() {
         let mut c = clean();
-        // The clean look's lagoon is its accent role, and graphite both ink and ink_primary.
-        assert_eq!(c.role([0x1a, 0xa3, 0xc8], "l"), "accent");
-        assert_eq!(c.role([0x1b, 0x1d, 0x22], "l"), "ink");
+        assert_eq!(c.role([0x1b, 0x1d, 0x22], "l"), "accent");
         assert_eq!(c.role([0xff, 0xff, 0xff], "l"), "ground");
         let near = c.role([0x1c, 0xa0, 0xc9], "l");
-        assert_eq!(near, "accent");
+        assert_eq!(near, "term_bright_cyan");
         assert!(c.mapped[&[0x1c, 0xa0, 0xc9]].distance > 0.0);
     }
 

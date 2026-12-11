@@ -15,8 +15,8 @@ mod cutout;
 
 use serde_json::{json, Value};
 
-/// The transcoder a block map's key names.
-pub const TRANSCODER: &str = "basisu 0.1.0";
+/// The transcoder a block map's key names: the basisu the lock file pins (#1996, build.rs).
+pub const TRANSCODER: &str = concat!("basisu ", env!("DEEP_BASISU_VERSION"));
 
 /// What a map is for: its role decides its format and how its texels decode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

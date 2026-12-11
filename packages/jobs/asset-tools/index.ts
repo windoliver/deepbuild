@@ -394,6 +394,7 @@ export default async function (deep: any): Promise<void> {
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
     output_checks: ['data.derived'],
+    delta: { table: 'changed_rows' },
     qualification: {
       fixtures: [{
         name: 'sites-by-region',
