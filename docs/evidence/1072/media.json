@@ -1,0 +1,26 @@
+[
+  {
+    "name": "input_01_greenhouse-step600-spark.png",
+    "bytes": 1603,
+    "sha256": "ca6880d01595c76d10c6efe5cdf81be25f21c7edf0006b98cbc42f21de51b840",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  },
+  {
+    "name": "input_02_safe-step600-spark.png",
+    "bytes": 5759,
+    "sha256": "3e8011f3a91f0ed8c5231b5d8f0d98415af4bfb80a56709ad8bde4ea470cb64d",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  },
+  {
+    "name": "input_03_rover-step600-spark.png",
+    "bytes": 6178,
+    "sha256": "c9d01671971bbe26c85f4719b188395e38912aaade7c3d8e86fdd67ca1a4aa08",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  },
+  {
+    "name": "input_04_signal-step600-spark.png",
+    "bytes": 6750,
+    "sha256": "f0783884e3255dda5a35c0a2a6fdb669152ac93b3970e9cb9b9d167addc5409d",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  }
+]
