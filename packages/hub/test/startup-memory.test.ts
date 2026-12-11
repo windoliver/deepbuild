@@ -160,6 +160,22 @@ console.log(JSON.stringify(read));`;
   expect(peaked / 2 ** 20, `the process's peak rose by ${(peaked / 2 ** 20).toFixed(1)} MB over ${rows} packs`).toBeLessThan(16);
 }, 60_000);
 
+it("the children's thread loads no module but its own and Node's to run a child", () => {
+  const file = fileURLToPath(new URL('../dist/children-worker.js', import.meta.url));
+  const log = join(dir, 'children-loads.log');
+  const script = `import { Worker } from 'node:worker_threads';
+const worker = new Worker(new URL(${JSON.stringify(pathToFileURL(file).href)}), { execArgv: ['--import=${pathToFileURL(LOADS).href}'] });
+const ran = await new Promise((resolve) => { worker.once('message', resolve); worker.postMessage({ n: 1, file: 'true', args: [], options: {} }); });
+await worker.terminate();
+console.log(JSON.stringify({ error: ran.result.error }));`;
+  const ran = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, DEEP_TEST_LOADS: log } });
+  expect(ran.status, ran.stderr).toBe(0);
+  expect((JSON.parse(ran.stdout) as { error: unknown }).error, 'the thread ran its child').toBeNull();
+  const urls = loaded(log).map((l) => l.url);
+  expect(urls, 'the thread loaded its own module').toContain(pathToFileURL(file).href);
+  expect(urls.filter((url) => !url.startsWith('node:') && url !== pathToFileURL(file).href).map((url) => url.replace(/^.*\/(packages|node_modules)\//, '$1/'))).toEqual([]);
+}, 60_000);
+
 it("the collection a thread makes once started gives the start's garbage back", () => {
   // A heap as a start leaves it: most of what was made is garbage, spread among what stays.
   const script = `import { shedStartup } from ${JSON.stringify(SETTLE)};
