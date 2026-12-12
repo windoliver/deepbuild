@@ -22,7 +22,7 @@ export interface LiveOptions {
   now(): number;
   check(kind: string, spec: Obj): Promise<{ outcome: string; failures: { message: string }[] } | undefined>;
 }
-interface Template { per_minute: number; size: [number, number]; fallback: string; rules: string[]; safety: string; cap: Cap | null; text: string }
+interface Template { per_minute: number; size: [number, number]; fallback: string; rules: string[]; palette: unknown; safety: string; cap: Cap | null; text: string }
 interface Asked { request: number; template: string; prompt: string; state: State | null; sha256: string | null; step: number | null; rule: string | null; safety?: Obj }
 
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
@@ -67,9 +67,11 @@ function templatesOf(piece: Obj): Map<string, Template> {
     const params = obj(obj(item).params);
     for (const [name, t] of Object.entries(obj(params.live ?? obj(item).live))) {
       const o = obj(t);
+      const rules = Array.isArray(o.rules) ? o.rules.map((rule) => rule === 'live.palette' ? 'drawing.palette' : String(rule)) : [];
+      if (o.palette !== undefined && !rules.includes('drawing.palette')) rules.unshift('drawing.palette');
       out.set(name, {
         per_minute: Number(o.per_minute), size: o.size as [number, number], fallback: String(o.fallback),
-        rules: Array.isArray(o.rules) ? o.rules.map(String) : [], safety: typeof o.safety === 'string' ? o.safety : 'none',
+        rules, palette: o.palette, safety: typeof o.safety === 'string' ? o.safety : 'none',
         cap: o.cap === undefined ? null : obj(o.cap) as Cap, text: sha256(canonicalize(o as JsonValue)),
       });
     }
@@ -133,9 +135,12 @@ export class LivePlay {
   private async judge(name: string, t: Template, prompt: string, drawn: Answer): Promise<Answer> {
     if (drawn.state !== 'ready') return drawn;
     const png = readFileSync(join(this.o.evidence(), drawn.sha256!.slice(0, 2), drawn.sha256!.slice(2))).toString('base64');
-    const run = (kind: string) => this.o.check(kind, { kind, ...CHECK, outputs: { 'frame.0': png }, job: { params: { template: name, prompt, size: t.size } } }).catch(() => undefined);
+    const run = (kind: string) => {
+      const params = { template: name, prompt, size: t.size, ...(kind === 'drawing.palette' && { palette: t.palette }) };
+      return this.o.check(kind, { kind, ...CHECK, outputs: { 'frame.0': png }, job: { params } }).catch(() => undefined);
+    };
     for (const kind of t.rules) {
-      if ((await run(kind))?.outcome !== 'passed') return { ...refused(kind), ...(drawn.cost && { cost: drawn.cost }) };
+      if ((await run(kind))?.outcome !== 'passed') return { ...refused(kind === 'drawing.palette' ? 'live.palette' : kind), ...(drawn.cost && { cost: drawn.cost }) };
     }
     if (t.safety === 'none') return drawn;
     const ran = await run(t.safety);
@@ -144,7 +149,7 @@ export class LivePlay {
   }
 
   private ask(model: string, tool: string, template: string, t: Template, prompt: string, request: number, spend: Spend, shown: (a: Answer) => void): Promise<Answer> {
-    const key = sha256(JSON.stringify([model, t.size, prompt, t.rules, t.safety]));
+    const key = sha256(JSON.stringify([model, t.size, prompt, t.rules, t.palette, t.safety]));
     const kept = this.answers.get(key);
     if (kept && this.o.plant() !== 'live-no-reuse') return kept.then(({ cost: _spent, ...a }) => a);
     if (spend.capped(template, t.text, t.cap)) return Promise.resolve(refused('live.cap'));
