@@ -20,6 +20,13 @@
       "reason": "retired by #2373: the provider's frames are filled discs on transparency, so no frame holds a run of equal pixels shorter than 2 px (the shortest is 3); since #2373 the drawing's pixel.grid output check fails them with pixel.mixed_size naming frame.0 frame 1, and the drawing isn't done, which the test fails on, not on the snap to the palette and alpha; #5428 redrafts its criterion with frames holding a 1 px run",
       "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/195/jobs/ac3-transitions.test.ts › AC3 #195.7f0820ce tiles.transitions and tiles.coverage › AC3 #195.7f0820ce with corners_and_sides from floor, wall and water it makes the 47 masks for each of the three pairs, each cut from the pair's two bases, and tiles.coverage passes",
+      "note": "",
+      "reason": "The original #195 AC3 square case fixes mask 255 to terrain b and every pixel to base b. #5486 requires terrain a surrounded by b. Both blind redrafts failed on mask 255 at 0dbc7c840a and passed on the change. This case still runs as LISTED. The other three cases run as before.",
+      "approval": "Both independent redrafts agree under the Dogfooding rule. The maintainer reviews this entry at merge under #3850.",
+      "redraft": "tests/acceptance/195-redraft-5486-b/"
     }
   ]
 }

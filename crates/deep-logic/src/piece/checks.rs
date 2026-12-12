@@ -40,6 +40,7 @@ pub(super) struct Declared {
     circuit: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
+    live: Option<Value>,
 }
 
 pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared, Refused> {
@@ -81,6 +82,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "circuit",
             "behave",
             "source",
+            "live",
         ]
         .contains(&k.as_str())
         {
@@ -377,6 +379,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
         given: Value::Object(params.clone()).to_string(),
+        live: params.get("live").cloned(),
     })
 }
 
@@ -942,6 +945,7 @@ pub fn check_in(
     };
     let (controls, decls, machine) = declarations(piece)?;
     let mut items = Vec::new();
+    let (asks, mut templates) = (crate::pictures::Asks::default(), Vec::new());
     for (idx, (id, d)) in decls.iter().enumerate() {
         let missing = |what: &str, sha: &str| {
             logic_refused(
@@ -1005,6 +1009,15 @@ pub fn check_in(
                 })?)
             }
         };
+        let live =
+            crate::pictures::templates(d.live.as_ref(), &|sha| asset(sha).is_some(), &sources)
+                .map_err(|r| logic_refused(id, r))?;
+        if let Some(r) = crate::pictures::refused_in(id, &live, d.seats, &d.services, planted) {
+            return Err(logic_refused(id, vec![r]));
+        }
+        let services =
+            &crate::pictures::bound(id, services, &d.services, &live, d.step, &asks, planted);
+        templates.extend(live);
         let (synced, between, sync_refused) = crate::services::synced(&d.services, services);
         let admitted: Vec<&str> = synced.iter().map(|s| s.service.name.as_str()).collect();
         // sandbox@1's check and rewrite in the role logic (#238): the only bytes that reach the engine.
@@ -1402,6 +1415,7 @@ pub fn check_in(
         None | Some(Value::Null) => None,
         Some(r) => Some(rewind_of(r, &items)?),
     };
+    let pictures = crate::pictures::pictures(piece, &templates, &items, asks).map_err(Refused)?;
     Ok(Piece {
         seed,
         class,
@@ -1413,6 +1427,7 @@ pub fn check_in(
         machine,
         document: hash(piece.to_string().as_bytes()),
         rewind,
+        pictures,
     })
 }
 

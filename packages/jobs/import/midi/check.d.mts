@@ -1,1 +1,1 @@
-export function onsetsHold(fileBytes: Buffer, fragmentBytes: Buffer): string | undefined;
+export function onsetsHold(fileBytes: Uint8Array, fragmentBytes: Uint8Array): string | undefined;

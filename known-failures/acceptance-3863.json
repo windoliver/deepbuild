@@ -1,6 +1,18 @@
 {
-  "failures": {
-    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)",
-    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)"
-  }
+  "skips": [
+    {
+      "id": "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded",
+      "note": "",
+      "reason": "retired by #354, whose criteria 2, 10, 11 and 12 grant a glob key with a star inside a name and match the star inside its segment, as the design's Lease paragraph says (\"A segment is a name, `*`, `**` or a name with stars inside it, each star any run of the name's characters\"); #3863's second criterion refused such a key, one of the two ways its body offered, so its two tests can never pass beside #354. The fault #3863 reported stays closed the other way: src/*.ts then src/a.ts is refused as held. tests/acceptance/3863-redraft-4116/ is the criterion's blind redraft against the Lease paragraph (#4116.3be7044e): 20 of 20 pass at main 08d10ec35, and 7 fail at their assertions with its twin star-as-plain-name, which reads src/*.ts as a plain name. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#4116, the owner's ruling in its session (2026-12-11), answering whether to retire #3863.2f53c694 under #354: \"Yes, retire it\"",
+      "redraft": "tests/acceptance/3863-redraft-4116/"
+    },
+    {
+      "id": "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded",
+      "note": "",
+      "reason": "retired by #354, whose criteria 2, 10, 11 and 12 grant a glob key with a star inside a name and match the star inside its segment, as the design's Lease paragraph says (\"A segment is a name, `*`, `**` or a name with stars inside it, each star any run of the name's characters\"); #3863's second criterion refused such a key, one of the two ways its body offered, so its two tests can never pass beside #354. The fault #3863 reported stays closed the other way: src/*.ts then src/a.ts is refused as held. tests/acceptance/3863-redraft-4116/ is the criterion's blind redraft against the Lease paragraph (#4116.3be7044e): 20 of 20 pass at main 08d10ec35, and 7 fail at their assertions with its twin star-as-plain-name, which reads src/*.ts as a plain name. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#4116, the owner's ruling in its session (2026-12-11), answering whether to retire #3863.2f53c694 under #354: \"Yes, retire it\"",
+      "redraft": "tests/acceptance/3863-redraft-4116/"
+    }
+  ]
 }

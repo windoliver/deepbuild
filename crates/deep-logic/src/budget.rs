@@ -85,6 +85,7 @@ fn fuel_of(item: &Item) -> i64 {
         machine: Vec::new(),
         document: String::new(),
         rewind: None,
+        pictures: None,
     });
     World::new(
         p,
@@ -141,6 +142,7 @@ fn frame_ns(base: &Item, n: usize, frames: i64) -> f64 {
         machine: Vec::new(),
         document: String::new(),
         rewind: None,
+        pictures: None,
     });
     let mut rec = Record::default();
     let mut w = World::new(

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks } from '../src/index.js';
+import { id as ulid } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 20, 12, 0, 0);
@@ -16,16 +17,6 @@ const ASKS = {
   deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '3d', definition: '4h' },
   default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
   fallback: ['change-owner'], fold: 5,
-};
-
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const ulid = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
 };
 
 let dir: string;

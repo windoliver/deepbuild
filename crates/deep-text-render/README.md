@@ -2,17 +2,17 @@
 
 ## What it is for
 
-`deep-text-render render`, the proof surface for canvas text (#390): JSON lines in, each a card and its labels drawn headless with GPUI's offscreen Metal renderer at scale 1, every label from the canvas's atlas through the GPUI patch's tinted mask sprite, written as a PNG with a report of what was drawn. Off macOS every line answers `unsupported_platform`. tests/acceptance/390 drives it.
+`deep-text-render render`, the proof surface for canvas text (#390): JSON lines in, each a card and its labels drawn headless with deep-shell's offscreen wgpu renderer at scale 1, each label drawn from the canvas's atlas as tinted glyphs, written as a PNG with a report of what was drawn. Off macOS every line answers `unsupported_platform`. tests/acceptance/390 drives it.
 
 ## Where new code goes
 
 - `src/main.rs`: the whole binary, request parsing and the macOS renderer.
 - Tests: `tests/frame.rs` (macOS only) drives the built binary.
-- Label drawing goes in deep-text-gpui and shaping in deep-text; this crate only renders and reports.
+- Labels are painted by `deep_shell::ui::label` and shaped by deep-text.
 
 ## What it may import
 
-A proof binary at the top of the text stack: deep-text, deep-replica (for its headless context) and deep-shell, each by crate name. Its name puts it in scripts/text-lint.mjs's scope: canvas text never goes through the shell's text system, which serves only the replica's chrome.
+The headless context comes from deep-replica. The renderer uses deep-shell, deep-fonts and deep-text. The canvas text rules in `scripts/text-lint.mjs` apply here.
 
 ## Deviations
 

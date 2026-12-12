@@ -13,7 +13,7 @@ The sheet canvas module (issue #394, `sheet@1`): a taste call's candidates on a 
 
 ## What it may import
 
-A canvas module crate. It reaches the core through `deep-canvas` and marks through `deep-canvas-marks`, by crate name only, and uses third-party crates listed in `lint/canvas/crates.json`. Its name puts it under `scripts/canvas-lint.mjs`: the ΔE a check reads is f64 through deep-canvas's color and ops modules. No GPU crate, no app.
+A canvas module crate. It reaches the core through `deep-canvas`, marks through `deep-canvas-marks` and the bundled font reader through `deep-fonts` in its binary, by crate name only, and uses third-party crates listed in `lint/canvas/crates.json`. Its name puts it under `scripts/canvas-lint.mjs`: the ΔE a check reads is f64 through deep-canvas's color and ops modules. No GPU crate, no app.
 
 ## Deviations
 
