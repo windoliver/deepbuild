@@ -1353,7 +1353,7 @@ impl<'a> Hub<'a> {
 
     /// The bytes of every asset a lowered document's items name by hash that the evidence store
     /// holds, in base64 by hash (#453).
-    fn assets_of(&self, lowered: &Value) -> Value {
+    pub(crate) fn assets_of(&self, lowered: &Value) -> Value {
         let mut out = Map::new();
         for item in lowered
             .get("items")

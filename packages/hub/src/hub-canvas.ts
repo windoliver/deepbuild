@@ -577,6 +577,11 @@ export class HubCanvas {
     return this.canvasCall(call);
   }
 
+  async presentAgain(doc: string): Promise<void> {
+    const again = (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale: this.appScale })).presented;
+    if (again) this.present({ doc: again.doc, rev: again.rev, rect: again.rect, scale: again.scale, layers: again.layers, session: this.presented.get(doc)?.revision.session ?? null });
+  }
+
   /** A revision for the app to draw: its document's newest, and one more an open app takes. */
   private present(revision: Obj): void {
     if (!this.appOpen()) {

@@ -49,7 +49,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 33] = [
+const PARAMS: [(&str, &str); 35] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -98,6 +98,11 @@ const PARAMS: [(&str, &str); 33] = [
         "{reads?: [control ID | path], writes?: {name → {type, count?: u32}}}",
     ),
     ("services", "{service@major → {max_per_step: u16}}"),
+    (
+        "live",
+        "{name → {template: text, slots: {name → [text] | {min: number, max: number}}, per_minute: u16, size: [integer, integer], fallback: asset ID}}",
+    ),
+    ("images", "{name → {live: name, request: path}}"),
     ("mirrors", "[{array: path, at: name}]"),
     // #552: courtesy fog beyond rows (Net: this copy's player).
     (
@@ -536,6 +541,7 @@ thread_local! {
 fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     let mut items = Map::new();
     let mut assets = Map::new();
+    let mut images = Map::new();
     let mut asks = false;
     for (id, item) in logic_items(doc) {
         asks |= item.pointer("/params/services").is_some();
@@ -550,6 +556,9 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
             .unwrap_or("")
             .to_string();
         let wasm = params.remove("wasm");
+        if let Some(Value::Object(slots)) = params.remove("images") {
+            images.extend(slots);
+        }
         let bytes = wasm
             .as_ref()
             .and_then(Value::as_str)
@@ -587,6 +596,9 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     }
     if let Some(sources) = doc.get("sources") {
         piece["sources"] = sources.clone();
+    }
+    if !images.is_empty() {
+        piece["images"] = Value::Object(images);
     }
     // #182: the worlds' character readings an item may read.
     let reads = crate::play::world_reads(doc);

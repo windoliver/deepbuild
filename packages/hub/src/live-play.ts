@@ -14,8 +14,10 @@ export interface LiveOptions {
   plant(): string | undefined;
   evidence(): string;
   run(args: Obj, caller: string): Promise<Ran> | undefined;
-  tools(): { kind: string; tools: { tool: string }[] }[];
+  tools(): { kind: string; tools: { tool: string; model?: string }[] }[];
   keep(bytes: Uint8Array, source: string): Promise<string>;
+  canvas(call: Obj): Promise<Obj>;
+  present(doc: string): Promise<void>;
 }
 interface Template { per_minute: number; size: [number, number]; fallback: string }
 interface Asked { request: number; template: string; prompt: string; state: State | null; sha256: string | null; step: number | null }
@@ -23,6 +25,8 @@ interface Asked { request: number; template: string; prompt: string; state: Stat
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 export const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 const MINUTE_MS = 60_000;
+const TICK_MS = 1000 / 12;
+interface Playing { timer: NodeJS.Timeout; busy: boolean; from: number; asked: Map<number, Asked>; model: string; pending: number; images: string }
 
 function logicBinary(): string | undefined {
   const name = process.platform === 'win32' ? 'deep-logic.exe' : 'deep-logic';
@@ -82,7 +86,83 @@ interface Answer { state: State; sha256: string | null }
 export class LivePlay {
   private readonly answers = new Map<string, Promise<Answer>>();
   private readonly called = new Map<string, number[]>();
+  private readonly playing = new Map<string, Playing>();
   constructor(private readonly o: LiveOptions) {}
+
+  watched(params: Obj, reply: Obj): Obj {
+    const call = obj(params.call);
+    if (call.call === 'play' && reply.playing === true) this.follow(String(call.panel));
+    return reply;
+  }
+
+  private follow(panel: string): void {
+    const held = this.playing.get(panel);
+    if (held) clearInterval(held.timer);
+    const p: Playing = { timer: setInterval(() => void this.tick(panel, p), TICK_MS), busy: false, from: 0, asked: new Map(), model: '', pending: 0, images: '' };
+    p.timer.unref();
+    this.playing.set(panel, p);
+  }
+
+  private drawingModel(): { model: string; tool: string } | undefined {
+    const t = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((x) => typeof x.model === 'string');
+    return t && { model: t.model!, tool: t.tool };
+  }
+
+  private async tick(panel: string, p: Playing): Promise<void> {
+    if (p.busy || (p.pending > 0 && this.o.plant() === 'live-app-ask-waits')) return;
+    p.busy = true;
+    try {
+      const now = await this.o.canvas({ call: 'live_asks', panel, from: p.from });
+      if (typeof now.code === 'string') return this.stop(panel, p);
+      p.from = Number(now.step);
+      const live = obj(now.live);
+      for (const a of (Array.isArray(now.asks) ? now.asks : []).map(obj)) {
+        const row: Asked = { request: Number(a.request), template: String(a.template), prompt: String(a.prompt), state: null, sha256: null, step: null };
+        if (p.asked.has(row.request)) continue;
+        p.asked.set(row.request, row);
+        p.pending += 1;
+        const drawing = this.drawingModel();
+        p.model ||= drawing?.model ?? '';
+        const o = obj(live[row.template]);
+        const t: Template = { per_minute: Number(o.per_minute), size: o.size as [number, number], fallback: String(o.fallback) };
+        const answer = drawing ? this.ask(drawing.model, drawing.tool, row.template, t, row.prompt, row.request) : Promise.resolve({ state: 'refused' as const, sha256: null });
+        void answer.then(async (got) => {
+          const value = { request: row.request, state: got.state, sha256: got.sha256 };
+          const recorded = obj((await this.o.canvas({ call: 'live_answer', panel, template: row.template, value })).recorded);
+          Object.assign(row, { state: got.state, sha256: got.sha256, step: typeof recorded.step === 'number' ? recorded.step : null });
+          p.pending -= 1;
+        }).catch(() => this.stop(panel, p));
+      }
+      const images = JSON.stringify(now.images ?? {});
+      if (images !== p.images && typeof now.doc === 'string') {
+        p.images = images;
+        if (this.o.plant() !== 'live-app-keeps-fallback') await this.o.present(now.doc);
+      }
+    } catch {
+      this.stop(panel, p);
+    } finally {
+      p.busy = false;
+    }
+  }
+
+  private stop(panel: string, p: Playing): void {
+    clearInterval(p.timer);
+    if (this.playing.get(panel) === p) this.playing.delete(panel);
+  }
+
+  async run(params: Obj): Promise<Obj> {
+    const panel = String(params.panel ?? 'main');
+    const p = this.playing.get(panel);
+    const now = await this.o.canvas({ call: 'live_run', panel });
+    if (typeof now.code === 'string' || !p) return { status: 'refused', reason: `the panel ${panel} plays no live piece`, ...(typeof now.code === 'string' ? { code: now.code } : {}) };
+    const templates = templatesOf(obj(now.piece));
+    const rows = [...p.asked.values()];
+    const used = rows.filter((a) => a.state === 'ready' && a.step !== null).map((a) => a.sha256!);
+    const hashes = [...new Set([...used, ...[...templates.values()].map((t) => t.fallback)])];
+    const file = { v: 1, kind: 'live.run', piece: now.piece, model: p.model, steps: now.steps, track: now.track, hashes, frames: now.frames };
+    const run = await this.o.keep(Buffer.from(JSON.stringify(file)), `live.run ${panel}`);
+    return { status: 'done', run, steps: now.steps, asks: rows, pending: rows.filter((a) => a.step === null).map((a) => a.request) };
+  }
 
   private planted(): string[] {
     return this.o.plant() === 'live-slots-unchecked' ? ['gen_ask_unchecked'] : [];

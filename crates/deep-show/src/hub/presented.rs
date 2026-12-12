@@ -16,6 +16,7 @@ struct KeptPicture {
     named: Option<Look>,
     size: [u16; 2],
     bound: Vec<BoundObject>,
+    slots: BTreeMap<String, String>,
     picture: String,
 }
 
@@ -102,6 +103,21 @@ pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
         items.retain(|_, i| i["layer"].as_str() == Some(layer));
     }
     Cow::Owned(own)
+}
+
+fn with_slots<'d>(doc: &'d Value, slots: &BTreeMap<String, String>) -> Cow<'d, Value> {
+    if slots.is_empty() {
+        return Cow::Borrowed(doc);
+    }
+    let mut doc = doc.clone();
+    for (id, sha) in slots {
+        let item = (doc.get_mut("items").and_then(|i| i.get_mut(id)))
+            .filter(|i| i["kind"] == "image@1");
+        if let Some(params) = item.and_then(|i| i.get_mut("params")) {
+            params["asset"] = json!(sha);
+        }
+    }
+    Cow::Owned(doc)
 }
 
 fn log_rasterized(doc: Option<&str>, rev: Option<u64>, layer: &str, scale: f64) {
@@ -197,6 +213,7 @@ impl Hub<'_> {
                         None => size,
                     };
                     let bound = bound_objects(d, &record);
+                    let slots = (b.doc.as_deref()).map_or_else(BTreeMap::new, |d| self.live_slots(d));
                     let revision = current?;
                     let key = (b.doc.clone()?, b.layer.clone());
                     let unchanged = |k: &&KeptPicture| {
@@ -205,12 +222,14 @@ impl Hub<'_> {
                             && k.hash == revision.hash
                             && k.size == size
                             && k.bound == bound
+                            && k.slots == slots
                             && k.named.as_ref() == named
                     };
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
                     }
                     let mut renderer = Renderer::new();
+                    let d = with_slots(d, &slots);
                     let prepared = renderer
                         .prepare(d.as_object()?, 0, look, &record, &self.scenario.evidence)
                         .ok()?;
@@ -223,6 +242,7 @@ impl Hub<'_> {
                         named: named.cloned(),
                         size,
                         bound,
+                        slots,
                         picture: picture.clone(),
                     };
                     pictures.kept.insert(key, kept);
