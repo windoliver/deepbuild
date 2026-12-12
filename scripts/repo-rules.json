@@ -1727,6 +1727,26 @@
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #4454: the facade's `shell` feature, which hands its pictures to deep-shell as frames, only where the window is (#4382)."
+        },
+        "objc2-vision": {
+          "spec": "^0.3",
+          "why": "Issue #1186: hands@1's backend reads each frame with Vision's hand-pose request, 21 joints a hand, on the device; the frame never leaves the backend."
+        },
+        "objc2-av-foundation": {
+          "spec": "^0.3",
+          "why": "Issue #1186: camera.clip's frames through AVAssetReader, decoded to the pixel buffers Vision reads."
+        },
+        "objc2-core-media": {
+          "spec": "^0.3",
+          "why": "Issue #1186: a clip frame's sample buffer and capture time (CMSampleBuffer, CMTime); already in the lockfile."
+        },
+        "objc2-core-video": {
+          "spec": "^0.3",
+          "why": "Issue #1186: the camera frame's pixel buffer Vision reads; already in the lockfile."
+        },
+        "objc2-image-io": {
+          "spec": "^0.3",
+          "why": "Issue #1186: the orientation Vision is told a mirrored camera's frames come in, so it reads every hand as the camera sees it; already in the lockfile through objc2-vision."
         }
       }
     },

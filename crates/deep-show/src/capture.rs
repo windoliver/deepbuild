@@ -166,6 +166,14 @@ pub struct Devices {
     list: Vec<Device>,
     camera: bool,
     microphone: bool,
+    pub(crate) clip: Option<ClipCamera>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ClipCamera {
+    pub(crate) uuid: String,
+    pub(crate) file: String,
+    pub(crate) mirrored: bool,
 }
 
 impl Devices {
@@ -174,6 +182,15 @@ impl Devices {
         let mut devices = Devices::default();
         if let Some(list) = input.get("devices") {
             for d in list.as_array()? {
+                if d.get("backend").and_then(Value::as_str) == Some(deep_canvas_input::device::CLIP) {
+                    Kind::parse(d.get("kind")?.as_str()?).filter(|k| *k == Kind::Camera)?;
+                    devices.clip = Some(ClipCamera {
+                        uuid: d.get("uuid")?.as_str()?.to_string(),
+                        file: d.get("file")?.as_str()?.to_string(),
+                        mirrored: crate::optional(d.get("mirrored"), Value::as_bool)?.unwrap_or(false),
+                    });
+                    continue;
+                }
                 let rate = d
                     .get("rate_hz")?
                     .as_i64()
@@ -202,7 +219,7 @@ impl Devices {
         Some(devices)
     }
 
-    fn granted(&self, kind: Kind) -> bool {
+    pub(crate) fn granted(&self, kind: Kind) -> bool {
         match kind {
             Kind::Camera => self.camera,
             Kind::Microphone => self.microphone,
@@ -689,6 +706,7 @@ impl Hub<'_> {
         self.card_releases_looks();
         self.advance_actions(at);
         self.advance_cameras(at);
+        self.advance_hands(at);
     }
 
     /// The captures' frames up to `to`: each recording keeps every frame its display presents
