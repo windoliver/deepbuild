@@ -1,0 +1,16 @@
+{
+  "id": "pixel-snap-1024",
+  "command": [
+    "node",
+    "benchmarks/pixel-snap.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2373 first measurement (#2373.eaad7c69): the merge base's snap samples one pixel a cell and measures no grid. The drawing job's snap, as meshgen's hosted tool calls it, of a 1,024 × 1,024 result for a 64 × 64 ask in dawn16: decoding the PNG, mapping each pixel to the palette in OKLab, measuring the grid's support, voting each block and encoding the frame. One warm-up, then five timed runs, each the median of at least five snaps over at least 150 ms; snap_ms is held to 100 ms by the reference-Mac rule in pixel-snap.mjs judge. One reading on the PR's Mac at load 44 on battery, thermal state fair: 24 to 44 ms, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "snap_ms": 100
+  },
+  "criteria": [
+    "#2373.eaad7c69"
+  ]
+}

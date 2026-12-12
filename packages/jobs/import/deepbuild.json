@@ -1,13 +1,15 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:987361321e51dcfdc3c3db6f44b5919df8a470f319cf38618096756df9e973ad",
+  "digest": "d1:085596dfce1281690e2fb39334007199d2ce5863b6242fb9e49083094b1f5223",
   "checks": [
     "import.document",
     "import.colors_mapped",
     "import.no_expression",
     "import.table",
     "import.tilemap",
+    "import.sprites",
+    "import.midi",
     "import.scene",
     "import.molecule"
   ],
@@ -34,6 +36,14 @@
     {
       "kind": "import",
       "tool": "nrrd-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "sprites-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "midi-import@1.0.0"
     },
     {
       "kind": "import",

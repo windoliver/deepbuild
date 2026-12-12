@@ -19,6 +19,8 @@ import { tableProbe } from './table/probe.mjs';
 import { tilemapOutputs } from './tilemap/check.mjs';
 import { sceneOutputs } from './scene/check.mjs';
 import { moleculeOutputs } from './molecule/check.mjs';
+import { PIXEL, spritesHold } from './sprites/check.mjs';
+import { onsetsHold } from './midi/check.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
 const URDF_TOOL = 'urdf-import@1.3.0';
@@ -28,6 +30,8 @@ const NRRD_TOOL = 'nrrd-import@1.0.0';
 const VDB_TOOL = 'vdb-convert@1.0.0';
 const SCENE_TOOL = 'scene-import@1.0.0';
 const MOLECULE_TOOL = 'molecule-import@1.0.0';
+const SPRITES_TOOL = 'sprites-import@1.0.0';
+const MIDI_TOOL = 'midi-import@1.0.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -51,15 +55,24 @@ const TABLE_FIELDS = {
   where: { type: 'array', items: { type: 'object', properties: { column: { type: 'string' }, in: { type: 'array', items: { type: 'string' } }, prefix: { type: 'string' } }, required: ['column'], additionalProperties: false } },
   max_bytes: { type: 'integer', minimum: 1 },
 };
+const LAYER_NAMES = { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1 };
+const LAYERS_MERGED = { enum: ['merge', 'each'] };
 const TILEMAP_FIELDS = {
-  layers: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1 },
+  layers: LAYER_NAMES,
   images: { 'x-opaque': 'each image source the map names: a list in input order, or an object of each source to its SHA-256' },
 };
 const LOOK = { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' };
 const VDB_FIELDS = { grid: { type: 'string', minLength: 1 } };
+const SPRITES_FIELDS = {
+  layers: LAYERS_MERGED,
+  pixel: { type: 'object', properties: { palette: { enum: Object.keys(PIXEL.palettes) }, cell: { type: 'integer', enum: PIXEL.cells } }, required: ['palette', 'cell'], additionalProperties: false },
+};
+const MIDI_FIELDS = {
+  map: { type: 'object', propertyNames: { pattern: '^(0|[1-9][0-9]?|1[01][0-9]|12[0-7])$' }, additionalProperties: { 'x-opaque': 'the score.music@1 instrument this program plays: {source, stem, bass}' } },
+};
 const SCENE_FIELDS = { variants: { type: 'object', propertyNames: { pattern: '^.+$' }, additionalProperties: { type: 'string', minLength: 1 } } };
 const MOLECULE_FIELDS = { scale: { type: 'number', exclusiveMinimum: 0 } };
-const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb', 'scene', 'molecule'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS, ...SCENE_FIELDS, ...MOLECULE_FIELDS }, additionalProperties: false };
+const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb', 'sprites', 'midi', 'scene', 'molecule'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS, ...SPRITES_FIELDS, ...MIDI_FIELDS, ...SCENE_FIELDS, ...MOLECULE_FIELDS, layers: { oneOf: [LAYER_NAMES, LAYERS_MERGED] } }, additionalProperties: false };
 const LOTTIE_PARAMS = { ...PARAMS, properties: { from: { enum: ['lottie'], default: 'lottie' }, look: LOOK } };
 const URDF_PARAMS = { ...PARAMS, properties: { from: { enum: ['urdf'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
 const TABLE_PARAMS = { ...PARAMS, properties: { from: { enum: ['table'] }, look: { enum: ['generated'], default: 'generated' }, ...TABLE_FIELDS }, required: ['from', 'columns'] };
@@ -68,6 +81,8 @@ const NRRD_PARAMS = { ...PARAMS, properties: { from: { enum: ['nrrd'] }, look: {
 const VDB_PARAMS = { ...PARAMS, properties: { from: { enum: ['vdb'] }, look: { enum: ['generated'], default: 'generated' }, ...VDB_FIELDS }, required: ['from'] };
 const SCENE_PARAMS = { ...PARAMS, properties: { from: { enum: ['scene'] }, look: { enum: ['generated'], default: 'generated' }, ...SCENE_FIELDS }, required: ['from'] };
 const MOLECULE_PARAMS = { ...PARAMS, properties: { from: { enum: ['molecule'] }, look: { enum: ['generated'], default: 'generated' }, ...MOLECULE_FIELDS }, required: ['from'] };
+const SPRITES_PARAMS = { ...PARAMS, properties: { from: { enum: ['sprites'] }, look: { enum: ['generated'], default: 'generated' }, ...SPRITES_FIELDS }, required: ['from'] };
+const MIDI_PARAMS = { ...PARAMS, properties: { from: { enum: ['midi'] }, look: { enum: ['generated'], default: 'generated' }, ...MIDI_FIELDS }, required: ['from', 'map'] };
 const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
@@ -75,6 +90,8 @@ const TILEMAP_OUTPUTS = ['table', 'tables', 'atlas', 'fragment', 'objects', 'rep
 const GRID_OUTPUTS = ['grid', 'report'];
 const SCENE_OUTPUTS = ['mesh', 'report'];
 const MOLECULE_OUTPUTS = ['atoms', 'bonds', 'fragment', 'look', 'report'];
+const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment'];
+const MIDI_OUTPUTS = ['fragment', 'report'];
 
 /** The qualification: each fixture's file and the bytes its format's tool must write, kept beside this file. */
 const read = (file: string): string => readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8');
@@ -132,6 +149,20 @@ const molecule = (file: string) => {
   const stem = file.slice(0, file.indexOf('.'));
   return { name: `molecule/${file}`, params: { from: 'molecule' }, inputs: { file: base64(`molecule/${file}`) }, expect: Object.fromEntries(['atoms', 'bonds', 'report'].map((o) => [o, read(`molecule/${stem}.${o}.${o === 'report' ? 'json' : 'csv'}`)])) };
 };
+const sprites = (name: string, file: string, params: Record<string, string>, image?: string) => ({
+  name, params: { from: 'sprites', ...params }, inputs: { file: base64(file), ...(image && { image: [base64(image)] }) },
+  expect: { ...(image && JSON.parse(read(`${name}.frames.json`))), clips: read(`${name}.clips.json`), fragment: read(`${name}.fragment.json`) },
+});
+const SONG_MAP = {
+  0: { source: { synth: { preset: 'triangle' } }, stem: 'keys' },
+  33: { source: { synth: { preset: 'saw' } }, stem: 'bass' },
+  81: { source: { synth: { preset: 'square' } }, stem: 'lead' },
+};
+const song = {
+  name: 'song.mid', params: { from: 'midi', map: SONG_MAP }, inputs: { file: base64('song.mid') },
+  expect: { fragment: read('song.fragment.json'), report: read('song.report.json') },
+  rows: { report: { note_on: JSON.parse(read('song.report.json')).note_on } },
+};
 const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
@@ -152,14 +183,19 @@ const FIXTURES = [
   grid('scan-u16', 'scan-u16.nrrd', { from: 'nrrd' }), grid('ball', 'ball.vdb', { from: 'vdb', grid: 'density' }),
   scene('chairs.usda'), scene('clip.usdc'), scene('room.usdz', { variants: { color: 'blue' } }), scene('arm.usda'),
   molecule('water.xyz'), molecule('benzene.sdf'), molecule('alanine.pdb'),
+  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }), song,
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
 
-interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, unknown> } }
+interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]> } }
 
 const jobFile = (spec: Spec): Buffer => Buffer.from(String(spec?.job?.inputs?.file ?? ''), 'base64');
 
 const text = (spec: Spec, name: string): string => Buffer.from(String(spec?.outputs?.[name] ?? ''), 'base64').toString('utf8');
+
+function held(found: () => string | undefined): string | undefined {
+  try { return found(); } catch (e) { return `its outputs don't read: ${e instanceof Error ? e.message : String(e)}`; }
+}
 
 function result(name: string, why?: string) {
   return {
@@ -191,14 +227,16 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.colors_mapped', outputCheck('import.colors_mapped', (f) => f.colors_mapped));
   await deep.registerCheck('import.no_expression', outputCheck('import.no_expression', (f) => f.no_expression));
   await deep.registerCheck('import.table', async (spec: Spec) => (spec?.outputs?.table === undefined ? result('import.table') : result('import.table', tableProbe(Buffer.from(spec.outputs.table, 'base64')))));
-  await deep.registerCheck('import.tilemap', async (spec: Spec) => (spec?.outputs?.fragment === undefined || spec?.job?.params?.from === 'molecule' ? result('import.tilemap') : result('import.tilemap', tilemapOutputs(spec.outputs))));
+  await deep.registerCheck('import.tilemap', async (spec: Spec) => (spec?.outputs?.tables === undefined ? result('import.tilemap') : result('import.tilemap', tilemapOutputs(spec.outputs))));
+  await deep.registerCheck('import.sprites', async (spec: Spec) => (spec?.job?.params?.from !== 'sprites' ? result('import.sprites') : result('import.sprites', held(() => spritesHold(spec.outputs, spec.job)))));
+  await deep.registerCheck('import.midi', async (spec: Spec) => (spec?.job?.params?.from !== 'midi' ? result('import.midi') : result('import.midi', held(() => onsetsHold(Buffer.from(String(spec.job?.inputs?.file ?? ''), 'base64'), Buffer.from(String(spec.outputs?.fragment ?? ''), 'base64'))))));
   await deep.registerCheck('import.scene', async (spec: Spec) => (spec?.job?.params?.from !== 'scene' ? result('import.scene') : result('import.scene', await sceneOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
   await deep.registerCheck('import.molecule', async (spec: Spec) => (spec?.job?.params?.from !== 'molecule' ? result('import.molecule') : result('import.molecule', moleculeOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
     key: ['tool', 'params', 'inputs'],
-    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.scene', 'import.molecule'],
+    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.scene', 'import.molecule'],
     qualification: { fixtures: FIXTURES },
   });
   await deep.registerJobTool('import', {
@@ -235,6 +273,20 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'nrrd', entry: 'nrrd.mjs' },
     qualification: { same_bytes: true },
     outputs: GRID_OUTPUTS,
+  });
+  await deep.registerJobTool('import', {
+    tool: SPRITES_TOOL,
+    params: SPRITES_PARAMS,
+    run: { dir: 'sprites', entry: 'sprites.mjs' },
+    qualification: { same_bytes: true },
+    outputs: SPRITES_OUTPUTS,
+  });
+  await deep.registerJobTool('import', {
+    tool: MIDI_TOOL,
+    params: MIDI_PARAMS,
+    run: { dir: 'midi', entry: 'midi.mjs' },
+    qualification: { same_bytes: true },
+    outputs: MIDI_OUTPUTS,
   });
   await deep.registerJobTool('import', {
     tool: VDB_TOOL,
