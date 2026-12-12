@@ -201,11 +201,13 @@ pub fn skin(params: &Value, path: &str) -> Result<Mesh, Refused> {
     Ok(mesh(out, &triangles))
 }
 
+type Frames = Vec<Vec<(String, usize)>>;
+
 pub(crate) struct Played {
     pub rate: f64,
     pub start: i64,
     pub hashes: Vec<String>,
-    file: Option<(Vec<u8>, Vec<Vec<(String, usize)>>)>,
+    file: Option<(Vec<u8>, Frames)>,
 }
 
 impl Played {
