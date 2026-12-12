@@ -305,7 +305,7 @@ export class HubControl {
         // project's brief, from you, never an agent.
         if (said.other !== true || params.repo !== undefined) return said;
         await this.options.state().notAnAgent(context, method);
-        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : []);
+        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : [], typeof params.key === 'string' ? params.key : undefined);
       }
       case 'agents.restart': await this.options.kernel.ready; return this.options.services.agents.restart(params);
       case 'agents.undo': return this.options.services.agents.undo(params);
@@ -596,7 +596,7 @@ export class HubControl {
     return this.intake ??= s.intakeOf({
       root: s.root.dir, now: s.now, plant: this.options.settings.plant, forge: this.options.settings.forge,
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
-      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source),
+      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source), evidence: (sha) => s.store.read(sha),
       runner: () => s.runner, asks: () => s.asks, spaces: () => s.spaces, signedIn: (agent) => probeOnPath(agent, s.agents.loginPath()),
       start: (ask, folder, scope) => s.work.under(ask, folder, scope),
       row: async (id, row) => {
