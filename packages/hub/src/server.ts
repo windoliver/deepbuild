@@ -102,7 +102,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A person added to a project, with a credential of their own (#1337).
   ['person.add', ['cli']],
   // An online model library turned on or off, and your standing rule for it (#1731).
-  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']],
+  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']], ['live.play', ['app', 'cli']], ['live.replay', ['app', 'cli']],
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
@@ -301,12 +301,12 @@ class Hub {
       process.stderr.write(`deep hub: the core stopped: ${why}\n`);
       this.exit(1);
     };
-    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); this.pathsLeased = pathsLeased; };
+    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); this.pathsLeased = pathsLeased; this.approved = new Set(approved); };
     const acking = (session: string) => { this.acking.add(session); };
     const scrub = (values: string[]) => { this.parsers.scrub(values); };
     // A session that sends no more hooks, or whose next one is a resume's (#1866): nothing of it stays here.
     const forgot = (session: string) => {
-      for (const of of [this.lastFailed, this.rulesHeard, this.acking, this.resend, this.worked, this.sawWork, this.asking, this.inPaseo]) of.delete(session);
+      for (const of of [this.lastFailed, this.rulesHeard, this.acking, this.resend, this.worked, this.sawWork, this.asking, this.inPaseo, this.approved]) of.delete(session);
       this.waits.forget(session);
     };
     // The record's writer generation (#572), read before the core opens the ledger so every hello carries it from the
@@ -884,31 +884,32 @@ class Hub {
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
     if (meta.event !== 'Stop') return null;
+    const approved = this.approved.has(meta.session) || this.plant === 'gates-before-approval';
+    const worked = approved && (this.worked.has(meta.session) || this.sawWork.has(meta.session));
     // A turn end the agent doesn't wait on, as paseo's plugin sends it (#55), is held for its line and a send-back.
-    if (caps?.stopNotifies) return !meta.watchOnly && !this.off ? now + STOP_HOLD_MS : null;
+    if (caps?.stopNotifies) return !meta.watchOnly && !this.off && approved ? now + STOP_HOLD_MS : null;
     // A stop no ask can hold is held for its line and a send-back only when it did work: pi takes an answer as a turn of its own (#40).
-    if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
+    if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && worked ? now + STOP_HOLD_MS : null;
     // A Codex stop that did work is held for its line (#83): the core reads it from the record at once.
     // Its hold can run up to 5 s before the Stop entry's timeout, for a slow check that ends by then (#39); the core ends it early otherwise.
     if (keepsCodexSettings(meta.agent)) {
-      if (meta.watchOnly || this.off || !(this.worked.has(meta.session) || this.sawWork.has(meta.session) || this.asking.has(meta.session))) return null;
+      if (meta.watchOnly || this.off || !(worked || this.asking.has(meta.session))) return null;
       const timeoutS = stopTimeoutS(this.root.dir);
       return now + (timeoutS === undefined ? STOP_HOLD_MS : timeoutS * 1000 - HOLD_MARGIN_MS);
     }
     const relation = this.stopHold();
     if (this.plant === 'holds-stop-anyway') return now + STOP_HOLD_MS;
     if (meta.watchOnly || !relation.holds || this.off) return null;
-    // Until you approve a repo's checks no verdict holds a stop: only an answer on its way back does (design: How it
-    // installs), and a stop whose turn did work is held for the one line the chat shows of it (#83), which the core
-    // reads from the record at once. The planted wrong program holds every stop, as gates on unapproved checks would.
+    // A stop whose turn did work is held for the one line the chat shows of it (#83), read from the record at once.
     // A test's planted sorter (#321) may answer any stop "proceed".
-    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !this.worked.has(meta.session) && !this.sawWork.has(meta.session) && !process.env.DEEP_HUB_TEST_SORTER && !mayBreakForm(meta.fields?.last_assistant_message ?? '')) return null;
+    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !worked && !process.env.DEEP_HUB_TEST_SORTER && !mayBreakForm(meta.fields?.last_assistant_message ?? '')) return null;
     return now + Math.min(STOP_HOLD, relation.timeoutS * 1000 - HOLD_MARGIN_MS);
   }
   /** The sessions whose next stop the stop rule would read as a claim, as the core tells it beside `asking`: it is held for its line (#83). */
   private worked = new Set<string>();
   /** The sessions a tool call of which this hub saw run since their last stop; the core's word may still be on its way. */
   private sawWork = new Set<string>();
+  private approved = new Set<string>();
   private settingsSeen = { key: '', relation: { name: 'stop hold', holds: true, timeoutS: 600, text: '' } as Relation };
   /** The stop-hold relation our Stop entry keeps, read again only when Claude Code's settings or our record change. */
   private stopHold(): Relation {

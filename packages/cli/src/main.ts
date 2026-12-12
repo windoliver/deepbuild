@@ -3,6 +3,7 @@ import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readd
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { nearest } from '@deepbuild/hub/nearest';
 import { endpoint, installedRoot } from '@deepbuild/hub/paths';
 import type { Verdict } from '@deepbuild/conformance';
 // The conformance table, the contracts and the telemetry doctor load only in the commands that use them, so
@@ -378,27 +379,11 @@ function printHelp(): void {
   }
 }
 
-// An unknown command names the nearest listed one, by the canvas's close names' distance and reach (#412,
-// crates/deep-canvas/src/document/close.rs): an edit distance that counts a swap of two neighbours as one edit, within
-// a third of the word's length, at least 1, the nearest first, then by name.
-function distance(a: string, b: string): number {
-  const [x, y] = [[...a], [...b]];
-  const d = Array.from({ length: x.length + 1 }, (_, i) => Array.from({ length: y.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= x.length; i++) {
-    for (let j = 1; j <= y.length; j++) {
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
-    }
-  }
-  return d[x.length]![y.length]!;
-}
 function unsupported(word: string): void {
-  const reach = Math.max(1, Math.floor([...word].length / 3));
   process.exitCode = 2;
   // A listed command whose arguments fit none of its forms prints its own usage (#1812).
   if (commands.includes(word)) return console.error(usageOf(word));
-  const near = commands.map((command) => [distance(word, command), command] as const)
-    .filter(([apart]) => apart <= reach).sort(([a, x], [b, y]) => a - b || (x < y ? -1 : 1))[0]?.[1];
+  const near = nearest(word, commands);
   console.error(`Unsupported command ${JSON.stringify(word)}.${near ? ` Did you mean deep ${near}?` : ''} Run deep --help for available commands.`);
 }
 

@@ -179,6 +179,7 @@ const HALVED_CAPS: Caps = Caps {
         ("bounce_min", 240, "4.7% under its answer"),
         ("bounce_multiply", 240, "6.1% under its answer"),
         ("ccd/bounce_min", 60, "half its bounce"),
+        ("contact_pair_bounce_a_f", 60, "half its bounce"),
         ("first_contact_time", 240, "1.6 steps late"),
         ("first_contact_time", 480, "1.3 steps late"),
         ("turntable", 60, "0.10 m off its circle"),

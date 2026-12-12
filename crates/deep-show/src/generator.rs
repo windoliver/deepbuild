@@ -25,6 +25,7 @@ use deep_canvas_media::foley::MATERIALS;
 /// #155's planted spawn: a foley job named by its action alone takes the first bound collection's
 /// material for every occurrence.
 const FIRST_COLLECTION: &str = "foley_first_collection_material";
+const ONE_LEVEL: &str = "generated_takes_one_level";
 
 /// RFC 8785 text: object keys sorted by UTF-16 code units, numbers and strings as JSON prints
 /// them.
@@ -98,7 +99,7 @@ fn js_number(f: f64) -> String {
 }
 
 /// A request's key, as the hub computes it; `many` names the inputs its kind declares as lists.
-fn key(request: &Value, many: &[&str]) -> String {
+fn key(request: &Value, many: &[&str], pin: Option<&Value>) -> String {
     let mut inputs = Map::new();
     for n in many {
         inputs.insert((*n).to_string(), json!([]));
@@ -114,11 +115,13 @@ fn key(request: &Value, many: &[&str]) -> String {
             }
         }
     }
+    let mut parts = json!({"kind": request["kind"], "tool": request["tool"], "params": request["params"], "inputs": inputs});
+    if let Some(receipt) = pin {
+        parts["triple"] = receipt["triple"].clone();
+        parts["build"] = receipt["build"].clone();
+    }
     let mut text = String::new();
-    canonical(
-        &json!({"kind": request["kind"], "tool": request["tool"], "params": request["params"], "inputs": inputs}),
-        &mut text,
-    );
+    canonical(&parts, &mut text);
     evidence::sha256_hex(text.as_bytes())
 }
 
@@ -205,7 +208,7 @@ impl Hub<'_> {
         output: &str,
         material: Option<&str>,
         whose: &str,
-    ) -> Result<(String, Value, String), Value> {
+    ) -> Result<(String, Value, String, &'static [&'static str]), Value> {
         if let Some(rest) = job.strip_prefix("foley.") {
             let job = match (rest.split_once('.'), material) {
                 (Some(_), _) => job.to_string(),
@@ -217,8 +220,8 @@ impl Hub<'_> {
                 }
             };
             let request = self.foley_request(d, &job)?;
-            let k = key(&request, &[]);
-            return Ok((job, request, k));
+            let k = key(&request, &[], None);
+            return Ok((job, request, k, &[]));
         }
         if d.pointer(&format!("/items/{job}/kind"))
             .and_then(Value::as_str)
@@ -232,8 +235,8 @@ impl Hub<'_> {
                     plan
                 });
             };
-            let k = key(&request, &["samples"]);
-            return Ok((job.to_string(), request, k));
+            let k = key(&request, &["samples"], None);
+            return Ok((job.to_string(), request, k, &["samples"]));
         }
         Err(bad(format!(
             "{whose}: generator job {job} is no foley preset (foley.<material>.<action>, foley.<action>) or score item"
@@ -241,10 +244,19 @@ impl Hub<'_> {
     }
 
     /// The outputs of the done run of `key` among the scenario's `jobs`, `{name → sha256}`.
-    fn outputs_of(&self, key: &str) -> Option<BTreeMap<String, String>> {
+    fn outputs_of(
+        &self,
+        k: &str,
+        request: &Value,
+        many: &[&str],
+    ) -> Option<BTreeMap<String, String>> {
         let run = self.scenario.jobs.iter().find(|r| {
+            let receipt = &r["receipt"];
+            let pinned = receipt["triple"].is_string() && receipt["build"].is_string();
             r.get("status").and_then(Value::as_str) == Some("done")
-                && r.pointer("/receipt/key").and_then(Value::as_str) == Some(key)
+                && receipt["key"].as_str().is_some_and(|got| {
+                    got == k || (pinned && got == key(request, many, Some(receipt)))
+                })
         })?;
         Some(
             run.get("outputs")?
@@ -264,8 +276,11 @@ impl Hub<'_> {
         material: Option<&str>,
         whose: &str,
     ) -> Result<(String, BTreeMap<String, String>), Value> {
-        let (job, request, k) = self.request_of(d, job, output, material, whose)?;
-        match self.outputs_of(&k) {
+        if let Some(entry) = generated_entry(d, job) {
+            return self.generated_assets(d, job, entry, whose);
+        }
+        let (job, request, k, many) = self.request_of(d, job, output, material, whose)?;
+        match self.outputs_of(&k, &request, many) {
             // A score's job renders one stem, kept as its output `stem`, which the source names.
             Some(mut outputs) if request["kind"] == crate::mixdown::score_plan::KIND => {
                 let stem = outputs.remove("stem").unwrap_or_default();
@@ -277,6 +292,43 @@ impl Hub<'_> {
                 "reason": format!("{whose} plays an output of the job {job}, which hasn't run (no done run with the key {k}): run its request through deep_job"),
             })),
         }
+    }
+
+    fn generated_assets(
+        &mut self,
+        d: &Value,
+        id: &str,
+        entry: &Value,
+        whose: &str,
+    ) -> Result<(String, BTreeMap<String, String>), Value> {
+        let gen = self.audio_gen(d, id)?;
+        if gen["state"] != "PASS" {
+            return Err(json!({
+                "code": "audio.gen.unpassed", "sound": id, "state": gen["state"], "issues": gen["issues"], "blocked": gen["blocked"],
+                "what": format!("{whose} plays the sound {id}, whose audio.gen reads {}, not PASS", gen["state"].as_str().unwrap_or_default()),
+            }));
+        }
+        let text = |v: &Value| v.as_str().map(String::from);
+        let mut out = BTreeMap::new();
+        if let Some(a) = entry.get("asset").and_then(text) {
+            out.insert("bed".to_string(), a);
+        }
+        for (name, a) in entry
+            .get("stems")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            out.extend(text(a).map(|a| (name.clone(), a)));
+        }
+        let levels = entry.get("variants").and_then(Value::as_array);
+        for (l, level) in levels.into_iter().flatten().enumerate() {
+            let takes = level.get("takes").and_then(Value::as_array);
+            for (r, take) in takes.into_iter().flatten().enumerate() {
+                out.extend(text(take).map(|a| (format!("l{}r{}", l + 1, r + 1), a)));
+            }
+        }
+        Ok((id.to_string(), out))
     }
 
     /// Whether `d` holds a generator source on a strip or a Spawn template.
@@ -379,10 +431,11 @@ impl Hub<'_> {
                     e["output"] = json!(name);
                     Ok(e)
                 };
+                let flat = self.module_planted_is(ONE_LEVEL) && generated_entry(d, &job).is_some();
                 if output == "variant" {
                     for l in 1..=LEVELS {
                         for r in 1..=ROUND_ROBINS {
-                            play.push(take(&format!("l{l}r{r}"), json!(l))?);
+                            play.push(take(&format!("l{l}r{r}"), json!(if flat { 1 } else { l }))?);
                         }
                     }
                 } else {
@@ -452,6 +505,16 @@ impl Hub<'_> {
         }
         json!({"jobs": jobs})
     }
+}
+
+pub(crate) fn generated_entry<'a>(d: &'a Value, job: &str) -> Option<&'a Value> {
+    let score = d
+        .pointer(&format!("/items/{job}/kind"))
+        .and_then(Value::as_str)
+        == Some("score.music@1");
+    (!job.starts_with("foley.") && !score)
+        .then(|| d.get("sounds")?.get(job))
+        .flatten()
 }
 
 /// A Spawn's templates and the `play` entry each sits in, as `{template, weight?, level?}`.

@@ -52,7 +52,10 @@ impl App {
             Some("workers") => textures::workers(self),
             Some("probe") => crate::mesh_probe::call(self, call),
             Some("tone") => tone::call(self, out, call),
-            Some("host") => host::call(self, out, call),
+            Some("host") => {
+                effects::authored::assets(call);
+                host::call(self, out, call)
+            }
             Some("guard") => guard::call(self, out, call),
             Some("operators") => effects::operators(self),
             Some("calibrate") => calibrate::calibrate(self, call),
@@ -96,6 +99,7 @@ impl App {
             Some("replay_frame") => crate::saved_frame::replay(self, out, call),
             Some("passes") => passes::passes(),
             Some("kept_targets") => crate::kept::call(self),
+            Some("test_adapter") => crate::pass_trail::test_adapter(self, call),
             Some("pass_fixture") => passes::fixture(self, call),
             #[cfg(feature = "test-meter")]
             Some("allocate") => allocations::allocate(self, call),

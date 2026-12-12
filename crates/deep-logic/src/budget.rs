@@ -27,9 +27,9 @@ const EMPTY: &str = r#"(module (memory (export "memory") 1 1)
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64)) (func (export "step") (param i64)))"#;
 /// The metering benchmark (Logic: work across steps): the record is its reading when every
-/// instruction charged one unit (ADR 0095). Each iteration's load from 2 MiB of memory, 64-bit
-/// divide, square root and f64 divide feed the next, so neither engine can overlap them; ITER
-/// iterations a step, and its one-iteration twin takes away a step's fixed cost.
+/// instruction charged one unit (ADR 0095, 0096). Each iteration's load from 2 MiB of memory,
+/// 64-bit divide, square root and f64 divide feed the next, so neither engine can overlap them;
+/// ITER iterations a step, and its one-iteration twin takes away a step's fixed cost.
 const METER: &str = r#"(module (memory (export "memory") 32 32)
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64))
@@ -45,8 +45,8 @@ const METER: &str = r#"(module (memory (export "memory") 32 32)
       (i64.store (local.tee $p (i32.and (i32.wrap_i64 (i64.shr_u
         (i64.reinterpret_f64 (local.get $x)) (i64.const 8))) (i32.const 0x1ffff8))) (local.get $q))
       (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))))"#;
-/// The benchmark's iterations a step: about 8.9M fuel, under the 10M fuel budget.
-const METER_ITER: u32 = 120_000;
+/// The benchmark's iterations a step: about 9.3M fuel, under the 10M fuel budget.
+const METER_ITER: u32 = 100_000;
 
 /// One calibration program as a piece of one item `e` with `fuel`.
 fn calibration(wat: &str, fuel: i64) -> Value {
@@ -85,6 +85,7 @@ fn fuel_of(item: &Item) -> i64 {
         machine: Vec::new(),
         document: String::new(),
         rewind: None,
+        pictures: None,
     });
     World::new(
         p,
@@ -141,6 +142,7 @@ fn frame_ns(base: &Item, n: usize, frames: i64) -> f64 {
         machine: Vec::new(),
         document: String::new(),
         rewind: None,
+        pictures: None,
     });
     let mut rec = Record::default();
     let mut w = World::new(

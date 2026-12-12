@@ -447,6 +447,8 @@ pub struct Camera {
 
 mod vec3;
 use vec3::{add, dot, mul, normalize, sub};
+mod adjusted;
+use adjusted::adjusted_local;
 
 impl Camera {
     /// A point in the view's frame: right, up, and depth along the forward axis from the eye,
@@ -913,16 +915,6 @@ pub(crate) fn pivot_of(item: &Value) -> Option<Vec3> {
     vec3(item.get("at").and_then(|a| a.get("pivot")))
 }
 
-/// `m` after subtracting the item's pivot: the pivot lands at `pos` (#433).
-fn pivoted(mut m: Affine3, item: &Value) -> Affine3 {
-    if let Some(p) = pivot_of(item) {
-        for row in &mut m {
-            row[3] -= row[0] * p[0] + row[1] * p[1] + row[2] * p[2];
-        }
-    }
-    m
-}
-
 /// An item's own `at` from the numbers themselves: scale, then rotate about X, Y and Z in turn,
 /// then move to `pos` (Units and axes).
 pub(crate) fn local_of(pos: Vec3, rot: Vec3, sc: Vec3, extra_scale: Vec3) -> Affine3 {
@@ -1068,7 +1060,7 @@ impl<'a> Items<'a> {
     fn placed(&self, id: &str) -> Option<(&'a Value, Affine3)> {
         let &(item, _) = self.entries.get(id)?;
         let (pos, rot, sc) = self.at_of(id)?;
-        Some((item, pivoted(local_of(pos, rot, sc, [1.0; 3]), item)))
+        Some((item, adjusted_local(item, pos, rot, sc)))
     }
 
     /// The item's own position, rotation and scale as evaluated: from its slots, or from its

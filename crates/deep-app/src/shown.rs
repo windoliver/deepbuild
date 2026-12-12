@@ -201,12 +201,12 @@ pub fn seen(window: &Window) -> Seen {
 
 #[cfg(not(target_os = "macos"))]
 pub fn seen(_: &Window) -> Seen {
-    Seen {
+    forced().unwrap_or(Seen {
         visible: true,
         minimized: false,
         display_awake: true,
         session_locked: false,
-    }
+    })
 }
 
 #[cfg(test)]

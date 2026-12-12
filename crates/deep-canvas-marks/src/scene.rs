@@ -941,7 +941,7 @@ fn text_spec_of(
         .map(f64::round)
         .filter(|w| (1.0..=1000.0).contains(w))
         .map_or(400, |w| w as u16);
-    let size = num(params.get("size")).unwrap_or(13.0);
+    let size = crate::pixel::text_size(&font, params, &path)?;
     // #1966: a list's items start `indent` in from its box's edge, `gap` apart.
     let list = crate::lines::list(params, size, &path)?;
     let flow = flow_of(params, &path)?;
@@ -3785,9 +3785,8 @@ pub enum Planted {
     /// drawn in row order rather than by centre.
     AtlasSquareLayout,
     AtlasRowOrder,
-    /// #536's twins: a hex grid shifting the other parity; terrain reading a square grid's sides.
+    /// #536's twin: a hex grid shifting the other parity.
     HexOtherParity,
-    TerrainSquareSides,
     /// #223's twins: a warp that maps only each verb's own points, uncut; a flow that finds its
     /// stream table by the `vector_field@1` kind rather than by its data layout.
     WarpAnchorsOnly,

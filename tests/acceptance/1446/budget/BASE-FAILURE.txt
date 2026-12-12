@@ -1,0 +1,40 @@
+Run at the base fe5c2e690bedc82f8401154dbf9e04985882cbdb, 2026-12-11, after npm ci --ignore-scripts and scripts/lease npm run build --workspaces, with no cargo build of deep-hook:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1446/budget --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The one test is BLOCKED, and none passes: the hub's core stops at its start because this worktree has no deep-hook built
+under target/, so the world never opens and no run is timed. The run stopped at that first missing piece, a harness
+prerequisite, before the install of the images@1 model, which the base has no provider for. Only one run was spent on
+the base, as the brief allows; `cargo build --locked -p deep-hook` (README, How to run) is the step it lacked.
+The run was of this folder's first commit, 012cbe2dd2; its line numbers below are that file's. The later change to the
+probe and the test's waits (the wait ratchet) wasn't run: it changes nothing before the hub's start, where this stopped.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1446-3c7e29/agent-afd95f9cfd35d39f7/tests/acceptance/1446/budget
+
+ ❯ ac9-budget.test.ts (1 test | 1 failed) 917ms
+   ❯ AC9 #1446.314aed33 budgets: decoding and storing a 4 MB answer from an images@1 model holds the hub's event loop under 20 ms, on a real hub, judged on the reference Mac by scripts/benchmark.mjs judgeLimit (1)
+     × AC9 #1446.314aed33 decoding and storing a 4 MB answer holds the hub's event loop under 20 ms: the longest a line on the hub's socket waited for its answer, from the fixture's answer leaving to deep_job's reply 901ms
+
+ FAIL  ac9-budget.test.ts > AC9 #1446.314aed33 budgets: … > AC9 #1446.314aed33 decoding and storing a 4 MB answer holds the hub's event loop under 20 ms: …
+Error: BLOCKED: the hub didn't start:  deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-1446-3c7e29/agent-afd95f9cfd35d39f7/target; run cargo build -p deep-hook first
+    at deepHook (packages/hub/dist/paths.js:283:15)
+    at Object.guard (packages/hub/dist/core.js:451:75)
+    at Products.secure (packages/hub/dist/products.js:218:36)
+    at Products.open (packages/hub/dist/products.js:206:24)
+    at Core.openExecution (packages/hub/dist/core.js:888:29)
+    at async Core.init (packages/hub/dist/core.js:662:9)
+
+ ❯ startHub ../../125/jobs/helpers.ts:176:36
+ ❯ openWorld ../../125/jobs/helpers.ts:253:15
+ ❯ openBudgetWorld ac9-budget.test.ts:75:13
+ ❯ ac9-budget.test.ts:136:15
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+exit 1
+
+Expected at the base once deep-hook is built (not run): the world opens a hub with deepbuild/meshgen, then `deep install`
+of acceptance/noise-pictures fails, since the base has no images@1 provider, so the test fails with "the image model
+noise (provider images@1 at http://127.0.0.1:<port>/v1, sizes [[1024, 1024]]) in acceptance/noise-pictures didn't
+install", or, if the base installs it, with "deep_job lists no tool noise@1.0.0 for drawing".

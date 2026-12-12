@@ -1,0 +1,14 @@
+Base run of tests/acceptance/1833/redraft-ac4, at 1d11d25434 (base 1c55869618 plus #1833's first suite), macOS, Node from npm ci, 2026-12-10 14:36-15:06 PST.
+DEEP_1833_RELEASE, DEEP_1833_PREVIOUS_RELEASE and DEEP_1833_DEVELOPER_ID unset; this Mac has no signed release and no Developer ID.
+
+$ node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1833/redraft-ac4 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Result: not run. The 1-minute load read 41 to 130 during the wait. No grant in the wait means not run, so the file was not run bare. The BLOCKED reading
+the test should give here was not observed: by the code, release() throws first, "BLOCKED: no signed release to test: DEEP_1833_RELEASE names none (...);
+this is not a pass", before anything is built.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1833/redraft-ac4/tsconfig.json
+exit 0

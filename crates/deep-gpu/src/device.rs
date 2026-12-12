@@ -245,6 +245,12 @@ impl Drop for Gpu {
     }
 }
 
+impl Drop for Device {
+    fn drop(&mut self) {
+        crate::side::settle();
+    }
+}
+
 pub struct Device {
     /// wgpu's device and queue, counting what they create and upload (#1903).
     pub device: Wgpu,
@@ -406,8 +412,8 @@ impl Device {
 
     /// Loses the device on purpose, as the forced device-loss tests do.
     pub fn force_loss(&self) {
-        self.device.destroy();
         self.lost.store(true, Ordering::SeqCst);
+        self.device.destroy();
     }
 
     /// What the device raised through its uncaptured-error callback since this was last called.
@@ -437,6 +443,10 @@ impl Device {
 
     pub fn is_lost(&self) -> bool {
         self.lost.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn lost_flag(&self) -> Arc<AtomicBool> {
+        self.lost.clone()
     }
 }
 

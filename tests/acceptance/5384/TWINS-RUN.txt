@@ -1,0 +1,203 @@
+Twin run of tests/acceptance/5384 by the blind job, on the Mac (darwin-arm64, Node v22.22.1), 2026-12-11T20:55Z.
+Tree: git archive HEAD scripts package.json tests/acceptance/1116 tests/acceptance/1874, window.test.mjs copied in, node_modules linked, twins/level-three-heading-unread/lines.json laid on scripts/budget-window.mjs (find matched at 1 place, line 30; one line added after it).
+A first attempt of this run ended with #5384.85ede062 failing on an INCONCLUSIVE record (the machine left under one core idle in one round), not on the twin; it was run again and this is the second run.
+Paths, host name and temp folders redacted.
+
+==> node scripts/throttle.mjs test --wait 10 -- node --test --test-concurrency=1 tests/acceptance/5384/window.test.mjs   (in the twin tree)
+TAP version 13
+# Subtest: \#5384.ac7f178c a budget window that passes a commit whose issue is headed `\#\# Acceptance criteria` ticks the box the trace lane proved and closes the issue, as for `\#\#\# Acceptance criteria`
+not ok 1 - \#5384.ac7f178c a budget window that passes a commit whose issue is headed `\#\# Acceptance criteria` ticks the box the trace lane proved and closes the issue, as for `\#\#\# Acceptance criteria`
+  ---
+  duration_ms: 24818.969667
+  type: 'test'
+  location: '<twin-tree>/tests/acceptance/5384/window.test.mjs:64:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the window didn't tick the box the trace lane proved, as main does under `### Acceptance criteria`, and only that box
+    records:
+    {"lane":"budget-window a829f230d01b93d57b0efa72b0fd40c514c7ee8c","state":"PASS","host":"<host>","platform":"darwin-arm64","tree":"8cbf6ba0df9a797038a7cd78198e649340f290fd","tests":[{"id":"fixture-bench","state":"PASS","limits":{"p50Ms":{"status":"PASS","limit":60000,"runs":[107.43675000000076,108.33587500000067,105.91958300000078,104.01387499999873,104.22000000000116],"margin":0.05}},"sides":{"change":{"p50Ms":106.33504100000027,"p95Ms":120.97104200000103,"peakBytes":43925504,"instructions":[2348177043,2347392610,2342988961,2342863923,2343373254,2343320083,2343686887,2343579907,2343931206,2345046444,2343338487,2343341885,2343941519,2343440137,2343561210,2345516825,2344306943,2343455203,2344448150,2345687233]},"base":{"p50Ms":107.25066700000025,"p95Ms":125.83933300000172,"peakBytes":43909120,"instructions":[2343741483,2347932008,2343683051,2345960766,2343039284,2344390327,2343305983,2343208424,2343096296,2346115302,2343996819,2344270642,2345583529,2343555937,2345506513,2343132545,2345297996,2343475082,2345211587,2345590860]}},"loads":[{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2}],"ms":5318}],"commit":"a829f230d01b93d57b0efa72b0fd40c514c7ee8c","base":"9f76a788e427600590a9c082aea88fcfb63c2af0","unmeasured":[],"notReached":[],"lowered":[],"noCeiling":{"count":0,"tasks":[]},"slack":[{"id":"fixture-bench","metric":"p50Ms","limit":60000,"reading":108.33587500000067}],"noWork":{"count":1,"tasks":["fixture-bench"]},"falls":[]}
+    {"lane":"trace","state":"PASS","tree":"8cbf6ba0df9a797038a7cd78198e649340f290fd","tests":[{"id":"<the fixture #9539 criterion ID>","state":"PASS"}]}
+    {"lane":"budget-window 9f76a788e427600590a9c082aea88fcfb63c2af0","state":"PASS","host":"<host>","platform":"darwin-arm64","tree":"f850ef6146c4400e8f5016dca0d6d7573a720591","tests":[{"id":"fixture-bench","state":"PASS","limits":{"p50Ms":{"status":"PASS","limit":60000,"runs":[107.14300000000003,107.40416699999969,106.39720899999975,111.10483299999942,110.69274999999925],"margin":0.05}},"sides":{"change":{"p50Ms":112.773958,"p95Ms":150.5302499999998,"peakBytes":44023808,"instructions":[2346013411,2343390853,2377879396,2354463917,2348120206,2350463980,2345882895,2349357571,2344606191,2345373773,2349404132,2344537478,2344299101,2342891849,2345535205,2344771203,2345482958,2346215008,2345957701,2346927046]},"base":{"p50Ms":119.60883300000023,"p95Ms":168.97570899999982,"peakBytes":44040192,"instructions":[2358495882,2347223316,2362376374,2345190602,2342852362,2345506062,2345228941,2342745634,2343643164,2349909646,2351577830,2343641008,2344867288,2343573387,2343324740,2347479048,2348942442,2345231614,2348191698,2342460553]}},"loads":[{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2}],"ms":6504}],"commit":"9f76a788e427600590a9c082aea88fcfb63c2af0","base":"b707eb4a2bc590a9e27f7ee77e8add1c90caa5ee","unmeasured":[],"notReached":[],"lowered":[],"noCeiling":{"count":0,"tasks":[]},"slack":[{"id":"fixture-bench","metric":"p50Ms","limit":60000,"reading":111.10483299999942}],"noWork":{"count":1,"tasks":["fixture-bench"]},"falls":[]}
+    {"lane":"trace","state":"PASS","tree":"f850ef6146c4400e8f5016dca0d6d7573a720591","tests":[{"id":"<the fixture #9538 criterion ID>","state":"PASS"}]}
+    gh calls:
+    ["issue","view","9538","--json","state,body"]
+    ["issue","view","9539","--json","state,body"]
+    throttle log:
+    {"at":"2026-12-11T20:55:14.656Z","event":"granted","class":"timed","grant":"top-level","id":"b207d7db8928aab4","pid":7687,"index":1,"load":2,"cores":12,"wait":5,"checkout":"<tmp>/deep-1116-LFiH8j/mac","waited":5235}
+    {"at":"2026-12-11T20:55:14.657Z","event":"window-open","id":"b207d7db8928aab4","pid":7687}
+    {"at":"2026-12-11T20:55:14.846Z","event":"window-close","id":"b207d7db8928aab4","pid":7687}
+    {"at":"2026-12-11T20:55:14.847Z","event":"released","class":"timed","id":"b207d7db8928aab4","pid":7687}
+    {"at":"2026-12-11T20:55:20.081Z","event":"granted","class":"timed","grant":"top-level","id":"8623a905ca3a0242","pid":8265,"index":1,"load":2,"cores":12,"wait":5,"checkout":"<tmp>/deep-1116-LFiH8j/mac","waited":5064}
+    {"at":"2026-12-11T20:55:20.083Z","event":"window-open","id":"8623a905ca3a0242","pid":8265}
+    {"at":"2026-12-11T20:55:33.456Z","event":"window-close","id":"8623a905ca3a0242","pid":8265}
+    {"at":"2026-12-11T20:55:33.471Z","event":"released","class":"timed","id":"8623a905ca3a0242","pid":8265}
+    samples: 96
+    exit 0
+    stdout:
+    NOTE budget-window: no task of 9f76a788e427600590a9c082aea88fcfb63c2af0 could be placed, so each runs: Cannot find package 'typescript' imported from <tmp>/deep-1116-LFiH8j/mac/scripts/affected.mjs
+    PASS budget-window: 9f76a788e427600590a9c082aea88fcfb63c2af0 against b707eb4a2bc590a9e27f7ee77e8add1c90caa5ee, 1 tasks run, 0 not reached
+    NOTE budget-window: no task of a829f230d01b93d57b0efa72b0fd40c514c7ee8c could be placed, so each runs: Cannot find package 'typescript' imported from <tmp>/deep-1116-LFiH8j/mac/scripts/affected.mjs
+    PASS budget-window: a829f230d01b93d57b0efa72b0fd40c514c7ee8c against 9f76a788e427600590a9c082aea88fcfb63c2af0, 1 tasks run, 0 not reached
+    PASS budget-window: 2 commits measured up to a829f230d01b93d57b0efa72b0fd40c514c7ee8c
+    
+    stderr:
+    
+    + actual - expected
+    
+      'A fixture issue for the budget window.\n' +
+        '\n' +
+        '## What happens\n' +
+        'The fixture changes nothing a person sees.\n' +
+        '\n' +
+        '## Acceptance criteria\n' +
+        '\n' +
+    +   "- [ ] The fixture's other behaviour holds\n" +
+    -   "- [x] The fixture's other behaviour holds\n" +
+    -   "  - Proved by the trace lane's record `f850ef6146c4400e8f5016dca0d6d7573a720591-trace.json`\n" +
+        '- [ ] `fixture-bench` stays within its p50 budget on a reference Mac\n' +
+        '\n' +
+        '## Proof\n' +
+        '- [ ] A line under the next heading, which no task names and no trace proves\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    A fixture issue for the budget window.
+    
+    ## What happens
+    The fixture changes nothing a person sees.
+    
+    ## Acceptance criteria
+    
+    - [x] The fixture's other behaviour holds
+      - Proved by the trace lane's record `f850ef6146c4400e8f5016dca0d6d7573a720591-trace.json`
+    - [ ] `fixture-bench` stays within its p50 budget on a reference Mac
+    
+    ## Proof
+    - [ ] A line under the next heading, which no task names and no trace proves
+    
+  actual: |-
+    A fixture issue for the budget window.
+    
+    ## What happens
+    The fixture changes nothing a person sees.
+    
+    ## Acceptance criteria
+    
+    - [ ] The fixture's other behaviour holds
+    - [ ] `fixture-bench` stays within its p50 budget on a reference Mac
+    
+    ## Proof
+    - [ ] A line under the next heading, which no task names and no trace proves
+    
+  operator: 'strictEqual'
+  stack: |-
+    settled (file://<twin-tree>/tests/acceptance/5384/window.test.mjs:59:10)
+    TestContext.<anonymous> (file://<twin-tree>/tests/acceptance/5384/window.test.mjs:65:3)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: \#5384.85ede062 an issue headed `\#\#\# Acceptance criteria` reads as on main: the proved box ticked, the criteria read up to the next heading, the issue closed
+not ok 2 - \#5384.85ede062 an issue headed `\#\#\# Acceptance criteria` reads as on main: the proved box ticked, the criteria read up to the next heading, the issue closed
+  ---
+  duration_ms: 1.434833
+  type: 'test'
+  location: '<twin-tree>/tests/acceptance/5384/window.test.mjs:68:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the window didn't tick the box the trace lane proved, as main does under `### Acceptance criteria`, and only that box
+    records:
+    {"lane":"budget-window a829f230d01b93d57b0efa72b0fd40c514c7ee8c","state":"PASS","host":"<host>","platform":"darwin-arm64","tree":"8cbf6ba0df9a797038a7cd78198e649340f290fd","tests":[{"id":"fixture-bench","state":"PASS","limits":{"p50Ms":{"status":"PASS","limit":60000,"runs":[107.43675000000076,108.33587500000067,105.91958300000078,104.01387499999873,104.22000000000116],"margin":0.05}},"sides":{"change":{"p50Ms":106.33504100000027,"p95Ms":120.97104200000103,"peakBytes":43925504,"instructions":[2348177043,2347392610,2342988961,2342863923,2343373254,2343320083,2343686887,2343579907,2343931206,2345046444,2343338487,2343341885,2343941519,2343440137,2343561210,2345516825,2344306943,2343455203,2344448150,2345687233]},"base":{"p50Ms":107.25066700000025,"p95Ms":125.83933300000172,"peakBytes":43909120,"instructions":[2343741483,2347932008,2343683051,2345960766,2343039284,2344390327,2343305983,2343208424,2343096296,2346115302,2343996819,2344270642,2345583529,2343555937,2345506513,2343132545,2345297996,2343475082,2345211587,2345590860]}},"loads":[{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2}],"ms":5318}],"commit":"a829f230d01b93d57b0efa72b0fd40c514c7ee8c","base":"9f76a788e427600590a9c082aea88fcfb63c2af0","unmeasured":[],"notReached":[],"lowered":[],"noCeiling":{"count":0,"tasks":[]},"slack":[{"id":"fixture-bench","metric":"p50Ms","limit":60000,"reading":108.33587500000067}],"noWork":{"count":1,"tasks":["fixture-bench"]},"falls":[]}
+    {"lane":"trace","state":"PASS","tree":"8cbf6ba0df9a797038a7cd78198e649340f290fd","tests":[{"id":"<the fixture #9539 criterion ID>","state":"PASS"}]}
+    {"lane":"budget-window 9f76a788e427600590a9c082aea88fcfb63c2af0","state":"PASS","host":"<host>","platform":"darwin-arm64","tree":"f850ef6146c4400e8f5016dca0d6d7573a720591","tests":[{"id":"fixture-bench","state":"PASS","limits":{"p50Ms":{"status":"PASS","limit":60000,"runs":[107.14300000000003,107.40416699999969,106.39720899999975,111.10483299999942,110.69274999999925],"margin":0.05}},"sides":{"change":{"p50Ms":112.773958,"p95Ms":150.5302499999998,"peakBytes":44023808,"instructions":[2346013411,2343390853,2377879396,2354463917,2348120206,2350463980,2345882895,2349357571,2344606191,2345373773,2349404132,2344537478,2344299101,2342891849,2345535205,2344771203,2345482958,2346215008,2345957701,2346927046]},"base":{"p50Ms":119.60883300000023,"p95Ms":168.97570899999982,"peakBytes":44040192,"instructions":[2358495882,2347223316,2362376374,2345190602,2342852362,2345506062,2345228941,2342745634,2343643164,2349909646,2351577830,2343641008,2344867288,2343573387,2343324740,2347479048,2348942442,2345231614,2348191698,2342460553]}},"loads":[{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2}],"ms":6504}],"commit":"9f76a788e427600590a9c082aea88fcfb63c2af0","base":"b707eb4a2bc590a9e27f7ee77e8add1c90caa5ee","unmeasured":[],"notReached":[],"lowered":[],"noCeiling":{"count":0,"tasks":[]},"slack":[{"id":"fixture-bench","metric":"p50Ms","limit":60000,"reading":111.10483299999942}],"noWork":{"count":1,"tasks":["fixture-bench"]},"falls":[]}
+    {"lane":"trace","state":"PASS","tree":"f850ef6146c4400e8f5016dca0d6d7573a720591","tests":[{"id":"<the fixture #9538 criterion ID>","state":"PASS"}]}
+    gh calls:
+    ["issue","view","9538","--json","state,body"]
+    ["issue","view","9539","--json","state,body"]
+    throttle log:
+    {"at":"2026-12-11T20:55:14.656Z","event":"granted","class":"timed","grant":"top-level","id":"b207d7db8928aab4","pid":7687,"index":1,"load":2,"cores":12,"wait":5,"checkout":"<tmp>/deep-1116-LFiH8j/mac","waited":5235}
+    {"at":"2026-12-11T20:55:14.657Z","event":"window-open","id":"b207d7db8928aab4","pid":7687}
+    {"at":"2026-12-11T20:55:14.846Z","event":"window-close","id":"b207d7db8928aab4","pid":7687}
+    {"at":"2026-12-11T20:55:14.847Z","event":"released","class":"timed","id":"b207d7db8928aab4","pid":7687}
+    {"at":"2026-12-11T20:55:20.081Z","event":"granted","class":"timed","grant":"top-level","id":"8623a905ca3a0242","pid":8265,"index":1,"load":2,"cores":12,"wait":5,"checkout":"<tmp>/deep-1116-LFiH8j/mac","waited":5064}
+    {"at":"2026-12-11T20:55:20.083Z","event":"window-open","id":"8623a905ca3a0242","pid":8265}
+    {"at":"2026-12-11T20:55:33.456Z","event":"window-close","id":"8623a905ca3a0242","pid":8265}
+    {"at":"2026-12-11T20:55:33.471Z","event":"released","class":"timed","id":"8623a905ca3a0242","pid":8265}
+    samples: 96
+    exit 0
+    stdout:
+    NOTE budget-window: no task of 9f76a788e427600590a9c082aea88fcfb63c2af0 could be placed, so each runs: Cannot find package 'typescript' imported from <tmp>/deep-1116-LFiH8j/mac/scripts/affected.mjs
+    PASS budget-window: 9f76a788e427600590a9c082aea88fcfb63c2af0 against b707eb4a2bc590a9e27f7ee77e8add1c90caa5ee, 1 tasks run, 0 not reached
+    NOTE budget-window: no task of a829f230d01b93d57b0efa72b0fd40c514c7ee8c could be placed, so each runs: Cannot find package 'typescript' imported from <tmp>/deep-1116-LFiH8j/mac/scripts/affected.mjs
+    PASS budget-window: a829f230d01b93d57b0efa72b0fd40c514c7ee8c against 9f76a788e427600590a9c082aea88fcfb63c2af0, 1 tasks run, 0 not reached
+    PASS budget-window: 2 commits measured up to a829f230d01b93d57b0efa72b0fd40c514c7ee8c
+    
+    stderr:
+    
+    + actual - expected
+    
+      'A fixture issue for the budget window.\n' +
+        '\n' +
+        '### What happens\n' +
+        'The fixture changes nothing a person sees.\n' +
+        '\n' +
+        '### Acceptance criteria\n' +
+        '\n' +
+    +   "- [ ] The fixture's other behaviour holds\n" +
+    -   "- [x] The fixture's other behaviour holds\n" +
+    -   "  - Proved by the trace lane's record `8cbf6ba0df9a797038a7cd78198e649340f290fd-trace.json`\n" +
+        '- [ ] `fixture-bench` stays within its p50 budget on a reference Mac\n' +
+        '\n' +
+        '### Proof\n' +
+        '- [ ] A line under the next heading, which no task names and no trace proves\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    A fixture issue for the budget window.
+    
+    ### What happens
+    The fixture changes nothing a person sees.
+    
+    ### Acceptance criteria
+    
+    - [x] The fixture's other behaviour holds
+      - Proved by the trace lane's record `8cbf6ba0df9a797038a7cd78198e649340f290fd-trace.json`
+    - [ ] `fixture-bench` stays within its p50 budget on a reference Mac
+    
+    ### Proof
+    - [ ] A line under the next heading, which no task names and no trace proves
+    
+  actual: |-
+    A fixture issue for the budget window.
+    
+    ### What happens
+    The fixture changes nothing a person sees.
+    
+    ### Acceptance criteria
+    
+    - [ ] The fixture's other behaviour holds
+    - [ ] `fixture-bench` stays within its p50 budget on a reference Mac
+    
+    ### Proof
+    - [ ] A line under the next heading, which no task names and no trace proves
+    
+  operator: 'strictEqual'
+  stack: |-
+    settled (file://<twin-tree>/tests/acceptance/5384/window.test.mjs:59:10)
+    TestContext.<anonymous> (file://<twin-tree>/tests/acceptance/5384/window.test.mjs:69:3)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24983.074417
+exit 1

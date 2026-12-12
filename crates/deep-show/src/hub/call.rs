@@ -359,6 +359,7 @@ pub enum Call {
     Manifest,
     /// The check catalog (#138).
     Catalog,
+    Formula(String, Vec<Vec<f64>>),
     /// Judges a claim on its deliverables' current revisions and records the verdict (#403);
     /// with a verdict another run made on it, as that verdict reads here (#1938).
     Verdict(String, Option<Value>),

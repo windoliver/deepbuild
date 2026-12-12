@@ -314,6 +314,29 @@ pub fn probe(
     }
 }
 
+fn curve_tangents(doc: &Value, rows: &[Vec<Vec<f64>>]) -> usize {
+    let count = |a: Option<&Value>| {
+        a.and_then(Value::as_u64)
+            .and_then(|i| rows.get(i as usize))
+            .map_or(0, Vec::len)
+    };
+    doc.get("animations")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|a| {
+            a.get("samplers")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .filter(|s| s.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE"))
+        .map(|s| (count(s.get("input")), count(s.get("output"))))
+        .filter(|(keys, values)| *values == 3 * *keys)
+        .map(|(keys, _)| keys)
+        .sum()
+}
+
 fn probed(
     bytes: &[u8],
     sha: &str,
@@ -393,6 +416,7 @@ fn probed(
     }
     for (m, mesh) in list("meshes").iter().enumerate() {
         let (mut held, mut mesh_vertices) = (0, 0);
+        let (mut uv_sets, mut vertex_colors) = (0usize, 0usize);
         for (p, prim) in mesh
             .get("primitives")
             .and_then(Value::as_array)
@@ -416,6 +440,13 @@ fn probed(
                 })?;
             let n = positions.len();
             mesh_vertices += n;
+            let sets = |prefix: &str| {
+                prim.get("attributes")
+                    .and_then(Value::as_object)
+                    .map_or(0, |a| a.keys().filter(|k| k.starts_with(prefix)).count())
+            };
+            uv_sets = uv_sets.max(sets("TEXCOORD_"));
+            vertex_colors = vertex_colors.max(sets("COLOR_"));
             for (name, a) in prim
                 .get("attributes")
                 .and_then(Value::as_object)
@@ -495,7 +526,7 @@ fn probed(
             .get("name")
             .and_then(Value::as_str)
             .map_or_else(|| m.to_string(), str::to_string);
-        meshes.push(json!({"name": name, "triangles": held}));
+        meshes.push(json!({"name": name, "triangles": held, "uv_sets": uv_sets, "vertex_colors": vertex_colors}));
     }
     let scene = doc.get("scene").and_then(Value::as_u64).unwrap_or(0);
     let roots = match doc.pointer(&format!("/scenes/{scene}/nodes")) {
@@ -533,6 +564,7 @@ fn probed(
         })?;
     }
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
     }
@@ -558,7 +590,7 @@ fn texture_role(field: &str) -> &str {
 }
 
 fn textures(im: &Imported) -> Vec<Value> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = BTreeSet::new();
     im.materials
         .iter()
         .flat_map(|m| {

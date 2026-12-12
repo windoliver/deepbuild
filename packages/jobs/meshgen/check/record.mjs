@@ -19,7 +19,14 @@ function links(value, path, join, out) {
 function lacking(made) {
   const text = (v) => typeof v === 'string';
   const number = (v) => typeof v === 'number' && Number.isFinite(v);
-  const rules = [
+  const pictured = made?.output !== undefined && made?.output !== null;
+  const rules = pictured ? [
+    ['made_by.model', 'is missing', () => text(made?.model) && made.model.length > 0],
+    ['made_by.prompt', 'is missing', () => text(made?.prompt)],
+    ['made_by.cost', 'is neither {gpu_hours, host} nor {usd}', () => (number(made?.cost?.gpu_hours) && text(made?.cost?.host)) || number(made?.cost?.usd)],
+    ['made_by.synthetic', 'is not true', () => made?.synthetic === true],
+    ['made_by.output.seed', 'is missing', () => Number.isSafeInteger(made?.output?.seed)],
+  ] : [
     ['made_by.model', 'is missing', () => text(made?.model) && made.model.length > 0],
     ['made_by.prompt', 'is missing (or, for animate, made_by.action)', () => text(made?.prompt) || text(made?.action?.action)],
     ['made_by.cost.credits', 'is missing', () => number(made?.cost?.credits)],

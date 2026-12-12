@@ -303,8 +303,27 @@ impl Hub<'_> {
         size: [u16; 2],
         drawing: Option<&crate::frames::Painted>,
     ) -> Result<Vec<u8>, Unfit> {
+        if let Some(gpu) = self.gpu3() {
+            let _ = gpu.raised();
+        }
+        let rgba = self.framed3d(doc, t, size, drawing)?;
+        if let Some(gpu) = self.gpu3() {
+            gpu.raised()?;
+        }
+        Ok(rgba)
+    }
+
+    fn framed3d(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+        drawing: Option<&crate::frames::Painted>,
+    ) -> Result<Vec<u8>, Unfit> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
+        let disclosed = self.disclosed(doc, t, size)?;
+        let doc = disclosed.as_ref().map_or(doc, |(d, _)| d);
         let (mut rgba, scene) = self.painted3d(doc, t, size)?;
         let shown = crate::shared::drawable(doc);
         let overlays = deep_canvas_scene3d::views::framed(doc);
@@ -375,7 +394,7 @@ impl Hub<'_> {
             let mut sub = deep_canvas_scene3d::views::document(doc, &p);
             sub["size"] = json!([p.rect[2], p.rect[3]]);
             let rect = [p.rect[2], p.rect[3]].map(|v| v.min(u32::from(u16::MAX)) as u16);
-            let picture = self.frame3d(&sub, t, rect, None)?;
+            let picture = self.framed3d(&sub, t, rect, None)?;
             let [r, g, b] = p.border;
             deep_canvas_scene3d::views::lay(&p, &picture, &mut rgba, [w, h], [r, g, b, 255]);
         }
