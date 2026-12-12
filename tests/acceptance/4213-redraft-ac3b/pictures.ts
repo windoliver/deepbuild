@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { putPng } from '../393/helpers.ts';
-import { isObject, openCore, sha256, type Json, type JsonObject } from './core.ts';
+import { isObject, openCore, REPO, sha256, type Json, type JsonObject } from './core.ts';
 import type { Run } from './scenarios.ts';
 
 export const BASE = '83767385a3ea4a6855901092470f77b7517cccaf';
@@ -35,7 +35,7 @@ export async function playRun(run: Run): Promise<Played> {
       const n = lines.length + 1;
       const world = line['world'];
       const sent: JsonObject = isObject(world) ? { world: { ...world, evidence: core.evidence } } : line;
-      lines.push(sha256(JSON.stringify(sent).split(core.evidence).join('<evidence>')).slice(0, 16));
+      lines.push(sha256(JSON.stringify(sent).split(core.evidence).join('<evidence>').split(REPO).join('<repo>')).slice(0, 16));
       const answer = await core.send(sent, `line ${n} of ${run.name}`);
       if (isObject(world) && answer['ok'] !== true) throw Error(`BLOCKED: the canvas core refused the world at line ${n} of ${run.name}: ${JSON.stringify(answer).slice(0, 600)}`);
       const shown = answer['presented'];
