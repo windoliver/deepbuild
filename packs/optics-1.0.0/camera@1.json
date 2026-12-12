@@ -1,10 +1,10 @@
 {
-  "id": "blender.camera",
+  "id": "optics.camera",
   "version": "1.0",
   "title": "Camera",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "Blender's perspective camera: lens (mm) on the sensor it fits to our fov across the wider side; location and rotation_euler (radians, XYZ) in Blender's Z-up frame to ours; it looks along its −Z.",
+  "description": "Convert focal length and sensor size in millimetres to field of view across the wider side. Convert position and XYZ Euler rotation in radians from +Z up to +Y up. The camera looks along local −Z.",
   "inputs": {
     "lens": {
       "type": "number",

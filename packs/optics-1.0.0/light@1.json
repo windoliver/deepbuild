@@ -1,10 +1,10 @@
 {
-  "id": "blender.light",
+  "id": "optics.light",
   "version": "1.0",
   "title": "Light",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "Blender's point and spot lights: radiant watts × 683 to lumens over the whole sphere (a spot's too); spot_size, the full angle in radians, halved into degrees; metres and +Z up to +Y up, its −Y to our +Z.",
+  "description": "Multiply radiant watts by 683 to get whole-sphere lumens for point and spot lights. Convert the full spot angle in radians to a half angle in degrees. Keep metres and map +Z up to +Y and −Y to +Z.",
   "inputs": {
     "type": {
       "type": "choice",

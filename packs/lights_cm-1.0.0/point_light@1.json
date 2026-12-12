@@ -1,10 +1,10 @@
 {
-  "id": "unreal.point_light",
+  "id": "lights_cm.point_light",
   "version": "1.0",
   "title": "Point light",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "Unreal's PointLightComponent: Location in cm (+Z up) to m (+Y up), its X forward to our +Z and Y right to our −X; lumens kept, candela × 4π.",
+  "description": "Convert centimetres to metres, mapping +X forward to +Z, +Y right to −X and +Z up to +Y. Keep lumens and multiply candela by 4π.",
   "inputs": {
     "Location": {
       "type": "vec3",
