@@ -4,8 +4,8 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
-  CENSUS, FAMILIAR_FOLDER, FAMILIAR_LABEL, GODOT_FOLDER, GODOT_LABEL, REPO, STATES, blockedNamingFailures, census, classNames, clone, commitAll,
-  failNamingFailures, godotReference, godotTree, obj, passFailures, plantListing, propertiesOf, readJson, recipeInputs, runScript, show, useTemp,
+  CENSUS, FAMILIAR_FOLDER, FAMILIAR_LABEL, SCENE_FOLDER, SCENE_LABEL, REPO, STATES, blockedNamingFailures, census, classNames, clone, commitAll,
+  failNamingFailures, sceneReference, sceneTree, obj, passFailures, plantListing, propertiesOf, readJson, recipeInputs, runScript, show, useTemp,
   writeJson, type JsonObject,
 } from './helpers.ts';
 
@@ -14,7 +14,7 @@ const temp = useTemp();
 const AC1 = '#2890.39b678b2';
 describe(`${AC1} the engine's tool-word pack keeps a census of its class listing`, () => {
   it(`${AC1} every class name of the listing has exactly one row, the totals sum to the listing's length, mapped equals the three aliases, and --check passes with the pack's counts and scope`, () => {
-    const ref = godotReference();
+    const ref = sceneReference();
     const c = ref.census;
     const listed = classNames(ref.listing);
     expect(listed.length, "the listing's classes array holds class names").toBeGreaterThan(0);
@@ -34,31 +34,31 @@ describe(`${AC1} the engine's tool-word pack keeps a census of its class listing
     expect(aliases, "the pack's three aliases").toEqual(['MeshInstance3D', 'OmniLight3D', 'SpotLight3D']);
     expect(c.rows.filter((r) => r['state'] === 'mapped').map((r) => String(r['name'])).sort(), "the mapped rows are exactly pack.json's three aliases").toEqual(aliases);
 
-    const first = obj(readJson(join(REPO, 'packs', 'godot-1.0.0', 'pack.json')), 'godot-1.0.0/pack.json');
+    const first = obj(readJson(join(REPO, 'packs', 'scene_m-1.0.0', 'pack.json')), 'scene_m-1.0.0/pack.json');
     expect(first['census'], 'the pack at 1.0.0 names its census too').toBe('census.json');
 
     const r = runScript(CENSUS, ['--check'], REPO, homedir());
     expect(passFailures(r, 'census.mjs --check on the checkout'), 'the checkout').toEqual([]);
     const pass = r.lines.find((l) => l.startsWith('PASS census:')) ?? '';
-    expect(pass.includes(GODOT_LABEL), `the PASS line names ${GODOT_LABEL}: ${pass.slice(0, 2000)}`).toBe(true);
-    expect(pass.includes(String(c.census['scope'])), `the PASS line gives ${GODOT_LABEL}'s scope beside its counts: ${pass.slice(0, 2000)}`).toBe(true);
-    expect(pass.includes(`${GODOT_LABEL} maps ${Number(totals['mapped'])} of ${listedSet.size}`), `the PASS line gives ${GODOT_LABEL}'s count as familiar@1's is given: ${pass.slice(0, 2000)}`).toBe(true);
+    expect(pass.includes(SCENE_LABEL), `the PASS line names ${SCENE_LABEL}: ${pass.slice(0, 2000)}`).toBe(true);
+    expect(pass.includes(String(c.census['scope'])), `the PASS line gives ${SCENE_LABEL}'s scope beside its counts: ${pass.slice(0, 2000)}`).toBe(true);
+    expect(pass.includes(`${SCENE_LABEL} maps ${Number(totals['mapped'])} of ${listedSet.size}`), `the PASS line gives ${SCENE_LABEL}'s count as familiar@1's is given: ${pass.slice(0, 2000)}`).toBe(true);
   }, 600_000);
 });
 
 const AC2 = '#2890.4e4a1586';
 describe(`${AC2} the census is checked against the pack and the listing`, () => {
   it(`${AC2} a planted alias with no row fails naming the word, and a planted reference with one added class fails naming the class`, () => {
-    const ref = godotReference();
-    const t = godotTree(temp(), ref);
+    const ref = sceneReference();
+    const t = sceneTree(temp(), ref);
     commitAll(t.tree);
-    expect(passFailures(census(['--check'], t.tree, t.home), `census.mjs --check on a copy of ${GODOT_FOLDER}`), 'the copy').toEqual([]);
+    expect(passFailures(census(['--check'], t.tree, t.home), `census.mjs --check on a copy of ${SCENE_FOLDER}`), 'the copy').toEqual([]);
 
     const manifestFile = join(t.pack, 'pack.json');
     const manifest = obj(readJson(manifestFile), 'the copy pack.json');
     const word = 'PlantedEngineWord';
     const planted = clone(manifest);
-    (planted['aliases'] as JsonObject)[word] = { target: 'godot.mesh_instance_3d@1', conversion: 'a planted alias of the #2890 acceptance tests' };
+    (planted['aliases'] as JsonObject)[word] = { target: 'scene_m.mesh_instance_3d@1', conversion: 'a planted alias of the #2890 acceptance tests' };
     writeJson(manifestFile, planted);
     expect(failNamingFailures(census(['--check'], t.tree, t.home), word, 'a planted alias with no row'), 'the planted alias').toEqual([]);
     writeJson(manifestFile, manifest);
@@ -73,15 +73,15 @@ describe(`${AC2} the census is checked against the pack and the listing`, () => 
 
 const AC3 = '#2890.ca2c0adf';
 describe(`${AC3} a missing reference cache blocks this pack only`, () => {
-  it(`${AC3} with the listing's cache removed the check reads BLOCKED for ${GODOT_LABEL}, never PASS, and ${FAMILIAR_LABEL} is still checked`, () => {
-    const ref = godotReference();
-    const t = godotTree(temp(), ref, { familiar: true });
+  it(`${AC3} with the listing's cache removed the check reads BLOCKED for ${SCENE_LABEL}, never PASS, and ${FAMILIAR_LABEL} is still checked`, () => {
+    const ref = sceneReference();
+    const t = sceneTree(temp(), ref, { familiar: true });
     commitAll(t.tree);
-    expect(passFailures(census(['--check'], t.tree, t.home), `census.mjs --check on a copy of ${GODOT_FOLDER} and ${FAMILIAR_FOLDER}`), 'the warm copy').toEqual([]);
+    expect(passFailures(census(['--check'], t.tree, t.home), `census.mjs --check on a copy of ${SCENE_FOLDER} and ${FAMILIAR_FOLDER}`), 'the warm copy').toEqual([]);
 
     rmSync(join(t.home, '.deepbuild', 'fetched', ref.listingPath));
     const cold = census(['--check'], t.tree, t.home);
-    expect(blockedNamingFailures(cold, GODOT_LABEL, `the copy with ${GODOT_LABEL}'s listing removed from the cache`), 'the removed cache').toEqual([]);
+    expect(blockedNamingFailures(cold, SCENE_LABEL, `the copy with ${SCENE_LABEL}'s listing removed from the cache`), 'the removed cache').toEqual([]);
     expect(cold.lines.filter((l) => /^(BLOCKED|FAIL) census:/.test(l) && l.includes(FAMILIAR_LABEL)), `${FAMILIAR_LABEL}, whose cache is warm, is neither blocked nor failed`).toEqual([]);
 
     const familiarFile = join(t.familiar!, 'pack.json');
@@ -90,7 +90,7 @@ describe(`${AC3} a missing reference cache blocks this pack only`, () => {
     (familiar['aliases'] as JsonObject)[word] = { target: 'familiar.box@1', conversion: 'a planted alias of the #2890 acceptance tests' };
     writeJson(familiarFile, familiar);
     const both = census(['--check'], t.tree, t.home);
-    expect(blockedNamingFailures(both, GODOT_LABEL, `the cold copy with a planted ${FAMILIAR_LABEL} alias`), 'still blocked').toEqual([]);
+    expect(blockedNamingFailures(both, SCENE_LABEL, `the cold copy with a planted ${FAMILIAR_LABEL} alias`), 'still blocked').toEqual([]);
     expect(failNamingFailures(both, word, `the cold copy with a planted ${FAMILIAR_LABEL} alias`), `${FAMILIAR_LABEL} is still checked`).toEqual([]);
   }, 600_000);
 });
@@ -98,14 +98,14 @@ describe(`${AC3} a missing reference cache blocks this pack only`, () => {
 const AC5 = '#2890.3685e424';
 describe(`${AC5} each mapped class's properties have parameter rows`, () => {
   it(`${AC5} a parameter row exists for each property of the three mapped classes, mapped where the recipe has that input and open or refused otherwise; a planted recipe that drops a mapped input fails naming the property`, () => {
-    const ref = godotReference();
+    const ref = sceneReference();
     const c = ref.census;
     const aliases = obj(c.manifest['aliases'], 'the pack aliases');
     const problems: string[] = [];
     for (const [word, alias] of Object.entries(aliases)) {
       const props = propertiesOf(ref.listing, word);
       if (!props.length) problems.push(`${word} has no properties in the listing`);
-      const inputs = new Set(recipeInputs(GODOT_FOLDER, c.manifest, String(obj(alias, word)['target'])));
+      const inputs = new Set(recipeInputs(SCENE_FOLDER, c.manifest, String(obj(alias, word)['target'])));
       const rows = c.params.filter((r) => r['name'] === word);
       for (const p of props) {
         const hits = rows.filter((r) => r['param'] === p);
@@ -122,9 +122,9 @@ describe(`${AC5} each mapped class's properties have parameter rows`, () => {
     for (const s of STATES) expect(totals[s], `totals.params.${s} counts the ${s} parameter rows`).toBe(c.params.filter((r) => r['state'] === s).length);
     expect(c.params.some((r) => r['name'] === 'OmniLight3D' && r['param'] === 'light_intensity_lumens' && r['state'] === 'mapped'), 'OmniLight3D.light_intensity_lumens, an input of its recipe, is mapped').toBe(true);
 
-    const t = godotTree(temp(), ref);
+    const t = sceneTree(temp(), ref);
     commitAll(t.tree);
-    expect(passFailures(census(['--check'], t.tree, t.home), `census.mjs --check on a copy of ${GODOT_FOLDER}`), 'the copy').toEqual([]);
+    expect(passFailures(census(['--check'], t.tree, t.home), `census.mjs --check on a copy of ${SCENE_FOLDER}`), 'the copy').toEqual([]);
     const word = 'OmniLight3D';
     const property = 'light_intensity_lumens';
     const recipeFile = join(t.pack, String(obj(c.manifest['recipes'], 'recipes')[String(obj(aliases[word], word)['target'])]));

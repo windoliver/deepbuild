@@ -5,12 +5,15 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { baselineMessages, CLASSIFIED, checkClassifier, decisionOneInputs, freshness, isItDone, isRework, lifecycleNumbers, panelRows, readingsOf, recompute, recomputeBaseline, searchReadings, taskUsage, update, type BaselineMeasure, type LabelledMessage, type MergedPr, type Reading, type ReadingsState, type RecordEvent } from '@deepbuild/readings';
+import { baselineMessages, CLASSIFIED, checkClassifier, decisionOneInputs, freshness, lifecycleNumbers, panelRows, readingsOf, recompute, recomputeBaseline, searchReadings, taskUsage, update, type BaselineMeasure, type LabelledMessage, type MergedPr, type Reading, type ReadingsState, type RecordEvent } from '@deepbuild/readings';
 import { scrubText } from '@deepbuild/evidence';
 import { landedReadings, readPushes, type PushesRead } from '@deepbuild/github';
-import { ulid, type Connection, type EventInput } from '@deepbuild/record';
+import { ulid, type EventInput } from '@deepbuild/record';
 import { Forge } from './forge.js';
 import { isStatusQuestion } from './verdict-chat.js';
+import { CLASSIFIERS, type NumbersOptions, type NumbersReads } from './numbers-port.js';
+
+export { numbersLines } from './numbers-port.js';
 
 const HOUR = 3_600_000;
 /** How long each outside source stays fresh; the record is read as it lands, so it never goes stale. */
@@ -18,7 +21,6 @@ const FRESH_FOR: Record<string, number> = { github: 24 * HOUR };
 const KINDS = ['user.ask', 'agent.stop', 'stop.held', 'run.started', 'run.finished', 'run.stale', 'check.held', 'turn.usage', 'session.start', 'reading.recorded', 'ask.created', 'ask.answered', 'verdict.made', 'claim.made'];
 /** What only the reading of how each landed commit was judged folds (#2750), beside the verdicts. */
 const LANDED = ['pushes.read', 'commit.made', 'holds.watch', 'tool.before'];
-const CLASSIFIERS = { is_it_done: isItDone, rework: isRework };
 const quoted = [...KINDS, ...LANDED].filter((k) => k !== 'tool.before').map((k) => `'${k}'`).join(', ');
 /** A hook's own tool call in a session whose hooks once didn't reach: it takes that back, as the session's row reads it (watch.ts). */
 const REACHED = `kind = 'tool.before' AND writer = 'hook' AND session_id IN (SELECT session_id FROM events WHERE kind = 'holds.watch' AND json_extract(data, '$.cause') = 'hooks')`;
@@ -36,22 +38,6 @@ const REFRESH_MS = 60_000;
 /** An event's id holds its time; the sample hides it behind a hash. */
 const opaque = (id: string): string => createHash('sha256').update(id).digest('hex').slice(0, 16);
 
-interface NumbersOptions {
-  raw(query: string): Promise<unknown[]>;
-  now: () => number;
-  append(connection: Connection, input: EventInput): Promise<void>;
-  core: Connection;
-  root: string;
-  forge: string;
-  token(): Promise<string | undefined>;
-  /** Keeps bytes as evidence; resolves with their hash. */
-  keep(bytes: Uint8Array, source: string): Promise<string>;
-  evidence(sha256: string): Promise<Uint8Array | null>;
-  /** Values the hub holds, scrubbed from text it stores. */
-  held(): readonly string[] | undefined;
-  /** #3234's planted readings of taste calls, if a test asked for one. */
-  plant?: 'folds-seen-unseen' | 'one-median-per-run';
-}
 interface Row { id: string; kind: string; v: number; ts: number; session_id: string | null; subject: string | null; data: string; log_pos: number }
 
 /**
@@ -72,7 +58,7 @@ function planted(readings: Reading[], plant: NumbersOptions['plant']): Reading[]
   return readings;
 }
 
-export class Numbers {
+export class Numbers implements NumbersReads {
   private state: ReadingsState = recompute([]);
   private events: RecordEvent[] = [];
   /** What the reading of landed commits folds, in the log's order. */
@@ -322,17 +308,3 @@ const originOf = (worktree: string): Promise<string | undefined> => new Promise(
     done(error ? undefined : /github\.com[:/]([^/\s]+\/[^/\s]+?)(\.git)?\s*$/.exec(stdout)?.[1]);
   });
 });
-
-const AGE: [number, string][] = [[86_400_000, 'd'], [HOUR, 'h'], [60_000, 'm'], [1000, 's']];
-const ageOf = (ms: number): string => { for (const [unit, name] of AGE) if (ms >= unit) return `${Math.floor(ms / unit)}${name}`; return `${ms}ms`; };
-/** One line per row: what, its value, its source, how it was got and its age; STALE when its source is. */
-export function numbersLines(rows: Awaited<ReturnType<Numbers['read']>>['rows']): string[] {
-  return rows.map((r) => {
-    // A lower bound says so before its amount (#3250).
-    const value = r.value === null ? 'unknown' : `${r.cost?.basis === 'estimated' && r.cost.at_least ? 'at least ' : ''}${r.value}`;
-    const cost = r.cost ? ` ${r.cost.basis}${r.cost.basis === 'estimated' ? ` (${r.cost.rate_card})` : ''}` : '';
-    const agreement = r.agreement ? ` agrees ${r.agreement.share.toFixed(2)} of ${r.agreement.n}, ${r.agreement.yes} yes, recall ${r.agreement.recall?.toFixed(2) ?? 'none'}, precision ${r.agreement.precision?.toFixed(2) ?? 'none'} ${r.agreement.status}` : r.id in CLASSIFIERS || r.id.endsWith(CLASSIFIED) ? ' not checked against your labels' : '';
-    const by = r.by ? ` (${Object.entries(r.by).filter(([, ms]) => ms).map(([why, ms]) => `${why} ${ms}`).join(', ')})` : r.id === 'cache.low' ? ' cache hit rate low: most of the context was billed again' : '';
-    return `${r.id}${r.subject ? ` ${r.subject}` : ''}: ${value} ${r.unit}${by}${cost}${r.complete === false ? ' incomplete' : ''}${r.band === 'over' && r.id !== 'cache.low' ? ' OVER BUDGET' : ''}${agreement} · ${r.source} · ${r.basis} · ${ageOf(r.age_ms)}${r.status === 'STALE' ? ' · STALE' : ''}${r.detail?.length ? ` ${JSON.stringify(r.detail)}` : ''}`;
-  });
-}

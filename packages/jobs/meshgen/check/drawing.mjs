@@ -1,4 +1,4 @@
-import { deltaEOK, hexOfOklab, oklab, parseHex } from './colour.mjs';
+import { deltaEOK, hex, hexOfOklab, oklab, parseHex } from './colour.mjs';
 import { decodePng } from './image.mjs';
 
 const EDGE = 2;
@@ -22,6 +22,25 @@ function blockedOr(run) {
     if (error.blocked) return { blocked: error.message };
     throw error;
   }
+}
+
+export function palette(frame, colours) {
+  if (!Array.isArray(colours) || !colours.length || !colours.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) {
+    return { blocked: 'the template needs a pixel@1 palette name or a nonempty list of #rrggbb colours' };
+  }
+  const allowed = new Set(colours.map((c) => Number.parseInt(c.slice(1), 16)));
+  return blockedOr(() => {
+    const { width, data } = decodeAs(frame, 'frame 0');
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      const rgb = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+      if (!allowed.has(rgb)) {
+        const colour = hex([data[i], data[i + 1], data[i + 2]]);
+        return { found: [`pixel (${(i / 4) % width}, ${Math.floor(i / 4 / width)}) is ${colour}, outside the template's palette`] };
+      }
+    }
+    return { found: [] };
+  });
 }
 
 function clearDistance({ width, height, data }) {

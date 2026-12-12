@@ -1,0 +1,26 @@
+[
+  {
+    "name": "menu-bar-item-dark.png",
+    "bytes": 10491,
+    "sha256": "5ce8ca870eeda5f28fb81d546f861226321321c4a4496e1e684ba3326184a691",
+    "commit": "982c5de89992ecaca37bce455b991db840d5d5c7"
+  },
+  {
+    "name": "menu-bar-item-light.png",
+    "bytes": 10491,
+    "sha256": "5ce8ca870eeda5f28fb81d546f861226321321c4a4496e1e684ba3326184a691",
+    "commit": "982c5de89992ecaca37bce455b991db840d5d5c7"
+  },
+  {
+    "name": "window-from-item-dark.png",
+    "bytes": 179949,
+    "sha256": "082f371898dc9d5bf57d4f309f20465d38176e485ae3b8b451a32b100a1b07af",
+    "commit": "982c5de89992ecaca37bce455b991db840d5d5c7"
+  },
+  {
+    "name": "window-from-item-light.png",
+    "bytes": 183130,
+    "sha256": "980af58c5c0057ef72aa2d984bb749e79a2b5a188ef0ea3ad3ee59395806b312",
+    "commit": "982c5de89992ecaca37bce455b991db840d5d5c7"
+  }
+]

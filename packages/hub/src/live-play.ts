@@ -6,19 +6,24 @@ import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { canonicalize, type JsonValue } from '@deepbuild/contracts';
+import { markRelease, released, Spend, type Cap } from './live-ledger.js';
 
 export type Obj = Record<string, unknown>;
 type State = 'ready' | 'refused' | 'failed';
-interface Ran { status?: unknown; outputs?: unknown }
+interface Ran { status?: unknown; outputs?: unknown; receipt?: unknown }
 export interface LiveOptions {
   plant(): string | undefined;
   evidence(): string;
   run(args: Obj, caller: string): Promise<Ran> | undefined;
-  tools(): { kind: string; tools: { tool: string }[] }[];
+  tools(): { kind: string; tools: { tool: string; license?: { name: string; allows: string[] } }[] }[];
   keep(bytes: Uint8Array, source: string): Promise<string>;
+  dir(): string;
+  now(): number;
+  check(kind: string, spec: Obj): Promise<{ outcome: string; failures: { message: string }[] } | undefined>;
 }
-interface Template { per_minute: number; size: [number, number]; fallback: string }
-interface Asked { request: number; template: string; prompt: string; state: State | null; sha256: string | null; step: number | null }
+interface Template { per_minute: number; size: [number, number]; fallback: string; rules: string[]; palette: unknown; safety: string; cap: Cap | null; text: string }
+interface Asked { request: number; template: string; prompt: string; state: State | null; sha256: string | null; step: number | null; rule: string | null; safety?: Obj }
 
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 export const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
@@ -62,7 +67,13 @@ function templatesOf(piece: Obj): Map<string, Template> {
     const params = obj(obj(item).params);
     for (const [name, t] of Object.entries(obj(params.live ?? obj(item).live))) {
       const o = obj(t);
-      out.set(name, { per_minute: Number(o.per_minute), size: o.size as [number, number], fallback: String(o.fallback) });
+      const rules = Array.isArray(o.rules) ? o.rules.map((rule) => rule === 'live.palette' ? 'drawing.palette' : String(rule)) : [];
+      if (o.palette !== undefined && !rules.includes('drawing.palette')) rules.unshift('drawing.palette');
+      out.set(name, {
+        per_minute: Number(o.per_minute), size: o.size as [number, number], fallback: String(o.fallback),
+        rules, palette: o.palette, safety: typeof o.safety === 'string' ? o.safety : 'none',
+        cap: o.cap === undefined ? null : obj(o.cap) as Cap, text: sha256(canonicalize(o as JsonValue)),
+      });
     }
   }
   return out;
@@ -77,7 +88,18 @@ export function stepMs(piece: Obj): number {
 export const framesOf = (steps: unknown): { step: number; frame: string }[] =>
   (Array.isArray(steps) ? steps : []).map(obj).filter((s) => typeof s.frame === 'string').map((s) => ({ step: Number(s.step), frame: String(s.frame) }));
 
-interface Answer { state: State; sha256: string | null }
+interface Answer { state: State; sha256: string | null; rule: string | null; safety?: Obj; cost?: Obj }
+const GATES: [RegExp, string][] = [[/^(not_png|count|over_max_bytes):/, 'live.format'], [/^wrong_size:/, 'live.size'], [/^flat:/, 'live.blank']];
+const SHIPS = ['export', 'report', 'post'];
+const CHECK = { runner: 'live.play', inputs: [], depth: 'job', oracle: 'code', contract: null };
+const refused = (rule: string | null): Answer => ({ state: 'refused', sha256: null, rule });
+const failed: Answer = { state: 'failed', sha256: null, rule: null };
+
+function gate(r: Ran | undefined): string | null {
+  const o = obj(r);
+  if (o.status === 'failed' && o.check === 'drawing.fringe') return 'live.fringe';
+  return GATES.find(([at]) => o.status === 'refused' && at.test(String(o.reason)))?.[1] ?? null;
+}
 
 export class LivePlay {
   private readonly answers = new Map<string, Promise<Answer>>();
@@ -103,22 +125,45 @@ export class LivePlay {
   private draw(tool: string, size: [number, number], prompt: string, seed: number): Promise<Answer> {
     const ran = this.o.run({ op: 'run', kind: 'drawing', tool, params: JSON.stringify({ prompt, frames: 1, size, seed }), inputs: [] }, 'live.play') ?? Promise.resolve(undefined);
     return ran.then((r) => {
-      const frame = obj(obj(r?.outputs)['frame.0']).sha256;
-      return r?.status === 'done' && typeof frame === 'string' ? { state: 'ready' as const, sha256: frame } : { state: 'failed' as const, sha256: null };
-    }, () => ({ state: 'failed' as const, sha256: null }));
+      const made = obj(obj(r?.outputs)['frame.0']);
+      const cost = obj(r?.receipt).cache === 'miss' ? obj(obj(made.made_by).cost) : undefined;
+      if (r?.status !== 'done' || typeof made.sha256 !== 'string') return gate(r) ? refused(gate(r)) : failed;
+      return { state: 'ready' as const, sha256: made.sha256, rule: null, ...(cost && { cost }) };
+    }, () => failed);
   }
 
-  private ask(model: string, tool: string, template: string, t: Template, prompt: string, request: number): Promise<Answer> {
-    const key = sha256(JSON.stringify([model, t.size, prompt]));
+  private async judge(name: string, t: Template, prompt: string, drawn: Answer): Promise<Answer> {
+    if (drawn.state !== 'ready') return drawn;
+    const png = readFileSync(join(this.o.evidence(), drawn.sha256!.slice(0, 2), drawn.sha256!.slice(2))).toString('base64');
+    const run = (kind: string) => {
+      const params = { template: name, prompt, size: t.size, ...(kind === 'drawing.palette' && { palette: t.palette }) };
+      return this.o.check(kind, { kind, ...CHECK, outputs: { 'frame.0': png }, job: { params } }).catch(() => undefined);
+    };
+    for (const kind of t.rules) {
+      if ((await run(kind))?.outcome !== 'passed') return { ...refused(kind === 'drawing.palette' ? 'live.palette' : kind), ...(drawn.cost && { cost: drawn.cost }) };
+    }
+    if (t.safety === 'none') return drawn;
+    const ran = await run(t.safety);
+    const safety = { kind: t.safety, outcome: ran?.outcome ?? 'missing', reason: ran?.failures[0]?.message ?? null };
+    return ran?.outcome === 'passed' ? { ...drawn, safety } : { ...refused(t.safety), safety, ...(drawn.cost && { cost: drawn.cost }) };
+  }
+
+  private ask(model: string, tool: string, template: string, t: Template, prompt: string, request: number, spend: Spend, shown: (a: Answer) => void): Promise<Answer> {
+    const key = sha256(JSON.stringify([model, t.size, prompt, t.rules, t.palette, t.safety]));
     const kept = this.answers.get(key);
-    if (kept && this.o.plant() !== 'live-no-reuse') return kept;
+    if (kept && this.o.plant() !== 'live-no-reuse') return kept.then(({ cost: _spent, ...a }) => a);
+    if (spend.capped(template, t.text, t.cap)) return Promise.resolve(refused('live.cap'));
     const now = performance.now();
     const rate = `${model}\u0000${template}`;
     const times = (this.called.get(rate) ?? []).filter((at) => now - at < MINUTE_MS);
     this.called.set(rate, times);
-    if (times.length >= t.per_minute && this.o.plant() !== 'live-no-rate') return Promise.resolve({ state: 'refused', sha256: null });
+    if (times.length >= t.per_minute && this.o.plant() !== 'live-no-rate') return Promise.resolve(refused(null));
     times.push(now);
-    const answer = this.draw(tool, t.size, prompt, this.o.plant() === 'live-no-reuse' ? request : 0);
+    const drawn = this.draw(tool, t.size, prompt, this.o.plant() === 'live-no-reuse' ? request : 0);
+    const answer = drawn.then((a) => {
+      if (this.o.plant() === 'live-shows-then-checks') shown(a);
+      return this.judge(template, t, prompt, a);
+    }).catch(() => failed);
     this.answers.set(key, answer);
     void answer.then((a) => { if (a.state !== 'ready' && this.answers.get(key) === answer) this.answers.delete(key); });
     return answer;
@@ -135,13 +180,22 @@ export class LivePlay {
     if (!bin) return { status: 'BLOCKED', model, reason: 'no deep-logic is built; run cargo build --bin deep-logic first' };
     const templates = templatesOf(piece);
     const asked = new Map<number, Asked>();
+    const spend = new Spend(this.o.dir(), () => this.o.now(), this.o.plant() === 'live-cap-hosted-only');
+    const ledger: Obj[] = [];
     const worker = new Worker(new URL('./live-steps.js', import.meta.url), { workerData: { bin, planted: this.planted(), piece, steps, waits: this.o.plant() === 'live-ask-waits' } });
     const end = await new Promise<Obj>((resolve) => {
       worker.on('message', (m: Obj) => {
         for (const a of (Array.isArray(m.asks) ? m.asks : []).map(obj)) {
-          const row: Asked = { request: Number(a.request), template: String(a.template), prompt: String(a.prompt), state: null, sha256: null, step: null };
+          const row: Asked = { request: Number(a.request), template: String(a.template), prompt: String(a.prompt), state: null, sha256: null, step: null, rule: null };
           asked.set(row.request, row);
-          void this.ask(model, tool, row.template, templates.get(row.template)!, row.prompt, row.request).then((answer) => worker.postMessage({ request: row.request, template: row.template, ...answer }));
+          const t = templates.get(row.template)!;
+          const settle = (answer: Answer): void => worker.postMessage({ request: row.request, template: row.template, state: answer.state, sha256: answer.sha256 });
+          void this.ask(model, tool, row.template, t, row.prompt, row.request, spend, settle).then((answer) => {
+            const totals = answer.cost && spend.add(row.template, t.text, answer.cost);
+            if (totals) ledger.push({ request: row.request, template: row.template, cost: answer.cost, ...totals });
+            Object.assign(row, { rule: answer.rule }, answer.safety && { safety: answer.safety });
+            settle(answer);
+          });
         }
         const recorded = obj(m.recorded);
         const row = asked.get(Number(recorded.request));
@@ -159,7 +213,26 @@ export class LivePlay {
     const file = { v: 1, kind: 'live.run', piece, model, steps, track: end.track, hashes, frames };
     const run = await this.o.keep(Buffer.from(JSON.stringify(file)), `live.play ${model}`);
     const rows = [...asked.values()];
-    return { status: 'done', run, steps: end.steps, asks: rows, pending: rows.filter((a) => a.step === null).map((a) => a.request) };
+    return { status: 'done', run, steps: end.steps, asks: rows, pending: rows.filter((a) => a.step === null).map((a) => a.request), ledger };
+  }
+
+  release(params: Obj): Obj {
+    const game = typeof params.game === 'string' ? params.game : '';
+    const ships = Array.isArray(params.ships) ? params.ships.map(String) : [];
+    if (!game || ships.some((s) => !SHIPS.includes(s))) return { status: 'refused', reason: `a release names its game and ships only ${SHIPS.join(', ')}` };
+    const names = [...templatesOf(obj(params.piece)).keys()];
+    const first = !released(this.o.dir())[game];
+    if (names.length && first && this.o.plant() !== 'live-first-release-keeps') {
+      return { status: 'refused', template: names[0], reason: `${game}'s first release can't be marked playable with the live template ${names[0]}: a first release plays only pictures it ships` };
+    }
+    if (names.length && this.o.plant() !== 'live-license-unchecked') {
+      const model = String(params.model ?? '');
+      const license = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((t) => t.tool.startsWith(`${model}@`))?.license;
+      if (!model || !license) return { status: 'BLOCKED', license: null, ships, reason: `no image model ${model || '(none named)'} is registered through images@1, so no license says what ${game} may ship of its pictures` };
+      const forbidden = ships.filter((s) => !license.allows.includes(s));
+      if (forbidden.length) return { status: 'BLOCKED', license: license.name, ships: forbidden, reason: `${model}'s license ${license.name} doesn't allow ${forbidden.join(', ')}, which ${game} ships` };
+    }
+    return { status: 'playable', game, release: markRelease(this.o.dir(), game) };
   }
 
   async replay(params: Obj): Promise<Obj> {

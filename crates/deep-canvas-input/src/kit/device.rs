@@ -25,6 +25,10 @@ fn board(fallback: bool) -> Value {
             "c": c,
             "b": {"kind": KIND, "class": "document", "label": "Kit bridge", "role": "application",
                 "device": {"class": CLASS, "from": "kit"}, "fallback": "f"},
+            "p": {"kind": KIND, "class": "document", "label": "Kit pen", "role": "application",
+                "device": {"class": "pen@1"}, "fallback": "f"},
+            "h": {"kind": KIND, "class": "document", "label": "Kit hands", "role": "application",
+                "device": {"class": device::HANDS}, "fallback": "f"},
             "f": {"kind": "slider", "class": "document", "label": "Kit level", "role": "slider",
                 "range": [0, 127], "default": 64, "increment": 1},
         },
@@ -95,11 +99,23 @@ fn fixture(planted: Planted, fallback: bool) -> Value {
         .and_then(|c| c.encode(&note(0)).ok())
         .unwrap_or_default();
     let bridge = json!({"op": "bridge", "plugin": "kit", "class": CLASS, "bytes": crate::track::hex(&midi), "t": fl(3.0)});
-    let input = match play(planted, (60, 1), fallback, &[notes()[0].clone(), bridge]) {
+    let sample = |name: &str| {
+        let class = device::named(name)?;
+        let bytes = device::recorded(&class).into_iter().next()?.1;
+        class.decode(&bytes, false).ok()
+    };
+    let hardware = |at: f64, name: &str| json!({"op": "device", "class": name, "value": sample(name), "t": fl(at)});
+    let ops = [notes()[0].clone(), bridge, hardware(3.5, "pen@1"), hardware(4.0, device::HANDS)];
+    let input = match play(planted, (60, 1), fallback, &ops) {
         Some(s) => {
             let entries = s.track.entries();
             let on = |id: &str| entries.iter().find(|e| e.control == id).map(stamp);
-            json!({"hardware": on("c"), "bridge": on("b"), "tool": null, "agent": 0})
+            let classes = json!({CLASS: on("c"), "pen@1": on("p"), device::HANDS: on("h")});
+            let bridge = on("b").map(|mut b| {
+                b["class"] = json!(CLASS);
+                b
+            });
+            json!({"hardware": on("c"), "bridge": bridge, "classes": classes, "tool": null, "agent": 0})
         }
         None => Value::Null,
     };

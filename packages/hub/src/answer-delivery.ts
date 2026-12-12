@@ -27,7 +27,7 @@ import { forgeOf, type Root } from './paths.js';
 
 import { aboutPermission, type About } from './standing.js';
 
-import { Forge } from './forge.js';
+import type { ForgeReads } from './forge-port.js';
 import { prCommands } from './pr-commands.js';
 import { resolve } from 'node:path';
 
@@ -61,6 +61,7 @@ interface AnswerDeliveryOptions {
     readonly root: Root;
     readonly transcriptReader: LiveTranscriptReader;
     readonly holds: Holds;
+    readonly forge: (api: string, token: string | undefined) => ForgeReads;
   };
   state: () => Pick<SessionStatePort, "acks" | "attention" | "live" | "midTurn" | "onScreen" | "projects" | "sessionPeople" | "sessions" | "startOf" | "turnsStarted" | "waiterUnbound">;
   mcp: () => Pick<McpOperationsPort, "pinOf">;
@@ -930,7 +931,7 @@ export class AnswerDelivery {
       const [row] = (await this.options.services.record.raw(`SELECT branch FROM sessions WHERE id = ?`, [meta.session])) as { branch: string | null }[];
       const branch = row?.branch || await new Promise<string | undefined>((done) => execFile('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: meta.cwd, timeout: 2000 }, (error, out) => done(error ? undefined : out.trim())));
       if (!repo || !branch) return undefined;
-      const forge = new Forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken());
+      const forge = this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken());
       return forge.pullFor(repo, branch);
     };
     // Well inside the gate's hold, so the reply is never late for this: past it the result is unknown.

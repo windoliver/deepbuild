@@ -84,6 +84,18 @@ pub fn planted(name: &str) -> Option<Module> {
                 ..Planted::default()
             })
         },
+        "hands_hardware_serial" => |r| {
+            register_with(r, |_| Planted {
+                device_camera_serial: true,
+                ..Planted::default()
+            })
+        },
+        "pen_hardware_no_serial" => |r| {
+            register_with(r, |_| Planted {
+                device_pen_no_serial: true,
+                ..Planted::default()
+            })
+        },
         "pen_pressure_f32" => |r| register_all(r, |_| Planted::default(), Fault::PenF32),
         "class_129_bytes" => |r| register_all(r, |_| Planted::default(), Fault::Wide129),
         name if PLANTED.contains(&name) => register,
@@ -95,8 +107,10 @@ pub fn planted(name: &str) -> Option<Module> {
     })
 }
 
-pub const PLANTED: [&str; 14] = [
+pub const PLANTED: [&str; 16] = [
     "drag_along_recompute",
+    "hands_hardware_serial",
+    "pen_hardware_no_serial",
     "tool_stamps_you",
     "point_no_keyboard",
     "keyboard_skips_fallback",

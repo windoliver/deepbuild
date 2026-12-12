@@ -425,6 +425,11 @@ fn of_building(kind: &str) -> Option<Spec> {
                     json!("right"),
                 ),
                 ranged(
+                    p("risers", "u16", "", json!(0), G, json!(0), json!(15)),
+                    0.0,
+                    1000.0,
+                ),
+                ranged(
                     p("split", "u16", "", json!(0), G, json!(0), json!(6)),
                     0.0,
                     1000.0,
