@@ -1,0 +1,59 @@
+#5527's suite, run once on the base (e8ff7493e6; the worktree at b12478e071, one line of scripts/lanes.mjs past it),
+under a test grant of the throttle (granted after 18 minutes of waiting):
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5527 --no-file-parallelism --testTimeout=600000
+
+The deep-show build was not finished. Its lease build waited 43 minutes for a grant, then compiled 168 of the
+lockfile's 692 crates in 26 minutes. It was stopped by its PID at the testing hour (AGENTS.md: Delivery). So the run
+went with cargo left off PATH, and #433's useShow recorded that cargo could not run. No test reached the binary. Each
+test throws at its first check, the pack folder it names, before it asks for the binary, and the statement test never
+asks for it. So these verdicts are the ones a run with a built binary gives.
+
+What it printed, trimmed (stack frames and code frames left out):
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5527-662b3e/agent-ad8876c9486bc1874/tests/acceptance/5527
+
+ ❯ cone.test.ts (3 tests | 3 failed) 18ms
+     × AC1 #5527.f02db59e 100 lm at inner 40° and outer 20°, and at 40° and 40°, each expand to a spot of inner 40°, outer 40.057296° and 852.52 lm, within 0.0001° and 0.02 lm 6ms
+     × AC1 #5527.f02db59e the planted spot_inner_shrunk narrows lm_40_20's inner angle to its 20° outer and fails, naming lm_40_20 inner 1ms
+     × AC1 #5527.f02db59e the planted spot_power_raw_outer keeps lm_40_20 at 40° and 40.057296°, powers it from the 20° outer as written, and fails on power alone 2ms
+ ❯ beam.test.ts (2 tests | 2 failed) 30ms
+     × AC2 #5527.8892f104 100 lm at inner 10° and outer 60° gives 10°, 60° and 400 lm, and 10 cd at 40°/20° and at 10°/60° gives 40π lm on the effective beams 40°/40.057296° and 10°/60°, within 0.0001° and 0.02 lm 9ms
+     × AC2 #5527.8892f104 the planted spot_inner_shrunk keeps 40π lm for 10 cd at 40°/20° but narrows the beam to 20°, and fails, naming cd_40_20 inner 4ms
+ ❯ pins.test.ts (2 tests | 2 failed) 12ms
+     × AC3 #5527.0d2cacd0 the spot recipe of lights_cm 1.1.0 states how its two angles interact, naming InnerConeAngle, OuterConeAngle and the 0.001 rad gap 4ms
+     × AC3 #5527.0d2cacd0 a document pinned to lights_cm 1.0.0 still expands 100 lm at 40°/20° to 20°, 20° and 3,316.34 lm, and IntensityUnits Unitless in 1.1.0 is refused at items/<id>/params/IntensityUnits with nothing drawn 1ms
+
+ FAIL  (each of the five cone.test.ts and beam.test.ts tests, and pins.test.ts's statement test)
+Error: BLOCKED: deepbuild/lights_cm@1.1.0 has no packs/lights_cm-1.1.0/pack.json, so no spot expands; this is not a pass
+ FAIL  pins.test.ts > … a document pinned to lights_cm 1.0.0 still expands …
+Error: BLOCKED: deepbuild/lights_cm@1.0.0 has no packs/lights_cm-1.0.0/pack.json, so no spot expands; this is not a pass
+
+ Test Files  3 failed (3)
+      Tests  7 failed (7)
+
+Why each fails there: the surfaces are missing at the base. #5539's lights_cm 1.0.0 doesn't exist, and neither does
+this issue's lights_cm 1.1.0, so nothing expands and every verdict is BLOCKED, never a pass. The planted names are
+never reached; deep-show doesn't know them at the base either. Nothing fails for any other reason.
+
+The judges, checked outside the suite with a probe that is not committed. It called this suite's helpers on
+hand-written `deep_show` replies, each with one light.spot@1 per instance as reference.ts's rules give:
+
+- The right program (inner kept, outer at least inner + 0.001 rad, lumens over that outer): AC1, AC2 and 1.0.0's
+  pinned case each give no failure. The cone's solid angle gives the issue's stated figures within the tolerances:
+  852.5195 lm, 40.0572958°, 400 lm, 125.66371 lm and 3,316.3437 lm.
+- spot_inner_shrunk's rule (1.0.0's: inner min(inner, outer), outer as written). AC1 fails on lm_40_20 inner (20°),
+  outer and power (3,316.34 lm), and on lm_40_40 outer and power (854.86 lm). AC2 fails on cd_40_20 inner and outer
+  only, its 40π lm held.
+- spot_power_raw_outer's rule (the angles corrected, lumens over the outer as written). AC1 fails on lm_40_20 power
+  (3,316.34 lm) and lm_40_40 power (854.86 lm), and on nothing else. AC2 gives no failure (10°/60° and candela don't
+  read the raw outer).
+- Candela converted over the cone (cd × Ω) in place of 4π × cd: AC2 fails on cd_40_20 and cd_10_60 power.
+- A 1.0.0 that took the fix in place: the pinned case fails on inner, outer and power.
+- No expansion: spotProblems throws `BLOCKED: no expansion of lm_40_20 (…), lm_40_40 (…) to read; …`.
+- The statement judge on the base's own 1.0.0 spot recipe text (description and input notes) fails on all three
+  words: InnerConeAngle, OuterConeAngle and 0.001.
+- refusalProblems (#433's) on a revision with no issue at items/unit_unmapped/params/IntensityUnits fails, naming the
+  path; with an out_of_range issue there and nothing drawn, it passes.
+
+tsc -p tests/acceptance/5527/tsconfig.json: no diagnostics.
