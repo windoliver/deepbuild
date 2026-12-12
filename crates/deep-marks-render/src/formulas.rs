@@ -11,6 +11,7 @@ use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::input::Entry;
 use deep_canvas_motion::program::{Options, Program};
 use serde_json::{json, Map, Value};
+use vello_cpu::kurbo::Affine;
 
 /// What a request gives the formulas: its input track and its planted program.
 #[derive(Clone, Debug, Default)]
@@ -172,10 +173,44 @@ pub fn evaluated(
     t: i64,
     vectors: &crate::Vectors,
     ctx: &Ctx,
-) -> Result<(Map<String, Value>, Option<Formulas>), Value> {
-    let (mut items, found) = formulas_at(doc, t, vectors, ctx)?;
+) -> Result<(Map<String, Value>, Option<Formulas>, Moving), Value> {
+    let (mut items, found, moving) = formulas_at(doc, t, vectors, ctx)?;
     crate::annotations::lower(doc, &mut items, vectors)?;
-    Ok((items, found))
+    Ok((items, found, moving))
+}
+
+pub type Moving = std::collections::BTreeSet<String>;
+
+static ALWAYS_SNAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn plant_always_snap(input: &mut Map<String, Value>) -> &Map<String, Value> {
+    let on = input.get("planted").and_then(Value::as_str) == Some("always_snap");
+    if on {
+        input.remove("planted");
+    }
+    ALWAYS_SNAP.store(on, std::sync::atomic::Ordering::Relaxed);
+    input
+}
+
+pub fn always_snap() -> bool {
+    ALWAYS_SNAP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn planted_row(base: Affine, laid: &deep_canvas_marks::animator::Laid) -> Affine {
+    match (always_snap(), laid.glyphs.first()) {
+        (true, Some(p)) => {
+            let at = (base * Affine::new(p.transform)).as_coeffs()[5];
+            Affine::translate((0.0, deep_text::to_row(at))) * base
+        }
+        _ => base,
+    }
+}
+
+pub fn moving(program: &Program, state: &deep_canvas_motion::program::State) -> Moving {
+    match always_snap() {
+        true => Moving::new(),
+        false => program.moving_or_turned(state),
+    }
 }
 
 pub(crate) fn formulas_at(
@@ -183,8 +218,11 @@ pub(crate) fn formulas_at(
     t: i64,
     vectors: &crate::Vectors,
     ctx: &Ctx,
-) -> Result<(Map<String, Value>, Option<Formulas>), Value> {
+) -> Result<(Map<String, Value>, Option<Formulas>, Moving), Value> {
     let program = program(doc, ctx)?;
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    let moving = moving(&program, &state);
     let mut items = crate::place::evaluated(doc, &program, t, vectors)?;
     if has_handles(doc) {
         handles(doc, &mut items, &values(doc, &program, t, ctx));
@@ -204,7 +242,7 @@ pub(crate) fn formulas_at(
         deep_canvas_marks::vector_field::place_followers(&whole, &mut items, seconds);
     }
     if !has_formulas(doc) {
-        return Ok((items, None));
+        return Ok((items, None, moving));
     }
     let mut found = lower(doc, &program, &mut items, t, ctx);
     if let Some(bound) = with_anchors(doc, &found) {
@@ -215,7 +253,7 @@ pub(crate) fn formulas_at(
         }
         found = lower(&bound, &program, &mut items, t, ctx);
     }
-    Ok((items, Some(found)))
+    Ok((items, Some(found), moving))
 }
 
 fn has_handles(doc: &Map<String, Value>) -> bool {
