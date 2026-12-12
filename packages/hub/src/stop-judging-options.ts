@@ -17,6 +17,7 @@ import type { OpenItems } from './open-items.js';
 import type { Runs } from './runs.js';
 import type { Hosts } from './hosts.js';
 import type { CheckKinds } from './checks-port.js';
+import type { ForgeProvider } from './forge-port.js';
 import type { ReviewRounds } from './review-rounds.js';
 import type { Stacks } from './stacks.js';
 import type { HeavyQueue } from './heavy.js';
@@ -30,6 +31,7 @@ import type { CoreOptions } from './wire.js';
 export interface StopJudgingOptions {
   settings: CoreOptions & { forge: string };
   services: {
+    readonly forge: ForgeProvider;
     readonly tasks: AskTasks;
     readonly openItems: OpenItems;
     readonly now: () => number;

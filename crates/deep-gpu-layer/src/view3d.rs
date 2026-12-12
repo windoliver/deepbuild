@@ -7,11 +7,12 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
+mod budget_notices;
 mod history;
 mod pixels;
 mod views;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::contributed::Fills;
@@ -150,7 +151,8 @@ pub(crate) fn play(
     let opening = std::time::Instant::now();
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
-    let samples = (upscales && !args.export).then_some(1);
+    let resamples = args.trail && app.planted == Some(Planted::TrailReadbackResamples);
+    let samples = ((upscales && !args.export) || resamples).then_some(1);
     let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
@@ -311,12 +313,8 @@ pub(crate) fn play(
     let mut device_losses = 0u64;
     let mut look_key: Key = None;
     let result = (|| -> Result<(), Refusal> {
-        // The lights the policy last left out: a change is reported once, by ID (#421).
-        let mut left_out: Vec<String> = Vec::new();
-        let mut dropped: Vec<String> = Vec::new();
+        let mut budgets = budget_notices::BudgetNotices::default();
         let mut touched = crate::touches::Started::default();
-        // The clusters last reported past their cap (#1634).
-        let mut clusters_over: Vec<deep_scene3d_render::fill::Over> = Vec::new();
         // #1640's wrong programs for mesh-edge lines, by their planted names.
         let edge_plant = match app.planted {
             Some(Planted::CreaseBelowAngle) => Some("crease_below_angle"),
@@ -1128,6 +1126,7 @@ pub(crate) fn play(
                 )?;
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
+            session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
                     // Each window frame is the evaluation at its own grid step, drawn as any
@@ -1178,6 +1177,8 @@ pub(crate) fn play(
                     shows && n == args.from,
                 )?,
             };
+            session3::trail(app, false);
+            let submitted = capture.then(|| session3::passes(app, drawn.slot));
             // The frame's wall time, from its start (before a seek's restore) until its pixels
             // are read back (#252).
             let wall_ms = frame_started.elapsed().as_secs_f64() * 1e3;
@@ -1620,6 +1621,7 @@ pub(crate) fn play(
             }
             row.put("frame_seq", frame_seq.unwrap_or(n));
             row.put("pixel_hash", drawn.bytes.as_ref().map(|b| hex(b)));
+            crate::pass_trail::put(&mut row, submitted, drawn.trail.take(), app.planted);
             if capture {
                 view3d_reply::captured(
                     &mut row,
@@ -1647,22 +1649,7 @@ pub(crate) fn play(
                 row.notice(Notice::FragmentsCapped(drawn.counts.fragments));
             }
             row.operator_notices(&drawn.counts, fn_rows.as_ref());
-            let c = &drawn.counts;
-            if c.lights_left_out != left_out || c.shadows_dropped != dropped {
-                left_out.clone_from(&c.lights_left_out);
-                dropped.clone_from(&c.shadows_dropped);
-                row.notice(Notice::LightsOverBudget(left_out.clone(), dropped.clone()));
-            }
-            if c.clusters_over != clusters_over {
-                clusters_over.clone_from(&c.clusters_over);
-                let dropped: BTreeSet<&String> =
-                    clusters_over.iter().flat_map(|o| &o.dropped).collect();
-                if !clusters_over.is_empty() {
-                    let clusters: Vec<[u32; 3]> = clusters_over.iter().map(|o| o.cluster).collect();
-                    let dropped = dropped.into_iter().cloned().collect();
-                    row.notice(Notice::ClusterOverBudget(clusters, dropped));
-                }
-            }
+            budgets.report_changes(&mut row, &drawn.counts);
             if args.counts {
                 row.counts(Counted {
                     counts: &drawn.counts,

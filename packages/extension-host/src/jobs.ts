@@ -251,7 +251,7 @@ function imageTool(kind: JobKind, image: ImageTool): JobListing['tools'][number]
   const tool = `${image.name}@${image.version}`;
   return {
     tool, plugin: image.owner, build: null, provider: image.provider, model: image.name, ...(image.row.secret && { secret: image.row.secret }),
-    descriptor: { tool, params: kind.schema.params, run: kind.images!, qualification: null, cost: { usd: image.row.usd ?? 0 }, license: { name: image.row.license, allows: IMAGE_ALLOWS }, timeout_s: IMAGE_RUN_S },
+    descriptor: { tool, params: kind.schema.params, run: kind.images!, qualification: null, cost: { usd: image.row.usd ?? 0 }, license: typeof image.row.license === 'string' ? { name: image.row.license, allows: IMAGE_ALLOWS } : image.row.license, timeout_s: IMAGE_RUN_S },
   };
 }
 
@@ -296,7 +296,7 @@ export class JobTools {
     if (held.model !== undefined && call && this.options.imageProxy) {
       const images = await this.options.imageProxy(held.model, call);
       try {
-        return await this.runTool(folder, held.descriptor, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage);
+        return await this.runTool(folder, held.descriptor, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage, true);
       } finally {
         await images.close();
       }
@@ -308,7 +308,7 @@ export class JobTools {
       proxy = await secretProxy(held.provider, value);
     }
     try {
-      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage);
+      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true);
     } finally {
       await proxy?.close();
     }
@@ -374,7 +374,7 @@ export class JobTools {
    * that calls a provider is also given `call` (#1923), and may reach that one host and write its call journal's folder.
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
-  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
+  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, job = false): Promise<Record<string, Uint8Array>> {
     const given = { params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) };
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
     if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', JSON.stringify(given)));
@@ -406,7 +406,7 @@ export class JobTools {
       if (call) mkdirSync(dirname(call.journal), { recursive: true });
       const started = await supervisor.start({
         run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files })),
-        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant, job ? process.env.DEEP_517_PLANT : undefined), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
         grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call ? { hosts: [call.via ?? call.provider] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });

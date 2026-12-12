@@ -156,6 +156,7 @@ pub struct Renderer {
     pub(super) output_f32: wgpu::RenderPipeline,
     /// The finished frame (status::FINISHED), made when a frame has passes after the finish.
     pub(super) finished: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
+    pub(super) output_written: Option<wgpu::Texture>,
     /// #464: the look's print finish for the frame being drawn (its fields, the frame's values,
     /// the ground, each item's color for its separations), the pass, and the frame it reads.
     pub(super) print: Option<(

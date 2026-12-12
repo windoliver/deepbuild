@@ -1,0 +1,52 @@
+#1448 part H (tests/acceptance/1448/hub) at the base commit 38a7d6954914aff2f895ab8d842bec7c6d6a45d8.
+
+Before it, in this worktree: npm ci --ignore-scripts; scripts/lease npm run build --workspaces;
+scripts/lease cargo build --locked -p deep-hook; scripts/lease cargo build --locked --bin deep-logic (both to the
+checkout's own target/). The typecheck (node node_modules/typescript/bin/tsc -p tests/acceptance/1448/hub/tsconfig.json)
+exits 0.
+
+Command:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1448/hub --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run 1 (got its grant at once; Duration 90.86 s): Test Files 5 failed (5), Tests 10 failed (10). No test passed.
+
+  - Four planted tests failed for the expected reason: each world's hub refused to start, "Error:
+    DEEP_HUB_PLANT=<plant> names no planted program" (live-shows-then-checks, live-cap-hosted-only,
+    live-license-unchecked, live-first-release-keeps), so no judge found the failure its twin must cause.
+  - AC1, the real hub with meshgen, the images@1 model easel and test/safety-1448 installed, played 600 steps: the
+    blank, small and fringed answers settled "failed" with no rule named (the base's job failing on flat, wrong_size
+    and drawing.fringe, not refused), the marked answer settled "ready" (the base runs no rules) and the image slot
+    marked showed it, e.g. "step 52 (frame 074855614a06…): the image marked shows the marked picture that
+    ext.safety-1448.unmarked refused", and the plain row carries no rule field.
+  - AC4: the base runs no safety check: the marked badge settled "ready" with no safety reading and showed at
+    step 28 on ("step 28 (frame 858f4d0b8247…): the image red shows the marked picture"); the unmarked badge's row
+    has no passed reading.
+  - AC4's planted twin (test/safety-1448 with allows_all) found the marked badge in frames, but with no safety reading
+    on its row, so its failure doesn't read "after ext.safety-1448.unmarked read it as passed" and the judge's
+    pattern isn't met: the base never runs the check, so it can't show a check that allows.
+  - AC6: the base has no cap: tight's second ask got a call ("the template tight, its session's GPU-hours at its cap
+    of 1e-9 after its first answer, got a call past its cap") and settled "ready", rows carry no rule field, and
+    live.play's answer has no ledger ("the ledger doesn't hold one row for each of the three answers that spent ...:
+    []").
+  - AC7, BLOCKED for the expected reason before any release: the base's manifest schema takes a model row's license
+    only as a string, "test/images-1448 ... isn't installed and loaded: it failed conformance: its manifest fails
+    extension.manifest@1 at /models/0/license: pattern".
+  - AC8: the base hub serves no live.release: each of the three releases answered
+    {"code":"unknown_method","remediation":"The hub serves no method live.release.", ...}.
+
+  × AC1 #1448.3a820498 a blank, a wrong-size, a fringed and a marked picture each settle refused naming live.blank, live.size, live.fringe and the template's rule, no frame shows any of them and every frame draws the fallback in their place, while a plain picture shows from its step
+  × AC1 #1448.3a820498 the planted live-shows-then-checks, which records an answer ready before its rules run, fails it naming a frame that shows the marked picture
+  × AC4 #1448.dcb81686 ext.safety-1448.unmarked, refusing a picture marked at its top-left pixel, keeps the marked badge off every frame with the fallback in its place and its row naming the check, while the unmarked badge shows from its step
+  × AC4 #1448.dcb81686 a planted ext.safety-1448.unmarked that always allows is caught by the marked badge reaching a frame
+  × AC6 #1448.73e2f9aa on a served model, the template whose session GPU-hours reached its cap settles its next request refused naming live.cap with no call, while the template under its cap is answered twice, and the ledger rows carry each answer's GPU-hours with the totals after it
+  × AC6 #1448.73e2f9aa the planted live-cap-hosted-only, whose ledger counts only USD, fails it on the served model with a call past the cap
+  × AC7 #1448.a4b325cf a release of a live build on a model whose license allows only report, shipping export, report and post, is BLOCKED naming the license and export and post, and isn't marked; the same build on a model whose license allows all three is release 2
+  × AC7 #1448.a4b325cf the planted live-license-unchecked, which never reads the model's license, fails it with the forbidden release marked playable
+  × AC8 #1448.9ac90293 lantern's first release holding the live template lamp is refused naming lamp and isn't marked, its baked first release is release 1, and its next release holding lamp is release 2
+  × AC8 #1448.9ac90293 the planted live-first-release-keeps, which marks a first release with a live template playable, fails it naming the template
+
+Harness checks outside the suite (probes in the job's scratchpad, not committed): meshgen's drawing.fringe finds the
+fringed picture 100% fringed (1264 of 1264 edge pixels) and the marked picture 0%; the check package's code fails the
+marked picture naming the mark and passes the unmarked and fringed ones, and with allows_all passes all three; the
+base's deep-logic admits at check the live piece with rules, safety and cap on its template (it ignores them) and the
+baked piece.

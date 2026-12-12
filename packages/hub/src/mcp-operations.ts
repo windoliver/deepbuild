@@ -4,7 +4,7 @@ import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlP
 import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 
 import { isAbsolute } from 'node:path';
 
@@ -95,7 +95,7 @@ interface McpOperationsOptions {
     readonly extensions: ExtensionHost | undefined;
     readonly holds: Holds;
     readonly record: RecordStore;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
     readonly root: Root;
     readonly asks: Asks;
     readonly now: () => number;

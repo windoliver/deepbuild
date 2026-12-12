@@ -567,6 +567,7 @@ impl Hub<'_> {
                 json!({"opened": true})
             }
             GateCall::Close(panel) => {
+                self.hands_panel_left(panel, now, "close");
                 let fade = match planted {
                     Some(Planted::FadesOnClose) => PLANTED_FADE,
                     _ => STOP_FADE,
