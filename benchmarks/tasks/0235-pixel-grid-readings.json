@@ -1,0 +1,16 @@
+{
+  "id": "pixel-grid-readings",
+  "command": [
+    "node",
+    "benchmarks/pixel-readings.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2373 first measurement (#2373.eaad7c69): the merge base's pixel.grid reads only colors, alpha and size. What pixel.upscaled and pixel.mixed_size add to pixel.grid on one 512 px sheet stored at 4 times its own pixels, which both readings scan whole: gridHolds with them less gridHolds without them (DEEP_2373_PLANT=grid_colors_alpha_size_only, the merge base's reading), timed in turn. One warm-up, then five timed runs, each the median difference over at least five pairs and 150 ms; readings_ms is held to 5 ms by the reference-Mac rule in pixel-readings.mjs judge. One reading on the PR's Mac at load 41 on battery with no core idle: 3.4 to 37 ms, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "readings_ms": 5
+  },
+  "criteria": [
+    "#2373.eaad7c69"
+  ]
+}
