@@ -265,6 +265,46 @@ mod tests {
         out
     }
 
+    #[test]
+    fn one_nv12_pipeline_needs_readback_buffers_only_for_outstanding_copies() {
+        let opened = open_gpu_or_blocked();
+        let dev = opened.device();
+        let size = [258, 6];
+        let mut frames =
+            Blake3::new(&dev.device, Default::default()).frames(&dev.device, &dev.queue, size);
+        let counts = dev.device.counts();
+        let before = counts.read();
+        let mut planes = Nv12::new(&dev.device, Planted::default()).planes(
+            &dev.device,
+            &dev.queue,
+            &frames,
+            size,
+        );
+        let made = counts.read().since(before);
+        assert_eq!(
+            (made.pipelines, made.bind_groups, made.readbacks),
+            (1, 1, 0)
+        );
+
+        let frame = noise(17, (size[0] * size[1] * 4) as usize);
+        let expected = nv12(&frame, size[0], size[1]);
+        for _ in 0..2 {
+            frames.push(&frame).unwrap();
+            assert_eq!(planes.after_push(), Ok(None));
+            assert_eq!(planes.finish().unwrap().as_ref(), Some(&expected));
+            assert_eq!(counts.read().since(before).readbacks, 1);
+        }
+        for k in 0..4 {
+            frames.push(&frame).unwrap();
+            assert_eq!(
+                planes.after_push().unwrap().as_ref(),
+                (k > 0).then_some(&expected)
+            );
+        }
+        assert_eq!(planes.finish().unwrap().as_ref(), Some(&expected));
+        assert_eq!(counts.read().since(before).readbacks, 2);
+    }
+
     /// Every size's planes are the CPU reference's byte for byte, each frame its own: a width
     /// that fills its last word, one that half fills it, and one past the copy alignment.
     #[test]
