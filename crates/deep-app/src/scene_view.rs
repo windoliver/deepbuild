@@ -1242,6 +1242,40 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_reuses_its_picture_while_only_a_jar_changes() {
+        let mut doc = turning_leaf("{data/caption}");
+        doc["data"] = json!({
+            "caption": {"source": "story", "value": "Before"},
+            "joules": {"source": "story", "value": 0}
+        });
+        doc["channels"] = json!({
+            "fill": {"target": "data/joules", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "2s", "value": 12}}},
+            "say": {"target": "data/caption", "type": "enum", "keys": {
+                "k0": {"t": "0s", "value": "Before"}, "k1": {"t": "2s", "value": "After"}}}
+        });
+        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let mut painter = super::Painter::default();
+        let mut draw = |second: i64| {
+            painter
+                .items(
+                    &held,
+                    second * 705_600_000,
+                    [859, 1210],
+                    &std::env::temp_dir(),
+                )
+                .expect("the items draw")
+                .expect("a caption")
+        };
+        let (start, filling, end) = (draw(0), draw(1), draw(2));
+        assert!(
+            start.as_bytes(0).unwrap() != end.as_bytes(0).unwrap(),
+            "the caption changes"
+        );
+        assert!(Arc::ptr_eq(&start, &filling), "a jar redraws the caption");
+    }
+
+    #[test]
     fn a_turning_assembly_no_2d_item_reads_leaves_the_2d_items_picture_as_it_was() {
         let held =
             super::load(turning_leaf("Energy"), &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
