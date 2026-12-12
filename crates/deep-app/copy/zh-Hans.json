@@ -571,6 +571,10 @@
     "text": "中枢比此应用旧：它使用契约 {0}，而此应用需要 {1}。\n{2}",
     "source": "8609c9935c3fcfa9c8f00d56c7b9a63480c839f0cefb47acb1014913342362b5"
   },
+  "hub.hub_older_unnamed": {
+    "text": "中枢比此应用旧：它没有声明契约，而此应用需要契约 {0}。\n{1}",
+    "source": "7c2f4eab2c08602e6f41306395d6d40b66ceb6dc9881c0d385e1ae8548dfb105"
+  },
   "hub.limit_resets": {
     "text": "用量限制让它停了下来；它可以在 {0} 继续",
     "source": "519b63765edd357ef6f6afc0ac394cc775c46ad207762975abdd4616597544fa"
@@ -618,10 +622,6 @@
   "hub.no_hook_since": {
     "text": "之后没有收到钩子",
     "source": "9083af2615434c0f876787bcd4fa1d2646bb1e52c2a8e76a4adaf89da1cb17be"
-  },
-  "hub.none": {
-    "text": "无",
-    "source": "140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe"
   },
   "hub.nothing_names": {
     "text": "没有任何内容与“{0}”对应。可粘贴 PR 或 issue 的 URL、#n、7 个字符以上的提交 SHA、分支、会话 ID、智能体应用的链接或请求的句柄，也可输入你的会话、wiki 或决定里的词语。",
@@ -1119,9 +1119,9 @@
     "text": "中枢版本较旧",
     "source": "a6d0d7c215bf3e8c5bf80dd211124709b8016cedd16792885594be7bb8919230"
   },
-  "lib.no_hub": {
-    "text": "没有中枢",
-    "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
+  "lib.over_99": {
+    "text": "99+",
+    "source": "72273054f8d03051b7dad5988ae512530f99830eda6f09e5da1b15011ae27bfb"
   },
   "list.added_to_project": {
     "text": "已加入项目",

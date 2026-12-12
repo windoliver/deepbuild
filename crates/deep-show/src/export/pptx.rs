@@ -887,6 +887,7 @@ impl Hub<'_> {
             status: painted.status.clone().filter(|_| status),
             size: painted.size,
             camera: painted.camera,
+            evaluated: painted.evaluated.clone(),
         };
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {
@@ -1238,7 +1239,7 @@ impl Hub<'_> {
         let frame = clock::frame_length(p, q)
             .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
         let mut staged = Vec::with_capacity(stops.len());
         for s in &stops {

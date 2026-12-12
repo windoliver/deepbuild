@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times the typeset tool on a 40-glyph formula, warm through typeset() in the test's process and cold as a fresh node typeset.mjs per job, five runs after a warm-up each, judged by judgeLimit with each run's idle cores and its one-minute load", "timed": ["budgets.test.ts"] }

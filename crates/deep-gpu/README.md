@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The GPU layer for 3D and effects (#377): one wgpu device per app drawing offscreen into a GPU surface's slots off the UI thread, with fences and a release signal (an IOSurface GPUI composites in place on macOS, a copy through memory elsewhere), encode workers, uploads that settle over frames, the compile thread, the blank guard and the handoff's conformance decision; and the meter, degrade ladder and content-key results of #379. The canvas side is its only client (deep-app, deep-show, deep-gpu-layer and the render crates); nothing in a plug-in or an agent links it.
+The GPU layer for 3D and effects (#377): one wgpu device per app drawing offscreen into a GPU surface's slots off the UI thread, with fences and a release signal, encode workers, uploads that settle over frames, the compile thread, the blank guard and the handoff's conformance decision; and the meter, degrade ladder and content-key results of #379. The shell samples the slot's texture directly. The copy path also reads each frame back for checks. Clients include deep-shell, deep-app, deep-replica, deep-player with GPU support, deep-show, deep-gpu-layer and the render crates.
 
 ## Where new code goes
 
@@ -12,7 +12,7 @@ The GPU layer for 3D and effects (#377): one wgpu device per app drawing offscre
 
 ## What it may import
 
-The bottom of the Rust GPU stack: deep-canvas through its crate root, deep-canvas-seams (the backend type every seam names), wgpu, pollster, serde_json and, on macOS only, the objc2 Metal, IOSurface and CoreVideo bindings; in tests only, blake3 (the CPU hash `src/blake3.rs` is checked against). It never imports GPUI, deep-app or a render crate; those depend on it.
+The bottom of the Rust GPU stack: deep-canvas through its crate root, deep-canvas-seams (the backend type every seam names), wgpu, futures' executor, serde_json and, on macOS only, the objc2 Metal, IOSurface and CoreVideo bindings; in tests only, blake3 (the CPU hash `src/blake3.rs` is checked against). It never imports deep-shell, deep-app or a render crate.
 
 ## Deviations
 
@@ -23,7 +23,7 @@ The bottom of the Rust GPU stack: deep-canvas through its crate root, deep-canva
 - `src/cache.rs`: the `Planted` caches are wrong programs the acceptance tests must catch, reachable only through a binary's `--planted`.
 - `src/blake3.rs`: the `Planted` frame hash (#501) joins a parent's children in the wrong order, a wrong program a test must catch.
 - `src/frame_checks.wgsl`: the `carry_dropped` override (#157) makes the stats pass's difference sum 32 bits, a wrong program a test must catch; only the module's tests set it.
-- `src/surface.rs` `Slot` (#518, macOS): one slot of an export's ring of GPU surfaces, an IOSurface the export's GPU writes a frame into and an encode tool's process reads in place.
+- `src/export_slot.rs` `Slot` (#518, macOS): one slot of an export's ring of GPU surfaces, an IOSurface the export's GPU writes a frame into and an encode tool's process reads in place.
 - `src/nv12.wgsl`: the `chroma_rounds_down` override (#518) rounds each block's chroma down instead of to nearest, a wrong program a test must catch.
 - `src/layout.rs`: `Lane::sums_host_sizes` (#3256) takes a shader struct's offsets and size from the host's field sizes, a wrong program a test must catch; only deep-groups-render's `plant-3256-host-sizes` test build sets it.
 - `src/encode.rs`: the test pool (feature `test-pool`, never in a shipped build) finishes encodes in a chosen order and the planted pool submits as they arrive, so a test can show the order never reaches the pixels.

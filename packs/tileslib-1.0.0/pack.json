@@ -1,0 +1,153 @@
+{
+  "name": "tileslib",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "tiles.lib@1 (#934): run-time autotiling over a grid a logic item edits. The check builds the item's tiles, the terrain recipe's own fields, into asset 0: each terrain's tiles keyed by their labels, each terrain's place in the precedence, and for each cell the first 8 bytes of SHA-256 of \"seed:cx,cy\", the recipe's draw. fill(t) tiles every cell and retile(t, cells, n) rewrites each changed cell and its 3 × 3 block, or the cell and its six neighbours on a hex grid, from the header at t (asset 0, terrain, tile and flip addresses; the 64 KiB from t + 16 is the library's), each as the recipe expands it: the tiles of its terrain whose labels equal what its neighbours give it, a neighbour's terrain wanted only where precedence puts it before the cell's own (sides, corners, corners_and_sides with its corner rule, or edges_6), and among them the one the cell's draw picks; a cell no tile fits gets -1; flip 0. The check tiles.agree holds a library to the recipe at every checkpoint. Its fixtures' expected values are worked here from the recipe's rules; its planted libraries ignore diagonals, retile only the edited cell, and draw variants from a counter. Written by scripts/tileslib-pack.mjs; the library is src/tiles.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "tiles.lib@1": {
+      "exports": [
+        {
+          "name": "fill",
+          "params": [
+            "i32"
+          ],
+          "results": []
+        },
+        {
+          "name": "retile",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": []
+        }
+      ],
+      "fixtures": [
+        "a14087c61b3d86b7ee3283d18ab8b2f8659a0e7d18ff1e28ca26a46eb2ddbbec",
+        "e4e53736759329844288cad0d71bb0f7a7aa48455d134e45069fc38444666eea",
+        "7d39c2be5cc844360c0953244be69c272430dc3869f3a20e2d4ca27ddeb69c64",
+        "d409d5fa56645ee07a7735c3ded8ebcda902f28c2085a9d58b2b51ef2cb5413c",
+        "29bdb39d940f64754bdff045d98b058dec3aaaca6286bf6a7ac995c744a939c0"
+      ],
+      "planted": [
+        "3219a9d18cf769a267153bf3b9954f561e9149afeef6119944b1b1a91f7fbccf",
+        "3036c804330180331f81491f32918c6d9fdd76e3a78c2f1459089437771e371d",
+        "2435372522f60636c32f4e886e1ce94e5901a16acfb43c162f2f906349b3d1e4"
+      ],
+      "plants": {
+        "ignores_diagonals": "3219a9d18cf769a267153bf3b9954f561e9149afeef6119944b1b1a91f7fbccf",
+        "edited_cell_only": "3036c804330180331f81491f32918c6d9fdd76e3a78c2f1459089437771e371d",
+        "counter_variants": "2435372522f60636c32f4e886e1ce94e5901a16acfb43c162f2f906349b3d1e4"
+      },
+      "digest": "371207eab548055979246ad0412b9912917aa8c327c318be0aa98b729c87ae31",
+      "rules": {
+        "tiles.agree": {}
+      }
+    }
+  },
+  "libs": {
+    "tiles.masks@1.0.0": {
+      "asset": "2502b031c6612def030d94cc1c52396eb3ba8d081a3e2ebc37e8f4301be4d153",
+      "exports": [
+        "fill",
+        "retile"
+      ],
+      "fixtures": [
+        "1786e973ae40ca154f8e4291e92d9b6815741dd88b1881f524dca0a83f9a0b97"
+      ],
+      "implements": [
+        "tiles.lib@1"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/tiles_masks.wasm",
+      "sha256": "2502b031c6612def030d94cc1c52396eb3ba8d081a3e2ebc37e8f4301be4d153",
+      "size": 4459
+    },
+    {
+      "path": "objects/ignores_diagonals.wasm",
+      "sha256": "3219a9d18cf769a267153bf3b9954f561e9149afeef6119944b1b1a91f7fbccf",
+      "size": 4495
+    },
+    {
+      "path": "objects/edited_cell_only.wasm",
+      "sha256": "3036c804330180331f81491f32918c6d9fdd76e3a78c2f1459089437771e371d",
+      "size": 2997
+    },
+    {
+      "path": "objects/counter_variants.wasm",
+      "sha256": "2435372522f60636c32f4e886e1ce94e5901a16acfb43c162f2f906349b3d1e4",
+      "size": 4519
+    },
+    {
+      "path": "objects/diagonals.wasm",
+      "sha256": "083b94ba48c072e528b81654ef4122b0d6ec04180697c1b14f9973e785e5c897",
+      "size": 478
+    },
+    {
+      "path": "fixtures/diagonals.json",
+      "sha256": "a14087c61b3d86b7ee3283d18ab8b2f8659a0e7d18ff1e28ca26a46eb2ddbbec",
+      "size": 5879
+    },
+    {
+      "path": "objects/sides.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/sides.json",
+      "sha256": "e4e53736759329844288cad0d71bb0f7a7aa48455d134e45069fc38444666eea",
+      "size": 15256
+    },
+    {
+      "path": "objects/corners.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/corners.json",
+      "sha256": "7d39c2be5cc844360c0953244be69c272430dc3869f3a20e2d4ca27ddeb69c64",
+      "size": 15061
+    },
+    {
+      "path": "objects/corners_and_sides.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/corners_and_sides.json",
+      "sha256": "d409d5fa56645ee07a7735c3ded8ebcda902f28c2085a9d58b2b51ef2cb5413c",
+      "size": 21432
+    },
+    {
+      "path": "objects/edges_6.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/edges_6.json",
+      "sha256": "29bdb39d940f64754bdff045d98b058dec3aaaca6286bf6a7ac995c744a939c0",
+      "size": 18666
+    },
+    {
+      "path": "objects/own.wasm",
+      "sha256": "e30faf30bfea17749c458c4843be3514b30c0f48bedfe2cc8dd91e3d4f072743",
+      "size": 368
+    },
+    {
+      "path": "fixtures/own.json",
+      "sha256": "1786e973ae40ca154f8e4291e92d9b6815741dd88b1881f524dca0a83f9a0b97",
+      "size": 1627
+    }
+  ]
+}

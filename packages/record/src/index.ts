@@ -12,7 +12,7 @@ import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } fro
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
-import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
+import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage, type MessageSelection } from './archive.js';
 import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, PERSONAL_READER, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
@@ -165,7 +165,7 @@ export interface RecordStore {
   /** Brings the archive's text index up to each session's newest transcript copy, from the evidence (#1515). */
   indexTranscripts(): Promise<void>;
   /** Archived messages whose text, folded as `foldText` folds it, holds every term (each a list of forms, any one will do), through the index (#1515). */
-  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
+  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[], selection?: MessageSelection): Promise<FoundMessage[]>;
   /** The sessions whose recorded reads and edits touched a file (#1515): a relative path inside each session's worktree or under `cwd`. */
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
   /**
@@ -280,6 +280,7 @@ CREATE INDEX IF NOT EXISTS events_run_key ON events (json_extract(data, '$.key.i
 CREATE INDEX IF NOT EXISTS events_run_stem ON events (json_extract(data, '$.key.stem')) WHERE kind = 'run.finished';
 CREATE INDEX IF NOT EXISTS events_delivery ON events (json_extract(data, '$.delivery'), log_pos) WHERE kind = 'delivery.outcome';
 CREATE INDEX IF NOT EXISTS events_reading ON events (json_extract(data, '$.reading')) WHERE kind = 'reading.recorded';
+CREATE INDEX IF NOT EXISTS events_archived_session ON events (json_extract(data, '$.session'), log_pos) WHERE kind = 'transcript.archived';
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no UPDATE'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no DELETE'); END;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -1142,9 +1143,9 @@ class SqliteRecord implements RecordStore {
     return this.indexing;
   }
 
-  async findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]> {
+  async findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[], selection?: MessageSelection): Promise<FoundMessage[]> {
     await this.settle();
-    return findMessages(this.db, terms, sessions, (session) => this.transcript(session));
+    return findMessages(this.db, terms, sessions, (session) => this.transcript(session), selection);
   }
 
   async touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]> {
@@ -1291,7 +1292,7 @@ export interface RecordReader {
   /** Handles `deep find` searches besides transcripts: your decisions in force, and evidence that is neither media, a transcript nor held out from a session (#3229). */
   findable(): Promise<string[]>;
   /** As RecordStore's: through the index the hub keeps, and each session it doesn't hold from its transcript (#1515). */
-  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
+  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[], selection?: MessageSelection): Promise<FoundMessage[]>;
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
   raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
   backup(path: string): Promise<void>;
@@ -1309,7 +1310,7 @@ export function openRecordReader(options: { path: string; evidence?: EvidenceSto
       ...(db.prepare("SELECT id FROM decisions WHERE state = 'active' ORDER BY created, id").all() as { id: string }[]).map((r) => `decision:${r.id}`),
       ...(db.prepare("SELECT hash FROM evidence WHERE type NOT IN ('png', 'jpeg', 'mp4', 'webm') AND kind NOT IN ('transcript', 'transcript-copy', 'held-out') ORDER BY hash").all() as { hash: string }[]).map((r) => `ev:${r.hash}`),
     ],
-    findMessages: (terms, sessions) => findMessages(db, terms, sessions, (session) => sessionTranscript(db, options.evidence, transcripts, session)),
+    findMessages: (terms, sessions, selection) => findMessages(db, terms, sessions, (session) => sessionTranscript(db, options.evidence, transcripts, session), selection),
     touched: async (file, cwd) => touched(db, file, cwd),
     raw: async (sql, params = []) => db.prepare(sql).all(...params),
     backup: async (path) => { await db.backup(path); },

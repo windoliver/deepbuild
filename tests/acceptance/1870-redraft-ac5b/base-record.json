@@ -1,0 +1,18 @@
+{
+  "base": "7fe43323b4be5029174f43eb04fe07f8ccef9769",
+  "machine": "Mac18,1",
+  "snapshots": {
+    "render_back": {
+      "sha256": "d02a81e7e7abe9cfaee7e362c5b4603793895a0b0c981b7f81a391d016114c92",
+      "pixelHash": "d22f03c3192464f92ffa306ac8db42675606423f0e592e739667c05e2b65ac27",
+      "width": 320,
+      "height": 240
+    },
+    "deep_show": {
+      "sha256": "d02a81e7e7abe9cfaee7e362c5b4603793895a0b0c981b7f81a391d016114c92",
+      "pixelHash": "d22f03c3192464f92ffa306ac8db42675606423f0e592e739667c05e2b65ac27",
+      "width": 320,
+      "height": 240
+    }
+  }
+}

@@ -339,6 +339,13 @@ export type Plant =
   | 'job-chain-last-output' | 'job-reencode-no-ask'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   | 'job-speech-tools-enum'
+  | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
+  | 'gen-rig-unchecked' | 'gen-rotates-vertices' | 'gen-forward-unchecked' | 'gen-whole-map' | 'gen-polls-fast'
+  | 'gen-keeps-changed-prompt' | 'gen-asks-per-candidate'
+  | 'images-placeholder-on-down' | 'images-stores-any' | 'images-unbounded'
+  | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing'
+  | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'
+  | 'key-always-magenta' | 'key-magenta-or-green' | 'key-magenta-reads-red-only' | 'key-clash-asks-magenta' | 'key-named-recorded-auto' | 'key-read-slow'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
   | 'host-link-drops-every-connection' | 'host-link-resends-on-reconnect'
   // #1946's: a sudo rule that names only the script's path, a Remove it that undoes every change as root, and one that
@@ -365,6 +372,7 @@ export type Plant =
   // 10 s whatever the hold.
   | 'hold-starts-at-click' | 'undo-runs-anyway' | 'undo-closes-declined' | 'restart-runs-held' | 'batch-holds-all' | 'undo-withdraws-ran'
   | 'hold-reads-repo-file' | 'hold-takes-five' | 'hold-applies-learned' | 'hold-applies-plugin' | 'receipt-prints-ten'
+  | 'copies-report-changed'
   // #2646's: a state pass that leaves out each session whose promise fell due, and an asks core whose reads of the log
   // leave tool.before out of their kinds.
   | 'pass-skips-due-promise' | 'state-pass-skips-due-promise' | 'asks-without-tool-before'
@@ -399,7 +407,9 @@ export type Plant =
   | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
   | 'deep-show-rasterizes-each-drawn'
-  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs';
+  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs'
+  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order'
+  | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -531,6 +541,13 @@ const PLANTS: readonly string[] = [
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask',
+  'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
+  'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
+  'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
+  'images-placeholder-on-down', 'images-stores-any', 'images-unbounded',
+  'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing',
+  'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',
+  'key-always-magenta', 'key-magenta-or-green', 'key-magenta-reads-red-only', 'key-clash-asks-magenta', 'key-named-recorded-auto', 'key-read-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
@@ -542,6 +559,7 @@ const PLANTS: readonly string[] = [
   'pending-across-restart', 'applies-stale-undo',
   'hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran',
   'hold-reads-repo-file', 'hold-takes-five', 'hold-applies-learned', 'hold-applies-plugin', 'receipt-prints-ten',
+  'copies-report-changed',
   'pass-skips-due-promise', 'state-pass-skips-due-promise', 'asks-without-tool-before',
   'hands-over-socket-chunk',
   'rubric-holds-every-rule', 'review-without-caller',
@@ -562,6 +580,8 @@ const PLANTS: readonly string[] = [
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
   'deep-show-rasterizes-each-drawn',
   'hub-process-open-to-runs', 'restart-token-open-to-runs',
+  'drawing_unsnapped', 'snap_block_top_left', 'snap_without_support', 'snap_ties_by_visit_order',
+  'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

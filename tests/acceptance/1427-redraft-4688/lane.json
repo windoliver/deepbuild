@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-drive with cargo and times motion_check over a 30-second replica journey against the same journey unchecked, five runs after a warm-up, judged by judgeLimit on each run's idle cores with the one-minute load pinned above the cores", "timed": ["budget.test.ts"] }

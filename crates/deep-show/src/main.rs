@@ -39,6 +39,7 @@ mod film_operator;
 mod film_viewer;
 mod films;
 mod forms;
+mod formula;
 mod frames;
 mod function;
 mod gate;
@@ -312,12 +313,6 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     })
 }
 
-/// A call's backend: one of the kit's.
-fn backend(c: &Map<String, Value>) -> Option<String> {
-    let b = c.get("backend")?.as_str()?;
-    kit::BACKENDS.contains(&b).then(|| b.to_string())
-}
-
 /// Who a call acts as: an agent's session or `deep show` from a process tree, or no one.
 fn acting(c: &Map<String, Value>) -> Option<Option<Via>> {
     match (c.get("session"), c.get("peer")) {
@@ -338,6 +333,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     }
     if let Some(p) = ports::parse_call(name, c) {
         return Some(Call::Ports(Box::new(p)));
+    }
+    if let Some(h) = input::hands::session::parse_call(name, c) {
+        return Some(Call::Ring(Box::new(ring::RingCall::Hands(Box::new(h)))));
     }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
@@ -768,6 +766,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
+        "formula" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {
@@ -795,14 +794,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden" => {
             return Some(Call::Golden {
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "record" => {
             return Some(Call::Record {
                 via: acting(c)?,
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "goldens" => {
@@ -907,7 +906,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             })
             .collect::<Option<_>>()?,
     };
-    let size = px_size(c.get("size"), |n| (1..=8192).contains(n))?;
     let show = Box::new(Show {
         via,
         doc: c.get("doc")?.as_str()?.to_string(),
@@ -919,9 +917,10 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         },
         removes: strings(c.get("removes"))?,
         t: optional(c.get("t"), |t| flicks(t.as_str()?))?.unwrap_or(0),
-        size,
+        size: px_size(c.get("size"), |n| (1..=8192).contains(n))?,
         include,
         check: optional(c.get("check"), Value::as_bool)?.unwrap_or(false),
+        dry_run: optional(c.get("dry_run"), Value::as_bool)?.unwrap_or(false),
         claim: optional(c.get("claim"), |h| Some(h.as_str()?.to_string()))?,
     });
     // #411: a diagnostic mode, one of the closed list.
@@ -1187,7 +1186,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
                 || *p == deep_canvas_marks::entries::FIT_SKIPS_ENTRIES
-                || entries::PLANTED.contains(p)
+                || entries::PLANTED.contains(p) || frames::disclosure::PLANTED.contains(p)
                 || deep_net::PLANTED.contains(p)
                 || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
                 // #265's trail that keeps the points a copy read from predicted steps.
@@ -1457,7 +1456,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
                 "beside_panics" => Planted::BesidePanics,
-                other => terminal::planted(other)?,
+                other => terminal::planted(other).or_else(|| hub::session_planted(other))?,
             }),
         },
     };
@@ -1698,19 +1697,9 @@ fn read_line(line: &str) -> Option<(Map<String, Value>, Scenario)> {
 
 mod answer;
 use answer::*;
+mod screen;
+use screen::screen;
 mod canvas_side;
-
-#[cfg(target_os = "macos")]
-fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
-    let mut hub = hub::Hub::new(scenario, startup);
-    let replies = hub.run_calls();
-    window::draw(&mut hub, replies, out, t, scale)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn screen(_: &Scenario, _: &Startup, _: &str, _: i64, _: f64) -> Value {
-    json!({"ok": false, "code": "unsupported_platform"})
-}
 
 /// `live` (#376): the screen-reader smoke run's window, on macOS; with a `live` object (#140),
 /// the window paced, watched, read back and played to as it asks. The run keeps its scenario
@@ -2458,6 +2447,7 @@ fn main() {
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
         // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
+        "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();

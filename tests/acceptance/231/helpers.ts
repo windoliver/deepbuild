@@ -309,7 +309,7 @@ function look(evidence: string, id: string, finish: JsonObject[] = []): { ref: J
       hover: 'graphite_hover', selected: 'graphite_selected', session_readout: 'orchid', session_line: 'indigo',
     },
     themes: { light: {} },
-    status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464' },
+    status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#802c01', inconclusive: '#635a01', running: '#0063b8', needs_you: '#9b5005', stale: '#035d53', idle: '#636464' },
     status_treatment: { core_min_px: 4, glyph: { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' } },
     min_distance: 0.1, attention_treatment: { line: 'dashed', role: 'ink', glyph: '⚠' }, legend: 'auto',
     lines: { line: { kind: 'exact', width: 2 } }, fills: { fill: { kind: 'flat' } }, ground: { kind: 'flat' },

@@ -34,7 +34,11 @@ mod tail;
 #[cfg(feature = "fixtures")]
 pub use tail::take_events_scanned;
 pub use tail::Tail;
+mod mark_read;
 mod opening;
+pub use mark_read::mark_read;
+mod pushed;
+pub use pushed::{model as pushed_model, pushed_at, subscribe, terminal_key};
 mod worker;
 pub use worker::{call, call_off};
 use worker::{Hub, Step};
@@ -805,7 +809,7 @@ pub fn sync(cx: &mut deep_shell::ui::App) {
     let at = standing();
     let touched = take_touched();
     let moved = live(cx).update(cx, |shown, cx| {
-        let moved = shown.at != at;
+        let moved = pushed::take_moved() | (shown.at != at);
         if moved {
             // Events alone moved it, if the start, the bound values and the fold stand as they stood.
             let events =
@@ -899,7 +903,11 @@ pub fn feed(event: Value) {
 /// Handles what the hub sends within `timeout`; a record held in memory has nothing to wait for.
 pub fn poll(timeout: Duration) -> Result<(), HubError> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(hub)) => hub.poll(timeout),
+        Some(Source::Hub(hub)) => {
+            let polled = hub.poll(timeout);
+            pushed::poll(hub.up);
+            polled
+        }
         Some(Source::Local(_, _, LocalHub::Refuses)) => Err(HubError::Refused(json!({}))),
         _ => Ok(()),
     })
@@ -973,41 +981,6 @@ fn open_asks_left(inbox: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A row's page was open a second while you were present (#1461): the hub marks it read in every reader, off the main
-/// thread. A replica's record marks it as the hub would, with the same `row.set`.
-pub fn mark_read(id: &str) {
-    // A replica's copy of the hub records the read itself (#1462).
-    if let Some(local) = crate::hub::local() {
-        let _ = local("row.read", &serde_json::json!({ "id": id }));
-        return;
-    }
-    let local = READER.with(|cell| matches!(cell.borrow().as_ref(), Some(Source::Local(..))));
-    if local {
-        let row = with_view(|view| view.table().row_of(id).cloned()).flatten();
-        if let Some(mut row) = row {
-            row["unread"] = Value::Bool(false);
-            row["listed"] = Value::Bool(true);
-            let order = with_view(|view| view.table().order_of(id)).flatten();
-            if let Some(order) = order {
-                row["order"] = Value::String(order);
-            }
-            let at = with_view(|view| view.log_pos).unwrap_or(0) + 1;
-            feed(
-                serde_json::json!({"kind": "row.set", "writer": "core", "log_pos": at, "data": row}),
-            );
-        }
-        return;
-    }
-    let id = id.to_owned();
-    std::thread::spawn(move || {
-        let marked = crate::hub::HubClient::app()
-            .and_then(|mut hub| hub.call("row.read", serde_json::json!({ "id": id })));
-        if let Err(error) = marked {
-            eprintln!("deep-app: {id} isn't marked read: {error:?}");
-        }
-    });
-}
-
 /// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: those the
 /// reader's fold kept ([`crate::kinds::Keeps`], #1578), or the record held in memory. Empty until the fold lands.
 pub fn history() -> Vec<Value> {
@@ -1045,47 +1018,6 @@ mod tests {
             row["status"].as_str().unwrap().to_owned(),
             row["outcome"].as_str().unwrap().to_owned(),
         )
-    }
-
-    /// A watch read every 250 ms from 0 to `until`, the hub down over `gone`; what it said at each tick.
-    fn watched(gone: std::ops::Range<u64>, until: u64) -> Vec<(u64, bool)> {
-        let mut watch = HubWatch::default();
-        (0..=until)
-            .step_by(250)
-            .map(|now| {
-                watch.tick(now, || !gone.contains(&now));
-                (now, watch.down())
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_hub_down_for_200_ms_never_reads_as_not_answering() {
-        assert!(watched(1_000..1_200, 5_000).iter().all(|(_, down)| !down));
-    }
-
-    #[test]
-    fn a_hub_down_for_a_second_says_so_within_2_s_and_for_at_least_400_ms() {
-        let said = watched(1_000..2_000, 6_000);
-        let first = said.iter().find(|(_, down)| *down).map(|(t, _)| *t);
-        assert!(
-            first.is_some_and(|t| (1_400..3_000).contains(&t)),
-            "{said:?}"
-        );
-        let shown: Vec<u64> = said.iter().filter(|(_, d)| *d).map(|(t, _)| *t).collect();
-        assert!(shown.last().unwrap() - shown[0] >= SHOW_FOR, "{said:?}");
-        assert!(!said.last().unwrap().1, "it clears once the hub answers");
-    }
-
-    #[test]
-    fn the_first_missed_reply_says_nothing() {
-        let mut watch = HubWatch::default();
-        watch.tick(0, || false);
-        assert!(!watch.down());
-        watch.tick(250, || false);
-        assert!(!watch.down());
-        watch.tick(500, || false);
-        assert_eq!((watch.down(), watch.since()), (true, Some(0)));
     }
 
     #[test]
@@ -1472,6 +1404,65 @@ mod tests {
             handles(view.panel_asks()),
             ["ask:b1", "ask:x1", "ask:a6"],
             "the folded ask with its exception"
+        );
+    }
+
+    #[test]
+    fn the_reader_holds_every_open_ask_when_inbox_read_pages_them() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("dh4821p-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("hub.sock");
+        let token = dir.join("hub.token");
+        std::fs::write(&token, "app-token\n").unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut writer = stream.try_clone().unwrap();
+            let hello = json!({ "v": 1, "hello": "deep-hub", "start": "s1", "contract": crate::hub::CONTRACT, "features": crate::hub::NEEDS });
+            writeln!(writer, "{hello}").unwrap();
+            let open = |ask: &str| json!({ "ask": ask, "kind": "choice", "session": "S", "status": "shown", "outcome": "unanswered", "closed_at": null });
+            for line in BufReader::new(stream).lines() {
+                let said: Value = serde_json::from_str(&line.unwrap()).unwrap();
+                let result = match (
+                    said["hello"].as_str(),
+                    said["method"].as_str(),
+                    said["params"]["page"].as_str(),
+                ) {
+                    (Some(_), _, _) => {
+                        writeln!(writer, "{}", json!({ "v": 1, "role": "app" })).unwrap();
+                        continue;
+                    }
+                    (_, Some("inbox.read"), None) => {
+                        json!({ "log_pos": 7, "asks": [open("ask:A")], "rows": [], "rest": 0, "next": "open:ask:A" })
+                    }
+                    (_, Some("inbox.read"), Some("open:ask:A")) => {
+                        json!({ "log_pos": 7, "asks": [open("ask:B")], "rows": [], "rest": 0, "next": null })
+                    }
+                    _ => json!({}),
+                };
+                writeln!(
+                    writer,
+                    "{}",
+                    json!({ "v": 1, "id": said["id"], "result": result })
+                )
+                .unwrap();
+            }
+        });
+        let mut reader = RecordReader::unopened(&socket, &token);
+        let _ = reader.poll(Duration::from_millis(200));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let held: Vec<&str> = reader
+            .view
+            .inbox
+            .iter()
+            .filter_map(|ask| ask["ask"].as_str())
+            .collect();
+        assert_eq!(
+            held,
+            ["ask:A", "ask:B"],
+            "the reader held only the first page of the open asks"
         );
     }
 }

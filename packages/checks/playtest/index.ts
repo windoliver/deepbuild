@@ -9,6 +9,7 @@ import { runAgree, type AgreeInput } from './agree.ts';
 import type { Code } from './codes.ts';
 import { runFeel, type FeelInput } from './feel.ts';
 import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
+import { runFallback, runRecorded } from './live.ts';
 import { runEdges, type EdgesInput } from './edges.ts';
 import { runLegal, type LegalInput } from './legal.ts';
 import type { Ask } from './model.ts';
@@ -48,6 +49,8 @@ interface Deep {
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
 
+const PLAYTEST_CODES: Code[] = ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range'];
+
 const nothing = (kind: string, what: string): CheckResult => ({ outcome: 'ran_nothing', testsRun: 0, failures: [{ test: kind, file: '', line: 0, stack: null, assertion: false, message: what }], evidence: [], read: [], mask: null });
 
 export default function register(deep: Deep): void {
@@ -60,7 +63,15 @@ export default function register(deep: Deep): void {
   deep.registerCheck('playtest', async (spec) => {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');
     return runPlaytest(spec.play, play, ask);
-  }, { codes: ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range'], params: PARAMS });
+  }, { codes: PLAYTEST_CODES, params: PARAMS });
+  deep.registerCheck('live.fallback', async (spec) => {
+    if (!spec.play) return nothing('live.fallback', 'the check gives no playtest input in its spec\'s play');
+    return runFallback(spec.play, play, ask);
+  }, { codes: PLAYTEST_CODES, params: PARAMS });
+  deep.registerCheck('live.recorded', async (spec) => {
+    if (!spec.play) return nothing('live.recorded', 'the check gives no playtest input in its spec\'s play');
+    return runRecorded(spec.play, play, ask);
+  }, { codes: PLAYTEST_CODES, params: PARAMS });
   // #1048: rules.legal reads the runs of the playtest it names, whose input its spec's play gives.
   deep.registerCheck('rules.legal', async (spec) => {
     if (!spec.legal) return nothing('rules.legal', 'the check gives no rules.legal input in its spec\'s legal');

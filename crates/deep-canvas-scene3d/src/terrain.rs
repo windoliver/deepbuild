@@ -5,6 +5,8 @@
 //! queries all read these samples split that one way ([`deep_canvas::heights`]), so they agree
 //! everywhere on a cell. The size cap counts samples: size ÷ spacing is at most 4,096 a side.
 
+use std::sync::{Arc, Mutex, RwLock};
+
 use deep_canvas::expr::{Expr, Nothing, V};
 use deep_canvas::heights::Heights;
 use serde_json::Value;
@@ -29,6 +31,159 @@ pub struct Terrain {
     pub cols: usize,
     pub rows: usize,
     pub h: Vec<f64>,
+}
+
+pub type Reader = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
+// fixed: the host's store reader, set once as it starts
+static READER: RwLock<Option<Reader>> = RwLock::new(None);
+// cache: entries 4 heightmaps, bytes 2 a sample of each, at most 4 × 4,097² × 2
+static DECODED: Mutex<Vec<(String, Arc<Heightmap>)>> = Mutex::new(Vec::new());
+const KEPT: usize = 4;
+
+#[derive(Debug, PartialEq)]
+struct Heightmap {
+    cols: usize,
+    rows: usize,
+    samples: Vec<u16>,
+}
+
+pub fn set_reader(read: Reader) {
+    *READER.write().unwrap_or_else(|e| e.into_inner()) = Some(read);
+}
+
+const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
+
+fn chunks(bytes: &[u8]) -> Option<(&[u8], Vec<u8>)> {
+    if bytes.get(..8)? != SIGNATURE {
+        return None;
+    }
+    let (mut at, mut head, mut data) = (8, None, Vec::new());
+    loop {
+        let len = u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize;
+        let body = bytes.get(at + 8..(at + 8).checked_add(len)?)?;
+        match bytes.get(at + 4..at + 8)? {
+            b"IHDR" => head = Some(body),
+            b"IDAT" => data.extend_from_slice(body),
+            b"IEND" => return Some((head?, data)),
+            _ => {}
+        }
+        at += 12 + len;
+    }
+}
+
+fn paeth(a: u8, b: u8, c: u8) -> u8 {
+    let p = i16::from(a) + i16::from(b) - i16::from(c);
+    let (pa, pb, pc) = (
+        (p - i16::from(a)).abs(),
+        (p - i16::from(b)).abs(),
+        (p - i16::from(c)).abs(),
+    );
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
+}
+
+fn decode16(bytes: &[u8]) -> Option<Heightmap> {
+    let (head, data) = chunks(bytes)?;
+    if head.len() != 13 || head[8..13] != [16, 0, 0, 0, 0] {
+        return None;
+    }
+    let cols = u32::from_be_bytes(head[0..4].try_into().ok()?) as usize;
+    let rows = u32::from_be_bytes(head[4..8].try_into().ok()?) as usize;
+    let stride = cols.checked_mul(2)?;
+    let size = rows.checked_mul(stride + 1)?;
+    let options = zune_inflate::DeflateOptions::default()
+        .set_limit(size)
+        .set_size_hint(size);
+    let raw = zune_inflate::DeflateDecoder::new_with_options(&data, options)
+        .decode_zlib()
+        .ok()?;
+    if raw.len() != size {
+        return None;
+    }
+    let mut out = vec![0u8; rows * stride];
+    for r in 0..rows {
+        let line = &raw[r * (stride + 1)..(r + 1) * (stride + 1)];
+        for i in 0..stride {
+            let a = if i >= 2 { out[r * stride + i - 2] } else { 0 };
+            let b = if r > 0 { out[(r - 1) * stride + i] } else { 0 };
+            let c = if r > 0 && i >= 2 {
+                out[(r - 1) * stride + i - 2]
+            } else {
+                0
+            };
+            let x = line[i + 1];
+            out[r * stride + i] = match line[0] {
+                0 => x,
+                1 => x.wrapping_add(a),
+                2 => x.wrapping_add(b),
+                3 => x.wrapping_add(((u16::from(a) + u16::from(b)) / 2) as u8),
+                4 => x.wrapping_add(paeth(a, b, c)),
+                _ => return None,
+            };
+        }
+    }
+    let samples = out
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_be_bytes(*b))
+        .collect();
+    Some(Heightmap {
+        cols,
+        rows,
+        samples,
+    })
+}
+
+fn heightmap(sha: &str) -> Option<Arc<Heightmap>> {
+    let mut held = DECODED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = held.iter().position(|(k, _)| k == sha) {
+        let hit = held.remove(at);
+        held.push(hit.clone());
+        return Some(hit.1);
+    }
+    let bytes = READER
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|read| read(sha))?;
+    let map = Arc::new(decode16(&bytes)?);
+    if held.len() == KEPT {
+        held.remove(0);
+    }
+    held.push((sha.to_string(), map.clone()));
+    Some(map)
+}
+
+fn mapped(t: &Value, cols: usize, rows: usize) -> Option<Result<Vec<f64>, Fault>> {
+    let m = t.get("height")?.get("heightmap")?;
+    let sha = m
+        .get("sha256")
+        .and_then(Value::as_str)
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    let range = m
+        .get("range")
+        .and_then(Value::as_array)
+        .filter(|a| a.len() == 2)
+        .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
+        .filter(|[lo, hi]| lo.is_finite() && hi.is_finite() && lo <= hi);
+    let (Some(sha), Some([lo, hi])) = (sha, range) else {
+        return Some(Err(bad("height")));
+    };
+    let Some(map) = heightmap(sha).filter(|m| m.cols == cols && m.rows == rows) else {
+        return Some(Err(bad("height")));
+    };
+    let step = (hi - lo) / 65535.0;
+    Some(Ok(map
+        .samples
+        .iter()
+        .map(|s| lo + f64::from(*s) * step)
+        .collect()))
 }
 
 fn bad(name: &str) -> Fault {
@@ -96,7 +251,7 @@ pub fn grid(t: &Value, cap_in_metres: bool) -> Result<([f64; 2], [usize; 2]), Fa
 }
 
 /// A height field: a number, an expression over `position` (the sample's [x, 0, z] in the
-/// plate's own space), or a plate's `{wave}` or `{noise}`.
+/// plate's own space), or a plate's `{wave}` or `{noise}`; a heightmap is read by [`mapped`].
 fn field(t: &Value) -> Result<Box<dyn Fn(f64, f64) -> f64>, Fault> {
     let v = t.get("height").ok_or_else(|| bad("height"))?;
     if let Some(h) = v.as_f64() {
@@ -123,6 +278,14 @@ fn field(t: &Value) -> Result<Box<dyn Fn(f64, f64) -> f64>, Fault> {
 pub fn build(params: &Value, cap_in_metres: bool) -> Result<Terrain, Fault> {
     let t = of_params(params).ok_or_else(|| bad(""))?;
     let (size, [cols, rows]) = grid(t, cap_in_metres)?;
+    if let Some(h) = mapped(t, cols, rows) {
+        return Ok(Terrain {
+            size,
+            cols,
+            rows,
+            h: h?,
+        });
+    }
     let f = field(t)?;
     let mut h = Vec::with_capacity(cols * rows);
     for r in 0..rows {
@@ -558,3 +721,6 @@ fn own_normals(level: &crate::lod::Level) -> crate::lod::Level {
         error: level.error,
     }
 }
+
+#[cfg(test)]
+mod tests;

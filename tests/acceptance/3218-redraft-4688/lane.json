@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times lease grants with units and asks for four resources with 1,000 leases held, five runs of at least 300 ms after a warm-up each, judged by judgeLimit on each run's idle cores with the one-minute load pinned above the cores", "timed": ["budgets.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: claim.test.ts judges the hub's resident-memory rise over five claims on a 100 MB transcript, after a warm-up claim, with judgeLimit (limit 16 MB, each run's idle cores read over the claim, the one-minute load pinned above the cores); no other suite may share the memory or the cores meanwhile", "timed": ["claim.test.ts"] }

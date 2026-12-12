@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: refresh.test.ts times the archive index's refresh after a 1 MB pass on a 100 MB transcript (time, longest unserved 5 ms timer, resident memory rise) and the first index's resident memory rise, in children it spawns from the built packages, judged by judgeLimit on each run's idle cores", "timed": ["refresh.test.ts"] }

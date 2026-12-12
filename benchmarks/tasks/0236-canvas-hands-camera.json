@@ -1,0 +1,18 @@
+{
+  "id": "canvas-hands-camera",
+  "command": [
+    "node",
+    "benchmarks/canvas-hands-camera.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "frame_ms": 16.666666666666668,
+    "capture_to_step_p95_ms": 40,
+    "plain_frame_work": 0
+  },
+  "initialReason": "Issue #1186 first measurement (#1186.d7d1556c): the merge base has no hands@1 class and no camera use for input. A debug deep-show built with camera-clip plays the drawn clip through camera.clip into a figure-class piece, its camera live at 30 fps from 1 s; the readings are the frame meter's p95 frame time over 600 frames at 60 fps, the p95 wall time from a camera frame's capture to its entries being in place for the next step, and whether a piece with no hands@1 control runs any pass more with a camera attached than without. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#1186.d7d1556c"
+  ]
+}

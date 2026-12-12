@@ -348,7 +348,7 @@ impl Hub<'_> {
         let shared = &self.shared[doc];
         let (rev, form) = (shared.revs[k].rev, shared.at(k).0.into_owned());
         if !self.sessions.contains_key(doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&form);
             self.sessions.insert(doc.to_string(), fresh);
         }
         let session = self.sessions.get_mut(doc).expect("made above");
@@ -367,6 +367,7 @@ impl Hub<'_> {
             return json!({"outcome": "refused", "code": "ref_unresolved", "doc": doc});
         }
         self.closed.insert(doc.to_string());
+        self.hands_closed(doc);
         json!({"outcome": "closed", "doc": doc})
     }
 }

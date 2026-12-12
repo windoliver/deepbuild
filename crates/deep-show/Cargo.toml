@@ -65,6 +65,10 @@ test-physics-shapes-empty = ["test-leave-out-physics"]
 test-leave-out-motion = []
 # Issue #207: the app with no input backend that reads motion@1.
 test-leave-out-motion-backend = []
+# Issue #1186: camera.clip, hands@1's test camera, for test builds; a release build refuses it.
+camera-clip = []
+# Issue #1186: the app with no backend that reads hands@1.
+test-leave-out-camera-backend = []
 test-ease-in-motion = []
 test-ease-renumbered = []
 # Issue #225: the planted motion module that fills follow_stream in constraint@1 itself; built
@@ -418,6 +422,7 @@ miniz_oxide = "0.9"
 crc32fast = "1"
 # Issue #1635: the exr target's fidelity reader, which reads each written OpenEXR back apart from its writer.
 exr = { version = "=1.74.3", default-features = false }
+meshopt = "0.7"
 # Issue #1042: a web bundle's faces are subset to the glyphs the piece's text can show, by the
 # subsetter of the font crates the shaper reads faces with, which renumbers glyphs and closes them
 # over the layout tables; read-fonts is its own version of the reader, for the sets it takes.
@@ -456,7 +461,13 @@ deep-shell = { path = "../deep-shell" }
 objc2 = "0.6"
 raw-window-handle = "0.6"
 # Issue #1551: the pointer move a `wake` posts at a point (NSPoint); already in the lockfile.
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSArray", "NSData", "NSDictionary", "NSError", "NSString", "NSValue", "NSURL", "NSAutoreleasePool"] }
+# Issue #1186: hands@1's backend, Vision's hand-pose request on the camera's frames and camera.clip's.
+objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRequestHandler", "VNObservation", "VNDetectHumanHandPoseRequest", "VNDetectedPoint", "VNGeometry", "VNTypes", "objc2-core-video", "objc2-core-graphics", "objc2-core-media", "objc2-image-io", "objc2-core-foundation"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAsset", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrack", "AVMediaFormat", "objc2-core-media", "objc2-core-video"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "CMSync", "CMTime", "CMFormatDescription", "objc2-core-video"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageProperties"] }
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
 [[test]]

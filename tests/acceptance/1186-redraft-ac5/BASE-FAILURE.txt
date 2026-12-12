@@ -1,0 +1,41 @@
+#1186 AC5 blind redraft (first test) at the base 974eb6fc0: FAIL, for the expected reason (no camera.clip)
+
+Machine: Mac17,10 (a reference Mac in crates/deep-show/reference-macs.json), 18 cores, macOS, Node v26.14.0.
+Worktree: ~/dev/claude-worktrees/<job worktree>, branch redraft-1186-ac2-ac5: the base 974eb6fc0 with the first draft
+37deb4ec72 cherry-picked, and this folder uncommitted.
+
+Command, from the checkout's root, one throttle grant for both redraft folders:
+
+  CARGO_TARGET_DIR=target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH \
+    node scripts/throttle.mjs test --wait 60 -- sh -c "\
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac2 --no-file-parallelism \
+        --testTimeout=600000 --hookTimeout=3600000; echo AC2_EXIT=\$?; \
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac5 --no-file-parallelism \
+        --testTimeout=600000 --hookTimeout=3600000; echo AC5_EXIT=\$?"
+
+Waited from 2026-12-12T04:24Z, load average 130.55 / 147.16 / 123.33; the grant came at 04:54Z and this folder ran
+after the AC2 folder, at 04:54Z; load 145.32 / 165.92 / 189.13 when it ended.
+
+Outcome: Test Files 1 failed (1), Tests 1 failed (1), 1.72 s; AC5_EXIT=1.
+
+  × AC5 #1186.fc83893a a test bridge registered for hands@1 that plays the same recorded track into the fixture you
+    focused with a click in its view drives it to the same occurrences and full-state hashes, every one of its
+    entries stamped as the plug-in (1062 ms)
+
+  AssertionError: deep-show (clip) builds on this host: cargo build --locked -p deep-show --bin deep-show --features
+  camera-clip: expected 'deep-show declares no cargo feature c…' to be ''
+  + deep-show declares no cargo feature camera-clip (README: Builds), so `cargo build --locked -p deep-show --bin
+    deep-show --features camera-clip` can't build
+   ❯ binOf ../1186/helpers.ts:129:79
+   ❯ runShow ../1186/helpers.ts:261:24
+   ❯ ac05-bridge-focused.test.ts:26:15
+
+This is the expected reason: the base has no test camera camera.clip (no cargo feature camera-clip), so the camera's
+run, which records the track the bridge plays back, can't be played, and hands@1 is not a class a bridge could send.
+#544's assembler, which the fixture's logic program needs, was already built in target/acceptance-1186-wat/ by the
+AC2 folder's run just before. The bridge's run, the click that focuses the piece, and every check after it could not
+run at the base.
+
+Not run bare at any point. What ran outside the throttle: `npm ci --offline --ignore-scripts` (the worktree had no
+node_modules), the type-check, node scripts/alone-lint.mjs, node scripts/repo-rules.mjs and node scripts/public-text.mjs.

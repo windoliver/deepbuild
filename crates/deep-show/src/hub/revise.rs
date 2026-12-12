@@ -91,7 +91,7 @@ impl Hub<'_> {
     /// The checked revision that draws `form` becomes `doc`'s session's current one, shown at `t`.
     pub(crate) fn make_current(&mut self, doc: &str, form: Value, t: i64) {
         if !self.sessions.contains_key(doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&form);
             self.sessions.insert(doc.to_string(), fresh);
         }
         // #1967: a recording this revision's cell grids play, converted at its probe.
@@ -108,7 +108,7 @@ impl Hub<'_> {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.
             let startup = self.startup;
             self.sched = Scheduler::new(&startup.sealed, self.options());
-            let fresh = self.new_session();
+            let fresh = self.new_session(&self.forms[doc]);
             self.sessions.insert(doc.to_string(), fresh);
         }
         self.replay(doc, t);

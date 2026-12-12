@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: cargo and the Vision framework; ac04-no-serial.test.ts builds deep-show with cargo under the feature camera-clip and #544's assembler, copies deep-show out of target/, and runs the hand-pose detector over the 20 s clip through camera.clip twice, once on the planted router", "slow": ["ac04-no-serial.test.ts"] }

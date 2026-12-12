@@ -24,7 +24,7 @@ It ships as a few fixed module sets (#1490), each a Cargo feature of its name an
 
 ## What it may import
 
-The canvas crates and their shipped modules, `deep-logic`, `deep-net`, `deep-relay`'s wire, `deep-physics-rapier`, `deep-text`, and the page bindings (`wasm-bindgen`, `js-sys`). Never `deep-show`, the hub, the record or anything that reaches the machine.
+The player uses the canvas modules, `deep-play`, `deep-logic`, `deep-net`, `deep-relay`'s wire, `deep-physics-rapier`, `deep-text`, `deep-images`, `deep-marks-raster` and the page bindings (`wasm-bindgen`, `js-sys`). Optional dependencies include `deep-codecs`, `deep-gpu`, `deep-scene3d-render` and `deep-effects-render`. Never `deep-show`, the hub, the record or anything that reaches the machine.
 
 ## Deviations
 

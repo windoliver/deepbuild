@@ -233,6 +233,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         Some(v) => Some(
             [
                 "logic.determinism",
+                "logic.budget",
                 "logic.tuning",
                 "prompt.agree",
                 "input.replay",
@@ -1103,6 +1104,9 @@ impl Hub<'_> {
         if l.check == Some("logic.tuning") {
             out["check"] = self.tuning_check(&form, &read, &piece, &entries, l.steps);
         }
+        if l.check == Some("logic.budget") {
+            out["check"] = self.budget_check(&l.doc, &piece, &rec, planted);
+        }
         if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
             out["check"] = against_web(&steps, web.as_ref(), &piece);
             return out;
@@ -1140,6 +1144,31 @@ impl Hub<'_> {
                 json!({"kind": "logic.determinism", "verdict": verdict, "failures": failures});
         }
         out
+    }
+
+    fn budget_check(
+        &self,
+        doc: &str,
+        piece: &Piece,
+        rec: &Record,
+        planted: deep_logic::Planted,
+    ) -> Value {
+        let mut check = deep_logic::budget::budget(piece, rec, 0.5, &["app".into()], planted);
+        if self.scenario.module_planted.as_deref() == Some(crate::packs::PLANTED[5]) {
+            let revision = self.query_revision(doc, None);
+            let expansions = revision.as_ref().map_or(&[][..], |r| &r.expansions[..]);
+            let derived = |f: &Value| {
+                let item = f["item"].as_str().unwrap_or_default();
+                expansions.iter().any(|e| e.derived.contains_key(item))
+            };
+            if let Some(failures) = check["failures"].as_array_mut() {
+                failures.retain(|f| !derived(f));
+                if failures.is_empty() {
+                    check["verdict"] = json!("PASS");
+                }
+            }
+        }
+        check
     }
 
     /// A run's step hashes against the record of the first run on the same track, kept when there

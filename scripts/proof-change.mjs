@@ -174,7 +174,7 @@ export function readIssue(root, change) {
     if (result.status === 0) body = result.stdout;
   }
   if (body === null) return { number, word, blocked: `cannot read issue #${number}` };
-  const section = body.split(/^###\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0] ?? '';
+  const section = body.split(/^#{2,3}\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0] ?? '';
   const criteria = [...section.matchAll(/^\s*- \[[ xX]\] (.+)$/gm)].map(([, text]) => ({ id: criterionId(number, text), text: text.trim() }));
   return { number, word, criteria };
 }

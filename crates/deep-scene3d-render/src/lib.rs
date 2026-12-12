@@ -10,6 +10,7 @@
 pub mod air;
 mod albedo;
 pub mod ao;
+pub mod area;
 mod backdrop;
 mod band_masks;
 mod buffer_entry;
@@ -26,7 +27,7 @@ mod casters;
 mod clear;
 pub mod colored;
 mod readback;
-pub(crate) use readback::{read_back, read_layer, read_level, read_texture};
+pub(crate) use readback::{read_back, read_back_u32, read_layer, read_level, read_texture};
 pub mod clouds;
 mod cover;
 pub mod created;
@@ -59,7 +60,7 @@ pub mod local;
 pub mod local_tone;
 pub mod maps;
 mod mask_code;
-mod mesh;
+pub mod mesh;
 pub mod mirror;
 mod module;
 pub mod motion;
@@ -75,6 +76,7 @@ mod records;
 mod set;
 mod shader_layout;
 pub mod shadow;
+mod shadow_jobs;
 pub mod shafts;
 pub mod sss;
 pub mod status;
@@ -129,6 +131,7 @@ use crate::records::{
     PointRecord, PuffRecord, SegmentRecord, TextRecord, LINE, POINT, PUFF, SEGMENT, TEXT,
 };
 use crate::set::Set;
+use crate::shadow_jobs::CASCADE_PASSES;
 use crate::surface::{Low, Surface, Upscale, LABEL_PASS, OUTLINE_PASS, SHARPEN_PASS, UPSCALE_PASS};
 pub use crate::tone::tone;
 
@@ -334,6 +337,9 @@ pub trait Post: Send {
         device: &Device,
         frame: &PostFrame<'_>,
     ) -> (Vec<(String, Job)>, Option<wgpu::TextureView>);
+    fn written(&self, _pass: &str) -> Option<wgpu::Texture> {
+        None
+    }
 }
 
 deep_gpu::paired! { frame_uniform: "scene3d.wgsl", Frame; "outline.wgsl", LineFrame;
@@ -1338,14 +1344,6 @@ fn read_list(device: &Device, view: &cull::View) -> Vec<u32> {
 /// A batch's name: its (prototype mesh key, material).
 fn batch_name(key: &SetKey) -> String {
     format!("{:x}.{}", shape_code(key.0), key.3)
-}
-
-/// A buffer's first word, to the CPU: only ever a report's, or the planted path's.
-fn read_back_u32(device: &Device, buffer: &wgpu::Buffer) -> u32 {
-    read_back(device, "scene3d cull count", 4, |e, staging| {
-        e.copy_buffer_to_buffer(buffer, 0, staging, 0, 4)
-    })
-    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// What a culled batch draws with (#484): the pipelines for each of the opaque solids', whose
@@ -2388,6 +2386,7 @@ impl Renderer {
             output_pipeline,
             output_f32,
             finished: None,
+            output_written: None,
             print: None,
             print_colors: BTreeMap::new(),
             printer: None,
@@ -2964,6 +2963,10 @@ impl Renderer {
             }
             // The shadow pass's mark (scene3d.wgsl's `mesh_vs`): it leaves out what casts none.
             f.light[3] = self.shadow_mark;
+            if self.planted.cascade_2_bias_doubled && i == 1 {
+                let texel_depth = 2.0 * c.list[i].radius / f64::from(c.size) / c.list[i].depth;
+                f.clip[3][2] -= (2.0 * (texel_depth + 7.0 / 65535.0)) as f32;
+            }
             Self::cut_casts(&self.planted, scene, &mut f);
             deep_gpu::alloc::outside(|| {
                 device
@@ -4284,6 +4287,27 @@ impl Renderer {
         rows
     }
 
+    pub fn written(&self, pass: &str, target: &str) -> Option<deep_gpu::trail::Written> {
+        let t = self.targets.as_ref();
+        let texture = match target {
+            "cascades" => {
+                let i = CASCADE_PASSES.iter().position(|p| *p == pass)?;
+                let (array, _) = self.cascaded.texture.as_ref()?;
+                return Some(deep_gpu::trail::Written::Texture(
+                    array.texture().clone(),
+                    i as u32,
+                ));
+            }
+            "light_lists" => return self.fill.grid().map(deep_gpu::trail::Written::Buffer),
+            "linear" => t?.linear.clone(),
+            "ids" => t?.ids.clone(),
+            "depth" => t?.depth_view.texture().clone(),
+            "slot" if pass == OUTPUT_PASS => self.output_written.clone()?,
+            _ => return None,
+        };
+        Some(deep_gpu::trail::Written::Texture(texture, 0))
+    }
+
     pub fn core_target(&self, name: &str) -> Option<&wgpu::TextureView> {
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),
@@ -5104,6 +5128,11 @@ impl Renderer {
         let (map, white, contrast) = match look.tone_map {
             ToneMap::Agx { white, contrast } => (2, white, contrast),
             other => (other.code(), 16.29, 1.25),
+        };
+        let map = match (self.planted.tone_map_changed, map) {
+            (false, map) => map,
+            (true, 1) => 3,
+            (true, _) => 1,
         };
         let [wb0, wb1, wb2] = look
             .grade
@@ -6730,51 +6759,6 @@ impl Renderer {
         (job, count)
     }
 
-    /// One depth pass per stale cascade, each into its own layer (#422).
-    fn cascade_jobs(&mut self) -> Vec<(String, Job)> {
-        let mut jobs: Vec<(String, Job)> = Vec::new();
-        if let Some(copy) = self.colored.copy_job(self.env.air.texture()) {
-            jobs.push((colored::PASS.to_string(), copy));
-        }
-        let c = &self.cascaded;
-        if let Some((_, layers)) = &c.texture {
-            for &i in &c.stale {
-                let job = self
-                    .depth_job(
-                        CASCADE_PASS.into(),
-                        layers[i].clone(),
-                        c.frames[i].1.clone(),
-                        c.casters.as_ref(),
-                        Some(cull::CASCADES + i),
-                        None,
-                    )
-                    .0;
-                jobs.push((CASCADE_PASS.to_string(), job));
-                let draws = self.colored_draws(c.casters.as_ref());
-                if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
-                    jobs.push((colored::PASS.to_string(), job));
-                }
-            }
-        }
-        // One depth pass per face of each stale local map (#446), or of each stale tile (#2034).
-        for &slot in &self.locals.stale {
-            let m = &self.locals.list[slot];
-            for &(offset, _) in &m.map.faces {
-                let Some((view, tile)) = self.locals.target(m, offset) else {
-                    continue;
-                };
-                let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
-                let tile = tile.zip(self.locals.clearing());
-                let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
-                let job = self
-                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
-                    .0;
-                jobs.push((local::PASS.to_string(), job));
-            }
-        }
-        jobs
-    }
-
     /// The frame's passes, each one encode: the geometry pass replays every batch into the
     /// targets, `post`'s passes (with the shadow map before geometry when it asks) read them, and
     /// the output pass writes `slot` from the linear target `post` hands it, else geometry's.
@@ -7257,6 +7241,8 @@ impl Renderer {
             Some(p) => (p.source.clone(), Some(target)),
             None => (target, None),
         };
+        let written = printed_into.as_ref().unwrap_or(&target).texture();
+        self.output_written = Some(written.clone());
         let profiler = self.profiler.clone();
         let (busy, busy_slot) = (self.busy.clone(), slot.clone());
         // #463: a region's other side writes the frame inside its crop alone.
@@ -7703,7 +7689,9 @@ impl Renderer {
                     "scene3d finished",
                     size,
                     status::FINISHED,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
                 )
             });
             let view = texture.counted_view(&Default::default());

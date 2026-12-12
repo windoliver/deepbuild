@@ -9,7 +9,7 @@ import type { RecordStore } from '@deepbuild/record';
 import { activePlant } from './plant.js';
 import { ulid } from './wire.js';
 import { SECTION } from './sections.js';
-import { ISSUE_UNREAD } from './github-source.js';
+import { ISSUE_UNREAD } from './issue-source.js';
 import { listed, repoOf, sessionStates, WORDS, type Fact, type Flag, type Query, type Reading } from './status.js';
 
 /** A row as every reader shows it (row.set's data, less `listed` and `order`): @1 for a session or an ask, @2 for a running job (#1925). */

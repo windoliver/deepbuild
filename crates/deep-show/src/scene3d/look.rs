@@ -154,7 +154,7 @@ fn bundled() -> Vec<&'static str> {
 
 /// `def` resolved over the bundled faces for `doc`: the status distance holds wherever status can
 /// show; any other document may use any palette (#464).
-fn resolved(doc: &Value, def: &Value) -> Result<Look, Refusal> {
+pub(crate) fn resolved(doc: &Value, def: &Value) -> Result<Look, Refusal> {
     let at = if binds_status(doc) {
         look::Distance::Everywhere
     } else {

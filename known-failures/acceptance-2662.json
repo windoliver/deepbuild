@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-logic --test acceptance_2662_check_allocations › ac4_a_check_of_a_1_mb_program_with_2000_functions_makes_2000_fewer_allocations",
+      "note": "",
+      "reason": "retired by #3977: its defect vector_in_function_1500 is a v128.const, which the subset admits since #3977, so that program is no longer refused as fixtures/check-1mb.json records; the admitted program's rewrite, the other four defects' answers and the allocation count are unchanged",
+      "approval": "#3977, whose scope admits fixed-width v128 into sandbox@1's subset and so contradicts this test; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/2662-redraft-5485/"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_2662_goldens › ac6_a_golden_recorded_on_the_merge_base_matches_step_for_step",
+      "note": "",
+      "reason": "retired by #5367: its mixer holds i64.mul, i32.mul and f64.convert_i64_u, and its golden's bake key, recorded on #2662's merge base, covers the rewritten program; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the rewritten bytes change and the golden verifies FAIL with keys_match false and no first differing step: every step still matches; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's golden, whose bake key covers a program rewritten at one unit; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_2662_live_record › ac5_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value",
+      "note": "",
+      "reason": "retired by #5367: its writer holds i64.mul, i32.mul and f64.convert_i64_s, and it compares the bake's record, each step's fuel included, with fixtures/live-bake.json; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the step hashes and checkpoints match but the record's hash differs (487320a6… for ed8648fa…), and the test fails on that, not on the record values a live view builds; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's recorded bake, whose fuel was counted at one unit; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

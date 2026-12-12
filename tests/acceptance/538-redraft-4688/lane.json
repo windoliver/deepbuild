@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs runs node benchmarks/canvas.mjs game-state (release deep-show and deep-gpu, a warm-up run and five) and judges #538's compare, remap, upload and fit-check times on each run's idle cores", "timed": ["budgets.test.mjs"] }

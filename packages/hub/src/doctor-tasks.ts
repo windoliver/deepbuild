@@ -4,7 +4,6 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { doctor as telemetryDoctor } from '@deepbuild/otlp';
 import { claudeSettings } from './claude-settings.js';
 import { doctorItems, serviceArgs, stopInputs, stopItems, type Item } from './doctor.js';
 import { FileWatch } from './file-watch.js';
@@ -51,6 +50,7 @@ interface DoctorPort {
   raw(sql: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
   loginPath(): string;
   notifications(): unknown;
+  telemetry(env: NodeJS.ProcessEnv): Promise<Item[]>;
 }
 
 const low = (root: string): boolean | null => { try { return recordRoom(root) < RECORD_FLOOR; } catch { return null; } };
@@ -81,7 +81,7 @@ export class DoctorTasks {
 
   private async read(): Promise<Item[]> {
     this.readAt = this.d.now();
-    const items = [...(await doctorItems(process.env, { prompt: false, cwd: process.cwd() })), ...(await telemetryDoctor(process.env))];
+    const items = [...(await doctorItems(process.env, { prompt: false, cwd: process.cwd() })), ...(await this.d.telemetry(process.env))];
     this.items = this.d.plant === 'second-item-list' ? items.filter((i) => i.item !== 'claude.statusline') : items;
     return this.items;
   }
@@ -105,7 +105,7 @@ export class DoctorTasks {
     if (real(this.d.root) !== real(installedRoot())) return Promise.resolve();
     return this.serial(async () => {
       let state = await this.state();
-      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && !state.open.size && state.readings === this.lastReadings)) return;
+      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && state.readings === this.lastReadings)) return;
       this.stopInputsChanged = false;
       const inputs = stopInputs(process.env, process.cwd());
       this.stopInputsWatched = this.stopInputsWatch.set(inputs.read, inputs.run);

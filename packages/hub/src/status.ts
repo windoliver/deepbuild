@@ -12,7 +12,7 @@ import { MODE_CODES, NOTED, readingCode, type ReadingCode } from './reading-code
 import { shadowedBy, topLevel } from './claude-settings.js';
 import { call, notAnswered } from './client.js';
 import { rowReadings } from './codex-loops.js';
-import { numbersLines } from './numbers.js';
+import { numbersLines } from './numbers-port.js';
 import { hubControl } from './paths.js';
 import { activePlant } from './plant.js';
 import { clockTime, elapsed } from './promises.js';
@@ -304,6 +304,12 @@ export function decide(f: SessionFacts, now: number): Reading {
  */
 export async function sessionStates(query: Query, now: number, only?: ReadonlySet<string>): Promise<Reading[]> {
   return (await sessionFacts(query, only)).map((f) => decide(f, now));
+}
+
+export async function clockMoved(query: Query, from: number, to: number): Promise<string[]> {
+  if (!(to > from)) return [];
+  const ended = (ms: number) => `(last_seen >= ${Math.floor(from - ms)} AND last_seen < ${Math.ceil(to - ms)})`;
+  return ((await query(`SELECT id FROM sessions WHERE ${ended(QUIET_MS)} OR ${ended(WAITING_QUIET_MS)}`)) as { id: string }[]).map((r) => r.id);
 }
 
 /** A read of the record's tables: `values`, when the function takes them, are bound to the SQL's `?`s in order. */

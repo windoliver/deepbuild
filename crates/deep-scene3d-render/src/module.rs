@@ -2,7 +2,7 @@
 
 use crate::{
     ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
-    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASSES, CULL_PASS, FLARE_PASS,
     GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
     SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
@@ -464,6 +464,17 @@ impl RenderModule for Module3 {
             after.as_deref_mut().map(|a| a as &mut dyn After),
         )
     }
+
+    fn written(&self, pass: &str, target: &str) -> Option<deep_gpu::trail::Written> {
+        let s = lock(&self.shared);
+        let posted = (target == "linear")
+            .then(|| s.post.as_deref()?.written(pass))
+            .flatten();
+        match posted {
+            Some(texture) => Some(deep_gpu::trail::Written::Texture(texture, 0)),
+            None => s.renderer.as_ref()?.written(pass, target),
+        }
+    }
 }
 
 impl Module3 {
@@ -510,18 +521,24 @@ impl Module3 {
                 ns_per_px: passes::LIGHT_CLUSTERS.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
-            // The key sun's cascades (#422), each drawn only when its key changed.
-            Pass {
-                name: CASCADE_PASS.into(),
-                place: "shadows",
-                order: 1,
-                reads: Vec::new(),
-                writes: vec!["cascades"],
-                keeps: vec![kept("cascades")],
-                resolution: Resolution::Full,
-                ns_per_px: passes::CASCADE.ns_per_px as f32,
-                determinism: Determinism::SameMachine,
-            },
+        ]
+        .into_iter()
+        // The key sun's cascades (#422), each drawn only when its key changed.
+        .chain(CASCADE_PASSES.map(|name| Pass {
+            name: name.into(),
+            place: "shadows",
+            order: 1,
+            reads: Vec::new(),
+            writes: vec!["cascades"],
+            keeps: vec![Keep {
+                target: "cascades",
+                outside: Some("later frames' lighting reads the cascades they don't redraw"),
+            }],
+            resolution: Resolution::Full,
+            ns_per_px: passes::CASCADE.ns_per_px as f32,
+            determinism: Determinism::SameMachine,
+        }))
+        .chain([
             // Local-light shadow maps (#446).
             Pass {
                 name: local::PASS.into(),
@@ -710,7 +727,8 @@ impl Module3 {
                 ns_per_px: 0.02,
                 determinism: Determinism::LiveOnly,
             },
-        ]
+        ])
+        .collect()
     }
 }
 

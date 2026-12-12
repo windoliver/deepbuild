@@ -10,7 +10,7 @@ import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, Transcript
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 import { homedir } from 'node:os';
 
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
@@ -84,7 +84,11 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import type { Item } from './doctor.js';
+import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
+import { Pushes } from './pushes.js';
+import { LivePlay } from './live-play.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -92,7 +96,9 @@ interface HubControlOptions {
     readonly wikiWritten: KnowledgeProvider['writtenOf'];
     readonly log: LogReads;
     readonly people: People;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
+    readonly telemetryDoctor: (env: NodeJS.ProcessEnv) => Promise<Item[]>;
+    readonly forge: (api: string, token: string | undefined) => ForgeReads;
     readonly staging: Staging;
     readonly agents: Agents;
     readonly box: Box;
@@ -138,11 +144,17 @@ interface HubControlOptions {
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
+  push: (sub: string, json: string) => void;
   events: Pick<HubEvents, "append" | "appendCore" | "appendReading" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs" | "ready">;
 schedule: Pick<HookSchedule, "queue" | "replayLate" | "replaying" | "testClock">;
 
 }
+
+const subOf = (context: CallContext): string => {
+  if (!context.sub) throw refuse('role', '/method', 'Only the app subscribes, on its own connection.', 'subscribe');
+  return context.sub;
+};
 
 /** HubControl: owns its domain state; services are resolved only when used. */
 export class HubControl {
@@ -173,9 +185,28 @@ export class HubControl {
   });
 
   private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
+  private readonly live = new LivePlay({
+    plant: () => this.options.settings.plant,
+    evidence: () => this.options.services.root.evidence,
+    run: (args, caller) => this.options.services.jobKinds?.run(args, caller),
+    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string; license?: { name: string; allows: string[] } }[] }[],
+    keep: (bytes, source) => this.keep(bytes, source),
+    dir: () => join(this.options.services.root.dir, 'live'),
+    now: () => this.options.services.now(),
+    check: async (kind, spec) => this.options.services.extensions?.runCheck(kind, spec as never, { checkout: this.options.services.root.dir, deadline: 60_000 }),
+  });
+
+  private readonly pushes = new Pushes({
+    agents: () => this.options.services.agents.read(), watched: () => this.options.services.agents.watched(), push: (sub, json) => this.options.push(sub, json),
+    cells: (session, appearance) => this.options.services.canvasSide.canvasCall({ call: 'cells', session, tab: 'terminal', appearance }), played: (listener) => this.options.services.canvasSide.onPlayed(listener), feed: (session) => this.options.services.canvasSide.feedOf(session),
+  });
+
+  unsubscribe(sub: string): void { this.pushes.unsubscribe(sub); }
 
   dispatch(method: string, params: Obj, context: CallContext): Promise<unknown> {
-    return this.writes.run(method, params, context, () => this.route(method, params, context));
+    const done = this.writes.run(method, params, context, () => this.route(method, params, context));
+    if (/^(agents|ask)\./.test(method) && !['agents.read', 'agents.subscribe'].includes(method)) void done.then(() => this.pushes.agentsMoved(), () => undefined);
+    return done;
   }
 
   private async route(method: string, params: Obj, context: CallContext): Promise<unknown> {
@@ -228,6 +259,9 @@ export class HubControl {
       case 'changes.read': return this.readings.change(params);
       case 'evidence.read': return this.evidence.evidence(params);
       case 'handle.read': return this.evidence.handle(params);
+      case 'live.play': return this.live.play(params);
+      case 'live.replay': return this.live.replay(params);
+      case 'live.release': return this.live.release(params);
       case 'eval.report': {
         // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
         let report: unknown;
@@ -258,6 +292,11 @@ export class HubControl {
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
+      case 'agents.subscribe': return this.pushes.subscribeAgents(subOf(context));
+      case 'terminal.subscribe':
+        if (params.session !== null && typeof params.session !== 'string') throw refuse('required', '/params/session', 'Name the session whose terminal to subscribe to.', params.session);
+        if (params.appearance !== undefined && params.appearance !== 'dark' && params.appearance !== 'light') throw refuse('enum', '/params/appearance', 'Name the appearance as dark or light.', params.appearance);
+        return this.pushes.subscribeTerminal(subOf(context), params.session, params.appearance);
       case 'box.read': await this.options.kernel.ready; return this.options.services.box.reads(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
       case 'box.say': {
         await this.options.kernel.ready;
@@ -508,7 +547,7 @@ export class HubControl {
 
   async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
 
-  async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
+  async job(args: Obj, caller: string | undefined, task?: string): Promise<Obj> { return this.authority.job(args, caller, task); }
 
   async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
 
@@ -537,7 +576,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications,
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications, telemetry: s.telemetryDoctor,
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
