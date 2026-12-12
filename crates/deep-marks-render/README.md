@@ -4,6 +4,8 @@
 
 The binary `deep-canvas-render`, the proof surface for the line's 2D marks (#391): a document's view drawn headless with deep-shell's offscreen renderer only when the frame clock arms a frame, with path, text and writer-layer caches. #392 adds `check`, `look`, status marks and stale bound values; #373 adds `raster` and `geometry` on every platform, R2's 2D marks drawn by Vello CPU. The acceptance suites in tests/acceptance/391, 392, 373 and 381 drive it.
 
+The [strip renderer](src/gpu.rs) also runs as a library. It cuts marks into strips on the CPU and draws them with [the shader](src/strips.wgsl). The [group compositor](../deep-groups-render/src/groups.rs) and [GPU scenarios](../deep-gpu-layer/src/marks2d.rs) call it on their device.
+
 ## Where new code goes
 
 - `src/main.rs`: subcommands, request parsing and the `planted` values.
@@ -14,7 +16,7 @@ The binary `deep-canvas-render`, the proof surface for the line's 2D marks (#391
 
 ## What it may import
 
-This binary uses the canvas crates, deep-marks-vello, deep-text and deep-fonts. The crate deep-replica provides the headless context, deep-shell paints marks and labels, and deep-gpu opens the device for Vello GPU (#385). Pictures use deep-images and deep-pixels. On macOS deep-codecs supplies video frames (#499). The canvas text rules in `scripts/text-lint.mjs` apply here.
+This binary uses the canvas crates, deep-marks-vello, deep-text and deep-fonts. The crate deep-replica provides the headless context, deep-shell paints marks and labels, and deep-gpu supplies the device for the strip renderer (#4368). Pictures use deep-images and deep-pixels. On macOS deep-codecs supplies video frames (#499). The canvas text rules in `scripts/text-lint.mjs` apply here.
 
 ## Deviations
 

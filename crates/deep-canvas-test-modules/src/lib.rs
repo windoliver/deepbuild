@@ -707,8 +707,10 @@ fn register_test_gpu(r: &mut Registrar) {
         &[],
         "",
     );
-    r.pass(TEST_GPU_DRAW, "geometry");
-    r.pass(TEST_BURN, "effects");
+    for (name, place) in [(TEST_GPU_DRAW, "geometry"), (TEST_BURN, "effects")] {
+        r.pass(name, place)
+            .pass_declares(Some(deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0)));
+    }
 }
 
 /// `test.gpu` (issue #379, tests/acceptance/379/README.md: The test canvas module): a texture

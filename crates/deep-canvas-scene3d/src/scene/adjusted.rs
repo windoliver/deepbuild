@@ -28,3 +28,10 @@ pub(super) fn sheared(mut m: Affine3, rot: Vec3, sc: Vec3, item: &Value) -> Affi
     }
     m
 }
+
+pub(super) fn adjusted_local(item: &Value, pos: Vec3, rot: Vec3, sc: Vec3) -> Affine3 {
+    pivoted(
+        sheared(local_of(pos, rot, sc, [1.0; 3]), rot, sc, item),
+        item,
+    )
+}
