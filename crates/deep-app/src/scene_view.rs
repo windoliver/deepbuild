@@ -742,15 +742,19 @@ fn draw_items(
     };
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);
-    let mut shown = (
-        deep_canvas_motion::eval::items(flat, program, &state),
-        deep_canvas_motion::eval::shown_values(flat, program, &state),
-    );
-    if let Some(turns) = shown.1.get_mut("assemblies").and_then(Value::as_object_mut) {
+    let items = deep_canvas_motion::eval::items(flat, program, &state);
+    let mut shown = deep_canvas_motion::eval::shown_values(flat, program, &state);
+    if let Some(turns) = shown.get_mut("assemblies").and_then(Value::as_object_mut) {
         turns.retain(|id, _| read_assemblies.contains(id));
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (Value::from(shown.0).to_string(), shown.1.to_string(), size).hash(&mut hasher);
+    (
+        Value::from(items),
+        &shown["assemblies"],
+        &shown["controls"],
+        size,
+    )
+        .hash(&mut hasher);
     let key = hasher.finish();
     if let Some((_, image)) = kept.as_ref().filter(|(k, _)| *k == key) {
         return Ok(Some(image.clone()));
@@ -815,16 +819,6 @@ impl Painter {
                 .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
             pictured.and(drawn)
         })
-    }
-
-    #[cfg(test)]
-    fn pictures(
-        &mut self,
-        held: &Held,
-        scene: &mut Scene,
-        evidence: &std::path::Path,
-    ) -> Result<(), Reason> {
-        draw_pictures(&mut self.drawer, &mut self.pictures, held, scene, evidence)
     }
 
     #[cfg(test)]
