@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5480/ac1-slot-switch.test.ts › AC1 #5480.1fe10cc1 in the app, a live piece's image slot switches from the fallback to the model's picture at the step its answer is recorded, with no step waiting on the model › AC1 #5480.1fe10cc1 the planted live-app-ask-waits, whose app play moves no further while an answer is pending, fails it with a step waiting on the model",
+      "note": "",
+      "reason": "retired by #5480's two blind redrafts: the first draft starts its 2 s hold once the loopback fixture holds any call (fixture.until((c) => c.length > 0)), but installing an images@1 model already sends the two qualifying prompts there (packages/extension-host/src/models.ts, QUALIFYING), so the hold starts at the play's first steps, before its ask at step 30, and a play that stops only once that ask is pending still counts past the bar in the window. tests/acceptance/5480-redraft-a/ (2 of 2) and tests/acceptance/5480-redraft-b/ (2 of 2) start the hold once the play's own prompt reaches the model, and pass on the work; both fail at the base, a on deep show's refusal of logic@1's live and images, b at hub start (no deep-hook built in its worktree)",
+      "approval": "#5480, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner chose this PR for #5480 on 2026-12-12 (\"Open mine, Closes #5480\")",
+      "redraft": "tests/acceptance/5480-redraft-a/",
+      "retired": true
+    }
+  ]
+}
