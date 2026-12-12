@@ -50,7 +50,14 @@ pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
         }
         return;
     }
-    if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
+    if [
+        RANGE_DROPPED,
+        FALLOFF_DRAWN,
+        RANGE_AS_METRES,
+        RANGE_AS_RADIUS,
+    ]
+    .contains(&planted)
+    {
         return light_twin(planted, manifest);
     }
     if id != FAMILIAR {

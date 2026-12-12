@@ -22,21 +22,30 @@ fn flip_files(reference: &str, test: &str, map: &str) -> Result<Value, String> {
     }
     let values = flip::flip(&a, &b, w, h);
     std::fs::write(map, flip::little_endian(&values)).map_err(|e| e.to_string())?;
-    Ok(json!({"mean": flip::pooled_mean(&values, w, h), "width": w, "height": h, "ppd": flip::ppd(), "map": map, "source": flip::SOURCE}))
+    Ok(
+        json!({"mean": flip::pooled_mean(&values, w, h), "width": w, "height": h, "ppd": flip::ppd(), "map": map, "source": flip::SOURCE}),
+    )
 }
 
 fn delta_e(planted: Option<&str>) -> Result<Value, String> {
     let request = stdin_json()?;
     let lab = |v: &Value| -> Option<lab::Lab> {
         let a = v.as_array()?;
-        Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+        Some([
+            a.first()?.as_f64()?,
+            a.get(1)?.as_f64()?,
+            a.get(2)?.as_f64()?,
+        ])
     };
     let values = request["pairs"]
         .as_array()
         .ok_or("no pairs")?
         .iter()
         .map(|pair| {
-            let (a, b) = (lab(&pair[0]).ok_or("a pair's first color")?, lab(&pair[1]).ok_or("a pair's second color")?);
+            let (a, b) = (
+                lab(&pair[0]).ok_or("a pair's first color")?,
+                lab(&pair[1]).ok_or("a pair's second color")?,
+            );
             Ok(match planted {
                 Some("delta_e76") => lab::delta_e76(a, b),
                 _ => lab::delta_e2000(a, b),
