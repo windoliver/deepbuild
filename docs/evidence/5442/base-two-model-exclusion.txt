@@ -1,0 +1,83 @@
+=== Mac15,7
+
+ RUN  v5.0.5 /var/tmp/w5442-base/tests/acceptance/28
+
+stdout | budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms
+machine reading sysctl -n hw.model -> Mac15,7
+machine reading sysctl -n machdep.cpu.brand_string -> Apple M3 Pro
+machine reading sysctl -n hw.memsize -> 38654705664
+machine reading pmset -g batt -> Now drawing from 'AC Power'
+machine reading pmset -g -> System-wide power settings:
+machine reading pmset -g therm -> Note: No thermal warning level has been recorded
+AC22 verdict from 1,000 runs (ms): 1.251, 1.423, 1.247, 1.246, 1.434 against 10 (margin 15%)
+
+ ✓ budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms 48ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  22:54:23
+   Duration  1.64s (transform 93%, import 4%, tests 3%)
+
+exit 0
+=== Mac15,12
+
+ RUN  v5.0.5 /var/tmp/w5442-base/tests/acceptance/28
+
+stdout | budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms
+machine reading sysctl -n hw.model -> Mac15,12
+machine reading sysctl -n machdep.cpu.brand_string -> Apple M3
+machine reading sysctl -n hw.memsize -> 17179869184
+machine reading pmset -g batt -> Now drawing from 'AC Power'
+machine reading pmset -g -> System-wide power settings:
+machine reading pmset -g therm -> Note: No thermal warning level has been recorded
+AC22 verdict from 1,000 runs (ms): 1.265, 1.282, 1.480, 1.223, 1.571 against 10 (margin 29%)
+
+ ✓ budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms 50ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  22:54:25
+   Duration  250ms (transform 38%, tests 31%, import 26%, setup 4%, worker 1%)
+
+exit 0
+=== Mac17,10
+
+ RUN  v5.0.5 /var/tmp/w5442-base/tests/acceptance/28
+
+stdout | budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms
+machine reading sysctl -n hw.model -> Mac17,10
+machine reading sysctl -n machdep.cpu.brand_string -> Apple M5 Max
+machine reading sysctl -n hw.memsize -> 68719476736
+machine reading pmset -g batt -> Now drawing from 'AC Power'
+machine reading pmset -g -> System-wide power settings:
+machine reading pmset -g therm -> Note: No thermal warning level has been recorded
+
+ ↓ budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms 1ms [INCONCLUSIVE (reading only): not a reference Mac: Mac17,10 / Apple M5 Max / 64 GiB]
+
+ Test Files  1 passed (1)
+      Tests  1 skipped (1)
+   Start at  22:54:26
+   Duration  171ms (import 47%, transform 41%, setup 7%, worker 2%, tests 2%)
+
+exit 0
+=== Mac18,1
+
+ RUN  v5.0.5 /var/tmp/w5442-base/tests/acceptance/28
+
+stdout | budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms
+machine reading sysctl -n hw.model -> Mac18,1
+machine reading sysctl -n machdep.cpu.brand_string -> Apple M6
+machine reading sysctl -n hw.memsize -> 34359738368
+machine reading pmset -g batt -> Now drawing from 'AC Power'
+machine reading pmset -g -> System-wide power settings:
+machine reading pmset -g therm -> Note: No thermal warning level has been recorded
+
+ ↓ budgets.test.ts > AC22 budgets on the reference Mac > AC22 a verdict from 1,000 runs is computed in under 10 ms 2ms [INCONCLUSIVE (reading only): not a reference Mac: Mac18,1 / Apple M6 / 32 GiB]
+
+ Test Files  1 passed (1)
+      Tests  1 skipped (1)
+   Start at  22:54:26
+   Duration  205ms (transform 49%, import 41%, setup 4%, tests 3%, worker 2%)
+
+exit 0
+DONE
