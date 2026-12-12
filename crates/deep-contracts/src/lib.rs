@@ -1330,7 +1330,12 @@ impl Rule for ArrayRule {
         }
         if self.unique {
             let mut seen = std::collections::BTreeSet::new();
-            if !node.items().into_iter().flatten().all(|item| seen.insert(jcs(&item.value()))) {
+            if !node
+                .items()
+                .into_iter()
+                .flatten()
+                .all(|item| seen.insert(jcs(&item.value())))
+            {
                 return refused(at, "items are not unique");
             }
         }
