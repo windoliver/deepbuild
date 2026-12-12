@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": [
+        "      params = host.jobParams(kind, text === null || text === undefined ? {} : JSON.parse(String(text)));"
+      ],
+      "wrong": [
+        "      params = ((given: unknown) => { const list: unknown[] | null = isObj(given) && Array.isArray(given.maps) ? given.maps : null; const held = host.jobParams(kind, list ? { ...(given as Record<string, JsonValue>), maps: [...new Map(list.map((m) => [JSON.stringify(m), m] as const)).values()] as JsonValue } : given); return list ? { ...held, maps: list as JsonValue } : held; })(text === null || text === undefined ? {} : JSON.parse(String(text)));"
+      ]
+    }
+  ]
+}

@@ -1241,6 +1241,7 @@ pub struct NumberRule {
 pub struct ArrayRule {
     pub min: Option<usize>,
     pub max: Option<usize>,
+    pub unique: bool,
     pub items: Option<&'static dyn Rule>,
 }
 
@@ -1326,6 +1327,17 @@ impl Rule for ArrayRule {
         let count = values.count();
         if self.min.is_some_and(|m| count < m) || self.max.is_some_and(|m| count > m) {
             return refused(at, "item count is out of range");
+        }
+        if self.unique {
+            let mut seen = std::collections::BTreeSet::new();
+            if !node
+                .items()
+                .into_iter()
+                .flatten()
+                .all(|item| seen.insert(jcs(&item.value())))
+            {
+                return refused(at, "items are not unique");
+            }
         }
         match self.items {
             Some(rule) => node
