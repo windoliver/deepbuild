@@ -1,0 +1,7 @@
+{
+  "alone": true,
+  "why": "timing: transcribing a 60 s narrated film's 12 lines and 12 mix windows on the speech host's whisper-cpp@1.9.5, five runs judged by judgeLimit",
+  "timed": [
+    "budgets.test.mjs"
+  ]
+}
