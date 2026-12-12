@@ -18,6 +18,12 @@
     "commit": "7284794668db1e8aae23aef5cf9e8a1624ed8052"
   },
   {
+    "name": "5512-shift-vs-tilt-end.png",
+    "bytes": 159847,
+    "sha256": "9831461d87a452b3b14761d789de2129130845a7a27c6a85d7fc74c167e16f0e",
+    "commit": "a4e47a562725fac538d6d33f7837ccfd701a8365"
+  },
+  {
     "name": "5512-shift-vs-tilt.mp4",
     "bytes": 391989,
     "sha256": "942a069493ba11038226861a6f131fcc9e2ee4d7a467a4a34ecc8f4a6a5ef927",
