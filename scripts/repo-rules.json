@@ -1860,6 +1860,10 @@
           "spec": "* path=../deep-gpu",
           "why": "Issue #377: the GPU layer the binary drives."
         },
+        "deep-oracle": {
+          "spec": "* path=../deep-oracle",
+          "why": "Issue #460: the goldens compute FLIP through the one function the oracle lanes use."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #377: the plug-in's documents are stamped as its revisions and checked as deep_show checks them."
@@ -2028,6 +2032,30 @@
         }
       }
     },
+    "crates/deep-oracle/Cargo.toml": {
+      "dependencies": {
+        "deep-gpu": {
+          "spec": "* path=../deep-gpu",
+          "why": "Issue #460: the blank guard the oracle lane runs first, the same one the GPU layer runs."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #460: FLIP's reference pair read from PNGs and the ask's pictures written as PNGs, through the workspace's one picture facade."
+        },
+        "nv-flip": {
+          "spec": "^0.1.2",
+          "why": "Issue #460: FLIP, the one function the GPU goldens and the oracle lanes compute it through; it builds FLIP's own C++ at a pinned commit, so our mean is the one FLIP's own test expects."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #460: the CLI's requests and replies, and the oracle's frame files."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #460: FLIP's reference pair checked against its pinned SHA-256 before the oracle trusts it; the version the workspace pins."
+        }
+      }
+    },
     "crates/deep-canvas-scene3d/Cargo.toml": {
       "dependencies": {
         "deep-canvas-marks": {
@@ -2066,9 +2094,9 @@
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
         },
-        "png": {
-          "spec": "^0.18",
-          "why": "Issue #969: a terrain plate's 16-bit greyscale heightmap, decoded once per hash; already in the lockfile."
+        "zune-inflate": {
+          "spec": "=0.2.54",
+          "why": "Issue #969: inflates a terrain plate's 16-bit greyscale PNG heightmap; already in the workspace tree through exr, and listed in lint/canvas/crates.json."
         }
       },
       "dev-dependencies": {
@@ -2868,15 +2896,11 @@
         },
         "serde": {
           "spec": "^1",
-          "why": "Issue #4379: the Serialize and Deserialize bounds the checkpoint frame encodes and decodes through. Already in the workspace tree."
+          "why": "Issue #4039: a filtered rollback checkpoint walks the world through its own serde Serializer, writing bincode's bytes split per body, collider and contact, so it keeps only what a match step changed. Already in the workspace tree."
         },
         "deep-physics-vbd": {
           "spec": "* path=../deep-physics-vbd",
           "why": "Issue #4379: soft@1's solver, vertex block descent over flat particle arrays, behind this backend; Rapier keeps rigid bodies and joints."
-        },
-        "serde": {
-          "spec": "^1",
-          "why": "Issue #4039: a filtered rollback checkpoint walks the world through its own serde Serializer, writing bincode's bytes split per body, collider and contact, so it keeps only what a match step changed. Already in the workspace tree."
         },
         "serde_json": {
           "spec": "^1",

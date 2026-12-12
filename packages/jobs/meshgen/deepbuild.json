@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/meshgen",
   "version": "1.0.0",
-  "digest": "d1:bd72789b3d6cdc222dd17197d51eab0c8fd0d3c0f32a3fe47f5fafea258fe59e",
+  "digest": "d1:283f27f220a3981de1f7712a93e0995fc6e1bcebac413666613fff721b4820ba",
   "checks": [
     "generate.record",
     "asset.validate",
@@ -15,7 +15,8 @@
     "texture.seams",
     "texture.edit",
     "drawing.fringe",
-    "drawing.reference"
+    "drawing.reference",
+    "drawing.key"
   ],
   "jobs": [
     "mesh",

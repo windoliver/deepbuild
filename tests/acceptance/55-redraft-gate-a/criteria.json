@@ -1,0 +1,4 @@
+[
+  { "n": 2, "id": "#55.44e1fa39", "text": "A false done from a Copilot session run through paseo comes back to that session with the failing case, and the verdict is recorded once" },
+  { "n": 14, "id": "#55.9d31eef3", "text": "A fake agent that shows a picker and a trust prompt while its session reads unknown receives no words, and gets them once after it reads idle; a route that sends on its own idle guess types them into the picker and fails, naming the dialog" }
+]

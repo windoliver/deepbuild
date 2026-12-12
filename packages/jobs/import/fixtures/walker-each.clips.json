@@ -1,0 +1,1 @@
+{"body idle":[{"frame":0,"ms":200},{"frame":1,"ms":200}],"body walk":[{"frame":2,"ms":100},{"frame":3,"ms":100},{"frame":4,"ms":150},{"frame":5,"ms":150}],"eye idle":[{"frame":6,"ms":200},{"frame":7,"ms":200}],"eye walk":[{"frame":8,"ms":100},{"frame":9,"ms":100},{"frame":10,"ms":150},{"frame":11,"ms":150}]}

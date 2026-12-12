@@ -147,6 +147,7 @@ export class EvidenceError extends Error {
 
 const DAY = 86_400_000;
 const RETENTION_MS = 30 * DAY;
+const REMOVAL_BATCH = 32;
 // Uncited files of these kinds go sooner: a series' batches after a day, its minute rollups after a week (#262).
 const KEPT_MS: Readonly<Record<string, number>> = { 'reading.batch': DAY, 'reading.rollup.minute': 7 * DAY };
 // The archive's transcript copies are kept compressed (#20): a heavy month of them fits in under 2 GB on disk.
@@ -370,20 +371,31 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     unsealedOnly(sha);
     return stored(sha);
   };
+  const verifyChunks = async (sha: string): Promise<void> => {
+    for await (const bytes of chunks(sha)) void bytes;
+  };
   const stored = async (sha: string): Promise<Uint8Array> => {
-    if (index.field(sha)?.parts) {
-      const parts: Uint8Array[] = [];
-      for await (const bytes of chunks(sha)) parts.push(bytes);
-      return Buffer.concat(parts);
+    if (!HASH.test(sha)) throw new EvidenceError('missing', `evidence ${sha} is missing`, sha);
+    const record = index.field(sha);
+    let bytes = record?.parts ? undefined : await readFile(fileOf(sha)).catch(() => undefined);
+    if (!bytes && record && !record.sealed && (record.parts || await exists(packedOf(sha)))) {
+      const result = record.parts ? Buffer.alloc(record.size) : new Uint8Array(record.size);
+      let offset = 0;
+      for await (const chunk of chunks(sha)) {
+        if (chunk.length > result.length - offset) throw new EvidenceError('corrupt', `evidence ${sha} exceeds its recorded size`, sha);
+        result.set(chunk, offset);
+        offset += chunk.length;
+      }
+      if (offset !== result.length) throw new EvidenceError('corrupt', `evidence ${sha} is shorter than its recorded size`, sha);
+      return result;
     }
-    let bytes = HASH.test(sha) ? await readFile(fileOf(sha)).catch(() => undefined) : undefined;
-    if (!bytes && HASH.test(sha)) {
+    if (!bytes) {
       const packed = await readFile(packedOf(sha)).catch(() => undefined);
       if (packed) bytes = await unpack(packed).catch(() => { throw new EvidenceError('corrupt', `evidence ${sha} is corrupt: its file no longer unpacks`, sha); });
     }
     if (!bytes) throw new EvidenceError('missing', `evidence ${sha} is missing`, sha);
     if (hashOf(bytes) !== sha) throw new EvidenceError('corrupt', `evidence ${sha} is corrupt: its bytes no longer match its hash`, sha);
-    return new Uint8Array(bytes);
+    return bytes.byteLength === bytes.buffer.byteLength ? new Uint8Array(bytes.buffer) : new Uint8Array(bytes);
   };
 
   return {
@@ -520,7 +532,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     async verify(sha) {
       if (!HASH.test(sha) || !index.has(sha)) return false;
       try {
-        if (!await exists(fileOf(sha))) { for await (const bytes of chunks(sha)) void bytes; return true; }
+        if (!await exists(fileOf(sha))) { await verifyChunks(sha); return true; }
         const hash = createHash('sha256');
         for await (const chunk of createReadStream(fileOf(sha))) hash.update(chunk);
         return hash.digest('hex') === sha;
@@ -531,7 +543,8 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
       const record = index.get(sha);
       if (!record) throw new EvidenceError('refused', `no evidence ${sha} to take as a baseline`, sha);
       if (record.intake === 'truncated') throw new EvidenceError('refused', `evidence ${sha} is truncated (missing ${record.missing}), so it can't be a baseline`, sha);
-      await read(sha).catch((error: Error) => { throw new EvidenceError('refused', `${error.message}, so it can't be a baseline`, sha); });
+      unsealedOnly(sha);
+      await verifyChunks(sha).catch(() => { throw new EvidenceError('refused', `evidence ${sha} is missing or corrupt, so it can't be a baseline`, sha); });
     },
 
     expiring() {
@@ -564,7 +577,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
       const removed: string[] = [];
       const old: string[] = [];
       for (const [sha] of index.each()) if (expired(sha)) old.push(sha);
-      await Promise.all(old.map((sha) => serial(sha, async () => {
+      const remove = (sha: string) => serial(sha, async () => {
         if (!expired(sha)) return; // stored again since the pass began
         const parts = index.field(sha)?.parts ? index.get(sha)?.parts : undefined;
         index.delete(sha);
@@ -577,7 +590,8 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
         await Promise.all([fileOf(sha), packedOf(sha), ...(parts ? [partsOf(sha)] : [])].map((path) => rm(path, { force: true })));
         await note({ removed: sha });
         removed.push(sha);
-      })));
+      });
+      for (let i = 0; i < old.length; i += REMOVAL_BATCH) await Promise.all(old.slice(i, i + REMOVAL_BATCH).map(remove));
       return { removed };
     },
 

@@ -140,6 +140,8 @@ fn edge_integrals(inputs: &[Vec<f64>]) -> Value {
         Some(out) => {
             json!({"ok": true, "adapter": device.name, "outputs": out.iter().map(|v| [f64::from(*v)]).collect::<Vec<_>>()})
         }
-        None => json!({"ok": false, "code": "no_readback", "name": "ltc-edge", "adapter": device.name}),
+        None => {
+            json!({"ok": false, "code": "no_readback", "name": "ltc-edge", "adapter": device.name})
+        }
     }
 }

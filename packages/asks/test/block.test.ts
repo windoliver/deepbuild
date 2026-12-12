@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks } from '../src/index.js';
+import { id as ulid, seq } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 29, 12, 0, 0);
@@ -17,15 +18,6 @@ const card: Connection = { writer: 'app', ...who };
 const S1 = '0b1dba30-7d4e-4c66-83df-ce84df27db32';
 const S2 = '1c2eeb41-8e5f-4d77-94e0-df95e038ec43';
 
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const ulid = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
 const USAGE: Obj = { covers: 'turn', model: 'claude-haiku-5-5', input: { value: 2156, exact: true }, cached: { value: 0, exact: true }, output: { value: 118, exact: true }, context_fill: 0.08, cost: { usd: 0.01, basis: 'reported' } };
 
 let dir: string;
@@ -50,9 +42,9 @@ afterEach(async () => {
 
 /** A session stopped on a revoked sign-in, as deep-hook records it (agent.stop@4: cause, owner you, one signature). */
 async function stopped(session: string): Promise<void> {
-  await record.append(hook(session), { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(++n)), data: { agent: 'claude-code', worktree: join(dir, 'w'), branch: 'main', thread: session } });
+  await record.append(hook(session), { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: seq(now), data: { agent: 'claude-code', worktree: join(dir, 'w'), branch: 'main', thread: session } });
   now += 1000;
-  await record.append(hook(session), { v: 4, id: ulid(now), kind: 'agent.stop', subject: `session:${session.replace(/[^0-9A-Za-z]/g, "")}`, ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(++n)), data: {
+  await record.append(hook(session), { v: 4, id: ulid(now), kind: 'agent.stop', subject: `session:${session.replace(/[^0-9A-Za-z]/g, "")}`, ts: now, seq: seq(now), data: {
     turn: 1, did_work: false, claim: false, cause: 'sign_in_required', usage: USAGE, outcome: 'failed', signature: 'sig:00a1b2c3d4e5f607', owner: 'you',
   } });
   now += 1000;
@@ -98,9 +90,9 @@ describe('a task\'s outside check', () => {
   const SOURCE = 'deep_ask.unblock';
   const network = { result: null as { host: string; reached: boolean; at: number } | null, read() { const r = this.result; this.result = null; return r; } };
   const stoppedOnNetwork = async (): Promise<void> => {
-    await record.append(hook(S1), { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(++n)), data: { agent: 'claude-code', worktree: '/tmp', branch: 'main', thread: S1 } });
+    await record.append(hook(S1), { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: seq(now), data: { agent: 'claude-code', worktree: '/tmp', branch: 'main', thread: S1 } });
     now += 1000;
-    await record.append(hook(S1), { v: 4, id: ulid(now), kind: 'agent.stop', subject: `session:${S1.replace(/[^0-9A-Za-z]/g, '')}`, ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(++n)), data: {
+    await record.append(hook(S1), { v: 4, id: ulid(now), kind: 'agent.stop', subject: `session:${S1.replace(/[^0-9A-Za-z]/g, '')}`, ts: now, seq: seq(now), data: {
       turn: 1, did_work: false, claim: false, cause: 'timed_out', usage: USAGE, outcome: 'failed', signature: 'sig:00a1b2c3d4e5f608', owner: 'you',
     } });
     now += 1000;
@@ -127,7 +119,7 @@ describe('a task\'s outside check', () => {
     await record.close();
     record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
     asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir, threads: { read: async () => { if (failing) throw new Error('down'); return replies; } } });
-    await record.append(hook(S1), { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(++n)), data: { agent: 'claude-code', worktree: join(dir, 'w'), branch: 'main', thread: S1 } });
+    await record.append(hook(S1), { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: seq(now), data: { agent: 'claude-code', worktree: join(dir, 'w'), branch: 'main', thread: S1 } });
     const handle = await asks.raise(hook(S1), SOURCE, { kind: 'unblock', may_answer: 'verified_channel', question: 'Post the test question?', options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', provisional: false, owner: 'you', fallback: 'you', key: 'b'.repeat(64), pinned_to: { kind: 'evidence', ref: 'a'.repeat(64) }, steps: ['Post it'], where: 'Slack', why: 'It proves the bot', unblocks: [`session:${S1.replace(/[^0-9A-Za-z]/g, '')}`], proves: 'qa.bot', thread: { link, expect: 'pong' }, deadline: now + 86_400_000 } as JsonValue);
     now += 1000;
     await asks.tick();

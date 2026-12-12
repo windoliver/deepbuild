@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: decide.test.ts times the audit decision against a 50 µs budget and ratio.test.ts measures slot time in five-session samples of real hubs that run deep-hook from target/", "timed": ["decide.test.ts", "ratio.test.ts"], "slow": ["ratio.test.ts"] }

@@ -11,7 +11,7 @@ import { hookLine, recorded, send, session, withHub } from './hub.js';
 /** The hub process's threads, as ps counts them: the main thread, libuv's and V8's, and each worker. */
 const threads = (pid: number): number => execFileSync('ps', ['-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
 /** The pid of the hub serving `root`, from its lock's record of itself. */
-const hubPid = (root: string): number => Number(execFileSync('lsof', ['-t', join(root, 'hub.sock')], { encoding: 'utf8' }).trim().split('\n')[0]);
+const hubPid = (root: string): number => Number(execFileSync('lsof', ['-t', join(root, 'hub-lock.sqlite')], { encoding: 'utf8' }).trim().split('\n')[0]);
 
 describe('the parser for large lines', () => {
   it('starts at the first line over 1 MB, and scrubs it by the values the hub held from its start', async () => {

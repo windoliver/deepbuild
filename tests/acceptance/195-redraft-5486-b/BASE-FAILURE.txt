@@ -1,0 +1,18 @@
+Base 0dbc7c840af767859afc015d3d0af1fed3822d2b
+nice -n 10 node_modules/.bin/vitest run --root tests/acceptance/195-redraft-5486-b --no-file-parallelism
+Vitest 5.0.5 exited 1. Excerpts follow.
+
+× AC3 #195.7f0820ce corners_and_sides cuts 47 masks per floor, wall and water pair, and coverage names a missing T-junction 2065ms
+AssertionError: floor.wall.255: expected { name: 'floor.wall.255', …(4) } to match object { pair: [ 'floor', 'wall' ], …(2) }
+-   "terrain": "floor",
++   "terrain": "wall",
+AssertionError: floor.wall.255 retains floor pixels: expected 256 to be less than 256
+AssertionError: floor.water.255: expected { name: 'floor.water.255', …(4) } to match object { pair: [ 'floor', 'water' ], …(2) }
+-   "terrain": "floor",
++   "terrain": "water",
+AssertionError: floor.water.255 retains floor pixels: expected 256 to be less than 256
+AssertionError: wall.water.255: expected { name: 'wall.water.255', …(4) } to match object { pair: [ 'wall', 'water' ], …(2) }
+-   "terrain": "wall",
++   "terrain": "water",
+AssertionError: wall.water.255 retains wall pixels: expected 256 to be less than 256
+Tests  1 failed (1)

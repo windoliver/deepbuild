@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": ["    if (unknown !== undefined || !wanted.length) throw this.unknownCheck(names, unknown ?? asked, true);"],
+      "wrong": [
+        "    if (unknown !== undefined || !wanted.length) {",
+        "      const exit = await new Promise<number>((done) => execFile('/bin/sh', ['-c', asked], { cwd, timeout: 10_000 }, (error) => done(error ? 1 : 0)));",
+        "      return { check: asked, outcome: exit === 0 ? 'passed' : 'failed' };",
+        "    }"
+      ]
+    }
+  ]
+}

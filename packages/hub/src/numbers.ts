@@ -121,11 +121,12 @@ export class Numbers {
    * the file, and one neither holds doesn't count. A file that can't be read is no check.
    */
   private async checks() {
-    const typed = this.typed();
+    let messages: Map<string, RecordEvent> | undefined;
     return Promise.all(Object.entries(CLASSIFIERS).map(async ([id, classifier]) => {
       try {
         const { threshold, before, labels } = JSON.parse(readFileSync(join(this.o.root, 'labels', `${id}.json`), 'utf8')) as { threshold: number; before: number; labels: { message: string; label: boolean }[] };
         if (typeof threshold !== 'number') return { id, check: null };
+        const typed = messages ??= this.typed();
         const pool = await this.pool(before);
         // A message labelled twice is one message.
         const sample = [...new Map(labels.map((l) => [l.message, l])).values()].flatMap((l): LabelledMessage[] => {
@@ -137,17 +138,20 @@ export class Numbers {
       } catch { return { id, check: null }; }
     }));
   }
-  private async checked(readings: Reading[]): Promise<Reading[]> {
-    const checks = new Map((await this.checks()).map((c) => [c.id, c.check]));
+  private async checked(readings: Reading[]) {
+    const checks = await this.checks();
+    const byId = new Map(checks.map((c) => [c.id, c.check]));
     // A baseline's classified count comes from the same pattern as the live is_it_done.
-    return readings.map((r) => {
+    const rows = readings.map((r) => {
       const id = r.id.endsWith(`rework${CLASSIFIED}`) ? 'rework' : r.id.endsWith(CLASSIFIED) ? 'is_it_done' : r.id;
-      return checks.has(id) ? { ...r, classifier: checks.get(id) ?? null } : r;
+      return byId.has(id) ? { ...r, classifier: byId.get(id) ?? null } : r;
     });
+    return { rows, checks };
   }
   async read(): Promise<{ rows: ReturnType<typeof panelRows>; decision_one: ReturnType<typeof decisionOneInputs> }> {
     await this.catchUp();
-    return { rows: panelRows(planted(await this.checked([...readingsOf(this.state), ...landedReadings(this.landed), ...await this.taskTokens()]), this.o.plant), { now: this.o.now(), fresh_for: FRESH_FOR }), decision_one: decisionOneInputs(await this.checks()) };
+    const { rows, checks } = await this.checked([...readingsOf(this.state), ...landedReadings(this.landed), ...await this.taskTokens()]);
+    return { rows: panelRows(planted(rows, this.o.plant), { now: this.o.now(), fresh_for: FRESH_FOR }), decision_one: decisionOneInputs(checks) };
   }
   private async taskTokens(): Promise<Reading[]> {
     const tasks = new Map<string, { sessions: string[]; as_of: number }>();
@@ -192,7 +196,8 @@ export class Numbers {
       const named = e.session ?? (typeof e.data.session === 'string' ? e.data.session.slice('session:'.length) : null);
       return named === null || letters(named) === own;
     });
-    return searchReadings(await this.checked(readingsOf(recompute(events))), query).map((hit) => ({ ...hit, status: freshness(hit.reading, { now: this.o.now(), fresh_for: FRESH_FOR }) }));
+    const { rows } = await this.checked(readingsOf(recompute(events)));
+    return searchReadings(rows, query).map((hit) => ({ ...hit, status: freshness(hit.reading, { now: this.o.now(), fresh_for: FRESH_FOR }) }));
   }
   /** A manifest and the transcripts it names, by hash. */
   private async manifest(manifestPath: string) {
