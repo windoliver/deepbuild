@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/pixel.mjs": [
+    {
+      "find": [
+        "  const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));"
+      ],
+      "wrong": [
+        "  const boxes = Array.from({ length: n }, () => boxOf(img, 0, side));"
+      ]
+    }
+  ]
+}
