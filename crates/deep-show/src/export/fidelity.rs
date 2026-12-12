@@ -81,11 +81,11 @@ fn level_kept(decoded: &[u8], reference: u64) -> bool {
 }
 
 /// An export.fidelity or export.color failure: nothing is delivered.
-fn failed(code: &str, issues: Vec<Value>) -> Value {
+pub(super) fn failed(code: &str, issues: Vec<Value>) -> Value {
     json!({"outcome": "failed", "code": code, "issues": issues})
 }
 
-fn issue(check: &str, frame: Option<i64>, what: String) -> Value {
+pub(super) fn issue(check: &str, frame: Option<i64>, what: String) -> Value {
     json!({"check": check, "code": check, "severity": "error", "frame": frame, "what": what})
 }
 
@@ -102,7 +102,7 @@ fn short(d: &Delivery, n: i64, want: i64) -> Value {
 }
 
 /// Asks the worker to stream `path` (frames `range` only, when given): its header.
-fn stream(
+pub(super) fn stream(
     worker: &mut Helper,
     path: &Path,
     planes: &str,
@@ -124,7 +124,7 @@ fn stream(
 }
 
 /// The worker's next frame: its index and bytes, or the error it gave.
-fn next_frame(worker: &mut Helper, buf: &mut Vec<u8>) -> Result<i64, String> {
+pub(super) fn next_frame(worker: &mut Helper, buf: &mut Vec<u8>) -> Result<i64, String> {
     let r = worker.hear().ok_or("the decode worker ended")?;
     if let Some(e) = r.get("error") {
         return Err(e.to_string());
@@ -517,7 +517,7 @@ impl Hub<'_> {
             px,
         );
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(d.doc);
         session.load(&mut sched, d.doc);
         let floor = rules::quality_floor(&d.job.quality).unwrap_or(40.0);
         let lost = |_| json!({"outcome": "stopped", "code": "device_lost", "what": "the GPU device was lost reading the delivery"});

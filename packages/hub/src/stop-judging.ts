@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { duration, type Delivery } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
-import { claimsFor, endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
+import { endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
 import { type WindowReport } from '@deepbuild/runner';
 import { type Grant } from '@deepbuild/supervisor';
 import { recordVerdict, verdictHash, verdictLine, type Result, type Verdict } from '@deepbuild/verdicts';
@@ -25,8 +25,9 @@ import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
 import { priceIn } from './price-table.js';
 import { plantedKeeps } from './plant.js';
-import { checksIn, docChecksIn, outsideOf } from './spec-entries.js';
-import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
+import { isAnswer, stopRule } from './stop-rule.js';
+import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
+import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { repoOf } from './shared-runs.js';
 import { GateRecord, type GateAsk } from './gate-record.js';
 import { headOf, routeOf } from './session-facts.js';
@@ -90,6 +91,7 @@ export class StopJudging {
 
   /** The asks each session's no-work stops were sent back on once (#82); a judged stop starts it again. */
   readonly idleSent = new Map<string, Set<string>>();
+  readonly approved = new ApprovedRepos({ hostOf: (session) => this.options.state().sessionHosts.get(session), record: () => this.options.services.record, trusted: (cwd) => this.options.services.trust.trusted(cwd), hostTrusted: (host, cwd) => this.options.services.hosts.sessions?.trusted(host, cwd) });
 
   /** Each session's completion prompts in a row (#82): a stop that says something starts the count again. */
   readonly completions = new Map<string, number>();
@@ -1114,6 +1116,7 @@ export class StopJudging {
       const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), route: await routeOf(this.options.services.record, r.session) };
       const kinded = new Map<string, { spec: CheckSpec; of: ReviewOf }>();
       const docs = docChecksIn(approved?.spec);
+      const kindSpecs = kindChecksIn(approved?.spec);
       for (const c of checks) {
         const bytes = c.source === 'definition' && c.approved ? await this.options.services.store.read(c.approved).catch(() => new Uint8Array()) : undefined;
         const doc = bytes ? docCheckIn(bytes) : c.source === 'spec' ? docs.get(c.check) : undefined;
@@ -1121,6 +1124,12 @@ export class StopJudging {
           const at = await this.options.services.canvasSide.docRevision(doc.doc);
           Object.assign(c, { command: docCommand(doc, at), document: doc.doc });
           kinded.set(c.check, { spec: docSpec(doc, at), of });
+          continue;
+        }
+        const fromSpec = c.source === 'spec' && !c.prerequisite ? kindSpecs.get(c.check) : undefined;
+        if (fromSpec) {
+          if (checkKinds.reaches(fromSpec.kind, 'spec')) kinded.set(c.check, { spec: fromSpec, of });
+          else Object.assign(c, { prerequisite: { outcome: 'missing', cause: `the hub holds no ${fromSpec.kind} check kind for a spec check` }, holds: false });
           continue;
         }
         const spec = bytes ? checkKinds.definitionSpec(bytes) : undefined;
@@ -1457,19 +1466,10 @@ export class StopJudging {
    * after startup, a resume or /clear, or an answer, a turn begun by a prompt you typed that opened no task, with no
    * edit, write or ask in it. The planted wrong program reads every stop with tool calls as a claim.
    */
-  stopRule(count: Counter): boolean {
-    if (this.options.settings.plant === 'claim-on-tool-calls') return count.worked;
-    const planted = this.options.settings.plant === 'claims-nothing-on-work' ? { plant: this.options.settings.plant } : {};
-    const turn = { work: count.worked && !count.fresh, answer: this.isAnswer(count) };
-    return claimsFor({ source: 'stop', session: '', commit: '', asks: [{ task_ref: 'turn', touched: true }], turn }, planted).length > 0;
-  }
+  stopRule(count: Counter): boolean { return stopRule(this.options.settings.plant, count); }
 
   /** An answer: a turn begun by a prompt you typed that opened no task, with no edit, write or ask in it. */
-  isAnswer(count: Counter): boolean {
-    // The planted wrong program reads every turn a prompt began as an answer, whatever it did and whoever sent it.
-    if (this.options.settings.plant === 'skips-prompt-turns') return count.prompt !== undefined;
-    return count.prompt?.person === true && !count.prompt.opened && !count.changed;
-  }
+  isAnswer(count: Counter): boolean { return isAnswer(this.options.settings.plant, count); }
 
   /**
    * A session's counter, its messages numbered on from its last recorded one, so a restarted hub never reuses a

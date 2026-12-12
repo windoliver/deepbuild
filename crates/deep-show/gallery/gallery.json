@@ -973,6 +973,98 @@
       }
     },
     {
+      "file": "logic_19_dash.json",
+      "hash": "9eca446ad28ab0b45962caac885a9e0bddbe1a326105012d2d2b9a3a77771304",
+      "title": "Dash: run the corridor round its corner",
+      "steps": 720,
+      "words": [
+        "dash",
+        "path",
+        "funnel",
+        "corridor",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_19_dash.wat",
+      "name": "logic_19_dash",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "e7d4bfbdaec9b1e7"
+        },
+        "frame": "d7ac391a66c88ff9391179a4f57a72ca3cda5ac60ccd89a9989846f201589f8c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far end",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "go": [
+              [
+                1,
+                1
+              ]
+            ],
+            "dash": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_20_guard.json",
+      "hash": "057fefe4260514f51dd2772eebb2b210819a4d137dfce2a10ca788efec4aad0c",
+      "title": "Guard: draw the guard to the intruder",
+      "steps": 720,
+      "words": [
+        "guard",
+        "tree",
+        "sight",
+        "noise",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_20_guard.wat",
+      "name": "logic_20_guard",
+      "golden": {
+        "step": 240,
+        "deep_hash": {
+          "game": "c8c78947907c3f86"
+        },
+        "frame": "c46d4a2a51c56dbc53a22c23e920f41cffcdc6ae6886a07032d5f4f31216c235",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "caught",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "go": [
+              [
+                1,
+                1
+              ]
+            ],
+            "noise": [
+              [
+                3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "marks2d_01_paddle.json",
       "hash": "4849135c33761cf250330581ba8ecd1b37f2f5753c9520fe2654a946077839ba",
       "title": "Paddle: catch three falling stars",

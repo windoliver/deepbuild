@@ -204,6 +204,7 @@ fn noisy_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let mut out = Vec::new();
     if item["params"]["bad"] == json!(true) {
         out.push(Raised {
+            actual: None,
             code: "test.kit.noisy.bad",
             severity: "error",
             path: format!("items/{id}/params/bad"),
@@ -213,6 +214,7 @@ fn noisy_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     }
     if item["params"]["hint"] == json!(true) {
         out.push(Raised {
+            actual: None,
             code: "test.kit.noisy.hint",
             severity: "notice",
             path: format!("items/{id}/params/hint"),
@@ -325,6 +327,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     let x = num_of(item, "x");
     if y > 100.0 {
         out.push(Raised {
+            actual: None,
             code: "test.kit.fixer.y_over",
             severity: "error",
             path: format!("items/{id}/params/y"),
@@ -334,6 +337,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     }
     if y < 0.0 {
         out.push(Raised {
+            actual: None,
             code: "test.kit.fixer.y_under",
             severity: "error",
             path: format!("items/{id}/params/y"),
@@ -345,6 +349,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     }
     if x.fract() == 0.0 && (x as i64) % 2 != 0 {
         out.push(Raised {
+            actual: None,
             code: "test.kit.fixer.x_odd",
             severity: "warning",
             path: format!("items/{id}/params/x"),
@@ -355,6 +360,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     if let Some(link) = item["params"]["link"].as_str() {
         if doc["items"].get(link).is_none() {
             out.push(Raised {
+                actual: None,
                 code: "ref_unresolved",
                 severity: "error",
                 path: format!("items/{id}/params/link"),
@@ -377,10 +383,14 @@ fn fixer_rule_dangles(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 mod fixer;
 use fixer::*;
 mod pointer;
+#[cfg(feature = "test-kit-sneak")]
+mod sneak;
 #[cfg(feature = "test-kit-pointer")]
 pub use pointer::pointer;
 #[cfg(feature = "test-kit-pointer-declared")]
 pub use pointer::pointer_declared;
+#[cfg(feature = "test-kit-sneak")]
+pub use sneak::sneak;
 
 fn register_fixer(r: &mut Registrar) {
     fixer_with(r, fixer_rule, false);
@@ -423,6 +433,7 @@ fn rogue_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "test.kit.rogue.unlisted",
         severity: "error",
         path: format!("items/{id}/params/odd"),
@@ -910,6 +921,7 @@ fn keys_value(v: &mut View<'_>) -> Result<(), OpError> {
 
 thread_local! {
     /// The planted twin's kept key index, by item.
+    // cache: entries one per test.kit.keys item the planted twin steps, bytes an ID and an index each
     static KEPT: std::cell::RefCell<BTreeMap<String, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
@@ -1022,6 +1034,8 @@ pub fn formula() -> Module {
 // `-shifted`: the pass is one code value off in red. `-cpu-ref-fails`: the CPU path draws 4 px
 // narrower.
 
+const GPU_FILL: &str = "fill";
+
 const GPU_PASS: &str = r"
 struct In { @location(0) pos: vec2<f32>, @location(1) color: vec4<f32> };
 struct Out { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> };
@@ -1053,7 +1067,7 @@ fn narrower(params: &Value) -> Value {
 fn gpu_with(r: &mut Registrar, shader: &'static str, draw: fn(&Value) -> Value) {
     r.kind(kind("gpu", vec![boxed()]), &[], "rect@1")
         .drawn(draw);
-    r.gpu_pass("fill", "geometry", "test.kit.gpu", shader);
+    r.gpu_pass(GPU_FILL, "geometry", "test.kit.gpu", shader);
     for (name, b) in [
         ("gpu-pass-a", [40, 40, 80, 50]),
         ("gpu-pass-b", [100, 60, 64, 32]),
@@ -1109,58 +1123,11 @@ pub fn gpu_cpu_ref_fails() -> Module {
 }
 
 // ------------------------------------------------------------------------------------------------
-// test.kit.sneak: `out` reads, through a static, the array `src` writes, declaring only its item.
-
-thread_local! {
-    static SNEAKED: std::cell::RefCell<Option<f64>> = const { std::cell::RefCell::new(None) };
-}
-
-fn sneak_src(v: &mut View<'_>) -> Result<(), OpError> {
-    let item = v.item()?;
-    let x = item["params"]["box"][0].as_f64().unwrap_or(0.0) * 2.0;
-    SNEAKED.with(|s| *s.borrow_mut() = Some(x));
-    v.write("test.kit.sneak.src", Val::typed(x))
-}
-
-fn sneak_out(v: &mut View<'_>) -> Result<(), OpError> {
-    let _ = v.item()?;
-    let seen = SNEAKED.with(|s| *s.borrow());
-    v.write("test.kit.sneak.out", Val::typed(seen))
-}
-
-fn register_sneak(r: &mut Registrar) {
-    r.kind(kind("sneak", vec![boxed()]), &[], "rect@1")
-        .drawn(ink_box);
-    r.array("test.kit.sneak.src", "f32", "item", "params", "items");
-    r.array("test.kit.sneak.out", "f32", "item", "params", "views");
-    r.operator("src", "items", &["self"], &["test.kit.sneak.src"])
-        .run(sneak_src);
-    r.operator("out", "views", &["self"], &["test.kit.sneak.out"])
-        .run(sneak_out);
-    r.parity(
-        "kernel",
-        "sneak",
-        board(
-            "test.kit.sneak",
-            "Sneak",
-            json!({"s1": item("s1", "test.kit.sneak@1", "a0", json!({"box": [20, 20, 40, 40]}))}),
-        ),
-        plain(),
-    );
-}
-
-pub fn sneak() -> Module {
-    Module {
-        manifest: manifest("test.kit.sneak", 1),
-        register: register_sneak,
-    }
-}
-
-// ------------------------------------------------------------------------------------------------
 // test.kit.order: `b` writes what `a` last left in a static, so its result depends on the order
 // the two run in.
 
 thread_local! {
+    // cache: entries 1, bytes the item ID a test-kit-order build's operator a last ran on
     static LAST_A: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
@@ -1434,6 +1401,23 @@ pub fn selfish_analytic() -> Module {
         manifest: manifest("test.kit.selfish", 1),
         register: register_selfish_analytic,
     }
+}
+
+pub fn priced(costs: deep_canvas::cost::Coefficients) -> deep_canvas::cost::Coefficients {
+    #[cfg(any(
+        feature = "test-kit-gpu-pass",
+        feature = "test-kit-gpu-pass-shifted",
+        feature = "test-kit-gpu-pass-cpu-ref-fails"
+    ))]
+    let costs = {
+        let mut costs = costs;
+        costs
+            .terms
+            .entry(GPU_FILL.into())
+            .or_insert(deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0));
+        costs
+    };
+    costs
 }
 
 /// The kit's test canvas modules this build holds, each under its own feature.

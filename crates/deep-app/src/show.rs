@@ -162,11 +162,18 @@ impl Presentations {
     }
 
     /// The revisions presented since the last call, in order.
-    pub fn take(&mut self, refused: &[Value]) -> Result<Vec<Presented>, HubError> {
-        let drawn = match refused {
+    pub fn take(
+        &mut self,
+        refused: &[Value],
+        scale: Option<f32>,
+    ) -> Result<Vec<Presented>, HubError> {
+        let mut drawn = match refused {
             [] => json!({}),
             refused => json!({ "refused": refused }),
         };
+        if let Some(scale) = scale {
+            drawn["scale"] = json!(scale);
+        }
         let reply = self.client.call("canvas.drawn", drawn)?;
         Ok(reply["presented"]
             .as_array()
@@ -243,6 +250,7 @@ pub struct CanvasPanel {
     pressing: bool,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
     found: Option<[f32; 4]>,
+    scale: Option<f32>,
 }
 
 /// #1498: where a session's page drew its panel: the session, the presented rect, and that rect in the window.
@@ -270,6 +278,10 @@ pub(crate) fn forget_placed() {
 
 impl CanvasPanel {
     pub fn new(evidence: PathBuf) -> CanvasPanel {
+        let store = evidence.clone();
+        deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+            std::fs::read(store.join(sha.get(..2)?).join(sha.get(2..)?)).ok()
+        }));
         CanvasPanel {
             evidence,
             shown: Vec::new(),
@@ -287,6 +299,7 @@ impl CanvasPanel {
             outline: Vec::new(),
             pressing: false,
             found: None,
+            scale: None,
         }
     }
 
@@ -609,13 +622,16 @@ pub fn follow(panel: Entity<CanvasPanel>, cx: &mut App) {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(wait))
                 .await;
-            let refused = cx.update(|cx| panel.read(cx).refused());
+            let (refused, scale) = cx.update(|cx| {
+                let panel = panel.read(cx);
+                (panel.refused(), panel.scale)
+            });
             let (kept, took, refused) = cx
                 .background_spawn(async move {
                     let socket = crate::hub::address();
                     let mut hub = hub
                         .or_else(|| Presentations::open(&socket, &crate::hub::token(&socket)).ok());
-                    let took = hub.as_mut().map(|hub| hub.take(&refused));
+                    let took = hub.as_mut().map(|hub| hub.take(&refused, scale));
                     (hub, took, refused)
                 })
                 .await;
@@ -670,6 +686,13 @@ fn bounds(r: [f32; 4], area: Bounds<Pixels>) -> Bounds<Pixels> {
 
 impl Render for CanvasPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "canvas-fixture")]
+        let keeps = crate::canvas_fixture::keeps_old_picture() && self.scale.is_some();
+        #[cfg(not(feature = "canvas-fixture"))]
+        let keeps = false;
+        if !keeps {
+            self.scale = Some(window.scale_factor());
+        }
         for image in self.unused.drain(..) {
             let _ = window.drop_image(image);
         }

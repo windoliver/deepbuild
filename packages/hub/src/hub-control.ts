@@ -85,6 +85,7 @@ import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
 import { ExtensionStages } from './extension-stage.js';
+import { Pushes } from './pushes.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -138,11 +139,17 @@ interface HubControlOptions {
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
+  push: (sub: string, json: string) => void;
   events: Pick<HubEvents, "append" | "appendCore" | "appendReading" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs" | "ready">;
 schedule: Pick<HookSchedule, "queue" | "replayLate" | "replaying" | "testClock">;
 
 }
+
+const subOf = (context: CallContext): string => {
+  if (!context.sub) throw refuse('role', '/method', 'Only the app subscribes, on its own connection.', 'subscribe');
+  return context.sub;
+};
 
 /** HubControl: owns its domain state; services are resolved only when used. */
 export class HubControl {
@@ -174,8 +181,17 @@ export class HubControl {
 
   private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
 
+  private readonly pushes = new Pushes({
+    agents: () => this.options.services.agents.read(), watched: () => this.options.services.agents.watched(), push: (sub, json) => this.options.push(sub, json),
+    cells: (session, appearance) => this.options.services.canvasSide.canvasCall({ call: 'cells', session, tab: 'terminal', appearance }), played: (listener) => this.options.services.canvasSide.onPlayed(listener), feed: (session) => this.options.services.canvasSide.feedOf(session),
+  });
+
+  unsubscribe(sub: string): void { this.pushes.unsubscribe(sub); }
+
   dispatch(method: string, params: Obj, context: CallContext): Promise<unknown> {
-    return this.writes.run(method, params, context, () => this.route(method, params, context));
+    const done = this.writes.run(method, params, context, () => this.route(method, params, context));
+    if (/^(agents|ask)\./.test(method) && !['agents.read', 'agents.subscribe'].includes(method)) void done.then(() => this.pushes.agentsMoved(), () => undefined);
+    return done;
   }
 
   private async route(method: string, params: Obj, context: CallContext): Promise<unknown> {
@@ -258,6 +274,11 @@ export class HubControl {
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
+      case 'agents.subscribe': return this.pushes.subscribeAgents(subOf(context));
+      case 'terminal.subscribe':
+        if (params.session !== null && typeof params.session !== 'string') throw refuse('required', '/params/session', 'Name the session whose terminal to subscribe to.', params.session);
+        if (params.appearance !== undefined && params.appearance !== 'dark' && params.appearance !== 'light') throw refuse('enum', '/params/appearance', 'Name the appearance as dark or light.', params.appearance);
+        return this.pushes.subscribeTerminal(subOf(context), params.session, params.appearance);
       case 'box.read': await this.options.kernel.ready; return this.options.services.box.reads(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
       case 'box.say': {
         await this.options.kernel.ready;
@@ -450,6 +471,12 @@ export class HubControl {
         await this.options.services.asks.notifications(setting !== 'allowed');
         return { reported: true };
       }
+      case 'app.focus': {
+        if (context.role !== 'app') throw refuse('role', '/method', 'Only the app reports whether its window is the key one.', method);
+        if (typeof params.focused !== 'boolean') throw refuse('type', '/params/focused', 'focused is true or false.', method);
+        this.options.services.channels?.focus(params.focused);
+        return { reported: true };
+      }
       case 'doctor.fix': {
         const handle = params.ask;
         if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw refuse('handle_syntax', '/params/ask', 'Name the task by its handle, ask:<id>.', handle);
@@ -502,7 +529,7 @@ export class HubControl {
 
   async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
 
-  async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
+  async job(args: Obj, caller: string | undefined, task?: string): Promise<Obj> { return this.authority.job(args, caller, task); }
 
   async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
 
@@ -516,10 +543,13 @@ export class HubControl {
     await compactWhenIdle(this.options.services.record, this.options.state().states.values());
   }
 
-  async notifierGone(): Promise<void> { return this.readings.notifierGone(); }
+  async notifierGone(): Promise<void> {
+    this.options.services.channels?.focus(false);
+    return this.readings.notifierGone();
+  }
 
   async health(role: string): Promise<Obj> {
-    const health = { ...(await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined)), doctor: this.doctor().items };
+    const health = { ...(await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined)), doctor: this.doctor().shown() };
     const held = this.drain.read();
     return held ? { ...health, drain: drainHealth(drainFor(held, role)) } : health;
   }
@@ -528,7 +558,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(),
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications,
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
@@ -536,6 +566,8 @@ export class HubControl {
     });
   }
   doctorTick(): Promise<void> { return this.doctor().tick(); }
+  doctorClose(): void { this.doctorTasks?.close(); }
+  doctorStale(): void { this.doctorTasks?.stopInputsMayHaveChanged(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
 

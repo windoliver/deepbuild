@@ -11,6 +11,7 @@ compile_error!("the env-plants feature is for test builds only, never a release 
 pub mod chrome;
 pub mod drive;
 pub mod kit;
+pub mod probe;
 mod replica;
 pub mod scene3d;
 pub mod shell;
@@ -106,6 +107,7 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
     let (mut view, mut path, mut dark, mut bound, mut click, mut size) =
         (None, None, None, None, None, None);
     let mut scene3d = false;
+    let mut probe = Probe::default();
     let (mut selected, mut focused) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -143,6 +145,34 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
             }
             "--click" if replica => click = args.next(),
             "--scene3d" if replica => scene3d = true,
+            "--rows" if replica => match args.next().and_then(|n| n.parse::<usize>().ok()) {
+                Some(rows) => probe.rows = Some(rows),
+                None => {
+                    eprintln!("{bin}: --rows is how many rows the list holds");
+                    return Err(2);
+                }
+            },
+            "--hover" if replica => {
+                let given = args.next();
+                let read = given
+                    .as_deref()
+                    .and_then(|s| s.split_once(".."))
+                    .and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
+                match read.filter(|(from, to)| from < to) {
+                    Some(span) => probe.hover = Some(span),
+                    None => {
+                        eprintln!("{bin}: --hover is <first row>..<last row>, not {given:?}");
+                        return Err(2);
+                    }
+                }
+            }
+            "--cover" if replica => match args.next().as_deref() {
+                Some(cover @ ("panel" | "canvas")) => probe.cover = Some(cover.to_owned()),
+                other => {
+                    eprintln!("{bin}: --cover is panel or canvas, not {other:?}");
+                    return Err(2);
+                }
+            },
             "--appearance" if replica => match args.next().as_deref() {
                 Some("light") => dark = Some(false),
                 Some("dark") => dark = Some(true),
@@ -177,8 +207,28 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
         eprintln!("{bin}: --scene3d draws a 3D canvas on the --first-screen");
         return Err(2);
     }
+    if probe.hover.is_some() && view != "sidebar" {
+        eprintln!("{bin}: --hover moves the pointer down the sidebar's rows");
+        return Err(2);
+    }
+    if probe.cover.is_some() && view != "needs-you" {
+        eprintln!("{bin}: --cover composes a layer over the needs-you page");
+        return Err(2);
+    }
+    if probe.hover.is_some() && size.is_none() {
+        size = Some((WINDOW.0, HOVER_HEIGHT));
+    }
     deep_app::views::start_sidebar(selected, focused);
-    Ok((view, path, dark, bound, click, size, scene3d))
+    Ok((view, path, dark, bound, click, size, scene3d, probe))
+}
+
+pub const HOVER_HEIGHT: f32 = 2000.;
+
+#[derive(Clone, Debug, Default)]
+pub struct Probe {
+    pub rows: Option<usize>,
+    pub hover: Option<(usize, usize)>,
+    pub cover: Option<String>,
 }
 
 /// What `view_args` reads: the view, where to write, the appearance, the bound values' file, the button to click and
@@ -191,6 +241,7 @@ pub type ViewArgs = (
     Option<String>,
     Option<(f32, f32)>,
     bool,
+    Probe,
 );
 
 /// Issue #629: every bound value drawn, `{"bound": [{surface, id, text, missing, bounds}]}`, its bounds its node's in
@@ -223,7 +274,38 @@ pub fn load_state() -> AppState {
 
 /// The record at `path`, as [`load_state`] loads the fixture record.
 pub fn load_state_from(path: &std::path::Path) -> AppState {
-    let fixture = Fixture::load(path).expect("the fixture record parses");
+    state_of(Fixture::load(path).expect("the fixture record parses"))
+}
+
+pub fn load_state_with_rows(rows: usize) -> AppState {
+    let mut fixture = Fixture::load(&fixture_path()).expect("the fixture record parses");
+    let last = fixture.last_log_pos();
+    let listed = inbox(&fixture, last).open.len() + fixture.sessions().len();
+    for n in 0..rows.saturating_sub(listed) {
+        fixture.rows.push(deep_app::events::Row {
+            session_id: format!("01MD{n:022}"),
+            event: serde_json::json!({
+                "v": 1,
+                "id": format!("01ME{n:022}"),
+                "kind": "session.start",
+                "writer": "hook",
+                "actor": "you",
+                "scope": "you",
+                "data": {
+                    "agent": "claude-code",
+                    "worktree": "~/src/deepbuild-rows",
+                    "branch": "feat/rows",
+                    "thread": format!("01MF{n:022}"),
+                },
+                "ts": NOW - 10_000_000 + n as u64 * 1000,
+                "log_pos": last + 1 + n as u64,
+            }),
+        });
+    }
+    state_of(fixture)
+}
+
+fn state_of(fixture: Fixture) -> AppState {
     let log_pos = fixture.last_log_pos();
     // Every view reads the record through the one reader; the replica's holds the fixture.
     deep_app::record::install_local(fixture.events());

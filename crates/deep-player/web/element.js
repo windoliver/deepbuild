@@ -199,6 +199,7 @@ class DeepPlayer extends HTMLElement {
   #asked = false;
   #live = null;
   #said = new Map();
+  #disclosing = 0;
   #join = null;
   #start = null;
   #socket = null;
@@ -212,9 +213,16 @@ class DeepPlayer extends HTMLElement {
   #sources = [];
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
+  #lockUnadjusted() {
+    this.#unadjusted = false;
+    const plain = () => Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+    const asked = this.#canvas.requestPointerLock({ unadjustedMovement: true });
+    if (asked && typeof asked.then === 'function') asked.then(() => { this.#unadjusted = true; }, plain);
+  }
   #down = null;
   #pressed = null;
   #lock = null;
+  #unadjusted = false;
   #sound = null;
   #heard = null;
 
@@ -232,14 +240,14 @@ class DeepPlayer extends HTMLElement {
       this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null;
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
-      if (look && typeof this.#canvas.requestPointerLock === 'function') Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+      if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
     });
     document.addEventListener('pointerlockchange', () => {
       this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
-      this.#player.look(e.movementX, e.movementY);
+      this.#player.look(e.movementX, e.movementY, this.#unadjusted);
     });
     this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
@@ -936,6 +944,30 @@ class DeepPlayer extends HTMLElement {
     if (said.length) this.#live.textContent = said.join('. ');
   }
 
+  async #disclose() {
+    if (!this.#player.disclosure) return;
+    const seq = ++this.#disclosing;
+    for (;;) {
+      const got = JSON.parse(this.#player.disclosure());
+      if (seq !== this.#disclosing) return;
+      if (!got.pending) return this.#line(got.line);
+      await new Promise((next) => setTimeout(next, 4));
+    }
+  }
+
+  #line(text) {
+    const doc = this.querySelector('section[role="document"]');
+    let node = doc?.querySelector('[data-deep-id="disclosure"]');
+    if (!doc || text === null) return node?.remove();
+    if (!node) {
+      node = document.createElement('div');
+      node.setAttribute('data-deep-id', 'disclosure');
+      node.setAttribute('role', 'img');
+      doc.append(node);
+    }
+    node.setAttribute('aria-label', text);
+  }
+
   async #fetch(path, sha256) {
     const r = await fetch(path, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw Error(`the file ${path} (${sha256}) didn't arrive (${r.status}); the player doesn't start`);
@@ -1240,6 +1272,7 @@ class DeepPlayer extends HTMLElement {
       if (this.#firstFrameMs === null) this.#firstFrameMs = performance.now();
     }
     this.#announce();
+    this.#disclose();
     this.#overlay();
     const now = this.#stages.filter((s) => s.t <= this.#t).pop()?.id ?? null;
     if (now !== this.#stage) {

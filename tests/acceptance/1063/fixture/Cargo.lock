@@ -5,3 +5,59 @@ version = 4
 [[package]]
 name = "acceptance-1063-rules"
 version = "0.0.0"
+
+[[patch.unused]]
+name = "fontdb"
+version = "0.23.0"
+
+[[patch.unused]]
+name = "glamx"
+version = "0.3.1"
+
+[[patch.unused]]
+name = "icu_segmenter"
+version = "2.3.0"
+
+[[patch.unused]]
+name = "mikktspace"
+version = "0.3.0"
+
+[[patch.unused]]
+name = "nalgebra"
+version = "0.35.0"
+
+[[patch.unused]]
+name = "parry2d"
+version = "0.31.1"
+
+[[patch.unused]]
+name = "parry3d"
+version = "0.31.1"
+
+[[patch.unused]]
+name = "rapier2d"
+version = "0.36.1"
+
+[[patch.unused]]
+name = "rapier3d"
+version = "0.36.1"
+
+[[patch.unused]]
+name = "symphonia-codec-vorbis"
+version = "0.6.1"
+
+[[patch.unused]]
+name = "taffy"
+version = "0.14.0"
+
+[[patch.unused]]
+name = "tiny-skia"
+version = "0.11.4"
+
+[[patch.unused]]
+name = "wasmi"
+version = "1.1.0"
+
+[[patch.unused]]
+name = "wgpu-hal"
+version = "30.0.1"

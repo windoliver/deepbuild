@@ -172,7 +172,7 @@ pub(crate) fn played(
         FORMAT,
         wgpu::TextureUsages::RENDER_ATTACHMENT,
     )
-    .create_view(&Default::default());
+    .counted_view(&Default::default());
     let mut out = Vec::new();
     for n in 0..6i64 {
         frames
@@ -264,18 +264,33 @@ fn a_frame_after_the_first_makes_no_buffer_and_no_bind_group_for_puffs_a_mirror_
 /// frame, or the geometry's own, binds as it did then.
 #[test]
 fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module() {
-    struct Hands(Option<wgpu::TextureView>);
+    struct Hands {
+        own: bool,
+        made: Option<wgpu::TextureView>,
+    }
     impl Post for Hands {
         fn shadows(&self) -> bool {
             false
         }
         fn jobs(
             &mut self,
-            _: &Device,
+            device: &Device,
             frame: &PostFrame<'_>,
         ) -> (Vec<(String, Job)>, Option<wgpu::TextureView>) {
-            let view = self.0.clone().unwrap_or_else(|| frame.linear.clone());
-            (Vec::new(), Some(view))
+            if !self.own {
+                return (Vec::new(), Some(frame.linear.clone()));
+            }
+            let view = self.made.get_or_insert_with(|| {
+                texture2d(
+                    &device.device,
+                    "test post",
+                    [128, 96],
+                    LINEAR,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                )
+                .counted_view(&Default::default())
+            });
+            (Vec::new(), Some(view.clone()))
         }
     }
     let (cam, channels) = orbiting_camera();
@@ -289,18 +304,21 @@ fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module()
         ],
         channels,
     );
-    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
-    let own = texture2d(
-        &gpu.device().device,
-        "test post",
-        [128, 96],
-        LINEAR,
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-    )
-    .create_view(&Default::default());
     for (what, mut post) in [
-        ("its own target", Hands(Some(own))),
-        ("the geometry's", Hands(None)),
+        (
+            "its own target",
+            Hands {
+                own: true,
+                made: None,
+            },
+        ),
+        (
+            "the geometry's",
+            Hands {
+                own: false,
+                made: None,
+            },
+        ),
     ] {
         for (n, made) in played(&doc, Some(&mut post), |_, _| {}).iter().enumerate() {
             assert_eq!(
@@ -397,6 +415,80 @@ fn the_renderers_srgb_decodes_are_the_cores_for_every_code() {
             "backdrop.rs equirect at code {c}"
         );
     }
+}
+
+#[test]
+fn a_contact_shadows_frame_after_ao_turns_off_or_on_draws_as_a_fresh_renderers() {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let grey = json!({"kind": "material@1", "params": {"base_color": [0.6, 0.6, 0.6, 1], "roughness": 0.8}});
+    let mut doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "perspective", "target": [0, 0.4, 0], "orbit": {"azimuth": 0, "elevation": 22, "distance": 5}, "fov": 50, "near": 0.1, "far": 200}}),
+            ),
+            (
+                "sky",
+                json!({"kind": "sky@1", "params": {"top": [0.25, 0.35, 0.55, 1], "low": [0.55, 0.55, 0.55, 1], "ambient_top": [0.45, 0.45, 0.45], "ambient_low": [0.3, 0.3, 0.3]}}),
+            ),
+            (
+                "sun",
+                json!({"kind": "light.sun@1", "params": {"illuminance": 3, "color": [1, 1, 1], "shadow": true}, "at": {"rot": [-38, 30, 0]}}),
+            ),
+            ("grey", grey),
+            (
+                "floor",
+                json!({"kind": "mark.box@1", "params": {"size": [20, 0.1, 20]}, "at": {"pos": [0, -0.05, 0]}, "material": "grey"}),
+            ),
+            (
+                "crate",
+                json!({"kind": "mark.box@1", "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 0.5, 0]}, "material": "grey"}),
+            ),
+            (
+                "cube",
+                json!({"kind": "mark.box@1", "params": {"size": [0.3, 0.3, 0.3]}, "at": {"pos": [0.9, 0.15, 0.6]}, "material": "grey"}),
+            ),
+        ],
+        json!({"turn": {"target": "items/cam/params/orbit/azimuth", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "60s", "value": 360, "interp": "linear"}}}}),
+    );
+    doc["light_policy"] = json!({"contact": {"length": 0.3, "samples": 16}});
+    let look = |ao: serde_json::Value| {
+        Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}, "ao": ao}))
+            .unwrap()
+    };
+    let (on, off) = (look(json!({"samples": 8})), look(json!("none")));
+    let draw = |renderer: &mut Renderer, seconds: i64, look: &Look3| {
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, look, &mut labels).unwrap();
+        frames
+            .at(
+                seconds * 705_600_000,
+                [128, 96],
+                &Default::default(),
+                &mut labels,
+            )
+            .unwrap();
+        draw_offscreen(&device, renderer, frames.scene(), look, None)
+            .expect("the GPU reads the frame back")
+    };
+    let fresh = |seconds: i64, look: &Look3| {
+        draw(
+            &mut Renderer::new(&device, Planted::default()),
+            seconds,
+            look,
+        )
+    };
+    let mut turning = Renderer::new(&device, Planted::default());
+    draw(&mut turning, 0, &on);
+    for (seconds, look, what) in [(5, &off, "ao turned off"), (10, &on, "ao turned on")] {
+        assert!(
+            draw(&mut turning, seconds, look) == fresh(seconds, look),
+            "the frame at {seconds} s after {what} under a contact shadow differs from a fresh renderer's"
+        );
+    }
+    let raised = device.take_raised();
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
 }
 
 fn image_operator_scene(images: usize) -> serde_json::Value {

@@ -546,7 +546,7 @@ impl WordsBox {
                         }
                         Said::Unread(copy::text("words.steered").to_owned())
                     }
-                    Err(error) => Said::Unread(copy::fill("words.hub_didnt_take", &[&error])),
+                    Err(error) => Said::Unread(copy::fill("words.not_steered", &[&error])),
                 };
                 cx.notify();
             });
@@ -728,7 +728,11 @@ impl Render for WordsBox {
                 )
             }
         };
-        let send_control = control("box-send", Control::Plain, send, chrome).flex_none();
+        let send_control = control("box-send", Control::Plain, send, chrome)
+            .flex_none()
+            .when(crate::plain::planted("quiet-second-accent"), |control| {
+                control.text_color(rgb(0xd9480f)) // color-literal-exception: #1464's planted wrong program, in an env-plants build only; review 2027-06-30
+            });
         // #1461's planted box sends its words as new work on an ask's page too.
         let starts_work = crate::plain::planted("box-starts-work");
         let send_control = match card.clone().filter(|_| !starts_work) {

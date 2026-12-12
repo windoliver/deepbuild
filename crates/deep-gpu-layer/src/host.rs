@@ -327,7 +327,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                     &scene,
                     &args.draw,
                     args.host_ink,
-                    &status,
+                    (&status, &args.theme),
                     &bindings,
                     &args.states,
                     &mut text,
@@ -337,7 +337,12 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 }
                 if let Some(stage) = &opened.stage {
                     let mut st = lock(stage);
-                    st.guard = Some(status::guard_of(&status, status.min_distance, Mode::Line));
+                    st.guard = Some(status::guard_of(
+                        &status,
+                        &args.theme,
+                        status.min_distance,
+                        Mode::Line,
+                    ));
                     st.layer = Some(layer);
                 }
                 lock(&fx).settings = effects::settings(

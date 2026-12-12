@@ -1,0 +1,12 @@
+{
+  "crates/deep-marks-render/src/lib.rs": [
+    {
+      "find": [
+        "        (true, true) => \"PASS\","
+      ],
+      "wrong": [
+        "        (true, true) => \"INCONCLUSIVE\","
+      ]
+    }
+  ]
+}

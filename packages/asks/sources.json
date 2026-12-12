@@ -1640,6 +1640,43 @@
     }
   },
   {
+    "source": "extension.grant",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Let acme/stocks@1.0.0 reach api.mail.example? Its send was refused because its grant doesn't name that host.",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Grant api.mail.example",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760099851123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "1ab217d04e2e4237961c8bb89abda498dc2d98e933fa7ef24e6b68292709e5c1",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "1ab217d04e2e4237961c8bb89abda498dc2d98e933fa7ef24e6b68292709e5c1"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "extension.remove",
     "kind": "authority",
     "fixture": {
@@ -2080,6 +2117,80 @@
       },
       "at_deadline": {
         "decision": "deny"
+      }
+    }
+  },
+  {
+    "source": "job.reencode",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Re-encode the texture 4b2d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d, which gen-a@1.0.0 generated under terms that forbid altering identifiers it embeds, with ktx@4.4.2 for texture.encode?",
+        "options": [
+          {
+            "id": "reencode",
+            "label": "Re-encode it",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't re-encode it",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "8c1e3a5f7b9d2c4e6a8f0b1d3c5e7a9f2b4d6c8e0a1f3b5d7c9e2a4f6b8d0c1e",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "4b2d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
+    "source": "job.pick",
+    "kind": "taste",
+    "fixture": {
+      "ask": {
+        "kind": "taste",
+        "may_answer": "verified_channel",
+        "question": "Take the texture edit gen-a@1.0.0 made of faces 12-40 on 4b2d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d? The region it changed is shown beside the result.",
+        "options": [
+          {
+            "id": "take",
+            "label": "Take it",
+            "decision": "none"
+          },
+          {
+            "id": "redo",
+            "label": "Don't take it",
+            "decision": "none"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "redo",
+        "provisional": false,
+        "owner": "you",
+        "key": "5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
       }
     }
   },

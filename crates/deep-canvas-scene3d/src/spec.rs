@@ -264,8 +264,7 @@ fn of_scene3d(kind: &str) -> Option<Spec> {
 }
 
 mod extras;
-use extras::extras;
-
+use extras::{extras, overrides};
 /// `mesh.asset@1 {sha256 (glTF), node}`: a glTF node's mesh from the asset store, one mesh for
 /// every item naming the same asset and node.
 fn mesh_asset() -> Spec {
@@ -279,6 +278,7 @@ fn mesh_asset() -> Spec {
                 .takes("sha256 | {gen: <pack>.<provider>, params}"),
             p("node", "index | name", "", json!(0), G, json!(0), json!(1))
                 .takes("index | name | {scene: index}"),
+            overrides(),
             shade(),
             paint(),
         ],
@@ -2148,7 +2148,7 @@ pub fn dirty(spec: &Spec, planted: Option<&str>) -> Vec<(String, &'static str)> 
 
 /// The params of `item` whose dirty class is (`geometry: true`) or isn't geometry.
 pub fn params_of(item: &Value, kind: &str, geometry: bool, planted: Option<&str>) -> Value {
-    let Some(spec) = of(kind) else {
+    let Some(spec) = crate::build::spec_of(kind) else {
         return item.get("params").cloned().unwrap_or(Value::Null);
     };
     let params = item.get("params").and_then(Value::as_object);

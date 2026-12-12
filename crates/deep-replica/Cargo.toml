@@ -22,6 +22,9 @@ crc32fast = "1"
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["shell"] }
 # Issue #184: the play mode steps a piece's logic and a logic bot's, as the logic module does.
 deep-logic = { path = "../deep-logic" }
+deep-canvas-physics = { path = "../deep-canvas-physics" }
+deep-physics-rapier = { path = "../deep-physics-rapier" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 # #1048: logic.edges puts each control kind's edge values, as its control@1 entry declares them.
 deep-canvas-input = { path = "../deep-canvas-input" }
 base64 = "0.22"
@@ -43,7 +46,7 @@ vello_cpu = { version = "0.3", default-features = false, features = ["std", "tex
 # a build with this feature. A release build refuses it. Issue #1662: #124's planted session rows come through it too,
 # so a workspace build of the app carries no plant.
 [features]
-env-plants = ["deep-app/env-plants", "deep-app/plant-row"]
+env-plants = ["deep-app/env-plants", "deep-app/plant-row", "deep-shell/env-plants"]
 # Issue #1434: `deep-replica --chrome`, the chrome@1 fixture drawn headless, and its plants, in no shipped build.
 chrome-fixture = ["deep-app/chrome-fixture"]
 # Issue #184 criterion 15's planted replica: every play renders a frame at every step and keeps only those asked. In no
@@ -147,6 +150,16 @@ harness = false
 [[test]]
 name = "acceptance_327_ac3_redraft"
 path = "../../tests/acceptance/327/ac3_redraft.rs"
+harness = false
+
+[[test]]
+name = "acceptance_327_redraft_ac13_a"
+path = "../../tests/acceptance/327-redraft-ac13-a/usage.rs"
+harness = false
+
+[[test]]
+name = "acceptance_327_redraft_ac13_b"
+path = "../../tests/acceptance/327-redraft-ac13-b/ac13.rs"
 harness = false
 
 # Issue #883: notifications leave once their ask closes, give the default as a clock time and never

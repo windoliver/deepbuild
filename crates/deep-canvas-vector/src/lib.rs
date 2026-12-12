@@ -25,9 +25,6 @@ pub struct Imported {
     pub colors: BTreeMap<Color, String>,
 }
 
-/// The fields a channel may key on a part: `items/<id>/parts/<part>/role`, `/opacity`, `/at`.
-pub const PART_FIELDS: [&str; 3] = ["role", "opacity", "at"];
-
 fn issue(
     code: &'static str,
     severity: &'static str,
@@ -76,7 +73,7 @@ pub fn check(
                         r.code,
                         id,
                         format!("items/{id}/params/formula{}", r.path),
-                        r.found,
+                        *r.found,
                         &r.what,
                     ));
                     continue;

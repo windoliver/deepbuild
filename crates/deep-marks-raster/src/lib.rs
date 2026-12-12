@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas_marks::animated;
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::modules::{self as modules, Run, StatusDrawing};
 use deep_canvas_marks::noise_fill::{self, NoiseFill};
 use deep_canvas_marks::path;
-use deep_canvas_marks::scene::{self, Fill, Mark, Palette, Record, Rgb, Slot, StatusMark};
+use deep_canvas_marks::scene::{self, Fill, Mark, Record, Rgb, Slot, StatusMark};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
-use deep_marks_vello::{brush, image, image_at, sampler, shape, Scopes};
+use deep_marks_vello::{brush, image, image_at, pixel_text, sampler, shape, Scopes};
 use deep_text::{Align, Role, Shaper, Spec};
 use serde_json::json;
 use serde_json::{Map, Value};
@@ -53,7 +54,7 @@ pub struct Drawn {
     /// The core's boxes, in a build without marks2d: `(rect, color)` in the document's units.
     pub boxes: Vec<([f64; 4], Rgb)>,
     pub status: Arc<StatusDrawing>,
-    /// Each video image mark's frame by its asset: one that isn't decoded yet can't settle a frame.
+    /// Each video image mark's frame by its item: one that isn't decoded yet can't settle a frame.
     images: BTreeMap<String, Arc<Pixmap>>,
     /// #1486: each still image mark's request of the image service, by item, and the store it
     /// reads; the level is the one the drawing's scale takes.
@@ -269,8 +270,8 @@ pub fn over(base: &mut [u8], top: &[u8]) {
 pub struct Renderer {
     shaper: Shaper,
     resources: Resources,
-    /// #499: each video asset's frame at the time being drawn, by asset, set before a frame is
-    /// prepared; an image mark of one draws it in place of a decoded picture.
+    /// #499: each video image item's frame at the time being drawn, by item, set before a frame is
+    /// prepared; the item's image mark draws it in place of a decoded picture.
     pub videos: BTreeMap<String, Arc<Pixmap>>,
     /// #502: the caption showing at the time being drawn, set before a frame is rastered: the
     /// caption layer, drawn over the frame's items in the frame's own units.
@@ -489,10 +490,10 @@ pub fn pixmap_of(rgba: Vec<u8>, w: u16, h: u16) -> Arc<Pixmap> {
     Arc::new(Pixmap::from_parts(rgba, w, h, meta))
 }
 
-/// What [`decode_all`] gives: each video frame by its asset, and the still pictures.
+/// What [`decode_all`] gives: each video frame by its item, and the still pictures.
 type Decodings = (BTreeMap<String, Arc<Pixmap>>, Arc<Pictures>);
 
-/// Every image `frame` draws: a video's frame by its asset, and each still picture's request of
+/// Every image `frame` draws: a video's frame by its item, and each still picture's request of
 /// the image service, its size read from its header (refused there when it couldn't be decoded
 /// within the caps) and its level at the document's own scale made, within the levels a frame may
 /// hold.
@@ -522,8 +523,8 @@ fn decode_all(
         else {
             continue;
         };
-        if let Some(frame) = videos.get(asset) {
-            images.insert(asset.clone(), frame.clone());
+        if let Some(frame) = videos.get(item) {
+            images.insert(item.clone(), frame.clone());
             continue;
         }
         if *movies
@@ -642,16 +643,18 @@ impl Renderer {
         Renderer { corner, ..self }
     }
 
-    /// `doc` evaluated at `t` and its draw list, with every image decoded.
+    /// `doc` evaluated at `t` and its draw list in `look`'s theme the document names, with every image decoded.
     pub fn prepare(
         &mut self,
         doc: &Map<String, Value>,
         t: i64,
-        palette: &Palette,
-        status: Option<&deep_canvas_marks::look::Status>,
+        look: &Look,
         record: &Record,
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
+        let theme = deep_canvas_marks::look::document_theme(doc);
+        let palette = look.palette(theme);
+        let status = look.status.as_ref();
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
@@ -661,7 +664,7 @@ impl Renderer {
             .unwrap_or(items);
         let frame =
             scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
-        let marks = scene::status_marks(doc, &items, record, status, palette)
+        let marks = scene::status_marks(doc, &items, record, (status, theme), palette)
             .or_else(|r| unfit(r.code, r.path))?;
         let status = Arc::new(modules::status_drawing(
             marks,
@@ -672,10 +675,9 @@ impl Renderer {
         ));
         let (images, pictures) = decode_all(&frame, evidence, &self.videos)?;
         self.keep(&pictures);
-        // Each text mark's font names a role the shaper bundles.
         for drawn in frame.layers.iter().flat_map(|l| &l.marks) {
             if let Mark::Text { item, spec, .. } = &drawn.mark {
-                if Role::parse(&spec.font).is_none() {
+                if Role::parse(&spec.font).is_none() && spec.pixel().is_none() {
                     return unfit("out_of_range", format!("items/{item}/params/font"));
                 }
             }
@@ -920,6 +922,7 @@ impl Renderer {
 
     fn mark(&mut self, ctx: &mut RenderContext, mark: &Mark, drawn: &Drawn, at: Affine) {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,
@@ -1072,7 +1075,7 @@ impl Renderer {
             }
             Mark::Image {
                 item,
-                asset,
+                asset: _,
                 bounds,
                 fit,
                 sampling,
@@ -1107,7 +1110,7 @@ impl Renderer {
                     .zip(drawn.pictures.store.as_ref());
                 // #2039: a nine-part frame draws each part of its cell; any other image, itself.
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
-                    let (source, shown, cut) = match (drawn.images.get(asset), still) {
+                    let (source, shown, cut) = match (drawn.images.get(item), still) {
                         (Some(frame), _) => {
                             let size = [u32::from(frame.width()), u32::from(frame.height())];
                             // #1653: an atlas row shows its cell (its flip bits aren't drawn here yet).

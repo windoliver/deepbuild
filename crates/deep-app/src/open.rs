@@ -28,11 +28,13 @@ pub struct Selection {
     pending: Option<AnyView>,
     mount: Option<Mount>,
     shown: Shown,
+    shows: u64,
     /// Whether the window still opens where it opens (#1461): the first open ask, else the latest project, else the
     /// box alone. A layout that shows another page first doesn't.
     opens: bool,
     /// When the address shown was opened, by the views' clock.
     opened_at: u64,
+    held: Option<Address>,
     found_lines: std::collections::HashMap<String, String>,
 }
 
@@ -85,6 +87,11 @@ pub fn shown_region(cx: &App) -> Option<Region> {
     cx.try_global::<Selection>()?.shown.region
 }
 
+pub fn shows(cx: &App) -> u64 {
+    cx.try_global::<Selection>()
+        .map_or(0, |selection| selection.shows)
+}
+
 /// The shipped page popped out into a window of its own.
 pub fn popped(cx: &App) -> Option<Kind> {
     cx.try_global::<Selection>()?
@@ -98,6 +105,46 @@ pub fn set_shell(regions: &Entity<Regions>, window: AnyWindowHandle, cx: &mut Ap
     let selection = selection(cx);
     selection.regions = Some(regions.downgrade());
     selection.window = Some(window);
+    selection.shown = Shown::default();
+    selection.shows += 1;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Door {
+    Count,
+    Dock,
+    Launch,
+}
+
+impl Door {
+    pub fn name(self) -> &'static str {
+        match self {
+            Door::Count => "count",
+            Door::Dock => "dock",
+            Door::Launch => "launch",
+        }
+    }
+}
+
+pub fn window_open(cx: &App) -> bool {
+    window(cx).is_some_and(|window| cx.windows().contains(&window))
+}
+
+pub fn through(door: Door, reopen: &dyn Fn(&mut App), cx: &mut App) {
+    if crate::plain::planted("stays-windowless") && !window_open(cx) {
+        return;
+    }
+    cx.activate(true);
+    let shown = window(cx).is_some_and(|window| {
+        window
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    });
+    if !shown {
+        reopen(cx);
+    } else if door == Door::Count && current(cx) != opening() {
+        next(cx);
+    }
 }
 
 /// How an installed view's page mounts.
@@ -326,11 +373,8 @@ pub(crate) fn how_closed(events: &[serde_json::Value], handle: &str) -> Option<[
     });
     let at = end["ts"]
         .as_u64()
-        .and_then(|ms| {
-            use chrono::TimeZone as _;
-            chrono::Local.timestamp_millis_opt(ms as i64).single()
-        })
-        .map(|at| copy::fill("open.at", &[&at.format("%H:%M")]))
+        .and_then(crate::states::clock_at)
+        .map(|at| copy::fill("open.at", &[&at]))
         .unwrap_or_default()
         + &crate::reached::answered_by(events, handle)
             .map_or_else(String::new, |by| copy::fill("open.by", &[&by]));
@@ -465,6 +509,7 @@ fn say(words: String, window: &mut Window, cx: &mut App) -> Result<Address, Stri
     if selection(cx).shown.region.is_none() {
         select(Kind::Home, cx);
         selection(cx).shown.region = Some(Region::Shipped(Kind::Home));
+        selection(cx).shows += 1;
     }
     selection(cx).shown.notice = Some(words.clone());
     window.refresh();
@@ -526,6 +571,7 @@ fn show(address: &Address, window: &mut Window, cx: &mut App) -> Result<Address,
         hand_keys(region, window, cx);
     }
     let changed = selection(cx).shown.address.as_ref() != Some(&full);
+    selection(cx).shows += 1;
     selection(cx).shown = Shown {
         region: Some(region),
         address: Some(full.clone()),
@@ -582,6 +628,10 @@ fn push(address: Address, cx: &mut App) {
 /// Opens `address`: shows its page, and it becomes the last address you opened. What the window shows: the address in
 /// full, or what became of the one asked for.
 pub fn open(address: &Address, window: &mut Window, cx: &mut App) -> Result<String, String> {
+    if address.place == Place::Ask && !record::folded() {
+        selection(cx).held = Some(address.clone());
+        return Ok(address.to_string());
+    }
     // Something was opened: the window no longer opens on its own (#1461). What you open shows in a narrow window,
     // where the list hides behind the page; what the window opens on by itself leaves it showing what it showed (#1808).
     let yours = !std::mem::replace(&mut selection(cx).opens, false);
@@ -634,6 +684,7 @@ pub fn skip_open(session: &str, window: &mut Window, cx: &mut App) {
         Some(here) => *here = address.clone(),
         None => selection.opened.push(address.clone()),
     }
+    selection.shows += 1;
     selection.shown = Shown {
         region: Some(Region::Shipped(Kind::Session)),
         address: Some(address),
@@ -718,6 +769,7 @@ pub fn pop_out(address: Address, kind: Kind, cx: &mut App) {
     let opened = deep_shell::ui::open_window(options, cx, move |window, cx| {
         window.on_window_should_close(cx, |_, cx| {
             selection(cx).popped = None;
+            selection(cx).shows += 1;
             cx.refresh_windows();
             true
         });
@@ -725,6 +777,7 @@ pub fn pop_out(address: Address, kind: Kind, cx: &mut App) {
     });
     if let Ok((handle, _)) = opened {
         selection(cx).popped = Some((address, kind, handle));
+        selection(cx).shows += 1;
     }
     cx.refresh_windows();
 }
@@ -767,6 +820,7 @@ fn show_page(kind: Kind, name: &str, window: &mut Window, cx: &mut App) {
         return;
     }
     select(kind, cx);
+    selection(cx).shows += 1;
     selection(cx).shown = Shown {
         region: Some(Region::Shipped(kind)),
         address: Some(address),
@@ -799,6 +853,7 @@ thread_local! {
     /// The unread row whose page is open, by the one unread rule (#1461).
     static READER: std::cell::RefCell<crate::unread::Reader> = std::cell::RefCell::default();
     /// #1461's planted app that reads a row drawn in the list: when each unread row was first drawn.
+    // cache: entries one per unread row in the list, bytes those rows' IDs and first-drawn times
     static DRAWN: std::cell::RefCell<std::collections::HashMap<String, u64>> = std::cell::RefCell::default();
 }
 
@@ -809,6 +864,9 @@ pub fn tick(now: u64, cx: &mut App) {
         return;
     };
     let _ = window.update(cx, |_, window, cx| {
+        if let Some(held) = selection(cx).held.take() {
+            let _ = open(&held, window, cx);
+        }
         open_first(window, cx);
         let opened_at = selection(cx).opened_at;
         let unread = |row: &str| {

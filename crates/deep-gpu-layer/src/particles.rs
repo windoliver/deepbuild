@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::particles::draws::{Draws, Ribbon};
 use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::pack;
@@ -52,7 +53,10 @@ pub(crate) fn evaluate_sourced(
     }
     let mut scene =
         deep_canvas_scene3d::scene::evaluate_sourced(doc, t, look, labels, assets, outlines)
-            .map_err(|r| crate::touches::refusal(refused(r.code, r.path), outlines.memo))?;
+            .map_err(|r| match deep_canvas_scene3d::volume::window_refusal(&r) {
+                Some(issue) => issue,
+                None => crate::touches::refusal(refused(r.code, r.path), outlines.memo),
+            })?;
     if let Some(memo) = kept {
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
@@ -251,12 +255,14 @@ fn v3(v: [f64; 3]) -> Value {
 }
 
 /// The frames this process drew, s, in order: the planted inherit reads them.
+// cache: entries one per frame the planted inherit draws, bytes 8 each
 static DRAWN: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
 static VIEW_HZ: AtomicU32 = AtomicU32::new(60);
 
 /// #265: where each item's anchor stood at each frame this process drew, with the frame's time
 /// in s, in order: the planted `anchor_kept_from_frame` reads them.
+// cache: entries one per item the planted anchor draws, bytes 32 a frame it draws each
 static ANCHORED: Mutex<Anchors> = Mutex::new(BTreeMap::new());
 
 /// Each item's anchor at each frame drawn: the frame's time in s and where the anchor stood.
@@ -492,7 +498,9 @@ pub(crate) fn frame(
         report: Map::new(),
     };
     shared::frame(settings, doc, scene, t, &mut view).map_err(|r| refusal(&r))?;
-    DRAWN.lock().unwrap_or_else(|e| e.into_inner()).push(t);
+    if planted == Some(Planted::InheritPreviousFrame) {
+        DRAWN.lock().unwrap_or_else(|e| e.into_inner()).push(t);
+    }
     Ok((!view.asked.is_empty()).then_some(Value::Object(view.report)))
 }
 
@@ -526,7 +534,12 @@ pub(crate) fn meshes(
 /// The check's refusal of a document's particles before anything draws: `{"code": "refused",
 /// "issues": [...]}`, as a checked document is refused; else the document the view's operators
 /// are built from, its stepped particles lowered to theirs (#853).
-pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, Value> {
+pub(crate) fn refuse(
+    app: &App,
+    call: &Value,
+    doc: &mut Value,
+    assets: &BTreeMap<String, std::path::PathBuf>,
+) -> Result<(Value, BTreeMap<String, Image>), Value> {
     let hz = call["fps"]
         .as_u64()
         .unwrap_or(60)
@@ -541,9 +554,10 @@ pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, 
         return Err(json!({"code": "refused", "issues": issues_json(&errors)}));
     }
     let operators = stepped::operators(doc, app.planted)?;
-    stepped::bake(app, call, doc, &operators)?;
-    stepped::publish(app, call, doc, &operators);
-    Ok(operators)
+    let images = crate::effects::operator_images(&operators, assets)?;
+    stepped::bake(app, call, doc, &operators, &images)?;
+    stepped::publish(app, doc, &operators, &images);
+    Ok((operators, images))
 }
 
 #[cfg(test)]

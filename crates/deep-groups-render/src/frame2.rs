@@ -9,6 +9,7 @@ use std::sync::Arc;
 use deep_canvas_drawn::spec::{Kind, Look};
 use deep_canvas_marks::drawn::{self, View};
 use deep_canvas_marks::scene::{self, Drawn, Palette, Record, Refused, Rgb, Type};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 use deep_marks_render::gpu::{Options, Vello2d};
@@ -137,6 +138,17 @@ impl Frames2 {
         }
     }
 
+    pub fn sheet_rgba(
+        &mut self,
+        device: &Device,
+        page: &Page,
+        size: [u32; 2],
+    ) -> Result<Option<Vec<u8>>, (&'static str, String)> {
+        let sheet = self.groups.sheet(device, page, size);
+        let sheet = sheet.map_err(|e| ("not_drawn", e.to_string()))?;
+        Ok(sheet.map(|(image, _)| image.into_raw()))
+    }
+
     /// The frame of `doc` at `t`, whose `items` are evaluated there, in the look's `palette` and
     /// `ty` on `page`: opaque RGBA rows top-down, as `film2d` captures it.
     #[allow(clippy::too_many_arguments)]
@@ -190,7 +202,7 @@ impl Frames2 {
             view_formats: &[],
         });
         let mut encoder = d.create_command_encoder(&Default::default());
-        let view = target.create_view(&Default::default());
+        let view = target.counted_view(&Default::default());
         self.groups
             .finish(d, &mut encoder, &done, &view, FORMAT, false);
         device.queue.submit([encoder.finish()]);

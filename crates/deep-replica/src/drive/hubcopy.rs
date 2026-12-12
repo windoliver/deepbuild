@@ -17,6 +17,15 @@ use super::core::Core;
 
 /// How long before its default a later ask comes back: the drafted hour (#1462).
 const LATER_BEFORE_MS: u64 = 60 * 60 * 1000;
+const HOLD_MS: u64 = 10_000;
+const READS: [&str; 6] = [
+    "box.read",
+    "agents.read",
+    "memory.list",
+    "numbers.read",
+    "find.read",
+    "row.read",
+];
 const READS_AGENT_FILES: &str = "commandk-reads-agent-files";
 
 #[derive(Default)]
@@ -35,7 +44,19 @@ pub struct HubCopy {
     held_reads: Mutex<HeldReads>,
     turn: Condvar,
     refuses_writes: Mutex<bool>,
+    fails_writes: Mutex<bool>,
     drafted: Mutex<u64>,
+    allows: Mutex<HashMap<String, Vec<String>>>,
+    unrecoverable: Mutex<HashMap<String, Vec<Value>>>,
+    holds: Mutex<HashMap<String, Held>>,
+    now: Mutex<u64>,
+}
+
+struct Held {
+    session: String,
+    until: u64,
+    steps: Vec<Value>,
+    row: Option<Value>,
 }
 
 #[derive(Default)]
@@ -109,13 +130,62 @@ impl HubCopy {
 
     /// An event of the record, as the replica holds it.
     pub fn saw(&self, event: &Value) {
+        if event["kind"] == "plan.proposed" {
+            let ask = event["data"]["ask"].as_str().unwrap_or_default().to_owned();
+            let steps = event["data"]["steps"].as_array().into_iter().flatten();
+            let held: Vec<Value> = steps
+                .filter(|step| step["public"] == true && cant_undo(step["undo"].as_str()))
+                .map(|step| step["does"].clone())
+                .collect();
+            lock(&self.unrecoverable).insert(ask, held);
+            return;
+        }
         if event["kind"] != "ask.created" {
             return;
         }
         let handle = format!("ask:{}", event["id"].as_str().unwrap_or_default());
         let session = event["session"].as_str().unwrap_or_default().to_owned();
         let deadline = event["data"]["deadline"].as_u64().unwrap_or(0);
+        let allows = event["data"]["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|option| option["decision"] == "allow")
+            .filter_map(|option| option["id"].as_str().map(str::to_owned))
+            .collect();
+        lock(&self.allows).insert(handle.clone(), allows);
         lock(&self.asks).insert(handle, (session, deadline));
+    }
+
+    fn passes(&self, now: u64) {
+        *lock(&self.now) = now;
+        let mut holds = lock(&self.holds);
+        let due: Vec<String> = holds
+            .iter()
+            .filter(|(_, held)| held.until <= now)
+            .map(|(ask, _)| ask.clone())
+            .collect();
+        for ask in due {
+            if let Some(held) = holds.remove(&ask) {
+                self.record(
+                    &held.session,
+                    json!({"kind": "approval.started", "subject": ask, "data": {"steps": held.steps}}),
+                );
+            }
+        }
+    }
+
+    fn holds_yes(&self, ask: &str, option: &Value) -> Option<Vec<Value>> {
+        let allows = lock(&self.allows).get(ask).is_some_and(|allows| {
+            option
+                .as_str()
+                .is_some_and(|o| allows.iter().any(|a| a == o))
+        });
+        let steps = lock(&self.unrecoverable)
+            .get(ask)
+            .cloned()
+            .unwrap_or_default();
+        (allows && !steps.is_empty()).then_some(steps)
     }
 
     pub fn copy_record_for_lookups(&self, root: &Path, folder: &Path) {
@@ -152,6 +222,7 @@ impl HubCopy {
     pub fn answers_as(&self, state: &str) {
         lock(&self.held_reads).hub_is_slow = state == "slow";
         *lock(&self.refuses_writes) = state == "refusing";
+        *lock(&self.fails_writes) = state == "failing";
         self.turn.notify_all();
         deep_app::record::set_local_hub(match state {
             "stopped" => deep_app::record::LocalHub::Stops,
@@ -190,7 +261,8 @@ impl HubCopy {
     }
 
     /// The events recorded since last taken, for the replica to deliver.
-    pub fn take_pending(&self) -> Vec<Value> {
+    pub fn take_pending(&self, now: u64) -> Vec<Value> {
+        self.passes(now);
         std::mem::take(&mut *lock(&self.pending))
     }
 
@@ -210,15 +282,18 @@ impl HubCopy {
     }
 
     fn answer(&self, method: &str, params: &Value) -> Result<Value, HubError> {
-        let refused = |path: &str, message: String| {
+        let refused = |path: &str, remediation: String| {
             Err(HubError::Refused(
-                json!({"code": "not_found", "path": path, "message": message}),
+                json!({"code": "not_found", "path": path, "remediation": remediation}),
             ))
         };
         match method {
+            _ if *lock(&self.fails_writes) && !READS.contains(&method) => {
+                Err(HubError::Io(std::io::Error::from_raw_os_error(32)))
+            }
             "ask.answer" | "box.say" | "session.note" if *lock(&self.refuses_writes) => {
                 Err(HubError::Refused(
-                    json!({"code": "unavailable", "message": "The hub refused the write."}),
+                    json!({"code": "unavailable", "remediation": "The hub refused the write."}),
                 ))
             }
             "command.run" => refused(
@@ -229,7 +304,7 @@ impl HubCopy {
                 ),
             ),
             "ask.confirm" => Err(HubError::Refused(
-                json!({"code": "confirm", "message": "No one confirms you in a replica."}),
+                json!({"code": "confirm", "remediation": "No one confirms you in a replica."}),
             )),
             "ask.later" => {
                 let ask = params["ask"].as_str().unwrap_or_default().to_owned();
@@ -265,7 +340,7 @@ impl HubCopy {
                     .to_owned();
                 if name.is_empty() {
                     return Err(HubError::Refused(
-                        json!({"code": "type", "path": "/params/name", "message": "Give the session a name."}),
+                        json!({"code": "type", "path": "/params/name", "remediation": "Give the session a name."}),
                     ));
                 }
                 let letters: String = session
@@ -309,7 +384,7 @@ impl HubCopy {
             }
             "find.read" => {
                 let refused =
-                    |why: String| HubError::Refused(json!({"code": "lookup", "message": why}));
+                    |why: String| HubError::Refused(json!({"code": "lookup", "remediation": why}));
                 match lock(&self.lookups).as_mut() {
                     Some(Ok(lookups)) => lookups
                         .ask(params["query"].as_str().unwrap_or_default())
@@ -332,11 +407,44 @@ impl HubCopy {
                     &session,
                     json!({"kind": "ask.answered", "subject": ask, "data": {"answer": params["option"], "words": params["words"], "via": "card"}}),
                 );
+                let row = self.unlist_row(&session, &ask);
+                let Some(steps) = self.holds_yes(&ask, &params["option"]) else {
+                    return Ok(json!({"answered": true}));
+                };
+                let until = *lock(&self.now) + HOLD_MS;
                 self.record(
                     &session,
-                    json!({"kind": "row.set", "data": {"id": ask, "listed": false}}),
+                    json!({"kind": "approval.held", "subject": ask, "data": {"until": until, "steps": steps}}),
                 );
-                Ok(json!({"answered": true}))
+                lock(&self.holds).insert(
+                    ask,
+                    Held {
+                        session,
+                        until,
+                        steps,
+                        row,
+                    },
+                );
+                Ok(json!({"answered": true, "held": true, "hold_s": HOLD_MS / 1000}))
+            }
+            "ask.undo" => {
+                let ask = params["ask"].as_str().unwrap_or_default().to_owned();
+                let Some(held) = lock(&self.holds).remove(&ask) else {
+                    return refused(
+                        "/params/ask",
+                        format!("{ask} didn't take its default, so there's nothing to undo."),
+                    );
+                };
+                self.record(
+                    &held.session,
+                    json!({"kind": "approval.withdrawn", "subject": ask, "data": {"steps": held.steps, "restarted": false}}),
+                );
+                if let Some(mut row) = held.row {
+                    row["listed"] = json!(true);
+                    self.record(&held.session, json!({"kind": "row.set", "data": row}));
+                }
+                let deadline = lock(&self.asks).get(&ask).map(|(_, deadline)| *deadline);
+                Ok(json!({"ask": ask, "deadline": deadline, "withdrawn": true}))
             }
             // A row read: the row as the record holds it, no longer unread (#1461).
             "row.read" => {
@@ -385,6 +493,23 @@ impl HubCopy {
         json!({"ask": ask, "question": question, "status": "proposed"})
     }
 
+    fn unlist_row(&self, session: &str, ask: &str) -> Option<Value> {
+        let row = deep_app::record::with_view(|view| {
+            let table = view.table();
+            table.listed().then(|| {
+                let mut row = table.row_of(ask)?.clone();
+                row["order"] = json!(table.order_of(ask)?);
+                Some(row)
+            })
+        })
+        .flatten()?;
+        self.record(
+            session,
+            json!({"kind": "row.set", "data": {"id": ask, "listed": false}}),
+        );
+        row
+    }
+
     /// An event the copy appends as the core.
     fn record(&self, session: &str, mut event: Value) {
         event["v"] = json!(1);
@@ -394,6 +519,16 @@ impl HubCopy {
         event["session"] = json!(session);
         lock(&self.pending).push(event);
     }
+}
+
+fn cant_undo(undo: Option<&str>) -> bool {
+    let undo = undo.unwrap_or_default().trim().to_lowercase();
+    undo.is_empty()
+        || undo == "none"
+        || undo == "no"
+        || ["can't", "cannot", "not ", "irreversible"]
+            .iter()
+            .any(|start| undo.starts_with(start))
 }
 
 fn sounds_change(params: &Value) -> Option<bool> {

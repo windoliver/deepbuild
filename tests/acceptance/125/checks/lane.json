@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: process.env, where each planted twin sets DEEP_125_PLANT for the check modules to read at call time",
+  "timed": [],
+  "slow": []
+}

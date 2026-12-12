@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "oracle-white-room",
+  "profile": "scene",
+  "title": "oracle-white-room",
+  "description": "oracle-white-room: an oracle-lane fixture document.",
+  "size": [320,240],
+  "camera": "cam",
+  "transport": {"span":"1s"},
+  "requires": {"modules":{"scene3d":"^1"}},
+  "layers": {"main":{"writer":"agent:parity","title":"main","order":"a0"}},
+  "items": {
+    "cam": {"id":"cam","name":"cam","order":"a000","layer":"main","kind":"camera@1","params":{"projection":"perspective","position":[0,1.4,3.6],"target":[0,1.2,0],"fov":60,"near":0.05,"far":200}},
+    "sky": {"id":"sky","name":"sky","order":"a001","layer":"main","kind":"sky@1","params":{"top":[0,0,0,1],"low":[0,0,0,1],"ambient_top":[0,0,0],"ambient_low":[0,0,0],"exposure":0}},
+    "wall": {"id":"wall","name":"wall","order":"a002","layer":"main","kind":"material@1","params":{"base_color":[0.8,0.8,0.8,1],"metallic":0,"roughness":1}},
+    "floor": {"id":"floor","name":"floor","order":"a003","layer":"main","kind":"mark.box@1","params":{"size":[4,0.1,4]},"at":{"pos":[0,-0.05,0]},"material":"wall"},
+    "ceiling": {"id":"ceiling","name":"ceiling","order":"a004","layer":"main","kind":"mark.box@1","params":{"size":[4,0.1,4]},"at":{"pos":[0,2.85,0]},"material":"wall"},
+    "back": {"id":"back","name":"back","order":"a005","layer":"main","kind":"mark.box@1","params":{"size":[4,2.8,0.1]},"at":{"pos":[0,1.4,-2.05]},"material":"wall"},
+    "left": {"id":"left","name":"left","order":"a006","layer":"main","kind":"mark.box@1","params":{"size":[0.1,2.8,4]},"at":{"pos":[-2.05,1.4,0]},"material":"wall"},
+    "right": {"id":"right","name":"right","order":"a007","layer":"main","kind":"mark.box@1","params":{"size":[0.1,2.8,4]},"at":{"pos":[2.05,1.4,0]},"material":"wall"},
+    "lamp": {"id":"lamp","name":"lamp","order":"a008","layer":"main","kind":"light.point@1","params":{"power":800,"range":20,"color":[1,1,1]},"at":{"pos":[0,2.4,0]}}
+  }
+}

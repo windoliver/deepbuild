@@ -1,0 +1,17 @@
+{
+  "issue": 3395,
+  "criterion": "#3395.93515142",
+  "verdict": "looks_right",
+  "who": "the owner's delegation (AGENTS.md: a taste criterion is delegated), judged by the implementing agent",
+  "when": "2026-12-10T03:55:00-08:00",
+  "screenshots": {
+    "fence-before.png": "f4c325155f11a14b0cd519233c4c5faa03bb351511e7cc423925e079989433a0",
+    "fence-after.png": "fe367be1ca93d7515455021bafafcc404b8e47820476f7a7bf04ee67773c0981",
+    "leaf-before.png": "b656cffba8600c061f60426dfedc9469120b039b9cd63b6bf87f591203f1a537",
+    "leaf-after.png": "3bdc9a1bfcfba45ccf8dac1b9de505fe285c1d46ed0abba55fc5b29ee6f65579",
+    "move-before.png": "1d01e72580faf391b02fffcbc4a2ab308657655f1166c19e94b2deca0b042b52",
+    "move-after.png": "94d07257638cb88a1794f32c5cb10254728c41c95a2e8801566c9ad4320b133d"
+  },
+  "note": "Before, the fence thins and turns patchy at 110 and 90 px and in the middle of the move in; after, it keeps one even, fine coverage at every size and through the whole move, and is unchanged at 128 px, an octave distance. The leaf keeps its fronds at every size, its edges a little speckled at 45 and 28 px where the cutoff is spread. The owner overrules by reopening.",
+  "maker": {"agent": {"model": null, "session": null}}
+}

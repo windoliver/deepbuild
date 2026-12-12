@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -20,9 +20,11 @@ pub type Hook = Arc<dyn Fn() + Send + Sync>;
 
 static PLANTED: AtomicU8 = AtomicU8::new(Planted::None as u8);
 static HOOK: RwLock<Option<Hook>> = RwLock::new(None);
-static PAUSED: AtomicBool = AtomicBool::new(false);
+#[cfg(any(target_os = "macos", test))]
+static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
+    // cache: entries one per window waiting to present, bytes one window id each
     static PRESENTS: RefCell<HashSet<WindowId>> = RefCell::default();
 }
 
@@ -30,6 +32,7 @@ pub fn plant(planted: Planted) {
     PLANTED.store(planted as u8, Ordering::SeqCst);
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn planted() -> Planted {
     match PLANTED.load(Ordering::SeqCst) {
         1 => Planted::NeverStops,
@@ -51,18 +54,22 @@ pub(crate) fn note_callback() {
     }
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn never_stops() -> bool {
     planted() == Planted::NeverStops
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn ignores_schedule_frame() -> bool {
     planted() == Planted::IgnoresScheduleFrame
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn paused() {
     PAUSED.store(true, Ordering::SeqCst);
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn sits_out() -> bool {
     PAUSED.swap(false, Ordering::SeqCst) && planted() == Planted::RestartsAfterRefresh
 }
@@ -71,6 +78,7 @@ pub(crate) fn wants_present(id: WindowId) -> bool {
     PRESENTS.with(|p| p.borrow().contains(&id))
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn take_present(id: WindowId) -> bool {
     PRESENTS.with(|p| p.borrow_mut().remove(&id))
 }

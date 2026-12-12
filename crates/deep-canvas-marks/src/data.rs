@@ -13,10 +13,12 @@
 //! zero), symbols, and images from an `asset` column with its `alt`. A key is unique across rows.
 
 pub mod classes;
+mod dash;
 pub mod holds;
 mod legend;
 mod series_rows;
 
+use dash::dashed;
 use series_rows::{series_box, series_len, series_numbers, series_window};
 
 use serde_json::{json, Map, Value};
@@ -833,15 +835,15 @@ fn encoded(
     Ok(props)
 }
 
-/// Row `i`'s value of a property, through its scale.
 fn prop_number(props: &Props, rows: &Rows, prop: &str, i: usize) -> Option<f64> {
-    match props.get(prop)? {
-        Encoded::Column { column, scale } => {
+    match props.get(prop) {
+        Some(Encoded::Column { column, scale }) => {
             let v = rows.columns.get(column)?.number(i)?;
             Some(scale.as_ref().map_or(v, |s| s.map(v)))
         }
-        Encoded::Const(v) => v.as_f64(),
-        Encoded::Matrix { .. } => None,
+        Some(Encoded::Const(v)) => v.as_f64(),
+        Some(Encoded::Matrix { .. }) => None,
+        None => rows.columns.get(prop)?.number(i),
     }
 }
 
@@ -1203,8 +1205,10 @@ pub fn mark_set(
             if s.get("by").and_then(Value::as_str) == Some("key") {
                 let num = |k: &str| k.parse::<f64>().ok();
                 rank.sort_by(|a, b| match (num(&keys[*a]), num(&keys[*b])) {
-                    (Some(x), Some(y)) => x.total_cmp(&y),
-                    _ => keys[*a].cmp(&keys[*b]),
+                    (Some(x), Some(y)) => x.total_cmp(&y).then_with(|| keys[*a].cmp(&keys[*b])),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => keys[*a].cmp(&keys[*b]),
                 });
             }
             let mut at = vec![0.0; n];
@@ -1427,7 +1431,7 @@ pub fn mark_set(
             d.push_str(&format!("L {} {base} L {} {base} Z", last[0], first[0]));
         }
         let d = match (&dash, area) {
-            (Some(dash), false) => dashed(&line, dash),
+            (Some(dash), false) => dashed(&line, dash, &format!("{path}/paint/stroke/dash"))?,
             _ => d.trim_end().to_string(),
         };
         out.push(Mark::Path {
@@ -1446,34 +1450,6 @@ pub fn mark_set(
         }
     }
     Ok(Drawing { marks: out, fades })
-}
-
-/// A polyline cut into dashes (Paint: `dash: [u]`, on and off lengths repeating from its start),
-/// each dash a sub-path of its own.
-pub(super) fn dashed(line: &[[f64; 2]], dash: &[f64]) -> String {
-    let mut d = String::new();
-    let (mut k, mut left, mut on) = (0, dash[0], true);
-    for w in line.windows(2) {
-        let (a, b) = (w[0], w[1]);
-        let len = ops::sqrt(ops::powi(b[0] - a[0], 2) + ops::powi(b[1] - a[1], 2));
-        let at = |f: f64| [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-        let mut done = 0.0;
-        while done < len {
-            let step = left.min(len - done);
-            if on {
-                let (p, q) = (at(done / len), at((done + step) / len));
-                d.push_str(&format!("M {} {} L {} {} ", p[0], p[1], q[0], q[1]));
-            }
-            done += step;
-            left -= step;
-            if left <= 0.0 {
-                k = (k + 1) % dash.len();
-                left = dash[k];
-                on = !on;
-            }
-        }
-    }
-    d.trim_end().to_string()
 }
 
 /// Which rows a line keeps in each pixel column (Series and decimation `series@1`). The planted
@@ -1791,7 +1767,10 @@ pub fn numbers(id: &str, item: &Value, items: &Map<String, Value>) -> Vec<Value>
             // A set that reads another's rows shows, and traces to, that set's cells.
             let own = story::rows_of(item).and_then(|of| items.get(of));
             let rows = own.map_or(p, |set| object_or_empty(set.get("params")));
-            let n = rows.get("n").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let n = match rows.get("n").and_then(Value::as_u64).unwrap_or(0) {
+                n if n <= MAX_ROWS => n as usize,
+                _ => return out,
+            };
             let columns = object_or_empty(rows.get("columns"));
             let read = |name: &str| {
                 columns
@@ -1810,7 +1789,7 @@ pub fn numbers(id: &str, item: &Value, items: &Map<String, Value>) -> Vec<Value>
                 return out;
             };
             let keys = rows.get("key").and_then(Value::as_str).and_then(read);
-            let hidden: Vec<usize> = columns
+            let hidden: std::collections::BTreeSet<usize> = columns
                 .values()
                 .filter_map(|c| c.get("hide").and_then(Value::as_array))
                 .flatten()

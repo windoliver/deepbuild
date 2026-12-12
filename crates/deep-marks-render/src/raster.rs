@@ -20,13 +20,13 @@ use deep_canvas_marks::data;
 use deep_canvas_marks::light;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::Verb;
-use deep_canvas_marks::scene::{self, Mark, Planted, Record, Rgb};
-use deep_canvas_marks::scene::{Blend, Drawn, Scope};
+use deep_canvas_marks::scene::{self, Blend, Drawn, Mark, Planted, Record, Rgb, Scope};
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
-    bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
-    stroke, Canvas, Scopes,
+    bez, brush, image_at, level_name, pixel_text, rasterizer, rect, sampler, settings, shape,
+    solid, solid_at, stroke, Canvas, Scopes,
 };
+use deep_shell::ui::label::{shape as shape_label, Label};
 use serde_json::{json, Map, Value};
 use vello_cpu::kurbo::{Affine, Cap, RoundedRect, Shape};
 use vello_cpu::peniko::{Fill as FillRule, FontData, ImageAlphaType};
@@ -95,14 +95,14 @@ pub(crate) struct Anim {
 
 /// The host a text's layout asks for shaped strings and a counter's other strings.
 struct Host<'a> {
-    label: &'a deep_shell::ui::label::Label,
+    label: &'a Label,
     anim: &'a Anim,
     id: &'a str,
 }
 
 impl deep_canvas_marks::animator::Host for Host<'_> {
     fn shape(&mut self, text: &str) -> Arc<deep_text::Shaped> {
-        deep_shell::ui::label::shape(&deep_shell::ui::label::Label {
+        shape_label(&Label {
             text: text.to_string(),
             ..self.label.clone()
         })
@@ -264,10 +264,7 @@ pub(crate) struct Painter<'a, C> {
 
 /// The planted run: each span the runs cut the text into shaped on its own, the pieces set side
 /// by side, so nothing kerns across a span's edge.
-fn shaped_apart(
-    label: &deep_shell::ui::label::Label,
-    runs: &[scene::TextRun],
-) -> deep_text::Shaped {
+fn shaped_apart(label: &Label, runs: &[scene::TextRun]) -> deep_text::Shaped {
     let text = label.text.as_str();
     let starts = deep_text::unicode::grapheme_starts(text);
     let mut cuts: Vec<usize> = runs
@@ -284,7 +281,7 @@ fn shaped_apart(
         ..deep_text::Shaped::default()
     };
     for pair in cuts.windows(2) {
-        let piece = deep_shell::ui::label::shape(&deep_shell::ui::label::Label {
+        let piece = shape_label(&Label {
             text: text[byte(pair[0])..byte(pair[1])].to_string(),
             spans: Vec::new(),
             ..label.clone()
@@ -358,11 +355,6 @@ impl<C: Glyphs> Painter<'_, C> {
         }
         self.scopes.enter(&mut self.ctx, &mut self.resources, &[]);
         Ok(())
-    }
-
-    fn text(&mut self, label: &deep_shell::ui::label::Label, origin: [f64; 2], color: Rgb) {
-        let shaped = deep_shell::ui::label::shape(label);
-        self.glyphs(&shaped, origin, (None, color), (&[], None));
     }
 
     /// A shaped run's glyphs at `origin`, each in its run's role or the text's: one glyph run for
@@ -568,6 +560,7 @@ impl<C: Glyphs> Painter<'_, C> {
 
     fn mark(&mut self, mark: &Mark) -> Result<(), Value> {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(&mut self.ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,
@@ -639,7 +632,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 let shaped = if self.spans_apart && !runs.is_empty() {
                     std::sync::Arc::new(shaped_apart(&label, runs))
                 } else {
-                    deep_shell::ui::label::shape(&label)
+                    shape_label(&label)
                 };
                 let anim = self.anim.clone();
                 let params = anim
@@ -890,10 +883,13 @@ fn driven_weights(doc: &Map<String, Value>) -> Vec<String> {
 /// whole unit, is shaped once and kept in the shaped-run cache, so playing shapes nothing. Once
 /// per document per process.
 pub(crate) fn preshape(req: &Request) {
+    use deep_canvas::gauge::{Gauge, Kept, Place};
     use std::collections::HashSet;
     use std::hash::{Hash, Hasher};
-    use std::sync::{LazyLock, Mutex};
-    static SEEN: LazyLock<Mutex<HashSet<u64>>> = LazyLock::new(Mutex::default);
+    use std::sync::Mutex;
+    static GAUGE: Gauge = Gauge::new("SEEN", Place::Heap, 4_096, 65_536);
+    // cache: entries 4_096, bytes 65_536
+    static SEEN: Mutex<Option<Kept<u64, ()>>> = Mutex::new(None);
     let driven = driven_weights(&req.doc);
     if driven.is_empty() {
         return;
@@ -903,11 +899,19 @@ pub(crate) fn preshape(req: &Request) {
         .unwrap_or_default()
         .hash(&mut h);
     (req.snaps_weight, req.view.theme as u8).hash(&mut h);
-    if !SEEN
-        .lock()
-        .map(|mut s| s.insert(h.finish()))
-        .unwrap_or(false)
-    {
+    let hash = h.finish();
+    let first = {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_with(|| Kept::new(&GAUGE));
+        seen.turn();
+        let first = !seen.touch(&hash);
+        if first {
+            seen.insert(hash, (), 16);
+            seen.evict();
+        }
+        first
+    };
+    if !first {
         return;
     }
     let transport = req.doc.get("transport").cloned().unwrap_or(Value::Null);
@@ -950,7 +954,7 @@ pub(crate) fn preshape(req: &Request) {
                 if req.snaps_weight {
                     label.weight = deep_text::fonts::static_weight(label.family, label.weight);
                 }
-                deep_shell::ui::label::shape(&label);
+                shape_label(&label);
             }
         }
     }
@@ -958,6 +962,7 @@ pub(crate) fn preshape(req: &Request) {
 
 thread_local! {
     /// The images this process's `raster` lines decoded, kept from frame to frame.
+    // cache: entries the images of the last frame and the one drawing, bytes 134_217_728
     static KEPT: RefCell<asset::Kept> = RefCell::default();
 }
 
@@ -997,7 +1002,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         bare.retain(|_, i| i["kind"] != "label@1");
         let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
-        let board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
+        let mut board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
         board.draw(&mut bare, crate::graphs::Placer::Honest);
         items = bare;
     }
@@ -1006,8 +1011,8 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .map_err(|r| refused(r.code, &r.path))?;
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
-    let marks = scene::status_marks(&req.doc, &items, &record, req.look.status.as_ref(), palette)
-        .map_err(|r| refused(r.code, &r.path))?;
+    let marks =
+        crate::layer::status_marks_in(&req.doc, &items, &record, &req.look, req.view.theme)?;
     let (prims, _) = status::layout(&marks, &status::occupied(&frame), palette, frame.size, zoom);
     let size = |v: f64| {
         u16::try_from((v * zoom).round() as i64)
@@ -1496,64 +1501,6 @@ pub fn geometry(
     }
 }
 
-/// `crosshair`: a series' crosshair at `x` u, snapped to the nearest raw row by time (#399).
-pub fn crosshair(doc: &Map<String, Value>, item: &str, x: f64) -> Value {
-    let run = || -> Result<Value, Value> {
-        let s = doc
-            .get("items")
-            .and_then(|i| i.get(item))
-            .filter(|i| i["kind"] == "series@1")
-            .ok_or_else(|| refused("ref_unresolved", "item"))?;
-        let d = deep_canvas_marks::data::decimated(item, s, deep_canvas_marks::data::Decimate::M4)
-            .map_err(|r| refused(r.code, &r.path))?;
-        let b = &s["params"]["box"];
-        let pos = s
-            .pointer("/at/pos/0")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        let (bx, bw) = (
-            b[0].as_f64().unwrap_or(0.0) + pos,
-            b[2].as_f64().unwrap_or(0.0),
-        );
-        let (t0, t1) = d.window;
-        let at = t0 + (x - bx) / bw.max(f64::MIN_POSITIVE) * (t1 - t0);
-        let row = d.nearest(at).ok_or_else(|| refused("out_of_range", "x"))?;
-        Ok(json!({"ok": true, "row": row, "t": d.t[row], "v": d.v[row]}))
-    };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-/// Verbs moved by `by` as #373's sub-paths: one per move, its verb names, its points and whether
-/// it closes.
-fn subpaths_of(verbs: &[Verb], by: [f64; 2]) -> Vec<Value> {
-    let m = |p: [f64; 2]| json!([p[0] + by[0], p[1] + by[1]]);
-    let mut paths: Vec<(Vec<&str>, Vec<Value>, bool)> = Vec::new();
-    for v in verbs {
-        if let Verb::Move(_) = v {
-            paths.push((Vec::new(), Vec::new(), false));
-        }
-        let Some((names, points, closed)) = paths.last_mut() else {
-            continue;
-        };
-        let (name, at): (&str, &[[f64; 2]]) = match v {
-            Verb::Move(p) => ("M", std::slice::from_ref(p)),
-            Verb::Line(p) => ("L", std::slice::from_ref(p)),
-            Verb::Quad(a, b) => ("Q", &[*a, *b]),
-            Verb::Cubic(a, b, c) => ("C", &[*a, *b, *c]),
-            Verb::Close => ("Z", &[]),
-        };
-        names.push(name);
-        points.extend(at.iter().map(|p| m(*p)));
-        *closed |= name == "Z";
-    }
-    paths
-        .into_iter()
-        .map(|(names, points, closed)| json!({"closed": closed, "verbs": names, "points": points}))
-        .collect()
-}
-
 /// #160: a `path` line (tests/acceptance/160/README.md, The surface under test): the item's
 /// frames at each time, with its copies, ends, anchors, columns and tessellation digest.
 pub struct PathRequest {
@@ -1591,13 +1538,17 @@ pub(crate) fn clock_ms() -> f64 {
 }
 
 mod composite;
+mod crosshair;
 mod glyphs;
 mod path_answer;
 mod pictures;
+mod subpaths;
 mod timing;
 use composite::composite;
+pub use crosshair::crosshair;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
 pub(crate) use pictures::{picture, premultiplied};
+use subpaths::subpaths_of;
 use timing::mix_ms;
 pub use timing::rank_ms;

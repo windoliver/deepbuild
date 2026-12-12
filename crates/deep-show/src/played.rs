@@ -54,44 +54,13 @@ pub(crate) fn reads(form: &Value, entry: &Value) -> bool {
 
 pub(crate) use deep_play::form::with_track;
 
-/// Each variant set's pick at `t`, by set: a document-class choice's last entry at or before
-/// `t`, else its default; a view-class choice's default, which [`Hub::played`] wrote from the
-/// session.
-pub(crate) fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
-    let entries = form.get("track").and_then(Value::as_array);
-    let mut out = BTreeMap::new();
-    for (id, c) in form
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        let Some(set) = c.get("variant").and_then(Value::as_str) else {
-            continue;
-        };
-        let entry = (class_of(c) == "document")
-            .then(|| {
-                // Entries stay in time order, so the last one at or before `t` is the pick.
-                entries?.iter().rfind(|e| {
-                    e["control"] == id.as_str() && e["t"].as_i64().is_some_and(|et| et <= t)
-                })
-            })
-            .flatten();
-        let pick = entry.map(|e| &e["value"]).or_else(|| c.get("default"));
-        if let Some(name) = pick.and_then(Value::as_str) {
-            out.insert(set.to_string(), name.to_string());
-        }
-    }
-    out
-}
-
 /// What a frame at `t` draws of the played form: each variant set's pick at `t` applied, or the
 /// form itself when it has no variants.
 pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
     if form.get("variants").is_none() {
         return Cow::Borrowed(form);
     }
-    Cow::Owned(variants::applied(form, &picks_at(form, t)))
+    Cow::Owned(variants::applied(form, &variants::picks_at(form, t)))
 }
 
 /// Loads [`at`]`(form, t)` into `session` when it isn't what the session holds, so a pick
@@ -105,6 +74,7 @@ pub(crate) fn load_at(sched: &mut Scheduler<'_>, session: &mut DocSession, form:
 pub(crate) struct ShownBefore {
     pub(crate) rows: deep_canvas_motion::rows::Shown,
     series: deep_canvas_physics::plot::Drawn,
+    pub(crate) number_locales: std::collections::BTreeSet<String>,
 }
 
 fn frame_loads(form: &Value) -> bool {

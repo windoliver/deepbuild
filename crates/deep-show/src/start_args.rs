@@ -65,6 +65,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
         "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
         "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
+        "shared_evaluation_marks_every_item_changed" => {
+            Ok(StartPlanted::Run(Planted::SharedEvaluationMarksEveryItem))
+        }
         "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
         "run_per_document" => Ok(StartPlanted::RunPerDocument),
         "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),
@@ -86,6 +89,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "control_kind_recompute"
         | "control_kind_reads_modifiers"
         | "control_kind_no_keyboard"
+        // fixed: the planted control kind the start arguments name, once
         | "control_kind_agent_input" => Ok(StartPlanted::ControlKind(Box::leak(
             twin.trim_start_matches("control_kind_")
                 .to_string()
@@ -116,6 +120,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         }
         _ if twin.starts_with("kit_admits_all:") => {
             let name = twin.trim_start_matches("kit_admits_all:");
+            // fixed: the module kit_admits_all names in the start arguments, once
             Ok(StartPlanted::KitAdmitsAll(Box::leak(
                 name.to_string().into_boxed_str(),
             )))

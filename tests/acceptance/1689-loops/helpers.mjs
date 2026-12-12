@@ -155,7 +155,7 @@ export function codexShapedBesideClaude(hub, agent) {
   const cwd = join(hub.home, 'w', id.slice(0, 8));
   gitRepo(cwd, hub.home);
   const now = new Date();
-  const transcript = emptyFile(join(hub.home, '.claude', 'projects', slug(cwd), `rollout-${now.toISOString().slice(0, 19).replace(/:/g, '-')}-${id}.jsonl`));
+  const transcript = emptyFile(join(hub.home, '.codex', 'sessions', ...now.toISOString().slice(0, 10).split('-'), `rollout-${now.toISOString().slice(0, 19).replace(/:/g, '-')}-${id}.jsonl`));
   const entry = (type, payload) => appendFileSync(transcript, `${JSON.stringify({ timestamp: new Date().toISOString(), type, payload })}\n`);
   entry('session_meta', { session_id: id, id, timestamp: now.toISOString(), cwd, originator: 'codex_cli_rs', cli_version: newestOf('codex.facts.json'), source: 'cli' });
   const entries = claudeEntries(transcript, id, cwd);

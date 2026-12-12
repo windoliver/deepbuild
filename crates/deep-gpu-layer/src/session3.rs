@@ -11,6 +11,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::status::{self, SharedStage, Stage};
@@ -21,7 +22,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 9] = [
+pub(crate) const PLANTED: [&str; 15] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -31,6 +32,12 @@ pub(crate) const PLANTED: [&str; 9] = [
     crate::particles::light_fn::BY_MAX,
     "cull_ignores_offset_max",
     "ids_without_offset",
+    "texture_per_frame",
+    "sampler_per_frame",
+    "view_per_frame",
+    "mask_cutoff_fixed",
+    "mask_spread_by_level",
+    "mask_hash_by_pixel",
 ];
 
 pub use deep_scene3d_render::status::lock;
@@ -46,11 +53,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             _ => 0,
         },
         ao: match p {
-            Some(Planted::AoMainLoop) => deep_scene3d_render::ao::Planted::Main,
-            Some(Planted::AoUniformHemisphere) => deep_scene3d_render::ao::Planted::Uniform,
-            Some(Planted::AoFullRadius) => deep_scene3d_render::ao::Planted::FullRadius,
-            Some(Planted::AoMainPattern) => deep_scene3d_render::ao::Planted::MainPattern,
-            Some(Planted::AoNoSampleIndex) => deep_scene3d_render::ao::Planted::NoSampleIndex,
+            Some(Planted::Ao(a)) => a,
             _ => deep_scene3d_render::ao::Planted::None,
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
@@ -101,6 +104,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             Some(Planted::Named(name)) => deep_scene3d_render::volumes::Planted::of(name),
             _ => deep_scene3d_render::volumes::Planted::default(),
         },
+        data_volume: match p {
+            Some(Planted::Named(name)) => deep_scene3d_render::data_volume::Planted::of(name),
+            _ => deep_scene3d_render::data_volume::Planted::default(),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
@@ -114,6 +121,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             fixed_levels: p == Some(Planted::LocalPyramidFixedLevels),
         },
         ties_by_submission: p == Some(Planted::TiesBySubmission),
+        ties_rank_on_set_change: p == Some(Planted::TiesRankOnSetChange),
         spot_counts_cone: p == Some(Planted::SpotCountsCone),
         status_before_tone_map: p == Some(Planted::StatusBeforeToneMap),
         labels_before_upscale: p == Some(Planted::LabelsBeforeUpscale),
@@ -239,6 +247,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             .iter()
             .position(|q| p == Some(*q))
             .map_or(0, |i| (1 << 26) << i),
+        cutout_spread: PLANTED[12..]
+            .iter()
+            .position(|&q| p == Some(Planted::Named(q)))
+            .map_or(0, |k| k as u32 + 1),
         ..msaa_planted(p)
     }
 }
@@ -260,6 +272,9 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
         bind_group_per_item: p == Some(Planted::BindGroupPerItem),
         uploads_every_transform: p == Some(Planted::UploadsEveryTransform),
         warms_per_item: p == Some(Planted::WarmsPerItem),
+        texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
+        sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
+        view_per_frame: p == Some(Planted::Named(PLANTED[11])),
         ..Default::default()
     }
 }
@@ -309,13 +324,24 @@ pub fn open_doc(
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
     let hooks = effects::operator_hooks(app.planted);
+    let sky = holds_sky(doc);
     let doc = doc.clone();
     let on = On::of(app);
-    open_with(&on, size, timings, with_stage, samples, move |fx| {
+    let opened = open_with(&on, size, timings, with_stage, samples, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
         fx.op_images = images;
-    })
+    })?;
+    if sky {
+        compile_sky(app)?;
+    }
+    Ok(opened)
+}
+
+fn holds_sky(doc: &Value) -> bool {
+    doc["items"]
+        .as_object()
+        .is_some_and(|items| items.values().any(|item| item["kind"] == "sky@1"))
 }
 
 /// What a session runs on: the render thread, the handoff its slots take, the backend and the
@@ -476,6 +502,17 @@ pub fn core_targets(app: &mut App, want: deep_scene3d_render::targets::Want) -> 
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             lock(&s.shared).setup(&device, move |renderer, _| renderer.core.want = want);
+            Ok(())
+        })
+        .map_err(|e| refused("no_session", e))
+}
+
+fn compile_sky(app: &mut App) -> Result<(), Value> {
+    app.worker
+        .run(move |state| -> Result<(), String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            lock(&s.shared).setup(&device, |renderer, device| renderer.compile_sky(device));
             Ok(())
         })
         .map_err(|e| refused("no_session", e))
@@ -920,6 +957,7 @@ pub fn draw_on(
                 |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
+                .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
             }
@@ -977,9 +1015,10 @@ pub fn draw_on(
             // The frame's GPU time, as its passes' timestamp queries measured it.
             let timing = profiler2.as_ref().map(|p| {
                 let mut p = lock(p);
-                let mut enc = device.device.create_command_encoder(&Default::default());
-                p.resolve_queries(&mut enc);
-                device.queue.submit([enc.finish()]);
+                let wait = "session3::draw_on";
+                resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+                    p.resolve_queries(enc)
+                });
                 let _ = p.end_frame();
                 let _ = deep_gpu::wait::poll(&device.device, "session3::draw_on");
                 p.process_finished_frame(device.queue.get_timestamp_period())

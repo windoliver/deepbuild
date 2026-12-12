@@ -13,8 +13,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU32;
-use std::sync::Arc;
+use std::sync::{atomic::AtomicU32, Arc};
 use std::time::Instant;
 
 use deep_canvas::document::{
@@ -27,7 +26,7 @@ use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
 };
-use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
 use serde_json::{json, Map, Value};
 
@@ -53,6 +52,7 @@ pub enum Planted {
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
     PricesPixelsAlone,
+    ChargesEveryPass,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -288,6 +288,7 @@ pub enum Planted {
     RebuildsDrawList,
     /// #896: the bench view uploads every mark on every frame.
     RepaintsEveryMark,
+    ResolvesInPassEncoder,
     /// #857: the background jobs' threads run at the live view's priority.
     BackgroundAtLivePriority,
     /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
@@ -407,8 +408,7 @@ pub enum Planted {
     SpanRoundsStart,
     /// #501: the GPU BLAKE3 joins each parent's two children in the wrong order.
     ChunkTreeWrongOrder,
-    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words with no term for where
-    /// it is, so no swap moves it.
+    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words, blind to its place.
     HashXorsWithoutPosition,
     /// #501: a range's timecode starts at the job's start label, not at its first frame's.
     RangeRestartsTimecode,
@@ -488,6 +488,7 @@ pub enum Planted {
     NormalsFromFaces,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
+    RenderBackKeepsFirstRanks,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
     /// #1551: the window's display link keeps running while it is still.
@@ -500,6 +501,7 @@ pub enum Planted {
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
     KeyHashesRawBytes,
+    SharedEvaluationMarksEveryItem,
     /// #504: every evaluated frame of a document with controls runs a program through the
     /// sandbox module, as a per-frame plug-in callback would.
     BoardRunsProgramPerFrame,
@@ -520,6 +522,10 @@ pub enum Planted {
     ReadoutReadsDefaults,
     /// #504: each frame runs a plug-in's code the seal doesn't hold, listed among its nodes.
     PluginCodePerFrame,
+    TwoCallsOnOneDocument,
+    CheckBesidePatch,
+    BesidePanics,
+    StatusColorsInDark,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -654,8 +660,8 @@ pub struct Frames {
     pub paced: bool,
     pub revise: Option<(usize, Value)>,
     pub pixels: bool,
-    /// #538: each frame's compares and remap times.
     pub timings: bool,
+    pub view: Map<String, Value>,
 }
 
 pub struct Show {
@@ -667,6 +673,7 @@ pub struct Show {
     pub size: Option<[u16; 2]>,
     pub include: Vec<Include>,
     pub check: bool,
+    pub dry_run: bool,
     pub claim: Option<String>,
 }
 
@@ -680,6 +687,8 @@ mod back;
 mod bands;
 mod call;
 mod claim;
+mod dry_run;
+mod flicks;
 mod job;
 mod machine;
 mod pack_order;
@@ -688,17 +697,22 @@ pub(crate) mod presented;
 mod reply;
 mod revise;
 mod schedule_options;
+mod session;
 mod settle;
+mod shipped_look;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
+pub use flicks::flicks;
 pub use job::Job;
+pub use shipped_look::shipped_look;
 use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
+pub(crate) use session::planted as session_planted;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -714,7 +728,6 @@ pub struct Row {
     pub(crate) back: Option<back::Back>,
 }
 
-/// A document's current revision among `revisions`.
 pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
@@ -765,8 +778,7 @@ pub struct Hub<'a> {
     pub(crate) clips: crate::clip::Clips,
     /// Panels a `panel` call showed or hid.
     pub panels_shown: BTreeMap<String, bool>,
-    /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there
-    /// is none.
+    /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there is none.
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
     /// #1719: the looks its 3D frames draw in, kept by their hash.
     pub looks3: BTreeMap<String, crate::scene3d::look::Dressed>,
@@ -813,6 +825,7 @@ pub struct Hub<'a> {
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
+    pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -829,8 +842,7 @@ pub struct Hub<'a> {
     pub card_rearms: Vec<i64>,
     /// A press down the card holds until its release: its platform stamp and its option (#327).
     pub card_down: Option<(i64, String)>,
-    /// Who sent each document's last whole revision: a revision that arrives at a frame's latch
-    /// comes from them (#856).
+    /// Who sent each document's last whole revision: a revision that arrives at a frame's latch comes from them (#856).
     pub vias: BTreeMap<String, Via>,
     /// The times the shaper shaped each paragraph's key in this process (#856, #1430).
     pub shapings: HashMap<Arc<deep_text::cache::ShapeKey>, u32>,
@@ -854,22 +866,6 @@ pub enum PressPhase {
     Down,
     Up,
     Repeat,
-}
-
-/// The look render-back draws in: the shipped clean look, light.
-pub fn shipped_look() -> Look {
-    let def = look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// `text` (the time grammar) in flicks, at 60 fps.
-pub fn flicks(text: &str) -> Option<i64> {
-    let ctx = TimeContext {
-        frame_rate: (60, 1),
-        ..TimeContext::default()
-    };
-    Time::parse(text).ok()?.resolve(&ctx).ok()
 }
 
 impl<'a> Hub<'a> {
@@ -942,6 +938,7 @@ impl<'a> Hub<'a> {
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
             compares: Default::default(),
+            layer_pictures: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1219,18 +1216,6 @@ impl<'a> Hub<'a> {
         issues
     }
 
-    /// A new session for a document: its epochs from the scenario's start, the look's tokens
-    /// and the record's readings.
-    pub(crate) fn new_session(&self) -> DocSession {
-        let mut s = DocSession::new(
-            self.scenario.epoch_start,
-            deep_canvas_marks::modules::look_tokens(&self.look),
-        );
-        s.set_readings(self.readings());
-        s.set_decoded(self.media.recordings.clone());
-        s
-    }
-
     /// The record as one frame reads it: every object's state and reading.
     pub fn record(&self) -> Record {
         let mut record = Record::default();
@@ -1341,8 +1326,7 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply.
-    pub fn call(&mut self, call: &Call) -> Value {
+    pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
         // #856's planted cache per document: each document's runs are keyed apart.
@@ -1365,14 +1349,14 @@ impl<'a> Hub<'a> {
             .and_then(|(d, c)| self.refused_by_state(d, *c))
         {
             self.stamp(&mut refused);
-            return refused;
+            return Played::Answered(refused);
         }
         // #1721: a document whose newest recorded bytes are gone answers with that alone.
         if let Some(issue) = called.as_ref().and_then(|(d, _)| self.unread_issue(d)) {
             let mut refused = json!({"outcome": "refused", "code": issue.code,
                                      "issues": [issue.to_json()], "snapshots": []});
             self.stamp(&mut refused);
-            return refused;
+            return Played::Answered(refused);
         }
         self.wake(call);
         let frozen = called.as_ref().map(|(d, _)| self.session_state(d));
@@ -1601,9 +1585,10 @@ impl<'a> Hub<'a> {
                 rev,
                 size,
                 probes,
-            } => self.render_back(session, doc, *t, *rev, *size, probes),
+            } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
+            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
@@ -1635,6 +1620,7 @@ impl<'a> Hub<'a> {
             Call::Ring(r) => self.ring_call(r),
             Call::Capture(c) => self.capture_call(c),
             Call::Media(m) => self.media_call(m),
+            Call::Review(r) => self.review_call(r),
             Call::Gate(g) => self.gate_call(g),
             Call::Present(p) => self.present_call(p),
             Call::Mix(m) => self.mix_call(m),
@@ -1648,11 +1634,9 @@ impl<'a> Hub<'a> {
             Call::Term(t) => self.term_call(t),
         };
         self.after_session_call(called, frozen, &reply);
-        for shaping in deep_text::cache::take_log() {
-            *self.shapings.entry(shaping.key).or_default() += 1;
-        }
+        self.count_shapings();
         self.stamp(&mut reply);
-        reply
+        Played::Answered(reply)
     }
 
     /// Every canvas reply carries the core's version and the module-set digest (#305;
@@ -1700,7 +1684,6 @@ impl<'a> Hub<'a> {
         let newest = self.revisions.get(&show.doc).and_then(|rows| rows.last());
         let rev = newest.map_or(0, |r| r.rev) + 1;
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
-
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
         let stamped = stamp(
@@ -1734,7 +1717,7 @@ impl<'a> Hub<'a> {
         });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
-        if let Ok(doc) = &stamped {
+        if let (Ok(doc), false) = (&stamped, show.dry_run) {
             self.take_look(doc);
         }
         let mut notices = Vec::new();
@@ -1793,16 +1776,7 @@ impl<'a> Hub<'a> {
                 }
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
-                issues.extend(
-                    self.sandbox
-                        .provide(&self.startup.sealed, &show.doc, &built),
-                );
-                let rows = self
-                    .sandbox
-                    .provided
-                    .get(&show.doc)
-                    .cloned()
-                    .unwrap_or_default();
+                let rows = self.provided_rows(show, &built, &mut issues);
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
@@ -1933,6 +1907,10 @@ impl<'a> Hub<'a> {
                 &mut reply,
             );
         }
+        if show.dry_run {
+            return self.dry_run_reply(base_rev, &issues, reply);
+        }
+        self.import_assets(stamped.as_ref(), &mut issues, &mut reply);
         let error = self.issue_reply(&issues, &mut reply);
         if !error {
             if let Some((expansions, _)) = fresh {
@@ -2005,7 +1983,7 @@ impl<'a> Hub<'a> {
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
     /// (Geometry audit: scenes): `{failures}`.
-    fn audit_of(&mut self, doc: &str, t: i64) -> Value {
+    pub(crate) fn audit_of(&mut self, doc: &str, t: i64) -> Value {
         let Some(session) = self.sessions.get_mut(doc) else {
             return json!({"failures": []});
         };
@@ -2133,13 +2111,15 @@ impl<'a> Hub<'a> {
                     );
                     // #1729: a frame that can't be drawn as its document says (an asset that
                     // isn't in the store) is answered at what it names, never presented.
-                    if let Some(Err(u)) = &drawn3d {
-                        if u.code != "unsupported_platform" {
-                            let issue = snapshot::issue(u);
-                            match reply.get_mut("issues").and_then(Value::as_array_mut) {
-                                Some(list) => list.push(issue),
-                                None => {
-                                    reply.insert("issues".into(), json!([issue]));
+                    let drawn3d = match drawn3d {
+                        Some(Err(u)) => {
+                            if u.code != "unsupported_platform" {
+                                let issue = snapshot::issue(&u);
+                                match reply.get_mut("issues").and_then(Value::as_array_mut) {
+                                    Some(list) => list.push(issue),
+                                    None => {
+                                        reply.insert("issues".into(), json!([issue]));
+                                    }
                                 }
                             }
                             reply.insert("outcome".into(), json!("not_presented"));
@@ -2150,12 +2130,14 @@ impl<'a> Hub<'a> {
                             }
                             return Value::Object(reply);
                         }
-                    }
+                        Some(Ok(raster)) => Some(raster),
+                        None => None,
+                    };
                     if let (true, Some(Err(issue))) = (three, &finite) {
                         return self.refused_frame(issue, show, reply);
                     }
-                    let pixels = match drawn3d {
-                        Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, mut shown)| {
+                    let (mut rgba, size, shown) = match drawn3d {
+                        Some((mut rgba, size, mut shown)) => {
                             // The 2D items over the 3D frame, with no ground of their own.
                             if let Some(d) = drawn {
                                 let (over, drew) =
@@ -2165,7 +2147,7 @@ impl<'a> Hub<'a> {
                                 shown.over(d.boxes(), d.scale(size), size);
                             }
                             (rgba, size, shown)
-                        }),
+                        }
                         None => {
                             let drawn = drawn.expect("a revision with no error was drawn");
                             let size = show.size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
@@ -2174,16 +2156,8 @@ impl<'a> Hub<'a> {
                                 self.renderer
                                     .raster_batched(drawn, size, Some(ground), &instanced);
                             batches = drew;
-                            Some((rgba, size, Default::default()))
+                            (rgba, size, Default::default())
                         }
-                    };
-                    let Some((mut rgba, size, shown)) = pixels else {
-                        reply.insert("outcome".into(), json!("not_presented"));
-                        reply.insert("reason".into(), json!("timeout"));
-                        if show.check {
-                            reply.insert("result".into(), json!(self.verdict(show, false)));
-                        }
-                        return Value::Object(reply);
                     };
                     if self.scenario.planted == Some(Planted::SeedsNoiseFromClock) {
                         clock_noise(&mut rgba);

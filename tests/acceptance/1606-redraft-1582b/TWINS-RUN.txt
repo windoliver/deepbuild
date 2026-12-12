@@ -1,0 +1,5 @@
+Base f982cff48a, Dec 9 2026, the same run as BASE-RUN.txt: the twin is a test of its own in channels.test.ts.
+
+logs-channel-header (DEEP_HUB_PLANT, hub), #1606.701685ed AC4
+  The planted hub logs the chat channel's header. The scan fails it, and the failure names
+  "the hub's log (deep hub run's standard error) holds the token", which the test expects: it passed, so the twin failed as it should.

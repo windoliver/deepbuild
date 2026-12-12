@@ -1,5 +1,4 @@
 {
-  "tests/acceptance/1018-redraft-1830/budgets.test.ts": 2,
   "tests/acceptance/103-redraft-1830/budgets.test.ts": 1,
   "tests/acceptance/1030/budgets.test.ts": 1,
   "tests/acceptance/1098-redraft-1830-redraft-1894/budgets.test.ts": 1,
@@ -13,7 +12,6 @@
   "tests/acceptance/142/helpers.ts": 1,
   "tests/acceptance/1427-redraft-1830/ac8-budget.live.test.ts": 1,
   "tests/acceptance/1431/ac5-cost.test.ts": 1,
-  "tests/acceptance/1434/helpers.ts": 1,
   "tests/acceptance/1477/helpers.ts": 2,
   "tests/acceptance/148-redraft-1830/budgets.test.ts": 1,
   "tests/acceptance/1482/helpers.ts": 1,
@@ -110,7 +108,6 @@
   "tests/acceptance/3370/idle.test.ts": 3,
   "tests/acceptance/3443/ac6-goldens-and-budget.test.ts": 1,
   "tests/acceptance/3476/heavy/run.ts": 1,
-  "tests/acceptance/3502/common.mjs": 1,
   "tests/acceptance/3507/ac3-timing.test.mjs": 1,
   "tests/acceptance/3507/judge.mjs": 1,
   "tests/acceptance/3530/judges.ts": 2,

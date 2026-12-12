@@ -93,9 +93,9 @@ pub fn listing() -> Value {
         .map(|(n, when)| json!({"name": n, "when": when}))
         .collect();
     json!({
-        "exports": {"required": required, "optional": optional, "imports": "none once its libraries are linked"},
-        "subset": {"features": "WebAssembly 2.0 without vector instructions", "memory": "one, whose maximum is its minimum",
-            "tables": "never change", "segments": "no passive segments", "imports": "none",
+        "exports": {"required": required, "optional": optional, "imports": "none once its libraries are linked, but the query of each in-step service it declares"},
+        "subset": {"features": "WebAssembly 2.0 with its fixed-width vector instructions, without relaxed vector or atomic ones", "memory": "one, whose maximum is its minimum",
+            "tables": "never change", "segments": "no passive segments", "imports": "none but the query of each in-step service the item declares",
             "max_program_bytes": MAX_PROGRAM, "max_table_entries": MAX_TABLE},
         "budgets": {"fuel": {"default": FUEL.0, "most": FUEL.1}, "memory_mib": {"default": MEMORY_MIB.0, "most": MEMORY_MIB.1},
             "stack_kib": {"default": STACK_KIB.0, "most": STACK_KIB.1}},
@@ -272,6 +272,7 @@ pub enum Read {
     Count,
     /// #853: a mean place a canvas module published after its step, three f64, read as a count is.
     Centre,
+    Number,
     Rows,
     /// Mirror j's range list (Logic: mirror reads).
     Mirror(usize),
@@ -552,6 +553,7 @@ pub struct Item {
     pub fires_at: u32,
     /// The services it asks between steps, in declaration order, from `services_at`.
     pub services: Vec<crate::services::Asked>,
+    pub synced: Vec<crate::services::Synced>,
     pub services_at: u32,
     /// Its mirrors of other items' arrays, in declaration order (Logic: mirror reads).
     pub mirrors: Vec<crate::mirrors::Mirror>,
@@ -731,7 +733,7 @@ impl Item {
         let mut out = json!({"program": self.program, "hash": self.hash, "layout": self.layout.to_json(), "assets_at": self.assets_at,
             "linked": linked, "libraries": libraries, "link_ns": self.link_ns,
             "pipelined": crate::budget::pipelined(self)});
-        if !self.services.is_empty() {
+        if !self.services.is_empty() || !self.synced.is_empty() {
             out["services"] = crate::services::listed(self);
         }
         if !self.mirrors.is_empty() {

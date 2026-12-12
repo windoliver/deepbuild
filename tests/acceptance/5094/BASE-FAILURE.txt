@@ -1,0 +1,53 @@
+Base 2d2c300ce, macOS (Darwin 27.2.0), Node 24.22.0, 2026-12-08.
+Command: node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5094 --no-file-parallelism --testTimeout=900000
+tsc -p tests/acceptance/5094/tsconfig.json: exit 0. alone-lint: PASS. comment and wait ratchets: PASS.
+Both #5094.75b3bd48 tests fail at their assertions on two identical status lines (line-status and return-card); #5094.db7251b1 (acceptance_1738) passes.
+
+ RUN  v5.0.5 /private/tmp/claude-501/s/204943668011/scratchpad/blind5094/tests/acceptance/5094
+ ❯ page.test.ts (2 tests | 2 failed) 4919ms
+   ❯ #5094.75b3bd48 a session page draws its status line once (2)
+     × #5094.75b3bd48 the Cart totals page reads "Cart totals · needs you" on one line, never two identical status lines 3488ms
+     × #5094.75b3bd48 no session page of the fixture draws two identical status lines 1427ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  page.test.ts > #5094.75b3bd48 a session page draws its status line once > #5094.75b3bd48 the Cart totals page reads "Cart totals · needs you" on one line, never two identical status lines
+AssertionError: the page's status lines: ["! Cart totals · needs you","! Cart totals · needs you"]: expected [ '! Cart totals · needs you' ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "! Cart totals · needs you",
++ ]
+ ❯ page.test.ts:37:82
+     35|     const lines = statusLines(page, CART.title);
+     36|     expect(lines.map(withoutMark), `the page's status lines: ${JSON.st…
+     37|     expect(repeated(lines), `the page's status lines: ${JSON.stringify…
+     38|     expect(drawnRuns(s, page).filter((text) => text === CART_LINE), `t…
+     39|   }, 30 * MIN);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  page.test.ts > #5094.75b3bd48 a session page draws its status line once > #5094.75b3bd48 no session page of the fixture draws two identical status lines
+AssertionError: expected [ …(8) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000001 (Cart totals) reads [\"! Cart totals · needs you\"] on two of its nodes",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000001 (Cart totals) draws [\"Cart totals · needs you\"] twice",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000002 (Release notes) reads [\"! Release notes · needs you\"] on two of its nodes",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000002 (Release notes) draws [\"Release notes · needs you\"] twice",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000003 (Search index) reads [\"! Search index · needs you\"] on two of its nodes",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000003 (Search index) draws [\"Search index · needs you\"] twice",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000004 (Shop banner) reads [\"○ Shop banner · queued\"] on two of its nodes",
++   "session/1462e55a-7c1d-4f3e-9b2a-000000000004 (Shop banner) draws [\"Shop banner · queued\"] twice",
++ ]
+ ❯ page.test.ts:50:17
+     48|       if (drawnTwice.length) out.push(`${sessionAt(session.id)} (${ses…
+     49|     }
+     50|     expect(out).toEqual([]);
+     51|   }, 30 * MIN);
+     52| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 1 passed (3)
+   Start at  01:18:23
+   Duration  7.33s (tests 95%, transform 2%, import 2%)
+

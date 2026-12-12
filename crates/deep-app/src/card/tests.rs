@@ -72,3 +72,90 @@ fn a_picture_drawn_in_a_hidden_window_does_not() {
         Some((1, 1))
     );
 }
+
+#[test]
+fn a_refused_answer_says_why_in_the_hubs_own_words() {
+    let refusal = serde_json::json!({
+        "code": "credential",
+        "retryable": false,
+        "remediation": "ask:01M9ECGRS7KECBVJMYC967JMX0 stays open: it was signed at 1800000000000, more than 10 minutes from now.",
+        "path": "/params/signature/signed/at",
+        "actual": "",
+        "evidence": []
+    });
+    let said = super::refusal::why(&crate::hub::HubError::Refused(refusal));
+    assert!(
+        said.contains("it was signed at 1800000000000, more than 10 minutes from now."),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_card_the_commands_covered_arms_only_after_its_interval_runs_anew() {
+    let cx = &mut TestAppContext::single();
+    let asked = serde_json::json!([{"kind": "ask.created", "id": "C", "session": "S", "log_pos": 1, "data": {
+        "kind": "choice", "question": "Go ahead?", "recommended": "yes", "default": "no", "key": "k", "deadline": 4_000_000_000_000_u64,
+        "options": [{"id": "yes", "label": "Go ahead", "decision": "none"}, {"id": "no", "label": "Hold", "decision": "none"}],
+    }}]);
+    let window = cx.add_window(|_, _| Empty);
+    cx.simulate_window_visibility_change(window.into(), WindowVisibility::Visible);
+    let visible = cx
+        .update_window(window.into(), |_, window, _| {
+            super::look::content_area(window)
+        })
+        .unwrap();
+    let slot = Slot {
+        rect: visible,
+        visible,
+    };
+    let events = asked.as_array().unwrap();
+    let controller = Controller::present(
+        events,
+        "ask:C",
+        crate::views::now(),
+        slot,
+        Default::default(),
+    )
+    .unwrap();
+    let card = cx.new(|cx| {
+        Card::new(
+            "Go ahead?".into(),
+            Vec::new(),
+            Bounds::default(),
+            Some(controller),
+            cx,
+        )
+    });
+    let seen = crate::shown::Seen {
+        visible: true,
+        minimized: false,
+        display_awake: true,
+        session_locked: false,
+    };
+    let states = cx
+        .update_window(window.into(), |_, window, cx| {
+            card.update(cx, |card, cx| {
+                let mut states = Vec::new();
+                let state = |card: &mut Card, t: u64| {
+                    let controller = card.controller.as_mut().unwrap();
+                    controller.tick(t);
+                    controller.state_name()
+                };
+                card.cover(false, seen, window, cx);
+                states.push(state(card, crate::views::now() + 10 * ARM_AFTER));
+                card.cover(true, seen, window, cx);
+                states.push(state(card, crate::views::now() + 20 * ARM_AFTER));
+                let uncovered = crate::views::now();
+                card.cover(false, seen, window, cx);
+                states.push(state(card, uncovered + ARM_AFTER - 1));
+                states.push(state(card, uncovered + 30 * ARM_AFTER));
+                states
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        states,
+        ["armed", "presented", "presented", "armed"],
+        "in a slot of {visible:?}"
+    );
+}

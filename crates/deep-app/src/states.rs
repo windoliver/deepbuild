@@ -2,12 +2,16 @@
 //! with its extra (the round a claim was sent back in, the checks' expected time, when a quiet session was last
 //! seen), and draws the look's status-map entry and glyph for it. The state comes from the record alone.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use serde_json::Value;
 
 use crate::copy;
+use crate::local_time::local;
+
+mod rows;
+use rows::ListRows;
 
 /// How many times a claim is sent back before it becomes one ask (Stalled claims).
 pub const SEND_BACKS: u64 = 3;
@@ -203,18 +207,24 @@ impl State {
 /// day its weekday, "Mon 16:40". An ask's row, its card and its notification say when its default applies in these
 /// words.
 pub fn moment(at: u64, now: u64) -> String {
-    use chrono::{Datelike as _, Local, TimeZone as _};
-    let local = |ms: u64| Local.timestamp_millis_opt(ms as i64).unwrap();
-    let (at, today) = (local(at), local(now).date_naive());
-    let time = at.format("%H:%M");
-    match (at.date_naive() - today).num_days() {
-        0 => time.to_string(),
+    let (Some(at), Some(today)) = (local(at), local(now)) else {
+        return String::new();
+    };
+    let time = at.clock();
+    match at.day - today.day {
+        0 => time,
         1 => copy::fill("states.tomorrow_at", &[&time]),
-        _ => copy::fill(
-            ON_WEEKDAY[at.weekday().num_days_from_monday() as usize],
-            &[&time],
-        ),
+        _ => copy::fill(ON_WEEKDAY[at.weekday_from_monday], &[&time]),
     }
+}
+
+pub(crate) fn clock_if_tomorrow(at: u64, now: u64) -> Option<String> {
+    let (at, today) = (local(at)?, local(now)?);
+    (at.day - today.day == 1).then(|| at.clock())
+}
+
+pub(crate) fn clock_at(ms: u64) -> Option<String> {
+    local(ms).map(|at| at.clock())
 }
 
 /// A moment on another day by its weekday, Monday first (#2403): the table's words, never the platform's.
@@ -353,14 +363,6 @@ pub fn glyph(entry: &str) -> &'static str {
         .unwrap_or("?")
 }
 
-/// The color the look gives a status-map entry, as `0xrrggbb`. Only a status mark is drawn in it.
-pub fn color(entry: &str) -> u32 {
-    look()["status"][entry]
-        .as_str()
-        .and_then(|hex| u32::from_str_radix(hex.trim_start_matches('#'), 16).ok())
-        .unwrap_or(0)
-}
-
 /// A state as a status mark and its words: "✓ PASS".
 pub fn mark(state: &State, now: u64) -> String {
     copy::fill("states.mark", &[&glyph(state.entry()), &state.text(now)])
@@ -369,6 +371,7 @@ pub fn mark(state: &State, now: u64) -> String {
 /// The kinds that close an ask: each move of the contract's ask.machine@1 into a final state, so the app keeps no
 /// close list of its own (#2026).
 pub fn closing() -> &'static [String] {
+    // fixed: the kinds that close an ask, read from ask.machine@1 on first use
     static KINDS: OnceLock<Vec<String>> = OnceLock::new();
     KINDS.get_or_init(|| {
         let machine: Value = serde_json::from_str(include_str!(
@@ -581,7 +584,8 @@ pub struct Table {
     started: HashMap<String, String>,
     /// The list's rows the hub built (#1463), by ID: each one's place in the list and the row, as its newest
     /// row.set gives them.
-    rows: HashMap<String, (String, Value)>,
+    rows: ListRows,
+    holds: Vec<(String, u64)>,
     /// Whether the record holds any row.set: a record from before the hub built rows keeps the app's own reading.
     listed: bool,
     /// Each session's project, from the first event that names one (#1462): the list's heading it goes under.
@@ -590,6 +594,7 @@ pub struct Table {
     agents: Vec<(String, Value)>,
     /// The asks each ask showed beside in its newest showing of several, the core's, in batch order (#1345).
     batches: HashMap<String, Vec<String>>,
+    landed: HashMap<String, u64>,
 }
 
 /// What a start says of the session it became (#1348): the approval ask of the work run it's part of, and the real
@@ -688,6 +693,7 @@ impl Table {
             return;
         }
         if let Some(handle) = about(event) {
+            self.rows.touch(handle);
             let reading = self.readings.entry(handle.to_owned()).or_default();
             let done = reading.done();
             reading.read(event, handle);
@@ -708,6 +714,9 @@ impl Table {
             }
         }
         let kind = event["kind"].as_str().unwrap_or_default();
+        if kind == "ask.created" {
+            self.rows.touch(&handle(event));
+        }
         if kind == "ask.created" && !self.readings.get(&handle(event)).is_some_and(Reading::done) {
             self.asks.push(event.clone());
         }
@@ -750,10 +759,26 @@ impl Table {
                 .flatten()
                 .filter_map(|item| item["ask"].as_str().map(str::to_owned))
                 .collect();
+            for ask in &asks {
+                self.rows.touch(ask);
+            }
             if asks.len() > 1 {
                 for ask in &asks {
                     self.batches.insert(ask.clone(), asks.clone());
                 }
+            }
+        }
+        if kind == "landing.made" && event["writer"] == "core" && event["data"]["step"] == "landed"
+        {
+            let claim = event["data"]["claim"].as_str().unwrap_or_default();
+            let made = self.sessions.iter().find(|(_, own)| {
+                own.claim
+                    .as_ref()
+                    .is_some_and(|(newest, _)| newest == claim)
+                    || own.verdicts.contains_key(claim)
+            });
+            if let (Some((session, _)), Some(at)) = (made, event["ts"].as_u64()) {
+                self.landed.insert(session.clone(), at);
             }
         }
         if kind == "start.started" {
@@ -782,9 +807,22 @@ impl Table {
                 let handed = |reading: &Reading| reading.closed == Some("ask.handed");
                 if data["listed"] == true && !self.readings.get(id).is_some_and(handed) {
                     let order = data["order"].as_str().unwrap_or_default().to_owned();
-                    self.rows.insert(id.to_owned(), (order, data.clone()));
+                    self.rows.set(id, order, data.clone());
                 } else {
                     self.rows.remove(id);
+                }
+            }
+        }
+        if ["approval.held", "approval.started", "approval.withdrawn"].contains(&kind)
+            && event["writer"] == "core"
+        {
+            if let Some(handle) = event["subject"].as_str() {
+                self.holds.retain(|(held, _)| held != handle);
+                if let Some(until) = (kind == "approval.held")
+                    .then(|| event["data"]["until"].as_u64())
+                    .flatten()
+                {
+                    self.holds.push((handle.to_owned(), until));
                 }
             }
         }
@@ -810,6 +848,9 @@ impl Table {
         if !self.sessions.contains_key(session) {
             self.order.push(session.to_owned());
         }
+        if event["writer"] == "hook" {
+            self.rows.touch(&format!("session:{session}"));
+        }
         self.sessions
             .entry(session.to_owned())
             .or_default()
@@ -825,12 +866,22 @@ impl Table {
         };
         for (at, row) in rows.iter().enumerate() {
             if let Some(id) = row["id"].as_str() {
-                table
-                    .rows
-                    .insert(id.to_owned(), (format!("{at:010}"), row.clone()));
+                table.rows.set(id, format!("{at:010}"), row.clone());
             }
         }
         table
+    }
+
+    pub fn moved(&self) -> (u64, u64) {
+        self.rows.moved()
+    }
+
+    pub fn moved_since(&self, at: (u64, u64)) -> Option<HashSet<&str>> {
+        self.rows.moved_since(at)
+    }
+
+    pub fn holds(&self) -> &[(String, u64)] {
+        &self.holds
     }
 
     /// Whether the record holds the list's rows (#1463), so every view reads them and not its own reading.
@@ -840,13 +891,15 @@ impl Table {
 
     /// The list's rows (#1463), in the list's one order: by each row's order key's bytes, then by ID.
     pub fn list(&self) -> Vec<&Value> {
-        let mut rows: Vec<(&String, &String, &Value)> = self
-            .rows
-            .iter()
-            .map(|(id, (order, row))| (order, id, row))
-            .collect();
-        rows.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
-        rows.into_iter().map(|(.., row)| row).collect()
+        self.rows.ids().filter_map(|id| self.row_of(id)).collect()
+    }
+
+    pub fn touch(&mut self, id: &str) {
+        self.rows.touch(id);
+    }
+
+    pub fn listed_ids(&self) -> impl Iterator<Item = &str> {
+        self.rows.ids()
     }
 
     /// The hub's count of a session's open asks (#2018): the list's ask rows that are its, where the hub built the
@@ -1024,6 +1077,15 @@ impl Table {
             .collect()
     }
 
+    pub fn open_ask(&self, handle: &str) -> Option<&Value> {
+        let id = handle.strip_prefix("ask:")?;
+        self.asks
+            .iter()
+            .rev()
+            .find(|ask| ask["id"].as_str().unwrap_or_default() == id)
+            .filter(|_| self.is_open(handle))
+    }
+
     /// The open asks, oldest first; of one session when `session` names one.
     pub fn open_asks(&self, session: Option<&str>) -> Vec<&Value> {
         self.asks
@@ -1071,6 +1133,10 @@ impl Table {
             .get(&handle(ask))
             .and_then(|reading| reading.deadline)
             .or_else(|| ask["data"]["deadline"].as_u64())
+    }
+
+    pub fn landed(&self, session: &str) -> Option<u64> {
+        self.landed.get(session).copied()
     }
 
     /// The failure of the session's newest run, when it failed (#1348).

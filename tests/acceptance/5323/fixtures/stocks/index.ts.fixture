@@ -1,0 +1,15 @@
+const strict = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+
+export default async function (deep: any): Promise<void> {
+  deep.registerAction('ext.stocks.send_summary', {
+    declares: 'send',
+    input: strict({ key: { type: 'string' }, to: { type: 'string' } }),
+    output: strict({ key: { type: 'string' } }),
+  }, async (input: { key: string; to: string }) => {
+    await deep.send({
+      kind: 'email', key: input.key, to: [input.to], subject: input.key,
+      body: `${input.key}: today's stocks summary`, host: 'api.mail.example', path: '/send',
+    });
+    return { output: { key: input.key }, report: { verified: true, checked: 'the mail provider answered the send' } };
+  });
+}

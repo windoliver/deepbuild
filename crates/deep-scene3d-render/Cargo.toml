@@ -13,6 +13,8 @@ rust-version = "1.95"
 # reversed Z with an infinite far plane; an object-ID target carries each item's pick ID; one
 # output pass applies the look's exposure and tone map and encodes sRGB into the slot.
 [dependencies]
+# #1635: every environment, and a six-face cube, read by the probe's one HDR decoder.
+deep-hdr = { path = "../deep-hdr" }
 # Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
 deep-fonts = { path = "../deep-fonts" }
 # A material operator's checked graph and the core's WGSL for it (#429).
@@ -211,3 +213,25 @@ path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
 [[test]]
 name = "acceptance_3527_redraft_ac1b_two_node_loop"
 path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
+
+# Issue #4429: the acceptance tests, written blind in tests/acceptance/4429 (README there).
+[[test]]
+name = "acceptance_4429_light_clip"
+path = "../../tests/acceptance/4429/light_clip.rs"
+
+[[test]]
+name = "acceptance_4429_static_orbit"
+path = "../../tests/acceptance/4429/static_orbit.rs"
+
+# Issue #4429: the blind redraft of criterion 2's static orbit, in tests/acceptance/4429-redraft-ac2-orbit (README there).
+[[test]]
+name = "acceptance_4429_redraft_ac2_orbit"
+path = "../../tests/acceptance/4429-redraft-ac2-orbit/orbit.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc"
+path = "../../tests/acceptance/1562/prepare_alloc.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc_twin"
+path = "../../tests/acceptance/1562/prepare_alloc_twin.rs"

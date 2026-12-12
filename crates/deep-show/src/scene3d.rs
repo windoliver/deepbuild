@@ -18,6 +18,7 @@ use deep_canvas_scene3d::scene::{evaluate_any, Labels, Scene};
 use deep_effects_render::frame::{effect_label, pass_ms, profiler, Effects, Shared, SPARKS};
 use deep_effects_render::look_ops::Finish;
 use deep_effects_render::scene::Staged;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::drawn::{Frame3, Post3};
 use deep_scene3d_render::exposure::{Kept, Reducer};
@@ -107,7 +108,13 @@ impl Shown {
 /// without its cutaway (Hub::shown3d draws that one).
 pub const AS_BOXES: &str = "visible_table_as_boxes";
 pub const BEFORE_CUTAWAY: &str = "visible_picks_before_cutaway";
-pub const PLANTED: [&str; 7] = [
+pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
+pub const NO_GPU: &str = "gpu_absent";
+pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
+pub const PLANTED: [&str; 10] = [
+    RAISES_VALIDATION,
+    NO_GPU,
+    ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
     AS_BOXES,
     "visible_px_from_box",
@@ -259,6 +266,15 @@ pub struct Frame3d {
     pub finish: Finish,
 }
 
+pub struct Layers {
+    pub size: [u32; 2],
+    pub toned: Vec<u8>,
+    pub color: Vec<u8>,
+    pub depth: Vec<u8>,
+    pub normal: Vec<u8>,
+    pub ids: Vec<u8>,
+}
+
 pub struct Gpu3 {
     gpu: Arc<Gpu>,
     touched: std::sync::atomic::AtomicBool,
@@ -281,7 +297,6 @@ pub struct Gpu3 {
     fills: Vec<deep_canvas::contributed::Sealed>,
     planted: Option<String>,
     /// #1561: Vello GPU and the compositor a drawn look's 2D frames draw through, on this GPU.
-    #[cfg(target_os = "macos")]
     pub(crate) frames2: Option<deep_groups_render::frame2::Frames2>,
 }
 
@@ -299,18 +314,17 @@ impl Gpu3 {
     }
 
     /// The app's GPU, or `None` where there is none to draw 3D on; it evaluates with the sealed
-    /// build's fills. `count_untested` is #3507's planted count.
+    /// build's fills. `wrong` holds #3507's planted count and #1562's kept tie ranks.
     pub fn open(
         sealed: &deep_canvas::registry::Sealed,
         planted: Option<String>,
-        count_untested: bool,
+        wrong: Planted,
     ) -> Option<Gpu3> {
+        if planted.as_deref() == Some(NO_GPU) {
+            return None;
+        }
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
-        let wrong = Planted {
-            shaded_count_skips_depth_test: count_untested,
-            ..Planted::default()
-        };
         let renderer = Renderer::new(&device, wrong);
         let fx = Arc::new(Mutex::new(Effects::new(
             Default::default(),
@@ -335,7 +349,6 @@ impl Gpu3 {
             outlines: sealed.outlines.clone(),
             fills: sealed.fills.clone(),
             planted,
-            #[cfg(target_os = "macos")]
             frames2: None,
         })
     }
@@ -365,6 +378,14 @@ impl Gpu3 {
         // The plain draw goes last even under readouts, so the ids, picks and light the renderer
         // keeps for `targets`, `picks` and `light` are the frame's own, not its labels'.
         let plain = self.offscreen(scene, look, true)?;
+        if self.planted.as_deref() == Some(RAISES_VALIDATION) {
+            drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(RAISES_VALIDATION),
+                size: 4,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+                mapped_at_creation: false,
+            }));
+        }
         let bytes = over.unwrap_or(plain);
         // #463: the look's operator finish, over the finished frame.
         let (mut bytes, _) = frame
@@ -375,11 +396,24 @@ impl Gpu3 {
         Some(bytes)
     }
 
+    pub fn raised(&self) -> Result<(), Unfit> {
+        match self.device.take_raised().into_iter().next() {
+            Some(r) => Err(Unfit {
+                code: r.kind,
+                path: String::new(),
+            }),
+            None => Ok(()),
+        }
+    }
+
     pub fn effect_pass(&mut self, frame: &Frame3d, id: &str) -> ItemPass {
         let Some(sp) = frame.staged.settings.sparks.iter().find(|s| s.item == id) else {
             return ItemPass::default();
         };
-        let label = sp.effect.as_deref().map_or(SPARKS, effect_label);
+        let label = sp
+            .effect
+            .as_deref()
+            .map_or_else(|| Arc::from(SPARKS), effect_label);
         let alone = |fx: &mut Effects| fx.settings.sparks.retain(|s| s.item == id);
         let counted = self.draw_edited(frame, |fx| {
             alone(fx);
@@ -399,7 +433,7 @@ impl Gpu3 {
             Some(pass_ms(&self.device, p))
         });
         lock().profiler = None;
-        let gpu_ms = timed.and_then(|ms| ms.get(label).copied());
+        let gpu_ms = timed.and_then(|ms| ms.get(&*label).copied());
         ItemPass { overdraw, gpu_ms }
     }
 
@@ -462,6 +496,23 @@ impl Gpu3 {
     pub fn draw_scene(&mut self, frame: &Frame3d, depth: bool) -> Option<(Vec<u8>, Targets)> {
         let bytes = self.draw(frame)?;
         Some((bytes, self.targets(frame.staged.scene.size, depth)?))
+    }
+
+    pub fn draw_layers(&mut self, mut frame: Frame3d) -> Option<Layers> {
+        frame.staged.want.normal = true;
+        let toned = self.draw(&frame)?;
+        let (r, d) = (&self.renderer, &self.device);
+        let normal = r.read_geometry_normal(d)?;
+        Some(Layers {
+            size: r.internal_size(frame.staged.scene.size),
+            toned,
+            color: r.read_pre_tone(d)?,
+            depth: r.read_depth(d)?,
+            normal: (normal.as_chunks::<16>().0.iter())
+                .flat_map(|p| p[..12].to_vec())
+                .collect(),
+            ids: r.read_ids(d)?,
+        })
     }
 
     /// The targets `scene`'s geometry leaves, drawn for them alone: its IDs, never its picture.
@@ -656,7 +707,7 @@ impl Gpu3 {
                 },
                 t.size(),
             );
-            t.create_view(&Default::default())
+            t.counted_view(&Default::default())
         };
         let source = upload(base);
         let inks: Vec<wgpu::TextureView> = covs.iter().map(|c| upload(c)).collect();
@@ -674,7 +725,7 @@ impl Gpu3 {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.printer.get_or_insert_with(|| Printer::new(d)).record(
             d,
@@ -748,6 +799,17 @@ pub fn scene_at(
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
 ) -> Result<Scene, Unfit> {
+    scene_reading(doc, t, palette, sealed, planted, None)
+}
+
+pub fn scene_reading(
+    doc: &Value,
+    t: i64,
+    palette: &Palette,
+    sealed: &deep_canvas::registry::Sealed,
+    planted: Option<&str>,
+    assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
+) -> Result<Scene, Unfit> {
     let mut doc = doc.clone();
     if doc.get("size").is_none() {
         doc["size"] = json!([640, 360]);
@@ -765,7 +827,7 @@ pub fn scene_at(
     }
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_any(&doc, t, &look, &mut Labels::new(), None, fills).map_err(|r| Unfit {
+    evaluate_any(&doc, t, &look, &mut Labels::new(), assets, fills).map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })
@@ -778,7 +840,13 @@ impl crate::hub::Hub<'_> {
                 Gpu3::open(
                     &self.startup.sealed,
                     self.scenario.module_planted.clone(),
-                    self.scenario.planted == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                    Planted {
+                        shaded_count_skips_depth_test: self.scenario.planted
+                            == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                        ties_rank_on_set_change: self.scenario.planted
+                            == Some(crate::hub::Planted::RenderBackKeepsFirstRanks),
+                        ..Planted::default()
+                    },
                 )
             })
             .as_mut()

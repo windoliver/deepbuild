@@ -1,0 +1,53 @@
+The base run of tests/acceptance/4264 at 1c55869618feab0f3be243530e77e1e0ed6185f5, on this Mac (macOS, arm64, not Windows),
+Node 26.14.0, after `npm ci --no-audit --no-fund --prefer-offline --ignore-scripts`, with the suite's files untracked beside
+the commit. No test of the suite ran at the base: the result is INCONCLUSIVE, not run. Home folders are written as ~.
+
+Run 1, with the repo's vitest.config.ts:
+
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/4264
+
+  The grant came after about 28 minutes; vitest then stopped before any test file loaded (exit 1):
+
+    failed to load config from ~/<worktree>/vitest.config.ts
+    ⎯⎯⎯⎯⎯⎯⎯ Startup Error ⎯⎯⎯⎯⎯⎯⎯⎯
+    Error: Build failed with 1 error:
+    [plugin externalize-deps]
+    Error: Failed to resolve entry for package "@deepbuild/config-eval". The package may have incorrect main/module/exports specified in its package.json.
+
+  vitest.config.ts reads scripts/lanes.mjs, which imports the built @deepbuild/config-eval; this fresh worktree had not run
+  `npm run build --workspaces`. That is this machine's state, not the suite's or the base's.
+
+Run 2, with a config that differs from vitest.config.ts only in not reading the lane lists (include tests/acceptance/4264,
+setupFiles tests/vitest-setup.ts), so no workspace build is needed:
+
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --config <tmp>/vitest.config.mjs --root ~/<worktree> --no-file-parallelism --testTimeout=600000 tests/acceptance/4264
+
+  It printed (exit 3):
+
+    INCONCLUSIVE no grant: no test grant came within 30 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+  It was not run bare.
+
+| Criterion | Test | Read |
+|---|---|---|
+| AC1 #4264.0945bed6 | on Windows, cargo test -p deep-show --no-run compiles | not run (INCONCLUSIVE) |
+| AC1 #4264.0945bed6 | on Windows, the golden store test runs and passes | not run (INCONCLUSIVE) |
+| AC1 #4264.0945bed6 | (wrong program) unix-store | not run (INCONCLUSIVE) |
+| AC1 #4264.0945bed6 | (wrong program) saved-anyway | not run (INCONCLUSIVE) |
+| AC2 #4264.e52f331b | on Windows, clippy passes | not run (INCONCLUSIVE) |
+| AC2 #4264.e52f331b | on Linux, in the builder container, clippy passes | not run (INCONCLUSIVE) |
+| AC2 #4264.e52f331b | (wrong program) mac-only-caller, Windows | not run (INCONCLUSIVE) |
+| AC2 #4264.e52f331b | (wrong program) mac-only-caller, Linux | not run (INCONCLUSIVE) |
+
+What the suite would read here, by its code and by probes run beside it (not the suite's run): every AC1 test and both AC2 Windows tests
+read BLOCKED at their first line (requireWindows: this machine runs darwin). For the Linux half, `docker info` answers
+aarch64 (this Mac's default Docker context), the builder tag the suite computes is deepbuild-headless-builder:6eff3bc035b8 (linux/amd64:
+b7a7a4b08f63), and that image is held here; inside it `cargo clippy --version` prints
+
+    error: 'cargo-clippy' is not installed for the toolchain '1.99.1-aarch64-unknown-linux-gnu'.
+
+so both Linux tests would read BLOCKED, naming the image's missing clippy. The rest of the container's setup was probed
+without clippy: the view of /src at /work resolves with cargo metadata --frozen to /work paths, and cargo fetch --frozen
+--target aarch64-unknown-linux-gnu prints FETCH OK from the copy of ~/.cargo/registry's index and cache. No cargo build or
+clippy of deep-show ran here; whether the base fails either half of AC2, and on what, is not known.

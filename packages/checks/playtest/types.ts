@@ -10,7 +10,18 @@ export interface LogicBot { program: string; reads?: string[]; plays: Record<str
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } };
+export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
+export interface RoamerParams {
+  cell_m: number;
+  band_m: number;
+  track?: string[];
+  round_steps?: number;
+  trap_rounds?: number;
+  kill_y: number;
+  bounds: { min: [number, number, number]; max: [number, number, number] };
+  report?: ('trapped' | 'unreached')[];
+}
 /** A model bot (#1048): a model reached through the plug-in's source picks a listed row every `every` steps (15 or more), within its budget. */
 export type ModelBot = { model: { provider: string; every?: number; budget?: { calls?: number; tokens?: number } } };
 /** What a replica's play runs: a policy, a logic bot or a first-party bot. */
@@ -20,9 +31,9 @@ export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | Mo
  * definition; `share` holds the share of its runs that reach each goal it names inside a band, and `expect: miss` a
  * goal none of its runs may reach.
  */
-export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'> };
+export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'>; laps?: Record<string, { best: [number, number]; share: [number, number] }> };
 
-export interface Goal { name: string; when: string; hold?: Span; each?: boolean }
+export interface Goal { name: string; when: string | { region: string; unit?: number } | { gates: string[]; laps?: number; unit?: number }; hold?: Span; each?: boolean }
 export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
@@ -73,6 +84,7 @@ export interface PlayAnswer {
   /** #556: each array the run asked `changes` for, at step 0 and at each step it differs from the step before. */
   changes?: Record<string, { step: number; value: unknown }[]>;
   access?: unknown;
+  roamer?: { nodes: [number, number, number][] } | null;
 }
 /** `deep.canvas.play`'s run. */
 export interface PlayRun {
@@ -87,6 +99,7 @@ export interface PlayRun {
   soak?: { every: number };
   /** #1048: a model bot's replies so far, `[step, action, a, b]`, each played when the piece lists it at that step. */
   rows?: number[][];
+  roam?: { from: number; round: number; toward?: number[] };
   access?: Record<string, unknown>;
 }
 export type Play = (piece: string, run: PlayRun) => Promise<PlayAnswer>;

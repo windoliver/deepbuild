@@ -15,11 +15,17 @@ fn bundled_families_only() {
         [
             "Caveat",
             "Inter",
-            "Inter Variable",
             "JetBrains Mono",
             "Noto Emoji",
             "Noto Sans Arabic",
+            "Noto Sans Bengali",
+            "Noto Sans Devanagari",
+            "Noto Sans Hebrew",
+            "Noto Sans KR",
             "Noto Sans SC",
+            "Noto Sans Tamil",
+            "Noto Sans Telugu",
+            "Noto Sans Thai",
             "STIX Two Math"
         ]
     );

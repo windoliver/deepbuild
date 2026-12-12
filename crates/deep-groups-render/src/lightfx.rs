@@ -14,6 +14,7 @@ use deep_canvas_marks::light::{Light, Plant, Point, MAX_LIGHTS};
 use deep_canvas_marks::path::{self, Verb};
 use deep_canvas_marks::scene::{self, Palette};
 use deep_canvas_marks::shadow::{self, Caster};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{Map, Value};
 
@@ -36,6 +37,7 @@ pub fn scene_plant(planted: Option<Planted>) -> Option<scene::Planted> {
 
 thread_local! {
     /// `--planted light_stale_list`: each lit group's light list as the frame before drew it.
+    // cache: entries one per lit group the planted list draws, bytes its light list each
     static BEFORE: RefCell<BTreeMap<String, Value>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -173,6 +175,30 @@ impl Cast {
     }
 }
 
+fn moved(light: &Arc<Light>, by: [f64; 2]) -> Arc<Light> {
+    if by == [0.0; 2] {
+        return Arc::clone(light);
+    }
+    let shift = |p: [f64; 2]| [p[0] + by[0], p[1] + by[1]];
+    let mut out = Light::clone(light);
+    out.lights.iter_mut().for_each(|l| l.at = shift(l.at));
+    let outlines = (out.occluders.outlines.iter())
+        .map(|verbs| {
+            (verbs.iter())
+                .map(|v| match *v {
+                    Verb::Move(p) => Verb::Move(shift(p)),
+                    Verb::Line(p) => Verb::Line(shift(p)),
+                    Verb::Quad(a, b) => Verb::Quad(shift(a), shift(b)),
+                    Verb::Cubic(a, b, c) => Verb::Cubic(shift(a), shift(b), shift(c)),
+                    Verb::Close => Verb::Close,
+                })
+                .collect()
+        })
+        .collect();
+    out.occluders = shadow::Occluders::new(outlines);
+    Arc::new(out)
+}
+
 /// `--planted shadow_bounding_boxes`: an outline's axis-aligned bounding box, as an outline.
 fn boxed(verbs: &[Verb]) -> Vec<Verb> {
     let points = path::flatten(verbs, path::tolerance(0));
@@ -229,7 +255,7 @@ fn page_texture(device: &Device, size: [u32; 2], texels: &[u8]) -> wgpu::Texture
         wgpu::util::TextureDataOrder::LayerMajor,
         texels,
     );
-    texture.create_view(&Default::default())
+    texture.counted_view(&Default::default())
 }
 
 impl LightFx {
@@ -313,7 +339,7 @@ impl LightFx {
         }
     }
 
-    /// `children` lit by `light` at `zoom` px a u over the px crop `rect` (`[x, y, w, h]`),
+    /// `children` lit by `light` at `zoom` px a u from the px `at` over the px crop `rect`,
     /// written into `into`, over `back` where it is given: what the layer drew before, a copy
     /// of `into`. `linear`: the layer composites in linear light; `bounds`: the children's, u.
     /// The light's planted program, if any, runs here too, and so does a planted shadow.
@@ -323,7 +349,7 @@ impl LightFx {
         device: &Device,
         light: &Arc<Light>,
         planted: Option<Planted>,
-        zoom: f64,
+        (zoom, at): (f64, [f64; 2]),
         linear: bool,
         children: &wgpu::TextureView,
         back: Option<&wgpu::TextureView>,
@@ -335,6 +361,9 @@ impl LightFx {
         if w == 0 || h == 0 {
             return;
         }
+        let by = at.map(|v| v / zoom);
+        let light = &moved(light, by);
+        let bounds = [bounds[0] + by[0], bounds[1] + by[1], bounds[2], bounds[3]];
         let kept = |c: &Cast| {
             let same = c.light.lights == light.lights && c.light.occluders == light.occluders;
             planted.is_none() && same && c.zoom == zoom
@@ -421,8 +450,8 @@ impl LightFx {
             b / zoom,
             c / zoom,
             d / zoom,
-            e,
-            f,
+            e - a * by[0] - c * by[1],
+            f - b * by[0] - d * by[1],
             turn[0],
             turn[1],
         ] {
@@ -476,7 +505,7 @@ impl LightFx {
         });
         let casts = cast.casters.iter().any(Option::is_some);
         self.cast = Some(cast);
-        let view = into.create_view(&Default::default());
+        let view = into.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -15,6 +15,7 @@ use deep_canvas::document::Issue;
 use deep_canvas::scope::{Event, Hit};
 use deep_canvas_input::rows::{self, Move, Row};
 use deep_logic::piece::Piece;
+use deep_logic::world::step_blocks::{host_as, Host};
 use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
 
@@ -187,6 +188,7 @@ pub struct LogicCall {
     pub prompts: Map<String, Value>,
     pub timings: bool,
     pub corpus: Option<(Option<String>, Value)>,
+    pub host: Option<Value>,
 }
 
 fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
@@ -208,6 +210,7 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         prompts: Map::new(),
         timings: false,
         corpus: Some((tree, c.get("web").cloned().unwrap_or(Value::Null))),
+        host: None,
     })
 }
 
@@ -230,6 +233,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         Some(v) => Some(
             [
                 "logic.determinism",
+                "logic.budget",
                 "logic.tuning",
                 "prompt.agree",
                 "input.replay",
@@ -268,6 +272,10 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         Some(v) if v.as_str() == Some("web") => Some(c.get("web").cloned()),
         Some(_) => return None,
     };
+    let hosted: Map<String, Value> = ["threads", "item_order"]
+        .into_iter()
+        .filter_map(|k| Some((k.to_string(), c.get(k)?.clone())))
+        .collect();
     Some(LogicCall {
         doc: c.get("doc")?.as_str()?.to_string(),
         steps,
@@ -285,6 +293,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
         timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
         corpus: None,
+        host: (!hosted.is_empty()).then_some(Value::Object(hosted)),
     })
 }
 
@@ -417,8 +426,15 @@ fn step_rows(
         };
         let mut step = step_row(world, rec, piece, k);
         if full {
-            for f in ["fuel", "service_ns", "mirror_ns"] {
+            for f in ["fuel", "service_ns", "mirror_ns", "query_ns"] {
                 step[f] = json!(field(f));
+            }
+            let read: Map<String, Value> = (field("world_hashes").into_values())
+                .filter_map(|h| h.as_object().cloned())
+                .flatten()
+                .collect();
+            if !read.is_empty() {
+                step["world_hashes"] = json!(read);
             }
             if let Some(r) = rec.regions.as_ref() {
                 step["regions"] = json!(r.get(&k).cloned().unwrap_or_default());
@@ -1009,6 +1025,12 @@ impl Hub<'_> {
             // #1164's restore and check twins, named by the scenario.
             ..self.scenario.logic_planted.unwrap_or_default()
         };
+        if let Some(line) = &l.host {
+            match Host::of(line, piece.class) {
+                Ok(h) => host_as(Some(h)),
+                Err(what) => return json!({"code": "bad_input", "what": what}),
+            }
+        }
         let mut rec = Record::default();
         rec.regions = l.regions.then(Default::default);
         let mut world = match World::new(
@@ -1020,12 +1042,16 @@ impl Hub<'_> {
             None,
         ) {
             Ok(w) => w,
-            Err(e) => return e,
+            Err(e) => {
+                host_as(None);
+                return e;
+            }
         };
         if l.saves_dir.is_some() {
             world.held = Some(Vec::new());
         }
         let (mut steps, trap) = step_rows(&mut world, &mut rec, &piece, l.steps, true);
+        host_as(None);
         for step in steps.iter_mut().filter(|_| l.timings) {
             step["fill_ns"] = json!(fill_ns(&rec, step));
         }
@@ -1078,6 +1104,9 @@ impl Hub<'_> {
         if l.check == Some("logic.tuning") {
             out["check"] = self.tuning_check(&form, &read, &piece, &entries, l.steps);
         }
+        if l.check == Some("logic.budget") {
+            out["check"] = self.budget_check(&l.doc, &piece, &rec, planted);
+        }
         if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
             out["check"] = against_web(&steps, web.as_ref(), &piece);
             return out;
@@ -1115,6 +1144,31 @@ impl Hub<'_> {
                 json!({"kind": "logic.determinism", "verdict": verdict, "failures": failures});
         }
         out
+    }
+
+    fn budget_check(
+        &self,
+        doc: &str,
+        piece: &Piece,
+        rec: &Record,
+        planted: deep_logic::Planted,
+    ) -> Value {
+        let mut check = deep_logic::budget::budget(piece, rec, 0.5, &["app".into()], planted);
+        if self.scenario.module_planted.as_deref() == Some(crate::packs::PLANTED[5]) {
+            let revision = self.query_revision(doc, None);
+            let expansions = revision.as_ref().map_or(&[][..], |r| &r.expansions[..]);
+            let derived = |f: &Value| {
+                let item = f["item"].as_str().unwrap_or_default();
+                expansions.iter().any(|e| e.derived.contains_key(item))
+            };
+            if let Some(failures) = check["failures"].as_array_mut() {
+                failures.retain(|f| !derived(f));
+                if failures.is_empty() {
+                    check["verdict"] = json!("PASS");
+                }
+            }
+        }
+        check
     }
 
     /// A run's step hashes against the record of the first run on the same track, kept when there

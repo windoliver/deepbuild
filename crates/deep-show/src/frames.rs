@@ -22,7 +22,7 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
-#[cfg(target_os = "macos")]
+pub(crate) mod disclosure;
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
@@ -145,10 +145,10 @@ impl<'a> Hub<'a> {
         let mut passes = Map::new();
         let mut costs = Map::new();
         let mut cost = |name: &str, module: &str| {
-            let terms = reference.terms.get(name).copied().unwrap_or_default();
+            let terms = reference.listed(name).unwrap_or_else(|| json!({}));
             costs.insert(
                 name.to_string(),
-                json!({"module": module, "terms": terms.to_json(), "fingerprint": reference.fingerprint,
+                json!({"module": module, "terms": terms, "fingerprint": reference.fingerprint,
                        "benchmark": {"task": "canvas-costs", "case": name}}),
             );
         };
@@ -224,7 +224,7 @@ impl<'a> Hub<'a> {
         frames: bool,
         readings: Option<&BTreeMap<String, Value>>,
     ) -> (Vec<OpIssue>, Option<Painted>) {
-        let mut base = self.new_session();
+        let mut base = self.new_session(doc);
         if let Some(r) = readings {
             base.set_readings(r.clone());
         }
@@ -236,6 +236,10 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
+        self.renderer.videos = match self.sessions.get(doc)?.document().cloned() {
+            Some(document) => self.videos_at(&document, t, true).1,
+            None => Default::default(),
+        };
         let session = self.sessions.get_mut(doc)?;
         let view = session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
@@ -390,6 +394,7 @@ impl<'a> Hub<'a> {
         }
         let targets = session.targets(&self.sched);
         let scratch;
+        let evaluations = deep_canvas_motion::program::evaluated();
         let started = Instant::now();
         let evaluated: &DocSession = if e.clean {
             scratch = session.clean(&mut self.sched, t, &view, perturb.flatten());
@@ -399,6 +404,7 @@ impl<'a> Hub<'a> {
             session
         };
         let frame_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let evaluations = deep_canvas_motion::program::evaluated() - evaluations;
         let mut nodes: Vec<Value> = evaluated
             .nodes(&self.sched)
             .into_iter()
@@ -436,6 +442,7 @@ impl<'a> Hub<'a> {
             "threads": evaluated.threads(),
             "frame_ms": frame_ms,
             "nodes": nodes,
+            "evaluations": evaluations,
             "targets": targets.iter().map(|t| json!({"target": t.name(), "term": t.term()})).collect::<Vec<_>>(),
             "steps": report.steps.iter().map(|s| json!({"module": s.module, "t": s.t, "count": s.count, "read": s.read})).collect::<Vec<_>>(),
             "issues": report.issues.iter().map(issue_json).collect::<Vec<_>>(),
@@ -456,6 +463,10 @@ impl<'a> Hub<'a> {
             ];
             list.extend(raised.iter().flatten().map(|i| i.to_json()));
             list.extend(deep_canvas_input::actions::raised_at(doc, t));
+        }
+        let readings = number_readings(&mut self.shown_before, &e.doc, evaluated.document(), &view);
+        if !readings.is_empty() {
+            reply["readings"] = json!(readings);
         }
         if !e.arrays.is_empty() {
             // #497: each named array as this frame read it.
@@ -546,13 +557,12 @@ impl<'a> Hub<'a> {
             }
         }
         if e.texts {
-            reply["texts"] = Value::Object(
-                drawing
-                    .as_ref()
-                    .and_then(|d| d.drawing.as_deref())
-                    .map(crate::film_audit::drawn_texts)
-                    .unwrap_or_default(),
-            );
+            let mut texts = (drawing.as_ref())
+                .and_then(|d| d.drawing.as_deref())
+                .map(crate::film_audit::drawn_texts)
+                .unwrap_or_default();
+            texts.extend(self.disclosed_texts(document.as_ref(), t));
+            reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
         if e.shown {
@@ -588,7 +598,7 @@ impl<'a> Hub<'a> {
                     .film_png(&drawing, e.size, sides, doc)
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
                 _ => self
-                    .canonical_png(&drawing, e.size)
+                    .canonical_png(&drawing, document.as_ref().unwrap_or(&Value::Null), e.size)
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
@@ -629,18 +639,20 @@ impl<'a> Hub<'a> {
     pub(crate) fn canonical_png(
         &mut self,
         drawing: &Painted,
+        doc: &Value,
         size: Option<[u16; 2]>,
     ) -> Result<(String, Drawn, [u16; 2]), Unfit> {
-        let (rgba, drawn, size) = self.canonical_rgba(drawing, size, true)?;
+        let (rgba, drawn, size) = self.canonical_rgba(drawing, doc, size, true)?;
         Ok((self.put_png(rgba, size)?, drawn, size))
     }
 
     /// #501: the raster [`Hub::canonical_png`] stores, straight RGBA rows top-down: over the
-    /// look's ground when `opaque`, over nothing otherwise (an export with alpha). A still and an
-    /// export frame are this one function, so each equals the live frame.
+    /// look's ground or paper when `opaque`, else over nothing (an export with alpha). A still
+    /// and an export frame are this one function, so each equals the live frame.
     pub(crate) fn canonical_rgba(
         &mut self,
         drawing: &Painted,
+        doc: &Value,
         size: Option<[u16; 2]>,
         opaque: bool,
     ) -> Result<(Vec<u8>, Drawn, [u16; 2]), Unfit> {
@@ -648,13 +660,11 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
+        let ground = self.ground_of(doc, &drawn, drawing.camera, size, opaque)?;
         let rgba = if self.renderer.caption.is_some() {
             // #502: the caption layer draws over every item and under the status marks.
-            let mut rgba = self.renderer.raster(
-                &drawn.part(drawn.view, true, false),
-                size,
-                self.ground(opaque),
-            );
+            let items = drawn.part(drawn.view, true, false);
+            let mut rgba = ground.raster(&mut self.renderer, &items, size);
             self.caption_over(&mut rgba, size);
             let status = self
                 .renderer
@@ -662,14 +672,9 @@ impl<'a> Hub<'a> {
             snapshot::over(&mut rgba, &status);
             rgba
         } else {
-            self.renderer.raster(&drawn, size, self.ground(opaque))
+            ground.raster(&mut self.renderer, &drawn, size)
         };
         Ok((rgba, drawn, size))
-    }
-
-    /// The look's ground, when the frame is opaque.
-    fn ground(&self, opaque: bool) -> Option<[u8; 3]> {
-        opaque.then(|| self.look.light.get("ground").copied().unwrap_or([255; 3]))
     }
 
     /// A PNG of `rgba` in the evidence store, its SHA-256; a store that takes no write is unfit.
@@ -710,7 +715,6 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-        let ground = self.ground(opaque);
         // #466: a dip's color is a look role, ink unless it names another.
         let role = match &sides.mix {
             Some(crate::film::Mix::Dip { role, .. }) => role.as_str(),
@@ -733,7 +737,14 @@ impl<'a> Hub<'a> {
                 Some((t, def)) => self.print_part(&def, doc, &part, size, t)?,
                 None => None,
             };
-            let mut rgba = printed.unwrap_or_else(|| self.renderer.raster(&part, size, ground));
+            let mut rgba = match printed {
+                Some(rgba) => rgba,
+                None => {
+                    let camera = drawn2d::pose_view(&side.pose, frame);
+                    let ground = self.ground_of(doc, &drawn, Some(camera), size, opaque)?;
+                    ground.raster(&mut self.renderer, &part, size)
+                }
+            };
             if let Some(map) = side.look.as_deref().and_then(|l| self.tone_of(doc, l)) {
                 crate::film::finish(&mut rgba, map);
             }
@@ -831,6 +842,7 @@ impl<'a> Hub<'a> {
         let mut out = Vec::with_capacity(f.count);
         let mut revised_now = false;
         let mut seen = BTreeMap::new();
+        let mut readings = Vec::new();
         // #553: the net module works in a frame only for a piece with a net item.
         let mut net = self.has_net(&f.doc);
         let reported = self.planted(crate::hub::Planted::FramesReportNodesInUiMs);
@@ -865,7 +877,7 @@ impl<'a> Hub<'a> {
             let Some(session) = self.sessions.get_mut(&f.doc) else {
                 break;
             };
-            let view = session_view(session, &Map::new());
+            let view = session_view(session, &f.view);
             let mapping = thread_cpu_ns();
             let before = f
                 .timings
@@ -939,7 +951,15 @@ impl<'a> Hub<'a> {
                     {
                         Some(hash.clone())
                     }
-                    (None, _, Some(d)) => self.canonical_png(d, None).ok().map(|(sha, _, _)| sha),
+                    (None, _, Some(d)) => {
+                        let doc = self.sessions[&f.doc]
+                            .document()
+                            .cloned()
+                            .unwrap_or_default();
+                        self.canonical_png(d, &doc, None)
+                            .ok()
+                            .map(|(sha, _, _)| sha)
+                    }
                     (None, _, None) => None,
                 };
                 if let Some(hash) = &hash {
@@ -949,6 +969,12 @@ impl<'a> Hub<'a> {
             }
             frame["ui_ms"] = json!(ui as f64 / 1e6);
             out.push(frame);
+            readings.extend(number_readings(
+                &mut self.shown_before,
+                &f.doc,
+                self.sessions[&f.doc].document(),
+                &view,
+            ));
         }
         // #857: each background job's frames from its start to this reply.
         let background: Vec<Value> = self
@@ -963,7 +989,8 @@ impl<'a> Hub<'a> {
             })
             .collect();
         let threads = self.sessions.get(&f.doc).map(|s| s.threads());
-        let mut reply = json!({"threads": threads, "frames": out, "background": background});
+        let mut reply = json!({"threads": threads, "frames": out, "background": background,
+                               "readings": readings});
         if !revised.is_null() {
             reply["revised"] = revised;
         }
@@ -995,6 +1022,7 @@ impl<'a> Hub<'a> {
             size: None,
             include: Vec::new(),
             check: false,
+            dry_run: false,
             claim: None,
         })))
     }
@@ -1002,9 +1030,7 @@ impl<'a> Hub<'a> {
     /// #856: the shaped-run cache's runs of `text`: the times this process shaped each one's key,
     /// and the documents whose current revision draws it, each evaluated at its frame.
     pub fn shaped_runs(&mut self, text: &str) -> Value {
-        for shaping in deep_text::cache::take_log() {
-            *self.shapings.entry(shaping.key).or_default() += 1;
-        }
+        self.count_shapings();
         let mut drawn: Vec<(String, Arc<deep_text::Shaped>)> = Vec::new();
         for (doc, session) in self.sessions.iter_mut() {
             let view = session_view(session, &Map::new());
@@ -1079,7 +1105,7 @@ impl<'a> Hub<'a> {
     /// A new batch of a document's source: each column hashed once as it arrives.
     pub fn batch(&mut self, doc: &str, source: &str, columns: &BTreeMap<String, Vec<u8>>) -> Value {
         if !self.sessions.contains_key(doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&Value::Null);
             self.sessions.insert(doc.to_string(), fresh);
         }
         let session = self.sessions.get_mut(doc).expect("made above");
@@ -1127,6 +1153,43 @@ fn shape_ahead(document: &Value) -> Vec<Pending> {
         }
     }
     out
+}
+
+fn number_readings(
+    shown_before: &mut BTreeMap<String, crate::played::ShownBefore>,
+    doc: &str,
+    document: Option<&Value>,
+    view: &[Value; 6],
+) -> Vec<Value> {
+    let locale = view[deep_canvas::schedule::LOCALE].as_str().unwrap_or("en");
+    let before = shown_before.entry(doc.to_string()).or_default();
+    if before.number_locales.contains(locale) {
+        return Vec::new();
+    }
+    let Some(read) =
+        document.and_then(|d| deep_canvas_marks::scene::number_marks::view_readings(d, locale))
+    else {
+        return Vec::new();
+    };
+    before.number_locales.insert(locale.to_string());
+    read.iter()
+        .map(|i| {
+            let mut r = json!({"reading": i.code});
+            for (k, v) in i.actual.as_object().into_iter().flatten() {
+                r[k] = v.clone();
+            }
+            r
+        })
+        .collect()
+}
+
+pub(crate) fn view_of(c: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let view = match c.get("view") {
+        None => Map::new(),
+        Some(v) => v.as_object()?.clone(),
+    };
+    let known = |k: &String| k == "locale" || k == "reduced_motion";
+    view.keys().all(known).then_some(view)
 }
 
 /// The view a frame reads: the session's current revision's defaults, with the call's locale

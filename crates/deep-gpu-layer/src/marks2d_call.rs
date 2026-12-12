@@ -11,8 +11,10 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate as evaluate3, Labels, Scene};
 use deep_effects_render::frame::Settings;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::ring::Mark as RingMark;
+use deep_gpu::stamps::Stamps;
 use deep_gpu::surface::Path;
 use deep_marks_render::gpu::{self, Options, Vello2d, MASK_LAYERS, RENDERER, SHADERS, VELLO_GPU};
 use deep_marks_render::layer;
@@ -200,7 +202,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     };
     Ok(Evaluated {
         size,
-        guard: guard.map(|s| status::guard_of(&s, s.min_distance, Mode::Line)),
+        guard: guard.map(|s| status::guard_of(&s, "light", s.min_distance, Mode::Line)),
         packs: Arc::new(packs_of(call)?),
         clock: Clock::of(&doc, t),
         doc,
@@ -643,31 +645,11 @@ fn frames2d_on(
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    let view = target.create_view(&Default::default());
+    let view = target.counted_view(&Default::default());
     let period = device.timestamps.period_ns.map(f64::from);
-    let query = period.map(|_| {
-        let set = d.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("frames2d"),
-            ty: wgpu::QueryType::Timestamp,
-            count: 2,
-        });
-        let buffer = |usage| {
-            d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("frames2d"),
-                size: 16,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        use wgpu::BufferUsages as B;
-        (
-            set,
-            buffer(B::QUERY_RESOLVE | B::COPY_SRC),
-            buffer(B::MAP_READ | B::COPY_DST),
-        )
-    });
+    let query = period.map(|_| Stamps::new(d, "frames2d", 2));
     let mut vello = Vello2d::new(d, format);
-    vello.time_frames(query.as_ref().map(|(set, ..)| set.clone()));
+    vello.time_frames(query.as_ref().map(|q| q.set.clone()));
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     alloc::core_thread();
     let mut rows = Vec::with_capacity(frames as usize);
@@ -692,33 +674,10 @@ fn frames2d_on(
         drawn?;
         alloc::outside(|| device.queue.submit([encoder.finish()]));
         deep_gpu::memory::drain(device);
-        if let Some((set, resolve, read, ..)) = &query {
-            alloc::outside(|| {
-                let mut encoder = d.create_command_encoder(&Default::default());
-                encoder.resolve_query_set(set, 0..2, resolve, 0);
-                encoder.copy_buffer_to_buffer(resolve, 0, read, 0, 16);
-                device.queue.submit([encoder.finish()]);
-            });
-        }
-        let gpu_ms = match (&query, period) {
-            (Some((.., read)), Some(period)) => {
-                let slice = read.slice(..);
-                slice.map_async(wgpu::MapMode::Read, |_| {});
-                let _ = deep_gpu::wait::poll(d, "frames2d");
-                let ms = match slice.get_mapped_range() {
-                    Ok(data) => {
-                        let tick = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap_or([0; 8]));
-                        let (a, b) = (tick(&data[..8]), tick(&data[8..16]));
-                        if b > a {
-                            (b - a) as f64 * period / 1e6
-                        } else {
-                            f64::NAN
-                        }
-                    }
-                    Err(_) => f64::NAN,
-                };
-                read.unmap();
-                ms
+        let read = |q: &Stamps| alloc::outside(|| q.spans(d, &device.queue, 1, "frames2d"));
+        let gpu_ms = match (query.as_ref().and_then(read), period) {
+            (Some(spans), Some(period)) => {
+                spans[0].map_or(f64::NAN, |[a, b]| (b - a) as f64 * period / 1e6)
             }
             _ => {
                 let _ = deep_gpu::wait::poll(d, "frames2d");

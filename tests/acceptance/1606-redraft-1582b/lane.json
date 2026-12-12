@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts its own hubs, which run deep-hook from their checkout's target/, and installs the chat channel plug-in in the platform sandbox" }

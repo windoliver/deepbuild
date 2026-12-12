@@ -118,6 +118,7 @@ pub enum Planted {
     CastAnswersLate,
     /// #213: the logic module writes services' results after the checkpoint that follows a step.
     ResultsAfterCheckpoint,
+    QuerySyncReadsLive,
     /// #189: a save whose runtime digest alone differs opens straight, its world's backend bytes
     /// loaded into this build's world, with no re-derivation.
     RestoreLoadsOldWorld,
@@ -132,6 +133,7 @@ pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
         "output_keeps_previous_columns" => Planted::PreviousColumns,
         "cast_answers_after_next_step" => Planted::CastAnswersLate,
         "results_after_checkpoint" => Planted::ResultsAfterCheckpoint,
+        "query_sync_reads_live" => Planted::QuerySyncReadsLive,
         _ => return None,
     }))
 }
@@ -173,8 +175,14 @@ pub(crate) type Posed = (String, World, Vec<(String, ([f64; 3], [f64; 4]))>);
 /// #1919: each world `form` lists, baked in its scene up to `t` flicks, with each body's pose at
 /// `t` by Physics output's rule, so the physics shapes mode draws the frame the physics module
 /// evaluates; or what refuses a world, naming it.
-pub(crate) fn poses_at(form: &Value, t: i64) -> Result<Vec<Posed>, Value> {
+pub(crate) fn poses_at(
+    form: &Value,
+    t: i64,
+    evidence: &std::path::Path,
+) -> Result<Vec<Posed>, Value> {
     let run = Run::new(None).expect("the unplanted runner");
+    let read = |sha: &str| deep_physics_rapier::source::stored(evidence, sha);
+    let form = &*deep_physics_rapier::source::sourced(form, &read);
     let mut out = Vec::new();
     for (id, doc) in form
         .get("worlds")
@@ -183,8 +191,11 @@ pub(crate) fn poses_at(form: &Value, t: i64) -> Result<Vec<Posed>, Value> {
         .flatten()
     {
         let refuse = |what: Value| json!({"code": "physics_refused", "world": id, "what": what});
-        let w = check(doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-            .map_err(|e| refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>())))?;
+        let whats = |e: Vec<deep_canvas_physics::doc::Refusal>| {
+            refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>()))
+        };
+        let doc = &deep_physics_rapier::bound::expand(Some(form), doc).map_err(whats)?;
+        let w = check(doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE).map_err(whats)?;
         let step = step_flicks(&w);
         let call =
             json!({"call": "bake", "scene": form, "world": id, "steps": t.max(0) / step + 1});
@@ -206,6 +217,7 @@ pub(crate) fn poses_at(form: &Value, t: i64) -> Result<Vec<Posed>, Value> {
     Ok(out)
 }
 
+// fixed: the module --register-first names, set at start
 static REGISTER_FIRST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 pub(crate) fn register_first(args: &[String]) -> Vec<String> {
@@ -646,13 +658,21 @@ impl Hub<'_> {
     /// them (programs not yet inlined), kept by the form's hash so each played form of a page's
     /// listing bakes once however many times its rest, key and frame ask.
     pub(crate) fn baked_once(&self, form: &Value) -> Option<Value> {
+        use deep_canvas::gauge::{Gauge, Kept, Place};
         use std::cell::RefCell;
-        use std::collections::HashMap;
+        static GAUGE: Gauge = Gauge::new("BAKED", Place::Heap, 64, 67_108_864);
         thread_local! {
-            static BAKED: RefCell<HashMap<String, Option<Value>>> = RefCell::new(HashMap::new());
+            // cache: entries 64, bytes 67_108_864
+            static BAKED: RefCell<Kept<String, Option<Value>>> = RefCell::new(Kept::new(&GAUGE));
         }
-        let key = deep_canvas::canon::sha256_hex(form.to_string().as_bytes());
-        if let Some(hit) = BAKED.with(|b| b.borrow().get(&key).cloned()) {
+        let text = form.to_string();
+        let key = deep_canvas::canon::sha256_hex(text.as_bytes());
+        let hit = BAKED.with(|b| {
+            let mut b = b.borrow_mut();
+            b.turn();
+            b.get(&key).cloned()
+        });
+        if let Some(hit) = hit {
             return hit;
         }
         let mut out = form.clone();
@@ -661,7 +681,12 @@ impl Hub<'_> {
             .inline_occurrences(&mut out, &track)
             .is_ok()
             .then_some(out);
-        BAKED.with(|b| b.borrow_mut().insert(key, baked.clone()));
+        let bytes = baked.as_ref().map_or(0, |b| b.to_string().len()) + key.len();
+        BAKED.with(|b| {
+            let mut b = b.borrow_mut();
+            b.insert(key, baked.clone(), bytes as u64);
+            b.evict();
+        });
         baked
     }
 

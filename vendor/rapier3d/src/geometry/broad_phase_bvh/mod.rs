@@ -177,6 +177,11 @@ impl BroadPhaseBvh {
     /// length unit (see [`Self::adaptive_change_detection_margin`]).
     const ADAPTIVE_CHANGE_DETECTION_CAP: Real = 0.25;
 
+    /// DeepBuild patch (windoliver/deepbuild#5184): the update frame now, and the frame each pair was found at, which a filtered rollback checkpoint reads to tell the pair set unchanged.
+    pub fn pair_frames(&self) -> (u32, impl ExactSizeIterator<Item = u32> + '_) {
+        (self.frame_index, self.pairs.values().copied())
+    }
+
     /// Initializes a new empty broad-phase.
     pub fn new() -> Self {
         Self::default()
@@ -198,6 +203,11 @@ impl BroadPhaseBvh {
         } else {
             Self::CHANGE_DETECTION_FACTOR * params.length_unit
         }
+    }
+
+    /// DeepBuild patch (windoliver/deepbuild#4039): the pair lists a filtered rollback checkpoint compares.
+    pub fn pair_adjacency(&self) -> &[(u32, Vec<ColliderHandle>)] {
+        self.pair_adjacency.entries()
     }
 
     /// Initializes a new empty broad-phase with the specified strategy for incremental
@@ -226,6 +236,11 @@ impl BroadPhaseBvh {
     pub(crate) fn finish_deferred_optimize(&mut self, task: DeferredBvhOptimize) {
         self.tree = task.tree;
         self.workspace = task.workspace;
+    }
+
+    /// DeepBuild patch (windoliver/deepbuild#4039): the tree, whose leaf slots a filtered rollback checkpoint compares.
+    pub fn tree(&self) -> &Bvh {
+        &self.tree
     }
 
     /// Sets the AABB associated to the given collider.

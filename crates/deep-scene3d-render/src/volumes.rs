@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::sky::Fog;
 use deep_canvas_scene3d::volume::{Cloud, Froxels, Kind, Shape, Volume, MOST};
-use deep_gpu::counted::Written;
+use deep_gpu::counted::{CountedView as _, Written};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -17,13 +17,19 @@ const NAMES: [&str; 4] = [
     "scene3d.cloud_march",
     VOLUME_PASS,
 ];
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 5] = [
     "froxel_jitter_by_frame_count",
     "froxel_nearest_cell",
     "froxel_nearest_slice",
+    "data_fallback_draws_nothing",
+    "data_key_leaves_out_slices",
 ];
+// wide-target: the lookup takes a slice's spread as m.y / m.z - centre²; a half float rounds m.x, m.y
+// and m.z by up to 4.9e-4 each, so near a slice's far edge that difference moves by up to 2.9e-3, twice one
+// piece's own spread of 1 / 768, and a band of light behind a surface spreads in front of it (#478's
+// partition, ADR 0082 on the fog slice lookup)
 const CELLS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-const READ: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+const READ: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const FOG: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SUM: &str = include_str!("froxel_sum.wgsl");
 
@@ -32,6 +38,8 @@ pub struct Planted {
     pub jitter_by_frames: bool,
     pub nearest_cell: bool,
     pub nearest_slice: bool,
+    pub slices_draw_nothing: bool,
+    pub key_leaves_out_slices: bool,
 }
 
 impl Planted {
@@ -40,6 +48,8 @@ impl Planted {
             jitter_by_frames: name == PLANTED[0],
             nearest_cell: name == PLANTED[1],
             nearest_slice: name == PLANTED[2],
+            slices_draw_nothing: name == PLANTED[3],
+            key_leaves_out_slices: name == PLANTED[4],
         }
     }
 
@@ -137,7 +147,11 @@ fn plan(scene: &Scene, off: bool) -> Plan<'_> {
     }
 }
 
-fn key(scene: &Scene, plan: &Plan, march: bool) -> Key {
+fn sliced(v: &Volume) -> bool {
+    matches!(&v.kind, Kind::Data(d) if d.values.is_some() && !d.slice_planes.is_empty())
+}
+
+fn key(scene: &Scene, plan: &Plan, march: bool, planted: Planted) -> Key {
     let fog = if plan.grid.is_some() {
         "froxels"
     } else if sky_fog(scene) {
@@ -149,17 +163,23 @@ fn key(scene: &Scene, plan: &Plan, march: bool) -> Key {
         .media
         .items
         .iter()
-        .map(|v| {
+        .filter_map(|v| {
             let drawn = plan.fogs.iter().any(|f| f.id == v.id)
+                || (plan.on && matches!(&v.kind, Kind::Data(d) if d.values.is_some()))
                 || plan
                     .cloud
                     .is_some_and(|c| matches!(&v.kind, Kind::Cloud(x) if std::ptr::eq(x, c)));
             let shown = if drawn {
                 "volume".to_string()
+            } else if sliced(v) {
+                if planted.key_leaves_out_slices {
+                    return None;
+                }
+                "slices".to_string()
             } else {
                 v.fallback.clone().unwrap_or_else(|| "none".into())
             };
-            (v.id.clone(), shown)
+            Some((v.id.clone(), shown))
         })
         .collect();
     Key {
@@ -431,7 +451,7 @@ impl Pass {
             wgpu::TextureFormat::Depth32Float,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         Pass {
             own_layout,
             out_layout,
@@ -500,7 +520,7 @@ impl Pass {
                     CELLS,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 )
-                .create_view(&Default::default())
+                .counted_view(&Default::default())
             };
             let (view, moments) = (made(), made());
             let sum_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -611,7 +631,7 @@ impl Pass {
                 CELLS,
                 read,
             )
-            .create_view(&Default::default());
+            .counted_view(&Default::default());
             let out_texture = |format| {
                 let t = texture2d(
                     d,
@@ -620,7 +640,7 @@ impl Pass {
                     format,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let v = t.create_view(&Default::default());
+                let v = t.counted_view(&Default::default());
                 (t, v)
             };
             let (shafts, shafts_view) = out_texture(READ);
@@ -719,7 +739,7 @@ impl Pass {
 
     pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
-        crate::read_level(device, &t.shafts, 0, t.size, 16)
+        crate::read_half(device, &t.shafts, t.size)
     }
 
     pub fn fog_points(
@@ -810,7 +830,24 @@ impl crate::Renderer {
         if let (true, Some(v)) = (plan.on, self.volumer.as_mut()) {
             v.prepare(device, scene, plan, self.planted.volumes, self.origin);
         }
-        self.counts.volumes = key(scene, plan, self.shafting);
+        let planted = self.planted.volumes;
+        let data: Vec<_> = (crate::data_volume::drawn(scene).into_iter())
+            .filter(|(v, _)| plan.on || (sliced(v) && !planted.slices_draw_nothing))
+            .collect();
+        if !data.is_empty() && self.data_volumer.is_none() {
+            self.data_volumer = Some(Box::new(crate::data_volume::Pass::new(
+                device,
+                &self.scene_module,
+                &self.frame_layout,
+                &self.lights_layout,
+            )));
+            self.compiled += 1;
+            self.names.push(crate::data_volume::DATA_PASS);
+        }
+        if let Some(v) = self.data_volumer.as_mut() {
+            v.prepare(device, &data, !plan.on, self.planted.data_volume);
+        }
+        self.counts.volumes = key(scene, plan, self.shafting, planted);
     }
 
     pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Job)> {
@@ -837,6 +874,29 @@ impl crate::Renderer {
             band(encoder);
         });
         Some((FROXEL_PASS.into(), both))
+    }
+
+    pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
+        if self.froxel_region.is_some() {
+            return self.volumer.as_ref()?.read_shafts(device);
+        }
+        self.shafter
+            .as_ref()
+            .filter(|_| self.shafting)?
+            .read(device)
+    }
+
+    pub(crate) fn data_volume_job(&mut self, device: &Device) -> Option<(String, Job)> {
+        let t = self.targets.as_ref()?;
+        let v = self.data_volumer.as_mut()?;
+        let job = v.job(
+            device,
+            &t.depth_view,
+            &t.linear_view,
+            &self.frame_bind,
+            &self.lights_bind,
+        )?;
+        Some((crate::data_volume::DATA_PASS.into(), job))
     }
 
     pub(crate) fn volume_job(&mut self, device: &Device) -> Option<(String, Job)> {

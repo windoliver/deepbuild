@@ -73,6 +73,7 @@ pub mod list;
 pub mod lit_chrome;
 #[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
 pub mod lit_live;
+mod local_time;
 pub mod notice;
 pub mod notify;
 pub mod open;
@@ -123,6 +124,7 @@ use deep_shell::ui::*;
 
 pub mod trusted_input;
 pub mod unread;
+pub mod update;
 
 pub mod capture;
 
@@ -193,6 +195,13 @@ pub fn menu_bar_line() -> String {
                 reach.notice().unwrap_or_default()
             )
         }
+        None if plain::planted("count-gives-way-to-notice") && reach.notice().is_some() => reach
+            .notice()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_owned(),
         None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
         None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
         // #2026's planted menu bar counts sessions, not asks.
@@ -210,8 +219,6 @@ pub fn menu_bar_line() -> String {
 /// The rebuilds this process's panels have taken.
 pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 
-const UNREAD: &str = "the app hasn't read the record from the hub yet";
-
 /// The inbox projection's list for Needs you, as any panel reads it: the rows oldest first, each open ask's handle and
 /// question in that order (so a view keys a row by its ask and draws its question, never the handle, #1459), which of
 /// them are folded or in Later, and the asks that left the list. It reads the one record reader, which holds the hub's
@@ -225,7 +232,7 @@ fn needs_you() -> Result<serde_json::Value, String> {
         let open: Vec<serde_json::Value> = view.panel_asks().into_iter().cloned().collect();
         (view.log_pos, view.inbox.clone(), open)
     })
-    .ok_or_else(|| UNREAD.to_owned())?;
+    .ok_or_else(|| crate::copy::text("panels.unread").to_owned())?;
     let text =
         |row: &serde_json::Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     // Needs you's order (#1462): open asks oldest first, those put off with Later after them until they come back.
@@ -290,7 +297,7 @@ fn sidebar_sessions() -> Result<serde_json::Value, String> {
             })
             .collect()
     })
-    .ok_or_else(|| UNREAD.to_owned())
+    .ok_or_else(|| crate::copy::text("panels.unread").to_owned())
 }
 
 thread_local! {
@@ -332,7 +339,7 @@ pub fn record_for_host() -> serde_json::Value {
 fn pushed(name: &str) -> Option<Result<serde_json::Value, String>> {
     PUSHED.with(|pushed| {
         pushed.borrow().as_ref().map(|record| match &record[name] {
-            serde_json::Value::Null => Err(UNREAD.to_owned()),
+            serde_json::Value::Null => Err(crate::copy::text("panels.unread").to_owned()),
             value => Ok(value.clone()),
         })
     })
@@ -358,6 +365,11 @@ pub fn init(cx: &mut App) {
     #[cfg(target_os = "macos")]
     cx.set_reduce_motion(
         objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion(),
+    );
+    #[cfg(target_os = "macos")]
+    chrome::set_increased(
+        objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast(),
+        cx,
     );
     // Tab with nothing focused goes to the window's first tab stop (#3233). The toolkit binds Tab under its root's
     // key context, which a window with no focus never reaches, so no key could reach a panel's press from there.

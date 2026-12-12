@@ -1,0 +1,26 @@
+[
+  {
+    "name": "sawtooth-after-crop2x.png",
+    "bytes": 219614,
+    "sha256": "db5cd511697f7b1fad8480a97e530c33c6307ecb8b9849aab4f51ed5bf31cdd3",
+    "commit": "86b0df9e736109e5730dd6be3057668e0f327686"
+  },
+  {
+    "name": "sawtooth-after.png",
+    "bytes": 441369,
+    "sha256": "6de8a904ce03aca3f8c0ff7f8865919bdb3c91b01f913cab6b90070c88aecda8",
+    "commit": "86b0df9e736109e5730dd6be3057668e0f327686"
+  },
+  {
+    "name": "sawtooth-before-crop2x.png",
+    "bytes": 279955,
+    "sha256": "bc531ba01fa209fcc0fad1bea118fe9ba798d9c5bbed02edaa3d6b1dc77a4064",
+    "commit": "86b0df9e736109e5730dd6be3057668e0f327686"
+  },
+  {
+    "name": "sawtooth-before.png",
+    "bytes": 464041,
+    "sha256": "d30a03207bed7f458a886ec0b4e6363dbbbec0b9e90b34d25f35c4d1ec472550",
+    "commit": "86b0df9e736109e5730dd6be3057668e0f327686"
+  }
+]

@@ -6,7 +6,8 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { doctor as telemetryDoctor } from '@deepbuild/otlp';
 import { claudeSettings } from './claude-settings.js';
-import { doctorItems, serviceArgs, type Item } from './doctor.js';
+import { doctorItems, serviceArgs, stopInputs, stopItems, type Item } from './doctor.js';
+import { FileWatch } from './file-watch.js';
 import { RECORD_FLOOR, recordRoom, sized, sizeOf } from './disk.js';
 import { installedRoot, lastingNode, real } from './paths.js';
 import { definition, serviceFile } from './service.js';
@@ -15,6 +16,7 @@ import { refuse } from './wire.js';
 type Obj = Record<string, unknown>;
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 const WEEK = 7 * 86_400_000;
+const MINUTE = 60_000;
 const PREFIX = 'doctor ';
 
 interface Recipe { name: string; changes: (item: Item, root: string) => Promise<string> | string }
@@ -48,8 +50,10 @@ interface DoctorPort {
   fixed(data: Obj): Promise<void>;
   raw(sql: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
   loginPath(): string;
+  notifications(): unknown;
 }
 
+const low = (root: string): boolean | null => { try { return recordRoom(root) < RECORD_FLOOR; } catch { return null; } };
 const failing = (i: Item | undefined): boolean => i !== undefined && i.level === 'fail';
 const home = (path: string): string => (path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path);
 const digest = (file: string): string => { try { return createHash('sha256').update(readFileSync(file)).digest('hex'); } catch { return 'none'; } };
@@ -60,6 +64,13 @@ const ran = (program: string, args: string[], env: NodeJS.ProcessEnv = process.e
 export class DoctorTasks {
   items: Item[] = [];
   private chain: Promise<unknown> = Promise.resolve();
+  private stopInputsChanged = true;
+  private readonly stopInputsWatch = new FileWatch(() => { this.stopInputsChanged = true; });
+  private stopInputsWatched = false;
+  private lastReadings: string | undefined;
+  private readAt = -Infinity;
+  private closed = false;
+  private refreshing = false;
   constructor(private readonly d: DoctorPort) {}
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -69,6 +80,7 @@ export class DoctorTasks {
   }
 
   private async read(): Promise<Item[]> {
+    this.readAt = this.d.now();
     const items = [...(await doctorItems(process.env, { prompt: false, cwd: process.cwd() })), ...(await telemetryDoctor(process.env))];
     this.items = this.d.plant === 'second-item-list' ? items.filter((i) => i.item !== 'claude.statusline') : items;
     return this.items;
@@ -92,14 +104,29 @@ export class DoctorTasks {
   tick(): Promise<void> {
     if (real(this.d.root) !== real(installedRoot())) return Promise.resolve();
     return this.serial(async () => {
-      const items = await this.read();
-      const open = await this.open();
-      const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
-      const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
-      const raised = new Set(open.keys());
-      for (const i of items) if (this.stops(i, others) && !raised.has(i.item)) { raised.add(i.item); await this.raiseFor(i); }
-      for (const [item, task] of open) if (!items.some((i) => i.item === item && this.stops(i, others))) await this.d.cleared(String(task.data.proves), item);
+      let state = await this.state();
+      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && state.readings === this.lastReadings)) return;
+      this.stopInputsChanged = false;
+      const inputs = stopInputs(process.env, process.cwd());
+      this.stopInputsWatched = this.stopInputsWatch.set(inputs.read, inputs.run);
+      const items = await stopItems(process.env, process.cwd(), this.d.notifications());
+      for (let pass = 0; pass < 2; pass++) {
+        const { open, others, readings } = state;
+        const raised = new Set(open.keys());
+        for (const i of items) if (this.stops(i, others) && !raised.has(i.item)) { raised.add(i.item); await this.raiseFor(i); }
+        for (const [item, task] of open) if (!items.some((i) => i.item === item && this.stops(i, others))) await this.d.cleared(String(task.data.proves), item);
+        state = await this.state();
+        this.lastReadings = state.readings;
+        if (state.readings === readings) break;
+      }
     });
+  }
+
+  private async state(): Promise<{ open: Map<string, { handle: string; data: Obj }>; others: number; readings: string }> {
+    const open = await this.open();
+    const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
+    const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
+    return { open, others, readings: JSON.stringify([low(this.d.root), this.d.notifications(), others]) };
   }
 
   private async raiseFor(i: Item): Promise<void> {
@@ -128,6 +155,23 @@ export class DoctorTasks {
     const at = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(process.execPath);
     const dirs = [...this.d.loginPath().split(delimiter), ...(process.env.PATH ?? '').split(delimiter)].filter(Boolean);
     return [process.execPath, ...(at ? [join(at[1]!, 'opt', at[2]!, 'bin', 'node')] : []), ...dirs.map((dir) => join(dir, 'node'))].find((p) => existsSync(p));
+  }
+
+  shown(): Item[] {
+    const due = () => this.d.now() - this.readAt >= MINUTE;
+    if (this.closed || this.refreshing || !due() || real(this.d.root) !== real(installedRoot())) return this.items;
+    this.refreshing = true;
+    void this.serial(async () => { if (due()) await this.read(); }).catch(() => undefined).finally(() => { this.refreshing = false; });
+    return this.items;
+  }
+
+  stopInputsMayHaveChanged(): void {
+    this.stopInputsChanged = true;
+  }
+
+  close(): void {
+    this.closed = true;
+    this.stopInputsWatch.close();
   }
 
   diskLow(): string | undefined {

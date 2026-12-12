@@ -402,8 +402,8 @@ fn text_extent(text: &str, frame: Size<Pixels>, window: &Window) -> Option<Size<
     ))
 }
 
-// copy-exception: node kinds a panel's tree may hold, matched, never drawn
 const KINDS: [&str; 10] = [
+    // copy-exception: node kinds a panel's tree may hold, matched, never drawn
     "div", "v_flex", "h_flex", "text", "svg", "Button", "Input", "Label", "Badge", "Canvas",
 ];
 // copy-exception: op names a panel's tree may hold, matched, never drawn
@@ -557,6 +557,7 @@ pub struct Hosted {
 }
 
 thread_local! {
+    // cache: entries one per panel view live at the last refresh or mounted since, bytes one weak handle each
     static LIVE: RefCell<Vec<WeakEntity<Hosted>>> = const { RefCell::new(Vec::new()) };
     static CLIPBOARD_AS_DECLARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -1005,7 +1006,11 @@ fn refusal(kind: &str) -> String {
 }
 
 fn fields_of(node: &Node, found: &mut Vec<(u32, String, String)>) {
-    if let (Some(input), "Input") = (node.op("input").and_then(number), node.kind) {
+    if let Some(input) = node
+        .op("input")
+        .and_then(number)
+        .filter(|_| node.kind == "Input")
+    {
         let placeholder = text(node, "placeholder").unwrap_or_default().to_owned();
         let value = text(node, "value").unwrap_or_default().to_owned();
         found.push((input as u32, placeholder, value));
@@ -1080,6 +1085,7 @@ struct Strikes {
 }
 
 thread_local! {
+    // cache: entries one per mounted panel folder that crashed, bytes its crash times in the last 10 minutes and a quarantine note
     static STRUCK: RefCell<HashMap<PathBuf, Strikes>> = RefCell::default();
 }
 

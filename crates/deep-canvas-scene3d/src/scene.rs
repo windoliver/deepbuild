@@ -174,6 +174,7 @@ pub struct SolidOp {
     pub t: f64,
     /// The document's seed, which with the solid's ID keys its `seed@1`.
     pub doc_seed: u64,
+    pub lobe_inputs: bool,
 }
 
 /// An object's outline: its silhouette drawn `width` device px wide in `color`, which a status
@@ -444,26 +445,10 @@ pub struct Camera {
     pub far: f64,
 }
 
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn mul(a: Vec3, s: f64) -> Vec3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn normalize(a: Vec3) -> Vec3 {
-    let l = sqrt(dot(a, a));
-    if l > 0.0 {
-        mul(a, 1.0 / l)
-    } else {
-        a
-    }
-}
+mod vec3;
+use vec3::{add, dot, mul, normalize, sub};
+mod adjusted;
+use adjusted::{pivoted, sheared};
 
 impl Camera {
     /// A point in the view's frame: right, up, and depth along the forward axis from the eye,
@@ -930,16 +915,6 @@ pub(crate) fn pivot_of(item: &Value) -> Option<Vec3> {
     vec3(item.get("at").and_then(|a| a.get("pivot")))
 }
 
-/// `m` after subtracting the item's pivot: the pivot lands at `pos` (#433).
-fn pivoted(mut m: Affine3, item: &Value) -> Affine3 {
-    if let Some(p) = pivot_of(item) {
-        for row in &mut m {
-            row[3] -= row[0] * p[0] + row[1] * p[1] + row[2] * p[2];
-        }
-    }
-    m
-}
-
 /// An item's own `at` from the numbers themselves: scale, then rotate about X, Y and Z in turn,
 /// then move to `pos` (Units and axes).
 pub(crate) fn local_of(pos: Vec3, rot: Vec3, sc: Vec3, extra_scale: Vec3) -> Affine3 {
@@ -1085,7 +1060,7 @@ impl<'a> Items<'a> {
     fn placed(&self, id: &str) -> Option<(&'a Value, Affine3)> {
         let &(item, _) = self.entries.get(id)?;
         let (pos, rot, sc) = self.at_of(id)?;
-        Some((item, pivoted(local_of(pos, rot, sc, [1.0; 3]), item)))
+        Some((item, pivoted(sheared(local_of(pos, rot, sc, [1.0; 3]), rot, sc, item), item)))
     }
 
     /// The item's own position, rotation and scale as evaluated: from its slots, or from its
@@ -1802,7 +1777,9 @@ fn evaluate_one(
                 {
                     let read = assets.expect("matched above");
                     let model = world(&items, id);
-                    let (solids, file_lights) = asset_scene(read, id, params, item, &model, look)?;
+                    let (solids, file_lights, drawn_as) =
+                        asset_scene(read, id, params, item, &model, look)?;
+                    part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
                         bounds.extend(corners_of(&s));
                         layer.solids.push(s);
@@ -2282,8 +2259,8 @@ fn evaluate_one(
                 }
                 "cutaway@1" => {}
                 crate::volume::KIND => {
-                    let m = world(&items, id);
-                    volume_items.push(crate::volume::parse(id, params, &m, &path, look, seconds)?);
+                    let at = (world(&items, id), assets, outlines.planted);
+                    volume_items.push(crate::volume::parse(id, params, &path, look, seconds, at)?);
                 }
                 // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {

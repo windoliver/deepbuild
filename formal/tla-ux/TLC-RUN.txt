@@ -55,3 +55,71 @@ Error: Invariant SelectIsStrictlyReadOnly is violated.
 ## FourOperatorClosure.dead-end-preferences.cfg
 Error: Invariant NoDeadEndPreferences is violated.
 25 states generated, 10 distinct states found, 8 states left on queue.
+
+# TLC on AnswerAndUndoFlow.tla, 2026-12-10 UTC, openjdk version 21.0.13.1, tla2tools 2026.12.06 (v1.8.0), after #1844 gave a plain answer's receipt no Undo.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup AnswerAndUndoFlow.tla
+
+## AnswerAndUndoFlow.cfg
+Model checking completed. No error has been found.
+3608 states generated, 546 distinct states found, 0 states left on queue.
+
+## AnswerAndUndoFlow.fixed-card-height.cfg
+Error: Invariant CardAlwaysArmsOnCompactWindow is violated.
+3 states generated, 3 distinct states found, 1 states left on queue.
+
+## AnswerAndUndoFlow.card-reclaims-focus.cfg
+Error: Invariant NoFocusTugOfWar is violated.
+51 states generated, 22 distinct states found, 15 states left on queue.
+
+## AnswerAndUndoFlow.receipt-stalls.cfg
+Error: Invariant UndoWiredAndFlowAdvances is violated.
+427 states generated, 103 distinct states found, 47 states left on queue.
+
+## AnswerAndUndoFlow.undo-card-only.cfg
+Error: Invariant UndoWiredAndFlowAdvances is violated.
+100 states generated, 32 distinct states found, 18 states left on queue.
+
+# TLC on ViewClarityAndQuietness.tla, 2026-12-07 UTC, openjdk version 21.0.13.1, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup ViewClarityAndQuietness.tla
+
+## ViewClarityAndQuietness.cfg
+Model checking completed. No error has been found.
+1615783 states generated, 54390 distinct states found, 0 states left on queue.
+
+## ViewClarityAndQuietness.calm-while-hub-down.cfg
+Invariant ThreeEmptiesDistinct is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## ViewClarityAndQuietness.debug-error-shown.cfg
+Invariant NoRawDebugOrIds is violated.
+13 states generated, 10 distinct states found, 8 states left on queue.
+
+## ViewClarityAndQuietness.untitled-shows-id.cfg
+Invariant NoRawDebugOrIds is violated.
+8 states generated, 5 distinct states found, 3 states left on queue.
+
+## ViewClarityAndQuietness.details-on-top.cfg
+Invariant MaxFourTopLevelOps is violated.
+
+# TLC on CrossSurfaceConsistency.tla, 2026-12-07 UTC, openjdk version 21.0.13.1, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup CrossSurfaceConsistency.tla
+
+## CrossSurfaceConsistency.cfg
+Model checking completed. No error has been found.
+19356 states generated, 1909 distinct states found, 0 states left on queue.
+
+## CrossSurfaceConsistency.count-gives-way-to-notice.cfg
+Error: Invariant MenubarAlwaysShowsCount is violated.
+4 states generated, 4 distinct states found, 2 states left on queue.
+
+## CrossSurfaceConsistency.stays-windowless.cfg
+Error: Invariant MenubarAlwaysShowsCount is violated.
+24 states generated, 24 distinct states found, 21 states left on queue.
+
+## CrossSurfaceConsistency.banner-while-focused.cfg
+Error: Invariant AtMostOneInterrupt is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## CrossSurfaceConsistency.banner-and-phone.cfg
+Error: Invariant AtMostOneInterrupt is violated.
+69 states generated, 43 distinct states found, 35 states left on queue.

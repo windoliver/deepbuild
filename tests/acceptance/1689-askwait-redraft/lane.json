@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts a real hub (deep hub run) with a fake adapter in DEEP_HUB_TEST_FACTS and three stand-in agent processes that run target/debug/deep-hook, its hooks and its deep mcp, against it; their unanswered deep_ask calls wait up to 40 s", "slow": ["ac2-ask-wait.test.mjs"] }

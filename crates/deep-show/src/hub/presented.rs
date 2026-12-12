@@ -1,6 +1,96 @@
 //! Issues #806 and #2494: a presented revision as the hub hands it to the app.
 
+use deep_canvas_marks::look::Look;
+
 use super::*;
+
+#[derive(Default)]
+pub(crate) struct LayerPictures {
+    look: Option<Look>,
+    kept: BTreeMap<(String, String), KeptPicture>,
+}
+
+struct KeptPicture {
+    rev: u64,
+    hash: String,
+    named: Option<Look>,
+    size: [u16; 2],
+    bound: Vec<BoundObject>,
+    picture: String,
+}
+
+type BoundObject = (String, Option<String>, Option<f64>, Option<i64>);
+
+#[derive(Default)]
+pub(crate) struct AnsweredLayers {
+    answers: u64,
+    panels: BTreeMap<String, (u64, Vec<Value>)>,
+}
+
+fn layer_key(layer: &Value) -> (Option<&str>, Option<&str>) {
+    (layer["doc"].as_str(), layer["layer"].as_str())
+}
+
+impl AnsweredLayers {
+    pub(crate) fn only_changed(&mut self, mut presented: Value) -> Value {
+        let Some(panel) = presented["panel"].as_str().map(str::to_owned) else {
+            return presented;
+        };
+        let Some(Value::Array(layers)) = presented.get_mut("layers").map(Value::take) else {
+            return presented;
+        };
+        self.answers += 1;
+        presented["layers_at"] = json!(self.answers);
+        let Some((since, before)) = self.panels.get(&panel) else {
+            presented["layers"] = Value::Array(layers.clone());
+            self.panels.insert(panel, (self.answers, layers));
+            return presented;
+        };
+        let doc = &presented["doc"];
+        let places: BTreeMap<_, usize> = (before.iter().enumerate())
+            .map(|(at, layer)| (layer_key(layer), at))
+            .collect();
+        let mut kept: Vec<[usize; 3]> = Vec::new();
+        let mut changed = Vec::new();
+        for (to, layer) in layers.iter().enumerate() {
+            let from = (places.get(&layer_key(layer)).copied())
+                .filter(|&from| layer["doc"] != *doc && before[from] == *layer);
+            match (from, kept.last_mut()) {
+                (Some(from), Some(run)) if run[0] + run[2] == from && run[1] + run[2] == to => {
+                    run[2] += 1
+                }
+                (Some(from), _) => kept.push([from, to, 1]),
+                (None, _) => {
+                    let mut layer = layer.clone();
+                    layer["index"] = json!(to);
+                    changed.push(layer);
+                }
+            }
+        }
+        presented["layers_since"] = json!(since);
+        presented["layers"] = Value::Array(changed);
+        presented["layers_kept"] = json!(kept);
+        self.panels.insert(panel, (self.answers, layers));
+        presented
+    }
+}
+
+fn bound_objects(doc: &Value, record: &Record) -> Vec<BoundObject> {
+    let bindings = ["bound_values", "status_bindings"].map(|k| doc[k].as_object());
+    let sources = bindings.into_iter().flatten().flat_map(|b| b.values());
+    sources
+        .filter_map(|b| b["source"].as_str())
+        .map(|s| {
+            let (state, reading) = (record.states.get(s).cloned(), record.readings.get(s));
+            (
+                s.to_string(),
+                state,
+                reading.copied(),
+                record.as_of.get(s).copied(),
+            )
+        })
+        .collect()
+}
 
 /// `doc` with `layer`'s items alone, where other writers hold layers of it too (#1721).
 pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
@@ -14,11 +104,26 @@ pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
     Cow::Owned(own)
 }
 
+fn log_rasterized(doc: Option<&str>, rev: Option<u64>, layer: &str, scale: f64) {
+    use std::io::Write;
+    let Some(file) = std::env::var_os("DEEP_SHOW_RASTER_LOG") else {
+        return;
+    };
+    let line = json!({"doc": doc, "rev": rev, "layer": layer, "scale": scale});
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file);
+    if let Ok(mut log) = log {
+        let _ = writeln!(log, "{line}");
+    }
+}
+
 impl Hub<'_> {
     /// #806: a document's current revision as the hub records it once presented: its writer, the
     /// layer the connection stamped and its canonical document, kept in the evidence store by the
     /// hash it names; and every layer on screen on its panel, back to front, as the app draws them.
-    pub fn presented_revision(&self, doc: &str) -> Option<Value> {
+    pub fn presented_revision(&self, doc: &str, scale: f64) -> Option<Value> {
         let row = self.current(doc)?;
         let kinds = self.startup.sealed.kinds();
         let canonical = canonical_in(&row.doc, &kinds).ok()?;
@@ -26,8 +131,16 @@ impl Hub<'_> {
         let items: Vec<&String> = row.doc["items"].as_object()?.keys().collect();
         let panel = self.scenario.docs.get(doc)?;
         let rect = self.slot(panel)?;
-        let size = snapshot::px([rect[2], rect[3]]);
+        let points = snapshot::px([rect[2], rect[3]]);
+        let size = snapshot::px([rect[2] * scale, rect[3] * scale]);
         let record = self.record();
+        let mut pictures = self.layer_pictures.borrow_mut();
+        if pictures.look.as_ref() != Some(&self.look) {
+            *pictures = LayerPictures {
+                look: Some(self.look.clone()),
+                kept: BTreeMap::new(),
+            };
+        }
         let mut framed = BTreeSet::new();
         let layers: Vec<Value> = self
             .bands()
@@ -74,29 +187,46 @@ impl Hub<'_> {
                 let pictured = flat.filter(|d| {
                     three.is_none() || d["items"].as_object().is_some_and(|i| !i.is_empty())
                 });
-                let look =
-                    (over.as_ref().and_then(|(_, named)| named.as_ref())).unwrap_or(&self.look);
+                let named = over.as_ref().and_then(|(_, named)| named.as_ref());
+                let look = named.unwrap_or(&self.look);
                 // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
                 // kept in the evidence store for the app to draw, by its hash.
                 let picture = pictured.and_then(|d| {
-                    let doc = d.as_object()?;
-                    let mut renderer = Renderer::new();
-                    let d = renderer
-                        .prepare(
-                            doc,
-                            0,
-                            &look.light,
-                            look.status.as_ref(),
-                            &record,
-                            &self.scenario.evidence,
-                        )
-                        .ok()?;
                     let size = match three {
-                        Some(_) => size.map(|side| side.saturating_mul(2)),
+                        Some(_) => points.map(|side| side.saturating_mul(2)),
                         None => size,
                     };
-                    let png = snapshot::png(renderer.raster(&d, size, None), size);
-                    evidence::put(&self.scenario.evidence, &png).ok()
+                    let bound = bound_objects(d, &record);
+                    let revision = current?;
+                    let key = (b.doc.clone()?, b.layer.clone());
+                    let unchanged = |k: &&KeptPicture| {
+                        !k.hash.is_empty()
+                            && k.rev == revision.rev
+                            && k.hash == revision.hash
+                            && k.size == size
+                            && k.bound == bound
+                            && k.named.as_ref() == named
+                    };
+                    if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
+                        return Some(kept.picture.clone());
+                    }
+                    let mut renderer = Renderer::new();
+                    let prepared = renderer
+                        .prepare(d.as_object()?, 0, look, &record, &self.scenario.evidence)
+                        .ok()?;
+                    let png = snapshot::png(renderer.raster(&prepared, size, None), size);
+                    log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
+                    let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
+                    let kept = KeptPicture {
+                        rev: revision.rev,
+                        hash: revision.hash.clone(),
+                        named: named.cloned(),
+                        size,
+                        bound,
+                        picture: picture.clone(),
+                    };
+                    pictures.kept.insert(key, kept);
+                    Some(picture)
                 });
                 out["doc"] = json!(b.doc);
                 out["items"] = json!(drawn);
@@ -107,7 +237,7 @@ impl Hub<'_> {
                 out
             })
             .collect();
-        Some(json!({
+        let mut presented = json!({
             "doc": doc,
             "rev": row.rev,
             "hash": hash,
@@ -117,7 +247,9 @@ impl Hub<'_> {
             "items": items,
             "panel": panel,
             "rect": rect,
-            "layers": layers,
-        }))
+            "scale": scale,
+        });
+        presented["layers"] = Value::Array(layers);
+        Some(presented)
     }
 }

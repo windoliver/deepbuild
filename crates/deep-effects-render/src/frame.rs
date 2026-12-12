@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use deep_canvas_effects::emit::Options;
 use deep_canvas_effects::shipped::{self, PARTICLE_FLOATS};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_scene3d_render::{timed, Post, PostFrame};
@@ -110,23 +111,29 @@ pub fn emit_label(kind: &str) -> &'static str {
     }
 }
 
-/// #508: an effect item's pass label in the frame's timings, `effect/<item ID>`, made once per
-/// item and kept, as the profiler's labels are static.
-pub fn effect_label(item: &str) -> &'static str {
-    static HELD: std::sync::Mutex<std::collections::BTreeSet<&'static str>> =
-        std::sync::Mutex::new(std::collections::BTreeSet::new());
-    let name = format!("effect/{item}");
+/// #508: an effect item's pass label in the frame's timings, `effect/<item ID>`, kept while the
+/// item is drawn.
+pub fn effect_label(item: &str) -> Arc<str> {
+    use deep_canvas::gauge::{Gauge, Kept, Place};
+    static GAUGE: Gauge = Gauge::new("HELD", Place::Heap, 4_096, 1_048_576);
+    // cache: entries 4_096, bytes 1_048_576
+    static HELD: std::sync::Mutex<Option<Kept<String, Arc<str>>>> = std::sync::Mutex::new(None);
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(l) = held.get(name.as_str()) {
-        return l;
+    let held = held.get_or_insert_with(|| Kept::new(&GAUGE));
+    held.turn();
+    let key = item.to_string();
+    if let Some(l) = held.get(&key) {
+        return l.clone();
     }
-    let l: &'static str = Box::leak(name.into_boxed_str());
-    held.insert(l);
+    let l: Arc<str> = Arc::from(format!("effect/{item}"));
+    let bytes = (key.len() + l.len() + 2 * std::mem::size_of::<usize>()) as u64;
+    held.insert(key, l.clone(), bytes);
+    held.evict();
     l
 }
 
 fn make(device: &Device, size: [u32; 2]) -> wgpu::TextureView {
-    target(device, "effects chain", size).create_view(&Default::default())
+    target(device, "effects chain", size).counted_view(&Default::default())
 }
 
 impl Effects {
@@ -173,7 +180,7 @@ impl Effects {
         if !self.dirt.as_ref().is_some_and(|(held, _)| same(held)) {
             let black = Image::new(1, 1);
             let (tex, _) = upload(device, Tex::Float, want.as_deref().unwrap_or(&black));
-            self.dirt = Some((want, tex.create_view(&Default::default())));
+            self.dirt = Some((want, tex.counted_view(&Default::default())));
         }
         self.dirt.as_ref().expect("made above").1.clone()
     }
@@ -247,7 +254,7 @@ impl Effects {
 
     /// #508: what this frame's film effects price their passes at, ms: each declared cost per px
     /// at its resolution of a view of `size`; the presets' at their particles' pass.
-    pub fn declared_ms(&self, size: [u32; 2]) -> Vec<(&'static str, f64)> {
+    pub fn declared_ms(&self, size: [u32; 2]) -> Vec<(Arc<str>, f64)> {
         let px = |k: f64| (f64::from(size[0]) * k).ceil() * (f64::from(size[1]) * k).ceil();
         let ns = |op: &str| {
             shipped::EFFECT_MEASURED_NS_PER_PX
@@ -255,7 +262,7 @@ impl Effects {
                 .find(|(n, _)| *n == op)
                 .map_or(0.0, |(_, c)| *c)
         };
-        let mut out: BTreeMap<&'static str, f64> = BTreeMap::new();
+        let mut out: BTreeMap<Arc<str>, f64> = BTreeMap::new();
         for e in &self.settings.emits {
             *out.entry(effect_label(&e.item)).or_default() += ns(e.op) * px(e.scale) / 1e6;
         }
@@ -276,7 +283,7 @@ impl Effects {
     fn pass_job(
         &mut self,
         device: &Device,
-        label: &'static str,
+        label: impl Into<Arc<str>>,
         id: &str,
         camera: &Camera,
         of: Of,
@@ -284,6 +291,7 @@ impl Effects {
         out: wgpu::TextureView,
         size: [u32; 2],
     ) -> Job {
+        let label = label.into();
         let runner = self.runner(device, id);
         let views: Vec<wgpu::TextureView> = runner
             .compiled
@@ -315,7 +323,7 @@ impl Effects {
         self.bound[place] = Some((stage, bound));
         let (profiler, crop) = (self.profiler.clone(), self.crop);
         Box::new(move |encoder| {
-            timed(&profiler, label, encoder, |e, ts| {
+            timed(&profiler, &label, encoder, |e, ts| {
                 runner.encode_within(e, &out, &groups, ts, crop)
             });
         })
@@ -472,7 +480,10 @@ impl Effects {
         let mut c = *camera;
         c.seed = s.seed;
         // #508: a preset's particles time as its effect's pass.
-        let label = s.effect.as_deref().map_or(SPARKS, effect_label);
+        let label = s
+            .effect
+            .as_deref()
+            .map_or_else(|| Arc::from(SPARKS), effect_label);
         // One dispatch per operator's worth of particles, each from its offset (a showpiece's
         // count runs past one); none when the closed-form kernel writes them.
         let chunk = shipped::MAX_PARTICLES;
@@ -614,7 +625,7 @@ impl Effects {
                 match &profiler {
                     Some(p) => {
                         let p = p.lock().unwrap_or_else(|e| e.into_inner());
-                        let q = p.begin_pass_query(label, encoder);
+                        let q = p.begin_pass_query(&*label, encoder);
                         closed.dispatch(encoder, bound, q.compute_pass_timestamp_writes());
                         p.end_query(encoder, q);
                     }
@@ -626,7 +637,7 @@ impl Effects {
                 match &profiler {
                     Some(p) => {
                         let p = p.lock().unwrap_or_else(|e| e.into_inner());
-                        let q = p.begin_pass_query(label, encoder);
+                        let q = p.begin_pass_query(&*label, encoder);
                         compute.dispatch(encoder, *n, &groups, q.compute_pass_timestamp_writes());
                         p.end_query(encoder, q);
                     }
@@ -634,7 +645,7 @@ impl Effects {
                 }
             }
             if let Some((small, drawn, up, (half, upsample))) = &halved {
-                timed(&profiler, label, encoder, |e, ts| {
+                timed(&profiler, &label, encoder, |e, ts| {
                     let mut pass = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some(SPARKS),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -673,7 +684,7 @@ impl Effects {
                 return;
             }
             let target = counting.as_ref().unwrap_or(&target);
-            timed(&profiler, label, encoder, |e, ts| {
+            timed(&profiler, &label, encoder, |e, ts| {
                 let mut pass = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(SPARKS),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -721,7 +732,7 @@ impl Effects {
         let tex = BTreeMap::from([("depth", depth)]);
         let run = self.pass_job(
             device,
-            label,
+            label.clone(),
             e.op,
             &c,
             Of::Emit(i),
@@ -737,7 +748,7 @@ impl Effects {
             _ => draw.upsample.clone(),
         };
         let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(label),
+            label: Some(&label),
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[
                 wgpu::BindGroupEntry {
@@ -753,9 +764,9 @@ impl Effects {
         let profiler = self.profiler.clone();
         Box::new(move |encoder| {
             run(encoder);
-            timed(&profiler, label, encoder, |e, ts| {
+            timed(&profiler, &label, encoder, |e, ts| {
                 let mut pass = e.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(label),
+                    label: Some(&label),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: &target,
                         resolve_target: None,
@@ -813,7 +824,7 @@ impl Effects {
     fn checks_job(&mut self, device: &Device, cur: &wgpu::TextureView, size: [u32; 2]) -> Job {
         if self.checks.as_ref().is_none_or(|c| c.0 != size) {
             let tex = target(device, "effects checks", size);
-            let view = tex.create_view(&Default::default());
+            let view = tex.counted_view(&Default::default());
             self.checks = Some((size, tex, view));
         }
         let into = self.checks.as_ref().expect("made above").2.clone();
@@ -1040,7 +1051,7 @@ impl Post for Effects {
             for r in recs {
                 let profiler = self.profiler.clone();
                 jobs.push((
-                    r.mark.into(),
+                    r.mark.to_string(),
                     Box::new(move |e| {
                         r.record(e, &mut crate::docops::Profiled::new(profiler));
                     }),
@@ -1217,7 +1228,7 @@ impl Post for Shared {
                 "effects",
                 2,
                 vec!["linear", "depth"],
-                0.05,
+                deep_canvas_effects::module::passes::STROKES_NS_PER_PX as f32,
             ),
             pass(SPARKS, "effects", 3, vec!["linear", "depth"], 0.05),
             // #508: the film effects' emission, after the particles, and a plume's haze after the
@@ -1233,7 +1244,13 @@ impl Post for Shared {
             pass(OUTLINE, "effects", 4, vec!["linear", "ids"], 0.06),
             Pass {
                 writes: Vec::new(),
-                ..pass(CHECKS, "effects", 4, vec!["linear"], 0.01)
+                ..pass(
+                    CHECKS,
+                    "effects",
+                    4,
+                    vec!["linear"],
+                    deep_canvas_effects::module::passes::CHECKS_NS_PER_PX as f32,
+                )
             },
             pass(GLOW, "bloom", 0, vec!["linear"], 0.25),
             pass(HAZE, "bloom", 1, vec!["linear"], ns(HAZE)),

@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use crate::light::{self, Tie};
 use crate::still::Still;
 
+pub const EXR_READER: &str = "exr_reader";
+
 /// The items a builder reads (#1801): a tube's or a sweep's curve, a hull's item.
 const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
@@ -59,6 +61,7 @@ pub const DOF_PASS: &str = "scene3d.dof";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
 pub const VOLUME_PASS: &str = "scene3d.volumes";
+pub const DATA_VOLUME_PASS: &str = "scene3d.data_volume";
 /// #971: the look's local tone map over the linear image, just before the output pass reads it.
 pub const LOCAL_TONE_PASS: &str = "scene3d.local_tone";
 /// #166: the water's parts, drawn after the geometry and the mirror's view.
@@ -188,6 +191,12 @@ fn common(mut params: Vec<Param>) -> Vec<Param> {
     params.push(json_param("status", crate::spec::STATUS));
     params.push(json_param("open", crate::spec::OPEN));
     params
+}
+
+fn pass<'r>(r: &'r mut Registrar, name: &str, place: &str) -> &'r mut Registrar {
+    r.pass(name, place)
+        .pass_on(crate::passes::on(name))
+        .pass_declares(crate::passes::declared(name))
 }
 
 fn register(r: &mut Registrar) {
@@ -331,6 +340,18 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.entry(
+        "export.target@1",
+        "exr",
+        json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
+        "R6",
+    );
+    r.entry(
+        "export.target@1",
+        "gltf",
+        json!({"writer": "scene3d", "fidelity": ["asset.validate", "asset.roundtrip"], "reader": crate::gltf::IMPORTER, "hidden": "left_out"}),
+        "R6",
+    );
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
@@ -608,32 +629,31 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         Tie::Id => lit_by_id,
         Tie::Order => lit_by_order,
     });
-    r.pass(CULL_PASS, "compute");
-    r.pass(PYRAMID_PASS, "compute");
-    r.pass(FILL_PASS, "compute");
-    r.pass(AO_PASS, "geometry");
-    r.pass(GEOMETRY_PASS, "geometry");
+    pass(r, CULL_PASS, "compute");
+    pass(r, PYRAMID_PASS, "compute");
+    pass(r, FILL_PASS, "compute");
+    pass(r, AO_PASS, "geometry");
+    pass(r, GEOMETRY_PASS, "geometry");
     // #200: the shadow and object-ID passes compile from the core's base steps, which the seal
     // resolves in gpu.step@1, so a build without effects still has every step they need.
-    r.pass(SHADOW_PASS, "shadows").pass_steps(SHADOW_STEPS);
+    pass(r, SHADOW_PASS, "shadows").pass_steps(SHADOW_STEPS);
     // #422: the key sun's cascades, drawn by the shadow pass's own steps, one layer each.
-    r.pass(CASCADE_PASS, "shadows").pass_steps(SHADOW_STEPS);
-    r.pass(LOCAL_SHADOW_PASS, "shadows")
-        .pass_steps(SHADOW_STEPS);
-    r.pass(COLORED_PASS, "shadows").pass_steps(SHADOW_STEPS);
-    r.pass(OBJECT_ID_PASS, "geometry")
-        .pass_steps(OBJECT_ID_STEPS);
-    r.pass(MIRROR_PASS, "geometry");
-    r.pass(WATER_PASS, "geometry");
-    r.pass(SHAFTS_PASS, "geometry");
-    r.pass(FROXEL_PASS, "shadows");
-    r.pass(VOLUME_PASS, "geometry");
-    r.pass(DOF_PASS, "effects");
-    r.pass(INSET_VIEW_PASS, "shadows");
-    r.pass(INSET_UNLIT_PASS, "upscale");
-    r.pass(FLARE_PASS, "bloom");
-    r.pass(LOCAL_TONE_PASS, "tone_mapping");
-    r.pass(OUTPUT_PASS, "tone_mapping");
+    pass(r, CASCADE_PASS, "shadows").pass_steps(SHADOW_STEPS);
+    pass(r, LOCAL_SHADOW_PASS, "shadows").pass_steps(SHADOW_STEPS);
+    pass(r, COLORED_PASS, "shadows").pass_steps(SHADOW_STEPS);
+    pass(r, OBJECT_ID_PASS, "geometry").pass_steps(OBJECT_ID_STEPS);
+    pass(r, MIRROR_PASS, "geometry");
+    pass(r, WATER_PASS, "geometry");
+    pass(r, SHAFTS_PASS, "geometry");
+    pass(r, FROXEL_PASS, "shadows");
+    pass(r, VOLUME_PASS, "geometry");
+    pass(r, DATA_VOLUME_PASS, "geometry");
+    pass(r, DOF_PASS, "effects");
+    pass(r, INSET_VIEW_PASS, "shadows");
+    pass(r, INSET_UNLIT_PASS, "upscale");
+    pass(r, FLARE_PASS, "bloom");
+    pass(r, LOCAL_TONE_PASS, "tone_mapping");
+    pass(r, OUTPUT_PASS, "tone_mapping");
     // Headless, the kit proves what reaches the check: the figure's kinds and fields pass it
     // with no issue. Its pixels need the GPU, and the acceptance suite draws them there.
     r.fixture("figure", figure(), None).sidecar(json!({
@@ -679,6 +699,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     // arrangement places are this module's and the r1 set holds motion without them.
     r.fixture("arrangement", arrangement(), None)
         .sidecar(json!({"codes": []}));
+    let mut ribbon = figure();
+    ribbon["title"] = json!("Two parts and a ribbon");
+    ribbon["items"]["pour"] =
+        json!({"id": "pour", "kind": "group@1", "name": "Pour", "order": "a5", "params": {}});
+    ribbon["items"]["ribbon"] = json!({"id": "ribbon", "kind": "mesh.ribbon@1", "name": "Ribbon", "order": "a6",
+        "parent": "pour", "params": {"from": "block", "to": "drum", "value": 1, "scale": 0.05}});
+    r.fixture("ribbon", ribbon, None)
+        .sidecar(json!({"codes": ["unknown_kind"]}));
     // #2013: a ball told to rest on a shelf it doesn't stand over, which raises `no_support`.
     r.fixture("rest-no-support", unsupported(), None)
         .planted()

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "e2e-doctor-and-hub.png",
+    "bytes": 157346,
+    "sha256": "4f6add3156503c61ee4ccd25fe3cb9ae82dd40030b92534f06f9623caf5b94e7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-hub-words.png",
+    "bytes": 1796056,
+    "sha256": "901616546eecb356b850b2ca876d57b91c1c602e0ed19eabe7e24f02a74ab07a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

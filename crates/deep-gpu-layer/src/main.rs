@@ -14,10 +14,12 @@
 //! across GPU families (records.rs).
 
 use deep_fonts as _;
+use deep_scene3d_render::ao::Planted as AoPlant;
 
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
+mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -26,6 +28,7 @@ mod calls;
 mod columns;
 mod compare;
 mod compile;
+mod composed;
 mod conformance;
 mod counting;
 mod effects;
@@ -49,6 +52,7 @@ mod hdr;
 mod hidden;
 mod host;
 use deep_groups_render::indexed;
+mod collection_lod;
 mod insets;
 mod interp_suite;
 mod kept;
@@ -60,9 +64,13 @@ mod look_ops;
 mod marks2d;
 mod marks2d_call;
 mod material_at;
+mod merge;
+mod mesh_probe;
 mod op_transition;
 mod opframe;
 mod others;
+mod over_limit;
+mod paint;
 mod parity;
 mod particles;
 mod passes;
@@ -73,6 +81,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -221,12 +230,8 @@ pub enum Planted {
     EncodesEveryFrame,
     ReplaysAfterAdd,
     PairsNewestSlot,
-    /// #2516's wrong occlusion estimators and #2704's wrong patterns (tests/acceptance/2516, 2704).
-    AoMainLoop,
-    AoUniformHemisphere,
-    AoFullRadius,
-    AoMainPattern,
-    AoNoSampleIndex,
+    /// #2516's, #2704's and #2706's wrong ao programs (tests/acceptance/2516, 2704, 2706).
+    Ao(AoPlant),
     /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
     HostUnclipped,
     SlowGlow,
@@ -387,18 +392,17 @@ pub enum Planted {
     ReleasesAtRevision,
     /// #417's: the look switch's clock stops at the request, before the new look is on screen.
     StopsAtRequest,
-    /// #462's wrong programs (tests/acceptance/462/README.md: Planted programs): strokes drawn
-    /// where the previous frame's camera put them; each side of a region's edge clipped by its own
-    /// copy of the edge; status drawn in the look under it; motifs written into the document.
+    /// #462's (tests/acceptance/462/README.md: Planted programs): strokes at the last frame's
+    /// camera; a region edge's sides clipped apart; status in the look; motifs in the document.
     StrokesFromPreviousFrame,
     RegionSidesClipIndependently,
     StatusInLook,
     MotifsWriteDocument,
-    /// #421's wrong programs (tests/acceptance/421/README.md: Planted programs): front faces
-    /// chosen without the world determinant; coplanar ties left to a submission order that turns
-    /// over each frame; a spot's lumens spread over its cone; status outlines tone mapped.
+    /// #421's (tests/acceptance/421/README.md: Planted programs): winding without the world
+    /// determinant; ties by a turning submission order; lumens over a cone; status tone mapped.
     WindingIgnoresDeterminant,
     TiesBySubmission,
+    TiesRankOnSetChange,
     SpotCountsCone,
     StatusBeforeToneMap,
     /// #418's: the bloom's lens dirt laid over the frame instead of multiplying its light.
@@ -413,21 +417,22 @@ pub enum Planted {
     TrustsWriteIndex,
     DropsSwizzleLast,
     NoiseWeightHalved,
+    AddsWholeIntervals,
+    JudgesAddedIntervals,
     SettlesWithFallback,
-    /// #423's wrong programs (tests/acceptance/423/README.md: Planted programs): the
-    /// metallic-roughness map decoded from sRGB; a PNG's gAMA applied as it decodes; every map
-    /// sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
+    /// #423's wrong programs: the metallic-roughness map decoded from sRGB; a PNG's gAMA applied as
+    /// it decodes; every map sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
     MrFromSrgb,
     AppliesImageGamma,
     AnisotropyOne,
     NormalMapAsSrgb,
+    ThicknessFromSrgb,
     /// #422's wrong programs (tests/acceptance/422/README.md: Planted programs): every final
     /// target black; the puffs not drawn; a cascade kept while the solid count holds; the
     /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
     /// environment light alone; metallic premixed into one F0 before shading.
     DrawsBlack,
-    /// #463's wrong program (tests/acceptance/463/README.md: Planted programs): `art.halftone_pop`
-    /// drawn with `art.dot`'s passes.
+    /// #463's wrong program: `art.halftone_pop` drawn with `art.dot`'s passes.
     HalftonePopTakesDotPasses,
     InkFillFlat,
     RimKeepsFirst,
@@ -584,6 +589,7 @@ pub enum Planted {
     PuffFullOpacity,
     LightAfterUpscale,
     FlickerWallTime,
+    PixelFontOutlined,
     // #1619: the screen's wrong programs (tests/acceptance/1619/README.md: Planted programs).
     ConvergenceAngleIgnored,
     TrackingWallTime,
@@ -673,48 +679,14 @@ pub enum Planted {
     /// holds the step before its own; a pixel takes its cell's role before the rebuild.
     GridKeepsPreviousStep,
     GridRoleBeforeRebuild,
+    SimplifyKeepsFallingLevel,
+    ProbeCopiesReportedErrors,
+    MergeSharesByPositions,
+    CollectionProxyIgnoresMemberEdit,
+    StatusColorsInDark,
 }
 
 impl Planted {
-    /// The compositor's wrong program this one is, if it is one of the render crate's (#1561).
-    pub(crate) fn composed(self) -> Option<deep_groups_render::Planted> {
-        use deep_groups_render::Planted as P;
-        Some(match self {
-            Planted::GroupPassAtLayerEnd => P::GroupPassAtLayerEnd,
-            Planted::GroupPassReadsEarlier => P::GroupPassReadsEarlier,
-            Planted::GroupPassPastGrow => P::GroupPassPastGrow,
-            Planted::BackdropReadsLaterItems => P::BackdropReadsLaterItems,
-            Planted::BackdropPastCoverage => P::BackdropPastCoverage,
-            Planted::BevelLitOpposite => P::BevelLitOpposite,
-            Planted::LightLinearFalloff => P::LightLinearFalloff,
-            Planted::LightEncodedSum => P::LightEncodedSum,
-            Planted::LightDefaultAmbientZero => P::LightDefaultAmbientZero,
-            Planted::LightEveryChild => P::LightEveryChild,
-            Planted::LightStaleList => P::LightStaleList,
-            Planted::VividLightAsLinearLight => P::VividLightAsLinearLight,
-            Planted::PassLinearIn2d => P::PassLinearIn2d,
-            Planted::PassEncodedIn3d => P::PassEncodedIn3d,
-            Planted::InkFillFlat => P::InkFillFlat,
-            Planted::RimKeepsFirst => P::RimKeepsFirst,
-            Planted::ShadowBoundingBoxes => P::ShadowBoundingBoxes,
-            Planted::SunFarPointLight => P::SunFarPointLight,
-            Planted::ShadowInsideOutline => P::ShadowInsideOutline,
-            Planted::ShadowRemovesAmbient => P::ShadowRemovesAmbient,
-            Planted::ShadowEdgeAliased => P::ShadowEdgeAliased,
-            Planted::NormalFlippedGreen => P::NormalFlippedGreen,
-            Planted::NormalDotAlone => P::NormalDotAlone,
-            Planted::NormalUnturned => P::NormalUnturned,
-            Planted::LightStaleHeight => P::LightStaleHeight,
-            Planted::SliceShiftSeededByFrame => P::SliceShiftSeededByFrame,
-            Planted::InvertOnPremultiplied => P::InvertOnPremultiplied,
-            Planted::InvertWithoutAlphaGuard => P::InvertWithoutAlphaGuard,
-            Planted::TwirlCenterFromFrameOrigin => P::TwirlCenterFromFrameOrigin,
-            Planted::BlurRadiusInDevicePx => P::BlurRadiusInDevicePx,
-            Planted::KeyKeepsColorAtAlpha0 => P::KeyKeepsColorAtAlpha0,
-            _ => return None,
-        })
-    }
-
     fn parse(name: &str) -> Option<Planted> {
         Some(match name {
             "warms_in_use_at_t0" => Planted::WarmsInUseAtT0,
@@ -794,11 +766,14 @@ impl Planted {
             "encodes_every_frame" => Planted::EncodesEveryFrame,
             "replays_after_add" => Planted::ReplaysAfterAdd,
             "pairs_newest_slot" => Planted::PairsNewestSlot,
-            "ao_main_loop" => Planted::AoMainLoop,
-            "ao_uniform_hemisphere" => Planted::AoUniformHemisphere,
-            "ao_full_radius" | "ao_points_at_radius" => Planted::AoFullRadius,
-            "ao_main_pattern" => Planted::AoMainPattern,
-            "ao_no_sample_index" => Planted::AoNoSampleIndex,
+            "ao_main_loop" => Planted::Ao(AoPlant::Main),
+            "ao_uniform_hemisphere" => Planted::Ao(AoPlant::Uniform),
+            "ao_full_radius" | "ao_points_at_radius" => Planted::Ao(AoPlant::FullRadius),
+            "ao_main_pattern" => Planted::Ao(AoPlant::MainPattern),
+            "ao_no_sample_index" => Planted::Ao(AoPlant::NoSampleIndex),
+            "ao_contact_blur" => Planted::Ao(AoPlant::ContactBlur),
+            "ao_stale_blur" => Planted::Ao(AoPlant::StaleBlur),
+            "ao_contact_skips_blur" => Planted::Ao(AoPlant::ContactSkipsBlur),
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -835,6 +810,7 @@ impl Planted {
             "host_cache_by_doc_id" => Planted::HostCacheByDocId,
             "host_check_once" => Planted::HostCheckOnce,
             "guard_to_grey" => Planted::GuardToGrey,
+            "status_colors_in_dark" => Planted::StatusColorsInDark,
             "loads_everything" => Planted::LoadsEverything,
             "slow_gpu_frame" => Planted::SlowGpuFrame,
             "flare_fixed_ghosts" => Planted::FlareFixedGhosts,
@@ -888,6 +864,10 @@ impl Planted {
             "shifts_fill_two_codes" => Planted::ShiftsFillTwoCodes,
             "grid_keeps_previous_step" => Planted::GridKeepsPreviousStep,
             "grid_role_before_rebuild" => Planted::GridRoleBeforeRebuild,
+            "simplify_keeps_falling_level" => Planted::SimplifyKeepsFallingLevel,
+            "probe_copies_reported_errors" => Planted::ProbeCopiesReportedErrors,
+            "merge_shares_by_positions" => Planted::MergeSharesByPositions,
+            "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,
@@ -942,6 +922,7 @@ impl Planted {
             "motifs_write_document" => Planted::MotifsWriteDocument,
             "winding_ignores_determinant" => Planted::WindingIgnoresDeterminant,
             "ties_by_submission" => Planted::TiesBySubmission,
+            "ties_rank_on_set_change" => Planted::TiesRankOnSetChange,
             "spot_counts_cone" => Planted::SpotCountsCone,
             "status_before_tone_map" => Planted::StatusBeforeToneMap,
             "dirt_overlay" => Planted::DirtOverlay,
@@ -954,11 +935,14 @@ impl Planted {
             "trusts_write_index" => Planted::TrustsWriteIndex,
             "drops_swizzle_last" => Planted::DropsSwizzleLast,
             "noise_weight_halved" => Planted::NoiseWeightHalved,
+            "adds_whole_intervals" => Planted::AddsWholeIntervals,
+            "judges_added_intervals" => Planted::JudgesAddedIntervals,
             "settles_with_fallback" => Planted::SettlesWithFallback,
             "mr_from_srgb" => Planted::MrFromSrgb,
             "applies_image_gamma" => Planted::AppliesImageGamma,
             "anisotropy_one" => Planted::AnisotropyOne,
             "normal_map_as_srgb" => Planted::NormalMapAsSrgb,
+            "thickness_from_srgb" => Planted::ThicknessFromSrgb,
             "draws_black" => Planted::DrawsBlack,
             "halftone_pop_takes_dot_passes" => Planted::HalftonePopTakesDotPasses,
             "ink_fill_flat" => Planted::InkFillFlat,
@@ -1077,6 +1061,7 @@ impl Planted {
             "puff_full_opacity" => Planted::PuffFullOpacity,
             "light_after_upscale" => Planted::LightAfterUpscale,
             "flicker_wall_time" => Planted::FlickerWallTime,
+            "pixel_font_outlined" => Planted::PixelFontOutlined,
             "convergence_angle_ignored" => Planted::ConvergenceAngleIgnored,
             "tracking_wall_time" => Planted::TrackingWallTime,
             "keeps_latest_error" => Planted::KeepsLatestError,
@@ -1115,7 +1100,11 @@ impl Planted {
                 Planted::Named(
                     named
                         .chain(particles::PLANTED)
+                        .chain(paint::PLANTED)
                         .chain(frames::PLANTED)
+                        .chain(budget::PLANTED)
+                        .chain(liveview::PLANTED)
+                        .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
@@ -1124,6 +1113,8 @@ impl Planted {
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
+                        .chain(deep_scene3d_render::data_volume::PLANTED)
+                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(deep_canvas_scene3d::icons::PLANTED)
@@ -1131,6 +1122,8 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(deep_canvas_scene3d::gltf::PLANTED)
+                        .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1179,10 +1172,6 @@ pub struct App {
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
-}
-
 impl App {
     /// The app's planted program as the compositor's render crate names it (#1561).
     pub(crate) fn composed(&self) -> Option<deep_groups_render::Planted> {
@@ -1207,15 +1196,6 @@ impl App {
             self.window = Some(Win::open(&mut self.cx, size).map_err(|e| refused("no_window", e))?);
         }
         Ok(self.window.as_ref().expect("opened above"))
-    }
-
-    fn backend_name(&self) -> &'static str {
-        match self.backend {
-            Backend::Noop => "noop",
-            Backend::Gpu if cfg!(target_os = "macos") => "metal",
-            Backend::Gpu if cfg!(windows) => "dx12",
-            Backend::Gpu => "gpu",
-        }
     }
 
     fn surface(&mut self) -> Value {
@@ -1309,7 +1289,7 @@ fn main() {
     let first = args.next();
     if first.as_deref() == Some("decode-worker") {
         let rest: Vec<String> = args.collect();
-        std::process::exit(deep_codecs::serve(deep_codecs::DECODE_WORKER, &rest));
+        std::process::exit(mesh_probe::serve(&rest));
     }
     // #149: a copy of this binary started as a film's encode tool.
     if first.as_deref() == Some("encode-tool") {
@@ -1423,8 +1403,19 @@ fn main() {
     if let Some(n) = fail_reopen {
         worker.run(move |state| state.gpu.fail_reopens(n));
     }
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
+        deep_canvas_scene3d::gltf::plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU
@@ -1449,16 +1440,6 @@ fn main() {
         Path::ZeroCopy
     } else {
         Path::Copy
-    };
-    let gpu = match worker.call(|state| state.gpu.clone()) {
-        Ok(gpu) => gpu,
-        Err(reason) => {
-            println!(
-                "{}",
-                json!({"ok": false, "code": "no_device", "reason": reason})
-            );
-            std::process::exit(1);
-        }
     };
     let mut app = App {
         cx: window::headless_context(gpu),

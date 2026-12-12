@@ -1,0 +1,130 @@
+Base run of tests/acceptance/5206 at 14e7fcca3c (no implementation), on this Mac (Metal), after the leased build of deep-gpu:
+
+$ CARGO_TARGET_DIR="$PWD/target" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 90 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5206 --no-file-parallelism
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5206-dd4615/agent-aa22eac02f00bcd61/tests/acceptance/5206
+
+stdout | blurred-group.test.ts > AC2 #5206.5ce92973 a flat view whose marks hold a blended group with a blur draws the camera a drag and a zoom moved > AC2 #5206.5ce92973 a 100 px drag moves the blended group's blurred pixels by 100 ± 0.5 device px, a 2× zoom keeps the point under the pointer within 0.5 px, and the blur keeps its radius in u
+AC2 #5206.5ce92973: group moved (0.00, 0.00), point under the pointer off (70.00, 0.00) device px; blurred edge 9.65 u wide at zoom 1, NaN u at zoom 2
+
+ ❯ blurred-group.test.ts (2 tests | 2 failed) 2320ms
+   ❯ AC2 #5206.5ce92973 a flat view whose marks hold a blended group with a blur draws the camera a drag and a zoom moved (2)
+     × AC2 #5206.5ce92973 a 100 px drag moves the blended group's blurred pixels by 100 ± 0.5 device px, a 2× zoom keeps the point under the pointer within 0.5 px, and the blur keeps its radius in u 1381ms
+     × AC2 #5206.5ce92973 planted offsets_marks_not_group_bounds, a compositor that offsets the marks and not the group's bounds, fails naming the group 10ms
+stdout | drawn-look.test.ts > AC1 #5206.d1786b76 a flat view with a drawn look draws the camera a drag and a zoom moved > AC1 #5206.d1786b76 on paper a 100 px drag moves the known mark and the paper's grain under it by 100 ± 0.5 device px and a 2× zoom keeps the point under the pointer within 0.5 px
+AC1 #5206.d1786b76: mark moved (0.00, 0.00), grain moved (-0.00, 0.00) (grey spread 6.08), point under the pointer off (70.00, -10.00) device px
+
+ ❯ drawn-look.test.ts (2 tests | 2 failed) 3028ms
+   ❯ AC1 #5206.d1786b76 a flat view with a drawn look draws the camera a drag and a zoom moved (2)
+     × AC1 #5206.d1786b76 on paper a 100 px drag moves the known mark and the paper's grain under it by 100 ± 0.5 device px and a 2× zoom keeps the point under the pointer within 0.5 px 2270ms
+     × AC1 #5206.d1786b76 planted composes_old_camera, a compositor that draws at the old camera, fails naming frame 3 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  blurred-group.test.ts > AC2 #5206.5ce92973 a flat view whose marks hold a blended group with a blur draws the camera a drag and a zoom moved > AC2 #5206.5ce92973 a 100 px drag moves the blended group's blurred pixels by 100 ± 0.5 device px, a 2× zoom keeps the point under the pointer within 0.5 px, and the blur keeps its radius in u
+AssertionError: the blurred group in the read-back frames follows the latched camera:
+  group soft, frame 3, after the 100 px drag: its pixels moved (0.00, 0.00) device px in the read-back frame, not (100, 0) ± 0.5
+  group soft, frame 6, after the 2× zoom at the pointer (200, 120): the point under the pointer moved (70.00, 0.00) device px in the read-back frame, more than 0.5
+  group soft, frame 6, after the 2× zoom: no blurred left edge on rows 110 to 130 u where the latched pose puts it in the read-back frame: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "group soft, frame 3, after the 100 px drag: its pixels moved (0.00, 0.00) device px in the read-back frame, not (100, 0) ± 0.5",
++   "group soft, frame 6, after the 2× zoom at the pointer (200, 120): the point under the pointer moved (70.00, 0.00) device px in the read-back frame, more than 0.5",
++   "group soft, frame 6, after the 2× zoom: no blurred left edge on rows 110 to 130 u where the latched pose puts it in the read-back frame",
++ ]
+
+ ❯ none helpers.ts:49:60
+     47|
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     50| }
+     51| export function failsNaming(failures: readonly string[], words: string…
+ ❯ blurred-group.test.ts:59:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  blurred-group.test.ts > AC2 #5206.5ce92973 a flat view whose marks hold a blended group with a blur draws the camera a drag and a zoom moved > AC2 #5206.5ce92973 planted offsets_marks_not_group_bounds, a compositor that offsets the marks and not the group's bounds, fails naming the group
+AssertionError: deep-gpu run --planted offsets_marks_not_group_bounds accepted scenario 1: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:106:97
+    104|     try { return obj(JSON.parse(l) as JsonValue, `${label}: line ${i +…
+    105|   });
+    106|   answers.forEach((a, i) => expect(a['ok'], `${label} accepted scenari…
+       |                                                                                                 ^
+    107|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); ${s…
+    108|   expect(answers.length, `${label}: one output line for the one scenar…
+ ❯ lines helpers.ts:106:11
+ ❯ runGpu helpers.ts:112:18
+ ❯ dragAndZoomOfGroupFailures blurred-group.test.ts:24:19
+ ❯ blurred-group.test.ts:64:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  drawn-look.test.ts > AC1 #5206.d1786b76 a flat view with a drawn look draws the camera a drag and a zoom moved > AC1 #5206.d1786b76 on paper a 100 px drag moves the known mark and the paper's grain under it by 100 ± 0.5 device px and a 2× zoom keeps the point under the pointer within 0.5 px
+AssertionError: the read-back frames on paper follow the latched camera:
+  frame 3, after the 100 px drag: the mark moved (0.00, 0.00) device px in the read-back frame, not (100, 0) ± 0.5
+  frame 3, after the 100 px drag: the paper's grain under the mark moved (-0.00, 0.00) device px in the read-back frame, not (100, 0) ± 0.5
+  frame 6, after the 2× zoom at the pointer (200, 120): the point under the pointer moved (70.00, -10.00) device px in the read-back frame, more than 0.5: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "frame 3, after the 100 px drag: the mark moved (0.00, 0.00) device px in the read-back frame, not (100, 0) ± 0.5",
++   "frame 3, after the 100 px drag: the paper's grain under the mark moved (-0.00, 0.00) device px in the read-back frame, not (100, 0) ± 0.5",
++   "frame 6, after the 2× zoom at the pointer (200, 120): the point under the pointer moved (70.00, -10.00) device px in the read-back frame, more than 0.5",
++ ]
+
+ ❯ none helpers.ts:49:60
+     47|
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     50| }
+     51| export function failsNaming(failures: readonly string[], words: string…
+ ❯ drawn-look.test.ts:53:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  drawn-look.test.ts > AC1 #5206.d1786b76 a flat view with a drawn look draws the camera a drag and a zoom moved > AC1 #5206.d1786b76 planted composes_old_camera, a compositor that draws at the old camera, fails naming frame 3
+AssertionError: deep-gpu run --planted composes_old_camera accepted scenario 1: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:106:97
+    104|     try { return obj(JSON.parse(l) as JsonValue, `${label}: line ${i +…
+    105|   });
+    106|   answers.forEach((a, i) => expect(a['ok'], `${label} accepted scenari…
+       |                                                                                                 ^
+    107|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); ${s…
+    108|   expect(answers.length, `${label}: one output line for the one scenar…
+ ❯ lines helpers.ts:106:11
+ ❯ runGpu helpers.ts:112:18
+ ❯ dragAndZoomOnPaperFailures drawn-look.test.ts:21:19
+ ❯ drawn-look.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  19:32:54
+   Duration  5.62s (tests 99%)
+

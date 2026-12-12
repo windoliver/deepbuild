@@ -11,7 +11,11 @@ import type { Declared } from './source-types.js';
 import type { Action } from './action-schema.js';
 type ChannelKind = 'device' | 'chat' | 'email' | 'text';
 export type ServiceAt = { socketPath: string } | { host: string; port: number };
-export interface RegisteredModel { name: string; endpoint: string; host: string | null; secret: string | null; refused?: string; at?: ServiceAt; served?: string }
+export interface ImageRow {
+  name: string; provider: 'images@1'; model: string; license: string; sizes: [number, number][];
+  timeout: number; max_bytes: number; concurrent?: number; secret?: string; usd?: number;
+}
+export interface RegisteredModel { name: string; endpoint: string; host: string | null; secret: string | null; refused?: string; at?: ServiceAt; served?: string; image?: ImageRow }
 /** A host you approved for a package's outside calls, with its quota. */
 export interface HostGrant { host: string; quota: { calls: number; per_ms: number } }
 
@@ -54,8 +58,8 @@ export interface Manifest {
   state_sources?: string[];
   /** The job kinds it registers and the tools it adds to a kind (#1922), each tool pinned by name@version. */
   jobs?: string[];
-  job_tools?: { kind: string; tool: string; host?: string; provider?: string }[];
-  models?: { name: string; secret?: string }[];
+  job_tools?: { kind: string; tool: string; host?: string; provider?: string; secret?: string }[];
+  models?: (Pick<ImageRow, 'name' | 'secret'> & Partial<ImageRow>)[];
 }
 
 /** An install: also the check kinds it holds, its own until a package that replaces one installs. */
@@ -94,7 +98,7 @@ export interface Ext {
   /** The adapter names it registered. */
   adapters: Set<string>;
   /** The channels it registered (#65), by name, with what each reaches and whether it draws a plan's steps (#1580); their deliver and receive stay with the package. */
-  channels: Map<string, { kind: ChannelKind; steps: boolean }>;
+  channels: Map<string, { kind: ChannelKind; steps: boolean; provider: string | undefined }>;
   /** The state sources it registered (#67), by name; their read, compare, undo and fixture stay with the package. */
   stateSources: string[];
   models: Map<string, RegisteredModel>;
@@ -114,6 +118,8 @@ export interface Ext {
   /** The sources each check kind it registered reads, as declared (#365). */
   checkReads: Map<string, string[]>;
   checkCodes: Map<string, string[]>;
+  checkParams: Map<string, Record<string, unknown>>;
+  checkOutputs: Map<string, string[]>;
   /** How many times its code started in this copy: a restart imports a hub package's code afresh. */
   starts: number;
   /** How to take its resolver back from the asks core, once it registered one. */
@@ -160,6 +166,7 @@ export interface Ext {
   leased: string[];
   /** The calls the host refused it for using a preview method other than by name (#139): each refuses its install. */
   refusals: string[];
+  ungranted: HostGrant[];
   /** Set once its unload ends its leases: one granted after, to a call already under way, ends at its grant. */
   leasesEnded?: boolean;
   server?: HttpServer;

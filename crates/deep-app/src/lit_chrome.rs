@@ -171,7 +171,10 @@ pub fn face(l: Lighted<'_>) -> Effect {
 
 type PaintedLights = RefCell<Vec<(String, Vec<f32>, Bounds<Pixels>)>>;
 
+const PAINTED_KEPT: usize = 256;
+
 thread_local! {
+    // cache: entries 256, bytes 65_536
     static PAINTED: PaintedLights = const { RefCell::new(Vec::new()) };
 }
 
@@ -180,6 +183,9 @@ pub fn painted(operator: &str, params: &[f32], bounds: Bounds<Pixels>) {
         PAINTED.with(|p| {
             let mut p = p.borrow_mut();
             p.retain(|(_, _, b)| *b != bounds);
+            if p.len() == PAINTED_KEPT {
+                p.remove(0);
+            }
             let mut params = params.to_vec();
             lit::point(&mut params, pointer().filter(|_| pointer_light()));
             p.push((operator.to_string(), params, bounds));

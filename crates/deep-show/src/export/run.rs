@@ -131,7 +131,6 @@ impl Hub<'_> {
         if job.codec == "web" {
             return self.export_web(job, &doc);
         }
-        // #468: a still as one glTF file, outside export.target@1 (Export: glTF).
         if job.codec == "gltf" {
             return self.export_gltf(job, &doc);
         }
@@ -213,6 +212,12 @@ impl Hub<'_> {
             {
                 return Err(odd);
             }
+        }
+        if let Some(r) = super::wide::is_wide(job)
+            .then(|| super::wide::refused(job, &doc, tool.as_ref()))
+            .flatten()
+        {
+            return Err(r);
         }
         // #502: the captions asked for: a mode that draws them or sidecars that carry them.
         let cap = &job.captions;
@@ -372,6 +377,9 @@ impl Hub<'_> {
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
             return self.export_lottie(job, &doc, ((p, q), frame), frames, &out, &temp);
+        }
+        if target == "exr" {
+            return self.export_exr(job, &doc, frame, frames, (&out, &temp));
         }
         // Shards: contiguous runs of frames, each from its own fresh session and player.
         let len = frames.end - frames.start;
@@ -615,6 +623,36 @@ impl Hub<'_> {
             Some(Planted::RangeRestartsTimecode) => start_number,
             _ => first,
         };
+        if target == "video" && super::wide::is_wide(job) {
+            let ctx = super::wide::Ctx {
+                job,
+                doc: &doc,
+                shards: &shards,
+                frames: frames.clone(),
+                rate: (p, q),
+                out: &out,
+                temp: &temp,
+                audio: &audio,
+                hz,
+                tc: &tc,
+                tc_start,
+                scratch,
+            };
+            let made = self.export_wide(ctx, sink, &run);
+            let holder = job
+                .session
+                .clone()
+                .unwrap_or_else(|| format!("process {}", std::process::id()));
+            let lease = lease.release(&holder, planted.as_deref());
+            let mut receipt = made?;
+            receipt["lease"] = lease;
+            if mix.is_some() {
+                receipt["sample_rate"] = json!(hz);
+                receipt["audio"] = json!(job.audio_codec);
+                receipt["pcm_hashes"] = json!(pcm_hashes);
+            }
+            return Ok(receipt);
+        }
         for shard in &shards {
             self.export_frames(&doc, shard, &mut run, &mut sink)?;
         }

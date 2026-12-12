@@ -7,20 +7,19 @@ use crate::{
     SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::passes;
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::FORMAT;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// The key light's direction, toward the light: what shades the solids and casts the shadow map.
 pub const LIGHT: [f64; 3] = [0.35, 0.8, 0.5];
-
-/// The depth pyramid's declared cost per pixel (#1637): 0.385 ms at 1920 × 1080 in the city
-/// walk, the median of four frames on an M5 Max (Mac17,10).
-pub const PYRAMID_NS_PER_PX: f32 = 0.186;
 
 /// The GPU's pass timer (issue #380: frame GPU time, measured with wgpu-profiler).
 pub type Profiler = Arc<Mutex<wgpu_profiler::GpuProfiler>>;
@@ -46,9 +45,9 @@ pub fn timed(
 
 pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
     let mut t = lock(timer);
-    let mut encoder = device.device.create_command_encoder(&Default::default());
-    t.resolve_queries(&mut encoder);
-    device.queue.submit([encoder.finish()]);
+    resolve_after_passes(&device.device, &device.queue, label, |encoder| {
+        t.resolve_queries(encoder)
+    });
     t.end_frame().ok()?;
     deep_gpu::wait::poll(&device.device, label).ok()?;
     let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
@@ -124,6 +123,7 @@ pub struct Counts {
     pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
+    pub key_shadow_draws: u32,
     /// How many environment cubes the renderer has prefiltered (#422).
     pub env_builds: u32,
     pub env_prefilters: u32,
@@ -361,7 +361,7 @@ impl RenderModule for Module3 {
             2,
             vec!["depth", "ids"],
             vec!["slot"],
-            0.05,
+            passes::INSET_UNLIT.ns_per_px as f32,
             Determinism::SameMachine,
         ));
         passes.push(pass(
@@ -402,7 +402,7 @@ impl RenderModule for Module3 {
             writes: vec!["shadow"],
             keeps: vec![kept("shadow")],
             resolution: Resolution::Full,
-            ns_per_px: 0.05,
+            ns_per_px: passes::SHADOW.ns_per_px as f32,
             determinism: Determinism::SameMachine,
         });
         passes.extend(post.passes());
@@ -481,7 +481,7 @@ impl Module3 {
                 writes: vec!["rows"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.0,
+                ns_per_px: passes::CULL.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // The camera's occluders and the depth pyramid built from them (#1637): its cost is the
@@ -494,7 +494,7 @@ impl Module3 {
                 writes: vec!["rows"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: PYRAMID_NS_PER_PX,
+                ns_per_px: passes::PYRAMID.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // The fill lights listed cell by cell in the light policy's grid (#1634), when a light
@@ -507,7 +507,7 @@ impl Module3 {
                 writes: vec!["light_lists"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.0,
+                ns_per_px: passes::LIGHT_CLUSTERS.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // The key sun's cascades (#422), each drawn only when its key changed.
@@ -519,7 +519,7 @@ impl Module3 {
                 writes: vec!["cascades"],
                 keeps: vec![kept("cascades")],
                 resolution: Resolution::Full,
-                ns_per_px: 0.05,
+                ns_per_px: passes::CASCADE.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // Local-light shadow maps (#446).
@@ -531,7 +531,7 @@ impl Module3 {
                 writes: vec!["local_maps"],
                 keeps: vec![kept("local_maps")],
                 resolution: Resolution::Full,
-                ns_per_px: 0.05,
+                ns_per_px: passes::LOCAL_SHADOW.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             Pass {
@@ -542,7 +542,7 @@ impl Module3 {
                 writes: vec!["tints"],
                 keeps: vec![kept("tints")],
                 resolution: Resolution::Full,
-                ns_per_px: 0.05,
+                ns_per_px: passes::COLORED.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // One scheduled AO job records prepass, occlusion and blur. This declaration is
@@ -555,7 +555,7 @@ impl Module3 {
                 writes: vec!["ao"],
                 keeps: vec![kept("ao")],
                 resolution: Resolution::Full,
-                ns_per_px: 0.6,
+                ns_per_px: passes::AO.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             Pass {
@@ -578,7 +578,7 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Half,
-                ns_per_px: 0.5,
+                ns_per_px: passes::MIRROR.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #506: each view inset's own view, drawn before the geometry reads it.
@@ -590,7 +590,7 @@ impl Module3 {
                 writes: Vec::new(),
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.5,
+                ns_per_px: passes::INSET_VIEW.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #166: the water's parts, after the mirror's view, drawn only while a frame has water.
@@ -602,7 +602,7 @@ impl Module3 {
                 writes: vec!["linear", "ids", "depth"],
                 keeps: vec![read_back("depth")],
                 resolution: Resolution::Full,
-                ns_per_px: 0.3,
+                ns_per_px: passes::WATER.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             Pass {
@@ -613,7 +613,7 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Half,
-                ns_per_px: 0.5,
+                ns_per_px: passes::SHAFTS.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             Pass {
@@ -624,7 +624,7 @@ impl Module3 {
                 writes: Vec::new(),
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.2,
+                ns_per_px: passes::FROXELS.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             Pass {
@@ -635,7 +635,18 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Half,
-                ns_per_px: 0.6,
+                ns_per_px: passes::VOLUMES.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::data_volume::DATA_PASS.into(),
+                place: "geometry",
+                order: 5,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: passes::DATA_VOLUME.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
@@ -647,7 +658,7 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.4,
+                ns_per_px: passes::DOF.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #465: the flare, after the effects' bloom, drawn only while a frame has one.
@@ -659,7 +670,7 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.1,
+                ns_per_px: passes::FLARE.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #971: the look's local tone map, before the output (which its name follows), drawn
@@ -672,7 +683,7 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
-                ns_per_px: 0.15,
+                ns_per_px: passes::LOCAL_TONE.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             Pass {
@@ -738,7 +749,7 @@ pub fn draw_offscreen_texture(
     renderer.prepare(device, scene, look);
     let mut encoder = device.device.create_command_encoder(&Default::default());
     renderer.core.lens.open.clone_from(&look.lens);
-    let slot = texture.create_view(&Default::default());
+    let slot = texture.counted_view(&Default::default());
     for (_, job) in crate::targets::lens::jobs(renderer, device, &slot, size, post, None) {
         job(&mut encoder);
     }

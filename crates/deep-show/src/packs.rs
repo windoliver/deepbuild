@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use deep_canvas::document::packs::Resolved;
+use deep_canvas::document::packs::{programs, Resolved};
 use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
 use deep_canvas::registry::Sealed;
 use serde_json::{json, Map, Value};
@@ -38,6 +38,12 @@ pub struct Offer<'o> {
 /// `recipes` entry's file inlined.
 pub(crate) fn load(id: &str, dir: &Path) -> Result<Value, Vec<Issue>> {
     deep_canvas::document::packs::manifest_of(id, &|file| {
+        let inside = Path::new(file)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !inside {
+            return Err(format!("`{file}` is not a path inside the pack's folder"));
+        }
         fs::read(dir.join(file)).map_err(|e| e.to_string())
     })
 }
@@ -46,9 +52,11 @@ thread_local! {
     /// Each version this process admitted, by its ID and folder, with its manifest (#1720): the
     /// canvas side builds its store afresh for every call, and a version's check runs once, not on
     /// each. The hub stages a pack in a folder named by its digest, so a folder never changes.
+    // cache: entries one per admitted pack version not yet swept, bytes their manifests and packs
     static ADMITTED: RefCell<HashMap<(String, PathBuf), (Value, Pack)>> = RefCell::new(HashMap::new());
     /// The logic module's check of each version's libraries and interfaces, by its manifest's hash
     /// (#3044): it compiles and runs every fixture, seconds a pack, which each call paid again.
+    // cache: entries one per pack version's manifest checked, bytes each check's reply
     static LIB_CHECKS: RefCell<HashMap<String, Value>> = RefCell::new(HashMap::new());
 }
 
@@ -537,10 +545,13 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 6] = [
     "expansion_counts_after",
     "expansion_copies_items",
     "bare_names_from_any_pack",
+    programs::SKIPS_LOGIC_STEPS,
+    programs::BINDS_NO_READS,
+    "budget_skips_derived_logic",
 ];
 
 pub(crate) fn lent(
@@ -585,16 +596,37 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_moved: scenario.planted == Some(Planted::LoaderDropsMovedInstances),
         walk_inputs: (scenario.planted == Some(Planted::ExpandsInHashOrder))
             .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
-        module: module.and_then(|p| deep_canvas_media::PLANTED.into_iter().find(|m| *m == p)),
+        module: module.and_then(|p| {
+            let building = deep_canvas_scene3d::building::rules::PLANTED;
+            let logic = programs::PLANTED;
+            (deep_canvas_media::PLANTED
+                .into_iter()
+                .chain(building)
+                .chain(logic))
+            .find(|m| *m == p)
+        }),
         // #222: the planted cue-list expander.
         expander: scenario
             .module_planted
             .as_deref()
             .filter(|p| deep_canvas_motion::cues::planted(p))
-            .map(|p| &*Box::leak(p.to_string().into_boxed_str())),
+            .map(planted_expander),
         counts_after_expanding: module == Some(PLANTED[0]),
         copies_items_per_nested: module == Some(PLANTED[1]),
     }
+}
+
+fn planted_expander(name: &str) -> &'static str {
+    // cache: entries one per planted expander name the scenarios name, bytes those names
+    static NAMED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut named = NAMED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(kept) = named.iter().find(|n| **n == name) {
+        return kept;
+    }
+    // cache: entries one per planted expander name the scenarios name, bytes those names
+    let kept = &*Box::leak(name.to_string().into_boxed_str());
+    named.push(kept);
+    kept
 }
 
 /// #202's planted expander: an instance's inputs walked through a std hash map, whose order a
@@ -602,6 +634,7 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
 /// until the order differs from the previous walk's, which three inputs would match by chance.
 fn walk_in_hash_order(inputs: serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
     thread_local! {
+        // cache: entries 1, bytes the last walk's input names
         static LAST: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let last = LAST.with(|l| l.borrow().clone());
@@ -685,5 +718,52 @@ impl crate::hub::Hub<'_> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder_beside_a_pack_json(recipe: &str, asset: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "deep-show-pack-outside-{}-{}",
+            std::process::id(),
+            recipe.len() + asset.len()
+        ));
+        let pack = root.join("pack");
+        fs::create_dir_all(&pack).expect("the pack's folder");
+        let outside = br#"{"steps": []}"#;
+        fs::write(root.join("pack.json"), outside).expect("a file outside the pack");
+        let sha = deep_canvas::schedule::sha256_hex(outside);
+        let manifest = json!({"name": "outside", "version": "1.0.0", "license": "CC0-1.0",
+            "description": "A pack naming files outside its folder.",
+            "recipes": {"x@1": recipe},
+            "assets": [{"path": asset, "sha256": sha, "size": outside.len(), "license": "CC0-1.0"}]});
+        fs::write(pack.join("pack.json"), manifest.to_string()).expect("the manifest");
+        (root, pack)
+    }
+
+    #[test]
+    fn a_recipe_file_outside_the_pack_folder_is_refused_unresolved() {
+        let (root, pack) = folder_beside_a_pack_json("../pack.json", "inside.bin");
+        fs::write(pack.join("inside.bin"), br#"{"steps": []}"#).expect("the asset");
+        let issues = load("owner/outside", &pack).expect_err("refused");
+        let _ = fs::remove_dir_all(root);
+        assert_eq!(
+            (issues[0].code, issues[0].path.as_str()),
+            ("ref_unresolved", "recipes/x@1")
+        );
+    }
+
+    #[test]
+    fn an_asset_path_outside_the_pack_folder_is_refused_unresolved() {
+        let (root, pack) = folder_beside_a_pack_json("pack.json", "../pack.json");
+        let issues = load("owner/outside", &pack).expect_err("refused");
+        let _ = fs::remove_dir_all(root);
+        assert_eq!(
+            (issues[0].code, issues[0].path.as_str()),
+            ("ref_unresolved", "assets/0")
+        );
     }
 }

@@ -19,7 +19,10 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
+mod certainty;
 mod changes;
+mod missing;
+use missing::{missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -42,6 +45,7 @@ const HONEST: &str = "honest_numbers";
 const DETERMINISM: &str = "document.determinism";
 /// The core's check of pack kinds' rules (#202).
 const KIND_RULES: &str = "kind_rules";
+const PLUGIN_CHECK_KINDS: [(&str, &str); 1] = [("asset.import", "deepbuild/asset-tools")];
 
 /// The verdicts a claim can get, worst first: the claim's is the worst of its requirements'.
 const WORST_FIRST: [&str; 5] = ["INVALID", "BLOCKED", "FAIL", "INCONCLUSIVE", "PASS"];
@@ -86,18 +90,6 @@ pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
-}
-
-/// The check's `pack_missing` notices: a pack version the document names and this build lacks.
-fn missing_packs(notices: &[Notice]) -> impl Iterator<Item = &Notice> {
-    notices.iter().filter(|n| n.code == "pack_missing")
-}
-
-/// Why checks are BLOCKED, one row per missing pack version with its instances (#1958).
-fn missing_rows(notices: &[Notice]) -> Vec<Value> {
-    missing_packs(notices)
-        .map(|n| json!({"code": "pack_missing", "pack": n.actual["pack"], "version": n.actual["version"], "ids": n.ids}))
-        .collect()
 }
 
 /// `doc` without the items `skipped`: what the frame evaluates and draws, so the rest of a
@@ -303,6 +295,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
@@ -883,6 +876,8 @@ impl<'a> Hub<'a> {
             let mut b = json!({"code": "module_missing", "kind": kind, "ids": []});
             if let Some(m) = sealed.module_of_check(&kind) {
                 b["module"] = json!(m);
+            } else if let Some((_, p)) = PLUGIN_CHECK_KINDS.iter().find(|(k, _)| *k == kind) {
+                b["plugin"] = json!(p);
             }
             return done(row, "BLOCKED", vec![b]);
         }
@@ -929,7 +924,7 @@ impl<'a> Hub<'a> {
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
         // #1183: each length mapping with the ratio it is drawn at, and whether any went unread.
-        let (mut lengths, mut unchecked) = (Vec::new(), false);
+        let (mut lengths, mut unchecked, mut marks) = (Vec::new(), false, Vec::new());
         let mut results: Vec<Value> = Vec::new();
         let mut timing = Map::new();
         // #1938: pixels that hold on another machine than the run's.
@@ -1017,12 +1012,12 @@ impl<'a> Hub<'a> {
                     broken = true;
                     raised.push(issue.to_json());
                 }
-                // #1219: the building module's kind rules on a hall's items, each run listed
+                // #1219, #1825: the building module's kind rules on its items, each run listed
                 // with whether it holds; a rule that fails raises its issue.
                 if sealed.modules.iter().any(|m| m.name == "building") {
                     let planted = self.scenario.module_planted.as_deref();
                     let runs =
-                        deep_canvas_scene3d::building::timber::rules(&checked.lowered, planted);
+                        deep_canvas_scene3d::building::rules::runs(&checked.lowered, planted);
                     for run in runs {
                         ran.insert((run.rule.to_string(), "building".to_string()));
                         results.push(json!({"doc": doc, "item": run.item, "rule": run.rule, "holds": run.issue.is_none()}));
@@ -1224,6 +1219,10 @@ impl<'a> Hub<'a> {
                 numbers.extend(found.numbers);
                 raised.extend(found.issues);
                 blocked.extend(found.blocked);
+                let m = self.certainty_marks(doc, cur.doc, read);
+                marks.extend(m.record);
+                raised.extend(m.issues);
+                blocked.extend(m.blocked);
             }
             for i in &mut raised {
                 i["doc"] = json!(doc);
@@ -1294,6 +1293,7 @@ impl<'a> Hub<'a> {
         row.insert("issues".into(), Value::Array(issues));
         if honest {
             row.insert("numbers".into(), Value::Array(numbers));
+            row.extend((!marks.is_empty()).then(|| ("certainty".into(), Value::Array(marks))));
             if !lengths.is_empty() {
                 row.insert("lengths".into(), Value::Array(lengths));
             }

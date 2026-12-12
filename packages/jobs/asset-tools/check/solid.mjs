@@ -214,13 +214,17 @@ export function booleanHolds(params, operands, output) {
     if (solids.some((s) => distanceToSurface(s, p) < 10 * weldAt)) continue;
     tested++;
     let want = contains(solids[0], p);
+    let decided = -1;
     params.ops.forEach((o, i) => {
       const other = contains(solids[i + 1], p);
-      want = o.op === 'union' ? want || other : o.op === 'difference' ? want && !other : want && other;
+      const next = o.op === 'union' ? want || other : o.op === 'difference' ? want && !other : want && other;
+      if (next !== want) decided = i;
+      want = next;
     });
     if (contains(result, p) !== want) {
       disagreed++;
-      if (disagreed === 1) found.push(`at (${p.map((c) => c.toFixed(4)).join(', ')}) the result is ${want ? 'outside' : 'inside'} where the ops say ${want ? 'inside' : 'outside'}`);
+      const by = decided < 0 ? 'the base' : `ops[${decided}] (${params.ops[decided].op})`;
+      if (disagreed === 1) found.push(`${by} disagrees at (${p.map((c) => c.toFixed(4)).join(', ')}): the result is ${want ? 'outside' : 'inside'} where the ops say ${want ? 'inside' : 'outside'}`);
     }
   }
   return { found, tested, disagreed };

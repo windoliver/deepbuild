@@ -12,6 +12,7 @@ use crate::chrome::{self, sizes, Typed as _};
 const KEPT: usize = 3;
 
 thread_local! {
+    // cache: entries 3, bytes three notices' words
     static SHOWN: RefCell<(u64, Vec<(u64, String)>)> = const { RefCell::new((0, Vec::new())) };
     /// How far above the window's foot the box's top was last drawn, so notices never cover the box's Send.
     static ABOVE_BOX: Cell<Option<Pixels>> = const { Cell::new(None) };

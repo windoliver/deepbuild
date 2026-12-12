@@ -1,5 +1,5 @@
 use deep_canvas::scope::Event;
-use deep_canvas_input::look::RELEASE_KEY;
+use deep_canvas_input::look::{Motion, RELEASE_KEY};
 use serde_json::{json, Value};
 
 use crate::hub::{Call, Card, Hub, Slot};
@@ -135,9 +135,9 @@ impl Hub<'_> {
         let now = self.now;
         let appended = match event {
             Event::Motion => {
-                let delta = g.action.motion?;
+                let motion = Motion::read(g.action.motion?, g.action.unaccelerated);
                 let wrote = self.live_with(panel, &doc, |live, _, t| {
-                    live.motion(delta, t, serial as u32)
+                    live.motion(motion, t, serial as u32)
                 });
                 self.action_entries(panel, &doc, wrote, None)
             }

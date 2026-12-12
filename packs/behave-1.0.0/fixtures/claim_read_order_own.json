@@ -1,0 +1,58 @@
+{
+  "name": "claim_read_order_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "ba03bf7a9ae09f28b8bf61b3acfd053b27b323eed5bd94835177523fc032e332",
+      "writes": {
+        "held": {
+          "type": "i32",
+          "count": 8
+        },
+        "granted": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "claim_read_order@1.0.0",
+          "asset": "e9f8c6a2a27248338578066fc3c265cc53213d4dc65049db06d230f4cbca247a"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "held": [
+          0,
+          1,
+          2,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "granted": [
+          3
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "held": "agent"
+    }
+  },
+  "answer": "claim_read_order by its own name: 8 agents each asking for any of 3 slots in one step, read in the order 0, 1, 2, 3, 4, 5, 6, 7: the 3 lowest IDs hold slots 0, 1 and 2."
+}

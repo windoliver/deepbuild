@@ -20,9 +20,9 @@ import { alive as running } from '@deepbuild/supervisor';
 
 import { sessionHomes } from './codex-settings.js';
 
-import { sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
+import { clockMoved, sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
 import { plantedKeeps } from './plant.js';
-import { buildRows, distinctTitles, ENTRY, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
+import { buildRows, distinctTitles, ENTRY, askInSight, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
 import { commitsBetween, headOf } from './session-facts.js';
 
@@ -50,7 +50,39 @@ import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type 
 import type { CallContext, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
-import { ownProcess } from './adapter-facts.js';
+import { adapterOf, ownProcess } from './adapter-facts.js';
+
+const factsOf = (agent: string): Obj => (adapterOf(agent)?.facts ?? {}) as Obj;
+const transcriptsOf = (agent: string): Obj => (isObj(factsOf(agent).transcripts) ? factsOf(agent).transcripts : {}) as Obj;
+const mappedOf = (agent: string, at: string): Obj => {
+  const mapping = factsOf(agent).mapping;
+  const entry = isObj(mapping) ? mapping[at] : undefined;
+  return (isObj(entry) ? entry : {}) as Obj;
+};
+const keepsNoTranscript = (agent: string): boolean => String(transcriptsOf(agent).conformance ?? '').endsWith('/none');
+const mayOmitTranscript = (agent: string): boolean => {
+  const events = factsOf(agent).events;
+  const versions = isObj(events) && isObj(events.versions) ? Object.values(events.versions) : [];
+  return versions.some((byEvent) => isObj(byEvent) && Object.values(byEvent).some((e) => isObj(e) && isObj(e.required) && e.required.transcript_path === 'string|null'));
+};
+const transcriptAnywhere = (agent: string): boolean => transcriptsOf(agent).anywhere === true;
+const keepsThreads = (agent: string): boolean => {
+  const data = mappedOf(agent, 'SessionStart').data;
+  return isObj(data) && data.thread !== undefined;
+};
+const subagentField = (agent: string): string | undefined => {
+  const field = mappedOf(agent, 'common').subagent;
+  return typeof field === 'string' ? field : undefined;
+};
+const transcriptHomes = (agent: string, root: string): string[] => {
+  const t = transcriptsOf(agent);
+  const home = (Array.isArray(t.home) ? t.home : []).find((h): h is string => typeof h === 'string' && h.startsWith('~/'));
+  const folder = String(t.path ?? '').split('/')[0];
+  if (!home || !folder || folder.includes('{')) return [];
+  const derived = join(homedir(), home.slice(2), folder);
+  const recorded = sessionHomes(root);
+  return recorded.includes(derived) ? recorded : [derived];
+};
 import { DAY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
 
 /** How long a call with no end yet keeps its session at work through quiet hooks (#2021): Claude Code's Bash tool's own limit. */
@@ -188,8 +220,9 @@ export class SessionState {
   /** What the appends since the last state pass name: the pass reads the sessions these lead to as well (#3389). */
   private names = new Set<string>();
 
-  /** When the clock alone ends each session's state, for those whose last reading gave a time (#2646). */
+  /** When the clock alone ends each kept session's state, for those whose last reading gave a time (#2646). */
   private readonly until = new Map<string, number>();
+  private clockFrom: number | undefined;
 
   /**
    * The list's rows as last appended (#1463), by ID; empty until the record's are read at start, which makes the first
@@ -465,7 +498,7 @@ export class SessionState {
       this.letGoLive(session.id);
       this.options.services.siblings.died(session.id);
       await this.options.events.appendSession(session.id, session.agent, 'session.gone', { pid: session.pid, start: session.start }).catch(() => undefined);
-      if (session.agent === 'codex' && this.options.settings.plant !== 'leaves-codex-session-open') await this.closedAtExit(session).catch(() => undefined);
+      if (keepsThreads(session.agent) && this.options.settings.plant !== 'leaves-codex-session-open') await this.closedAtExit(session).catch(() => undefined);
       this.endedOrder.delete(session.id);
       this.endedOrder.add(session.id);
       this.forgetEnded();
@@ -580,7 +613,12 @@ export class SessionState {
   minutePassed(): void {
     const now = this.options.services.now();
     if (this.touched !== 'all') for (const [id, until] of this.until) if (until < now) this.touched.add(id);
-    this.stateSoon();
+    const from = this.clockFrom;
+    if (from === undefined || this.options.settings.plant === 'let-go-forgets-time') { this.stateSoon(); return; }
+    this.clockFrom = now;
+    void clockMoved(this.options.services.raw, from, now).then((ids) => {
+      if (this.touched !== 'all') for (const id of ids) this.touched.add(id);
+    }, () => { this.clockFrom = from; }).finally(() => this.stateSoon());
   }
 
   /** Stop owns the debounce: wake it before draining so shutdown never waits on an abandoned delay. */
@@ -615,6 +653,7 @@ export class SessionState {
     if (touched !== 'all' && !touched.size && !names.size) return;
     try {
       const all = touched === 'all';
+      if (all) this.clockFrom = this.options.services.now();
       const only = !all ? new Set([...touched, ...await this.sessionsOf(names)]) : this.rowsFirst ? undefined : await this.inSight();
       // Appended together, so the record commits them in one batch, as it does a first start's state for every session.
       // An ask of no session has no state to read, only its row below.
@@ -624,14 +663,14 @@ export class SessionState {
       const readings = read.filter((r) => !due.some((d) => d.session_id === r.id));
       if (all) this.until.clear();
       else for (const id of only!) this.until.delete(id);
-      for (const r of readings) if (r.until !== undefined) this.until.set(r.id, r.until);
+      for (const r of readings) if (r.until !== undefined && this.keeps(r.id)) this.until.set(r.id, r.until);
       // The list's rows (#1463): each that changed, and each ask's that left the list, in the same batch.
       // The open asks are the asks core's inbox projection, by its one close rule (#2026), and of those the ones in
       // sight: shown at their batch or at once, or put off with Later. One waiting for its batch, held for the agent's
       // next step, or folded into an exception, which shows it, has no row of its own (#22).
       const listedAsks = await this.options.services.asks.inbox();
       const stays = new Set(this.options.settings.plant === 'gone-ask-row-stays' ? listedAsks.filter((a) => a.outcome === 'unanswerable').map((a) => a.ask) : []);
-      const inbox = listedAsks.filter((a) => a.status === 'shown' || a.status === 'later' || stays.has(a.ask)).map((a) => a.ask);
+      const inbox = listedAsks.filter((a) => askInSight(a) || stays.has(a.ask)).map((a) => a.ask);
       const named = (await buildRows(this.options.services.raw, readings, inbox)).map((r) => (stays.has(r.id) ? { ...r, actions: [] } : r));
       await this.recall(readings.map((r) => r.id), all);
       const built = await this.titled(named, all);
@@ -967,23 +1006,25 @@ export class SessionState {
     // A Codex hook may carry no transcript path (its facts: `transcript_path: string|null`); such a session is checked by
     // its working folder and process tree alone, and nothing is read from a transcript for it (#806).
     // paseo's plugin keeps no transcript: its sessions are checked by working folder and the plugin's process (#55).
-    const none = (meta.agent === 'codex' && !meta.transcript) || meta.agent === 'paseo';
+    const none = (mayOmitTranscript(meta.agent) && !meta.transcript) || keepsNoTranscript(meta.agent);
     // A session is on the host its first hook's connection came over (#999).
     if (meta.host && meta.session && !this.sessionHosts.has(meta.session)) this.sessionHosts.set(meta.session, meta.host);
     if (meta.host && meta.session && meta.cwd && !this.sessionTops.has(meta.session)) this.sessionTops.set(meta.session, this.options.services.hosts.sessions.topOf(meta.host, meta.cwd));
     if (!meta.session || !meta.cwd || (!none && !isAbsolute(meta.transcript))) return false;
     // A session on a host (#999) keeps its transcript under its agent's home there, and its process is read there.
-    const homes = meta.host ? [`${this.options.services.hosts.sessions.home(meta.host) ?? ''}/.claude/projects`] : meta.agent === 'codex' ? sessionHomes(this.options.services.root.dir) : [join(homedir(), '.claude', 'projects')];
+    const homes = meta.host ? [`${this.options.services.hosts.sessions.home(meta.host) ?? ''}/.claude/projects`] : transcriptHomes(meta.agent, this.options.services.root.dir);
     const named = none ? '' : resolve(meta.transcript);
     // pi's --session-dir puts a session's file anywhere; its package runs inside pi, and pi's process is what is checked.
-    if (!none && meta.agent !== 'pi' && !homes.some((home) => isUnder(named, home))) return false;
+    if (!none && !transcriptAnywhere(meta.agent) && !homes.some((home) => isUnder(named, home))) return false;
     // Nothing is read here from a transcript that is on a host: a file at the same path here is another's.
     const transcript = meta.host ? '' : named;
     const start = await this.startOf(meta.ppid, false, meta.host);
     if (!start) return false;
     const session = this.sessions.get(meta.session);
     // A Codex subagent's SubagentStart names the child's own rollout, whose file ends in its agent_id, with the root's session ID.
-    const child = meta.agent === 'codex' && meta.fields?.agent_id && transcript.endsWith(`-${meta.fields.agent_id}.jsonl`);
+    const sub = keepsThreads(meta.agent) ? subagentField(meta.agent) : undefined;
+    const childId = sub === undefined ? undefined : (meta.fields as Obj | undefined)?.[sub];
+    const child = Boolean(childId) && transcript.endsWith(`-${String(childId)}.jsonl`);
     if (!session) {
       // A child's rollout is no root's: the root's own next hook establishes the session.
       if (child) return false;
@@ -1003,7 +1044,7 @@ export class SessionState {
     // ended, it is bound to that process from its start. A Claude Code session resumed in a new process (`--resume`, the
     // desktop app opened again) is too, by its own resume start (#1033).
     const binaries = ownProcess(meta.agent);
-    const resumed = meta.fields?.source === 'resume' || (meta.agent === 'codex' && meta.fields?.source === 'startup');
+    const resumed = meta.fields?.source === 'resume' || (keepsThreads(meta.agent) && meta.fields?.source === 'startup');
     // A resume rereads launch facts as before, even when it names the same PID (#2329).
     if (meta.event === 'SessionStart' && resumed) {
       this.processReads.set(session, { pid: session.pid, start: session.start });
@@ -1020,7 +1061,7 @@ export class SessionState {
       const was = await this.startOf(session.pid, true);
       return was === undefined ? !running(session.pid) : was !== session.start;
     };
-    if (meta.agent === 'pi' && session.agent === 'pi' && meta.event === 'SessionStart' && transcript === session.transcript && await gone()) {
+    if (transcriptAnywhere(meta.agent) && transcriptAnywhere(session.agent) && meta.event === 'SessionStart' && transcript === session.transcript && await gone()) {
       Object.assign(session, { pid: meta.ppid, start, cwd: meta.cwd, watched: false });
       return true;
     }
@@ -1046,10 +1087,7 @@ export class SessionState {
       if (pid && ![...this.sessions.values()].some((s) => s.id !== id && s.pid === pid)) this.starts.delete(pid);
       this.sessions.delete(id);
       if (this.tails.has(id)) plantedKeeps(this.options.settings.plant, 'churn-keeps-usage-tail', id, this.tails.get(id));
-      for (const kept of [this.projects, this.sessionPeople, this.sessionMachines, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles]) kept.delete(id);
-      // When the clock ends its state stays until then (#3389): the minute pass reads it, and no append will. The planted
-      // wrong program lets it go with the session.
-      if (this.options.settings.plant === 'let-go-forgets-time') this.until.delete(id);
+      for (const kept of [this.projects, this.sessionPeople, this.sessionMachines, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles, this.until]) kept.delete(id);
       this.rows.delete(`session:${id}`);
       for (const kept of [this.versioned, this.miscalled, this.modes]) kept.delete(id);
       this.startChecked.delete(id);

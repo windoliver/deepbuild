@@ -412,6 +412,37 @@ describe('a check with many missing causes', () => {
   });
 });
 
+describe('a timing report that cannot count', () => {
+  it.each([{ reasons: ['other machine'] }, { reasons: [] }])(
+    'names each rejected run without changing the open item for the same reading ($reasons)', ({ reasons }) => {
+      const c = check('speed');
+      const clean = run(c, 'passed');
+      const reading = () => run(c, 'uncounted', { timing: { outcome: 'reading', reasons, warm: false } });
+      const first = reading(), second = reading();
+      const one = verdict(claim({ checks: [c], runs: [clean, first] }));
+      const both = verdict(claim({ checks: [c], runs: [clean, first, second] }));
+      for (const r of [first, second]) expect(both.reasons.join(' ')).toContain(r.run);
+      expect(both.open_items[0]!.id).toBe(one.open_items[0]!.id);
+    },
+  );
+  it.each([['INVALID', 'INVALID'], ['reading', 'INCONCLUSIVE']] as const)(
+    'keeps a %s report visible beside a clean run even when it gives no reasons', (outcome, expected) => {
+      const c = check('speed');
+      const rejected = run(c, 'uncounted', { timing: { outcome, reasons: [], warm: false } });
+      const v = verdict(claim({ checks: [c], runs: [run(c, 'passed'), rejected] }));
+      expect(v.outcome).toBe(expected);
+      expect(v.reasons.join(' ')).toContain(rejected.run);
+    },
+  );
+  it('never counts or carries a reported reading even if the runner marked it passed', () => {
+    const c = check('speed');
+    const reading = run(c, 'passed', { timing: { outcome: 'reading', reasons: ['other machine'], warm: false } });
+    const input = claim({ checks: [c], runs: [reading] });
+    expect(verdict(input).checks[0]).toMatchObject({ outcome: 'INCONCLUSIVE', clean: 0, counted: [] });
+    expect(selectReruns({ ...input, commit: C, changes: [{ from: D, paths: [] }] })).toEqual({ rerun: ['speed'], kept: {} });
+  });
+});
+
 describe('a claim with no checks', () => {
   it('is INVALID with an open item, and its reason names each requirement', () => {
     const v = verdict(claim({ requirements: [{ req: 'req:DEF#R9', depth: 'unit', oracle: 'person', on_base: 'passes', ask: 'ask:A', answer: 'PASS' }] }));

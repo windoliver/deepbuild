@@ -7,6 +7,7 @@
 //! A graph is prepared once into slots, each step's arguments resolved to the slot or literal they
 //! read, so a pixel's run allocates nothing.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use deep_canvas::ops;
@@ -304,6 +305,8 @@ struct Prog<'a> {
     base: Vec<V>,
     arrays: Vec<(Sc, Vec<[f64; 4]>)>,
     images: Vec<&'a Image>,
+    mips: Vec<OnceCell<Vec<Image>>>,
+    backdrop_mips: OnceCell<Vec<Image>>,
     /// Storage inputs and outputs by name, at their table index.
     storage: Vec<(String, Vec<f64>)>,
     size: [u32; 2],
@@ -335,6 +338,8 @@ impl<'a> Prog<'a> {
             base: Vec::new(),
             arrays: Vec::new(),
             images: Vec::new(),
+            mips: Vec::new(),
+            backdrop_mips: OnceCell::new(),
             storage: storage.into_iter().collect(),
             size,
             env,
@@ -362,6 +367,7 @@ impl<'a> Prog<'a> {
                         .copied()
                         .ok_or_else(|| format!("no image for texture input {name}"))?;
                     p.images.push(img);
+                    p.mips.push(OnceCell::new());
                     V::T(p.images.len() - 1)
                 }
                 From::Storage { .. } | From::Column { .. } | From::Attribute { .. } => {
@@ -552,6 +558,14 @@ impl<'a> Prog<'a> {
                 .get(i)
                 .copied()
                 .ok_or_else(|| "no image".to_string()),
+            _ => Err("not a texture".into()),
+        }
+    }
+
+    fn mips(&self, v: V) -> Result<&[Image], String> {
+        let img = self.image(v)?;
+        match v {
+            V::T(i) => Ok(self.mips[i].get_or_init(|| img.mips())),
             _ => Err("not a texture".into()),
         }
     }
@@ -1001,12 +1015,17 @@ impl<'a> Prog<'a> {
                 V::N(Sc::F32, L::of(&out))
             }
             "sample_grad" => {
-                let img = self.image(g("tex"))?;
+                let mips = self.mips(g("tex"))?;
                 let uv = as_l(g("uv"), Sc::F32, 2).v;
                 let (dx, dy) = (as_l(g("dx"), Sc::F32, 2).v, as_l(g("dy"), Sc::F32, 2).v);
                 V::N(
                     Sc::F32,
-                    L::of(&img.sample_grad([uv[0], uv[1]], [dx[0], dx[1]], [dy[0], dy[1]])),
+                    L::of(&Image::sample_grad(
+                        mips,
+                        [uv[0], uv[1]],
+                        [dx[0], dx[1]],
+                        [dy[0], dy[1]],
+                    )),
                 )
             }
             "backdrop" => {
@@ -1015,9 +1034,13 @@ impl<'a> Prog<'a> {
                     .textures
                     .get(crate::graph::BACKDROP_INPUT)
                     .ok_or_else(|| format!("step {}: no backdrop to read", p.id))?;
+                let mips = self.backdrop_mips.get_or_init(|| img.mips());
                 let uv = as_l(g("uv"), Sc::F32, 2).v;
                 let lod = as_l(g("lod"), Sc::F32, 1).v[0];
-                V::N(Sc::F32, L::of(&img.sample_level([uv[0], uv[1]], lod)))
+                V::N(
+                    Sc::F32,
+                    L::of(&Image::sample_level(mips, [uv[0], uv[1]], lod)),
+                )
             }
             "rand" => {
                 let k = as_l(g("key"), Sc::U32, 1).v[0] as u32;

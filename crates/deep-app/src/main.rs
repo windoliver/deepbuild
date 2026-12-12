@@ -86,6 +86,8 @@ mod hdr;
 #[cfg(target_os = "macos")]
 #[path = "probes/notification_center.rs"]
 mod notification_center;
+#[path = "probes/screenshot.rs"]
+mod screenshot;
 #[cfg(not(target_os = "macos"))]
 #[path = "probes/unsupported.rs"]
 mod unsupported;
@@ -104,6 +106,9 @@ enum Mode {
     CaptureDevices { store: PathBuf },
     ColorCheck { planted: Option<String> },
     CaptureSeam,
+    Screenshot { png: PathBuf, check: bool },
+    NotificationGrant,
+    UpdateFrom { release: PathBuf },
 }
 
 fn main() {
@@ -160,6 +165,20 @@ fn main() {
     let _ = deep_app::actions::MENUS_SET.set(menu_bar::windows_menu);
     if mode == Mode::NotificationCenter {
         notification_center::print();
+        return;
+    }
+    if mode == Mode::NotificationGrant {
+        notification_center::grant();
+        return;
+    }
+    if let Mode::UpdateFrom { release } = &mode {
+        match deep_app::update::from(release) {
+            Ok(line) => println!("{line}"),
+            Err(why) => {
+                eprintln!("deep-app: {why}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     if mode == Mode::HubNeeds {
@@ -258,6 +277,7 @@ fn main() {
     }
     // A `deepbuild://` link the OS hands the app waits for the tick, which can open it (#1460).
     let (links, linked) = std::sync::mpsc::channel::<String>();
+    let shot = matches!(mode, Mode::Screenshot { .. });
     let app = application();
     app.on_open_urls(move |urls| {
         for url in urls {
@@ -278,114 +298,155 @@ fn main() {
                 eprintln!("deep-app: DEEP_APP_TEST_BOUND: {why}");
             }
         }
+        #[cfg(feature = "frame-log")]
+        if let Some(path) = std::env::var_os("DEEP_APP_FRAMES") {
+            if let Err(why) = deep_shell::ui::frame_log::open(std::path::Path::new(&path)) {
+                eprintln!("deep-app: DEEP_APP_FRAMES: {why}");
+                std::process::exit(1);
+            }
+        }
+        let runtime = deep_app::new_runtime().expect("panel runtime");
+        let opens = mode == Mode::Window && panel_dir.is_none();
+        #[cfg(not(feature = "plant-spike-window"))]
+        {
+            let canvas = cx.new(|_| CanvasPanel::new(deep_app::hub::root().join("evidence")));
+            views::set_canvas(canvas.clone());
+            deep_app::show::follow(canvas, cx);
+        }
+        let shell_mode = mode.clone();
+        let open_shell = std::rc::Rc::new(move |cx: &mut App| {
+            let (panel_dir, view, mode) = (panel_dir.clone(), view.clone(), shell_mode.clone());
+            let runtime = runtime.clone();
+            // The app's window comes back as you left it (#1808): its frame, the list's width and which region a narrow
+            // window shows. A panel's window opens at the opening size and keeps nothing.
+            let kept = if opens {
+                deep_app::frame::read()
+            } else {
+                Default::default()
+            };
+            // #1808's planted app opens at the opening size, centred, whatever it kept.
+            let (bounds, display_id) = if shot {
+                let (wide, tall) = screenshot::POINTS;
+                let reference = size(px(wide as f32), px(tall as f32));
+                let centred = Bounds::centered(None, reference, cx).origin;
+                let whole = point(
+                    px(f32::from(centred.x).round()),
+                    px(f32::from(centred.y).round()),
+                );
+                (WindowBounds::Windowed(Bounds::new(whole, reference)), None)
+            } else if deep_app::plain::planted("opens-at-opening-size") {
+                deep_app::frame::opening(&Default::default(), cx)
+            } else {
+                deep_app::frame::opening(&kept, cx)
+            };
+            // The window draws its own title bar, with the mark, so it owns the bar's drag.
+            let options = WindowOptions {
+                window_bounds: Some(bounds),
+                display_id,
+                window_min_size: Some(deep_app::frame::smallest()),
+                ..deep_app::title_bar::window_options()
+            };
+            let opener = deep_app::installed::opener();
+            let palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>> =
+                Default::default();
+            let made = palette.clone();
+            let (window, _) = open_window(options, cx, move |window, cx| {
+                let panel = panel_dir.as_ref().map(|dir| {
+                    // A script panel reads its colors from the theme, so it holds the look's roles before one mounts.
+                    deep_app::chrome::follow(window, cx);
+                    let script: AnyView = mount_panel(&runtime, dir, window, cx)
+                        .unwrap_or_else(|error| panic!("panel {}: {error:#}", dir.display()))
+                        .into();
+                    let elements = deep_app::panel_values::elements(dir);
+                    if elements.is_empty() {
+                        script
+                    } else {
+                        cx.new(|cx| deep_app::panel_values::BoundPanel::new(script, elements, cx))
+                            .into()
+                    }
+                });
+                if let Some(view) = view {
+                    let handle = window.window_handle();
+                    deep_app::shown::start(vec![view], handle, &deep_app::hub::address(), cx);
+                }
+                window.on_next_frame(move |window, cx| {
+                    let ms = started.elapsed().as_secs_f64() * 1000.0;
+                    eprintln!("first-frame-ms {ms:.1}");
+                    if std::env::var_os("DEEP_APP_EXIT_AFTER_FIRST_FRAME").is_some() {
+                        cx.quit();
+                    }
+                    match mode {
+                        Mode::Window => {}
+                        Mode::CaptureBug { store } => capture_bug::start(store, cx),
+                        #[cfg(target_os = "macos")]
+                        Mode::CaptureDevices { store } => capture_devices::start(store, cx),
+                        #[cfg(target_os = "macos")]
+                        Mode::CaptureSeam => capture_seam::start(cx),
+                        Mode::Screenshot { png, check } => {
+                            screenshot::start(png, check, window, cx)
+                        }
+                        // The other modes ran before the window opened.
+                        _ => {}
+                    }
+                });
+                #[cfg(feature = "plant-spike-window")]
+                return cx.new(|_| deep_app::Spike::new(None));
+                #[cfg(not(feature = "plant-spike-window"))]
+                {
+                    let layout = views::Layout::app(panel.is_some());
+                    if let Some(view) = panel {
+                        deep_app::open::place_extension(view, cx);
+                    }
+                    cx.new(|cx| {
+                        let mut shell = views::Shell::new(&layout, window, cx).with_title_bar();
+                        if opens {
+                            shell.keep(kept, window, cx);
+                        }
+                        let palette = cx.new(|cx| {
+                            let mut palette = Palette::new(&[], Vec::new(), opener, window, cx);
+                            palette.set_entries(deep_app::installed::pages(), cx);
+                            palette
+                        });
+                        *made.borrow_mut() = Some(palette.clone());
+                        shell.set_commands(palette, window, cx);
+                        let words = cx.new(|cx| {
+                            deep_app::words::WordsBox::new(deep_app::words::hub_say(), window, cx)
+                        });
+                        shell.set_box(words, cx);
+                        shell
+                    })
+                }
+            })
+            .expect("open window");
+            (window, palette)
+        });
+        let reopen: std::rc::Rc<dyn Fn(&mut App)> = {
+            let open_shell = open_shell.clone();
+            std::rc::Rc::new(move |cx: &mut App| {
+                if opens {
+                    open_shell(cx);
+                }
+            })
+        };
         // Every window reads the record; only the one app of a user notifies (#994). The planted build shows the spike's
         // made-up count and no record.
         #[cfg(not(feature = "plant-spike-window"))]
-        if mode == Mode::Window {
-            notifications::start(held, linked, cx);
+        if mode == Mode::Window || shot {
+            notifications::start(held, linked, reopen, cx);
         }
+        #[cfg(feature = "plant-spike-window")]
+        let _ = (held, linked, reopen);
         #[cfg(not(feature = "plant-spike-window"))]
         menu_bar::show_title(&menu_bar_line());
         #[cfg(feature = "plant-spike-window")]
         menu_bar::show_title(&deep_app::menu_bar_title(&deep_app::sessions()));
-
-        let runtime = deep_app::new_runtime().expect("panel runtime");
-        let opens = mode == Mode::Window && panel_dir.is_none();
-        // The app's window comes back as you left it (#1808): its frame, the list's width and which region a narrow
-        // window shows. A panel's window opens at the opening size and keeps nothing.
-        let kept = if opens {
-            deep_app::frame::read()
-        } else {
-            Default::default()
-        };
-        // #1808's planted app opens at the opening size, centred, whatever it kept.
-        let (bounds, display_id) = if deep_app::plain::planted("opens-at-opening-size") {
-            deep_app::frame::opening(&Default::default(), cx)
-        } else {
-            deep_app::frame::opening(&kept, cx)
-        };
-        // The window draws its own title bar, with the mark, so it owns the bar's drag.
-        let options = WindowOptions {
-            window_bounds: Some(bounds),
-            display_id,
-            window_min_size: Some(deep_app::frame::smallest()),
-            ..deep_app::title_bar::window_options()
-        };
-        let opener = deep_app::installed::opener();
-        let palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>> = Default::default();
-        let made = palette.clone();
-        let (window, _) = open_window(options, cx, move |window, cx| {
-            let panel = panel_dir.as_ref().map(|dir| {
-                // A script panel reads its colors from the theme, so it holds the look's roles before one mounts.
-                deep_app::chrome::follow(window, cx);
-                let script: AnyView = mount_panel(&runtime, dir, window, cx)
-                    .unwrap_or_else(|error| panic!("panel {}: {error:#}", dir.display()))
-                    .into();
-                let elements = deep_app::panel_values::elements(dir);
-                if elements.is_empty() {
-                    script
-                } else {
-                    cx.new(|cx| deep_app::panel_values::BoundPanel::new(script, elements, cx))
-                        .into()
-                }
-            });
-            if let Some(view) = view {
-                let handle = window.window_handle();
-                deep_app::shown::start(vec![view], handle, &deep_app::hub::address(), cx);
-            }
-            window.on_next_frame(move |_, cx| {
-                let ms = started.elapsed().as_secs_f64() * 1000.0;
-                eprintln!("first-frame-ms {ms:.1}");
-                if std::env::var_os("DEEP_APP_EXIT_AFTER_FIRST_FRAME").is_some() {
-                    cx.quit();
-                }
-                match mode {
-                    Mode::Window => {}
-                    Mode::CaptureBug { store } => capture_bug::start(store, cx),
-                    #[cfg(target_os = "macos")]
-                    Mode::CaptureDevices { store } => capture_devices::start(store, cx),
-                    #[cfg(target_os = "macos")]
-                    Mode::CaptureSeam => capture_seam::start(cx),
-                    // The other modes ran before the window opened.
-                    _ => {}
-                }
-            });
-            #[cfg(feature = "plant-spike-window")]
-            return cx.new(|_| deep_app::Spike::new(None));
-            #[cfg(not(feature = "plant-spike-window"))]
-            {
-                let layout = views::Layout::app(panel.is_some());
-                if let Some(view) = panel {
-                    deep_app::open::place_extension(view, cx);
-                }
-                let canvas = cx.new(|_| CanvasPanel::new(deep_app::hub::root().join("evidence")));
-                views::set_canvas(canvas.clone());
-                deep_app::show::follow(canvas, cx);
-                cx.new(|cx| {
-                    let mut shell = views::Shell::new(&layout, window, cx).with_title_bar();
-                    if opens {
-                        shell.keep(kept, window, cx);
-                    }
-                    let palette = cx.new(|cx| {
-                        let mut palette = Palette::new(&[], Vec::new(), opener, window, cx);
-                        palette.set_entries(deep_app::installed::shipped_pages(), cx);
-                        palette
-                    });
-                    *made.borrow_mut() = Some(palette.clone());
-                    shell.set_commands(palette, window, cx);
-                    let words = cx.new(|cx| {
-                        deep_app::words::WordsBox::new(deep_app::words::hub_say(), window, cx)
-                    });
-                    shell.set_box(words, cx);
-                    shell
-                })
-            }
-        })
-        .expect("open window");
+        let (window, palette) = open_shell(cx);
         #[cfg(not(feature = "plant-spike-window"))]
-        if opens {
+        if opens || shot {
             load_installed(window, palette, cx);
         }
+        #[cfg(feature = "plant-spike-window")]
+        let _ = (window, palette);
         cx.activate(true);
     });
 }
@@ -434,7 +495,31 @@ fn args() -> (Option<PathBuf>, Option<String>, Mode) {
             "--set-up" => mode = Mode::SetUp,
             "--hub-needs" => mode = Mode::HubNeeds,
             "--hub-check" => mode = Mode::HubCheck,
-            "--check-for-updates" => mode = Mode::CheckForUpdates,
+            "--check-for-updates" => {
+                mode = match mode {
+                    Mode::Screenshot { png, .. } => Mode::Screenshot { png, check: true },
+                    _ => Mode::CheckForUpdates,
+                }
+            }
+            "--screenshot" => {
+                let png = PathBuf::from(args.next().expect("--screenshot takes the PNG to write"));
+                let check = match mode {
+                    Mode::Window => false,
+                    Mode::CheckForUpdates => true,
+                    other => panic!(
+                        "--screenshot takes the window or --check-for-updates, not {other:?}"
+                    ),
+                };
+                mode = Mode::Screenshot { png, check };
+            }
+            "--notification-grant" => mode = Mode::NotificationGrant,
+            "--update-from" => {
+                mode = Mode::UpdateFrom {
+                    release: PathBuf::from(
+                        args.next().expect("--update-from takes a release folder"),
+                    ),
+                }
+            }
             "--notification-center" => mode = Mode::NotificationCenter,
             "--capture-bug" => {
                 mode = Mode::CaptureBug {
@@ -496,6 +581,7 @@ mod notifications {
     use deep_app::{
         hub,
         notify::{self, NotificationSetting, Notifier, NOTIFY_AFTER},
+        open::Door,
         record::{self, HubWatch, RecordReader},
         single::Held,
     };
@@ -566,8 +652,15 @@ mod notifications {
         });
     }
 
-    pub fn start(held: Option<Held>, linked: std::sync::mpsc::Receiver<String>, cx: &mut App) {
+    pub fn start(
+        held: Option<Held>,
+        linked: std::sync::mpsc::Receiver<String>,
+        reopen: std::rc::Rc<dyn Fn(&mut App)>,
+        cx: &mut App,
+    ) {
         record::install(RecordReader::unopened_folded(&hub::address()));
+        let (knocks, doors) = std::sync::mpsc::channel::<Door>();
+        super::menu_bar::listen(knocks);
         cx.spawn(async move |cx| {
             let mut notifier = Notifier::new(NOTIFY_AFTER);
             let mut watch = HubWatch::default();
@@ -585,10 +678,12 @@ mod notifications {
                 // macOS's Reduce Motion as it is now, not only at launch: the working marks hold still under it (#2021).
                 #[cfg(target_os = "macos")]
                 cx.update(|cx| {
-                    cx.set_reduce_motion(
-                        objc2_app_kit::NSWorkspace::sharedWorkspace()
-                            .accessibilityDisplayShouldReduceMotion(),
-                    )
+                    let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
+                    cx.set_reduce_motion(workspace.accessibilityDisplayShouldReduceMotion());
+                    deep_app::chrome::set_increased(
+                        workspace.accessibilityDisplayShouldIncreaseContrast(),
+                        cx,
+                    );
                 });
                 // #1431: the app's own reading, once each minute, off the UI thread: walking the heap takes milliseconds.
                 let background = cx.background_executor();
@@ -605,14 +700,15 @@ mod notifications {
                     }
                     eprintln!("deep-app: brought forward");
                     cx.update(|cx| {
-                        cx.activate(true);
-                        if let Some(window) = cx.windows().first() {
-                            let _ = window.update(cx, |_, window, _| window.activate_window());
-                        }
+                        deep_app::open::through(Door::Launch, &*reopen, cx);
                         if let Some(address) = call.address.clone() {
                             call.reply(&reply(deep_app::open::arrive(&address, cx)));
                         }
                     });
+                }
+                while let Ok(door) = doors.try_recv() {
+                    eprintln!("deep-app: brought forward by the {}", door.name());
+                    cx.update(|cx| deep_app::open::through(door, &*reopen, cx));
                 }
                 while let Ok(link) = linked.try_recv() {
                     cx.update(|cx| {
@@ -649,12 +745,18 @@ mod notifications {
                 }
                 // The idle read takes what came and waits for nothing: the UI thread never blocks on a quiet hub (#2661).
                 watch.tick(now, || record::read(Duration::ZERO));
+                let stopped = cx.update(|cx| {
+                    deep_app::plain::planted("closed-window-stops")
+                        && !deep_app::open::window_open(cx)
+                });
                 if !notifies {
                     // Only the notifier reads these; a window that doesn't notify lets them go.
                     record::take_unseen();
                     cx.update(deep_app::said::take_asked);
                 } else if begun {
-                    post(&mut notifier, now, cx);
+                    if !stopped {
+                        post(&mut notifier, now, cx);
+                    }
                 } else if record::connected() {
                     begin(&mut notifier, cx);
                     begun = true;
@@ -673,7 +775,7 @@ mod notifications {
                     record::sync(cx);
                     // What the app can reach, the hub's age and setup draw beside the record, and move the count's line.
                     let line = deep_app::menu_bar_line();
-                    if reached || line != shown {
+                    if (reached || line != shown) && !stopped {
                         record::notify_views(cx);
                         super::menu_bar::show_title(&line);
                         shown = line;
@@ -711,14 +813,17 @@ mod notifications {
         for event in record::take_unseen() {
             notifier.saw(&event, now);
         }
-        // The session whose page is open in the key window posts nothing (#326, #1845): the window says its ask
-        // (#3232), as it opens or, when nothing was posted for it, as it comes due.
-        let (looking_at, asked) = cx.update(|cx| {
+        // While the window is key, whatever page it shows, an ask posts nothing (#326, #1845, #4440): the window says
+        // it (#3232), as it opens or, when nothing was posted for it, as it comes due.
+        let (looking_at, asked, focused) = cx.update(|cx| {
             (
                 deep_app::open::looking_at(cx),
                 deep_app::said::take_asked(cx),
+                deep_app::open::is_key(cx),
             )
         });
+        notifier.focused(focused);
+        record::report_focus(focused);
         for ask in asked {
             notifier.said(ask);
         }
@@ -772,18 +877,91 @@ mod notifications {
 #[cfg(target_os = "macos")]
 mod menu_bar {
 
-    use deep_app::brand;
-    use objc2::{rc::Retained, AllocAnyThread as _, MainThreadMarker};
-    use objc2_app_kit::{
-        NSApplication, NSBitmapImageRep, NSCellImagePosition, NSImage, NSMenu, NSMenuItem, NSSound,
-        NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    use deep_app::{brand, open::Door};
+    use objc2::{
+        define_class, msg_send,
+        rc::Retained,
+        runtime::{AnyClass, AnyObject, NSObject, ProtocolObject},
+        sel, AllocAnyThread as _, MainThreadMarker, MainThreadOnly,
     };
-    use objc2_foundation::{NSData, NSSize, NSString};
+    use objc2_app_kit::{
+        NSApplication, NSBitmapImageRep, NSCellImagePosition, NSImage, NSMenu, NSMenuDelegate,
+        NSMenuItem, NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    };
+    use objc2_foundation::{NSData, NSObjectProtocol, NSSize, NSString};
+    use std::sync::{mpsc::Sender, OnceLock};
 
     thread_local! {
         /// The count's one status item, kept for the life of the process.
         static ITEM: Retained<NSStatusItem> =
             NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
+        static DOORS: Retained<Doors> = Doors::new(MainThreadMarker::new().expect("the main thread"));
+    }
+
+    static KNOCKS: OnceLock<Sender<Door>> = OnceLock::new();
+
+    fn knock(door: Door) {
+        if let Some(knocks) = KNOCKS.get() {
+            let _ = knocks.send(door);
+        }
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "DeepAppDoors"]
+        struct Doors;
+
+        unsafe impl NSObjectProtocol for Doors {}
+
+        unsafe impl NSMenuDelegate for Doors {
+            #[unsafe(method(menuWillOpen:))]
+            fn menu_will_open(&self, _menu: &NSMenu) {
+                knock(Door::Count);
+            }
+        }
+
+        impl Doors {
+            #[unsafe(method(clicked:))]
+            fn clicked(&self, _sender: &AnyObject) {
+                knock(Door::Count);
+            }
+
+            #[unsafe(method(handleReopen:withReplyEvent:))]
+            fn reopened(&self, _event: &AnyObject, _reply: &AnyObject) {
+                knock(Door::Dock);
+            }
+        }
+    );
+
+    impl Doors {
+        fn new(mtm: MainThreadMarker) -> Retained<Doors> {
+            let this = mtm.alloc::<Doors>().set_ivars(());
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    pub fn listen(knocks: Sender<Door>) {
+        let _ = KNOCKS.set(knocks);
+        let mtm = MainThreadMarker::new().expect("the doors are set from the main thread");
+        DOORS.with(|doors| {
+            ITEM.with(|item| {
+                if let Some(button) = item.button(mtm) {
+                    unsafe {
+                        button.setTarget(Some(doors));
+                        button.setAction(Some(sel!(clicked:)));
+                    }
+                }
+            });
+            let Some(events) = AnyClass::get(c"NSAppleEventManager") else {
+                return;
+            };
+            let events: Retained<AnyObject> = unsafe { msg_send![events, sharedAppleEventManager] };
+            let (core, reopen) = (u32::from_be_bytes(*b"aevt"), u32::from_be_bytes(*b"rapp"));
+            let _: () = unsafe {
+                msg_send![&*events, setEventHandler: &**doors, andSelector: sel!(handleReopen:withReplyEvent:), forEventClass: core, andEventID: reopen]
+            };
+        });
     }
 
     /// The kit's menu-bar template as one image with both scales, 16 pt, marked as a template
@@ -846,7 +1024,8 @@ mod menu_bar {
             };
             menu.addItem(&item);
         }
-        ITEM.with(|item| item.setMenu(Some(&menu)));
+        DOORS.with(|doors| menu.setDelegate(Some(ProtocolObject::from_ref(&**doors))));
+        ITEM.with(|item| item.setMenu((!lines.is_empty()).then_some(&*menu)));
     }
 
     /// Whether the app is the active one.
@@ -886,6 +1065,7 @@ mod menu_bar;
 
 #[cfg(not(any(target_os = "macos", windows)))]
 mod menu_bar {
+    pub fn listen(_: std::sync::mpsc::Sender<deep_app::open::Door>) {}
     pub fn set_dock_icon() {}
     pub fn show_title(_: &str) {}
     pub fn show_menu(_: &[String]) {}

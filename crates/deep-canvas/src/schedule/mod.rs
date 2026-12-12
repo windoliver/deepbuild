@@ -31,14 +31,20 @@ mod bytes;
 mod cache;
 mod canonical_in;
 pub mod core_ops;
+mod doc_key;
 mod outside;
 mod perturb;
+mod pool;
 mod queue;
 mod report;
 mod retained;
 mod steps;
 mod tree;
 mod view;
+
+use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
+
+pub use pool::{ordered, Pool};
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -53,6 +59,7 @@ use crate::registry::{Per, Sealed, TableValue};
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
+use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
 pub use report::NodeReport;
@@ -448,6 +455,7 @@ pub struct Planted {
     /// changed items' part of its last result rebuilds all of it (#896's planted
     /// `marks2d.frame`).
     pub forgets_changes: bool,
+    pub items_changed_with: Option<String>,
     /// A canvas module's own wrong program by name, which its operators and keys read through
     /// [`View::planted`] (#420's builders, dirty maps and disabled modifiers).
     pub module: Option<String>,
@@ -458,16 +466,6 @@ pub struct Planted {
 /// operators and its item. The canvas core reads no clock; the cost model's micro-benchmark
 /// (issue #379) times operators through it.
 pub type Timing = fn(op: usize, item: Option<&str>, done: bool);
-
-/// The worker threads a host lends the scheduler (#857): the canvas core starts no thread and
-/// reads no machine, so the pool and the machine's core count are the host's.
-pub trait Pool: Send + Sync + std::fmt::Debug {
-    /// The machine's performance cores: the export class's thread count.
-    fn performance_cores(&self) -> usize;
-    /// Calls `job(k, thread)` once for every `k` in `0..count` on at most `threads` threads, the
-    /// caller's own among them as thread 0, and returns once every call has returned.
-    fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync));
-}
 
 /// A process's scheduling options.
 #[derive(Clone, Debug, Default)]
@@ -514,24 +512,6 @@ pub struct Outside {
     /// `<source>.<column>` → its column.
     pub columns: BTreeMap<String, Column>,
     pub decoded: BTreeMap<String, Arc<dyn std::any::Any + Send + Sync>>,
-}
-
-impl Outside {
-    /// The key of everything outside the document: readings by their canonical bytes, columns by
-    /// the hash taken when each arrived.
-    fn key(&self, v: HashVersion) -> Key {
-        let mut h = Hasher::of(v, "outside");
-        for (handle, v) in &self.readings {
-            h.text(handle).bytes(&canonical(v));
-        }
-        for (name, c) in &self.columns {
-            h.text(name).bytes(&c.sha256);
-        }
-        for handle in self.decoded.keys() {
-            h.text(handle);
-        }
-        h.finish()
-    }
 }
 
 /// The process's scheduler: the sealed set, the content-key cache every session shares, the
@@ -1088,6 +1068,7 @@ pub struct Session {
     refs_at: u32,
     items_at: u32,
     outside: Outside,
+    sources: Option<BTreeSet<String>>,
     outside_key: Key,
     reading_at: u32,
     steps: steps::Steps,
@@ -1174,7 +1155,7 @@ impl Session {
     pub fn new(epoch_start: u32, look: Tokens) -> Session {
         let hash = HashVersion::default();
         let look_key = look_key(hash, &look);
-        let outside_key = Outside::default().key(hash);
+        let outside_key = Outside::default().key(hash, |_| true);
         Session {
             hash,
             epoch: epoch_start,
@@ -1192,6 +1173,7 @@ impl Session {
             refs_at: epoch_start,
             items_at: epoch_start,
             outside: Outside::default(),
+            sources: None,
             outside_key,
             reading_at: epoch_start,
             steps: steps::Steps::default(),
@@ -1225,7 +1207,7 @@ impl Session {
         let v = s.options.hash;
         self.hash = v;
         self.look_key = look_key(v, &self.look);
-        self.outside_key = self.outside.key(v);
+        self.outside_key = self.outside_key_now();
         let mut moves = Vec::new();
         let Some(l) = &mut self.loaded else {
             return moves;
@@ -1400,7 +1382,7 @@ impl Session {
             self.outside.columns.insert(name, Column { bytes, sha256 });
         }
         if changed {
-            self.outside_key = self.outside.key(self.hash);
+            self.outside_key = self.outside_key_now();
             self.reading_at = self.bump();
         }
         hashed
@@ -1582,6 +1564,12 @@ impl Session {
         self.generation += 1;
         self.threads = threads_for(s, doc);
         self.loaded = Some(next);
+        self.sources = Some(sources_of(doc));
+        let outside_key = self.outside_key_now();
+        if outside_key != self.outside_key {
+            self.outside_key = outside_key;
+            self.reading_at = epoch;
+        }
         // A new revision is the way out of a panic: its operators run again.
         self.frozen = None;
         let mut report = Report::default();
@@ -1651,14 +1639,12 @@ impl Session {
                 {
                     return None;
                 }
-                let applies_alike =
-                    s.sealed
-                        .ops
-                        .iter()
-                        .all(|sop| match (sop.op.applies, sop.op.per) {
-                            (Some(f), Per::Item) => f(&l.doc, id, was) == f(doc, id, &value),
-                            _ => true,
-                        });
+                let applies_alike = s.sealed.ops.iter().all(|sop| {
+                    match (sop.op.applies, sop.op.per, sop.op.by_place) {
+                        (Some(f), Per::Item, false) => f(&l.doc, id, was) == f(doc, id, &value),
+                        _ => true,
+                    }
+                });
                 if !applies_alike {
                     return None;
                 }
@@ -1774,6 +1760,33 @@ impl Session {
         self.report.ran
     }
 
+    fn stamp_every_item_with(&mut self, s: &Scheduler<'_>, op: &str) {
+        let epoch = self.epoch;
+        let changed = [
+            self.t_at,
+            self.refs_at,
+            self.items_at,
+            self.look_at,
+            self.seed_at,
+            self.reading_at,
+        ]
+        .contains(&epoch)
+            || self.view_at.contains(&epoch);
+        let Some(l) = self.loaded.as_mut() else {
+            return;
+        };
+        if !changed || !l.groups.iter().any(|g| s.sealed.ops[g.op].key == op) {
+            return;
+        }
+        for item in &mut l.items {
+            item.changed_at = [epoch; CLASSES.len()];
+        }
+        let items = l.items.len() as u32;
+        self.stamps.retain(|e| e.0 != epoch);
+        self.stamps.extend((0..items).map(|i| (epoch, i)));
+        self.items_at = epoch;
+    }
+
     fn run_frame(&mut self, s: &mut Scheduler<'_>) {
         if let Some(hook) = s.look_hook {
             hook(&self.look);
@@ -1782,6 +1795,9 @@ impl Session {
         let frame = self.frames;
         let mut report = std::mem::take(&mut self.report);
         let live = self.mode;
+        if let Some(op) = s.options.planted.items_changed_with.as_deref() {
+            self.stamp_every_item_with(s, op);
+        }
         if s.options.planted.runs_every_node {
             self.mode = Mode::Clean;
         }
@@ -1937,6 +1953,7 @@ impl Session {
     pub fn probe(&self, s: &mut Scheduler<'_>, doc: &Value, t: i64, frames: bool) -> Session {
         let mut scratch = Session::new(self.epoch, self.look.clone());
         scratch.outside = self.outside.clone();
+        scratch.sources = Some(sources_of(doc));
         // Its look's and outside data's keys, under the scheduler's hash.
         scratch.rekey(s);
         scratch.view = if self.loaded.is_some() {
@@ -2415,6 +2432,9 @@ impl Session {
         // whatever it reads.
         if let Some(i) = node.item {
             h.text("item").text(&l.items[i].id);
+            if s.options.planted.items_changed_with.is_some() {
+                h.text("stamped").int(i64::from(self.items_at));
+            }
         }
         if sop.op.step.is_some() {
             // A step's state is what every step up to t left.
@@ -2645,33 +2665,33 @@ impl Session {
         let Some(l) = &self.loaded else {
             return Vec::new();
         };
-        let mut out = Vec::new();
-        for g in &l.groups {
-            let sop = &s.sealed.ops[g.op];
-            let check = is_check_phase(&sop.op.phase);
-            for &n in &g.nodes {
-                let node = &l.nodes[n];
-                let at = if check { self.checked } else { self.frames };
-                let run = if node.visited == at {
-                    node.run
-                } else {
-                    Run::Kept
-                };
-                out.push(NodeReport {
-                    operator: sop.key.clone(),
-                    module: sop.module.clone(),
-                    phase: sop.op.phase.clone(),
-                    item: node.item.map(|i| l.items[i].id.clone()),
-                    key: node.key.hex(),
-                    result: result_digest(self.hash, &node.out, node.err.as_ref()),
-                    run,
-                    thread: (run == Run::Ran).then_some(node.thread),
-                    blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
-                    values: node.out.clone(),
-                });
+        let (checked, frames, hash) = (self.checked, self.frames, self.hash);
+        let all: Vec<(usize, usize)> = l
+            .groups
+            .iter()
+            .flat_map(|g| g.nodes.iter().map(move |&n| (g.op, n)))
+            .collect();
+        ordered(s.options.pool.as_deref(), all.len(), &|k| {
+            let (sop, node) = (&s.sealed.ops[all[k].0], &l.nodes[all[k].1]);
+            let at = [frames, checked][usize::from(is_check_phase(&sop.op.phase))];
+            let run = if node.visited == at {
+                node.run
+            } else {
+                Run::Kept
+            };
+            NodeReport {
+                operator: sop.key.clone(),
+                module: sop.module.clone(),
+                phase: sop.op.phase.clone(),
+                item: node.item.map(|i| l.items[i].id.clone()),
+                key: node.key.hex(),
+                result: result_digest(hash, &node.out, node.err.as_ref()),
+                run,
+                thread: (run == Run::Ran).then_some(node.thread),
+                blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
+                values: node.out.clone(),
             }
-        }
-        out
+        })
     }
 
     /// A document array as the last frame read it (#497): for a stepping array, what the last
@@ -2946,68 +2966,6 @@ fn item_key(v: HashVersion, item: &Value) -> Key {
     Hasher::of(v, "self").bytes(&canonical(item)).finish()
 }
 
-/// The document's key, without its ID, which is where it lives, not what it holds (the ID goes
-/// back in its place after), with `hash@2`'s parts of it. `hash@1` hashes the whole document's
-/// canonical bytes; `hash@2` its envelope's key, then the item count and the root of the tree
-/// over each item's ID and key in plan order, so the items, already keyed, aren't encoded twice
-/// and a changed item rekeys the document by its path in the tree (#896).
-fn doc_key(v: HashVersion, doc: &mut Value, items: &[Item]) -> (Key, KeyTree, Key) {
-    if v == HashVersion::V2 {
-        return tree_parts(doc, items);
-    }
-    let id = doc.as_object_mut().and_then(|map| {
-        let at = map.keys().position(|k| k == "id")?;
-        Some((at, map.shift_remove("id")?))
-    });
-    let key = Hasher::of(v, "document").bytes(&canonical(doc)).finish();
-    if let (Some((at, id)), Some(map)) = (id, doc.as_object_mut()) {
-        map.shift_insert(at, "id".into(), id);
-    }
-    (Key::default(), KeyTree::default(), key)
-}
-
-/// `hash@2`'s document key with its envelope's key and its items' tree.
-fn tree_parts(doc: &Value, items: &[Item]) -> (Key, KeyTree, Key) {
-    let envelope = envelope_key(doc);
-    let tree = KeyTree::new(items.iter().map(item_leaf).collect());
-    let key = tree_doc_key(&envelope, &tree);
-    (envelope, tree, key)
-}
-
-/// `hash@2`'s envelope key: the document's members but its ID and items, in name order.
-fn envelope_key(doc: &Value) -> Key {
-    let mut h = Hasher::of(HashVersion::V2, "envelope");
-    if let Some(map) = doc.as_object() {
-        let mut members: Vec<(&String, &Value)> = map
-            .iter()
-            .filter(|(k, _)| *k != "id" && *k != "items")
-            .collect();
-        members.sort_by(|a, b| a.0.cmp(b.0));
-        for (k, value) in members {
-            h.text(k).bytes(&canonical(value));
-        }
-    }
-    h.finish()
-}
-
-/// An item's leaf in the document's tree: its ID and key.
-fn item_leaf(item: &Item) -> Key {
-    Hasher::of(HashVersion::V2, "item")
-        .text(&item.id)
-        .key(&item.key)
-        .finish()
-}
-
-/// `hash@2`'s document key from its envelope's key and its items' tree.
-fn tree_doc_key(envelope: &Key, items: &KeyTree) -> Key {
-    Hasher::of(HashVersion::V2, "document")
-        .key(envelope)
-        .text("items")
-        .int(items.len() as i64)
-        .key(&items.root())
-        .finish()
-}
-
 /// Whether two values are equal and write their keys in the same order: `==` on a map ignores
 /// the order, which the kept value would carry into what reads it.
 fn written_alike(a: &Value, b: &Value) -> bool {
@@ -3058,6 +3016,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
     let mut nodes: Vec<Node> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     let mut node_of: BTreeMap<(usize, Option<usize>), usize> = BTreeMap::new();
+    let mut kept = pool::item_filters(s, &doc, &items, &op_order);
     for &o in &op_order {
         let sop = &sealed.ops[o];
         if sop.op.run.is_none() {
@@ -3071,13 +3030,10 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                 }
             }
             Per::Item => {
-                let mut list: Vec<usize> = (0..items.len())
-                    .filter(|i| {
-                        sop.op
-                            .applies
-                            .is_none_or(|f| f(&doc, &items[*i].id, &items[*i].value))
-                    })
-                    .collect();
+                let mut list = match sop.op.filters_items() {
+                    true => kept.next().unwrap_or_default(),
+                    false => (0..items.len()).collect(),
+                };
                 // Items by dependency depth, order key, then ID; or by depth, then the shuffle.
                 match &mut shuffle {
                     Some(sh) => {

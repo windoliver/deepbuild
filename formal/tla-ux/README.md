@@ -1,6 +1,6 @@
 # UX models
 
-Two TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of both.
+Five TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of each.
 
 ## UniversalTypeBox
 
@@ -59,3 +59,69 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 ```
 
 `tests/acceptance/4437/model.test.ts` runs them.
+
+## AnswerAndUndoFlow
+
+A TLA+ model of answering asks on their page (#4438): the card arming in the window it's drawn in, where the keyboard is, and what happens after an answer. Three asks are open; ask 1's yes is one the hub holds before its step, so the hub can take it back, and the others are plain answers.
+
+- `CardAlwaysArmsOnCompactWindow`: a card shown for its arm interval is armed, in a window 600 pt tall as in one 960 pt tall. Its header and its options block keep their height and its body scrolls between them, so card and box fit the page (`crates/deep-app/src/card.rs`, `page_card`).
+- `NoFocusTugOfWar`: the keyboard is where you last put it (card, box or list). A frame never takes it back for the card once you moved it. Opening an ask, by you or by the page moving on after a receipt, gives its card the keyboard (#1462).
+- `UndoWiredAndFlowAdvances`: Undo on an answer the hub can take back (a held yes) opens the ask again at the hub (`ask.undo`), and an answered card's receipt keeps the page 10 s and any hold, then the next open ask opens ([0057](../../docs/adr/0057-an-answered-cards-receipt-keeps-its-page-ten-seconds.md)). A plain answer's receipt has no Undo, as the hub refuses to reopen one (#1844).
+
+`AnswerAndUndoFlow.cfg` is the app's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `fixed-card-height` | the card keeps a fixed 560 pt least height, so a 600 pt window's page never holds it and the box | `CardAlwaysArmsOnCompactWindow` |
+| `card-reclaims-focus` | the open card takes the keyboard back on the next frame after you moved it to the box | `NoFocusTugOfWar` |
+| `receipt-stalls` | the answered card's receipt keeps the page for good while another ask is open | `UndoWiredAndFlowAdvances` |
+| `undo-card-only` | Undo takes back only the card's receipt and sends the hub nothing, even for a held yes | `UndoWiredAndFlowAdvances` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config AnswerAndUndoFlow.cfg AnswerAndUndoFlow.tla
+```
+
+`tests/acceptance/4438/model.test.ts` runs them.
+
+## ViewClarityAndQuietness
+
+A TLA+ model of what a person sees at rest and when something fails (#4439): the hub answering, still being read or down; a failed write to the hub; an untitled session; and the four operators reaching the page and its details.
+
+- `ThreeEmptiesDistinct`: an empty place reads as one of three empties (`crates/deep-app/src/empties.rs`): nothing needs you, reading, or the hub isn't answering. They differ in words and in mark, only the first is calm, and with the hub down every page says so (`rows::hub_down_line`), never the calm one.
+- `NoRawDebugOrIds`: a failed hub call reads in plain words, what happened and what happens next (`hub::why`), never the error's debug form; an untitled session's title reads as its agent's name or a plain word, never its raw ID.
+- `MaxFourTopLevelOps`: at rest the window holds the list, the page and the box, and every step is View, Select, Answer or Type. A session's details (Terminal, Changes, Checks, About and the like) open one Select away.
+
+`ViewClarityAndQuietness.cfg` is the app's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `calm-while-hub-down` | with the hub down the page draws the calm "Nothing needs you" | `ThreeEmptiesDistinct` |
+| `debug-error-shown` | a failed hub write shows the error's debug form, such as `Io(Os { code: 32 … })` | `NoRawDebugOrIds` |
+| `untitled-shows-id` | an untitled session's title draws its raw ID | `NoRawDebugOrIds` |
+| `details-on-top` | a session's details are drawn at rest beside the list, the page and the box | `MaxFourTopLevelOps` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup ViewClarityAndQuietness.tla
+```
+
+`tests/acceptance/4439/model.test.ts` runs them.
+
+## CrossSurfaceConsistency
+
+A TLA+ model of what reaches you when an ask opens (#4440): the menu bar's count, a click on it, and the routes one ask alerts on. Up to two asks open and close; the hub goes down and comes back; macOS notifications are allowed or denied; the window is open or closed, key or not, and shows the list, the ask's own session's page or another's.
+
+- `MenubarAlwaysShowsCount`: with the hub answering, the status item's title is the number of open asks, whatever macOS says of notifications; that it is off is a row of its own (#1455, `crates/deep-app/src/lib.rs`, `menu_bar_line`). With the hub down it says so, since a number may be old. A click on it leaves the window open and key, on the first open ask when one is open (#1809).
+- `AtMostOneInterrupt`: each ask alerts on at most one route. One that comes due while the window is key alerts in the window alone, whatever page it shows: no OS banner and no sound (`crates/deep-app/src/notify.rs`, `Notifier::focused`; [0087](../../docs/adr/0087-a-key-window-posts-no-notification.md)). Unfocused it posts one banner, or none with notifications off. Nor does a phone get it: the app tells the hub it is focused (`app.focus`), and the hub then sends the ask to no device channel (`packages/hub/src/channels.ts`, `due`). Unfocused, the ask takes the routes you said in words; the model gives it the banner alone, and choosing the Mac or the phone by when you last used the Mac is #1574's.
+
+`CrossSurfaceConsistency.cfg` is the app's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `count-gives-way-to-notice` | with notifications denied the status item shows the notice in the count's place (the app's `count-gives-way-to-notice` plant) | `MenubarAlwaysShowsCount` |
+| `stays-windowless` | a click on the status item leaves the window closed (the app's `stays-windowless` plant) | `MenubarAlwaysShowsCount` |
+| `banner-while-focused` | a key window showing the list or another session's page still posts the ask's banner, as the merge base did (the app's `banner-while-focused` plant) | `AtMostOneInterrupt` |
+| `banner-and-phone` | an unfocused ask posts a banner and sends a phone push, as a route to both would (the hub's `phone-while-focused` plant is its focused half) | `AtMostOneInterrupt` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config CrossSurfaceConsistency.cfg CrossSurfaceConsistency.tla
+```

@@ -326,7 +326,7 @@ impl Session {
             hover: BTreeMap::new(),
             built: BTreeMap::new(),
             scrolls: scrolls::Scrolls::of(doc),
-            actions: actions::Actions::of(doc, planted.actions),
+            actions: actions::Actions::of(doc, planted.actions, frame.max(1)),
             games: game::Games::of(doc),
             devices: device::Devices::of(doc),
         })

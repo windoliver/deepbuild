@@ -1,0 +1,25 @@
+Run at base 8afde86fe on Node 24.22.0, with target/debug/deep-hook and target/debug/deep-evidence built:
+node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/1689-late-ack
+
+Both tests fail at the same assertion, for the reason the family names: the live-stamped call binds to session A, the
+spooled PreToolUse is recorded as a tool.before marked late, and the call that follows it is refused unbound, since
+the hub stamps nothing for a PreToolUse it replays from the spool. Claude Code itself and the fake heron fail alike.
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/agent-a6d3344110f81b3a7
+
+ ❯ tests/acceptance/1689-late-ack/late-ack.test.ts (2 tests | 2 failed) 6323ms
+   ❯ #1689.a9974a50 a deep_* call from a deep mcp serving two sessions binds by the PreToolUse stamped for it (2)
+     × #1689.a9974a50 Claude Code: a call whose PreToolUse was let through on a late acknowledgement and spooled marked late still binds to that session and claims for it, as a live-acknowledged one does 3231ms
+     × #1689.a9974a50 heron, a fake declaring Claude Code's facts and caps: a call whose PreToolUse was let through on a late acknowledgement and spooled marked late still binds to that session and claims for it, as a live-acknowledged one does 2967ms
+
+ FAIL  late-ack.test.ts > ... > #1689.a9974a50 Claude Code: ...
+AssertionError: #1689.a9974a50 Claude Code: the deep_claim after the late-spooled PreToolUse must bind to session B, not be refused: {"code":"unbound","retryable":false,"remediation":"This deep_claim call binds to no session: no PreToolUse stamped for it is unspent.","path":"/params/arguments","actual":"deep_claim","evidence":[]}: expected true to be false // Object.is equality
+ ❯ tests/acceptance/1689-late-ack/late-ack.test.ts:15:187
+
+ FAIL  late-ack.test.ts > ... > #1689.a9974a50 heron, a fake declaring Claude Code's facts and caps: ...
+AssertionError: #1689.a9974a50 heron, a fake declaring Claude Code's facts and caps: the deep_claim after the late-spooled PreToolUse must bind to session B, not be refused: {"code":"unbound","retryable":false,"remediation":"This deep_claim call binds to no session: no PreToolUse stamped for it is unspent.","path":"/params/arguments","actual":"deep_claim","evidence":[]}: expected true to be false // Object.is equality
+ ❯ tests/acceptance/1689-late-ack/late-ack.test.ts:15:187
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  6.46s (tests 99%)

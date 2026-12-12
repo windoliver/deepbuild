@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: imports ../925/ and its helpers, which build deep-logic and #416's assembler with cargo into target/ and run nav.lib@1's fixtures at check", "slow": ["ac5-swap.test.ts"] }

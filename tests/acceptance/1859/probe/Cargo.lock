@@ -160,9 +160,9 @@ dependencies = [
 
 [[package]]
 name = "ctor"
-version = "1.0.14"
+version = "1.0.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4"
+checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
 dependencies = [
  "link-section",
  "linktime-proc-macro",
@@ -282,7 +282,7 @@ dependencies = [
  "parley",
  "parley_data",
  "parley_engine",
- "sha2 0.11.3",
+ "sha2 0.11.1",
  "skrifa",
  "unicode-security",
  "vello_cpu",
@@ -614,9 +614,9 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "link-section"
-version = "0.19.4"
+version = "0.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c"
+checksum = "39c29a617ce3df32c08497bdc1ab6e2376e0b17948ac166a2fbe5977c5954cd9"
 
 [[package]]
 name = "linktime-proc-macro"
@@ -865,9 +865,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.3"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -936,8 +936,6 @@ dependencies = [
 [[package]]
 name = "taffy"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "639627c87f43b9181c811f40a6296409e093a17bc761214cba3c15df74f86b99"
 dependencies = [
  "arrayvec",
  "serde",
@@ -1162,10 +1160,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[patch.unused]]
-name = "accesskit_macos"
-version = "0.26.3"
-
-[[patch.unused]]
 name = "fontdb"
 version = "0.23.0"
 
@@ -1174,24 +1168,8 @@ name = "glamx"
 version = "0.3.1"
 
 [[patch.unused]]
-name = "gpui-fast"
-version = "0.1.19"
-
-[[patch.unused]]
-name = "gpui-pre"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-apple"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-macos"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-windows"
-version = "0.3.14"
+name = "mikktspace"
+version = "0.3.0"
 
 [[patch.unused]]
 name = "nalgebra"
@@ -1212,10 +1190,6 @@ version = "0.36.1"
 [[patch.unused]]
 name = "rapier3d"
 version = "0.36.1"
-
-[[patch.unused]]
-name = "resvg"
-version = "0.45.1"
 
 [[patch.unused]]
 name = "symphonia-codec-vorbis"

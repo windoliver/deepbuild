@@ -30,8 +30,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use deep_canvas_marks::dirty::{Class, Dirty};
+use deep_canvas_marks::dirty::{self, Class, Dirty};
 use deep_canvas_marks::key::{sha256_hex, ContentKey, KeyBuilder};
+use deep_canvas_marks::layout::Kept;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::{self, Mesh};
 use deep_canvas_marks::scene::{
@@ -46,7 +47,7 @@ use deep_shell::ui::test::TestWindowExt;
 use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
-use crate::status::{self, label_of, occupied, Prim};
+use crate::status::{self, label_of, occupied};
 use crate::{palette_of, refused, Request, Step, Theme, View};
 
 /// Frames a writer layer stays the same before it is cached (Invalidation and damage).
@@ -291,8 +292,12 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 mod animated;
 mod held;
 mod lacks;
+mod placed_copy;
+mod usage;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
 use lacks::{gpui_draws, gpui_lacks};
+use placed_copy::placed_copy;
+use usage::{usage, ENERGY_COUNTER};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -322,6 +327,9 @@ struct Session {
     snapshot: Value,
     read: Read,
     dirty: Dirty,
+    layout: Kept,
+    last_items: Map<String, Value>,
+    last_texts: BTreeMap<String, String>,
     /// Each item's layer on the last presented frame, for one that was deleted since.
     last_layers: BTreeMap<String, String>,
     /// The revision's program and the state its frames evaluate into.
@@ -558,71 +566,6 @@ fn sprite_exact(to: [f64; 4], bounds: [f64; 4], size: [u32; 2], zoom: f64) -> bo
     edges.iter().all(|e| whole(e * zoom)) && texels.into_iter().all(whole)
 }
 
-/// A linear picture's copy placed as a canonical render places it, on the whole device pixels
-/// around its cut, and that rect in u: made once per rect and cut.
-fn placed_copy(
-    session: &mut Session,
-    p: &Pictured,
-    opacity: f64,
-    bounds: [f64; 4],
-    zoom: f64,
-) -> Result<(Arc<RenderImage>, [f64; 4]), Value> {
-    let key = (
-        (p.sha256, opacity.to_bits()),
-        p.to.map(f64::to_bits),
-        bounds.map(f64::to_bits),
-    );
-    let frame = session.frame_no;
-    if let Some((image, hull, seen)) = session.placed.get_mut(&key) {
-        *seen = frame;
-        return Ok((image.clone(), *hull));
-    }
-    if !room(session.placed.len(), &PLACED) {
-        return Err(refused("over_budget", ""));
-    }
-    let c = intersect(bounds, p.to).map(|v| v * zoom);
-    let (x0, y0) = (c[0].floor(), c[1].floor());
-    let (x1, y1) = (
-        (c[0] + c[2]).ceil().max(x0 + 1.0),
-        (c[1] + c[3]).ceil().max(y0 + 1.0),
-    );
-    let to = p.to.map(|v| v * zoom);
-    let narrow = |v: f64| u16::try_from(v as i64).ok();
-    let (Some(ow), Some(oh), Ok(sw), Ok(sh)) = (
-        narrow(x1 - x0),
-        narrow(y1 - y0),
-        u16::try_from(p.size[0]),
-        u16::try_from(p.size[1]),
-    ) else {
-        return Err(refused("asset_undecodable", ""));
-    };
-    // The sprite's straight BGRA, its opacity in alpha, back to RGBA.
-    let mut rgba = p.image.as_bytes(0).unwrap_or_default().to_vec();
-    rgba.as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|px| px.swap(0, 2));
-    let shift = |r: [f64; 4]| [r[0] - x0, r[1] - y0, r[2], r[3]];
-    let mut out = deep_marks_vello::placed(
-        rgba,
-        [sw, sh],
-        ImageSampling::Linear,
-        (shift(to), shift(c)),
-        [ow, oh],
-    );
-    out.as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|px| px.swap(0, 2));
-    let frame_image = image::RgbaImage::from_raw(u32::from(ow), u32::from(oh), out)
-        .ok_or_else(|| refused("asset_undecodable", ""))?;
-    let image = Arc::new(RenderImage::new([image::shell::frame(frame_image)]));
-    let hull = [x0 / zoom, y0 / zoom, (x1 - x0) / zoom, (y1 - y0) / zoom];
-    PLACED.add(1, picture_bytes(&image));
-    session.placed.insert(key, (image.clone(), hull, frame));
-    Ok((image, hull))
-}
-
 /// The images the image service has read from a store and decoded, and those Vello GPU's
 /// renderer has uploaded, so far (#1485).
 fn image_counts(vello: &Option<(Arc<deep_gpu::device::Gpu>, crate::gpu::Vello2d)>) -> [u64; 3] {
@@ -757,76 +700,6 @@ pub struct Renderer {
     vello: Option<(Arc<deep_gpu::device::Gpu>, crate::gpu::Vello2d)>,
 }
 
-/// What this process has spent so far, as the kernel counts it.
-struct Usage {
-    /// Package-idle wakeups, every thread's.
-    wakeups: u64,
-    /// Interrupt wakeups, every thread's.
-    interrupts: u64,
-    /// User and system CPU, every thread's, in ns.
-    cpu_ns: u64,
-    /// Energy, in nanojoules.
-    energy_nj: u64,
-}
-
-/// The kernel's `rusage_info_v6`: libc stops at v4, and v6 is where Apple Silicon's energy counter is.
-#[repr(C)]
-struct RusageV6 {
-    v4: libc::rusage_info_v4,
-    ri_flags: u64,
-    ri_user_ptime: u64,
-    ri_system_ptime: u64,
-    ri_pinstructions: u64,
-    ri_pcycles: u64,
-    ri_energy_nj: u64,
-    ri_penergy_nj: u64,
-    reserved: [u64; 14],
-}
-
-/// The counter the idle report's energy reading comes from.
-const ENERGY_COUNTER: &str = "ri_energy_nj";
-
-/// Energy this process has used, in nanojoules, as the kernel counts it; 0 when the counter reads zero or the call fails.
-fn energy_nj() -> u64 {
-    // SAFETY: an all-zero RusageV6 is valid for the call to fill.
-    let mut info: RusageV6 = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is laid out as rusage_info_v6, the flavor asked for (6).
-    let status = unsafe {
-        libc::proc_pid_rusage(
-            libc::getpid(),
-            6,
-            (&raw mut info).cast::<libc::rusage_info_t>(),
-        )
-    };
-    if status == 0 {
-        info.ri_energy_nj
-    } else {
-        0
-    }
-}
-
-fn usage() -> Usage {
-    // SAFETY: an all-zero rusage_info_v4 and rusage are valid for the calls to fill.
-    let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
-    let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is a rusage_info_v4, the flavor asked for; `ru` is a rusage.
-    unsafe {
-        libc::proc_pid_rusage(
-            libc::getpid(),
-            libc::RUSAGE_INFO_V4,
-            (&raw mut info).cast::<libc::rusage_info_t>(),
-        );
-        libc::getrusage(libc::RUSAGE_SELF, &mut ru);
-    }
-    let ns = |t: libc::timeval| t.tv_sec as u64 * 1_000_000_000 + t.tv_usec as u64 * 1_000;
-    Usage {
-        wakeups: info.ri_pkg_idle_wkups,
-        interrupts: info.ri_interrupt_wkups,
-        cpu_ns: ns(ru.ru_utime) + ns(ru.ru_stime),
-        energy_nj: energy_nj(),
-    }
-}
-
 /// Waits for every committed frame command buffer to complete, then reads the ledger.
 fn settled() -> Ledger {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -894,7 +767,7 @@ fn look_key(look: &Look, theme: Theme) -> ContentKey {
         k.text(family);
     }
     if let Some(status) = &look.status {
-        for (state, rgb) in &status.colors {
+        for (state, rgb) in status.in_theme(theme.name()) {
             k.text(state).bytes(rgb);
         }
     }
@@ -935,7 +808,9 @@ fn oklab_ramp(from: Rgb, to: Rgb, at: [f64; 2], width: f64) -> Arc<RenderImage> 
 }
 
 mod picture;
+mod status_drawn;
 pub(crate) use picture::*;
+use status_drawn::status_draws;
 
 impl Renderer {
     pub fn new() -> Self {
@@ -1538,15 +1413,45 @@ impl Renderer {
         if let Some((_, v)) = &mut self.vello {
             v.frames().clone_from(&session.anim.asked);
         }
+        let mut changes: Vec<(String, Class)> = Vec::new();
+        let last = &session.last_items;
+        let parent = |id: &str| {
+            items
+                .get(id)
+                .or_else(|| last.get(id))?
+                .get("parent")?
+                .as_str()
+        };
+        let marked = |id: &str, class: Class, changes: &mut Vec<(String, Class)>| {
+            changes.push((id.to_string(), class));
+            let up = std::iter::successors(parent(id), |p| parent(p));
+            changes.extend(
+                up.take(items.len() + last.len())
+                    .map(|p| (p.to_string(), class)),
+            );
+        };
+        for id in items
+            .keys()
+            .chain(last.keys().filter(|id| !items.contains_key(*id)))
+        {
+            let (old, new) = (last.get(id), items.get(id));
+            let within = if new.is_some() { &items } else { last };
+            let dirty = &mut session.dirty;
+            dirty::changed(old, new, by_clock, &mut |class| {
+                dirty.stamp(within, id, class);
+                marked(id, class, &mut changes);
+            });
+        }
         let palette = palette_of(look, view.theme);
         let ty = crate::type_of(look, view.theme);
-        let frame = scene::frame_planted(
+        let frame = scene::frame_kept(
             doc,
             &items,
             (palette, ty),
             record,
             view.zoom,
             scene::Planted::None,
+            Some((&mut session.layout, &session.dirty)),
         )
         .map_err(|r| refused(r.code, &r.path))?;
         // A writer layer GPUI's paths can't draw exactly draws on Vello GPU once its spike passed,
@@ -1576,8 +1481,7 @@ impl Renderer {
         }
         let shown =
             scene::bound_texts(doc, &items, record).map_err(|r| refused(r.code, &r.path))?;
-        let status = scene::status_marks(doc, &items, record, look.status.as_ref(), palette)
-            .map_err(|r| refused(r.code, &r.path))?;
+        let status = crate::layer::status_marks_in(doc, &items, record, look, view.theme)?;
         let texts: BTreeMap<String, String> = shown
             .iter()
             .map(|(id, s)| (id.clone(), s.text.clone()))
@@ -1599,7 +1503,16 @@ impl Renderer {
                 }
             }
         }
-        let changes = session.dirty.advance(&items, &texts, by_clock);
+        let shown_gone = session
+            .last_texts
+            .keys()
+            .filter(|id| !texts.contains_key(*id));
+        for id in texts.keys().chain(shown_gone) {
+            if texts.get(id) != session.last_texts.get(id) {
+                session.dirty.stamp(&items, id, Class::Reading);
+                marked(id, Class::Reading, &mut changes);
+            }
+        }
         // The layers an item changed in, this frame: a mark's item is its own ID before any `#`.
         let changed_layers: BTreeSet<String> = changes
             .iter()
@@ -1612,6 +1525,8 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        session.last_items = items;
+        session.last_texts = texts;
         deep_shell::ui::label::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
@@ -2057,6 +1972,9 @@ impl Renderer {
             snapshot: json!({"marks": [], "legend": []}),
             read: Read::default(),
             dirty: Dirty::default(),
+            layout: Kept::default(),
+            last_items: Map::new(),
+            last_texts: BTreeMap::new(),
             stamped: BTreeSet::new(),
             store: None,
             image_store: None,
@@ -2702,48 +2620,6 @@ pub struct Clock {
     arms_only_on_readings: bool,
 }
 
-/// The status marks, their labels and the legend as GPUI draws, appended to `list` over
-/// everything drawn, and their text snapshot (see [`status::layout`]).
-fn status_draws(
-    status: &[StatusMark],
-    occupied: &[[f64; 4]],
-    palette: &scene::Palette,
-    size: [f64; 2],
-    zoom: f64,
-    list: &mut Vec<Placed>,
-) -> Value {
-    let (prims, snapshot) = status::layout(status, occupied, palette, size, zoom);
-    for prim in prims {
-        list.push((
-            match prim {
-                Prim::Fill {
-                    rect: b,
-                    radius,
-                    color,
-                } => Draw::Quad(fill_quad(rect(b), hsla(color)).corner_radii(px(radius as f32))),
-                Prim::Ring {
-                    rect: b,
-                    radius,
-                    width,
-                    color,
-                } => Draw::Quad(ring_quad(b, radius, width, color)),
-                Prim::Text {
-                    label,
-                    origin,
-                    color,
-                } => Draw::Text {
-                    label,
-                    origin: point(px(origin[0] as f32), px(origin[1] as f32)),
-                    color: hsla(color),
-                    runs: Vec::new(),
-                },
-            },
-            None,
-        ));
-    }
-    snapshot
-}
-
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.
 fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
     Mesh {
@@ -2754,18 +2630,6 @@ fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
             .collect(),
         indices: mesh.indices.clone(),
     }
-}
-
-/// A ring `width` px wide inside `b`, in `color`, with outer corner radius `r`.
-fn ring_quad(b: [f64; 4], r: f64, width: f64, color: Rgb) -> PaintQuad {
-    quad(
-        rect(b),
-        px(r as f32),
-        transparent_black(),
-        px(width as f32),
-        hsla(color),
-        BorderStyle::Solid,
-    )
 }
 
 pub fn mesh_path(mesh: &Mesh, offset: [f32; 2]) -> Option<Path<Pixels>> {

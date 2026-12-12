@@ -12,6 +12,8 @@ use std::sync::Arc;
 use deep_canvas_scene3d::look::Look3;
 #[cfg(feature = "full")]
 use deep_canvas_scene3d::scene::Scene;
+#[cfg(feature = "full")]
+use deep_gpu::counted::CountedView as _;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
@@ -109,9 +111,22 @@ fn limits(needs: &Value) -> wgpu::Limits {
     l
 }
 
+#[cfg(feature = "full")]
+fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.counted_view(&Default::default())
+}
+
+#[cfg(not(feature = "full"))]
+fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&Default::default())
+}
+
 /// The page's canvas on a WebGPU device.
 #[wasm_bindgen]
 pub struct Gpu {
+    #[cfg(feature = "full")]
+    device: deep_gpu::counted::Wgpu,
+    #[cfg(not(feature = "full"))]
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
@@ -188,6 +203,23 @@ impl IdsRead {
     }
 }
 
+#[cfg(feature = "full")]
+pub struct Disclosing {
+    doc: Value,
+    size: [u32; 2],
+    picks: std::collections::BTreeMap<u32, String>,
+    read: IdsRead,
+}
+
+#[cfg(feature = "full")]
+impl Disclosing {
+    pub fn line(&self) -> Option<Option<String>> {
+        use deep_canvas_scene3d::disclosure::{cover, shown};
+        let ids = self.read.take()?;
+        Some(shown(&self.doc, &cover(self.size, &ids, &self.picks)).line)
+    }
+}
+
 /// A WebGPU device for `canvas` asking exactly `needs` (the bundle's `gpu_needs`, as JSON).
 #[wasm_bindgen]
 pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Result<Gpu, JsValue> {
@@ -215,6 +247,8 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         })
         .await
         .map_err(|e| fail(format!("the adapter refuses the bundle's gpu_needs: {e}")))?;
+    #[cfg(feature = "full")]
+    let device = deep_gpu::counted::Wgpu::new(device, Default::default());
     let caps = surface.get_capabilities(&adapter);
     let format = caps
         .formats
@@ -328,7 +362,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
     let info = adapter.get_info();
     #[cfg(feature = "full")]
     let deep = deep_gpu::device::Device::from_parts(
-        device.clone(),
+        (*device).clone(),
         queue.clone(),
         features(&needs),
         info.clone(),
@@ -420,7 +454,7 @@ impl Gpu {
         let Some(frame) = self.frame() else {
             return false;
         };
-        let target = frame.texture.create_view(&Default::default());
+        let target = view(&frame.texture);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.picture(&mut encoder, &target, rgba, size, false);
         self.queue.submit([encoder.finish()]);
@@ -443,7 +477,7 @@ impl Gpu {
         let Some(frame) = self.frame() else {
             return false;
         };
-        let target = frame.texture.create_view(&Default::default());
+        let target = frame.texture.counted_view(&Default::default());
         let deep = self.deep.clone();
         let renderer = self.scene.get_or_insert_with(|| {
             deep_scene3d_render::Renderer::new(&deep, deep_scene3d_render::Planted::default())
@@ -510,6 +544,21 @@ impl Gpu {
         })
     }
 
+    #[cfg(feature = "full")]
+    pub fn disclosing(&self, doc: &Value) -> Option<Disclosing> {
+        if !deep_canvas::certainty::real(doc) {
+            return None;
+        }
+        let (size, picks) = self.picks()?;
+        let read = self.read_ids()?;
+        Some(Disclosing {
+            doc: doc.clone(),
+            size,
+            picks,
+            read,
+        })
+    }
+
     /// #1217: that target's size, and the item each pick in it stands for.
     #[cfg(feature = "full")]
     pub fn picks(&self) -> Option<([u32; 2], std::collections::BTreeMap<u32, String>)> {
@@ -561,7 +610,7 @@ impl Gpu {
             },
             extent,
         );
-        let view = texture.create_view(&Default::default());
+        let view = view(&texture);
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout: &self.layout,

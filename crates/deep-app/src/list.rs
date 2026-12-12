@@ -7,9 +7,14 @@
 //! for 2 s after, a new row lands at once, and a row that just changed place takes no press.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use crate::address::{Address, Place};
+
+mod patch;
 use crate::copy;
+pub(crate) use patch::{forget_patched, patched_items, revision};
+pub use patch::{patch, patched, RowDelta};
 
 /// How long a row that left its state keeps its slot once you've left the list, in ms.
 pub const HOLD: u64 = 2_000;
@@ -194,7 +199,7 @@ pub enum Item {
         title: String,
         count: Option<usize>,
     },
-    Row(Box<Row>),
+    Row(Rc<Row>),
 }
 
 impl Item {
@@ -242,71 +247,50 @@ pub fn project_id(project: Option<&str>) -> String {
 /// The list as the record stands: Needs you and its asks, oldest first as given, then each project by name, its
 /// sessions in the hub's order with the quiet ones folded into one row. With no ask and no session it's empty.
 pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
-    let mut items = Vec::new();
     if asks.is_empty() && sessions.is_empty() {
-        return items;
+        return Vec::new();
     }
-    items.push(Item::Heading {
-        id: HEADING.to_owned(),
-        title: copy::text("list.needs_you").to_owned(),
-        count: Some(waiting(asks)),
-    });
-    for ask in asks {
-        if ask.status == "answered" {
-            items.push(Item::Row(Box::new(Row {
-                id: ask.handle.clone(),
-                address: Address::ask(&ask.handle),
-                title: ask.question.clone(),
-                word: ask.kind.clone(),
-                value: "answered".to_owned(),
-                entry: "needs_you",
-                time: ask.applies.map(Time::Left),
-                loud: false,
-                left: true,
-                why: String::new(),
-                doing: None,
-                hooks: (0, None),
-                flag: None,
-            })));
-            continue;
+    let mut items = needs_you(asks, &HashMap::new());
+    items.extend(projects(sessions, &mut HashMap::new(), &HashSet::new()));
+    items
+}
+
+#[cfg(feature = "fixtures")]
+thread_local! {
+    static ROWS_REBUILT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(feature = "fixtures")]
+pub fn take_rows_rebuilt() -> u64 {
+    ROWS_REBUILT.with(|built| built.replace(0))
+}
+
+fn built(item: Item) -> Item {
+    #[cfg(feature = "fixtures")]
+    ROWS_REBUILT.with(|built| built.set(built.get() + 1));
+    item
+}
+
+fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<Item> {
+    let count = Some(waiting(asks));
+    let mut items = vec![match kept.get(HEADING) {
+        Some((_, heading @ Item::Heading { count: was, .. })) if *was == count => {
+            (*heading).clone()
         }
-        let waits = match ask.status.as_str() {
-            // #1461's planted list tells them apart by ink alone, as the base drew them.
-            _ if crate::plain::planted("wait-by-ink") => None,
-            "folded" => Some(copy::text("list.folded")),
-            "later" => Some(copy::text("list.set_for_later")),
-            "held" => Some(copy::text("list.held")),
-            _ => None,
-        };
-        // #1461's planted list draws every ask's word alike.
-        let kind = if crate::plain::planted("ask-words-alike") {
-            "needs you".to_owned() // copy-exception: planted wrong program
-        } else {
-            ask.kind.clone()
-        };
-        items.push(Item::Row(Box::new(Row {
-            id: ask.handle.clone(),
-            address: Address::ask(&ask.handle),
-            title: ask.question.clone(),
-            word: waits.map_or(kind, str::to_owned),
-            value: waits
-                .map_or("needs_you", |_| ask.status.as_str())
-                .to_owned(),
-            entry: "needs_you",
-            time: ask.applies.map(Time::At),
-            loud: waits.is_none()
-                && ask.status != "folded"
-                && ask.status != "later"
-                && ask.status != "held",
-            left: false,
-            why: String::new(),
-            doing: None,
-            hooks: (0, None),
-            flag: None,
-        })));
+        _ => built(Item::Heading {
+            id: HEADING.to_owned(),
+            title: copy::text("list.needs_you").to_owned(),
+            count,
+        }),
+    }];
+    for ask in asks {
+        items.push(match kept.get(ask.handle.as_str()) {
+            Some((Some(was), item)) if *was == ask => (*item).clone(),
+            _ => built(ask_row(ask)),
+        });
     }
     if crate::plain::planted("decided-row-in-list") {
-        items.push(Item::Row(Box::new(Row {
+        items.push(built(Item::Row(Rc::new(Row {
             id: "page:decided".to_owned(),
             address: Address::page("decided"),
             title: "Decided".to_owned(), // copy-exception: planted wrong program
@@ -320,62 +304,149 @@ pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
             doing: None,
             hooks: (0, None),
             flag: None,
-        })));
+        }))));
     }
+    items
+}
+
+fn ask_row(ask: &Ask) -> Item {
+    if ask.status == "answered" {
+        return Item::Row(Rc::new(Row {
+            id: ask.handle.clone(),
+            address: Address::ask(&ask.handle),
+            title: ask.question.clone(),
+            word: ask.kind.clone(),
+            value: "answered".to_owned(),
+            entry: "needs_you",
+            time: ask.applies.map(Time::Left),
+            loud: false,
+            left: true,
+            why: String::new(),
+            doing: None,
+            hooks: (0, None),
+            flag: None,
+        }));
+    }
+    let waits = match ask.status.as_str() {
+        // #1461's planted list tells them apart by ink alone, as the base drew them.
+        _ if crate::plain::planted("wait-by-ink") => None,
+        "folded" => Some(copy::text("list.folded")),
+        "later" => Some(copy::text("list.set_for_later")),
+        "held" => Some(copy::text("list.held")),
+        _ => None,
+    };
+    // #1461's planted list draws every ask's word alike.
+    let kind = if crate::plain::planted("ask-words-alike") {
+        "needs you".to_owned() // copy-exception: planted wrong program
+    } else {
+        ask.kind.clone()
+    };
+    Item::Row(Rc::new(Row {
+        id: ask.handle.clone(),
+        address: Address::ask(&ask.handle),
+        title: ask.question.clone(),
+        word: waits.map_or(kind, str::to_owned),
+        value: waits
+            .map_or("needs_you", |_| ask.status.as_str())
+            .to_owned(),
+        entry: "needs_you",
+        time: ask.applies.map(Time::At),
+        loud: waits.is_none()
+            && ask.status != "folded"
+            && ask.status != "later"
+            && ask.status != "held",
+        left: false,
+        why: String::new(),
+        doing: None,
+        hooks: (0, None),
+        flag: None,
+    }))
+}
+
+fn projects(
+    sessions: &[Session],
+    kept: &mut HashMap<String, Item>,
+    moved: &HashSet<&str>,
+) -> Vec<Item> {
     let mut projects: Vec<Option<&str>> = Vec::new();
+    let mut seen: HashSet<Option<&str>> = HashSet::new();
     for s in sessions {
-        if !projects.contains(&s.project.as_deref()) {
+        if seen.insert(s.project.as_deref()) {
             projects.push(s.project.as_deref());
         }
     }
     // By name, the unnamed last, so a heading never moves because a state changed.
     projects.sort_by_key(|p| (p.is_none(), p.map(str::to_lowercase)));
+    let mut items = Vec::with_capacity(sessions.len() + 2 * projects.len());
     for project in projects {
-        let id = project_id(project);
-        items.push(Item::Heading {
-            id: format!("heading:{}", project.unwrap_or("none")),
-            title: project.unwrap_or(copy::text(NO_PROJECT)).to_owned(),
-            count: None,
-        });
+        let heading = format!("heading:{}", project.unwrap_or("none"));
+        items.push(kept.remove(&heading).unwrap_or_else(|| {
+            built(Item::Heading {
+                id: heading,
+                title: project.unwrap_or(copy::text(NO_PROJECT)).to_owned(),
+                count: None,
+            })
+        }));
         let mine = sessions.iter().filter(|s| s.project.as_deref() == project);
         let (quiet, awake): (Vec<&Session>, Vec<&Session>) = mine.partition(|s| s.word == "quiet");
         for s in awake {
-            items.push(Item::Row(Box::new(Row {
-                id: format!("session:{}", s.id),
-                address: Address::session(&s.id),
-                title: s.title.clone(),
-                word: s.word.clone(),
-                value: s.entry.to_owned(),
-                entry: s.entry,
-                time: s.since.map(Time::Since),
-                loud: s.unread || s.entry == "needs_you",
-                left: false,
-                why: s.why.clone(),
-                doing: s.doing.clone(),
-                hooks: s.hooks,
-                flag: s.flag.clone(),
-            })));
+            let id = format!("session:{}", s.id);
+            let was = kept.remove(&id).filter(|_| !moved.contains(s.id.as_str()));
+            items.push(was.unwrap_or_else(|| built(session_row(id, s))));
         }
         if !quiet.is_empty() {
-            let last = quiet.iter().filter_map(|s| s.since).max();
-            items.push(Item::Row(Box::new(Row {
-                id: format!("quiet:{id}"),
-                address: Address::new(Place::Project, &id),
-                title: copy::count("list.quiet_sessions", quiet.len() as u64, &[]),
-                word: "quiet".to_owned(),
-                value: "idle".to_owned(),
-                entry: "idle",
-                time: last.map(Time::Since),
-                loud: quiet.iter().any(|s| s.unread),
-                left: false,
-                why: String::new(),
-                doing: None,
-                hooks: (0, None),
-                flag: None,
-            })));
+            let id = format!("quiet:{}", project_id(project));
+            let was = kept.remove(&id).filter(|was| quiet_holds(was, &quiet));
+            items.push(was.unwrap_or_else(|| built(quiet_row(id, project, &quiet))));
         }
     }
     items
+}
+
+fn session_row(id: String, s: &Session) -> Item {
+    Item::Row(Rc::new(Row {
+        address: Address::session(&s.id),
+        id,
+        title: s.title.clone(),
+        word: s.word.clone(),
+        value: s.entry.to_owned(),
+        entry: s.entry,
+        time: s.since.map(Time::Since),
+        loud: s.unread || s.entry == "needs_you",
+        left: false,
+        why: s.why.clone(),
+        doing: s.doing.clone(),
+        hooks: s.hooks,
+        flag: s.flag.clone(),
+    }))
+}
+
+fn quiet_holds(was: &Item, quiet: &[&Session]) -> bool {
+    let Item::Row(was) = was else {
+        return false;
+    };
+    was.time == quiet.iter().filter_map(|s| s.since).max().map(Time::Since)
+        && was.loud == quiet.iter().any(|s| s.unread)
+        && was.title == copy::count("list.quiet_sessions", quiet.len() as u64, &[])
+}
+
+fn quiet_row(id: String, project: Option<&str>, quiet: &[&Session]) -> Item {
+    let last = quiet.iter().filter_map(|s| s.since).max();
+    Item::Row(Rc::new(Row {
+        id,
+        address: Address::new(Place::Project, &project_id(project)),
+        title: copy::count("list.quiet_sessions", quiet.len() as u64, &[]),
+        word: "quiet".to_owned(),
+        value: "idle".to_owned(),
+        entry: "idle",
+        time: last.map(Time::Since),
+        loud: quiet.iter().any(|s| s.unread),
+        left: false,
+        why: String::new(),
+        doing: None,
+        hooks: (0, None),
+        flag: None,
+    }))
 }
 
 pub fn waiting(asks: &[Ask]) -> usize {
@@ -407,6 +478,7 @@ thread_local! {
     /// The last reading of the record, by its `log_pos`, the second it was read at and whether the record before the
     /// reads was folded (#2026): a frame reads it once.
     #[allow(clippy::type_complexity)]
+    // cache: entries 1, bytes one reading of the record's asks and sessions
     static READ: std::cell::RefCell<Option<ReadAt>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -442,6 +514,7 @@ pub fn read_now(now: u64) -> std::rc::Rc<(Vec<Ask>, Vec<Session>)> {
 /// last reading was keyed by (#3100).
 pub(crate) fn forget_reading() {
     READ.with(|cell| cell.borrow_mut().take());
+    forget_patched();
 }
 
 /// How many of the list's rows are unread: what #2028's planted counts add to the asks.
@@ -459,43 +532,10 @@ pub fn unread_rows() -> usize {
 /// The asks and sessions the list reads from `view` at `now`: the hub's rows (#1463) where the record holds them, else
 /// the app's own reading of a record from before them.
 pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
-    use serde_json::Value;
     let table = view.table();
-    let text = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
-    let created: HashMap<String, &Value> = table
-        .open_asks(None)
-        .into_iter()
-        .map(|ask| (crate::states::handle(ask), ask))
-        .collect();
     let held = crate::held();
-    let status = |handle: &str| {
-        if held.as_deref() == Some(handle) {
-            return "held".to_owned();
-        }
-        let row = view.inbox.iter().find(|ask| ask["ask"] == handle);
-        let status = row
-            .and_then(|ask| ask["status"].as_str())
-            .unwrap_or("open")
-            .to_owned();
-        // Put off with Later, an ask waits until an hour before its default applies (#1462), then shows again.
-        match row.and_then(|ask| ask["until"].as_u64()) {
-            Some(until) if status == "later" && until <= now => "shown".to_owned(),
-            Some(until) if status == "later" => {
-                crate::states::changes_after(until - now);
-                status
-            }
-            _ => status,
-        }
-    };
     let ask = |handle: String, question: &str| {
-        let made = created.get(&handle);
-        Ask {
-            kind: made.map_or_else(String::new, |a| crate::kinds::Kind::of(a).plain()),
-            applies: made.and_then(|a| table.deadline(a)),
-            status: status(&handle),
-            question: crate::question::visible(question),
-            handle,
-        }
+        ask_of(view, &table, handle, question, held.as_deref(), now)
     };
     if table.listed() {
         let rows = table.list();
@@ -511,56 +551,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
         let sessions = rows
             .iter()
             .filter(|row| text(row, "id").starts_with("session:"))
-            .map(|row| {
-                let session = text(row, "session");
-                // #2028's planted app marks every row whose state changed in the last day, read or not.
-                let whole_day = crate::plain::planted("marks-whole-day")
-                    && row["since"]
-                        .as_u64()
-                        .is_some_and(|since| now.saturating_sub(since) < 86_400_000);
-                // #1461's planted app marks a session unread when its agent says anything.
-                let spoke = crate::plain::planted("unread-on-message")
-                    && view.events.iter().any(|e| {
-                        e["kind"] == "session.activity"
-                            && e["subject"].as_str().is_some_and(|s| {
-                                s.trim_start_matches("session:")
-                                    == session
-                                        .chars()
-                                        .filter(char::is_ascii_alphanumeric)
-                                        .collect::<String>()
-                            })
-                    });
-                let mut word = text(row, "word");
-                let mut entry = crate::states::entry_of(row["entry"].as_str().unwrap_or_default());
-                // The planted app reads a session waiting on you as working, in a build with the env-plants feature only.
-                if crate::plain::planted("waiting-as-working") && word == "needs you" {
-                    (word, entry) = ("working".to_owned(), "running");
-                }
-                // #2021's planted row says stalled two minutes after its session's last event.
-                if crate::plain::planted("line-stalls-on-timer") && stalled(view, &session, now) {
-                    word = "stalled".to_owned();
-                }
-                Session {
-                    doing: doing_of(view, row, &session, now),
-                    hooks: table.hooks(&session),
-                    id: text(row, "session"),
-                    title: crate::question::visible(&text(row, "title")),
-                    project: row["host"]
-                        .as_str()
-                        .or(row["project"].as_str())
-                        .map(str::to_owned),
-                    word,
-                    entry,
-                    since: row["since"].as_u64(),
-                    unread: row["unread"].as_bool().unwrap_or(false) || spoke || whole_day,
-                    why: crate::question::visible(&text(row, "why")),
-                    flag: row["flag"]["code"].as_str().map(|code| Flag {
-                        code: code.to_owned(),
-                        text: crate::question::visible(&text(&row["flag"], "text")),
-                        fix: crate::question::visible(&text(&row["flag"], "fix")),
-                    }),
-                }
-            })
+            .map(|row| session_of(view, &table, row, now))
             .collect();
         return (asks, sessions);
     }
@@ -579,6 +570,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
             let (word, entry) = table.row(&id, now);
             Session {
                 hooks: table.hooks(&id),
+                doing: with_landing(&table, &id, None),
                 id,
                 title,
                 project: None,
@@ -587,12 +579,132 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
                 since: None,
                 unread: false,
                 why: String::new(),
-                doing: None,
                 flag: None,
             }
         })
         .collect();
     (asks, sessions)
+}
+
+fn with_landing(
+    table: &crate::states::Table,
+    session: &str,
+    doing: Option<Doing>,
+) -> Option<Doing> {
+    let landed = table.landed(session).map(|at| Doing {
+        words: copy::text("list.added_to_project").to_owned(),
+        at,
+        ago: true,
+    });
+    match (landed, doing) {
+        (Some(landed), Some(doing)) if doing.at > landed.at => Some(doing),
+        (landed, doing) => landed.or(doing),
+    }
+}
+
+fn text(row: &serde_json::Value, key: &str) -> String {
+    row[key].as_str().unwrap_or_default().to_owned()
+}
+
+fn ask_of(
+    view: &crate::record::View,
+    table: &crate::states::Table,
+    handle: String,
+    question: &str,
+    held: Option<&str>,
+    now: u64,
+) -> Ask {
+    let made = table.open_ask(&handle);
+    Ask {
+        kind: made.map_or_else(String::new, |a| crate::kinds::Kind::of(a).plain()),
+        applies: made.and_then(|a| table.deadline(a)),
+        status: status_of(view, &handle, held, now),
+        question: crate::question::visible(question),
+        handle,
+    }
+}
+
+fn status_of(view: &crate::record::View, handle: &str, held: Option<&str>, now: u64) -> String {
+    if held == Some(handle) {
+        return "held".to_owned();
+    }
+    let row = view.inbox.iter().find(|ask| ask["ask"] == handle);
+    let status = row
+        .and_then(|ask| ask["status"].as_str())
+        .unwrap_or("open")
+        .to_owned();
+    // Put off with Later, an ask waits until an hour before its default applies (#1462), then shows again.
+    match row.and_then(|ask| ask["until"].as_u64()) {
+        Some(until) if status == "later" && until <= now => "shown".to_owned(),
+        Some(until) if status == "later" => {
+            crate::states::changes_after(until - now);
+            status
+        }
+        _ => status,
+    }
+}
+
+fn session_of(
+    view: &crate::record::View,
+    table: &crate::states::Table,
+    row: &serde_json::Value,
+    now: u64,
+) -> Session {
+    let session = text(row, "session");
+    // #2028's planted app marks every row whose state changed in the last day, read or not.
+    let whole_day = crate::plain::planted("marks-whole-day")
+        && row["since"]
+            .as_u64()
+            .is_some_and(|since| now.saturating_sub(since) < 86_400_000);
+    // #1461's planted app marks a session unread when its agent says anything.
+    let spoke = crate::plain::planted("unread-on-message")
+        && view.events.iter().any(|e| {
+            e["kind"] == "session.activity"
+                && e["subject"].as_str().is_some_and(|s| {
+                    s.trim_start_matches("session:")
+                        == session
+                            .chars()
+                            .filter(char::is_ascii_alphanumeric)
+                            .collect::<String>()
+                })
+        });
+    if crate::plain::planted("rows-scan-events") {
+        let _ = view
+            .events
+            .iter()
+            .rev()
+            .find(|e| e["kind"] == "session.activity" && of_session(e, &session));
+    }
+    let mut word = text(row, "word");
+    let mut entry = crate::states::entry_of(row["entry"].as_str().unwrap_or_default());
+    // The planted app reads a session waiting on you as working, in a build with the env-plants feature only.
+    if crate::plain::planted("waiting-as-working") && word == "needs you" {
+        (word, entry) = ("working".to_owned(), "running");
+    }
+    // #2021's planted row says stalled two minutes after its session's last event.
+    if crate::plain::planted("line-stalls-on-timer") && stalled(view, &session, now) {
+        word = "stalled".to_owned();
+    }
+    Session {
+        doing: with_landing(table, &session, doing_of(view, row, &session, now)),
+        hooks: table.hooks(&session),
+        id: text(row, "session"),
+        title: crate::question::visible(&text(row, "title")),
+        project: row["host"]
+            .as_str()
+            .or(row["project"].as_str())
+            .map(str::to_owned),
+        word,
+        entry,
+        since: row["since"].as_u64(),
+        unread: row["unread"].as_bool().unwrap_or(false) || spoke || whole_day,
+        why: crate::question::visible(&text(row, "why")),
+        flag: row["flag"]["code"].as_str().map(|code| Flag {
+            code: code.to_owned(),
+            text: crate::question::visible(&text(&row["flag"], "text")),
+            fix: crate::question::visible(&text(&row["flag"], "fix")),
+        }),
+    }
 }
 
 fn with_receipts(view: &crate::record::View, asks: &mut Vec<Ask>, now: u64) {
@@ -608,19 +720,6 @@ fn with_receipts(view: &crate::record::View, asks: &mut Vec<Ask>, now: u64) {
             });
         }
     }
-    let mut holds: Vec<(&str, Option<u64>)> = Vec::new();
-    for event in view.events.iter().filter(|e| e["writer"] == "core") {
-        let Some(handle) = event["subject"].as_str() else {
-            continue;
-        };
-        let until = match event["kind"].as_str() {
-            Some("approval.held") => event["data"]["until"].as_u64(),
-            Some("approval.started" | "approval.withdrawn") => None,
-            _ => continue,
-        };
-        holds.retain(|(held, _)| *held != handle);
-        holds.push((handle, until));
-    }
     let table = view.table();
     let order = |handle: &str| {
         view.inbox
@@ -628,10 +727,11 @@ fn with_receipts(view: &crate::record::View, asks: &mut Vec<Ask>, now: u64) {
             .position(|row| row["ask"] == handle)
             .unwrap_or(usize::MAX)
     };
-    for (handle, until) in holds {
-        let Some(until) = until.filter(|_| !table.is_open(handle)) else {
+    for (handle, until) in table.holds() {
+        let (handle, until) = (handle.as_str(), *until);
+        if table.is_open(handle) {
             continue;
-        };
+        }
         let left = until.saturating_sub(now);
         let dropped = crate::plain::planted("answered-row-leaves-at-2s")
             && left + 2_000 <= crate::kinds::HOLD_MS;
@@ -757,6 +857,7 @@ impl Kept {
                 None if self.left_at.contains_key(item.id()) => {
                     let mut kept = item.clone();
                     if let Item::Row(row) = &mut kept {
+                        let row = Rc::make_mut(row);
                         row.left = true;
                         row.loud = false;
                         // An ask's row that left is drawn answered, in its slot, until it goes.
@@ -980,7 +1081,7 @@ mod tests {
         let Item::Row(folded) = &items[7] else {
             panic!()
         };
-        assert_eq!(folded.title, "2 quiet sessions");
+        assert_eq!(folded.title, "2 quiet agents");
         assert_eq!(folded.address.to_string(), "project/shop");
     }
 
@@ -1160,5 +1261,38 @@ mod tests {
         done.entry = "idle";
         kept.settle(build(&[], &[done]), true, 10);
         assert!(matches!(&kept.drawn()[2], Item::Row(r) if r.word == "finished"));
+    }
+
+    #[test]
+    fn the_plain_words_record_tells_a_landed_change_a_stopped_and_a_stuck_session_and_a_stalled_claim_apart(
+    ) {
+        let text = [
+            include_str!("../../deep-replica/fixtures/plain-words.events.jsonl"),
+            include_str!("../../deep-replica/fixtures/plain-words-states.events.jsonl"),
+        ]
+        .concat();
+        let fixture = crate::events::Fixture::parse(&text).unwrap();
+        let mut view = crate::record::View::default();
+        for event in fixture.events() {
+            view.apply(event);
+        }
+        let now = 1_799_993_000_000;
+        let (asks, sessions) = read(&view, now);
+        let row = |id: &str| {
+            let session = sessions.iter().find(|s| s.id == id).unwrap();
+            let line = session.doing.as_ref().map(|doing| doing.line(now));
+            (session.word.clone(), line)
+        };
+        assert_eq!(
+            row("01PWHEAD000000000000000001").1.as_deref(),
+            Some("Added to the project · 31 min ago")
+        );
+        assert_eq!(row("01PWSRCH000000000000000003").0, "finished");
+        assert_eq!(row("01PWSIGN000000000000000004").0, "stuck");
+        let stalled = asks
+            .iter()
+            .find(|ask| ask.handle == "ask:01PWASK0000000000000000045")
+            .map(|ask| ask.kind.as_str());
+        assert_eq!(stalled, Some("Stopped moving"));
     }
 }

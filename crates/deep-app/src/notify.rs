@@ -178,6 +178,7 @@ pub struct Notifier {
     unposted: Vec<String>,
     /// The asks the window said as they opened (#3232): each posts nothing when it comes due.
     said: HashSet<String>,
+    focused: bool,
 }
 
 impl Notifier {
@@ -197,7 +198,12 @@ impl Notifier {
             told_at: None,
             unposted: Vec::new(),
             said: HashSet::new(),
+            focused: false,
         }
+    }
+
+    pub fn focused(&mut self, focused: bool) {
+        self.focused = focused;
     }
 
     /// The window said the ask `handle` as it opened (#3232): it posts nothing, so nothing is heard twice.
@@ -404,7 +410,8 @@ impl Notifier {
                 continue;
             };
             let session = ask["session"].as_str().unwrap_or_default();
-            if looking_at == Some(session) {
+            let focused = self.focused && !crate::plain::planted("banner-while-focused");
+            if focused || looking_at == Some(session) {
                 self.unposted.push(handle);
                 continue;
             }
@@ -626,7 +633,6 @@ fn ask_text(table: &Table, ask: &Value, now: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Local, TimeZone as _};
     use serde_json::json;
 
     fn view(events: &[Value]) -> View {
@@ -678,10 +684,7 @@ mod tests {
                    "data": {"deadline": again}}),
         ];
         let text = notification_text(&view(&events).table(), "s1", 2_000);
-        let want = Local
-            .timestamp_millis_opt(again as i64)
-            .unwrap()
-            .format("%H:%M");
+        let want = crate::states::clock_at(again).unwrap();
         assert!(
             text.ends_with(&format!("If you don't answer: No, at {want}.")),
             "{text}"
@@ -729,10 +732,7 @@ mod tests {
                            "data": {"span": moved - (raised + 3_600_000), "deadline": moved, "because": "notice"}});
         notifier.saw(&event, woke);
         let posted = notifier.due(&view(&[ask, shown, event]), woke + 1_000, None, false);
-        let want = Local
-            .timestamp_millis_opt(moved as i64)
-            .unwrap()
-            .format("%H:%M");
+        let want = crate::states::clock_at(moved).unwrap();
         assert_eq!(posted.len(), 1, "{posted:?}");
         assert!(
             posted[0]
@@ -814,6 +814,29 @@ mod tests {
         let posted = notifier.due(&view(std::slice::from_ref(&ask)), 5_000, None, false);
         let asks: Vec<Option<&str>> = posted.iter().map(|n| n.ask.as_deref()).collect();
         assert_eq!(asks, [Some("ask:a1")], "{posted:?}");
+    }
+
+    #[test]
+    fn another_sessions_ask_posts_nothing_while_the_window_is_key_and_a_banner_once_not() {
+        let ask = |id: &str| {
+            json!({"kind": "ask.created", "id": id, "session": "s2", "writer": "mcp:agent", "data": {
+                "question": "Push?", "default": "no", "deadline": 99_000_000,
+                "options": [{"id": "no", "label": "No"}]}})
+        };
+        let (a1, a2) = (ask("a1"), ask("a2"));
+        let mut notifier = Notifier::new(Duration::from_secs(1));
+        notifier.start(&View::default(), Vec::new());
+        notifier.focused(true);
+        notifier.saw(&a1, 1_000);
+        let posted = notifier.due(&view(std::slice::from_ref(&a1)), 5_000, Some("s1"), false);
+        assert!(posted.is_empty(), "{posted:?}");
+        assert_eq!(notifier.take_unposted(), ["ask:a1"]);
+
+        notifier.focused(false);
+        notifier.saw(&a2, 6_000);
+        let posted = notifier.due(&view(&[a1, a2]), 9_000, None, false);
+        let asks: Vec<Option<&str>> = posted.iter().map(|n| n.ask.as_deref()).collect();
+        assert_eq!(asks, [Some("ask:a2")], "{posted:?}");
     }
 
     #[test]

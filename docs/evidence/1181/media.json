@@ -1,0 +1,32 @@
+[
+  {
+    "name": "1-plug-out.png",
+    "bytes": 27943,
+    "sha256": "e8ee6eaf4a5547171553f24d7e8634e991ebad6109e00d398519a24712ce0ac1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "2-lit.png",
+    "bytes": 27869,
+    "sha256": "54c6bceb8b4b86e816b9ea2045758394755b5e134add08f73ad76969b201bceb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "3-fault-step.png",
+    "bytes": 28959,
+    "sha256": "eb4c1e2a4632874c4f0b0f1a4c3b3c0a67e295a0464dd8ebbec5c029c39b001d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "4-blown.png",
+    "bytes": 28181,
+    "sha256": "24773c570544eb383e6ab2aa2b2485fbaaed8b496e6b08e0da280917eb8abcaa",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lamp-plug-fuse.mp4",
+    "bytes": 122703,
+    "sha256": "64558dd31cd3ce4da06608cd3e83af3f98c2f06319caf922c63711c25b84e295",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

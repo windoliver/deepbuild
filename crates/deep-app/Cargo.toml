@@ -25,9 +25,15 @@ plant-tab-text = []
 # Issue #41's wrong program, in no shipped build (tests/acceptance/41/app): an app that takes every hub hello as covering
 # it, so it calls methods the hub doesn't list.
 plant-calls-unlisted = []
+# Issue #1833's wrong program, in no shipped build (tests/acceptance/1833): with DEEP_APP_PLANT=updater-resigns-ad-hoc,
+# `--update-from` signs the new app ad hoc and skips the check that it keeps the running app's designated requirement.
+plant-updater-resigns-ad-hoc = []
 # Issue #1408: the wrong programs a test selects with DEEP_HUB_PLANT, read only in a build with this feature. A release
 # build refuses it.
 env-plants = []
+# Issue #1609: the app writes each presented frame to the file DEEP_APP_FRAMES names, in no shipped build: the pacing lane
+# reads late frames from it.
+frame-log = []
 # Issue #124's wrong session rows, in no shipped build: deep-drive turns one on when it's planted, for the UI check,
 # through deep-replica's env-plants feature (#1662).
 plant-row = []
@@ -131,6 +137,7 @@ deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-images = { path = "../deep-images" }
 # Issue #1436: chrome-fx@1, the pack the chrome's effects come from, read and checked as data.
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-threads = { path = "../deep-threads" }
 # Issue #402: the cell grid's emulator and palette, whose screen the app paints row by row.
 deep-canvas-cells = { path = "../deep-canvas-cells" }
 # Issue #377: the GPU layer, whose views the window shows in place.
@@ -140,12 +147,13 @@ deep-canvas = { path = "../deep-canvas" }
 # Issue #327: the image you attach is kept by its SHA-256; the click token is one too (the version already in the tree).
 sha2 = "0.10"
 # Issue #1454: the app signs its answers as the device you paired (the version already in the tree).
-ed25519-dalek = "3"
-# Issue #883: a notification gives the default's time as a clock time in your time zone (the version already in the tree).
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ring = "0.17"
+# Issue #883: a notification gives the default's time as a clock time in your time zone, which the C library's
+# localtime reads (#4980). Issue #1434: the chrome fixture's idle reading (package-idle wakeups) and frame timing (thread
+# CPU time). The versions already in the tree.
+libc = "0.2"
 # Issue #1808: a row's title reads in the direction of its first strong character, and one cut short ends at a whole
 # character (the versions already in the tree).
-unicode-bidi = "0.3"
 unicode-segmentation = "1"
 
 # The menu-bar count: the shell has no status item. Versions already in the tree.
@@ -184,18 +192,17 @@ raw-window-handle = "0.6"
 # output (one MP4), and the sample buffers its frames arrive in.
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "SCContentSharingPicker", "SCRecordingOutput", "SCShareableContent", "SCStream", "bitflags", "block2", "dispatch2", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer"] }
-# Issue #1434: the chrome fixture's idle reading (package-idle wakeups) and frame timing (thread CPU time). The versions
-# already in the tree.
-libc = "0.2"
 # Issue #140: the color seam tags every Metal layer the app presents through, a surface wgpu
 # configures among them (the versions already in the tree).
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
 wgpu = { version = "30", default-features = false, features = ["std", "metal"] }
-pollster = "0.4"
+futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
 wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]
 deep-app-tested = { package = "deep-app", path = ".", features = ["spike", "fixtures"] }
+# Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # Real pixels from GPUI's offscreen Metal renderer; AppKit needs the main thread, so no libtest
 # harness. Outside tests/ because a [[test]] entry must find its file: preflight's perf run drops
@@ -282,3 +289,17 @@ path = "../../tests/acceptance/2135/app/later.rs"
 [[test]]
 name = "acceptance_4416_arming"
 path = "../../tests/acceptance/4416/arming.rs"
+
+# Issue #4431: a 1,000-row session and inbox list fed 1,000 hub events at 200 a second, each event's fold and list patch
+# timed and counted, written blind in tests/acceptance/4431; events.test.ts and budget.test.ts run it. It prints one
+# report, so no libtest harness.
+[[test]]
+name = "acceptance_4431"
+path = "../../tests/acceptance/4431/app/events.rs"
+harness = false
+
+# Issue #5014: the Agents page and the Terminal tab drawn from hub pushes with no poll, on a stand-in hub, written blind
+# in tests/acceptance/5014; acceptance.test.mjs runs it with the env-plants feature its planted twins need.
+[[test]]
+name = "acceptance_5014"
+path = "../../tests/acceptance/5014-redraft-lint/main.rs"
