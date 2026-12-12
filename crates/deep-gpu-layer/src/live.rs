@@ -131,21 +131,7 @@ pub fn sealed() -> &'static Sealed {
             .chain([deep_canvas_input::module::module()])
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
-        let registry = {
-            let mut costs = deep_canvas::cost::Coefficients::reference();
-            for pass in [
-                deep_canvas_test_modules::TEST_GPU_DRAW,
-                deep_canvas_test_modules::TEST_BURN,
-            ] {
-                costs.terms.insert(
-                    pass.into(),
-                    deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0),
-                );
-            }
-            registry
-                .with(deep_canvas_test_modules::test_gpu())
-                .with_costs(costs)
-        };
+        let registry = registry.with(deep_canvas_test_modules::test_gpu());
         crate::plugin::lent(registry).expect("the live build's canvas modules seal")
     })
 }
