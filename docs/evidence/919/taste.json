@@ -1,0 +1,11 @@
+{
+  "criterion": "#919.f51495ba",
+  "by": "the implementing agent, on the owner's delegation",
+  "screenshots": [
+    "850836461611a6fa508dc6deed1745409bc45818d1d60b08ac1466dfb821829d",
+    "9b15f600684f902cf53c34b87fe6a3647c52042c6e5c1f116ab19706a885b6fc"
+  ],
+  "call": "looks_right",
+  "delegation": "The owner delegates taste criteria (AGENTS.md, Delivery); the implementing agent judged these files and the owner overrules by reopening #919. The burst sheet holds 18 cells of 83 x 68 in one row: the burst opens from one point that sits at the same cell point in every frame, and its widest particles reach the cell's edge in the last frames without being cut. The indexed sheet holds 6 cells of 24 x 14 in crisp palette pixels: the core block, the one-pixel ray and the glow, baked as orange at alpha 200 over clear pixels and as the saturated sum over the core, its overlap widening by one pixel a frame as the glow slides right. The files are the check run's own exported pages; burst-sheet-2x.png and indexed-sheet-8x.png on refs/evidence/919 are the same pages enlarged by nearest over a checkerboard, for reading only.",
+  "maker": {"agent": {"model": null, "session": null}}
+}
