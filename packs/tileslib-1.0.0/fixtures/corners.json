@@ -1,0 +1,1681 @@
+{
+  "name": "corners",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "writes": {
+        "terrain": {
+          "type": "i32",
+          "count": 64
+        },
+        "tile": {
+          "type": "i32",
+          "count": 64
+        },
+        "flip": {
+          "type": "i32",
+          "count": 64
+        }
+      },
+      "budget": {
+        "fuel": 10000000
+      },
+      "tiles": {
+        "grid": {
+          "shape": "square",
+          "size": [
+            8,
+            8
+          ]
+        },
+        "rules": "corners",
+        "seed": 934,
+        "terrains": [
+          "water",
+          "sand",
+          "grass"
+        ],
+        "tiles": [
+          {
+            "tile": 0,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 1,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 2,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "sand",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 3,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "sand",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 4,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 5,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "water",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 6,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "sand",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 7,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 8,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 9,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "water",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 10,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "sand",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 11,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "sand",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 12,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 13,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "water",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 14,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 15,
+            "terrain": "water",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 16,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 17,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 18,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 19,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 20,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 21,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 22,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 23,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 24,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 25,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 26,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 27,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 28,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 29,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 30,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 31,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 32,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 33,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "water",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 34,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "water",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 35,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 36,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "sand",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 37,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "water",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 38,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "sand"
+            ]
+          },
+          {
+            "tile": 39,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 40,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "sand",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 41,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "water",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 42,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "water",
+              "sand",
+              "water"
+            ]
+          },
+          {
+            "tile": 43,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 44,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "sand",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 45,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 46,
+            "terrain": "sand",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 47,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 48,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "grass",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 49,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "grass",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 50,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 51,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "sand",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 52,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "grass",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 53,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 54,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 55,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "sand",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 56,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "grass",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 57,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "grass",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 58,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "sand",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 59,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "sand",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 60,
+            "terrain": "sand",
+            "labels": [
+              "sand",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 61,
+            "terrain": "sand",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 62,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 63,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 64,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 65,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 66,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 67,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 68,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 69,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 70,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 71,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 72,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 73,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 74,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 75,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 76,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 77,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 78,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 79,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 80,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 81,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 82,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "sand",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 83,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "sand",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 84,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 85,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "grass",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 86,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "sand",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 87,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "grass"
+            ]
+          },
+          {
+            "tile": 88,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 89,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "grass",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 90,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "sand",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 91,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "sand",
+              "grass",
+              "sand"
+            ]
+          },
+          {
+            "tile": 92,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 93,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "grass",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 94,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          },
+          {
+            "tile": 95,
+            "terrain": "grass",
+            "labels": [
+              "sand",
+              "sand",
+              "sand",
+              "sand"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "track": [],
+  "steps": 5,
+  "expect": {
+    "arrays": {
+      "0": {
+        "tile": [
+          0,
+          0,
+          2,
+          2,
+          31,
+          48,
+          48,
+          62,
+          0,
+          2,
+          2,
+          39,
+          54,
+          31,
+          88,
+          92,
+          2,
+          2,
+          39,
+          40,
+          48,
+          88,
+          53,
+          63,
+          2,
+          39,
+          60,
+          48,
+          88,
+          89,
+          65,
+          88,
+          31,
+          46,
+          48,
+          88,
+          72,
+          65,
+          69,
+          63,
+          48,
+          48,
+          88,
+          88,
+          63,
+          30,
+          64,
+          62,
+          48,
+          88,
+          88,
+          65,
+          66,
+          64,
+          73,
+          62,
+          63,
+          88,
+          63,
+          63,
+          64,
+          63,
+          65,
+          63
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "1": {
+        "tile": [
+          0,
+          0,
+          2,
+          2,
+          31,
+          48,
+          48,
+          62,
+          0,
+          2,
+          2,
+          39,
+          54,
+          31,
+          88,
+          92,
+          2,
+          2,
+          39,
+          40,
+          48,
+          88,
+          53,
+          63,
+          2,
+          39,
+          60,
+          48,
+          88,
+          89,
+          65,
+          88,
+          31,
+          46,
+          48,
+          88,
+          72,
+          65,
+          69,
+          63,
+          48,
+          48,
+          88,
+          88,
+          63,
+          30,
+          64,
+          62,
+          48,
+          88,
+          88,
+          65,
+          66,
+          64,
+          73,
+          62,
+          63,
+          88,
+          63,
+          63,
+          64,
+          63,
+          65,
+          63
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "2": {
+        "tile": [
+          0,
+          0,
+          2,
+          2,
+          31,
+          48,
+          48,
+          62,
+          0,
+          2,
+          2,
+          39,
+          54,
+          31,
+          88,
+          92,
+          2,
+          2,
+          41,
+          41,
+          39,
+          62,
+          53,
+          63,
+          2,
+          39,
+          60,
+          29,
+          5,
+          89,
+          65,
+          88,
+          31,
+          46,
+          33,
+          82,
+          75,
+          73,
+          69,
+          63,
+          48,
+          48,
+          88,
+          88,
+          63,
+          30,
+          64,
+          62,
+          48,
+          88,
+          88,
+          65,
+          66,
+          64,
+          73,
+          62,
+          63,
+          88,
+          63,
+          63,
+          64,
+          63,
+          65,
+          63
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "3": {
+        "tile": [
+          0,
+          0,
+          2,
+          2,
+          31,
+          48,
+          48,
+          62,
+          0,
+          2,
+          2,
+          39,
+          54,
+          31,
+          88,
+          92,
+          2,
+          2,
+          41,
+          41,
+          39,
+          62,
+          53,
+          63,
+          2,
+          39,
+          60,
+          29,
+          5,
+          89,
+          65,
+          88,
+          31,
+          46,
+          33,
+          82,
+          73,
+          73,
+          64,
+          63,
+          48,
+          48,
+          88,
+          88,
+          63,
+          63,
+          64,
+          62,
+          48,
+          88,
+          88,
+          65,
+          63,
+          64,
+          63,
+          62,
+          63,
+          88,
+          63,
+          63,
+          64,
+          63,
+          65,
+          63
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "4": {
+        "tile": [
+          0,
+          0,
+          2,
+          2,
+          31,
+          48,
+          48,
+          62,
+          0,
+          2,
+          2,
+          39,
+          54,
+          31,
+          88,
+          92,
+          2,
+          2,
+          41,
+          41,
+          39,
+          62,
+          53,
+          63,
+          2,
+          39,
+          60,
+          29,
+          5,
+          89,
+          65,
+          88,
+          31,
+          46,
+          33,
+          82,
+          73,
+          73,
+          64,
+          63,
+          48,
+          48,
+          88,
+          88,
+          63,
+          63,
+          64,
+          62,
+          48,
+          88,
+          88,
+          65,
+          63,
+          64,
+          63,
+          62,
+          63,
+          88,
+          63,
+          63,
+          64,
+          63,
+          65,
+          63
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "answer": "An 8 × 8 grid of water, sand and grass in diagonal bands (x + y under 4 water, under 7 sand, else grass) under corners, its tiles for each terrain one plain tile (grass in 4 variants) and, for each other terrain, a tile for each nonzero mask of the 16 corner masks, labels NE, SE, SW, NW. Five steps edit (5, 5) to water and (6, 2) to sand, (1, 6) to grass, (3, 3) and (4, 3) to water, (5, 5) back to grass, then nothing. Each step's tiles are the recipe's expansion over that step's terrain: a cell takes the tiles of its terrain whose labels equal what its neighbours give it, off the grid its own terrain, and where they give one other terrain, the smallest mask of pixel@1's table for the rule that holds theirs; or every tile of its terrain when none match, and among them the one SHA-256 of \"934:cx,cy\" picks, its first 8 bytes little-endian modulo their count. flip is 0 throughout."
+}

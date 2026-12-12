@@ -32,6 +32,22 @@ static FONTS: LazyLock<BTreeMap<String, PixelFont>> = LazyLock::new(|| {
         .collect()
 });
 
+static TABLES: LazyLock<BTreeMap<String, Vec<u64>>> = LazyLock::new(|| {
+    let pack: Value = serde_json::from_str(SHIPPED).expect("pixel@1's manifest is JSON");
+    let rules = pack["rules"].as_object().expect("pixel@1 ships its mask tables");
+    rules
+        .iter()
+        .map(|(name, masks)| {
+            let masks = masks.as_array().into_iter().flatten().filter_map(Value::as_u64);
+            (name.clone(), masks.collect())
+        })
+        .collect()
+});
+
+pub(crate) fn table(rules: &str) -> Option<&'static [u64]> {
+    TABLES.get(rules).map(Vec::as_slice)
+}
+
 fn font(name: &str) -> Option<&'static PixelFont> {
     FONTS.get(name.strip_prefix(FONT_FAMILY)?)
 }

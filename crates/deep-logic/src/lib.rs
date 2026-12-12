@@ -54,6 +54,7 @@ pub mod separation;
 pub mod services;
 pub mod shell;
 mod sight;
+pub mod tiles;
 pub mod track;
 pub mod walker;
 pub mod world;

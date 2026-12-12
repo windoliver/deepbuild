@@ -70,6 +70,34 @@ fn pick(seed: &Value, cx: i64, cy: i64, n: usize) -> usize {
     (u64::from_le_bytes(word) % n as u64) as usize
 }
 
+pub fn masked(rules: &str, raw: u64) -> u64 {
+    crate::pixel::table(rules)
+        .and_then(|t| {
+            t.iter()
+                .filter(|m| *m & raw == raw)
+                .min_by_key(|m| (m.count_ones(), **m))
+                .copied()
+        })
+        .unwrap_or(raw)
+}
+
+fn tabled<'a>(rules: &str, own: &'a str, want: Vec<&'a str>) -> Vec<&'a str> {
+    let mut others = want.iter().filter(|l| **l != own);
+    let Some(&other) = others.next() else {
+        return want;
+    };
+    if others.any(|l| *l != other) {
+        return want;
+    }
+    let raw = (want.iter().enumerate())
+        .filter(|(_, l)| **l == other)
+        .fold(0, |m, (j, _)| m | 1 << j);
+    let m = masked(rules, raw);
+    (0..want.len())
+        .map(|j| if m >> j & 1 == 1 { other } else { own })
+        .collect()
+}
+
 /// The `marks@1` set an instance `id` of the recipe expands into, as `<id>.tiles`.
 /// `planted` may read a square grid's four sides as a hex cell's neighbours (#536 AC2's twin).
 pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value), Refusal> {
@@ -211,6 +239,11 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
                 Some(n) => n.as_str(),
             })
             .collect();
+        let want = if on_hex {
+            want
+        } else {
+            tabled(rules, own.as_str(), want)
+        };
         let mut candidates: Vec<u64> = tiles
             .iter()
             .filter(|(_, t, labels)| {
@@ -298,6 +331,39 @@ mod tests {
             "tiles": (0..4).map(|t| json!({"tile": t, "terrain": "grass", "edges": vec!["grass"; 6]})).collect::<Vec<_>>(),
             "cells": cells,
         }})
+    }
+
+    #[test]
+    fn the_side_neighbours_of_a_lone_cell_take_the_smallest_mask_of_pixels_table_that_holds_theirs() {
+        let labels = |m: u64| -> Vec<&str> {
+            (0..8)
+                .map(|j| if m >> j & 1 == 1 { "water" } else { "grass" })
+                .collect()
+        };
+        let masks = [0, 56, 14, 224, 131, 8, 255];
+        let mut tiles: Vec<Value> = masks
+            .iter()
+            .enumerate()
+            .map(|(t, m)| json!({"tile": t, "terrain": "grass", "labels": labels(*m)}))
+            .collect();
+        tiles.push(json!({"tile": 7, "terrain": "water", "labels": labels(0)}));
+        let cells: Vec<Value> = (0..9)
+            .map(|i| json!([i % 3, i / 3, if i == 4 { "water" } else { "grass" }]))
+            .collect();
+        let item = json!({"kind": KIND, "params": {
+            "grid": {"shape": "square", "cell": [8, 8]}, "rules": "corners_and_sides", "seed": 934,
+            "tiles": tiles, "cells": cells,
+        }});
+        let (_, set) = expand("floor", &item, Planted::None).unwrap();
+        let c = &set["params"]["columns"];
+        let tile_at = |x: i64, y: i64| {
+            let i = (0..9).find(|i| c["cx"][i] == x && c["cy"][i] == y).unwrap();
+            c["tile"][i].as_u64().unwrap()
+        };
+        assert_eq!(
+            [tile_at(1, 0), tile_at(0, 1), tile_at(2, 1), tile_at(1, 2), tile_at(0, 0)],
+            [1, 2, 3, 4, 5]
+        );
     }
 
     #[test]

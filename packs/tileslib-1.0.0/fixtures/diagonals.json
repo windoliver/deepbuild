@@ -1,0 +1,1422 @@
+{
+  "name": "diagonals",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "083b94ba48c072e528b81654ef4122b0d6ec04180697c1b14f9973e785e5c897",
+      "writes": {
+        "terrain": {
+          "type": "i32",
+          "count": 25
+        },
+        "tile": {
+          "type": "i32",
+          "count": 25
+        },
+        "flip": {
+          "type": "i32",
+          "count": 25
+        }
+      },
+      "budget": {
+        "fuel": 10000000
+      },
+      "tiles": {
+        "grid": {
+          "shape": "square",
+          "size": [
+            5,
+            5
+          ]
+        },
+        "rules": "corners_and_sides",
+        "seed": 934,
+        "terrains": [
+          "grass",
+          "water"
+        ],
+        "tiles": [
+          {
+            "tile": 0,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 1,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 2,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 3,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 4,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 5,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 6,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 7,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 8,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 9,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 10,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 11,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 12,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 13,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 14,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 15,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 16,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 17,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 18,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 19,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 20,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 21,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 22,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 23,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 24,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 25,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 26,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 27,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 28,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 29,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 30,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 31,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 32,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 33,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 34,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 35,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 36,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 37,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 38,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 39,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 40,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 41,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 42,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 43,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 44,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 45,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 46,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 47,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 48,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 49,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 50,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 51,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 52,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 53,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 54,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 55,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 56,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 57,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 58,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 59,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water"
+            ]
+          },
+          {
+            "tile": 60,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 61,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 62,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 63,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 64,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 65,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 66,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 67,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 68,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 69,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 70,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 71,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 72,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 73,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 74,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 75,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 76,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 77,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 78,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 79,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 80,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 81,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 82,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 83,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 84,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 85,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 86,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 87,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 88,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 89,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 90,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 91,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 92,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 93,
+            "terrain": "water",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "tile": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          10,
+          5,
+          0,
+          0,
+          4,
+          93,
+          34,
+          0,
+          0,
+          1,
+          15,
+          13,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "answer": "A 5 × 5 grass grid under corners_and_sides, its tiles the grass and water pair under pixel@1's 47 masks with one plain tile each, and step 0 sets (2, 2) to water. Labels run N, NE, E, SE, S, SW, W, NW. (1, 1) sees water only to its SE, (3, 1) to its SW, (1, 3) to its NE and (3, 3) to its NW: each takes the tile whose one corner label toward (2, 2) is water (masks 8, 32, 2 and 128, each in the table). (2, 1) sees water only to its S, mask 16, which the table doesn't hold: it reads as the table's smallest mask that holds it, 56 (SE, S and SW), and (1, 2), (3, 2) and (2, 3) likewise take 14, 224 and 131; (2, 2) is water with all eight labels grass (mask 255 of water's pair). Every other cell is the plain grass tile. A library that reads the corners as the cell's own terrain gives (1, 1) the plain grass tile."
+}

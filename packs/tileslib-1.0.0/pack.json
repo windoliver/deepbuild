@@ -1,0 +1,153 @@
+{
+  "name": "tileslib",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "tiles.lib@1 (#934): run-time autotiling over a grid a logic item edits. The check builds the item's tiles, the terrain recipe's own fields, into asset 0: each terrain's tiles keyed by their labels, every tile of each terrain in order, each terrain's place in the precedence, for each cell the first 8 bytes of SHA-256 of \"seed:cx,cy\", the recipe's draw, and for each mask of one other terrain the smallest mask of pixel@1's table for the rule that holds it. fill(t) tiles every cell and retile(t, cells, n) rewrites each changed cell and its 3 × 3 block, or the cell and its six neighbours on a hex grid, from the header at t (asset 0, terrain, tile and flip addresses; the 64 KiB from t is the library's), each as the recipe expands it: the tiles of its terrain whose labels equal what its neighbours give it (sides, corners, corners_and_sides, or edges_6 under precedence), on a square grid where they give one other terrain read as that table's mask, else every tile of its terrain on a square grid, and among them the one the cell's draw picks; flip 0. The check tiles.agree holds a library to the recipe at every checkpoint. Its fixtures' expected values are worked here from the recipe's rules over tile sets made from pixel@1's mask tables; its planted libraries ignore diagonals, retile only the edited cell, and draw variants from a counter. Written by scripts/tileslib-pack.mjs; the library is src/tiles.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "tiles.lib@1": {
+      "exports": [
+        {
+          "name": "fill",
+          "params": [
+            "i32"
+          ],
+          "results": []
+        },
+        {
+          "name": "retile",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": []
+        }
+      ],
+      "fixtures": [
+        "8122cd098a2a3160cb10fd73a263ddc28b211c9968af7f3688d3d53c788929f1",
+        "4a08b20805336b66d33e6f6d8aba0bd6e3af91fed5c58c320db6538799dc8d5f",
+        "e7ebc496ff97962c0392f6508ceace93c8286869a9bdd20edb696b3dac987b6b",
+        "cb8e921ef9597d0299139bfbdcb8e676944ce880c25d2b097d9c0c827bf6f5bd",
+        "29bdb39d940f64754bdff045d98b058dec3aaaca6286bf6a7ac995c744a939c0"
+      ],
+      "planted": [
+        "f0f5ce1d479717c0191a700c6a43011dd05839c3541cf638b4fb63fea500d772",
+        "816412efe761fc13ddcf2f1aa528d266beafe9a668e1e5cc8c716dec025939da",
+        "7d955cb02d348ddd15966004a868b620830d3fb377b947081fb05d5d699a1e23"
+      ],
+      "plants": {
+        "ignores_diagonals": "f0f5ce1d479717c0191a700c6a43011dd05839c3541cf638b4fb63fea500d772",
+        "edited_cell_only": "816412efe761fc13ddcf2f1aa528d266beafe9a668e1e5cc8c716dec025939da",
+        "counter_variants": "7d955cb02d348ddd15966004a868b620830d3fb377b947081fb05d5d699a1e23"
+      },
+      "digest": "e2f0ca84ec30177d6240d5835029e91c5825c5e5f3409d0da8d3fff3426b83cd",
+      "rules": {
+        "tiles.agree": {}
+      }
+    }
+  },
+  "libs": {
+    "tiles.masks@1.0.0": {
+      "asset": "bc0d3d7e1616315970077665d8ed41445931453cd0637637b86fead1ab5ab574",
+      "exports": [
+        "fill",
+        "retile"
+      ],
+      "fixtures": [
+        "3491c8c98d4bb355908a495ba4716cfee1969badd361059551e0771125bb3039"
+      ],
+      "implements": [
+        "tiles.lib@1"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/tiles_masks.wasm",
+      "sha256": "bc0d3d7e1616315970077665d8ed41445931453cd0637637b86fead1ab5ab574",
+      "size": 4641
+    },
+    {
+      "path": "objects/ignores_diagonals.wasm",
+      "sha256": "f0f5ce1d479717c0191a700c6a43011dd05839c3541cf638b4fb63fea500d772",
+      "size": 4778
+    },
+    {
+      "path": "objects/edited_cell_only.wasm",
+      "sha256": "816412efe761fc13ddcf2f1aa528d266beafe9a668e1e5cc8c716dec025939da",
+      "size": 3153
+    },
+    {
+      "path": "objects/counter_variants.wasm",
+      "sha256": "7d955cb02d348ddd15966004a868b620830d3fb377b947081fb05d5d699a1e23",
+      "size": 4765
+    },
+    {
+      "path": "objects/diagonals.wasm",
+      "sha256": "083b94ba48c072e528b81654ef4122b0d6ec04180697c1b14f9973e785e5c897",
+      "size": 478
+    },
+    {
+      "path": "fixtures/diagonals.json",
+      "sha256": "8122cd098a2a3160cb10fd73a263ddc28b211c9968af7f3688d3d53c788929f1",
+      "size": 30795
+    },
+    {
+      "path": "objects/sides.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/sides.json",
+      "sha256": "4a08b20805336b66d33e6f6d8aba0bd6e3af91fed5c58c320db6538799dc8d5f",
+      "size": 30725
+    },
+    {
+      "path": "objects/corners.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/corners.json",
+      "sha256": "e7ebc496ff97962c0392f6508ceace93c8286869a9bdd20edb696b3dac987b6b",
+      "size": 30733
+    },
+    {
+      "path": "objects/corners_and_sides.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/corners_and_sides.json",
+      "sha256": "cb8e921ef9597d0299139bfbdcb8e676944ce880c25d2b097d9c0c827bf6f5bd",
+      "size": 95574
+    },
+    {
+      "path": "objects/edges_6.wasm",
+      "sha256": "33420310010191f0597182545d0d095b52b61126da759c60197a8b79ca1561aa",
+      "size": 814
+    },
+    {
+      "path": "fixtures/edges_6.json",
+      "sha256": "29bdb39d940f64754bdff045d98b058dec3aaaca6286bf6a7ac995c744a939c0",
+      "size": 18666
+    },
+    {
+      "path": "objects/own.wasm",
+      "sha256": "e30faf30bfea17749c458c4843be3514b30c0f48bedfe2cc8dd91e3d4f072743",
+      "size": 368
+    },
+    {
+      "path": "fixtures/own.json",
+      "sha256": "3491c8c98d4bb355908a495ba4716cfee1969badd361059551e0771125bb3039",
+      "size": 1627
+    }
+  ]
+}
