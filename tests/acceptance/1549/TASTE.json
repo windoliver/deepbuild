@@ -1,0 +1,12 @@
+{
+  "issue": 1549,
+  "criterion": "#1549.be8d15e1",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion is delegated, the agent judges the run's pictures and the owner overrules by reopening); the recording was shown to the owner in the #1549 session on 2026-12-11",
+  "when": "2026-12-12T01:09:00Z",
+  "files": {
+    "slow-scroll-scale-1.png": "0f74600f36391d36267062796e7e4f4e5ba6f0df8dae6dbfdd636dbe07bdf633"
+  },
+  "note": "The check run's recording at b5c05f2989 on a Mac17,10: the lists arm at scale 1, uniform_list then list, 70 pt each over 200 wheels of 0.35 pt. Each row's text keeps one bitmap as it moves: read back as 8-bit gray, every one of the 101 frames of each list equals its first frame shifted by a whole pixel (101 of 101 for uniform_list, 101 of 101 for list, a band of 100 rows compared). The base's recording (c47880fc…) matches a whole-pixel shift in 11 and 21 of 101 frames; in the rest the strokes are drawn again at another vertical phase, so the top bar of a 5 or the bowl of an R goes grey and dark from frame to frame. The pace is the same in both, about 0.7 px a frame at 30 frames a second, in steps of 0 or 1 px. At scale 1 and this speed the steps don't read as judder; the text reads steady and sharp, as a native list scrolls.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
+}

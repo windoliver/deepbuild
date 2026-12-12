@@ -1,4 +1,4 @@
-import { PACK, PLANT, Refused, nearestOf, paletteOf, rgbOf, seedOf, serve, streamOf } from './common.mjs';
+import { PACK, PALETTE_PLANT, PLANT, Refused, nearestOf, paletteOf, palettesOf, rgbOf, seedOf, serve, streamOf } from './common.mjs';
 import { encodeRgba } from './png.mjs';
 
 const KINDS = ['creature', 'item', 'tile', 'hero'];
@@ -128,12 +128,12 @@ function frameOf(kind, c, mask, roles, k, n) {
   return pixels.map((row, y) => row.map((p, x) => p ?? ([[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) => solid(nx, ny)) ? roles.outline : null)));
 }
 
-serve('sprite.procedural', async (params) => {
+serve('sprite.procedural', async (params, inputs) => {
   if (!KINDS.includes(params.kind)) throw new Refused(`kind ${JSON.stringify(params.kind)} is none of ${KINDS.join(', ')}`);
   if (!PACK.cells.includes(params.cell)) throw new Refused(`cell ${JSON.stringify(params.cell)} is no pixel@1 cell size (${PACK.cells.join(', ')})`);
   const frames = params.frames ?? 1;
   if (!Number.isInteger(frames) || frames < 1 || frames > 255) throw new Refused(`frames ${JSON.stringify(frames)} is no whole number from 1 to 255`);
-  const palette = paletteOf(params.palette);
+  const palette = paletteOf(params.palette, palettesOf(inputs), { draw: PALETTE_PLANT !== 'procedural_draws_past_32' });
   const seed = PLANT === 'procedural_reads_clock' ? `${seedOf(params.seed)}:${Date.now()}` : seedOf(params.seed);
   const { kind, cell: c } = params;
   const stream = streamOf('sprite.procedural', seed, kind, c, palette);

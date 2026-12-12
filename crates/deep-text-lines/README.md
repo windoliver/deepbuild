@@ -10,7 +10,7 @@ The text module's proof binary, `deep-text <subcommand>`: JSON lines in, one JSO
 
 ## What it may import
 
-`deep-text` through its public entry, and `serde_json`. It reads the clock only for `shape`'s `ms`, which is why the binary is not in `deep-text`: the canvas lint reads that crate and keeps clocks out of checked code (#2382).
+`deep-text` through its public entry, `deep-fonts` for the bundled font reader and `serde_json`. It reads the clock only for `shape`'s `ms`, which is why the binary is not in `deep-text`: the canvas lint reads that crate and keeps clocks out of checked code (#2382).
 
 ## Deviations
 

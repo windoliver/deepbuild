@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
-import type { Left, Listed, Seen } from './listing.js';
+import { isControl, type Left, type Listed, type Seen } from './listing.js';
 
 /** A file's lines without its trailers, and why it isn't the run's whole record when it isn't. */
 interface Evidence { lines: string[]; altered: string | null }
@@ -79,10 +79,6 @@ function failure(checkout: string, test: string, testFile: string | null, error:
   if (!at) return { test, file: testFile ?? '.', line: 1, stack: error.stack, assertion: false, message: `unplaced: ${error.message}` };
   return { test, file: at.file, line: at.line, stack: error.stack, assertion: named, message: error.message };
 }
-
-/** Every control's name starts so (controls.ts), whichever run drew it: a run that shares its checkout leaves its own out too. */
-export const CONTROL = 'deepbuild control ';
-export const isControl = (test: string): boolean => test.includes(CONTROL);
 
 type Attempt = 'passed' | 'failed';
 export interface Ran { test: string; file: string | null; attempts: Attempt[]; meta: Record<string, unknown> }

@@ -200,14 +200,14 @@ function issuesOf(commit) {
   return [...new Set([...messages.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+#(\d+)\b/gi)].map(([, number]) => number))];
 }
 
-/** An issue's unticked criteria, by ID; null when it has no `### Acceptance criteria` section to hold any. */
+/** An issue's unticked criteria, by ID; null when it has no `##` or `###` `Acceptance criteria` section to hold any. */
 function unticked({ number, body }) {
-  const section = body.split(/^###\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0];
+  const section = body.split(/^#{2,3}\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0];
   return section === undefined ? null : [...section.matchAll(/^\s*- \[ \] (.+)$/gm)].map(([, text]) => criterionId(number, text));
 }
 
 function ticked(issue, tree) {
-  const name = `${tree}-trace.json`, heading = /^###\s+Acceptance criteria\s*$/m.exec(issue.body);
+  const name = `${tree}-trace.json`, heading = /^#{2,3}\s+Acceptance criteria\s*$/m.exec(issue.body);
   if (!heading) return issue;
   let proven;
   try {
