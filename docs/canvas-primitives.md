@@ -8902,6 +8902,8 @@ An export of a document with a script takes `captions: {profile, files, mode}`. 
 
 **Lands:** R1 stills, through render-back; R6 video
 
+**As built (#919):** `sheet` is the export module's `export.target@1` entry, read back by `sprites-import@1.1.0`. The cell is the union over the range of each frame's drawn pixels and its items' evaluated boxes, plus `padding` a side, in target pixels in an indexed look and then times `scale`; particles count by their drawn pixels, which lie inside their closed-form bounds. The JSON's `meta.frame_rate` is `[p, q]`, the pivot is in whole cell pixels, and a beat's `time` and `hold` are whole milliseconds from the range's start, its `frame` the frame whose span in the JSON holds it. The import returns the beats as its own `markers` output, not in the fragment, where a beat needs the tempo map and `hit` is no marker kind. In an indexed look a mark under a group whose `blend` is `add` writes the light target, as a mark whose own `blend` is `add` does.
+
 #### Export: HDR video
 
 **Fields**

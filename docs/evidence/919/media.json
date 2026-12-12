@@ -1,0 +1,26 @@
+[
+  {
+    "name": "burst-sheet-2x.png",
+    "bytes": 6627,
+    "sha256": "e7f33c0f03c69596dc81bd89026957d347ac627e46495c1fb8dc313059420b49",
+    "commit": "e48fe9568fbbc16759eea935b1358aed18c638c9"
+  },
+  {
+    "name": "burst-sheet.png",
+    "bytes": 3285,
+    "sha256": "850836461611a6fa508dc6deed1745409bc45818d1d60b08ac1466dfb821829d",
+    "commit": "e48fe9568fbbc16759eea935b1358aed18c638c9"
+  },
+  {
+    "name": "indexed-sheet-8x.png",
+    "bytes": 3460,
+    "sha256": "1f696b6318ec868656cc0cb67a2be51a1289d9528fd76c41ef098d4cbb3e2572",
+    "commit": "e48fe9568fbbc16759eea935b1358aed18c638c9"
+  },
+  {
+    "name": "indexed-sheet.png",
+    "bytes": 518,
+    "sha256": "9b15f600684f902cf53c34b87fe6a3647c52042c6e5c1f116ab19706a885b6fc",
+    "commit": "e48fe9568fbbc16759eea935b1358aed18c638c9"
+  }
+]

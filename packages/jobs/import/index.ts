@@ -33,7 +33,7 @@ const VDB_TOOL = 'vdb-convert@1.0.0';
 const SCENE_TOOL = 'scene-import@1.0.0';
 const MOLECULE_TOOL = 'molecule-import@1.0.0';
 const PALETTE_TOOL = 'palette-import@1.0.0';
-const SPRITES_TOOL = 'sprites-import@1.0.0';
+const SPRITES_TOOL = 'sprites-import@1.1.0';
 const MIDI_TOOL = 'midi-import@1.0.0';
 const GCODE_TOOL = 'gcode-import@1.0.0';
 
@@ -98,7 +98,7 @@ const GRID_OUTPUTS = ['grid', 'report'];
 const SCENE_OUTPUTS = ['mesh', 'report'];
 const MOLECULE_OUTPUTS = ['atoms', 'bonds', 'fragment', 'look', 'report'];
 const PALETTE_OUTPUTS = ['palette', 'report', 'record'];
-const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment'];
+const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment', 'markers'];
 const MIDI_OUTPUTS = ['fragment', 'report'];
 const GCODE_OUTPUTS = ['table', 'fragment', 'report'];
 
@@ -258,7 +258,7 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.molecule', async (spec: Spec) => (spec?.job?.params?.from !== 'molecule' ? result('import.molecule') : result('import.molecule', moleculeOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, markers: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath', 'import.scene', 'import.molecule'],
     qualification: { fixtures: FIXTURES },

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:3ad80bb24b8fb114e65cbfbc86d63c3016e43ad7e75978533e95fef1b87c880d",
+  "digest": "d1:4fd2f60da24d79527616bbd451bafd89b29cb453666c764607db19de19cc839d",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -41,7 +41,7 @@
     },
     {
       "kind": "import",
-      "tool": "sprites-import@1.0.0"
+      "tool": "sprites-import@1.1.0"
     },
     {
       "kind": "import",
