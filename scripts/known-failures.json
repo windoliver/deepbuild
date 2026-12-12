@@ -618,6 +618,13 @@
       "reason": "retired by #429.776136eb's two blind redrafts: this first draft's object_id operator is refused by check_operator before any class is computed (\"ids (reads object_id) computes as null (refused), not same_machine\", Mac run p429i on PR 5124 merged with main 91d3f7daa), so the test can never pass. tests/acceptance/429-redraft-classes/ (4 of 4) and tests/acceptance/429-redraft2-classes/ (2 of 2) build their object_id operators to the check's rules and pass.",
       "approval": "#429, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session asked for the second redraft and this retirement on 2026-12-11 under the owner's standing words of 12-09 ~10:12Z (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
       "redraft": "tests/acceptance/429-redraft2-classes/"
+    },
+    {
+      "id": "tests/acceptance/26/tools.test.ts › #26.e335d28b every tool is one the design allowlists, an unlisted one is refused, and none takes free-form shell input",
+      "note": "",
+      "reason": "retired by #26.e335d28b's two blind redrafts (#5346): this first draft refuses any input field named script, and deep_root_plan (#1945) takes script, the absolute path of a script on a host that the person runs with deep host run after an authority ask, not shell input the hub runs, so the test can never pass while #1945 holds (main 850a2d2bf1). Renaming the field would break 1945, 1946, 1947 and 1947-redraft-a, which call deep_root_plan with script. tests/acceptance/26-redraft-tools-a/ (2 of 2) and tests/acceptance/26-redraft-tools-b/ (2 of 2) pass on the base and on #5346's change; a fails at an assertion with deep-run-runs-unnamed-check laid, b with run-takes-shell-line.",
+      "approval": "#5346, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. #5346 named a blind redraft as its second path and asked for the owner's approval of it; the PR's merge gives it (#3850).",
+      "redraft": "tests/acceptance/26-redraft-tools-a/"
     }
   ]
 }
