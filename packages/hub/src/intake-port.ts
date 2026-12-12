@@ -19,6 +19,8 @@ export interface IntakeDeps {
   appendCore(kind: string, data: Obj, extra?: { subject?: string; v?: number }): Promise<void>;
   /** Kept as evidence: its SHA-256. */
   keep(bytes: Uint8Array, source: string): Promise<string>;
+  /** Kept evidence's bytes, by its SHA-256. */
+  evidence(sha256: string): Promise<Uint8Array>;
   /** Where the research job runs. */
   runner(): Runner;
   /** The agent's sign-in probe, on the recorded login PATH (#1349). */

@@ -578,7 +578,7 @@ export class HubControl {
     return this.intake ??= s.intakeOf({
       root: s.root.dir, now: s.now, plant: this.options.settings.plant, forge: this.options.settings.forge,
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
-      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source),
+      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source), evidence: (sha) => s.store.read(sha),
       runner: () => s.runner, asks: () => s.asks, spaces: () => s.spaces, signedIn: (agent) => probeOnPath(agent, s.agents.loginPath()),
       start: (ask, folder, scope) => s.work.under(ask, folder, scope),
       row: async (id, row) => {
