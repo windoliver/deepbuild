@@ -1,0 +1,12 @@
+#5519's suite at the base, b12478e071, on this Mac: NOT RUN.
+
+The run needs node_modules (npm ci) and deep-show built in the full set, each under a build grant of the machine's
+throttle, and fixtures/previous.json needs that build too. Neither grant came:
+
+  scripts/lease npm ci
+  INCONCLUSIVE no grant: no build grant came within 30 min
+
+  scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+  INCONCLUSIVE no grant: no build grant came within 60 min
+
+Both were asked for again with longer waits; this file is replaced by the run once they come.
