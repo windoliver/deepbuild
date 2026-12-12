@@ -16,5 +16,23 @@
     "bytes": 264397,
     "sha256": "dccaf909474a487e66b62874f083408f646c66af420a0f08d6bf16b03b317c61",
     "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
+  },
+  {
+    "name": "r12-canvas-take.mp4",
+    "bytes": 3684646,
+    "sha256": "d16b874a34a012377370eb36b84208e420d1b6ea2a2513858fcb31c1874165f8",
+    "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
+  },
+  {
+    "name": "r12-take-frames.png",
+    "bytes": 551832,
+    "sha256": "0d4d1bf6ed80d2c287c7516cf5ff8048c2295d7250bd22b78461d44ceec46ba1",
+    "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
+  },
+  {
+    "name": "r12-window-take.mp4",
+    "bytes": 1101647,
+    "sha256": "147a6a178bf8d6886fae6feb913a4c7f08eebf755d6acb923dfefa14e39c29c4",
+    "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
   }
 ]
