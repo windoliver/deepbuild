@@ -1,0 +1,78 @@
+{
+  "id": "lights_cm.spot_light",
+  "version": "1.1",
+  "title": "Spot light",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "Convert cone lumens to whole-sphere lumens by multiplying by 2 ÷ (1 − cos θ_outer), or candela by 4π. Cone angles are half angles. InnerConeAngle is kept as written; OuterConeAngle is widened to at least InnerConeAngle + 0.001 rad (0.0573°), and that widened angle is both the beam's outer angle and θ_outer. Light travels along +X in the input frame and +Z in the scene.",
+  "inputs": {
+    "Location": {
+      "type": "vec3",
+      "default": [
+        0,
+        0,
+        0
+      ],
+      "unit": "cm",
+      "about": ""
+    },
+    "Intensity": {
+      "type": "number",
+      "default": 8,
+      "min": 0,
+      "about": ""
+    },
+    "IntensityUnits": {
+      "type": "choice",
+      "default": "Candelas",
+      "options": [
+        "Candelas",
+        "Lumens"
+      ],
+      "about": ""
+    },
+    "OuterConeAngle": {
+      "type": "number",
+      "default": 44,
+      "unit": "deg",
+      "min": 1,
+      "max": 80,
+      "about": "Half angle; at least InnerConeAngle + 0.001 rad for the beam and the lumens"
+    },
+    "InnerConeAngle": {
+      "type": "number",
+      "default": 0,
+      "unit": "deg",
+      "min": 0,
+      "max": 80,
+      "about": "Half angle, kept as written"
+    }
+  },
+  "let": {
+    "outer": "max(OuterConeAngle, InnerConeAngle + deg(0.001))",
+    "lm": "IntensityUnits == Lumens ? Intensity * 2 / (1 - cos(rad(outer))) : Intensity * 4 * pi"
+  },
+  "steps": {
+    "light": {
+      "op": "item",
+      "kind": "light.spot@1",
+      "params": {
+        "power": "lm",
+        "outer": "outer",
+        "inner": "InnerConeAngle"
+      },
+      "at": {
+        "pos": [
+          "-Location[1] / 100",
+          "Location[2] / 100",
+          "Location[0] / 100"
+        ],
+        "rot": [
+          0,
+          180,
+          0
+        ]
+      }
+    }
+  }
+}
