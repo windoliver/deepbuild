@@ -10,7 +10,7 @@ import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, Transcript
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 import { homedir } from 'node:os';
 
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
@@ -84,6 +84,8 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import type { Item } from './doctor.js';
+import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
 import { Pushes } from './pushes.js';
 
@@ -93,7 +95,9 @@ interface HubControlOptions {
     readonly wikiWritten: KnowledgeProvider['writtenOf'];
     readonly log: LogReads;
     readonly people: People;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
+    readonly telemetryDoctor: (env: NodeJS.ProcessEnv) => Promise<Item[]>;
+    readonly forge: (api: string, token: string | undefined) => ForgeReads;
     readonly staging: Staging;
     readonly agents: Agents;
     readonly box: Box;
@@ -558,7 +562,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications,
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications, telemetry: s.telemetryDoctor,
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
