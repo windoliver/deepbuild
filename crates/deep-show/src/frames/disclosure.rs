@@ -92,7 +92,12 @@ impl Hub<'_> {
             let near = |p: &[u8]| {
                 (0..3).all(|k| (i32::from(p[k]) - i32::from(s.color[k])).abs() <= SAME_COLOR)
             };
-            let n = rgba.chunks_exact(4).filter(|p| near(p)).count();
+            let n = rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| near(&p[..]))
+                .count();
             out.insert(
                 s.id.split('#').next().unwrap_or(&s.id).to_string(),
                 n as f64 / pixels,
