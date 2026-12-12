@@ -7,7 +7,7 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import type { Item } from './doctor.js';
+import type { Item } from './doctor-item.js';
 
 type Obj = Record<string, unknown>;
 const AGENT = 'deepbuild';

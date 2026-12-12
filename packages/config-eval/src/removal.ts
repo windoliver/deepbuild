@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { RecordReader, ReplayPlan } from '@deepbuild/record';
 import { archivedTasks } from './archive.js';
-import type { ReplayTask } from './index.js';
+import type { ReplayTask } from './replay-types.js';
 
 const run = promisify(execFile);
 /** Freeze the same defaults as config-eval.mjs: 20 held-out tasks, up to four earlier readings, three repeats. */

@@ -1,7 +1,7 @@
 import type { RecordedRun } from '@deepbuild/gate';
 import type { Audits } from './audits.js';
 import type { CarryReadings } from './carry-readings.js';
-import type { Claim, Entry } from './gate-runner.js';
+import type { Claim, Entry } from './claim-types.js';
 import type { Group, SharedRuns, Source } from './shared-runs.js';
 
 export interface Auditor { audits: Audits; readings: CarryReadings; records: Map<string, RecordedRun>; shared: SharedRuns; claimOf: (claim: string) => Claim | undefined; rejudge: (id: string, from: string) => Promise<void> }

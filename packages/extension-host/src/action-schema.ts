@@ -1,17 +1,9 @@
 // Pure action and store schema rules, kept apart from load and call lifetimes.
 import { isPlain, texts } from './host-shared.js';
+import type { Action } from './action-types.js';
 
-/** An action's schemas, checked input, and the store kinds it changes or reads (#363). */
-export interface Action {
-  check: (input: unknown) => { ok: true } | { ok: false; path: string; code: string };
-  declares: 'read' | 'change' | 'send';
-  input: Record<string, unknown>;
-  output: Record<string, unknown> | undefined;
-  changes: string[];
-  reads: string[];
-  /** Why agents aren't offered it, or null. */
-  leftOut: string | null;
-}
+export type { Action } from './action-types.js';
+
 const count = (v: unknown): boolean => Number.isSafeInteger(v) && (v as number) >= 0;
 /** The keywords the validator checks or that annotate only, each with the value it reads. */
 const CHECKED: Record<string, (v: unknown) => boolean> = {

@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Item } from './doctor.js';
+import type { Item } from './doctor-item.js';
 import { activePlant } from './plant.js';
 import { rootOf } from './paths.js';
 import { isRecord as isObj } from '@deepbuild/contracts';

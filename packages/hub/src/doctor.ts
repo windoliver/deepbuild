@@ -35,11 +35,13 @@ import { probeSignIn } from './sign-in.js';
 import { lostIn } from './rule-load.js';
 import { readRuleFiles } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import type { DoctorItem } from '@deepbuild/contracts';
+import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+import type { Item } from './doctor-item.js';
+
+export type { Item } from './doctor-item.js';
 
 type Obj = Record<string, unknown>;
-export interface Item { item: string; agent: string; code: DoctorItem['code']; level: 'ok' | 'warn' | 'fail' | 'skip'; evidence: string; fix: string }
-import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+
 const OURS = /deep-hook|packages\/cli\/dist\/main\.js/;
 
 /** Runs a program with a 10 s cap; its exit code and output, or null when it couldn't start. */
