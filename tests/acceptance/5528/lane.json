@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; range, exposure and refusals build deep-show with cargo, and exposure.test.ts also builds deep-gpu and draws on Metal" }

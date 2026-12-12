@@ -17,17 +17,21 @@ pub const PLANTED: &[&str] = &[
     "familiar_copies_spot_power",
     RANGE_DROPPED,
     FALLOFF_DRAWN,
+    RANGE_AS_METRES,
+    RANGE_AS_RADIUS,
 ];
 
 /// #2054: the range word accepted and passed on to nothing, so the light takes the automatic range.
 const RANGE_DROPPED: &str = "range_word_dropped";
 /// #2054: any falloff exponent accepted and drawn as the inverse square.
 const FALLOFF_DRAWN: &str = "falloff_one_drawn";
+const RANGE_AS_METRES: &str = "attenuation_radius_copied_as_metres";
+const RANGE_AS_RADIUS: &str = "attenuation_radius_in_source_radius";
 
 /// `manifest` (pack `id`, its recipes inlined) rewritten as the twin `planted` names, when it is
 /// familiar@1's: each recipe's lets of those names given the wrong program's expressions.
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
-    if planted == RANGE_DROPPED || planted == FALLOFF_DRAWN {
+    if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
         return light_twin(planted, manifest);
     }
     if id != FAMILIAR {
@@ -74,9 +78,9 @@ pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
     }
 }
 
-/// #2054's twins, over each recipe of `manifest` with a step that makes a light: under
-/// [`RANGE_DROPPED`] its steps write no `range`; under [`FALLOFF_DRAWN`] each `<word>_attenuation`
-/// input takes any value, which no step reads.
+/// #2054's and #5528's twins, over each recipe of `manifest` with a step that makes a light: its
+/// steps' `range` dropped, scaled by 100 or written as `radius`; under [`FALLOFF_DRAWN`] each
+/// `<word>_attenuation` input takes any value, which no step reads.
 fn light_twin(planted: &str, manifest: &mut Value) {
     let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
         return;
@@ -94,14 +98,27 @@ fn light_twin(planted: &str, manifest: &mut Value) {
         if !lights(recipe) {
             continue;
         }
-        if planted == RANGE_DROPPED {
+        if planted != FALLOFF_DRAWN {
             for step in recipe["steps"]
                 .as_object_mut()
                 .into_iter()
                 .flat_map(|s| s.values_mut())
             {
-                if let Some(params) = step.get_mut("params").and_then(Value::as_object_mut) {
-                    params.remove("range");
+                let Some(params) = step.get_mut("params").and_then(Value::as_object_mut) else {
+                    continue;
+                };
+                let Some(range) = params.remove("range") else {
+                    continue;
+                };
+                match planted {
+                    RANGE_AS_METRES => {
+                        let scaled = format!("({}) * 100", range.as_str().unwrap_or_default());
+                        params.insert("range".into(), Value::String(scaled));
+                    }
+                    RANGE_AS_RADIUS => {
+                        params.insert("radius".into(), range);
+                    }
+                    _ => {}
                 }
             }
         } else if let Some(inputs) = recipe.get_mut("inputs").and_then(Value::as_object_mut) {

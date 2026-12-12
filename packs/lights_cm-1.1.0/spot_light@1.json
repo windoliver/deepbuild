@@ -1,0 +1,92 @@
+{
+  "id": "lights_cm.spot_light",
+  "version": "1.1",
+  "title": "Spot light",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "Convert cone lumens to whole-sphere lumens by multiplying by 2 ÷ (1 − cos θ_outer), or candela by 4π. Cone angles are half angles. Light travels along +X in the input frame and +Z in the scene. AttenuationRadius, in cm, becomes our range in metres (÷ 100), 1,000 cm (10 m) when unwritten, so the light's direct contribution falls to zero there at every exposure. The cutoff is our window (1 − (d ÷ range)⁴)² over the inverse square, which doesn't promise the source's own falloff curve. Inverse-square lights only: bUseInverseSquaredFalloff false is refused, as is an AttenuationRadius of 0 or less.",
+  "inputs": {
+    "Location": {
+      "type": "vec3",
+      "default": [
+        0,
+        0,
+        0
+      ],
+      "unit": "cm",
+      "about": ""
+    },
+    "Intensity": {
+      "type": "number",
+      "default": 8,
+      "min": 0,
+      "about": ""
+    },
+    "IntensityUnits": {
+      "type": "choice",
+      "default": "Candelas",
+      "options": [
+        "Candelas",
+        "Lumens"
+      ],
+      "about": ""
+    },
+    "OuterConeAngle": {
+      "type": "number",
+      "default": 44,
+      "unit": "deg",
+      "min": 1,
+      "max": 80,
+      "about": ""
+    },
+    "InnerConeAngle": {
+      "type": "number",
+      "default": 0,
+      "unit": "deg",
+      "min": 0,
+      "max": 80,
+      "about": ""
+    },
+    "AttenuationRadius": {
+      "type": "number",
+      "default": 1000,
+      "unit": "cm",
+      "min": 0,
+      "about": "Our range in m, ÷ 100; 1,000 cm (10 m) when unwritten. The light falls to zero there at every exposure, the cutoff faded in by our window rather than the source's own curve; 0 or less is refused"
+    },
+    "bUseInverseSquaredFalloff": {
+      "type": "bool",
+      "default": true,
+      "about": "true only, the inverse square: false asks for a falloff our lights can't draw, so it is refused"
+    }
+  },
+  "let": {
+    "lm": "IntensityUnits == Lumens ? Intensity * 2 / (1 - cos(rad(OuterConeAngle))) : Intensity * 4 * pi",
+    "range_m": "AttenuationRadius > 0 ? AttenuationRadius / 100 : unmapped()",
+    "inverse_square": "bUseInverseSquaredFalloff ? 1 : unmapped()"
+  },
+  "steps": {
+    "light": {
+      "op": "item",
+      "kind": "light.spot@1",
+      "params": {
+        "power": "lm",
+        "outer": "OuterConeAngle",
+        "inner": "min(InnerConeAngle, OuterConeAngle)",
+        "range": "range_m"
+      },
+      "at": {
+        "pos": [
+          "-Location[1] / 100",
+          "Location[2] / 100",
+          "Location[0] / 100"
+        ],
+        "rot": [
+          0,
+          180,
+          0
+        ]
+      }
+    }
+  }
+}
