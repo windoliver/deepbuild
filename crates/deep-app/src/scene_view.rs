@@ -729,7 +729,29 @@ type Shown<'a> = (
     &'a std::collections::BTreeSet<String>,
 );
 
+#[derive(Default)]
+struct Page {
+    #[cfg(test)]
+    rows: u16,
+}
+
+impl Page {
+    fn raster(
+        &mut self,
+        renderer: &mut deep_marks_raster::Renderer,
+        drawn: &deep_marks_raster::Drawn,
+        px: [u16; 2],
+    ) -> Vec<u8> {
+        #[cfg(test)]
+        {
+            self.rows = px[1];
+        }
+        renderer.raster(drawn, px, None)
+    }
+}
+
 fn draw_items(
+    page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
     kept: &mut Option<(u64, Arc<RenderImage>)>,
     (flat, program, look, read_assemblies): Shown<'_>,
@@ -770,7 +792,7 @@ fn draw_items(
         )
         .map_err(|u| format!("{}: {}", u.code, u.path))?;
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-    let rgba = renderer.raster(&drawn, px, None);
+    let rgba = page.raster(renderer, &drawn, px);
     let mut picture = image::RgbaImage::from_raw(size[0], size[1], rgba)
         .ok_or("out_of_range: the 2D items' picture")?;
     for p in picture.as_chunks_mut::<4>().0 {
@@ -783,6 +805,7 @@ fn draw_items(
 
 #[derive(Default)]
 struct Painter {
+    page: Page,
     renderer: deep_marks_raster::Renderer,
     drawer: deep_marks_raster::Renderer,
     pictures: std::collections::BTreeMap<String, Arc<Texels>>,
@@ -798,6 +821,7 @@ impl Painter {
         evidence: &std::path::Path,
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let Painter {
+            page,
             renderer,
             drawer,
             pictures,
@@ -812,7 +836,8 @@ impl Painter {
         } = held;
         let shown = (flat, program, look, read_assemblies);
         std::thread::scope(|threads| {
-            let drawn = threads.spawn(move || draw_items(renderer, items, shown, at, evidence));
+            let drawn =
+                threads.spawn(move || draw_items(page, renderer, items, shown, at, evidence));
             let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
             let drawn = drawn
                 .join()
@@ -836,6 +861,7 @@ impl Painter {
             &held.read_assemblies,
         );
         draw_items(
+            &mut self.page,
             &mut self.renderer,
             &mut self.items,
             shown,
@@ -1217,6 +1243,104 @@ mod tests {
             Arc::ptr_eq(&held_still, &again),
             "an unchanged frame is drawn again"
         );
+    }
+
+    #[test]
+    fn changing_a_joules_label_reuses_the_paragraphs_pixels() {
+        let mut doc = turning_leaf("{data/joules} J");
+        doc["size"] = json!([859, 1210]);
+        doc["data"] = json!({"joules": {"source": "story", "value": 5}});
+        doc["channels"] = json!({"reading":{"target":"data/joules","type":"f32","keys":{
+            "k0":{"t":"0s","value":5},"k1":{"t":"1s","value":12345},"k2":{"t":"2s","value":2}
+        }}});
+        let items = &mut doc["items"];
+        items["title"]["at"] = json!({"pos":[83.5,504.25,0]});
+        for (id, y) in [("above", 92), ("below", 906)] {
+            items[id] = json!({"id":id,"kind":"text@1","layer":"main","name":id,"order":"a3","at":{"pos":[83.5,y,0]},
+                "params":{"text":"Energy moves between stores.","size":28,"font":"body","paint":{"fill":{"role":"ink"}}}});
+        }
+        items["highlight"] = json!({"id":"highlight","kind":"rect@1","layer":"main","name":"Highlight","order":"a4",
+            "params":{"box":[110,520,416,32],"paint":{"fill":{"role":"accent"}}},"adjust":{"opacity":0.35}});
+        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let mut painter = super::Painter::default();
+        let draw = |p: &mut super::Painter, t: i64| {
+            let image = p
+                .items(&held, t * 705_600_000, [859, 1210], &std::env::temp_dir())
+                .unwrap()
+                .unwrap();
+            image.as_bytes(0).unwrap().to_vec()
+        };
+        let mut last = draw(&mut painter, 0);
+        for t in [1, 2, 0] {
+            let next = draw(&mut painter, t);
+            assert!(next != last, "the joules label stayed still");
+            assert!(
+                next == draw(&mut super::Painter::default(), t),
+                "a fresh frame differs at {t}"
+            );
+            assert!(
+                painter.page.rows < 814,
+                "painted {} rows including the paragraphs",
+                painter.page.rows
+            );
+            last = next;
+        }
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_turning_page_shows_a_changing_joules_label() {
+        let dir = std::env::temp_dir().join(format!("deep-page-{}", std::process::id()));
+        let mut doc = turning_leaf("{data/joules:.0} J");
+        doc["size"] = json!([859, 1210]);
+        doc["data"] = json!({"joules":{"source":"story","value":0}});
+        doc["channels"]["reading"] = json!({"target":"data/joules","type":"f32","keys":{
+            "k0":{"t":"0s","value":0,"interp":"linear"},"k1":{"t":"1s","value":120}}});
+        doc["items"]["title"]["at"] = json!({"pos":[72,556,0]});
+        for n in 0..12 {
+            let id = format!("paragraph{n}");
+            let y = 44 + n * 81 + if n < 6 { 0 } else { 170 };
+            doc["items"][&id] = json!({"id":id,"kind":"text@1","layer":"main","name":id,"order":"a3",
+              "at":{"pos":[72,y,0]},"params":{"text":"Energy moves from one store to another.\nThe total energy stays the same.","size":24,"font":"body","paint":{"fill":{"role":"ink"}}}});
+        }
+        let view = lesson(&dir, doc);
+        let mut times = Vec::new();
+        let mut previous = None;
+        let mut changes = 0;
+        for n in 0..=60 {
+            let offsets = super::Offsets {
+                azimuth: f64::from(n) * 0.45,
+                ..Default::default()
+            };
+            view.asks
+                .send(super::Ask::Frame {
+                    t: i64::from(n) * 11_760_000,
+                    room: [859, 1210],
+                    offsets,
+                })
+                .unwrap();
+            let (pixels, size) = view
+                .read(n as u64 + 1)
+                .unwrap_or_else(|| panic!("missing frame {n}: {:?}", view.reason()));
+            assert_eq!(size, [859, 1210]);
+            let told = super::lock(&view.told);
+            let ui = told.ui.as_ref().unwrap();
+            let (shown, frame) = ui.latch().unwrap();
+            ui.committed(frame, &[deep_gpu::view::identity(&shown)]);
+            ui.completed(frame, 0);
+            if n > 0 {
+                times.push(told.took);
+                changes += usize::from(previous.as_ref() != Some(&pixels));
+            }
+            previous = Some(pixels);
+        }
+        times.sort();
+        eprintln!(
+            "859x1210, 60 camera steps, {changes} distinct changes, worker p50 {:?} p90 {:?}",
+            times[29], times[53]
+        );
+        assert!(changes > 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn turning_leaf(caption: &str) -> Value {
