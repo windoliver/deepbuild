@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: sync-budget.test.ts times six syncs of one MCP server across five agents (Claude Code, Codex, pi, OpenCode, Cursor) through a real hub and deep inbox answer, judging five of them against 1 s with each run's idle cores and load", "timed": ["sync-budget.test.ts"] }

@@ -14,6 +14,7 @@ import { toolPlantEnv } from './plant.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ImageCall, ImageTool, ServedJob } from './models.js';
 import { secretProxy, type SecretProxy } from './job-proxy.js';
+import { decodeService, type Decode } from './job-decode.js';
 import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
@@ -255,7 +256,7 @@ function imageTool(kind: JobKind, image: ImageTool): JobListing['tools'][number]
   };
 }
 
-interface JobToolsOptions {
+export interface JobToolsOptions {
   entries: Readonly<Record<string, Entry>>; supervisor: Supervisor; home: string; now(): number; files: HostFiles; plant: string | undefined;
   triple: string;
   secret?(owner: string, name: string): Promise<string | undefined>;
@@ -263,6 +264,7 @@ interface JobToolsOptions {
   imageProxy?(model: string, call: ImageCall): Promise<{ via: string; close(): Promise<void> }>;
   /** The hub's canvas core (#518): a kind whose qualification names a core call is qualified there. */
   canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  decode?: Decode;
 }
 /** Qualified tool builds and their bounded process/host calls. */
 export class JobTools {
@@ -388,6 +390,7 @@ export class JobTools {
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
     mkdirSync(files, { recursive: true });
+    const decoding = tool.decodes && this.options.decode ? await decodeService(files, this.options.decode) : undefined;
     try {
       const out: Buffer[] = [];
       let size = 0;
@@ -405,9 +408,9 @@ export class JobTools {
       };
       if (call) mkdirSync(dirname(call.journal), { recursive: true });
       const started = await supervisor.start({
-        run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files })),
+        run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
         env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant, job ? process.env.DEEP_517_PLANT : undefined), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call ? { hosts: [call.via ?? call.provider] } : {}) },
+        grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });
       if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
@@ -429,6 +432,7 @@ export class JobTools {
       try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
       return outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files);
     } finally {
+      await decoding?.close();
       rmSync(files, { recursive: true, force: true });
     }
   }

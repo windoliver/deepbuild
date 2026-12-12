@@ -7150,6 +7150,52 @@ deep_contracts::record!(BriefMade {
 } {}}
 
 deep_contracts::hub! {{
+deep_contracts::record!(BriefMadeV2DataAttachedItem {
+    pub path: String => req, RULE_15;
+    pub sha256: String => req, RULE_99;
+    pub size: i64 => req, RULE_4;
+    pub excerpt: String => req, RULE_99;
+} [req excerpt, req path, req sha256, req size]);
+
+deep_contracts::record!(BriefMadeV2Data {
+    pub step: BriefMadeDataStep => req;
+    pub key: String => req, RULE_99;
+    pub heading: String => opt, RULE_15;
+    pub words: String => opt, RULE_15;
+    pub links: Vec<String> => opt, RULE_141;
+    pub files: Vec<String> => opt, RULE_141;
+    pub attached: Vec<BriefMadeV2DataAttachedItem> => opt;
+    pub reason: String => opt, RULE_15;
+    pub project: String => opt, RULE_15;
+    pub folder: String => opt, RULE_15;
+    pub repo: String => opt, RULE_15;
+    pub clone: String => opt, RULE_15;
+    pub there: bool => opt;
+    pub title: String => opt, RULE_15;
+    pub number: i64 => opt, RULE_5;
+    pub tasks: Vec<i64> => opt, RULE_142;
+    pub index: i64 => opt, RULE_4;
+    pub ask: String => opt, RULE_133;
+    pub round: i64 => opt, RULE_5;
+} [opt ask, opt attached, opt clone, opt files, opt folder, opt heading, opt index, req key, opt links, opt number, opt project, opt reason, opt repo, opt round, req step, opt tasks, opt there, opt title, opt words]);
+
+deep_contracts::record!(BriefMadeV2 {
+    pub v: AgentStopV2V => req;
+    pub id: String => req, RULE_0;
+    pub kind: BriefMadeKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: BriefMadeV2Data => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
 pub struct BriefUncitedKind;
 
@@ -19891,6 +19937,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "brief.drafted@2" => deep_contracts::hub!({deep_contracts::encode::<BriefDraftedV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "brief.drafted@3" => deep_contracts::hub!({deep_contracts::encode::<BriefDraftedV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "brief.made@1" => deep_contracts::hub!({deep_contracts::encode::<BriefMade>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "brief.made@2" => deep_contracts::hub!({deep_contracts::encode::<BriefMadeV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "brief.uncited@1" => deep_contracts::hub!({deep_contracts::encode::<BriefUncited>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "build.rolled_back@1" => deep_contracts::hub!({deep_contracts::encode::<BuildRolledBack>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "call.overrun@1" => deep_contracts::hub!({deep_contracts::encode::<CallOverrun>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
