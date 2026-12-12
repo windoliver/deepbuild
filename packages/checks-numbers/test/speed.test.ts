@@ -55,6 +55,26 @@ describe('a measured speed', () => {
   });
 });
 
+it('rejects infinite speedup from two finite positive durations', async () => {
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const timed = (ms: number): Side => ({
+    ...side(),
+    flush() { now = 0; return true; },
+    work() { now += ms; },
+  });
+  try {
+    const r = await checkSpeed(
+      { stated: '2× faster', timing: { baseline: { library: 'kernels', release: '2.1.0' }, toolchain: { baseline: toolchain, change: toolchain }, machine: 'mac-1', repeats: 5 } },
+      { baseline: timed(1), change: timed(Number.MIN_VALUE) }, { checkout: process.cwd(), deadline: 10_000, now: () => now },
+    );
+    expect([r.outcome, r.timing.outcome]).toEqual(['uncounted', 'INVALID']);
+    expect(r.timing.reasons.join(' ')).toMatch(/repeat 1\b/);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 describe('a speed claim with no repeats to time', () => {
   for (const repeats of [0, -1]) {
     it(`reads INVALID and never passes at repeats: ${repeats}`, async () => {
