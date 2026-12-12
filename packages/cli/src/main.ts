@@ -366,16 +366,17 @@ const usageOf = (word: string): string => {
   return lines.length ? `Usage: ${lines.join('\n       ')}${lines.some((line) => line.endsWith(' *')) ? `\n${CONFIRMS}` : ''}` : '';
 };
 function printHelp(): void {
-  if (helpWords.includes(args[0]!) || args[0] === '--version') {
+  const topic = args[0] === 'help' && args[1] !== undefined && !args[1].startsWith('-') ? args[1] : args[0]!;
+  if (helpWords.includes(topic) || topic === '--version') {
     console.log(`${banner()}\nUsage: deep [--help | --version]\n\n${groups.map(([title, names], at) => `${title}:\n${usage
       .filter((line) => groupOf(line) === at)
       .sort((a, b) => names.indexOf(commandsOf(a)[0]!) - names.indexOf(commandsOf(b)[0]!))
       .map((line) => `  ${line}`)
       .join('\n')}`).join('\n\n')}\n\n${CONFIRMS}\n\n${EXITS}`);
-  } else if (usageOf(args[0] ?? '')) {
-    console.log(usageOf(args[0]!));
+  } else if (usageOf(topic)) {
+    console.log(usageOf(topic));
   } else {
-    unsupported(args[0]!);
+    unsupported(topic);
   }
 }
 
