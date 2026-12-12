@@ -92,7 +92,7 @@ interface JobDeps {
   triple: string;
   plant?: string | undefined;
 }
-interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number>; identifiers?: 'keep'; made?: Obj; pick?: string; candidates?: Record<string, { outputs: Record<string, string>; made: Obj; readings: Record<string, number> }>; picked?: string }
+interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number>; identifiers?: 'keep'; made?: Obj; pick?: string; candidates?: Record<string, { outputs: Record<string, string>; made: Obj; readings: Record<string, number> }>; picked?: string; taken?: boolean }
 interface Upstream { kind: string; tool: string; key: string | null; status: string; reason: string; check: string | null }
 interface Qualification { build: string | null; fixtures: Record<string, Record<string, string>> }
 interface BytesDiffer { code: 'bytes_differ'; kind: string; tool: string; key: string; held: { triple: string | null; build: string | null; outputs: Record<string, string> }; rerun: { triple: string | null; build: string | null; outputs: Record<string, string> } }
@@ -256,6 +256,12 @@ export class Jobs {
       }
       return true;
     }
+    const single = Object.values(this.saved.cache).find((c) => !c.candidates && c.pick === ask);
+    if (single) {
+      single.taken = option === 'take';
+      this.save();
+      return true;
+    }
     const reencode = this.reencodeHeld.get(ask);
     if (reencode !== undefined) {
       this.reencodeHeld.delete(ask);
@@ -411,7 +417,7 @@ export class Jobs {
 
     const terms = this.d.plant === 'gen-terms-unchecked' ? undefined : await this.termsRefusal(pinned.descriptor.terms, params, tool, kind);
     if (terms) return terms;
-    const madeOf = Object.fromEntries(Object.entries(hashes(bytes)).filter(([n]) => !n.startsWith('#')).map(([n, h]) => [n, Array.isArray(h) ? h.map((x) => this.saved.made?.[x] ?? null) : this.saved.made?.[h] ?? null]));
+    const madeOf = Object.fromEntries(Object.entries(hashes(bytes)).filter(([n]) => !n.startsWith('#')).map(([n, h]) => [n, Array.isArray(h) ? h.map((x) => this.madeWithPick(x)) : this.madeWithPick(h)]));
     for (const check of held.descriptor.input_checks ?? []) {
       const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: {}, job: { params, inputs: base64Of(bytes), made_by: madeOf, ...(this.d.plant && { plant: this.d.plant }) } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
@@ -688,7 +694,7 @@ export class Jobs {
     for (const n of outputs) kept[n] = await this.d.keep(wrote[n]!, `job:${kind}/${tool}#${n}`, license);
     const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
     for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
-    const pick = await this.pick(held, params, kept, tool, kind, key);
+    const pick = await this.pick(held, params, kept, tool, kind, key, bytes);
     if (tables !== undefined && isObj(record)) {
       await this.d.table?.(kept.table!, { ...record, sha256: kept.table!, kind: 'table', source: { job: { kind, tool, input: params[tables] ?? null, params } }, lineage: kept.lineage! });
     } else if (kept['table']) {
@@ -859,15 +865,38 @@ export class Jobs {
     const made = isObj(doc) && isObj(doc.made_by) ? doc.made_by : {};
     return Object.fromEntries(Object.entries(made).filter(([k]) => !OWNED.includes(k)));
   }
-  private async pick(held: ReturnType<Host['jobs']>[number], params: Record<string, JsonValue>, kept: Record<string, string>, tool: string, kind: string, key: string): Promise<string | undefined> {
+  private madeWithPick(sha: string): Obj | null {
+    const made = this.saved.made?.[sha];
+    if (!made) return null;
+    const asked = Object.values(this.saved.cache).find((c) => !c.candidates && c.pick && Object.values(c.outputs).includes(sha));
+    return asked ? { ...made, pick: { ask: asked.pick!, answer: asked.taken === undefined ? null : asked.taken ? 'take' : 'redo' } } : made;
+  }
+  private async pick(held: ReturnType<Host['jobs']>[number], params: Record<string, JsonValue>, kept: Record<string, string>, tool: string, kind: string, key: string, inputs: Record<string, Uint8Array | Uint8Array[]>): Promise<string | undefined> {
     const pick = held.descriptor.pick;
     if (!pick || (pick.when !== undefined && !(params[pick.when] === true || isObj(params[pick.when])))) return undefined;
-    const pictures = await Promise.all(pick.pictures.filter((n) => kept[n]).map(async (n) => ({ name: n, sha256: kept[n]!, size: (await this.d.read(kept[n]!)).length })));
+    const given = Object.values(inputs).flat();
+    const besides = await Promise.all(Object.entries(pick.beside ?? {}).map(async ([name, path]) => {
+      const sha = path.split('.').reduce<JsonValue | undefined>((v, k) => (isObj(v) ? v[k] : undefined), params);
+      const file = given.find((b) => sha256Hex(b) === sha);
+      if (typeof sha !== 'string' || !file) return undefined;
+      if (!(await this.d.has(sha))) await this.d.keep(file, `job:${kind}/${tool}#${name}`);
+      return { name, sha256: sha, size: file.length };
+    }));
+    const pictures = [...await Promise.all(pick.pictures.filter((n) => kept[n]).map(async (n) => ({ name: n, sha256: kept[n]!, size: (await this.d.read(kept[n]!)).length }))), ...besides.filter((b) => b !== undefined)];
     const manifest = await this.d.keep(new TextEncoder().encode(JSON.stringify({ pictures })), `job:${kind}/${tool}#pick`);
+    if (this.d.plant === 'edit-asks-whole-figure' && kept['frame.0']) await this.wholeFigure(kept['frame.0'], kind, tool, key);
     return this.d.raise('job.pick', {
       kind: 'taste', may_answer: 'verified_channel', question: `${pick.question} ${tool} made it for ${kind}; ${pictures.map((p) => p.name).join(' is shown beside the ')}.`,
       options: [{ id: 'take', label: 'Take it', decision: 'none' }, { id: 'redo', label: "Don't take it", decision: 'none' }],
       recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'redo', provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(`pick ${key}`)), pinned_to: { kind: 'evidence', ref: manifest },
+    });
+  }
+  private async wholeFigure(sha: string, kind: string, tool: string, key: string): Promise<void> {
+    const manifest = await this.d.keep(new TextEncoder().encode(JSON.stringify({ pictures: [{ name: 'frame.0', sha256: sha, size: (await this.d.read(sha)).length }] })), `job:${kind}/${tool}#pick`);
+    await this.d.raise('job.pick', {
+      kind: 'taste', may_answer: 'verified_channel', question: `Take this whole figure? ${tool} made it for ${kind}.`,
+      options: [{ id: 'take', label: 'Take it', decision: 'none' }, { id: 'redo', label: "Don't take it", decision: 'none' }],
+      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'redo', provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(`pick whole ${key}`)), pinned_to: { kind: 'evidence', ref: manifest },
     });
   }
   private async ask(kind: string, tool: string, usd: number, key: string, issue: string): Promise<string> {

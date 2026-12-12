@@ -407,7 +407,8 @@ export type Plant =
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
   | 'deep-show-rasterizes-each-drawn'
   | 'hub-process-open-to-runs' | 'restart-token-open-to-runs'
-  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order';
+  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order'
+  | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -578,6 +579,7 @@ const PLANTS: readonly string[] = [
   'deep-show-rasterizes-each-drawn',
   'hub-process-open-to-runs', 'restart-token-open-to-runs',
   'drawing_unsnapped', 'snap_block_top_left', 'snap_without_support', 'snap_ties_by_visit_order',
+  'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
