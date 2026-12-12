@@ -1,0 +1,52 @@
+#1216 acceptance suite at the base, fe5c2e690b (origin/main), 2026-12-11
+
+THE SUITE DID NOT RUN. Two waits for a test grant, 30 minutes each, ended with no grant:
+
+  $ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+      node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/1216 --no-file-parallelism --reporter=verbose
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3            (the same on the second try)
+
+No line below is a vitest result. The base run stays INCONCLUSIVE until the suite runs once at the base.
+
+What the base does with this suite's fixtures, read by single `deep-show run` processes of the base's own binary
+(`cargo build --locked --bin deep-show --no-default-features --features full`, built under scripts/lease), each
+scenario built by this suite's helpers.ts (hall(), coverFixture(), statue(), judge(), worldOf(), present()):
+
+1. The fixtures are valid at the base apart from #1216's fields. With `depicts`, `disclosure` and every `certainty`
+   taken out:
+   - hall() as it stands, restored by default, cliff-only, as a film and with the unmarked tile; coverFixture() opaque
+     and see-through; statue() from photos and from a prompt: each presented by `deep show` with no error, and
+     `eval {texts: true}` evaluated with no issue. Texts drawn as it stands: card-cliff-title, card-hall-front-title,
+     card-mural-title; restored: the same and card-roof-title.
+   - The variant switch, entries at frames 30 (restored) and 90 (now): frame 29 draws no card-roof-title, frame 30
+     draws it, frame 89 draws it, frame 90 doesn't.
+   - verdict, honest_numbers, on the stored hall() and statue(): PASS, no issues. verdict, film.audit, on the hall
+     film: FAIL, only film.hold_short on the four card titles (none on `disclosure`).
+   - `view` of a 1512 x 982 panel showing the restored hall: presented, snapshot 1920 x 1080.
+   Fixed after these probes: a card background role `card`, which the clean look lacks (refused role_unresolved),
+   is `raised`; a roof the `restored` patch created carried no layer and `eval` answered bad_doc
+   (items/card-roof/layer), so the roof is in the document and the `now` patch deletes it.
+
+2. The suite's documents as written, at the base:
+   - `deep show` refuses hall() and coverFixture() documents: error unknown_field `depicts`,
+     `items/cliff/certainty`, `items/hall-front/certainty`, `items/mural/certainty`, `assemblies/roof/certainty`.
+     So every test that presents first fails at "… is presented": AC1 (both), AC5 (both), AC6 (both), AC7's first,
+     AC8, AC9.
+   - verdict, honest_numbers: the marked hall FAIL (unknown_field), so AC2 fails at "the marked fixture passes at
+     check"; the twin with roof-tile-4 unmarked FAIL with no issue naming roof-tile-4; the mural marked documented
+     FAIL with no issue naming the receipt, so AC3's first fails; the prompt statue FAIL, unknown_field only, no
+     issue saying `prompt`, so AC3's second fails; the statue's mesh.reference_chamfer row BLOCKED with no `value`,
+     so both AC4 tests fail at "the mesh.reference_chamfer run against the reference holds its value".
+
+3. The twins at the base:
+   - The planted names certainty_line_from_document, certainty_cover_from_color and certainty_line_faint each make
+     `deep-show run` answer {"ok":false,"code":"bad_input"}: AC7's second fails at "deep-show run takes the scenario
+     (planted certainty_line_faint)"; AC1's and AC6's second tests fail earlier, at presenting.
+   - The document twins (AC2's unmarked tile, AC3's documented mural and prompt statue, AC4's typed 0.012 m) are
+     taken by the base's scenario and judged, as in 2.
+
+Main's own findings seen on the way (no file of this suite): scripts/repo-rules.mjs reports
+FAIL player-shaders (crates/deep-player/web/dist/full/player_bg.wasm built with an older scene3d.wgsl) and
+BLOCKED physics-build (target/debug/deep-physics not built); the first may reach AC8's web player.

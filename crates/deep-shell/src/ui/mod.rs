@@ -22,6 +22,7 @@ mod element;
 mod events;
 mod executor;
 pub mod frame_link;
+pub mod frame_log;
 mod geometry;
 mod global_state;
 pub mod glyph_tiles;

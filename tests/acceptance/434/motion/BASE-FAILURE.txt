@@ -1,0 +1,231 @@
+The base run of tests/acceptance/434/motion at 1c55869618 (one run, Dec 10, under node scripts/throttle.mjs test --wait 60,
+with README.md's Run them command and CARGO_TARGET_DIR=target). Every test fails and none passes, each for the expected reason:
+the base's glTF export writes neither the mesh asset (AC10: the re-import holds only cam), nor any clip (AC11: no animation
+sweep; AC12: no animation ntsc), nor EXT_mesh_gpu_instancing (AC12: no instanced node), and deep-show run refuses every
+planted name this suite uses (bad_input). Home folders are written ~.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-434-538e3f/agent-a62cdcc4cdf40d10c/tests/acceptance/434/motion
+
+ ❯ ac12-instances-clips-shear.test.ts (6 tests | 6 failed) 972333ms
+   ❯ AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear (6)
+     × AC12 #434.f8e0a0c7 an instancer of 1,000 trees exports one mesh with EXT_mesh_gpu_instancing whose re-import holds 1,000 rows, row 7 at the instancer's (10, 0, 5) m plus its (3, 0.5, -2) m 4698ms
+     × AC12 #434.f8e0a0c7 a 2 s clip at 30000/1001 writes exactly 60 keys at k × 1001/30000 s, a looping 2 s clip at 30/1 writes no closing key, bob stays TRS, and leaning carries its 20° shear in its mesh under a TRS node 266ms
+     × AC12 #434.f8e0a0c7 a planted exporter that writes 1,000 meshes fails asset.roundtrip, naming the meshes it wrote 212ms
+     × AC12 #434.f8e0a0c7 a planted exporter that samples at 30 fps fails asset.roundtrip, naming the ntsc clip and the keys it wrote 225ms
+     × AC12 #434.f8e0a0c7 a planted exporter that appends a closing key to the looping clip fails asset.roundtrip, naming the cycle clip and the key it wrote 189ms
+     × AC12 #434.f8e0a0c7 a planted exporter that writes a matrix on an animated node fails, naming bob and the matrix 188ms
+ ❯ ac11-look-at-sweep.test.ts (2 tests | 2 failed) 5262ms
+   ❯ AC11 #434.8a6af780 a look_at sweeping 350° over 2 s exports as a continuous sampled clip (2)
+     × AC11 #434.8a6af780 the re-imported vane matches the evaluated item within 1e-5 at each of the 61 export frames, and every consecutive quaternion pair's dot product is at least 0 3002ms
+     × AC11 #434.8a6af780 a planted exporter that writes q and −q alternately fails asset.roundtrip, naming vane and the frame 184ms
+ ❯ ac10-matrix-round-trip.test.ts (2 tests | 2 failed) 8938ms
+   ❯ AC10 #434.81f19798 #435's matrix fixture keeps its child through import, export and re-import (2)
+     × AC10 #434.81f19798 the child of the column-major 90° turn about +Y with translation (1, 2, 3) m re-imports at (1, 2, 2) m 5446ms
+     × AC10 #434.81f19798 a planted exporter that writes the turn's quaternion as wxyz fails asset.roundtrip, naming the turned node 212ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-matrix-round-trip.test.ts > AC10 #434.81f19798 #435's matrix fixture keeps its child through import, export and re-import > AC10 #434.81f19798 the child of the column-major 90° turn about +Y with translation (1, 2, 3) m re-imports at (1, 2, 2) m
+AssertionError: the re-import holds one mesh node, the fixture's child: [{"id":"cam","node":0,"world":[1,0,0,0,0,0.9899494936611665,-0.14142135623730948,0,0,0.14142135623730948,0.9899494936611665,0,0,3,14.000000000000002,1],"mesh":null}]: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ ac10-matrix-round-trip.test.ts:32:125
+     30|     const rows = idsOf(admittedMesh(probeOne(gpu(), dir(), bytes, 'the…
+     31|     const meshed = rows.filter((r) => r.mesh !== null);
+     32|     expect(meshed.length, `the re-import holds one mesh node, the fixt…
+       |                                                                                                                             ^
+     33|     const at = meshed[0]!.world.slice(12, 15);
+     34|     const off = Math.hypot(at[0]! - 1, at[1]! - 2, at[2]! - 2);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac10-matrix-round-trip.test.ts > AC10 #434.81f19798 #435's matrix fixture keeps its child through import, export and re-import > AC10 #434.81f19798 a planted exporter that writes the turn's quaternion as wxyz fails asset.roundtrip, naming the turned node
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportScene helpers.ts:49:19
+ ❯ exportMatrixFixture ac10-matrix-round-trip.test.ts:24:10
+ ❯ ac10-matrix-round-trip.test.ts:39:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac11-look-at-sweep.test.ts > AC11 #434.8a6af780 a look_at sweeping 350° over 2 s exports as a continuous sampled clip > AC11 #434.8a6af780 the re-imported vane matches the evaluated item within 1e-5 at each of the 61 export frames, and every consecutive quaternion pair's dot product is at least 0
+AssertionError: the export holds an animation named sweep, its clip: []: expected undefined to be defined
+ ❯ animationNamed helpers.ts:204:127
+    202| export function animationNamed(g: Glb, name: string): JsonObject {
+    203|   const a = animationsOf(g).find((x) => x['name'] === name);
+    204|   expect(a, `the export holds an animation named ${name}, its clip: ${…
+       |                                                                                                                               ^
+    205|   return a!;
+    206| }
+ ❯ ac11-look-at-sweep.test.ts:48:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac11-look-at-sweep.test.ts > AC11 #434.8a6af780 a look_at sweeping 350° over 2 s exports as a continuous sampled clip > AC11 #434.8a6af780 a planted exporter that writes q and −q alternately fails asset.roundtrip, naming vane and the frame
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportScene helpers.ts:49:19
+ ❯ exportSweep ac11-look-at-sweep.test.ts:42:44
+ ❯ ac11-look-at-sweep.test.ts:66:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac12-instances-clips-shear.test.ts > AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear > AC12 #434.f8e0a0c7 an instancer of 1,000 trees exports one mesh with EXT_mesh_gpu_instancing whose re-import holds 1,000 rows, row 7 at the instancer's (10, 0, 5) m plus its (3, 0.5, -2) m
+AssertionError: one node of the forest carries EXT_mesh_gpu_instancing: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ ac12-instances-clips-shear.test.ts:73:88
+     71|     const bytes = exportedBytes(exportForest(), 'the forest');
+     72|     const instanced = nodesOf(readGlb(bytes)).filter((n) => obj(n['ext…
+     73|     expect(instanced.length, 'one node of the forest carries EXT_mesh_…
+       |                                                                                        ^
+     74|     expect(instanced[0]!['mesh'], 'the instanced node draws one mesh')…
+     75|     const mesh = admittedMesh(probeOne(gpu(), dir(), bytes, 'the expor…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac12-instances-clips-shear.test.ts > AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear > AC12 #434.f8e0a0c7 a 2 s clip at 30000/1001 writes exactly 60 keys at k × 1001/30000 s, a looping 2 s clip at 30/1 writes no closing key, bob stays TRS, and leaning carries its 20° shear in its mesh under a TRS node
+AssertionError: the export holds an animation named ntsc, its clip: []: expected undefined to be defined
+ ❯ animationNamed helpers.ts:204:127
+    202| export function animationNamed(g: Glb, name: string): JsonObject {
+    203|   const a = animationsOf(g).find((x) => x['name'] === name);
+    204|   expect(a, `the export holds an animation named ${name}, its clip: ${…
+       |                                                                                                                               ^
+    205|   return a!;
+    206| }
+ ❯ keyFailures ac12-instances-clips-shear.test.ts:38:30
+ ❯ ac12-instances-clips-shear.test.ts:91:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac12-instances-clips-shear.test.ts > AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear > AC12 #434.f8e0a0c7 a planted exporter that writes 1,000 meshes fails asset.roundtrip, naming the meshes it wrote
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportScene helpers.ts:49:19
+ ❯ exportForest ac12-instances-clips-shear.test.ts:34:45
+ ❯ ac12-instances-clips-shear.test.ts:100:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac12-instances-clips-shear.test.ts > AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear > AC12 #434.f8e0a0c7 a planted exporter that samples at 30 fps fails asset.roundtrip, naming the ntsc clip and the keys it wrote
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportScene helpers.ts:49:19
+ ❯ exportClips ac12-instances-clips-shear.test.ts:35:44
+ ❯ ac12-instances-clips-shear.test.ts:104:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac12-instances-clips-shear.test.ts > AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear > AC12 #434.f8e0a0c7 a planted exporter that appends a closing key to the looping clip fails asset.roundtrip, naming the cycle clip and the key it wrote
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportScene helpers.ts:49:19
+ ❯ exportClips ac12-instances-clips-shear.test.ts:35:44
+ ❯ ac12-instances-clips-shear.test.ts:108:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac12-instances-clips-shear.test.ts > AC12 #434.f8e0a0c7 instances, rational clip timing, a looping clip and shear > AC12 #434.f8e0a0c7 a planted exporter that writes a matrix on an animated node fails, naming bob and the matrix
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportScene helpers.ts:49:19
+ ❯ exportClips ac12-instances-clips-shear.test.ts:35:44
+ ❯ ac12-instances-clips-shear.test.ts:112:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  10 failed (10)
+   Start at  14:41:07
+   Duration  987.67s (tests 100%)
+

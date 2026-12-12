@@ -166,6 +166,10 @@
           "spec": "5.0.5",
           "why": "Issue #12: the unit lane's TypeScript tests."
         },
+        "gltf-validator": {
+          "spec": "2.0.0-dev.3.10",
+          "why": "Issue #434: the Khronos glTF Validator the glTF export runs on every file it writes (asset.validate), pinned to one release; Apache-2.0, no dependencies."
+        },
         "@types/better-sqlite3": {
           "spec": "7.6.13",
           "why": "Issue #14: the types of better-sqlite3 for the record package."
@@ -342,9 +346,9 @@
           "spec": "^0.3",
           "why": "Issue #140: the color seam reads and sets a Metal layer's colorspace; already in GPUI's tree."
         },
-        "pollster": {
-          "spec": "^0.4",
-          "why": "Issue #140: waits for wgpu's adapter and device requests in the color check; already in deep-gpu's tree."
+        "futures": {
+          "spec": "^0.3",
+          "why": "Issue #140: waits for wgpu's adapter and device requests in the color check. Issue #4980: futures' executor, already in deep-gpu's tree, in place of pollster."
         },
         "wgpu": {
           "spec": "^30",
@@ -1689,6 +1693,10 @@
         "exr": {
           "spec": "=1.74.3",
           "why": "Issue #1635: the exr target's fidelity reader, pure Rust with no default features, which reads each written OpenEXR back apart from deep-show's own writer (src/export/exr.rs); its half, lebe, bit_field, miniz_oxide and zune-inflate already in the lockfile through deep-hdr."
+        },
+        "meshopt": {
+          "spec": "^0.7",
+          "why": "Issue #434: the glTF export's meshopt outputs, encoded and decoded back by meshoptimizer's own codec for EXT_meshopt_compression; already in the lockfile through deep-gpu-layer."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1776,9 +1784,9 @@
           "spec": "^30",
           "why": "Issue #377: the canvas's own renderer, one wgpu device for the app, with the noop backend for the noop lane."
         },
-        "pollster": {
-          "spec": "^0.4",
-          "why": "Issue #377: waits for wgpu's adapter and device requests when the GPU layer opens its device."
+        "futures": {
+          "spec": "^0.3",
+          "why": "Issue #377: waits for wgpu's adapter and device requests when the GPU layer opens its device. Issue #4980: futures' executor, already in the workspace tree for deep-shell, in place of pollster."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -4432,10 +4440,6 @@
           "spec": "^30",
           "why": "Issue #4382: the shell draws on the workspace wgpu 30, so no second renderer or surface handoff."
         },
-        "pollster": {
-          "spec": "^0.4",
-          "why": "Issue #4382: blocks once on adapter and device requests at start; already in the workspace tree."
-        },
         "async-task": {
           "spec": "^4.7",
           "why": "Issue #4382: the ui executor's tasks, foreground and background; already in the workspace tree."
@@ -4446,7 +4450,7 @@
         },
         "futures": {
           "spec": "^0.3",
-          "why": "Issue #4382: the background executor blocks on a future; already in the workspace tree."
+          "why": "Issue #4382: the background executor blocks on a future; already in the workspace tree. Issue #4980: also blocks once on adapter and device requests at start, in place of pollster."
         },
         "serde_json": {
           "spec": "^1",

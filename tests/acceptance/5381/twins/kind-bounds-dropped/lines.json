@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "        const [kind, descriptor] = args;"
+      ],
+      "wrong": [
+        "        const [kind, descriptor] = [args[0], JSON.parse(JSON.stringify(args[1] ?? null), (key: string, value: unknown) => (key === 'exclusiveMinimum' || key === 'exclusiveMaximum' ? undefined : value))];"
+      ]
+    }
+  ]
+}

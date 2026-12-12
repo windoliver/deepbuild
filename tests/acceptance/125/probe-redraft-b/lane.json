@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: the file builds deep-gpu with cargo into the checkout's target folder and runs its decode worker over 141 Khronos samples (about 530 MB, fetched by hash into ~/.cache/deepbuild-acceptance/khronos on first use, with the pinned Khronos glTF Validator beside them)", "timed": [], "slow": ["probe-counts.test.ts"] }

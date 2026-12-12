@@ -35,7 +35,7 @@ impl Hub<'_> {
         sink: &mut Sink,
     ) -> Result<(), Value> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);

@@ -141,5 +141,21 @@ path = "../../tests/acceptance/4371-redraft-ac4/cow_checkpoints.rs"
 name = "acceptance_4371_redraft_ac4_cow_planted"
 path = "../../tests/acceptance/4371-redraft-ac4/cow_planted.rs"
 
+[[test]]
+name = "acceptance_5335_chains"
+path = "../../tests/acceptance/5335/chains.rs"
+
+[[test]]
+name = "acceptance_5335_float_free"
+path = "../../tests/acceptance/5335/float_free.rs"
+
+[[test]]
+name = "acceptance_5367_chains"
+path = "../../tests/acceptance/5367/chains.rs"
+
+[[test]]
+name = "acceptance_5367_unchanged"
+path = "../../tests/acceptance/5367/unchanged.rs"
+
 [target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
 sha2 = { version = "0.10", features = ["asm"] }

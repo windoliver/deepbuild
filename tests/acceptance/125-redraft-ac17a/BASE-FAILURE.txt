@@ -1,0 +1,21 @@
+Run at the base 1c55869618feab0f3be243530e77e1e0ed6185f5, 2026-12-11, after npm ci and scripts/lease npm run build --workspaces:
+
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/125-redraft-ac17a --testTimeout=3600000 --hookTimeout=3600000
+
+Both tests fail for the expected reason: the base has no deepbuild/meshgen plug-in (no packages/jobs/meshgen/deepbuild.json), so the world
+the timed runs need can't be opened. No test passes; no run is timed.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-125-578845/agent-a1c9e410443e413a0/tests/acceptance/125-redraft-ac17a
+
+ ❯ ac17-budgets.test.ts (2 tests | 2 failed) 102ms
+   ❯ AC17 #125.19f0b411 budgets: a generation job's overhead over the provider's own time, and a 50 MB result stored, on a real hub, judged on the reference Mac by scripts/benchmark.mjs judgeLimit (2)
+     × AC17 #125.19f0b411 a generation job adds under 1 s of overhead to the provider's own time: deep_job's request to its reply, less the provider's submit to its last poll answered succeeded, less the downloads 91ms
+     × AC17 #125.19f0b411 a generation job stores a 50 MB result in under 2 s: from the download's last byte to deep_job's reply 0ms
+
+Error: packages/jobs/meshgen holds no deepbuild.json: there is no plug-in deepbuild/meshgen to install
+ ❯ meshgenCopy ../125/jobs/helpers.ts:209:59
+ ❯ openWorld ../125/jobs/helpers.ts:248:31
+ ❯ ac17-budgets.test.ts:63:15
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
