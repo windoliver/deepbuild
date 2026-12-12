@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device, so a suite beside it would contend for the same build and GPU", "timed": [], "slow": ["ac448-10-contact-shadow.test.ts"] }

@@ -33,6 +33,7 @@ pub enum Planted {
     ContactBlur,
     StaleBlur,
     ContactSkipsBlur,
+    ContactCountsReceiver,
 }
 
 fn shader(planted: Planted) -> String {
@@ -47,6 +48,7 @@ fn shader(planted: Planted) -> String {
             "let k = ao.steps.y * ao.opts.x + i;\n    let u = k * R2_STEP + h * PIXEL_SHIFT + vec2<u32>(0x80000000u);\n    return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;",
             "let r2 = vec2<f32>(0.7548776662, 0.5698402910);\n    return fract(fract(vec2<f32>(0.5) + f32(h) * r2) + f32(i) * r2);",
         ),
+        Planted::ContactCountsReceiver => swap("dot(q - p, n) > lift && ", ""),
         Planted::NoSampleIndex => swap("let k = ao.steps.y * ao.opts.x + i;", "let k = i;"),
         Planted::Uniform => swap("let cos_t = sqrt(1.0 - b);", "let cos_t = 1.0 - b;"),
         Planted::Main | Planted::FullRadius => {

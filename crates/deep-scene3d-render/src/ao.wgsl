@@ -85,7 +85,8 @@ fn contact(p: vec3<f32>, n: vec3<f32>) -> f32 {
         return 1.0;
     }
     let stride = span / f32(max(count, 1u));
-    let start = p + n * span * 0.004;
+    let lift = span * 0.004;
+    let start = p + n * lift;
     let start_clip = ao.clip * vec4<f32>(start, 1.0);
     let toward_clip = ao.clip * vec4<f32>(ao.contact.xyz * span, 0.0);
     for (var i = 0u; i < count; i++) {
@@ -103,7 +104,8 @@ fn contact(p: vec3<f32>, n: vec3<f32>) -> f32 {
         let q_px = vec2<i32>(at);
         let dq = textureLoad(depth_t, q_px, 0);
         if dq > c.z / c.w {
-            if distance(world_at(q_px, dq), start + ao.contact.xyz * span * along) < 2.0 * stride {
+            let q = world_at(q_px, dq);
+            if dot(q - p, n) > lift && distance(q, start + ao.contact.xyz * span * along) < 2.0 * stride {
                 return along;
             }
         }
