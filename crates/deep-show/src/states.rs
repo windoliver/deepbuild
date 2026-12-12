@@ -367,6 +367,7 @@ impl Hub<'_> {
             return json!({"outcome": "refused", "code": "ref_unresolved", "doc": doc});
         }
         self.closed.insert(doc.to_string());
+        self.hands_closed(doc);
         json!({"outcome": "closed", "doc": doc})
     }
 }

@@ -338,6 +338,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     if let Some(p) = ports::parse_call(name, c) {
         return Some(Call::Ports(Box::new(p)));
     }
+    if let Some(h) = input::hands::session::parse_call(name, c) {
+        return Some(Call::Hands(Box::new(h)));
+    }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
         match c.get(key) {
@@ -1705,6 +1708,7 @@ mod canvas_side;
 fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
     let mut hub = hub::Hub::new(scenario, startup);
     let replies = hub.run_calls();
+    hub.advance_hands(t);
     window::draw(&mut hub, replies, out, t, scale)
 }
 
@@ -2470,6 +2474,7 @@ fn main() {
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
         // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
+        "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();

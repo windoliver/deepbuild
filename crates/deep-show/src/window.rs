@@ -512,6 +512,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             if let Some(form) = toured {
                 hub.pointer_over(&form, t, &mut rgba, size);
             }
+            hub.camera_over(&panel_id, doc, &mut rgba, size);
             rgba
         };
         let Some(picture) = picture(rgba, size) else {
