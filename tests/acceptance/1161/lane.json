@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: page.test.ts builds and starts deep-drive from target/debug, and install.test.ts and actions.test.ts start a hub from packages/cli/dist", "slow": ["page.test.ts", "shown.test.ts", "schedule.test.ts", "actions.test.ts", "install.test.ts", "session.live.test.ts"] }

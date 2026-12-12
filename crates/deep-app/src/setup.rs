@@ -458,6 +458,10 @@ pub fn needed() -> bool {
     disk() != Disk::Finished
 }
 
+pub fn never_ran() -> bool {
+    needed() && disk() == Disk::NotStarted
+}
+
 /// Whether `root` holds nothing of DeepBuild's: the app's claim on it (#994) and its own folder (#1808) aren't setup.
 fn nothing_here(root: &Path) -> bool {
     std::fs::read_dir(root).map_or(true, |mut entries| {
@@ -747,7 +751,7 @@ pub fn check_for_updates() -> String {
     let path = login_path().unwrap_or_else(|_| std::env::var("PATH").unwrap_or_default());
     let mut check = deep(&path);
     check.args(["update", "--check"]).stderr(Stdio::inherit());
-    // blocking call: only the headless `deep-app --check-for-updates` runs it, never the UI thread.
+    // blocking call: never on the UI thread: the headless `deep-app --check-for-updates` runs it, and its screenshot on a thread of its own.
     match check.output() {
         Ok(output) => String::from_utf8_lossy(&output.stdout)
             .lines()
@@ -756,12 +760,12 @@ pub fn check_for_updates() -> String {
             .map_or_else(
                 || {
                     format!(
-                        "Couldn't check for updates: deep update --check said nothing ({}).", // copy-exception: the headless --check-for-updates line, printed, never drawn
+                        "Couldn't check for updates: deep update --check said nothing ({}).", // copy-exception: Check for updates' line, in deep's English as its own line is
                         output.status
                     )
                 },
                 str::to_owned,
             ),
-        Err(error) => format!("Couldn't check for updates: deep didn't start ({error})."), // copy-exception: the headless --check-for-updates line, printed, never drawn
+        Err(error) => format!("Couldn't check for updates: deep didn't start ({error})."), // copy-exception: Check for updates' line, in deep's English as its own line is
     }
 }

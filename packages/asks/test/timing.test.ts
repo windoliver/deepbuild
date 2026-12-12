@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, testStorage, type Connection, type Event, type RecordStore } from '@deepbuild/record';
 import { AskRefused, askSources, draftAskSettings, openAsks, type AskKind, type Asks, type Delivery } from '../src/index.js';
+import { id } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 20, 12, 0, 0);
@@ -39,16 +40,6 @@ const planned = (opened: Asks): Asks => ({
   raise: (connection, source, data, plan) => opened.raise(connection, source, data, plan ?? (askSources().find((r) => r.source === source)?.kind === 'authority'
     ? { steps: [{ does: `Do what ${source} asks`, changes: ['main'], undo: 'git revert', public: true, cost: 0 }], diff: sha(source) } : undefined)),
 });
-
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const id = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
 
 let dir: string;
 let home: string;

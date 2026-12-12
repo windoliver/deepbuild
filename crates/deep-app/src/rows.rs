@@ -52,8 +52,9 @@ pub(crate) fn status(
     id: impl Into<ElementId>,
     state: &states::State,
     text: String,
+    dark: bool,
 ) -> ObservedElement<Stateful<Div>> {
-    marked(id, state.entry(), text)
+    marked(id, state.entry(), text, dark)
 }
 
 pub(crate) fn named(
@@ -72,6 +73,7 @@ pub(crate) fn marked(
     id: impl Into<ElementId>,
     entry: &str,
     text: String,
+    dark: bool,
 ) -> ObservedElement<Stateful<Div>> {
     #[cfg(feature = "plant-row")]
     let text = match ROW_PLANT.get() {
@@ -116,7 +118,7 @@ pub(crate) fn marked(
         .items_center()
         .gap(sizes().space(0))
         // The mark in its slot, then 8 before the words, as a row's is (#1461).
-        .child(crate::icons::mark(entry, 0).mr(sizes().space(0)));
+        .child(crate::icons::mark(entry, 0, dark).mr(sizes().space(0)));
     if inline {
         row.children(time).child(words.child(said))
     } else {
@@ -330,6 +332,7 @@ pub(crate) struct RowDrawn {
     name: String,
     value: String,
     focused: bool,
+    pub(crate) ringed: bool,
     selected: bool,
     loud: bool,
     entry: &'static str,
@@ -541,7 +544,7 @@ impl RowDrawn {
         };
         // A title that runs right to left from its first strong character reads from its slot's right, beside the
         // state word; the slots keep their sides (#1808).
-        let rtl = unicode_bidi::get_base_direction(title.as_str()) == unicode_bidi::Direction::Rtl;
+        let rtl = deep_text::shape::rtl(title.as_str());
         // Once the list's width is known, the title's room is what the row's other slots leave it (#1808). Beside a long
         // state word at the list's narrowest a session row's time leaves what's drawn, its slot kept in the tree with no
         // width, so the title keeps at least 12 characters. An ask row's time is when its recommended answer applies, so
@@ -620,6 +623,7 @@ impl RowDrawn {
             name,
             value: row.value.clone(),
             focused,
+            ringed: focused,
             selected,
             loud: row.loud,
             entry: row.entry,
@@ -654,11 +658,14 @@ pub(crate) fn row_element(
     drawn: &RowDrawn,
     chrome: &chrome::Chrome,
 ) -> ObservedElement<Stateful<Div>> {
+    if crate::plain::planted("row-draw-stall") {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
     let s = sizes();
     let id = drawn.id.as_str();
     let (ask, title, time) = (drawn.ask, drawn.title.clone(), drawn.time.clone());
     let whole: SharedString = drawn.name.clone().into();
-    let ring = if drawn.focused {
+    let ring = if drawn.ringed {
         chrome.focus
     } else {
         chrome.focus.opacity(0.)
@@ -709,13 +716,17 @@ pub(crate) fn row_element(
         .when(crate::plain::planted("quiet-row-border"), |r| {
             r.border(sizes().hairline).border_color(chrome.divider)
         })
+        .when(
+            drawn.ringed && crate::plain::planted("focus-ring-takes-room"),
+            |r| r.border(chrome.ring).border_color(ring),
+        )
         // The focus ring over the row, taking no room of its own, so the slots sit where they sit focused or not.
         .child(
             div()
                 .absolute()
                 .inset_0()
                 .rounded(s.radius)
-                .border(s.ring)
+                .border(chrome.ring)
                 .border_color(ring),
         )
         .tooltip(move |_, cx| cx.new(|_| RowTip(whole.clone())).into())
@@ -731,7 +742,7 @@ pub(crate) fn row_element(
                 .mr(s.space(1))
                 .flex()
                 .items_center()
-                .child(crate::icons::mark(drawn.entry, drawn.step)),
+                .child(crate::icons::mark(drawn.entry, drawn.step, chrome.dark)),
         )
         .child(
             // Each slot the row's full height, so the slots read in the row's order, left to right.
@@ -1052,7 +1063,7 @@ pub(crate) fn empty_line(
                 .mr(s.space(1))
                 .flex()
                 .items_center()
-                .child(crate::icons::mark(entry, 0))
+                .child(crate::icons::mark(entry, 0, chrome.dark))
         }))
         .child(div().flex_1().min_w_0().truncate().child(words))
 }
@@ -1104,7 +1115,7 @@ pub(crate) fn page_title(
         })
         .child(div().flex_1().min_w_0().child(inner))
         .when(crate::plain::planted("quiet-title-status-color"), |row| {
-            row.text_color(rgb(states::color("needs_you")))
+            row.text_color(chrome::status_color("needs_you", chrome.dark))
         })
         .children(planted_lines(chrome))
 }

@@ -95,3 +95,39 @@ export function unpaired(played: Played[], input: PlayInput & { seed: number; of
   if (result.testsRun !== pairs * input.off.rows) lacks.push(`counting its ${pairs * input.off.rows} pairs: it counted ${result.testsRun}`);
   return lacks;
 }
+
+export const BAND_LAST_LOOK = 8;
+export const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
+export function unplayed(running: { input: PlayInput | undefined; played: Played[]; shell?: boolean; feel?: string } | undefined, result: CheckResult): string[] {
+  const input = running?.input;
+  if (!running || typeof input?.seed !== 'number') return [];
+  if (running.shell || running.feel) return running.feel ? unprobed(running.played, result) : [];
+  const runs = typeof input.runs === 'number' ? input.runs : 20;
+  if (input.off) return unpaired(running.played, input as PlayInput & { seed: number; off: { rows: number } }, runs, result);
+  const bots: (string | undefined)[] = Array.isArray(input.bots) && input.bots.length ? input.bots.map((b) => canonical(botOf(b))) : [undefined];
+  const lacks: string[] = [];
+  const byTrack = new Map<string, string[]>();
+  let counted = 0;
+  bots.forEach((bot, b) => {
+    const playedRun = (i: number): boolean => running.played.some((p) => p.seed === runSeed(input.seed as number, i) && (bot === undefined || p.bot === bot));
+    let looked = runs;
+    while (banded(input) && looked < runs * BAND_LAST_LOOK && playedRun(looked)) looked *= 2;
+    counted += looked;
+    for (let i = 0; i < looked; i++) {
+      const seed = runSeed(input.seed as number, i);
+      const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}run ${i} (seed ${seed})`;
+      const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
+      const lack = lackOf(plays, input);
+      if (lack) lacks.push(`${name}${lack}`);
+      else byTrack.set(plays[0]!.track, [...(byTrack.get(plays[0]!.track) ?? []), name]);
+    }
+  });
+  for (const [track, names] of byTrack) {
+    const copies = result.evidence.filter((e) => e === track).length;
+    if (copies >= names.length) continue;
+    if (!copies) lacks.push(...names.map((n) => `${n}'s track among its evidence`));
+    else lacks.push(`a copy of its track for each of ${names.join(', ')}, which recorded the same track: ${copies} of ${names.length} among its evidence`);
+  }
+  if (result.testsRun !== counted) lacks.push(`counting its ${counted} runs: it counted ${result.testsRun}`);
+  return lacks;
+}

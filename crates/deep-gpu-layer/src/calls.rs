@@ -50,8 +50,12 @@ impl App {
             Some("merge") => crate::merge::call(out, call, self.planted),
             Some("material_at") => crate::material_at::call(call),
             Some("workers") => textures::workers(self),
+            Some("probe") => crate::mesh_probe::call(self, call),
             Some("tone") => tone::call(self, out, call),
-            Some("host") => host::call(self, out, call),
+            Some("host") => {
+                effects::authored::assets(call);
+                host::call(self, out, call)
+            }
             Some("guard") => guard::call(self, out, call),
             Some("operators") => effects::operators(self),
             Some("calibrate") => calibrate::calibrate(self, call),

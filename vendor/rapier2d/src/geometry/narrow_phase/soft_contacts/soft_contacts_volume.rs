@@ -511,7 +511,8 @@ pub(super) fn volume_bins(
                         continue;
                     }
                     let ct = cell_center(t);
-                    let d2: Real = (0..DIM - 1).map(|j| (ck[j] - ct[j]).powi(2)).sum();
+                    // DeepBuild patch (windoliver/deepbuild#4263): a square by multiplication, since `powi` on MSVC calls the system's `powf`.
+                    let d2: Real = (0..DIM - 1).map(|j| (ck[j] - ct[j]) * (ck[j] - ct[j])).sum();
                     if d2 < best.0 {
                         best = (d2, t);
                     }

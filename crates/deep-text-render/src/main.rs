@@ -264,7 +264,8 @@ mod macos {
                     move |bounds, window, _| {
                         for (label, origin, _) in prepared.borrow().iter() {
                             let at = bounds.origin + *origin;
-                            deep_shell::ui::label::prepare_at(at, label, window.scale_factor());
+                            let scale = window.scale_factor();
+                            deep_shell::ui::label::prepare_at(at, label, scale, false);
                         }
                     },
                     move |bounds, _, window, _| {

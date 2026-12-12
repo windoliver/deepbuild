@@ -17,6 +17,7 @@ use deep_canvas_cells::emulator::{glyphs, pieces, Cell, Terminal, G};
 use deep_canvas_cells::palette::{resolve_in, ANSI};
 use deep_shell::ui::label::{Label, Role};
 use deep_shell::ui::*;
+use deep_text::Span;
 use serde_json::{json, Value};
 
 use crate::canvas::record;
@@ -30,12 +31,48 @@ pub(crate) fn grid(cols: f32, rows: f32) -> Size<Pixels> {
 }
 
 /// One row of the screen: its text, and its runs of one foreground color by grapheme.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Row {
     pub text: String,
     pub runs: Vec<(Range<usize>, [u8; 3])>,
     pub fills: Vec<(usize, usize, [u8; 3])>,
     pub pieces: Vec<(usize, String)>,
+    pub bold: Vec<Range<usize>>,
+}
+
+const BOLD: u16 = 700;
+
+fn piece_label(row: &Row, col: usize, text: &str) -> Label {
+    let base = label(text);
+    let cells = col..col + text.chars().count();
+    let advance = deep_text::shape::advance_em(base.family).map_or(CELL[0], |em| em * base.size);
+    let one_cell_each = Span {
+        from: 0,
+        to: cells.len(),
+        tracking: Some(CELL[0] - advance),
+        ..Span::default()
+    };
+    let bold = row
+        .bold
+        .iter()
+        .filter(|span| span.start < cells.end && cells.start < span.end)
+        .map(|span| Span {
+            from: span.start.max(cells.start) - col,
+            to: span.end.min(cells.end) - col,
+            weight: Some(BOLD),
+            ..Span::default()
+        });
+    Label {
+        spans: std::iter::once(one_cell_each).chain(bold).collect(),
+        ..base
+    }
+}
+
+fn extend(spans: &mut Vec<Range<usize>>, cells: Range<usize>) {
+    match spans.last_mut() {
+        Some(span) if span.end == cells.start => span.end = cells.end,
+        _ => spans.push(cells),
+    }
 }
 
 fn piece_runs(row: &Row, col: usize, text: &str) -> Vec<(Range<usize>, Hsla)> {
@@ -51,7 +88,7 @@ fn piece_runs(row: &Row, col: usize, text: &str) -> Vec<(Range<usize>, Hsla)> {
 }
 
 /// What the grid draws this frame: the terminal's screen as rows, at a revision.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Screen {
     pub revision: u64,
     pub cols: u16,
@@ -119,6 +156,7 @@ impl Screen {
                     runs: Vec::new(),
                     fills: Vec::new(),
                     pieces: Vec::new(),
+                    bold: Vec::new(),
                 };
                 let placed: Vec<(usize, String)> = reply["glyphs"][y]
                     .as_array()?
@@ -132,6 +170,9 @@ impl Screen {
                     let fill = hex(run[3].as_str()?)?;
                     if fill != bg {
                         row.fills.push((from, to, fill));
+                    }
+                    if run.get(4).and_then(Value::as_str) == Some("bold") {
+                        extend(&mut row.bold, from..to);
                     }
                 }
                 Some(row)
@@ -157,6 +198,39 @@ impl Screen {
     }
 }
 
+fn drawn_runs(row: &Row, screen: &Screen) -> Vec<Value> {
+    let at = |x: usize| {
+        let fg = row.runs.iter().find(|(span, _)| span.contains(&x));
+        let bg = row
+            .fills
+            .iter()
+            .find(|(from, to, _)| (*from..*to).contains(&x));
+        (
+            fg.map_or(screen.fg, |(_, c)| *c),
+            bg.map_or(screen.bg, |(.., c)| *c),
+            row.bold.iter().any(|span| span.contains(&x)),
+        )
+    };
+    type Run = (usize, usize, ([u8; 3], [u8; 3], bool));
+    let mut runs: Vec<Run> = Vec::new();
+    for x in 0..usize::from(screen.cols) {
+        match runs.last_mut() {
+            Some(run) if run.2 == at(x) => run.1 = x + 1,
+            _ => runs.push((x, x + 1, at(x))),
+        }
+    }
+    runs.into_iter()
+        .map(|(from, to, (fg, bg, bold))| match bold {
+            true => json!([from, to, rgb(fg), rgb(bg), "bold"]),
+            false => json!([from, to, rgb(fg), rgb(bg)]),
+        })
+        .collect()
+}
+
+fn rgb(c: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
 /// `#rrggbb` as bytes.
 fn hex(text: &str) -> Option<[u8; 3]> {
     let byte = |at: usize| u8::from_str_radix(text.get(at..at + 2)?, 16).ok();
@@ -169,16 +243,19 @@ fn row(cells: &[Cell], fg: [u8; 3], bg: [u8; 3], ansi: &[[u8; 3]; 16]) -> Row {
         runs: Vec::new(),
         fills: Vec::new(),
         pieces: pieces(&glyphs(cells)),
+        bold: Vec::new(),
     };
     for (i, c) in cells.iter().enumerate() {
-        let f = resolve_in(c.fg, fg, ansi);
+        let (f, b) = c.ink_and_ground(resolve_in(c.fg, fg, ansi), resolve_in(c.bg, bg, ansi));
         match out.runs.last_mut() {
             Some((span, color)) if *color == f && span.end == i => span.end = i + 1,
             _ => out.runs.push((i..i + 1, f)),
         }
-        let b = resolve_in(c.bg, bg, ansi);
         if b != bg {
             out.fills.push((i, i + 1, b));
+        }
+        if c.bold() {
+            extend(&mut out.bold, i..i + 1);
         }
     }
     out
@@ -221,14 +298,14 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
     canvas(
         // Every row's glyphs placed before any is painted, so a page goes up once a frame.
         {
-            let texts: Vec<String> = screen
+            let labels: Vec<Label> = screen
                 .rows
                 .iter()
-                .flat_map(|r| r.pieces.iter().map(|(_, text)| text.clone()))
+                .flat_map(|r| r.pieces.iter().map(|(col, text)| piece_label(r, *col, text)))
                 .collect();
             move |_, window, _| {
-                for t in &texts {
-                    deep_shell::ui::label::prepare(&label(t), window.scale_factor());
+                for l in &labels {
+                    deep_shell::ui::label::prepare(l, window.scale_factor());
                 }
             }
         },
@@ -247,9 +324,9 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                     let base = runs.first().map_or(Hsla::default(), |(_, c)| *c);
                     let painted = deep_shell::ui::label::paint_runs(
                         point(bounds.origin.x + grid(*col as f32, 0.).width, top),
-                        &label(text),
+                        &piece_label(r, *col, text),
                         base,
-                        &runs,
+                        (&runs, false),
                         window,
                     );
                     sprites += painted.sprites;
@@ -266,6 +343,8 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                         "revision": screen.revision,
                         "text": screen.rows.iter().map(|r| r.text.clone()).collect::<Vec<_>>(),
                         "sprites": sprites,
+                        "bg": rgb(screen.bg),
+                        "runs": screen.rows.iter().map(|r| drawn_runs(r, &screen)).collect::<Vec<_>>(),
                     })
                 },
                 bounds,
@@ -365,7 +444,7 @@ pub fn terminal(
                                 bounds.origin,
                                 &label(&text),
                                 color(bg),
-                                &runs,
+                                (&runs, false),
                                 window,
                             );
                         },
@@ -458,6 +537,52 @@ mod tests {
         assert_eq!(r.runs[1], (2..4, ansi[1]));
         assert_eq!(r.fills, [(4, 5, ansi[4])]);
         assert_eq!(s.rows[1].text, "");
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_row_draws_an_inverse_cell_in_its_swapped_colors_and_a_bold_cell_in_the_bold_weight() {
+        let mut t = Terminal::new(8, 1, 0);
+        t.feed(b"a\x1b[7mXY\x1b[0m\x1b[1mB\x1b[0mc");
+        let (fg, bg) = ([200; 3], [0; 3]);
+        let r = &Screen::of(&t, 1, fg, bg, &ANSI).rows[0];
+        assert_eq!(r.runs, [(0..1, fg), (1..3, bg), (3..8, fg)]);
+        assert_eq!(r.fills, [(1, 2, fg), (2, 3, fg)]);
+        assert_eq!(r.pieces, [(0, "aXYBc".to_owned())]);
+        let bold = Span {
+            from: 3,
+            to: 4,
+            weight: Some(BOLD),
+            ..Span::default()
+        };
+        let label = piece_label(r, 0, "aXYBc");
+        let weighted: Vec<&Span> = label.spans.iter().filter(|s| s.weight.is_some()).collect();
+        assert_eq!(weighted, [&bold]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn each_glyph_of_a_row_with_bold_and_inverse_text_starts_at_its_own_cell() {
+        let mut t = Terminal::new(26, 1, 0);
+        t.feed(b"plain \x1b[1mbold\x1b[0m \x1b[7minverse\x1b[0m \x1b[1;7mboth\x1b[0m $");
+        let r = &Screen::of(&t, 1, [200; 3], [0; 3], &ANSI).rows[0];
+        let (col, text) = &r.pieces[0];
+        let l = piece_label(r, *col, text);
+        let shaped = deep_text::Shaper::new().shape(&deep_text::Spec {
+            family: l.family,
+            size: l.size,
+            spans: &l.spans,
+            ..deep_text::Spec::label(&l.text)
+        });
+        let off: Vec<(usize, f32)> = shaped
+            .glyphs
+            .iter()
+            .map(|g| (g.grapheme, g.x - (col + g.grapheme) as f32 * CELL[0]))
+            .filter(|(_, by)| by.abs() > 0.01)
+            .collect();
+        assert!(!shaped.glyphs.is_empty());
+        assert!(
+            off.is_empty(),
+            "glyphs off their cells, by grapheme: {off:?}"
+        );
     }
 
     #[::core::prelude::v1::test]

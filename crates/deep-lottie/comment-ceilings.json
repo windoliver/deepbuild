@@ -1,6 +1,6 @@
 {
   "crates/deep-lottie/src/check.rs": 12,
-  "crates/deep-lottie/src/colors.rs": 24,
+  "crates/deep-lottie/src/colors.rs": 23,
   "crates/deep-lottie/src/geom.rs": 23,
   "crates/deep-lottie/src/ids.rs": 12,
   "crates/deep-lottie/src/items.rs": 23,

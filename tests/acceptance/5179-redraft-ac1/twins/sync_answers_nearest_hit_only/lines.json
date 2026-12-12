@@ -1,0 +1,14 @@
+{
+  "crates/deep-physics-rapier/src/cast.rs": [
+    {
+      "find": [
+        "        let hits = request(r).and_then(|(w, q, groups)| Some(live(w)?.cast(&q, groups)));",
+        "        result(&hits.unwrap_or_default())"
+      ],
+      "wrong": [
+        "        let hits = request(r).and_then(|(w, q, groups)| Some(live(w)?.cast(&q, groups)));",
+        "        result(&hits.unwrap_or_default().into_iter().take(1).collect::<Vec<_>>())"
+      ]
+    }
+  ]
+}

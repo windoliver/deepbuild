@@ -1,0 +1,12 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "  execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {"
+      ],
+      "wrong": [
+        "  execFile('/usr/sbin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {"
+      ]
+    }
+  ]
+}

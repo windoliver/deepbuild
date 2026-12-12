@@ -25,6 +25,8 @@ use deep_text::{Role, Shaped, Shaper};
 use serde_json::{json, Map, Value};
 
 use counter::counter;
+use look_tokens::type_of;
+pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
 
 use crate::look::Status;
 use crate::relations;
@@ -86,19 +88,6 @@ fn record_of(outside: &Outside) -> Record {
         }
     }
     record
-}
-
-impl Canonical for Shown {
-    fn encode(&self, out: &mut Vec<u8>) {
-        (
-            &self.bound,
-            &self.text,
-            self.stale,
-            self.age,
-            self.changes_at,
-        )
-            .encode(out);
-    }
 }
 
 /// An item's fields as the document writes them, built here from `core.fields` with motion's
@@ -221,6 +210,7 @@ pub struct Run {
 mod atlas_frame;
 mod counter;
 mod decimation;
+mod look_tokens;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
 
@@ -286,7 +276,7 @@ fn register_text(r: &mut Registrar) {
         ],
         &["text.run"],
     )
-    .applies(is_text)
+    .applies(|doc, id, item| is_text(doc, id, item) && crate::pixel::font_of(item).is_none())
     .run(shape);
     r.operator(
         "animate",
@@ -307,6 +297,7 @@ fn register_text(r: &mut Registrar) {
         "status",
         "extract",
         &[
+            "look",
             "refs",
             "reading",
             "core.world",
@@ -583,6 +574,7 @@ const LEGEND_ROW: f64 = 20.0;
 pub fn unmapped() -> Status {
     Status {
         colors: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
+        dark: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
         glyphs: crate::look::STATES
             .iter()
             .map(|s| (*s, String::new()))
@@ -612,8 +604,9 @@ fn status(v: &mut View<'_>) -> Result<(), OpError> {
     let status = map.as_ref().unwrap_or(&unmapped);
     let empty = Map::new();
     let doc = doc.as_object().unwrap_or(&empty);
-    let mut marks =
-        scene::status_marks(doc, &items, &record, Some(status), &palette).map_err(refused)?;
+    let theme = theme_of(v.look()?);
+    let mut marks = scene::status_marks(doc, &items, &record, (Some(status), theme), &palette)
+        .map_err(refused)?;
     // In binding order, however the document lists its bindings: equal documents draw alike.
     marks.sort_by(|a, b| a.binding.cmp(&b.binding));
     let height = doc
@@ -666,13 +659,15 @@ pub fn status_drawing(
     let Some(status) = status else {
         return out;
     };
-    let states: Vec<&'static str> = crate::look::STATES
+    let states: Vec<(&'static str, Rgb)> = crate::look::STATES
         .iter()
-        .copied()
-        .filter(|s| out.marks.iter().any(|m| m.mark.state == *s))
+        .filter_map(|s| {
+            let mark = out.marks.iter().find(|m| m.mark.state == *s)?;
+            Some((*s, mark.mark.color))
+        })
         .collect();
     let ink = palette.get("ink").copied().unwrap_or([0; 3]);
-    for (i, state) in states.iter().enumerate() {
+    for (i, &(state, color)) in states.iter().enumerate() {
         let top = height - 8.0 - LEGEND_ROW * (states.len() - i) as f64;
         let glyph = status.glyphs[state].clone();
         let word = crate::look::word(state).unwrap_or(state);
@@ -686,7 +681,7 @@ pub fn status_drawing(
             state,
             glyph,
             word,
-            color: status.colors[state],
+            color,
             ink,
             swatch: [8.0, top + (LEGEND_ROW - SWATCH) / 2.0, SWATCH, SWATCH],
             label,
@@ -796,73 +791,14 @@ pub fn clean() -> crate::look::Look {
     crate::look::resolve(&def, &bundled).expect("the clean look resolves")
 }
 
-/// The look's tokens: each role's color as `[r, g, b]`.
-pub fn tokens(palette: &Palette) -> BTreeMap<String, Value> {
-    palette
-        .iter()
-        .map(|(role, rgb)| (role.clone(), json!(rgb)))
-        .collect()
-}
-
-/// The session token that carries a look's font roles beside its colors (#239).
-pub const TYPE_TOKEN: &str = "type";
-
-/// [`tokens`] of the look's light theme, and under [`TYPE_TOKEN`] each font role it sets in
-/// another family than the bundled role's, so text is shaped in the look's type (Look `look@1`:
-/// a role may name a font) while a look that names none keeps its tokens as they were (#239).
-pub fn look_tokens(look: &crate::look::Look) -> BTreeMap<String, Value> {
-    let mut out = tokens(&look.light);
-    let bundled = scene::Type::default();
-    let fonts: Map<String, Value> = look
-        .light_fonts
-        .keys()
-        .filter_map(|role| {
-            let family = look.light_type.family(role)?;
-            (bundled.family(role) != Some(family)).then(|| (role.clone(), json!(family)))
-        })
-        .collect();
-    // #297: and its fallback faces, so a grapheme the run's face lacks is set in the first that
-    // has it, as an entry text's range assumes.
-    let fallback = &look.light_type.fallback;
-    if !fonts.is_empty() || !fallback.is_empty() {
-        out.insert(
-            TYPE_TOKEN.into(),
-            json!({ "fonts": fonts, "fallback": fallback }),
-        );
-    }
-    out
-}
-
-/// The type a session's tokens set text in: [`TYPE_TOKEN`]'s font roles over the bundled ones,
-/// and its fallback faces.
-fn type_of(tokens: &BTreeMap<String, Value>) -> scene::Type {
-    let mut ty = scene::Type::default();
-    let fonts = tokens
-        .get(TYPE_TOKEN)
-        .and_then(|t| t.get("fonts"))
-        .and_then(Value::as_object);
-    let face = |f: &Value| {
-        let f = f.as_str()?;
-        deep_text::FACES.iter().find(|face| face.family == f)
-    };
-    for (role, family) in fonts.into_iter().flatten() {
-        if let Some(face) = face(family) {
-            ty.fonts.insert(role.clone(), face.family);
-        }
-    }
-    let fallback = tokens.get(TYPE_TOKEN).and_then(|t| t.get("fallback"));
-    let fallback = fallback.and_then(Value::as_array).into_iter().flatten();
-    ty.fallback = fallback
-        .filter_map(|f| face(f).map(|face| face.family))
-        .collect();
-    ty
-}
-
 /// The roles from the session's tokens, with the clean look's status map.
 fn palette(v: &mut View<'_>) -> Result<(), OpError> {
     let tokens = v.look()?;
     let mut palette = Palette::new();
-    for (role, value) in tokens.iter().filter(|(role, _)| *role != TYPE_TOKEN) {
+    for (role, value) in tokens
+        .iter()
+        .filter(|(role, _)| ![TYPE_TOKEN, THEME_TOKEN].contains(&role.as_str()))
+    {
         let rgb: Option<Rgb> = value.as_array().and_then(|c| {
             let c: Vec<u8> = c
                 .iter()
@@ -1250,6 +1186,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
         .applies(|_, _, item| crate::warp::reads_time(item))
         .run(warp_time);
     atlas_frame::register(r);
+    crate::pixel::register(r);
     r.code(
         relations::CYCLE,
         "Items placed by relation that read each other back, through relations or parents.",
@@ -1740,10 +1677,9 @@ fn replaced(v: &mut View<'_>, envelope: Key) -> Result<Option<Drawing>, OpError>
     }))
 }
 
-/// A text mark's font names a role the shaper bundles.
 fn check_font(drawn: &scene::Drawn) -> Result<(), OpError> {
     if let Mark::Text { item, spec, .. } = &drawn.mark {
-        if Role::parse(&spec.font).is_none() {
+        if Role::parse(&spec.font).is_none() && spec.pixel().is_none() {
             return Err(OpError::new(
                 "out_of_range",
                 format!("items/{item}/params/font"),

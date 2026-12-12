@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac9-budget.test.ts starts a real hub that installs deepbuild/meshgen and an images@1 model on a loopback fixture, then times how long the hub's event loop is held while it decodes and stores five 4 MB answers after a warm-up, judged on each run's idle cores", "timed": ["ac9-budget.test.ts"], "slow": ["ac9-budget.test.ts"] }

@@ -47,7 +47,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         Some(Planted::GuardToGrey) => Mode::Grey,
         _ => Mode::Line,
     };
-    let guard = status::guard_of(&status, distance, mode);
+    let guard = status::guard_of(&status, &theme, distance, mode);
     let (bytes, moved) = app
         .worker
         .run(move |state| -> Result<(Vec<u8>, u32), String> {

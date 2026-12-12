@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:4b82ec6493b05002a38c0c98e5fffff8b4a5da1b0dd71604e1f12abc7dab6cc0",
+  "digest": "d1:21fb8855afed3432fdcd5c99d9156d4f5cff269803269fffc86b5edd2aae1342",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -22,7 +22,14 @@
     "convert.units",
     "preview.video",
     "bake.occlusion.map",
-    "asset.import"
+    "asset.import",
+    "erode.volume",
+    "erode.drainage",
+    "pixel.grid",
+    "sprite.frames",
+    "tiles.coverage",
+    "tiles.transitions.edges",
+    "atlas.pack.padding"
   ],
   "jobs": [
     "table.derive",
@@ -41,7 +48,12 @@
     "convert",
     "preview",
     "bake.occlusion",
-    "import.headless"
+    "import.headless",
+    "erode",
+    "atlas.pack",
+    "tiles.transitions",
+    "sprite.procedural",
+    "sprite.rows"
   ],
   "job_tools": [
     {
@@ -83,6 +95,26 @@
     {
       "kind": "navigate",
       "tool": "deep-navigate@1.0.0"
+    },
+    {
+      "kind": "erode",
+      "tool": "deep-erode@1.0.0"
+    },
+    {
+      "kind": "atlas.pack",
+      "tool": "deep-atlas@1.0.0"
+    },
+    {
+      "kind": "tiles.transitions",
+      "tool": "deep-transitions@1.0.0"
+    },
+    {
+      "kind": "sprite.procedural",
+      "tool": "deep-sprite@1.0.0"
+    },
+    {
+      "kind": "sprite.rows",
+      "tool": "deep-rows@1.0.0"
     }
   ],
   "requires": {

@@ -24,6 +24,7 @@ const MINE_WATCH_FACTOR = 2;
 const BASE_WATCH_FACTOR = 5;
 const FLICKS = 705_600_000;
 const RUSTUP_BIN = '/opt/homebrew/opt/rustup/bin';
+const BASE_TARGET = join(os.tmpdir(), 'deep-3502-redraft-4688-base', 'target');
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
@@ -86,6 +87,8 @@ function mergeBase(): { sha: string; note: string } {
   } catch (e) {
     throw Error(`BLOCKED: no merge base to read beside the change (git merge-base HEAD origin/main): ${(e as Error).message.split('\n')[0]}`);
   }
+  const pinned = git(['ls-tree', '--name-only', head, 'vendor/gpui-pre/Cargo.toml']);
+  if (pinned === '') return { sha: head, note: `the merge base ${head.slice(0, 12)}, which carries no vendor/gpui-pre` };
   const toml = git(['show', `${head}:vendor/gpui-pre/Cargo.toml`]);
   const v = /^version = "(\d+)\.(\d+)\.(\d+)"/m.exec(toml);
   if (!v) throw Error(`BLOCKED: the merge base ${head} names no version in vendor/gpui-pre/Cargo.toml`);
@@ -234,14 +237,14 @@ beforeAll(async () => {
   baseNote = picked.note;
   baseDir = exportTree(picked.sha);
   const targetDir = process.env['CARGO_TARGET_DIR'] ? resolve(REPO, process.env['CARGO_TARGET_DIR']) : join(REPO, 'target');
-  const [a, c] = await Promise.all([cargo(REPO, {}), cargo(baseDir, { CARGO_TARGET_DIR: join(baseDir, 'target') })]);
+  const [a, c] = await Promise.all([cargo(REPO, {}), cargo(baseDir, { CARGO_TARGET_DIR: BASE_TARGET })]);
   buildError = [a, c].filter((e) => e !== '').join('\n');
   if (buildError) return;
   bins = mkdtempSync(join(os.tmpdir(), 'deep-3502-redraft-4688-bin-'));
   mine = join(bins, 'deep-show-change');
   base = join(bins, 'deep-show-base');
   copyFileSync(join(targetDir, 'release', 'deep-show'), mine);
-  copyFileSync(join(baseDir, 'target', 'release', 'deep-show'), base);
+  copyFileSync(join(BASE_TARGET, 'release', 'deep-show'), base);
 },
 // deadline: two release builds of deep-show, this tree's and the merge base's in parallel, warm from earlier runs, leaving the live runs room in the lane's 20-minute cap
 600_000);

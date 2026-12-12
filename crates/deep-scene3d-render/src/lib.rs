@@ -8,10 +8,13 @@
 //! target and writes the slot.
 
 pub mod air;
+pub mod area;
 mod albedo;
 pub mod ao;
 mod backdrop;
 mod band_masks;
+mod buffer_entry;
+pub(crate) use buffer_entry::buffer_entry;
 pub mod captures;
 /// The shadow maps' pipelines for each caster kind the frame draws into them (#432, #2888):
 /// the opaque and mask-alpha casters', for the sun's maps and the local maps, each made the first
@@ -24,7 +27,7 @@ mod casters;
 mod clear;
 pub mod colored;
 mod readback;
-pub(crate) use readback::{read_back, read_layer, read_level, read_texture};
+pub(crate) use readback::{read_back, read_back_u32, read_layer, read_level, read_texture};
 pub mod clouds;
 mod cover;
 pub mod created;
@@ -57,7 +60,7 @@ pub mod local;
 pub mod local_tone;
 pub mod maps;
 mod mask_code;
-mod mesh;
+pub mod mesh;
 pub mod mirror;
 mod module;
 pub mod motion;
@@ -145,6 +148,7 @@ const IDS_MS: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Uint;
 pub const FORWARD_FAR: f64 = 10_000.0;
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("thin_film.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("local_lit.wgsl"),
@@ -876,6 +880,9 @@ fn drawn_lobes(s: &Solid, l: &light::Lobes) -> light::Lobes {
     if !spreads(s) {
         l.subsurface = 0.0;
     }
+    if op_writes(s, &["thickness"]) {
+        l.thickness = 1.0;
+    }
     l
 }
 
@@ -1024,23 +1031,6 @@ pub(crate) fn texture_entry() -> wgpu::BindGroupLayoutEntry {
             sample_type: wgpu::TextureSampleType::Float { filterable: false },
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
-        },
-        count: None,
-    }
-}
-
-pub(crate) fn buffer_entry(
-    binding: u32,
-    visibility: wgpu::ShaderStages,
-    ty: wgpu::BufferBindingType,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty,
-            has_dynamic_offset: false,
-            min_binding_size: None,
         },
         count: None,
     }
@@ -1349,14 +1339,6 @@ fn read_list(device: &Device, view: &cull::View) -> Vec<u32> {
 /// A batch's name: its (prototype mesh key, material).
 fn batch_name(key: &SetKey) -> String {
     format!("{:x}.{}", shape_code(key.0), key.3)
-}
-
-/// A buffer's first word, to the CPU: only ever a report's, or the planted path's.
-fn read_back_u32(device: &Device, buffer: &wgpu::Buffer) -> u32 {
-    read_back(device, "scene3d cull count", 4, |e, staging| {
-        e.copy_buffer_to_buffer(buffer, 0, staging, 0, 4)
-    })
-    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// What a culled batch draws with (#484): the pipelines for each of the opaque solids', whose

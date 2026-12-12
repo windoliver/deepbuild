@@ -486,7 +486,7 @@ struct MeshOut {
     @location(9) local: vec3<f32>,
     // uv0 and uv1 (#423), and the tangent in the world with its handedness in w.
     @location(10) uv: vec4<f32>,
-    @location(11) tangent: vec4<f32>,
+    @location(11) @interpolate(perspective, centroid) tangent: vec4<f32>,
     // Its band's mask inside a margin (#425); and the part's rotation as a unit quaternion's
     // vector (its w ≥ 0, two 16-bit snorm pairs), which flakes read (#428).
     @location(14) @interpolate(flat) mask: vec4<u32>,
@@ -669,11 +669,11 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     // turns the bitangent over with the winding.
     let tw = vec3<f32>(dot(r0.xyz, tangent.xyz), dot(r1.xyz, tangent.xyz), dot(r2.xyz, tangent.xyz));
     out.tangent = vec4<f32>(tw, tangent.w * sign(dot(c0, cross(c1, c2))));
-    // #224: a vertex's own color rides in the tangent of a solid that samples no map, which
-    // reads no tangent, its w 2 where a tangent's is ±1 (the 16 inter-stage variables are
-    // taken).
+    // #224: a vertex's own color rides in the tangent of a solid that reads no tangent (one that
+    // samples no map, or whose mesh holds tangents of w 0), its w 2 where a tangent's is ±1 (the
+    // 16 inter-stage variables are taken).
     let tint = tint_of(n4.w);
-    if tint.w > 0.5 && (flags & MAPS) == 0u {
+    if tint.w > 0.5 && ((flags & MAPS) == 0u || tangent.w == 0.0) {
         out.tangent = vec4<f32>(tint.rgb, 2.0);
     }
     return out;
@@ -1010,60 +1010,11 @@ fn vis_aniso(n: vec3<f32>, t: vec3<f32>, b: vec3<f32>, v: vec3<f32>, l: vec3<f32
     return clamp(0.5 / max(gv + gl, 1e-6), 0.0, 1e6);
 }
 
-// The thin film's Fresnel (KHR_materials_iridescence; Belcour and Barla): a film of `film_ior`
-// and `nm` nanometres over a base of reflectance `f0`, at the cosine `c1` outside it.
+// The thin film's Fresnel is thin_film.wgsl's `iridescence` (KHR_materials_iridescence; Belcour
+// and Barla): a film of `film_ior` and `nm` nm over a base of reflectance `f0`, at cosine `c1`.
 fn ior_to_f0(t: f32, i: f32) -> f32 {
     let r = (t - i) / (t + i);
     return r * r;
-}
-
-fn sensitivity(opd: f32, shift: vec3<f32>) -> vec3<f32> {
-    let phase = 2.0 * PI * opd * 1.0e-9;
-    let val = vec3<f32>(5.4856e-13, 4.4201e-13, 5.2481e-13);
-    let pos = vec3<f32>(1.6810e+06, 1.7953e+06, 2.2084e+06);
-    let vr = vec3<f32>(4.3278e+09, 9.3046e+09, 6.6121e+09);
-    var xyz = val * sqrt(2.0 * PI * vr) * cos(pos * phase + shift) * exp(-phase * phase * vr);
-    xyz.x += 9.7470e-14 * sqrt(2.0 * PI * 4.5282e+09) * cos(2.2399e+06 * phase + shift.x)
-        * exp(-4.5282e+09 * phase * phase);
-    xyz = xyz / 1.0685e-7;
-    return vec3<f32>(
-        3.2404542 * xyz.x - 1.5371385 * xyz.y - 0.4985314 * xyz.z,
-        -0.9692660 * xyz.x + 1.8760108 * xyz.y + 0.0415560 * xyz.z,
-        0.0556434 * xyz.x - 0.2040259 * xyz.y + 1.0572252 * xyz.z,
-    );
-}
-
-fn iridescence(film_ior0: f32, c1: f32, nm: f32, f0: vec3<f32>) -> vec3<f32> {
-    let film_ior = mix(1.0, film_ior0, smoothstep(0.0, 0.03, nm));
-    let sin2 = (1.0 / film_ior) * (1.0 / film_ior) * (1.0 - c1 * c1);
-    let cos2sq = 1.0 - sin2;
-    if cos2sq < 0.0 {
-        return vec3<f32>(1.0);
-    }
-    let c2 = sqrt(cos2sq);
-    let r0 = ior_to_f0(film_ior, 1.0);
-    let r12 = r0 + (1.0 - r0) * pow(1.0 - c1, 5.0);
-    let t121 = 1.0 - r12;
-    let phi12 = select(0.0, PI, film_ior < 1.0);
-    let phi21 = PI - phi12;
-    let sf0 = sqrt(clamp(f0, vec3<f32>(0.0), vec3<f32>(0.9999)));
-    let base_ior = (1.0 + sf0) / (1.0 - sf0);
-    let rb = (base_ior - film_ior) / (base_ior + film_ior);
-    let r1 = rb * rb;
-    let r23 = r1 + (1.0 - r1) * pow(1.0 - c2, 5.0);
-    let phi23 = select(vec3<f32>(0.0), vec3<f32>(PI), base_ior < vec3<f32>(film_ior));
-    let opd = 2.0 * film_ior * nm * c2;
-    let phi = vec3<f32>(phi21) + phi23;
-    let r123 = clamp(r12 * r23, vec3<f32>(1e-5), vec3<f32>(0.9999));
-    let rr = sqrt(r123);
-    let rs = t121 * t121 * r23 / (1.0 - r123);
-    var out = r12 + rs;
-    var cm = rs - t121;
-    for (var m = 1; m <= 2; m++) {
-        cm = cm * rr;
-        out += cm * 2.0 * sensitivity(f32(m) * opd, f32(m) * phi);
-    }
-    return max(out, vec3<f32>(0.0));
 }
 
 // Energy-preserving Oren-Nayar (KHR_materials_diffuse_roughness; Portsmouth et al.'s EON), per
@@ -1310,7 +1261,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
 // `ior` through the part's thickness (times its scale), the opaque scene's copy read where it
 // leaves, trilinearly at level log2(its larger side) × roughness × clamp(2·ior − 2, 0, 1),
 // attenuated by Beer-Lambert along that path, times what the surface's Fresnel at n·v lets in
-// and its base color. With dispersion each channel refracts at its own IOR.
+// (its film's by weight) and base color on its dielectric share; with dispersion, at each channel's IOR.
 fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32> {
     let t3 = lobe(s.k, 3u);
     let sigma = lobe(s.k, 4u).rgb;
@@ -1340,8 +1291,15 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
             out[c] = seen[c];
         }
     }
-    let f = lobe_weight(s) * schlick3(lobe_f0(s), max(dot(n, v), 0.0));
-    return t3.x * (1.0 - max3(f)) * s.base * exp(-sigma * path) * out;
+    let nv = max(dot(n, v), 0.0);
+    let f0 = lobe_f0(s);
+    var through = 1.0 - max3(lobe_weight(s) * schlick3(f0, nv));
+    let irid = lobe(s.k, 4u).w;
+    if irid > 0.0 {
+        let film = lobe(s.k, 5u);
+        through = mix(through, 1.0 - max3(iridescence(film.x, nv, film.y, f0)), irid);
+    }
+    return t3.x * (1.0 - s.metallic) * through * s.base * exp(-sigma * path) * out;
 }
 
 // Duff et al.'s orthonormal basis about unit n.

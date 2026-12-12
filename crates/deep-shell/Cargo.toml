@@ -19,9 +19,8 @@ anyhow = "1"
 futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
 winit = { version = "=0.31.0-beta.4", default-features = false }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
-pollster = "0.4"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
-usvg = { version = "0.45.1", default-features = false }
+roxmltree = { version = "0.20", default-features = false, features = ["std"] }
 serde_json = "1"
 
 [features]
@@ -37,7 +36,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 block2 = "0.6"
 accesskit_consumer = "0.39"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder", "NSCell", "NSPasteboard", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityElement", "NSAccessibilityProtocols", "NSColor", "NSText", "NSView", "NSWindow", "objc2-core-foundation"] }
-objc2-metal = { version = "0.3", default-features = false, features = ["std", "block2", "MTLDrawable", "MTLCommandBuffer", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation", "MTLTypes", "MTLPixelFormat", "objc2-core-foundation"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "block2", "MTLDevice", "MTLDrawable", "MTLCommandBuffer", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation", "MTLTypes", "MTLPixelFormat", "objc2-core-foundation"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CADisplayLink", "CAFrameRateRange", "CABase", "objc2-metal", "objc2-core-foundation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -57,3 +56,7 @@ name = "acceptance_3626_window"
 path = "../../tests/acceptance/3626/window.rs"
 harness = false
 test = false
+
+[[test]]
+name = "acceptance_1549_scroll"
+path = "../../tests/acceptance/1549/scroll.rs"

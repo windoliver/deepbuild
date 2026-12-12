@@ -941,7 +941,7 @@ fn text_spec_of(
         .map(f64::round)
         .filter(|w| (1.0..=1000.0).contains(w))
         .map_or(400, |w| w as u16);
-    let size = num(params.get("size")).unwrap_or(13.0);
+    let size = crate::pixel::text_size(&font, params, &path)?;
     // #1966: a list's items start `indent` in from its box's edge, `gap` apart.
     let list = crate::lines::list(params, size, &path)?;
     let flow = flow_of(params, &path)?;
@@ -3138,7 +3138,7 @@ pub fn reads_anchor(item: &Value) -> bool {
             let parts = template::parts(t).unwrap_or_default();
             parts
                 .iter()
-                .any(|p| matches!(p, template::Part::Slot(s) if anchor(s)))
+                .any(|p| matches!(p, template::Part::Slot(s, _) if anchor(s)))
         })
 }
 
@@ -3239,11 +3239,11 @@ pub fn text_at(
         for part in template::parts(template).or_else(|_| refuse("ref_unresolved", path.clone()))? {
             match part {
                 template::Part::Words(w) => text.push_str(w),
-                template::Part::Slot(slot) => match anchor_of(items, slot)? {
-                    Some(Some((v, p))) => text.push_str(&story::number(v, p)),
+                template::Part::Slot(slot, d) => match anchor_of(items, slot)? {
+                    Some(Some((v, p))) => text.push_str(&story::number_to(v, d, p)),
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
-                        Some(shown) => text.push_str(&shown.text),
+                        Some(shown) => text.push_str(&template::to_decimals(shown, d).text),
                         None => return refuse("ref_unresolved", path),
                     },
                 },
@@ -3415,15 +3415,15 @@ fn status_box(kind: &str, item: &Value, params: Option<&Value>) -> Option<([f64;
     }
 }
 
-/// Every status binding's mark, in binding ID order, from the look's status map by the state the
-/// record gives its source. A fill colors a rect or a circle; a stroke rings and a badge marks a
-/// rect, a circle or a text. A source the record doesn't hold is `ref_unresolved`, never a guess,
+/// Every status binding's mark, in binding ID order, from the look's status map in `theme` by the
+/// state the record gives its source. A fill colors a rect or a circle; a stroke rings and a badge
+/// marks a rect, a circle or a text. A source the record doesn't hold is `ref_unresolved`, never a guess,
 /// and a filled mark under the look's `core_min_px` is `status_too_small`.
 pub fn status_marks(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     record: &Record,
-    status: Option<&crate::look::Status>,
+    (status, theme): (Option<&crate::look::Status>, &str),
     palette: &Palette,
 ) -> Result<Vec<StatusMark>, Refused> {
     let Some(Value::Object(bindings)) = doc.get("status_bindings") else {
@@ -3481,7 +3481,7 @@ pub fn status_marks(
         let Some(&state) = crate::look::STATES.iter().find(|s| *s == state) else {
             return refuse("out_of_range", format!("{path}/source: {state}"));
         };
-        let color = status.colors[state];
+        let color = status.in_theme(theme)[state];
         let named = |r: &str| {
             role(
                 palette,

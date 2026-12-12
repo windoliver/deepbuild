@@ -98,7 +98,7 @@ fn patch_view(
     let table = view.table();
     let folded = crate::record::folded();
     let held = crate::held();
-    let whole = std::env::var_os("DEEP_HUB_PLANT").is_some() && cfg!(feature = "env-plants")
+    let whole = cfg!(feature = "env-plants") && std::env::var_os("DEEP_HUB_PLANT").is_some()
         || !table.listed();
     let moved = cell
         .as_ref()

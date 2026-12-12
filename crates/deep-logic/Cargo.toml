@@ -23,7 +23,7 @@ addr2line = { version = "=0.26.1", default-features = false }
 gimli = { version = "=0.33.0", default-features = false, features = ["read", "std", "endian-reader"] }
 base64 = "0.22"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-sha2 = "0.11"
+sha2 = "0.10"
 wat = "=1.258.3"
 web-time = "=1.1.0"
 
@@ -74,6 +74,18 @@ path = "../../tests/acceptance/2662/goldens.rs"
 [[test]]
 name = "acceptance_4471_rollback_occurrences"
 path = "../../tests/acceptance/4471/rollback_occurrences.rs"
+
+[[test]]
+name = "acceptance_4471_v128_hash"
+path = "../../tests/acceptance/4471/v128_hash.rs"
+
+[[test]]
+name = "acceptance_3977_v128_store_rollback"
+path = "../../tests/acceptance/3977/v128_store_rollback.rs"
+
+[[test]]
+name = "acceptance_3977_v128_global_save"
+path = "../../tests/acceptance/3977/v128_global_save.rs"
 
 # deep-canvas-sandbox's one test of #2662, here because the canvas lint reads only files inside that crate.
 [[test]]
@@ -128,3 +140,22 @@ path = "../../tests/acceptance/4371-redraft-ac4/cow_checkpoints.rs"
 [[test]]
 name = "acceptance_4371_redraft_ac4_cow_planted"
 path = "../../tests/acceptance/4371-redraft-ac4/cow_planted.rs"
+
+[[test]]
+name = "acceptance_5335_chains"
+path = "../../tests/acceptance/5335/chains.rs"
+
+[[test]]
+name = "acceptance_5335_float_free"
+path = "../../tests/acceptance/5335/float_free.rs"
+
+[[test]]
+name = "acceptance_5367_chains"
+path = "../../tests/acceptance/5367/chains.rs"
+
+[[test]]
+name = "acceptance_5367_unchanged"
+path = "../../tests/acceptance/5367/unchanged.rs"
+
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }

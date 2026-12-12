@@ -73,6 +73,11 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         const fast = await own.request('tools/call', { name: 'deep_run', arguments: { check: 'fast', claim: null } });
         expect(JSON.parse(fast.result.content[0].text), 'no check has a clean run timed into the fast lane yet').toMatchObject({ code: 'not_found', path: '/params/arguments/check' });
         expect(hintOf(fast)).toEqual({ next: { tool: 'deep_run', example_args: { check: 'all', claim: null } } });
+        const stray = await own.call('deep_claim', { task_ref: `session:${letters(session)}#vllm` });
+        expect(stray.isError, 'a handle no task names is still claimed (#5146)').toBe(false);
+        expect(stray.value.task_ref).toBe(`session:${letters(session)}#vllm`);
+        expect(stray.value.no_task, 'a session with no open task has no task to point to').toBeUndefined();
+        expect(stray.value.next).toBeUndefined();
       } finally {
         own.close();
       }

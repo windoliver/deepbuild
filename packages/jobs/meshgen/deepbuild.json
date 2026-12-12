@@ -1,0 +1,72 @@
+{
+  "id": "deepbuild/meshgen",
+  "version": "1.0.0",
+  "digest": "d1:7eb361f1640ede665bc98d65f628169ea23b7c9704ad56dd3d56ed40ea611daf",
+  "checks": [
+    "generate.record",
+    "asset.validate",
+    "asset.lighting",
+    "mesh.facing",
+    "mesh.forward",
+    "mesh.quad_ratio",
+    "rig.weights",
+    "clip.profile",
+    "texture.coverage",
+    "texture.seams",
+    "texture.edit",
+    "drawing.fringe",
+    "drawing.reference"
+  ],
+  "jobs": [
+    "mesh",
+    "texture",
+    "rig",
+    "animate",
+    "drawing"
+  ],
+  "secrets": [
+    {
+      "name": "hosted_key",
+      "for": "your hosted generation provider's API key, on a paid plan"
+    }
+  ],
+  "job_tools": [
+    {
+      "kind": "mesh",
+      "tool": "gen-hosted@1.0.0",
+      "provider": "127.0.0.1:8730",
+      "secret": "hosted_key"
+    },
+    {
+      "kind": "texture",
+      "tool": "gen-hosted@1.0.0",
+      "provider": "127.0.0.1:8730",
+      "secret": "hosted_key"
+    },
+    {
+      "kind": "rig",
+      "tool": "gen-hosted@1.0.0",
+      "provider": "127.0.0.1:8730",
+      "secret": "hosted_key"
+    },
+    {
+      "kind": "animate",
+      "tool": "gen-hosted@1.0.0",
+      "provider": "127.0.0.1:8730",
+      "secret": "hosted_key"
+    },
+    {
+      "kind": "drawing",
+      "tool": "gen-hosted@1.0.0",
+      "provider": "127.0.0.1:8730",
+      "secret": "hosted_key"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}

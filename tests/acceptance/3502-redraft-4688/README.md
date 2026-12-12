@@ -22,7 +22,7 @@ It runs alone (`lane.json`). It needs a reference Mac with its screen on, `git` 
 ## What it does
 
 1. Off a fit reference Mac (`fingerprint()` against `references`, on mains power, Low Power Mode off, thermal state nominal), it skips at once with `INCONCLUSIVE`, before any build.
-2. It builds `cargo build --locked --release -p deep-show --bin deep-show` in this checkout and in an export of the merge base (`git archive`, in its own folder under the temp directory with its own `CARGO_TARGET_DIR`, kept between runs so the next build is warm). The two builds run in parallel. Only release binaries are timed.
+2. It builds `cargo build --locked --release -p deep-show --bin deep-show` in this checkout and in an export of the merge base (`git archive`, in its own folder under the temp directory, built into one `CARGO_TARGET_DIR` beside those folders and kept between runs so the next build, of any merge base, is warm). The two builds run in parallel. Only release binaries are timed.
 3. It shows the film (`fixtures/film.json` of #3502: a 4 s loop) through `deep-show live` with `live: { watch_from: "first_frame", watch_ms }`. That is the app's real window, opened focused (`focus: true`, `cx.activate(true)`), paced by the display link at the display's own rate (no `pace_hz`). Each presented frame comes back with `presented_ns`, from the carried hook's `presentedTime`, and `drawable_wait_ns`, the wait the hook keeps beside it.
 4. A warm-up run reads `live.display.refresh_hz`. Then five runs, each watching `2 × 300` refreshes, take the first 300 frames presented:
    - **rate**: the span from frame 1 to frame 300, over 299 of the display's refreshes. Limit `1 + 0.5/299`: no refresh missed, with half a refresh of slack for the presented times' jitter.
@@ -46,7 +46,7 @@ Verdicts: FAIL fails. INCONCLUSIVE fails if the machine is a fit reference Mac a
 
 ## Readings where the issue leaves a choice
 
-- **The merge base.** The test uses `git merge-base HEAD origin/main` when that commit's `vendor/gpui-pre` is still before 0.3.13. Once the move is on main (as in this export, at 0.3.14), that merge base is past the move and has nothing to compare. The test then reads `a1ef97760`, the main #3502 says it was read on, at the 0.3.9 pin. The printed line names which commit it used and why.
+- **The merge base.** The test uses `git merge-base HEAD origin/main` when that commit carries no `vendor/gpui-pre` (GPUI was removed from the product after #3502, #4382), or when its `vendor/gpui-pre` is still before 0.3.13. Once the move is on main (as in this export, at 0.3.14), that merge base is past the move and has nothing to compare. The test then reads `a1ef97760`, the main #3502 says it was read on, at the 0.3.9 pin. The printed line names which commit it used and why.
 - **"At the display's rate"** is read as no refresh missed across 300 frames. The rate is the `refresh_hz` that `deep-show live` reports for the window's display: its highest rate, as the GPUI display link runs a variable-refresh display.
 - **"The app's focused window"** is `deep-show live`'s window, which opens focused and activates the app. A watch from the first frame of a moving film does not report `window.focused`: that reading exists only after the window settles, and a looping film never settles. So the test does not check focus itself. It relies on how the window is opened.
 - **The 4 ms wait** is judged on the longest of the 300 frames' waits in each run.

@@ -100,6 +100,7 @@ pub(crate) fn check(
     let items = member(doc, "items").and_then(Value::as_object);
     // #1183: an assembly's `shown_at` and an `exaggerate`, which lengths drawn larger than real read.
     crate::lengths::check(doc, issues);
+    crate::certainty::check(doc, issues);
     status_bindings(doc, items, issues);
     let Some(items) = items else {
         return;
@@ -304,7 +305,7 @@ fn template_numbers(doc: &Value, texts: &Texts<'_>, id: &str, t: &str, issues: &
                 "its words show a number with no source; show the number through a `{path}` slot",
             )),
             Part::Words(_) => {}
-            Part::Slot(slot)
+            Part::Slot(slot, _)
                 if template::value_in(doc, id, slot).is_none()
                     && !template::reads_anchor(doc, slot)
                     && !template::reads_output(doc, id, slot) =>
@@ -317,7 +318,7 @@ fn template_numbers(doc: &Value, texts: &Texts<'_>, id: &str, t: &str, issues: &
                     "the slot's path names no data constant this build shows",
                 ))
             }
-            Part::Slot(_) => {}
+            Part::Slot(_, _) => {}
         }
     }
     // A story number shown where a status or a reading is bound is the honest-numbers check's

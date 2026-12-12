@@ -51,6 +51,7 @@ byHand.push('tests/acceptance/3243/provisional.test.ts');
 byHand.push(...['ac1-planted', 'ac2-invariants', 'ac3-checks', 'ac4-canvas'].map((file) => `tests/acceptance/2339/${file}.test.mjs`));
 
 byHand.push('tests/acceptance/3605/ac09-shown.test.ts');
+byHand.push('tests/acceptance/1161/session.live.test.ts');
 
 timed.push('tests/acceptance/3454/budgets.test.mjs');
 timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
@@ -77,6 +78,7 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
+    'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
     'tests/acceptance/1425-redraft-4375/', 'tests/acceptance/337-redraft-4375/', 'tests/acceptance/338-redraft-4375/', 'tests/acceptance/2386/', 'tests/acceptance/2086-redraft-2047/', 'tests/acceptance/172-redraft-ac4/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/192/packs-redraft-2892/', 'tests/acceptance/2386-redraft-ac6-hashes/', 'tests/acceptance/1456-redraft-ac2-ac4/', 'tests/acceptance/323-redraft-2171/', 'tests/acceptance/2896/',
     'tests/acceptance/2700/heap.test.mjs', 'tests/acceptance/2700/equal.test.mjs', 'tests/acceptance/2700/data-row.test.mjs', 'tests/acceptance/2700/as-given.test.mjs', 'tests/acceptance/2700/reached.test.mjs',
     'tests/acceptance/1523/', 'tests/acceptance/84/', 'tests/acceptance/994/hub.test.ts', 'tests/acceptance/994/deadline-redraft/', 'tests/acceptance/20/', 'tests/acceptance/65/', 'tests/acceptance/1581/proposal.test.ts',
@@ -259,6 +261,7 @@ for (const [reason, entries] of Object.entries({
   'shared: memory': ['tests/acceptance/2645/'],
   'shared: the cores': ['tests/acceptance/2227/'],
   'shared: the screen': [
+    'tests/acceptance/5225/',
     'tests/acceptance/1172/', 'tests/acceptance/1454/', 'tests/acceptance/1459/', 'tests/acceptance/1002/first-screen-redraft/', 'tests/acceptance/994/first-screen-redraft/',
     'tests/acceptance/2494/', 'tests/acceptance/1455/', 'tests/acceptance/1462/', 'tests/acceptance/1462-redraft-ac2/', 'tests/acceptance/539/', 'tests/acceptance/542/',
     'tests/acceptance/903/', 'tests/acceptance/548/', 'tests/acceptance/1808/', 'tests/acceptance/1431/', 'tests/acceptance/2403/',
@@ -356,7 +359,7 @@ export const checks = [
   // #458: the parity suite's quick lane, the kit's fixtures and their planted-fault twins on Vello CPU and the noop
   // backend, no GPU, after the fixture scan over every canvas fixture and its evidence. What can't run reads BLOCKED
   // in its row, for the release bar to weigh; the lane fails on what ran and didn't hold.
-  { name: 'parity suite quick', commands: [['cargo', 'build', '--locked', '--bin', 'deep-show'], [process.execPath, 'scripts/fixture-scan.mjs'], [process.execPath, 'scripts/parity-suite.mjs', 'run', 'quick']], fix: 'Remove or redact what each fixture scan line names; repair the fixture each FAIL line names, give a fixture an INVALID line names a planted-fault twin that fails, and read both results of an INCONCLUSIVE one before running it again on a new commit.' },
+  { name: 'parity suite quick', commands: [['cargo', 'build', '--locked', '--bin', 'deep-show'], [process.execPath, 'scripts/fixture-scan.mjs'], [process.execPath, 'scripts/parity-scan.mjs'], [process.execPath, 'scripts/parity-suite.mjs', 'run', 'quick']], fix: 'Remove or redact what each fixture scan line names, and move out of parity/ whatever a parity scan line names; repair the fixture each FAIL line names, give a fixture an INVALID line names a planted-fault twin that fails, and read both results of an INCONCLUSIVE one before running it again on a new commit.' },
   // Build first, so a broken build fails this lane instead of comparing a stale binary.
   { name: 'parity quick', commands: [['cargo', 'build', '--workspace', '--locked'], [process.execPath, 'scripts/parity.mjs']], fix: 'Repair the Rust build, the CLI behavior or the cross-binary help/version mismatch.' },
   // The proof lanes (#569): the test guard, fails before on the merge base, the trace lane, and the
@@ -380,6 +383,9 @@ export const checks = [
     fix: 'Under BLOCKED, run the two commands its Fix line names; under FAIL, the change broke the tasks named, so rework it and replay it again.',
   },
 ];
+
+const IMPORT_IDS_RELEASED = 'scripts/import-ids-released.json';
+const IMPORT_IDS_BREAK = 'scripts/import-ids-break.json';
 
 /**
  * Lanes only the release preflight runs, after the checks and apart from their time budget: #666's spine checkpoint,
@@ -424,6 +430,11 @@ export const releaseLanes = [
     fix: 'Fix the piece each new corpus failure names, or record your decision in contracts/corpus-decisions.json: fixed once it passes again, or accepted with a reviewed break file quoting its diff line and a workaround.',
   },
   {
+    name: 'tool versions',
+    commands: [[process.execPath, 'scripts/tool-versions.mjs', 'check'], [process.execPath, 'scripts/tool-versions.mjs', 'lint']],
+    fix: 'Under FAIL, review what the new version changed and add contracts/tool-breaks/<tool>.txt naming the tool, from, to and a bound per measure; under INCONCLUSIVE, give the kind a delta measure for the output named.',
+  },
+  {
     // #429's calibration run: deep-gpu's calibrate call times every shipped operator and the fixture graphs, each in
     // its own pass, five runs after warm-up on the reference Mac, and passes only with every estimate within 25% of
     // its measured p95; a failed run holds composed graphs, and the planted halved noise weight must fail it.
@@ -459,6 +470,11 @@ export const releaseLanes = [
     fix: 'Repair what each failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` or a Claude Code version the adapter facts cover.',
   },
   {
+    name: 'plug-in checkpoint',
+    commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/1161', 'session.live.test.ts']],
+    fix: 'Repair what the failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` or a Claude Code version the adapter facts cover.',
+  },
+  {
     // #567's: the spine's exit, a seeded false "done" in a real session held, sent back naming its check, and its line in the chat.
     name: 'spine exit',
     commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/567/redraft-1715-live', 'session.live.test.ts']],
@@ -491,6 +507,19 @@ export const releaseLanes = [
     name: 'gpu validation',
     commands: [[process.execPath, 'scripts/gpu-validation.mjs']],
     fix: 'Repair the shader each FAIL line names (an out-of-bounds access or a non-finite value it wrote); a BLOCKED line names the shader kind or the validation the lane could not run.',
+  },
+  {
+    name: 'import ids',
+    commands: [
+      ['cargo', 'build', '--locked', '-p', 'deep-gpu-layer', '--bin', 'deep-gpu'],
+      [process.execPath, 'scripts/import-ids.mjs', 'diff', '--previous', IMPORT_IDS_RELEASED, '--gpu', `${process.env.CARGO_TARGET_DIR ?? 'target'}/debug/deep-gpu`, ...(existsSync(join(root, IMPORT_IDS_BREAK)) ? ['--break', IMPORT_IDS_BREAK] : [])],
+    ],
+    fix: `Undo the importer change each line above names, or, when it is meant, commit ${IMPORT_IDS_BREAK} as {reviewed: "<who>", breaks: [{asset, id, now}, …]} listing exactly those lines. Once the release ships, record its import IDs in ${IMPORT_IDS_RELEASED} (node scripts/import-ids.mjs record --gpu target/debug/deep-gpu --out ${IMPORT_IDS_RELEASED}) and delete the break file; a BLOCKED line names the file the network or the recorded release left missing.`,
+  },
+  {
+    name: 'pacing',
+    commands: [[process.execPath, 'scripts/pacing.mjs', 'reference'], [process.execPath, 'scripts/pacing.mjs', 'bar']],
+    fix: 'Under FAIL, make the journey or piece the line names present its frames on time, or give it a budget in benchmarks/pacing.json just above its measured reading; a pipeline line names the one to make before the first settled frame. A BLOCKED or INCONCLUSIVE line names the Mac, the load or the floor run it needs.',
   },
 ];
 
