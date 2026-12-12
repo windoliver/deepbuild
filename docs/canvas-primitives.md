@@ -4023,7 +4023,7 @@ Back leaves any screen for the one that opened it, through `opened_by`, unless t
 
 #### Pack
 
-**Migrating saved documents (#5539).** Choose the recipe set by its units and axes. For point and spot lights positioned in centimetres with +Z up, use `lights_cm`. For a lens and sensor camera or radiant-watt lights with +Z up, use `optics`. For a box mesh or lights in metres with +Y up, use `scene_m`. Replace the name in the document’s package pin and the prefix on each of its recipes together. Keep the owner, version, recipe suffix, inputs and item IDs. For example, a 1.1.0 point light in metres uses `deepbuild/scene_m@1.1.0` and `scene_m.omni_light_3d@1`. Check and save a new revision. Existing installed versions remain subject to the retirement rules below. The previous names are not aliases.
+**Migrating saved documents (#5539).** Choose the recipe set by its units and axes. For point and spot lights positioned in centimetres with +Z up, use `lights_cm`. For a lens and sensor camera or radiant-watt lights with +Z up, use `optics`. For a box mesh or lights in metres with +Y up, use `scene_m`. Replace the name in the document's package pin and the prefix on each of its recipes together. Keep the owner, version, recipe suffix, inputs and item IDs. For example, a 1.1.0 point light in metres uses `deepbuild/scene_m@1.1.0` and `scene_m.omni_light_3d@1`. Check and save a new revision. Existing installed versions remain subject to the retirement rules below: a document that still pins a previous name loads as before while the store holds that version, and once that version's bytes are gone it opens with the pack's instances kept and skipped, with `pack_missing` (Pack: retired and missing). The previous names are not aliases.
 
 **Fields**
 
@@ -4055,8 +4055,6 @@ Back leaves any screen for the one that opened it, through `opened_by`, unless t
 **It can never:** Carry code that runs outside a logic item that links or runs it, a provider run once at check or a data layout's validator, or a shader the GPU runs as written; add a builder; change a published version; name a pack, look, recipe or preset after a living artist, a studio, a trademark or a trademarked character
 
 **Lands:** R2 the format, its check, recipes and a missing version's refusal of the whole document, for first-party and outside packs, with registry entries from packs; each other field with its feature; R6 kinds in any pack, migrations as data, dependencies and retired packs
-
-**As built (#5539):** The first-party recipe sets for other tools' light, camera and scene words are named for what they convert: `lights_cm` 1.0.0 for point and spot lights positioned in centimetres with +Z up, `optics` 1.0.0 for a lens-and-sensor camera and lights in radiant watts with +Z up, and `scene_m` 1.0.0 and 1.1.0 for box meshes and point and spot lights in metres with +Y up. Their former names are retired with no alias. To move a saved document, change the name in its pin and the prefix of each of its instances' kinds together, and keep the owner, the version, each kind's suffix and major, its inputs and the item IDs: a 1.1.0 point light in metres is pinned `deepbuild/scene_m@1.1.0` with kind `scene_m.omni_light_3d@1`, and expands as before. A document that still pins a former name names a pack this build doesn't ship (Pack: retired and missing).
 
 #### Pack: kinds in any pack
 
