@@ -1,1 +1,1 @@
-export function toolpathOutputs(outputs: Record<string, unknown> | undefined): string | undefined;
+export function toolpathOutputs(outputs: Record<string, string> | undefined): string | undefined;
