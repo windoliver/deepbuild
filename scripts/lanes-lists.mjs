@@ -1258,6 +1258,8 @@ redrafted['tests/acceptance/3421/recorded.test.ts'] = 'tests/acceptance/3421-red
 byHand.push('tests/acceptance/3421/recorded.test.ts');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
+const byHandBefore4688 = new Set(byHand);
+const redraftedBefore4688 = { ...redrafted };
 const redrafted4688b2 = {
   173: ['173/helpers.ts', '173/budgets.test.ts'],
   177: ['177/helpers.ts', '177/ac6-budgets.live.test.ts'],
@@ -1505,6 +1507,14 @@ const redrafted4688tail = [
 for (const [n, tests, helpers = []] of redrafted4688tail) {
   for (const path of [...tests, ...helpers]) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${n}-redraft-4688/`;
   byHand.push(...tests.map((path) => `tests/acceptance/${path}`));
+}
+const read4688 = new Set(['29', '103', '142', '148', '194', '205', '222', '352', '408', '417', '522', '553', '953', '971', '1116', '1434', '1500', '1636', '1700', '1868', '2330', '2402', '3235', '3237', '3266', '3502', '3617', '3821', '3934']);
+for (const [path, folder] of Object.entries(redrafted)) {
+  const issue = /^tests\/acceptance\/(\d+)-redraft-4688\/$/.exec(folder)?.[1];
+  if (issue === undefined || read4688.has(issue)) continue;
+  if (path in redraftedBefore4688) redrafted[path] = redraftedBefore4688[path];
+  else delete redrafted[path];
+  if (!byHandBefore4688.has(path)) for (let at = byHand.indexOf(path); at >= 0; at = byHand.indexOf(path)) byHand.splice(at, 1);
 }
 redrafted['tests/acceptance/1578/card.test.ts'] = 'tests/acceptance/1578-redraft-card-1/';
 byHand.push('tests/acceptance/1578/card.test.ts');
