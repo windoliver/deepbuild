@@ -511,8 +511,7 @@ impl Hub<'_> {
             if let Ok(drawn) = self.renderer.prepare(
                 shown.as_object().expect("a document is an object"),
                 t,
-                &self.look.light,
-                self.look.status.as_ref(),
+                &self.look,
                 &self.record(),
                 &self.scenario.evidence,
             ) {

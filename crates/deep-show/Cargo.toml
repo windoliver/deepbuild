@@ -464,11 +464,9 @@ raw-window-handle = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSArray", "NSData", "NSDictionary", "NSError", "NSString", "NSValue", "NSURL", "NSAutoreleasePool"] }
 # Issue #1186: hands@1's backend, Vision's hand-pose request on the camera's frames and camera.clip's.
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRequestHandler", "VNObservation", "VNDetectHumanHandPoseRequest", "VNDetectedPoint", "VNGeometry", "VNTypes", "objc2-core-video", "objc2-core-graphics", "objc2-core-media", "objc2-image-io", "objc2-core-foundation"] }
-objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "AVAsset", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrack", "AVCaptureSession", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureVideoDataOutput", "AVCaptureSessionPreset", "AVMediaFormat", "objc2-core-media", "objc2-core-video"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAsset", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrack", "AVMediaFormat", "objc2-core-media", "objc2-core-video"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "CMSync", "CMTime", "CMFormatDescription", "objc2-core-video"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
-dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"] }
-block2 = "0.6"
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
 [[test]]

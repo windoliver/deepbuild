@@ -9,8 +9,6 @@ compile_error!("camera.clip is hands@1's test camera backend, for replicas and t
 pub(crate) const CLIP_BUILT: bool =
     cfg!(all(feature = "camera-clip", not(feature = "test-leave-out-camera-backend")));
 
-#[cfg(target_os = "macos")]
-pub(crate) mod camera;
 pub(crate) mod session;
 #[cfg(target_os = "macos")]
 pub(crate) mod vision;
