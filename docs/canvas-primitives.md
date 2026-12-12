@@ -3919,7 +3919,7 @@ For: a film's simulated swarm, flock, particle cloud or trajectory that the agen
 - `arch.roof {type: gable | hip | shed | flat | mansard | gambrel | dutch | conical | hip_ridge | hip_gable | overhang_gable | flush_gable | pyramid; size: [m, m]; pitch: deg; overhang: m; parapet: m (optional)}`; for the last five types, which stand on a bay frame: `frame: ref`, `raise: f32`, `profile: straight | folded = straight`, `corner_rise: m = 0`, `corner_reach: m`, `eave_reach: m (optional)`
 - `arch.bay_frame {bays: [m] ≤ 15, depth_bays: [m] ≤ 8, eave_height: m, column: {diameter: m, sides: round | 8 = round, taper: 0..0.1 = 0, plinth: {height, width: m} (optional)}, omit: [[u8, u8]], purlins_per_bay: u8 ≤ 4 = 1}`
 - `arch.bracket {on: column | between, frame: ref, steps: 1..4, reach: m (per step), height: m (per step)}`; outputs `total_reach`, `total_height`
-- `arch.stair {type: straight | l | u | spiral; rise, width: m; turn; split: u16 (risers in the first flight); rails}`
+- `arch.stair {type: straight | l | u | spiral; rise, width: m; turn; risers: u16 (0 = as many as keep each riser at most 0.18 m); split: u16 (risers in the first flight); rails}`
 - `arch.zone {outline; holes; name; floor}`; `arch.level {elevation, height: m}`; `arch.guard_rail {around: ref; except; skip_along_walls: bool}`
 - Each declares `reads: siblings | children | refs`
 - Outputs: a zone's `area`; a stair's `risers` and `well` outline; a wall's mitres; a bay frame's column heads, as the anchors `column.<i>.<j>`; a roof on a frame's `purlins` (each purlin's height), `ridge_height` and `eave_line`
