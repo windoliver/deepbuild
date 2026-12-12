@@ -14,7 +14,7 @@ pub mod unicode;
 pub mod vertical;
 
 pub use atlas::{
-    raster_size, Atlas, Page, Placed, Rect, MAX_DEVICE_SIZE, PAGE, PAGES, PHASES, RING,
+    raster_size, to_row, Atlas, Page, Placed, Rect, MAX_DEVICE_SIZE, PAGE, PAGES, PHASES, RING,
 };
 #[cfg(target_arch = "wasm32")]
 pub use fonts::provide;

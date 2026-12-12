@@ -71,6 +71,7 @@ pub(super) fn composite<'s>(
         zoom: p.zoom,
         spans_apart: p.spans_apart,
         anim: p.anim.clone(),
+        moving: p.moving.clone(),
         ..Painter::on(new_ctx())
     };
     let render = |q: &mut Painter<'s, RenderContext>| {

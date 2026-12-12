@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: scroll.rs is deep-shell's cargo test target acceptance_1549_scroll, built in this checkout's target/, which a sibling's cargo build rewrites; shown.test.mjs builds deep-drive there with cargo and draws each frame of its recording through Metal's offscreen renderer, so it also shares the GPU", "slow": ["shown.test.mjs"] }

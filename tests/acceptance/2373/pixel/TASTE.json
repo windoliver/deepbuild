@@ -1,0 +1,13 @@
+{
+  "issue": 2373,
+  "criterion": "#2373.84e56e89",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion, \"Shown to you\", is delegated; the owner overrules by reopening)",
+  "when": "2026-12-12T00:59:26Z",
+  "screenshots": {
+    "recorded-result.png": "a582f462c7f76aa04a48441f5b5accfcfaa2f75523f8b7dcd97dfad3306e9981",
+    "snapped-8x.png": "ebf02b29fb60b54b5e4f9f1165178002117aebe7379c3c3485e1367717d8a914",
+    "refused-with-grid.png": "808b502913fc58bcf3bcbf6633f548772f933ec693567e34366ff6a0c50e4dd2"
+  },
+  "note": "Pictures made with the suite's own builders and encoders from meshgen's drawing tool run against a loopback provider, no hub (no test grant came within 60 min); the check run writes the same bytes when the job does. The snapped frame at 8 times is the recorded art with its 2 px soft edges gone: the same rectangles, each block one dawn16 color, no stray edge pixel, nothing shifted by a block. The refused result's right half, of 12 px blocks, visibly drifts off the 16 px grid drawn over it while its left half sits on it."
+}

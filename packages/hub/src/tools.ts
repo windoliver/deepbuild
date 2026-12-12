@@ -3,7 +3,10 @@
 // ranges), and the hub's strict check of a call's arguments against it. Their descriptions come from tools.json,
 // which scripts/skill.mjs generates from the design's Building blocks table with the skill.
 import { readFileSync } from 'node:fs';
+import { nearest } from './nearest.js';
 import { activePlant, refuse, Refused } from './wire.js';
+
+export { nearest };
 
 type Obj = Record<string, unknown>;
 type Schema = Obj;
@@ -343,31 +346,6 @@ export function checkArguments(tool: string, args: unknown): Obj {
   }
 }
 
-/** The edit distance between `a` and `b`, a swap of two neighbours counting as one edit, as the canvas's close names count it (#412). */
-function distance(a: string, b: string): number {
-  const [x, y] = [[...a], [...b]];
-  const d = Array.from({ length: x.length + 1 }, (_, i) => Array.from({ length: y.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= x.length; i++) {
-    for (let j = 1; j <= y.length; j++) {
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
-    }
-  }
-  return d[x.length]![y.length]!;
-}
-
-/**
- * The listed name nearest `wrong` within the canvas's close-name reach, a third of its length and at least one, ties
- * broken by name; undefined when none is that near (#1970).
- */
-export function nearest(wrong: string, listed: readonly string[]): string | undefined {
-  const reach = Math.max(1, Math.floor([...wrong].length / 3));
-  return listed
-    .filter((name) => name !== wrong)
-    .map((name) => [distance(wrong, name), name] as const)
-    .filter(([d]) => d <= reach)
-    .sort(([d1, a], [d2, b]) => d1 - d2 || (a < b ? -1 : a > b ? 1 : 0))[0]?.[1];
-}
 function check(schema: Schema, value: unknown, at: string): unknown {
   const types = Array.isArray(schema.type) ? (schema.type as string[]) : [schema.type as string];
   if (value === null || value === undefined) {
