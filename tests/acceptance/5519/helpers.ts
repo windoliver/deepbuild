@@ -19,10 +19,10 @@ export const AC = {
 
 export const SLOW = 3_600_000;
 
-export const PACK_NEXT: Pack = { id: 'deepbuild/godot', version: '1.2.0', dir: join(REPO, 'packs', 'godot-1.2.0') };
-export const PACK_PREVIOUS: Pack = { id: 'deepbuild/godot', version: '1.1.0', dir: join(REPO, 'packs', 'godot-1.1.0') };
+export const PACK_NEXT: Pack = { id: 'deepbuild/scene_m', version: '1.2.0', dir: join(REPO, 'packs', 'scene_m-1.2.0') };
+export const PACK_PREVIOUS: Pack = { id: 'deepbuild/scene_m', version: '1.1.0', dir: join(REPO, 'packs', 'scene_m-1.1.0') };
 const ALIAS = 'Camera3D';
-export const CAMERA_KIND = 'godot.camera_3d@1';
+export const CAMERA_KIND = 'scene_m.camera_3d@1';
 
 export type Planted = 'camera_fov_across_wider' | 'camera_position_dropped' | 'camera_planes_auto' | 'camera_offset_dropped' | 'range_word_dropped';
 

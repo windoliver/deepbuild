@@ -3,7 +3,7 @@
   "base": "b12478e0716177978d47cd61ad38e3f58934d3b7",
   "instances": {
     "gd_box": {
-      "kind": "godot.mesh_instance_3d@1",
+      "kind": "scene_m.mesh_instance_3d@1",
       "params": {
         "mesh": {
           "type": "BoxMesh",
@@ -31,7 +31,7 @@
       }
     },
     "gd_omni": {
-      "kind": "godot.omni_light_3d@1",
+      "kind": "scene_m.omni_light_3d@1",
       "params": {
         "position": [
           1,
@@ -42,60 +42,60 @@
       }
     },
     "gd_spot": {
-      "kind": "godot.spot_light_3d@1",
+      "kind": "scene_m.spot_light_3d@1",
       "params": {
         "light_intensity_lumens": 800,
         "spot_angle": 30
       }
     },
     "point_r8": {
-      "kind": "godot.omni_light_3d@1",
+      "kind": "scene_m.omni_light_3d@1",
       "params": {
         "light_intensity_lumens": 800,
         "omni_range": 8
       }
     },
     "point_r5": {
-      "kind": "godot.omni_light_3d@1",
+      "kind": "scene_m.omni_light_3d@1",
       "params": {
         "light_intensity_lumens": 800
       }
     },
     "spot_r8": {
-      "kind": "godot.spot_light_3d@1",
+      "kind": "scene_m.spot_light_3d@1",
       "params": {
         "light_intensity_lumens": 800,
         "spot_range": 8
       }
     },
     "spot_r5": {
-      "kind": "godot.spot_light_3d@1",
+      "kind": "scene_m.spot_light_3d@1",
       "params": {
         "light_intensity_lumens": 800
       }
     },
     "point_falloff_2": {
-      "kind": "godot.omni_light_3d@1",
+      "kind": "scene_m.omni_light_3d@1",
       "params": {
         "light_intensity_lumens": 800,
         "omni_attenuation": 2
       }
     },
     "point_falloff_unwritten": {
-      "kind": "godot.omni_light_3d@1",
+      "kind": "scene_m.omni_light_3d@1",
       "params": {
         "light_intensity_lumens": 800
       }
     },
     "spot_falloff_2": {
-      "kind": "godot.spot_light_3d@1",
+      "kind": "scene_m.spot_light_3d@1",
       "params": {
         "light_intensity_lumens": 800,
         "spot_attenuation": 2
       }
     },
     "spot_falloff_unwritten": {
-      "kind": "godot.spot_light_3d@1",
+      "kind": "scene_m.spot_light_3d@1",
       "params": {
         "light_intensity_lumens": 800
       }

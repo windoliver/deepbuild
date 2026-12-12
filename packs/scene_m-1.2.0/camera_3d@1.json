@@ -1,10 +1,10 @@
 {
-  "id": "godot.camera_3d",
+  "id": "scene_m.camera_3d",
   "version": "1.0",
   "title": "Camera3D",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "The engine's Camera3D in perspective, looking down −Z with +Y up from its position in metres: its fov across the axis keep_aspect fits, converted to ours across the wider side of the document's size; near and far kept.",
+  "description": "Place a perspective camera in metres with +Y up, looking along −Z from its position. Convert fov from the axis keep_aspect fits to the wider side of the document's size. Keep near and far.",
   "inputs": {
     "fov": {
       "type": "number",
@@ -28,14 +28,14 @@
       "default": 0.05,
       "unit": "m",
       "min": 0.001,
-      "about": ""
+      "about": "The near plane, kept"
     },
     "far": {
       "type": "number",
       "default": 4000,
       "unit": "m",
       "min": 0.01,
-      "about": ""
+      "about": "The far plane, kept"
     },
     "position": {
       "type": "vec3",
@@ -45,7 +45,7 @@
         0
       ],
       "unit": "m",
-      "about": ""
+      "about": "The camera's place, kept"
     },
     "projection": {
       "type": "choice",
@@ -100,8 +100,8 @@
     }
   },
   "refuses": {
-    "size": "Write camera@1 itself with `projection: orthographic` and `view_width`: this recipe draws the engine's perspective camera only.",
-    "frustum_offset": "Write camera@1 itself with `shift`: this recipe draws the engine's perspective camera only.",
+    "size": "Write camera@1 itself with `projection: orthographic` and `view_width`: this recipe draws a perspective camera only.",
+    "frustum_offset": "Write camera@1 itself with `shift`: this recipe draws a perspective camera only.",
     "rotation": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
     "rotation_degrees": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
     "rotation_order": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",

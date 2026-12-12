@@ -1,10 +1,10 @@
 {
-  "id": "godot.spot_light_3d",
+  "id": "scene_m.spot_light_3d",
   "version": "1.1",
   "title": "SpotLight3D",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "The engine's SpotLight3D in physical units: its lumens are an omni light's, kept; spot_angle the outer half angle; it shines along its local −Z, as ours; spot_range in metres onto range, the engine's 5 m when unwritten; spot_attenuation 2 only, the inverse square.",
+  "description": "Keep whole-sphere lumens and use spot_angle as the outer half angle. The beam points along local −Z. The range defaults to 5 m. Only inverse-square attenuation is supported.",
   "inputs": {
     "position": {
       "type": "vec3",

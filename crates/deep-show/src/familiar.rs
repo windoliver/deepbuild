@@ -23,8 +23,8 @@ pub const PLANTED: &[&str] = &[
     CAMERA_TWINS[3],
 ];
 
-const GODOT: &str = "deepbuild/godot";
-const CAMERA: &str = "godot.camera_3d";
+const SCENE_M: &str = "deepbuild/scene_m";
+const CAMERA: &str = "scene_m.camera_3d";
 const CAMERA_TWINS: [&str; 4] = [
     "camera_fov_across_wider",
     "camera_position_dropped",
@@ -41,7 +41,7 @@ const FALLOFF_DRAWN: &str = "falloff_one_drawn";
 /// familiar@1's: each recipe's lets of those names given the wrong program's expressions.
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
     if CAMERA_TWINS.contains(&planted) {
-        if id == GODOT {
+        if id == SCENE_M {
             camera_twin(planted, manifest);
         }
         return;
