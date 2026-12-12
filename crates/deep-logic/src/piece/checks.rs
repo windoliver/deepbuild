@@ -38,6 +38,7 @@ pub(super) struct Declared {
     separation: Option<Value>,
     /// `circuit`: its nodes and parts, built into a table at check (#1181).
     circuit: Option<Value>,
+    tiles: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
     live: Option<Value>,
@@ -80,6 +81,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "process",
             "separation",
             "circuit",
+            "tiles",
             "behave",
             "source",
             "live",
@@ -378,6 +380,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         process,
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
+        tiles: params.get("tiles").cloned(),
         given: Value::Object(params.clone()).to_string(),
         live: params.get("live").cloned(),
     })
@@ -1205,6 +1208,14 @@ pub fn check_in(
                 Some(std::sync::Arc::new(c))
             }
         };
+        let tiles = match &d.tiles {
+            None => None,
+            Some(v) => {
+                let t = crate::tiles::build(v).map_err(|r| logic_refused(id, r))?;
+                assets.push((rewrite::hash(&t.bytes), t.bytes.clone()));
+                Some(std::sync::Arc::new(t))
+            }
+        };
         for sha in &d.assets {
             assets.push((sha.clone(), asset(sha).ok_or_else(|| missing("data", sha))?));
         }
@@ -1375,6 +1386,7 @@ pub fn check_in(
             process: d.process.clone(),
             separation,
             circuit,
+            tiles,
             cells: Vec::new(),
         });
     }

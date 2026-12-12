@@ -3134,6 +3134,10 @@
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
         },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #531: the core's step length for a logic item's step rate."
