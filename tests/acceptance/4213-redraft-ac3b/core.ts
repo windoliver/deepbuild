@@ -75,6 +75,7 @@ export function openCore(): Core {
         child.stdin.write(`${JSON.stringify({ ...line, id })}\n`);
       });
       let timer: NodeJS.Timeout | undefined;
+      // deadline: turns a core that never answers a line into a result that names the line.
       const late = new Promise<never>((_, fail) => { timer = setTimeout(() => { stop(); fail(Error(`INCONCLUSIVE: the canvas core gave no answer to ${what} in ${ANSWER_MS / 60_000} minutes`)); }, ANSWER_MS); });
       return Promise.race([answer, late]).finally(() => clearTimeout(timer));
     },
