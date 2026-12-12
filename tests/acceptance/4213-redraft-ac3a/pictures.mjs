@@ -66,6 +66,7 @@ function runToEnd(command, args, timeoutMs, label) {
     child.stdout.setEncoding('utf8').on('data', keep);
     child.stderr.setEncoding('utf8').on('data', keep);
     let late = false;
+    // deadline: bounds the wait for the suite's process to close; a run past it is stopped and reads INCONCLUSIVE
     const timer = setTimeout(() => { late = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { } }, timeoutMs);
     child.on('error', (error) => { clearTimeout(timer); done({ code: null, late, tail: `${label}: ${error.message}` }); });
     child.on('close', (code) => { clearTimeout(timer); done({ code, late, tail }); });
