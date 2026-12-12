@@ -587,9 +587,16 @@ impl RowDrawn {
         }
         let applies = time.clone();
         let time = match (row.time, shape.width) {
-            (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {
-                (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
-            }),
+            (Some(crate::list::Time::At(at)), Some(width)) if ask => {
+                let time = applies_in(at, now, |time| {
+                    (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
+                });
+                let room = (width - fixed - time_slot(&time)).floor();
+                match states::day_if_later(at, now) {
+                    Some(day) if fitted(window, &title, room, weight) == "…" => day,
+                    _ => time,
+                }
+            }
             _ => time,
         };
         let roomy = shape.width.map(|width| {
@@ -1277,6 +1284,17 @@ mod tests {
             applies_in(now + 60_000, now, |_| false),
             states::moment(now + 60_000, now)
         );
+    }
+
+    #[test]
+    fn a_time_two_days_off_or_more_has_a_day_alone_that_its_whole_time_starts_with() {
+        let now = 1_799_993_000_000;
+        let in_three_days = now + 3 * 24 * 3_600_000;
+        let day = states::day_if_later(in_three_days, now).unwrap();
+        let whole = states::moment(in_three_days, now);
+        assert!(!day.is_empty() && day.len() < whole.len() && whole.starts_with(&day));
+        assert_eq!(states::day_if_later(now + 24 * 3_600_000, now), None);
+        assert_eq!(states::day_if_later(now + 60_000, now), None);
     }
 
     #[test]
