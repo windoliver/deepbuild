@@ -9,8 +9,15 @@ pub(super) fn why(error: &HubError) -> String {
     if crate::plain::planted("answer-error-debug-form") {
         return format!("{error:?}");
     }
+    let unreachable = match error {
+        HubError::Io(_) => true,
+        HubError::Protocol(said) => said == crate::hub::CLOSED,
+        _ => false,
+    };
+    if unreachable {
+        return crate::copy::text("card.not_sent").to_owned();
+    }
     let lead = match error {
-        HubError::Io(_) => return crate::copy::text("card.not_sent").to_owned(),
         HubError::Refused(refusal) if refusal["path"] == SIGNED_AT => "card.not_sent_clock",
         _ => "card.not_sent_because",
     };

@@ -159,6 +159,8 @@ pub fn older(_: &Value) -> Option<String> {
     None
 }
 
+pub const CLOSED: &str = "the hub closed the connection"; // copy-exception: a closed socket's mark, which the card reads as unreachable and never draws
+
 /// A refusal the hub wrote, as error@2 gives it, or a hub older than the app, with the screen it shows instead.
 #[derive(Debug)]
 pub enum HubError {
@@ -315,7 +317,7 @@ impl HubClient {
             self.writer.set_nonblocking(false)?;
         }
         match read {
-            Ok(0) => return Err(HubError::Protocol("the hub closed the connection".into())),
+            Ok(0) => return Err(HubError::Protocol(CLOSED.into())),
             Ok(_) => {}
             Err(e)
                 if matches!(
