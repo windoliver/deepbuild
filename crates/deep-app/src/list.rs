@@ -189,6 +189,7 @@ pub struct Row {
     pub hooks: (u64, Option<u64>),
     /// A session's flag beside its word (#2019).
     pub flag: Option<Flag>,
+    pub topic: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -283,10 +284,12 @@ fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<I
             count,
         }),
     }];
-    for ask in asks {
+    for (ask, topic) in asks.iter().zip(topics(asks)) {
         items.push(match kept.get(ask.handle.as_str()) {
-            Some((Some(was), item)) if *was == ask => (*item).clone(),
-            _ => built(ask_row(ask)),
+            Some((Some(was), item @ Item::Row(row))) if *was == ask && row.topic == topic => {
+                (*item).clone()
+            }
+            _ => built(ask_row(ask, topic)),
         });
     }
     if crate::plain::planted("decided-row-in-list") {
@@ -304,12 +307,34 @@ fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<I
             doing: None,
             hooks: (0, None),
             flag: None,
+            topic: None,
         }))));
     }
     items
 }
 
-fn ask_row(ask: &Ask) -> Item {
+fn topics(asks: &[Ask]) -> Vec<Option<String>> {
+    asks.iter()
+        .map(|ask| {
+            let words: Vec<&str> = ask.question.split(' ').collect();
+            let shared = asks
+                .iter()
+                .filter(|other| other.handle != ask.handle)
+                .map(|other| {
+                    words
+                        .iter()
+                        .zip(other.question.split(' '))
+                        .take_while(|(word, theirs)| **word == *theirs)
+                        .count()
+                })
+                .max()
+                .unwrap_or(0);
+            (shared > 0 && shared < words.len()).then(|| words[shared..].join(" "))
+        })
+        .collect()
+}
+
+fn ask_row(ask: &Ask, topic: Option<String>) -> Item {
     if ask.status == "answered" {
         return Item::Row(Rc::new(Row {
             id: ask.handle.clone(),
@@ -325,6 +350,7 @@ fn ask_row(ask: &Ask) -> Item {
             doing: None,
             hooks: (0, None),
             flag: None,
+            topic,
         }));
     }
     let waits = match ask.status.as_str() {
@@ -360,6 +386,7 @@ fn ask_row(ask: &Ask) -> Item {
         doing: None,
         hooks: (0, None),
         flag: None,
+        topic,
     }))
 }
 
@@ -418,6 +445,7 @@ fn session_row(id: String, s: &Session) -> Item {
         doing: s.doing.clone(),
         hooks: s.hooks,
         flag: s.flag.clone(),
+        topic: None,
     }))
 }
 
@@ -446,6 +474,7 @@ fn quiet_row(id: String, project: Option<&str>, quiet: &[&Session]) -> Item {
         doing: None,
         hooks: (0, None),
         flag: None,
+        topic: None,
     }))
 }
 
@@ -1126,6 +1155,50 @@ mod tests {
                 "heading:shop",
                 "session:a"
             ]
+        );
+    }
+
+    #[test]
+    fn each_asks_topic_is_its_question_after_the_words_another_ask_starts_with_too() {
+        let asked = |questions: &[&str]| {
+            let asks: Vec<Ask> = (1..)
+                .zip(questions)
+                .map(|(n, question)| Ask {
+                    question: (*question).to_owned(),
+                    ..ask(n)
+                })
+                .collect();
+            build(&asks, &[])
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Row(row) => Some(row.topic.clone()),
+                    Item::Heading { .. } => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let topics = asked(&[
+            "Which store keeps the release notes?",
+            "Which store keeps the search index?",
+            "Which store keeps the order history?",
+            "Which store keeps the price list?",
+            "Which store keeps the stock counts?",
+            "Keep the cart on SQLite or plain files?",
+        ]);
+        assert_eq!(
+            topics,
+            [
+                Some("release notes?".to_owned()),
+                Some("search index?".to_owned()),
+                Some("order history?".to_owned()),
+                Some("price list?".to_owned()),
+                Some("stock counts?".to_owned()),
+                None,
+            ]
+        );
+        assert_eq!(asked(&["Ship it?", "Ship it?"]), [None, None]);
+        assert_eq!(
+            asked(&["Which store?", "Which store keeps it?"]),
+            [None, Some("keeps it?".to_owned())]
         );
     }
 

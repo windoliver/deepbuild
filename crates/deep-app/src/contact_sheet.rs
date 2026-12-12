@@ -242,6 +242,7 @@ impl Render for Sheet {
             doing: None,
             hooks: (0, None),
             flag: None,
+            topic: None,
         };
         let shape = crate::views::Shape {
             still: true,

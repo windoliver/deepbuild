@@ -542,9 +542,6 @@ impl RowDrawn {
         } else {
             FontWeight::NORMAL
         };
-        // A title that runs right to left from its first strong character reads from its slot's right, beside the
-        // state word; the slots keep their sides (#1808).
-        let rtl = deep_text::shape::rtl(title.as_str());
         // Once the list's width is known, the title's room is what the row's other slots leave it (#1808). Beside a long
         // state word at the list's narrowest a session row's time leaves what's drawn, its slot kept in the tree with no
         // width, so the title keeps at least 12 characters. An ask row's time is when its recommended answer applies, so
@@ -559,11 +556,29 @@ impl RowDrawn {
             .as_ref()
             .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
         let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
+        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        let title = match (&row.topic, shape.width) {
+            (Some(topic), Some(width))
+                if ask
+                    && title == row.title
+                    && fitted(
+                        window,
+                        &title,
+                        (width - fixed - time_slot(&time)).floor(),
+                        weight,
+                    ) != title =>
+            {
+                topic.clone()
+            }
+            _ => title,
+        };
+        // A title that runs right to left from its first strong character reads from its slot's right, beside the
+        // state word; the slots keep their sides (#1808).
+        let rtl = deep_text::shape::rtl(title.as_str());
         let mut least: String = title.chars().take(TITLE_LEAST).collect();
         if title.chars().count() > TITLE_LEAST {
             least.push('…');
         }
-        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
         let applies = time.clone();
         let time = match (row.time, shape.width) {
             (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {

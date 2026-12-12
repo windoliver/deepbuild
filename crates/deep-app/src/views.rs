@@ -741,6 +741,7 @@ impl Shipped {
                 doing: None,
                 hooks: (0, None),
                 flag: None,
+                topic: None,
             })));
         }
         let popped = crate::open::popped(cx) == Some(Kind::NeedsYou);
