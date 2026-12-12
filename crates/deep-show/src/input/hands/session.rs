@@ -416,9 +416,23 @@ impl Hub<'_> {
             let handed = match serial {
                 None => json!({"entry": {"seq": seq, "serial": null, "t": t}, "target": target, "code": "no_serial",
                     "why": format!("a {HANDS} entry carries no gesture serial, so it reaches no gesture-gated target")}),
-                Some(s) => json!({"entry": {"seq": seq, "serial": s, "t": t}, "target": target, "reached": true}),
+                Some(s) => {
+                    if let Some(option) = target.get("answer").and_then(Value::as_str) {
+                        self.card_answered_by(option, t);
+                    }
+                    json!({"entry": {"seq": seq, "serial": s, "t": t}, "target": target, "reached": true})
+                }
             };
             self.ports.hands.aimed.entry((panel.to_string(), id)).or_default().push(handed);
+        }
+    }
+
+    fn card_answered_by(&mut self, option: &str, t: i64) {
+        let armed = self.card_at(t).is_some_and(|c| {
+            c.answer.is_none() && c.states.last().is_some_and(|(state, _)| *state == "armed")
+        });
+        if armed {
+            self.card_answer = Some((option.to_string(), t));
         }
     }
 
