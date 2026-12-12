@@ -44,7 +44,6 @@ import { SizeScope } from './scope.js';
 import { Holds } from './holds.js';
 import { HandlerFailures } from './handler-failures.js';
 import { Spool } from './spool.js';
-
 import { Questions } from './questions.js';
 
 import { Staging } from './staging.js';
@@ -2167,6 +2166,7 @@ export class Core {
       this.abandoned.delete(meta.id);
     }
   }
+  async unheld(meta: HookMeta): Promise<void> { const hooked = this.promptItems.settling.get(meta.id) ?? this.promptItems.replying.get(meta.id); await new Promise((turned) => setImmediate(turned)); await hooked; await (this.replaying ?? Promise.resolve()); return this.judging.unheld(meta, () => this.stepped); }
   /**
    * A reply's context inside the cap the agent's facts set on injected output (#1296): under it, the parts joined as
    * ever; past it, the rules you typed and the requirement IDs inline first, the rest kept as evidence and named by its

@@ -1,0 +1,12 @@
+{
+  "packages/checks-numbers/src/speed.ts": [
+    {
+      "find": [
+        "  if (duration) return { kind: 'duration', limit: Number(duration[1]) * MS_PER_UNIT[duration[2]!.toLowerCase()]! } as const;"
+      ],
+      "wrong": [
+        "  if (duration) return { kind: 'duration', limit: Number(duration[2]) * MS_PER_UNIT[duration[1]!]! } as const;"
+      ]
+    }
+  ]
+}
