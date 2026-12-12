@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "timing: live.play runs a 60 Hz piece against a loopback image model in a real hub with deep-logic and deep-hook from this checkout. Answers must settle during the play.",
+  "timed": [],
+  "slow": ["ac1-palette.test.ts"]
+}
