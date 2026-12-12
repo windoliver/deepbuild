@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 977bbaafed81b21abb515b5009f3477d15afcd7c944af5b730b5f9cc320af7fd; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set bf7d65d7a4d92ef12fbcac8279d437e44a86c4da25b65ce6ce42bee982e55ffb; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 977bbaafed81b21abb515b5009f3477d15afcd7c944af5b730b5f9cc320af7fd)
+## Kinds (module set bf7d65d7a4d92ef12fbcac8279d437e44a86c4da25b65ce6ce42bee982e55ffb)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
