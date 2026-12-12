@@ -593,7 +593,12 @@ impl RowDrawn {
                 });
                 let room = (width - fixed - time_slot(&time)).floor();
                 match states::day_if_later(at, now) {
-                    Some(day) if fitted(window, &title, room, weight) == "…" => day,
+                    Some(day)
+                        if !fitted(window, &title, room, weight)
+                            .starts_with(title.split(' ').next().unwrap_or_default()) =>
+                    {
+                        day
+                    }
                     _ => time,
                 }
             }
@@ -1295,6 +1300,7 @@ mod tests {
         assert!(!day.is_empty() && day.len() < whole.len() && whole.starts_with(&day));
         assert_eq!(states::day_if_later(now + 24 * 3_600_000, now), None);
         assert_eq!(states::day_if_later(now + 60_000, now), None);
+        assert_eq!(states::day_if_later(now - 3 * 24 * 3_600_000, now), None);
     }
 
     #[test]

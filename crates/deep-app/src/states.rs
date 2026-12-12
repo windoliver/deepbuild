@@ -225,7 +225,7 @@ pub(crate) fn clock_if_tomorrow(at: u64, now: u64) -> Option<String> {
 
 pub(crate) fn day_if_later(at: u64, now: u64) -> Option<String> {
     let (at, today) = (local(at)?, local(now)?);
-    (!matches!(at.day - today.day, 0 | 1)).then(|| {
+    (at.day - today.day > 1).then(|| {
         copy::fill(ON_WEEKDAY[at.weekday_from_monday], &[&""])
             .trim()
             .to_owned()
