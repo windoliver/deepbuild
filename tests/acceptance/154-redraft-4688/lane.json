@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times five renders of a 60 s, six-stem score through deep_job against 60 s and five runs of six cache hits against 600 ms, judged by judgeLimit on each run's cores idle from os.cpus() ticks beside its one-minute load, so another suite beside it would take the cores it times", "timed": ["budgets.test.ts"] }

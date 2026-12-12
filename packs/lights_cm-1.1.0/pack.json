@@ -2,7 +2,7 @@
   "name": "lights_cm",
   "version": "1.1.0",
   "license": "Apache-2.0",
-  "description": "Point and spot lights with positions in centimetres and +Z up (#433, #5527). Intensity is in lumens or candela. A spot light's beam and its lumens use one outer angle. Unsupported inputs are refused.",
+  "description": "Point and spot lights with positions in centimetres and +Z up (#433). Intensity is in lumens or candela, and AttenuationRadius in centimetres becomes the range in metres (#5528). A spot light's beam and its lumens use one outer angle (#5527). Unsupported inputs are refused.",
   "requires": {
     "core": ">=0.0.0",
     "modules": {
@@ -16,11 +16,11 @@
   "aliases": {
     "PointLight": {
       "target": "lights_cm.point_light@1",
-      "conversion": "cm and +Z up to m and +Y up; lumens kept, candela × 4π"
+      "conversion": "cm and +Z up to m and +Y up; lumens kept, candela × 4π; AttenuationRadius in cm ÷ 100 onto range, 1,000 cm when unwritten; bUseInverseSquaredFalloff true only"
     },
     "SpotLight": {
       "target": "lights_cm.spot_light@1",
-      "conversion": "cone lumens × 2 ÷ (1 − cos θ), θ the outer half angle widened to at least the inner + 0.001 rad, which the beam uses too; inner kept; candela × 4π; cm and +Z up to m and +Y up"
+      "conversion": "cone lumens × 2 ÷ (1 − cos θ_outer), θ_outer widened to at least the inner + 0.001 rad, which the beam uses too; inner kept; candela × 4π; cm and +Z up to m and +Y up; AttenuationRadius in cm ÷ 100 onto range, 1,000 cm when unwritten; bUseInverseSquaredFalloff true only"
     }
   }
 }

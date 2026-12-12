@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/meshgen",
   "version": "1.0.0",
-  "digest": "d1:fb853aac205fb7e361855686cda61ff1ce579ee41846eb9021be88bdf690d806",
+  "digest": "d1:435758d871783318d21a6f0018d48cca5b2a8b23cc0efe4739770dfae09b2054",
   "checks": [
     "generate.record",
     "asset.validate",

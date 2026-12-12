@@ -346,6 +346,7 @@ export type Plant =
   | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing'
   | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'
   | 'key-always-magenta' | 'key-magenta-or-green' | 'key-magenta-reads-red-only' | 'key-clash-asks-magenta' | 'key-named-recorded-auto' | 'key-read-slow'
+  | 'clip-crops-to-bounds' | 'clip-keys-asked' | 'clip-readings-skipped' | 'clip-pixel-unread' | 'clip-keeps-sound' | 'clip-key-slow' | 'drawing-still-slow'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
   | 'host-link-drops-every-connection' | 'host-link-resends-on-reconnect'
   // #1946's: a sudo rule that names only the script's path, a Remove it that undoes every change as root, and one that
@@ -548,6 +549,7 @@ const PLANTS: readonly string[] = [
   'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing',
   'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',
   'key-always-magenta', 'key-magenta-or-green', 'key-magenta-reads-red-only', 'key-clash-asks-magenta', 'key-named-recorded-auto', 'key-read-slow',
+  'clip-crops-to-bounds', 'clip-keys-asked', 'clip-readings-skipped', 'clip-pixel-unread', 'clip-keeps-sound', 'clip-key-slow', 'drawing-still-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',

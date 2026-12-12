@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the readings' added wall time on render-backs of a frame-filling subject at 1936 × 1584 in a release deep-show on the GPU, five runs after a warm-up judged by scripts/benchmark.mjs judgeLimit on each run's idle cores, so no other suite may share the machine", "timed": ["budget.test.ts"] }
