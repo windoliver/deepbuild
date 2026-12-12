@@ -344,6 +344,7 @@ export type Plant =
   | 'gen-keeps-changed-prompt' | 'gen-asks-per-candidate'
   | 'images-placeholder-on-down' | 'images-stores-any' | 'images-unbounded'
   | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing'
+  | 'key-always-magenta' | 'key-magenta-or-green' | 'key-magenta-reads-red-only' | 'key-clash-asks-magenta' | 'key-named-recorded-auto' | 'key-read-slow'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
   | 'host-link-drops-every-connection' | 'host-link-resends-on-reconnect'
   // #1946's: a sudo rule that names only the script's path, a Remove it that undoes every change as root, and one that
@@ -543,6 +544,7 @@ const PLANTS: readonly string[] = [
   'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
   'images-placeholder-on-down', 'images-stores-any', 'images-unbounded',
   'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing',
+  'key-always-magenta', 'key-magenta-or-green', 'key-magenta-reads-red-only', 'key-clash-asks-magenta', 'key-named-recorded-auto', 'key-read-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
