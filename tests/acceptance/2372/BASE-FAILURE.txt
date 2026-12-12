@@ -1,0 +1,311 @@
+#2372's blind acceptance tests at base 2a831022ca, one run of the whole suite under a test grant (waited about 40 minutes for it), with deep-show and deep-hook built at the base: 13 failed, 4 passed of 17.
+
+Passed, as the base already has sprite.rows: AC1 the heart's 256 pixels and pixel.grid; AC1 the heart's bytes on Linux x86_64 (SHA-256 44bd9ffe... here and in the linux/amd64 container); AC1 deep_job's cache hit with no ask and no provider call; AC2 the four refusals.
+Failed for the expected reason: every read test (deep-show run answers {"ok":false,"code":"bad_input"}: the base has no what: pixels and no pixels_* plant); both job twins (the base reads no DEEP_2372_PLANT: rows_bottom_up draws the heart top down, so its first row differing from the reversed rows is 3; pads_short_row is refused with rows.width).
+Failed for another reason, and not rerun after the fix (no build grant for deep-evidence within the hour):
+- AC3's hub test: the hub refused deep_query as unavailable, since no deep-evidence was built in target/. The README now builds it. The schema's refusal of what: pixels at the base was not reached.
+- AC6's per-frame work: both pieces were drawn in one deep-show run, and the first (from rows) paid the run's first-frame warm-up (frame 0: from rows ran 17, allocs 4674; from files ran 13, allocs 494). The test now draws each piece in a deep-show run of its own.
+AC6's write budget read INCONCLUSIVE: load 62.3 and no idle core over each run, readings 71 to 117 ms against 50 ms. AC6's read budget failed on the debug core's read before the release build.
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2372 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2372-6f3a75/agent-a55d87b5c5524cd1a/tests/acceptance/2372
+
+stdout | ac6-budgets.test.ts > AC6 #2372.844a7868 budgets > AC6 #2372.844a7868 writing 64 frames of 64 × 64 px through sprite.rows takes under 50 ms by the tool's own clock, five runs after a warm-up judged by judgeLimit
+AC6 #2372.844a7868 sprite.rows writing 64 frames of 64 × 64 px, from the tool's first module to its exit: five runs 116.915, 85.858, 79.914, 71.306, 95.907 ms against 50 ms, cores idle 0.00, 0.00, 0.00, 0.00, 0.00, 1-minute loads 62.3–62.3, 62.3–62.3, 62.3–62.3, 62.3–62.3, 62.3–62.3: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded)
+
+ ❯ ac6-budgets.test.ts (3 tests | 3 failed) 384095ms
+   ❯ AC6 #2372.844a7868 budgets (3)
+     × AC6 #2372.844a7868 writing 64 frames of 64 × 64 px through sprite.rows takes under 50 ms by the tool's own clock, five runs after a warm-up judged by judgeLimit 1836ms
+     × AC6 #2372.844a7868 reading one 64 × 64 frame with deep_query what: pixels takes under 5 ms on the release canvas core, as 100 more reads in one deep-show run over one read, five runs after a warm-up 381915ms
+     × AC6 #2372.844a7868 a piece that draws the walk's four frames made from rows runs no more operators and makes no more allocations in each of 60 frames than one that draws the same frames from files 342ms
+ ❯ ac1-heart.test.ts (4 tests | 1 failed) 14036ms
+   ❯ AC1 #2372.3d47fbd4 the heart written as rows (4)
+     × AC1 #2372.3d47fbd4 planted rows_bottom_up draws the heart upside down and fails, naming row 3 as the first row that differs 127ms
+ ❯ ac3-read-back.test.ts (4 tests | 4 failed) 9107ms
+   ❯ AC3 #2372.814100d9 a pixel asset read back as rows (4)
+     × AC3 #2372.814100d9 deep_query what: pixels on the heart returns its 16 rows in the fixed legend, which written back through sprite.rows give the heart's hash, and each frame of the 4-frame walk does the same 5780ms
+     × AC3 #2372.814100d9 on a frame holding one pixel a single code off the palette the read is refused with pixel.off_palette naming that pixel, (7, 5) 216ms
+     × AC3 #2372.814100d9 planted pixels_nearest_color returns rows for the frame with a pixel off the palette where the read must refuse with pixel.off_palette 184ms
+     × AC3 #2372.814100d9 through the hub's deep_query, an agent's session reads the heart by its hash with the palette asset by its hash, and its rows written back give the heart's hash 2922ms
+ ❯ ac2-refusals.test.ts (2 tests | 1 failed) 656ms
+   ❯ AC2 #2372.f57dbebd rows that don't fit are refused (2)
+     × AC2 #2372.f57dbebd planted pads_short_row writes frame.0 and frame.1 where the 15-character row in frame 2 must be refused with rows.width 144ms
+ ❯ ac5-readings.test.ts (2 tests | 2 failed) 5876ms
+   ❯ AC5 #2372.91e55f63 readings beside the rows (2)
+     × AC5 #2372.91e55f63 on the heart the colors counts sum to 256 and are each character's count, opaque_box is [1, 2, 14, 12], and lone is 1, the highlight pixel at (4, 3) 5479ms
+     × AC5 #2372.91e55f63 planted pixels_lone_diagonal counts the highlight's diagonal neighbor and returns lone 0 on the heart 397ms
+ ❯ ac4-against.test.ts (2 tests | 2 failed) 5690ms
+   ❯ AC4 #2372.b18f53e3 what changed between two frames (2)
+     × AC4 #2372.b18f53e3 frames 1 and 2 of the walk strip, which differ in 7 pixels inside a 3 × 4 box with one turning transparent, return changed.count 7 and box [9, 9, 3, 4], and the equal frames 3 and 1 return 0 5508ms
+     × AC4 #2372.b18f53e3 planted pixels_changed_opaque_only misses the pixel that turned transparent and returns 6 for frames 1 and 2 181ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-heart.test.ts > AC1 #2372.3d47fbd4 the heart written as rows > AC1 #2372.3d47fbd4 planted rows_bottom_up draws the heart upside down and fails, naming row 3 as the first row that differs
+AssertionError: the planted heart is the rows drawn bottom to top: expected 3 to be null
+
+- Expected:
+null
+
++ Received:
+3
+
+ ❯ ac1-heart.test.ts:63:130
+     61|   it(`${AC[1]} planted rows_bottom_up draws the heart upside down and …
+     62|     const [planted] = framesOf(runRows(HEART_JOB, {}, 'rows_bottom_up'…
+     63|     expect(firstRowDiffering(planted!, [...HEART].reverse(), HEART_LEG…
+       |                                                                                                                                  ^
+     64|     expect(firstRowDiffering(planted!, HEART, HEART_LEGEND), 'the firs…
+     65|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  ac2-refusals.test.ts > AC2 #2372.f57dbebd rows that don't fit are refused > AC2 #2372.f57dbebd planted pads_short_row writes frame.0 and frame.1 where the 15-character row in frame 2 must be refused with rows.width
+AssertionError: the planted job is not refused: expected 'sprite.rows: rows.width: frame 2\'s r…' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite.rows: rows.width: frame 2's row 6 is 15 characters wide, and the cell is 16 px wide"
+
+ ❯ ac2-refusals.test.ts:37:59
+     35|   it(`${AC[2]} planted pads_short_row writes frame.0 and frame.1 where…
+     36|     const ran = runRows(SHORT, {}, 'pads_short_row');
+     37|     expect(ran.refused, 'the planted job is not refused').toBeNull();
+       |                                                           ^
+     38|     expect(Object.keys(ran.outputs).sort(), 'the planted job writes bo…
+     39|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  ac3-read-back.test.ts > AC3 #2372.814100d9 a pixel asset read back as rows > AC3 #2372.814100d9 deep_query what: pixels on the heart returns its 16 rows in the fixed legend, which written back through sprite.rows give the heart's hash, and each frame of the 4-frame walk does the same
+AssertionError: deep_query what: pixels: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ ac3-read-back.test.ts:27:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  ac3-read-back.test.ts > AC3 #2372.814100d9 a pixel asset read back as rows > AC3 #2372.814100d9 on a frame holding one pixel a single code off the palette the read is refused with pixel.off_palette naming that pixel, (7, 5)
+AssertionError: deep_query what: pixels: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ ac3-read-back.test.ts:37:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  ac3-read-back.test.ts > AC3 #2372.814100d9 a pixel asset read back as rows > AC3 #2372.814100d9 planted pixels_nearest_color returns rows for the frame with a pixel off the palette where the read must refuse with pixel.off_palette
+AssertionError: deep_query what: pixels (planted pixels_nearest_color): deep-show run answers the scenario ok (it takes the planted pixels_nearest_color); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ ac3-read-back.test.ts:44:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  ac3-read-back.test.ts > AC3 #2372.814100d9 a pixel asset read back as rows > AC3 #2372.814100d9 through the hub's deep_query, an agent's session reads the heart by its hash with the palette asset by its hash, and its rows written back give the heart's hash
+AssertionError: deep_query what: pixels on the heart: refused unavailable at : {"code":"unavailable","retryable":true,"remediation":"no deep-evidence is built under ~/dev/claude-worktrees/github-issue-2372-6f3a75/agent-a55d87b5c5524cd1a/target; run cargo build -p deep-evidence first","path":"","actual":"","evidence":[]}: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ taken ../1725/helpers.ts:164:44
+    162|   const v = (o.value ?? {}) as Line;
+    163|   const refusal = o.protocolError ? `a JSON-RPC error ${JSON.stringify…
+    164|   expect(o.isError, `${what}: ${refusal}`).toBe(false);
+       |                                            ^
+    165|   expect(typeof o.value === 'object' && o.value !== null && !Array.isA…
+    166|   return o.value as JsonObject;
+ ❯ ac3-read-back.test.ts:54:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  ac4-against.test.ts > AC4 #2372.b18f53e3 what changed between two frames > AC4 #2372.b18f53e3 frames 1 and 2 of the walk strip, which differ in 7 pixels inside a 3 × 4 box with one turning transparent, return changed.count 7 and box [9, 9, 3, 4], and the equal frames 3 and 1 return 0
+AssertionError: deep_query what: pixels: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ changedOn ac4-against.test.ts:11:26
+ ❯ ac4-against.test.ts:20:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  ac4-against.test.ts > AC4 #2372.b18f53e3 what changed between two frames > AC4 #2372.b18f53e3 planted pixels_changed_opaque_only misses the pixel that turned transparent and returns 6 for frames 1 and 2
+AssertionError: deep_query what: pixels (planted pixels_changed_opaque_only): deep-show run answers the scenario ok (it takes the planted pixels_changed_opaque_only); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ changedOn ac4-against.test.ts:11:26
+ ❯ ac4-against.test.ts:26:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  ac5-readings.test.ts > AC5 #2372.91e55f63 readings beside the rows > AC5 #2372.91e55f63 on the heart the colors counts sum to 256 and are each character's count, opaque_box is [1, 2, 14, 12], and lone is 1, the highlight pixel at (4, 3)
+AssertionError: deep_query what: pixels: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ heartReadings ac5-readings.test.ts:10:19
+ ❯ ac5-readings.test.ts:16:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  ac5-readings.test.ts > AC5 #2372.91e55f63 readings beside the rows > AC5 #2372.91e55f63 planted pixels_lone_diagonal counts the highlight's diagonal neighbor and returns lone 0 on the heart
+AssertionError: deep_query what: pixels (planted pixels_lone_diagonal): deep-show run answers the scenario ok (it takes the planted pixels_lone_diagonal); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ heartReadings ac5-readings.test.ts:10:19
+ ❯ ac5-readings.test.ts:25:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  ac6-budgets.test.ts > AC6 #2372.844a7868 budgets > AC6 #2372.844a7868 writing 64 frames of 64 × 64 px through sprite.rows takes under 50 ms by the tool's own clock, five runs after a warm-up judged by judgeLimit
+AssertionError: INCONCLUSIVE: sprite.rows writing 64 frames of 64 × 64 px, from the tool's first module to its exit: five runs 116.915, 85.858, 79.914, 71.306, 95.907 ms against 50 ms, cores idle 0.00, 0.00, 0.00, 0.00, 0.00, 1-minute loads 62.3–62.3, 62.3–62.3, 62.3–62.3, 62.3–62.3, 62.3–62.3: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded); this is not a pass
+ ❯ inconclusive helpers.ts:34:60
+     32| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     33| export const show = (v: unknown, n = 1500): string => (JSON.stringify(…
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+       |                                                            ^
+     35|
+     36| export function toolEnv(plant?: JobPlant): NodeJS.ProcessEnv {
+ ❯ judged ac6-budgets.test.ts:44:36
+ ❯ ac6-budgets.test.ts:83:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  ac6-budgets.test.ts > AC6 #2372.844a7868 budgets > AC6 #2372.844a7868 reading one 64 × 64 frame with deep_query what: pixels takes under 5 ms on the release canvas core, as 100 more reads in one deep-show run over one read, five runs after a warm-up
+AssertionError: deep_query what: pixels: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../535/helpers.ts:241:174
+    239|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    240|   const out = obj(parsed, `${tag}: the answer`);
+    241|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    242|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    243|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ readsOnCore helpers.ts:110:10
+ ❯ ac6-budgets.test.ts:90:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  ac6-budgets.test.ts > AC6 #2372.844a7868 budgets > AC6 #2372.844a7868 a piece that draws the walk's four frames made from rows runs no more operators and makes no more allocations in each of 60 frames than one that draws the same frames from files
+AssertionError: no frame of the piece from rows does more work than the same frame from files: 1: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "frame 0: from rows ran 17, allocs 4674; from files ran 13, allocs 494",
++ ]
+
+ ❯ ac6-budgets.test.ts:111:134
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  13 failed | 4 passed (17)
+   Start at  11:57:23
+   Duration  421.96s (tests 100%)
+
