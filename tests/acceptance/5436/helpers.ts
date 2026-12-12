@@ -5,9 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { basename } from 'node:path';
 import { afterAll, expect } from 'vitest';
 import { control, stopHub, type Hub } from '../29/h-d.ts';
-import { load, MIN, shown, sleep, waitUntil, World, type Answer, type Card, type Ev, type Sent } from '../1342/helpers.ts';
+import { load, MIN, shown, waitUntil, World, type Answer, type Card, type Ev, type Sent } from '../1342/helpers.ts';
 
-export { load, MIN, shown, sleep, stopHub, waitUntil, World };
+export { load, MIN, shown, stopHub, waitUntil, World };
 export type { Card, Ev, Sent };
 
 export const AC = { 1: 'AC1 #5436.526c7312', 2: 'AC2 #5436.07204710', 3: 'AC3 #5436.056103d1' } as const;
@@ -52,6 +52,17 @@ export function writeTextFileOfSize(path: string, head: string, size: number, fi
 export function overwriteAt(path: string, offset: number, text: string): void {
   const fd = openSync(path, 'r+');
   try { writeSync(fd, text, offset); } finally { closeSync(fd); }
+}
+
+export async function researchJobsAfter(w: World, since: number, count = 1, ms = 2 * MIN): Promise<Ev[] | undefined> {
+  return waitUntil(async () => {
+    const jobs = (await w.events()).filter((e) => e.log_pos > since && e.kind === 'job.recorded' && e.data.kind === 'read');
+    return jobs.length >= count ? jobs : undefined;
+  }, ms, 200);
+}
+
+export async function researchResumedAfter(w: World, since: number, ms = 2 * MIN): Promise<Ev | undefined> {
+  return waitUntil(async () => (await w.events()).find((e) => e.log_pos > since && ((e.kind === 'job.recorded' && e.data.kind === 'read') || e.kind === 'brief.drafted' || (e.kind === 'brief.made' && e.data.step === 'refused'))), ms, 200);
 }
 
 export async function briefAskedAfter(w: World, since: number, ms = 2 * MIN): Promise<Ev | undefined> {
@@ -124,7 +135,7 @@ afterAll(async () => { for (const s of servers.splice(0)) await s.close(); });
 export class TextSource {
   readonly served: { path: string; bytes: number; closedEarly: boolean }[] = [];
   private constructor(private readonly server: http.Server, readonly url: string) {}
-  static async start(head: string, chunkDelayMs = 2): Promise<TextSource> {
+  static async start(head: string): Promise<TextSource> {
     let source: TextSource | undefined;
     const server = http.createServer((req, res) => {
       const m = /^\/text\/(\d+)$/.exec(req.url ?? '');
@@ -142,7 +153,7 @@ export class TextSource {
         first = false;
         record.bytes += piece.length;
         const more = res.write(piece);
-        if (more) setTimeout(pump, chunkDelayMs); else res.once('drain', () => setTimeout(pump, chunkDelayMs));
+        if (more) setImmediate(pump); else res.once('drain', pump);
       };
       res.on('close', () => { if (record.bytes < total) record.closedEarly = true; });
       pump();
@@ -159,6 +170,6 @@ export class TextSource {
 export async function sendAndSettle(w: World, words: string, files: string[] = []): Promise<{ sent: Sent; settled: Settled; reply: string }> {
   const sent = await w.send(words, files);
   const settled = await settledAfter(w, sent.since, 10 * MIN, sent);
-  const ran = await Promise.race([sent.done!, sleep(120_000).then(() => undefined)]);
+  const ran = await waitUntil(() => sent.ran, 2 * MIN, 500);
   return { sent, settled, reply: ran ? ran.stdout : '' };
 }

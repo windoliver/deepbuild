@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import {
-  AC, answerCiting, briefAskedAfter, digestOf, expectResearchUsedSubmittedBytes, keptAfter, MIN, sendAndSettle, settledAfter, sleep, startHubAgain, stopHub, wordsTagged, World,
+  AC, answerCiting, briefAskedAfter, digestOf, expectResearchUsedSubmittedBytes, keptAfter, MIN, researchJobsAfter, researchResumedAfter, sendAndSettle, settledAfter, startHubAgain, stopHub, wordsTagged, World,
 } from './helpers.ts';
 
 const SUBMITTED_FACT = 'The quarterly offsite moves to the harbour hall on the ninth.';
@@ -28,11 +28,12 @@ test(`${AC[1]} research resumed by a hub restart still uses the submitted bytes 
   w.answers([{ match: 'offsite-restart', answer: answerCiting([{ at: path, quotes: [SUBMITTED_FACT, REPLACED_FACT] }]), gate: 'go-restart' }]);
   const sent = await w.send(wordsTagged('offsite-restart'), [path]);
   expect(await briefAskedAfter(w, sent.since), 'the submission is recorded: a brief.made asked').toBeDefined();
-  await sleep(3000);
+  expect(await researchJobsAfter(w, sent.since), 'the research job is on the runner, held by its gate').toBeDefined();
+  const beforeStop = await w.lastPos();
   await stopHub(w.hub);
   writeFileSync(path, REPLACED);
   await startHubAgain(w);
-  await sleep(5000);
+  expect(await researchResumedAfter(w, beforeStop), 'the restarted hub resumes the research: a new research job on the runner, or the brief settled').toBeDefined();
   w.go('go-restart');
   expectResearchUsedSubmittedBytes(await settledAfter(w, sent.since), sent.since, path, submitted, replaced);
 }, 30 * MIN);

@@ -19,7 +19,7 @@ async function readingFor(w: World, input: string, bytes: number, send: () => Re
 
 test(`${AC[3]} the hub's peak memory grows by less than 64 MiB from a small to a 200 MiB attachment and a 200 MiB streamed response`, async () => {
   const w = await World.open();
-  const source = await TextSource.start(`${FACT}\n`, 0);
+  const source = await TextSource.start(`${FACT}\n`);
   w.file('ledger-small.txt', '');
   w.file('ledger-large.txt', '');
   const small = join(w.tmp, 'mine', 'ledger-small.txt');
