@@ -1,6 +1,8 @@
 # Local package dependencies on 11 December 2026
 
-[Follow a run from the hook to evidence retention](package-story-memory-2026-12-11.md). This directory lists the direct edges declared at `4079e867ac`, dependencies first. Select a name to open its manifest. A dash means no edge of that kind. Cross-process calls and installed extensions have separate entry points. Development dependencies are excluded.
+Follow a run from the [hook to evidence retention](package-story-memory-2026-12-11.md), trace [CPU work across a session](package-story-cpu-2026-12-11.md) or follow [a frame from the GPU to the encoder](package-story-gpu-2026-12-11.md).
+
+This directory lists the direct edges declared at `4079e867ac`, dependencies first. Select a name to open its manifest. A dash means no edge of that kind. Cross-process calls and installed extensions have separate entry points. Development dependencies are excluded.
 
 ## npm workspaces
 
