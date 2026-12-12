@@ -13,6 +13,8 @@ use deep_canvas_motion::program::{Options, Program};
 use serde_json::{json, Map, Value};
 use vello_cpu::kurbo::Affine;
 
+pub type Evaluated = (Map<String, Value>, Option<Formulas>, Moving);
+
 /// What a request gives the formulas: its input track and its planted program.
 #[derive(Clone, Debug, Default)]
 pub struct Ctx {
@@ -173,7 +175,7 @@ pub fn evaluated(
     t: i64,
     vectors: &crate::Vectors,
     ctx: &Ctx,
-) -> Result<(Map<String, Value>, Option<Formulas>, Moving), Value> {
+) -> Result<Evaluated, Value> {
     let (mut items, found, moving) = formulas_at(doc, t, vectors, ctx)?;
     crate::annotations::lower(doc, &mut items, vectors)?;
     Ok((items, found, moving))
@@ -218,7 +220,7 @@ pub(crate) fn formulas_at(
     t: i64,
     vectors: &crate::Vectors,
     ctx: &Ctx,
-) -> Result<(Map<String, Value>, Option<Formulas>, Moving), Value> {
+) -> Result<Evaluated, Value> {
     let program = program(doc, ctx)?;
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);

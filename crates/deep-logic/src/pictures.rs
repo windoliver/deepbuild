@@ -73,7 +73,10 @@ fn slot_of(v: &Value) -> Option<Slot> {
         }
         Value::Object(o) if o.contains_key("typed") => {
             let control = o.get("typed")?.as_str()?;
-            let max = o.get("max")?.as_u64().filter(|m| (1..=TYPED_MAX).contains(m))?;
+            let max = o
+                .get("max")?
+                .as_u64()
+                .filter(|m| (1..=TYPED_MAX).contains(m))?;
             (o.len() == 2).then(|| Slot::Typed(control.to_string(), max as usize))
         }
         Value::Object(o) => {
@@ -109,11 +112,16 @@ fn amount_of(v: &Value) -> bool {
 
 fn rules_of(t: &Value) -> Option<&'static str> {
     let kind = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty());
-    if !t.get("rules").is_none_or(|r| r.as_array().is_some_and(|a| a.iter().all(kind))) {
+    if !t
+        .get("rules")
+        .is_none_or(|r| r.as_array().is_some_and(|a| a.iter().all(kind)))
+    {
         return Some("rules lists the check kinds each answer passes before it's shown");
     }
     if !t.get("safety").is_none_or(kind) {
-        return Some("safety names the check kind that reads each answer before it's shown, or none");
+        return Some(
+            "safety names the check kind that reads each answer before it's shown, or none",
+        );
     }
     let cap_ok = t.get("cap").is_none_or(|c| {
         c.as_object().is_some_and(|o| {
@@ -150,21 +158,26 @@ fn typed_of(
             _ => None,
         })
         .collect();
-    let no = |slot: &str, what: String| {
-        refusal("live", what, json!({"template": name, "slot": slot}))
-    };
+    let no =
+        |slot: &str, what: String| refusal("live", what, json!({"template": name, "slot": slot}));
     let Some(first) = typed.first() else {
         return Ok(None);
     };
     if typed.len() > 1 {
-        let what = format!("live template {name}: slot {} is a second typed slot, and a template takes one", typed[1].slot);
+        let what = format!(
+            "live template {name}: slot {} is a second typed slot, and a template takes one",
+            typed[1].slot
+        );
         return Err(no(&typed[1].slot, what));
     }
     if !(c.text)(&first.control) {
         let what = format!("live template {name}: typed slot {} reads {}, which isn't a text control the piece declares", first.slot, first.control);
         return Err(no(&first.slot, what));
     }
-    let safety = t.get("safety").and_then(Value::as_str).filter(|s| *s != "none");
+    let safety = t
+        .get("safety")
+        .and_then(Value::as_str)
+        .filter(|s| *s != "none");
     if safety.is_none() && !c.typed_unchecked {
         let what = format!("live template {name}: slot {} takes a player's typed words, so the template names a safety check that reads each answer before it's shown", first.slot);
         return Err(no(&first.slot, what));
@@ -630,8 +643,15 @@ pub fn asked(world: &crate::world::World) -> Option<Value> {
                 _ => None,
             })
         });
-        let text: String = committed.unwrap_or_default().chars().take(typed.max).collect();
-        let prompt = a["prompt"].as_str().unwrap_or_default().replace(&format!("{{{}}}", typed.slot), &text);
+        let text: String = committed
+            .unwrap_or_default()
+            .chars()
+            .take(typed.max)
+            .collect();
+        let prompt = a["prompt"]
+            .as_str()
+            .unwrap_or_default()
+            .replace(&format!("{{{}}}", typed.slot), &text);
         a["slots"][&typed.slot] = json!(text);
         a["prompt"] = json!(prompt);
     }
@@ -670,13 +690,22 @@ pub fn stand_in(
     let endpoint = live.get("endpoint").filter(|e| !e.is_null());
     if let Some(e) = endpoint.filter(|e| *e != "stand-in" && !endpoint_unchecked) {
         let named = e.as_str().map_or_else(|| e.to_string(), str::to_string);
-        return Err(json!({"ok": false, "code": "live.endpoint", "endpoint": named,
-            "what": format!("live.endpoint {named}: a play answers its pictures from the stand-in alone, never a live endpoint")}));
+        return Err(
+            json!({"ok": false, "code": "live.endpoint", "endpoint": named,
+            "what": format!("live.endpoint {named}: a play answers its pictures from the stand-in alone, never a live endpoint")}),
+        );
     }
     let mut answers = Vec::new();
-    for a in live.get("answers").and_then(Value::as_array).into_iter().flatten() {
+    for a in live
+        .get("answers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let field = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
-        let (Some(template), Some(prompt), Some(sha)) = (field("template"), field("prompt"), field("sha256")) else {
+        let (Some(template), Some(prompt), Some(sha)) =
+            (field("template"), field("prompt"), field("sha256"))
+        else {
             return Err(json!({"ok": false, "code": "bad_input",
                 "what": format!("a recorded answer {a} needs a template, a prompt and a sha256")}));
         };
@@ -700,7 +729,8 @@ impl StandIn {
         };
         let mut log = Vec::new();
         for a in asks {
-            let (Some(template), Some(request)) = (a["template"].as_str(), a["request"].as_u64()) else {
+            let (Some(template), Some(request)) = (a["template"].as_str(), a["request"].as_u64())
+            else {
                 continue;
             };
             let source = format!("reading:{template}");
@@ -717,7 +747,11 @@ impl StandIn {
             }
             let prompt = a["prompt"].as_str().unwrap_or_default();
             let sha = match (self.refuse, self.fallback_answers) {
-                (true, true) => world.piece.pictures.as_ref().and_then(|p| p.fallbacks.get(template).cloned()),
+                (true, true) => world
+                    .piece
+                    .pictures
+                    .as_ref()
+                    .and_then(|p| p.fallbacks.get(template).cloned()),
                 (true, false) => None,
                 _ => self
                     .answers
@@ -730,8 +764,10 @@ impl StandIn {
             let entry = Entry::parse(&json!({"reading": source, "value": value, "as_of": 0, "t": 0, "writer": "plugin"}))
                 .ok_or_else(|| json!({"ok": false, "code": "bad_input", "what": format!("the stand-in's answer to request {request}")}))?;
             world.append(entry)?;
-            log.push(json!({"step": step, "request": request, "template": template, "prompt": prompt,
-                "state": state, "sha256": sha}));
+            log.push(
+                json!({"step": step, "request": request, "template": template, "prompt": prompt,
+                "state": state, "sha256": sha}),
+            );
         }
         Ok(log)
     }
