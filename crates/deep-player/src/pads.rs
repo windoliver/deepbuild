@@ -46,7 +46,7 @@ impl Pads {
             self.serial += 1;
         }
         for reading in &readings {
-            wrote.extend(live.pad(doc, reading, t, self.serial));
+            wrote.extend(live.pad_of(slot, doc, reading, t, self.serial));
         }
         let entry = |Wrote {
                          t,
@@ -66,7 +66,7 @@ mod tests {
 
     fn fixture() -> Value {
         json!({"controls": {"moves": {"kind": "actions",
-            "actions": {"jump": {"pad": ["south"]}},
+            "actions": {"jump": {"pad": ["south"], "release": true}},
             "sticks": {"left": {"dead_zone": 0.2}},
             "triggers": {"r2": {"dead_zone": 0.05}}}}})
     }
@@ -106,5 +106,10 @@ mod tests {
         assert_eq!(pads.read(&doc, 0, &held, &[0.0; 4], 0).len(), 1);
         assert_eq!(pads.read(&doc, 1, &[0.0; 16], &[0.0; 4], 0).len(), 0);
         assert_eq!(pads.read(&doc, 1, &held, &[0.0; 4], 10).len(), 1);
+        let first = pads.read(&doc, 0, &[0.0; 16], &[0.0; 4], 20);
+        assert_eq!(values(&first), [json!({"release": 0})]);
+        let second = pads.read(&doc, 1, &[0.0; 16], &[0.0; 4], 30);
+        assert_eq!(values(&second), [json!({"release": 0})]);
+        assert_eq!(second[0]["t"], 30);
     }
 }

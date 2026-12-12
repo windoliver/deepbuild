@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every test exports bundles with deep-show and plays them in headless Chrome with WebGPU, and each file builds deep-show and the assembler of tests/acceptance/544 with cargo and copies them out of target/" }
