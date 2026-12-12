@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times frame history on the Metal device through deep-gpu, the resolve's GPU time and a jump's wall time over five runs after a warm-up, each judged by scripts/benchmark.mjs's judgeLimit on the cores left idle over each run, so it must not share the machine or the GPU with any other suite", "timed": ["budgets.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times the fx@1 pack's install check, each operator's compile and a still canvas's dispatches through the perf task canvas-fx-pack, and costs.test.ts times every fx@1 operator's GPU cost through five calibrate runs after a warm-up, all judged by judgeLimit on each run's idle cores", "timed": ["budgets.test.ts", "costs.test.ts"] }

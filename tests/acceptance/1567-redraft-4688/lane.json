@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts runs this checkout's release deep-hook and hub beside the merge base's (git merge-base HEAD origin/main), times 100 SessionEnd hook calls a side and each hub's CPU over the ended sessions in five runs after a warm-up, judged by judgeLimit on each run's idle cores", "timed": ["budgets.test.ts"] }

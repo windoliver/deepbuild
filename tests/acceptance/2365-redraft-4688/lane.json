@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: pass.test.ts times the archive pass after a 100 MB transcript gains 1 MB (wall time, longest 5 ms timer gap, resident memory rise), one warm-up and five fresh-process runs, each judged by judgeLimit on its idle cores with the load planted above the cores","timed":["pass.test.ts"]}

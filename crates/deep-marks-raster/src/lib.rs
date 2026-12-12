@@ -451,6 +451,7 @@ pub struct Painted {
     pub status: Option<Arc<StatusDrawing>>,
     pub size: [f64; 2],
     pub camera: Option<deep_canvas_marks::drawn::View>,
+    pub evaluated: Option<(Arc<deep_canvas_motion::program::Program>, i64)>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its

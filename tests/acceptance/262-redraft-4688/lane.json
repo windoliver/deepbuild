@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ten runs judged against 1 ms limits by the cores each leaves idle, after a test-clock day of 8,640 series calls through a sandboxed plug-in; a file beside it takes the cores the runs are judged on", "timed": ["budgets.test.ts"] }

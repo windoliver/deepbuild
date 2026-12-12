@@ -1,0 +1,13 @@
+{
+  "crates/deep-groups-render/Cargo.toml": [
+    {
+      "find": [
+        "serde_json = { version = \"1\", features = [\"preserve_order\"] }"
+      ],
+      "wrong": [
+        "serde_json = { version = \"1\", features = [\"preserve_order\"] }",
+        "sha2 = \"0.11\""
+      ]
+    }
+  ]
+}

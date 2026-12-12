@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: timing.test.ts times film.layout's own check_ms on 60 cue ends x 40 texts x 200 strokes of 64 segments in five release deep-show processes, judged by judgeLimit on each run's idle cores", "timed": ["timing.test.ts"] }
