@@ -39,7 +39,7 @@ export class Pushes {
   private readonly waiting = new Map<string, object>();
   private readonly files = new FileWatch(() => {
     this.watchAgents();
-    this.agentsMoved();
+    setImmediate(() => this.agentsMoved()).unref();
   });
   private listening = false;
   private moving: Promise<void> | undefined;
