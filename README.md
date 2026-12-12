@@ -176,6 +176,8 @@ An agent's call that signs or pushes such a tag is refused by the `no-approval-t
 | Goal | Start here |
 | --- | --- |
 | See how it's built | [Technical design](docs/technical-design.md) |
+| Trace a session across packages | [Package connections and CPU measurements](reports/package-story-cpu-2026-12-11.md) · [Direct dependencies and callers](reports/package-map-2026-12-11.md) |
+| Follow a frame to the encoder | [GPU work by package and video conversion measurements](reports/package-story-gpu-2026-12-11.md) |
 | Build on the canvas | [Canvas primitives](docs/canvas-primitives.md), field by field |
 | Pick up a task | [Issues](https://github.com/windoliver/deepbuild/issues): each links the sections and fields it builds |
 | Work here with an agent | [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) |

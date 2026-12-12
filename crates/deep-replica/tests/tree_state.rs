@@ -94,6 +94,23 @@ fn with_id<'a>(snapshot: &'a Value, prefix: &str) -> Vec<&'a Value> {
         .collect()
 }
 
+const TALL_ENOUGH_FOR_EVERY_ROW: [u32; 2] = [1512, 3000];
+
+fn rows_of<'a>(snapshot: &'a Value, prefix: &str) -> Vec<&'a Value> {
+    with_id(snapshot, prefix)
+        .into_iter()
+        .filter(|n| !n["id"].as_str().unwrap_or_default()[prefix.len()..].contains(':'))
+        .collect()
+}
+
+fn slot_of<'a>(snapshot: &'a Value, row: &Value, slot: &str) -> &'a Value {
+    let id = format!("{}:{slot}", row["id"].as_str().unwrap_or_default());
+    with_id(snapshot, &id)
+        .into_iter()
+        .find(|n| n["id"] == id.as_str())
+        .unwrap_or_else(|| panic!("the tree holds {id}"))
+}
+
 /// The word on every surface and its status-map entry, from the design's States people see.
 const ENTRIES: [(&str, &str); 11] = [
     ("queued", "idle"),
@@ -111,8 +128,12 @@ const ENTRIES: [(&str, &str); 11] = [
 
 #[test]
 fn a_state_is_read_as_its_status_map_entry() {
-    let snapshot = Drive::launch("value", json!({"from": "fixture"})).see();
-    let rows = with_id(&snapshot, "session:");
+    let snapshot = Drive::launch(
+        "value",
+        json!({"from": "fixture", "size": TALL_ENOUGH_FOR_EVERY_ROW}),
+    )
+    .see();
+    let rows = rows_of(&snapshot, "session:");
     assert!(!rows.is_empty(), "the sidebar has session rows");
     for row in rows {
         let name = row["name"].as_str().unwrap_or_default();
@@ -128,28 +149,37 @@ fn a_state_is_read_as_its_status_map_entry() {
             "the row {name} is valued by its state's entry"
         );
     }
-    let asks = with_id(&snapshot, "ask:");
+    let asks = rows_of(&snapshot, "ask:");
     assert!(!asks.is_empty(), "Needs you has rows");
     for ask in asks {
-        assert_eq!(ask["value"], "needs_you", "{ask}");
+        assert_eq!(
+            slot_of(&snapshot, ask, "mark")["value"],
+            "needs_you",
+            "{ask}"
+        );
     }
 }
 
 #[test]
 fn the_snapshot_holds_the_menu_bar_title_and_the_ringed_row_as_focus() {
-    let mut drive = Drive::launch("focus", json!({"from": "fixture"}));
+    let mut drive = Drive::launch(
+        "focus",
+        json!({"from": "fixture", "size": TALL_ENOUGH_FOR_EVERY_ROW}),
+    );
     let before = drive.see();
     assert_eq!(
         before["menu_bar"]["title"],
-        format!("{} asks need you", with_id(&before, "ask:").len()),
+        format!("{} asks need you", rows_of(&before, "ask:").len()),
         "the menu bar counts the asks Needs you lists, in #1455's sentence"
     );
-    assert_eq!(
-        before["focus"],
-        Value::Null,
-        "nothing holds the keyboard at launch"
+    assert!(
+        before["focus"]
+            .as_str()
+            .is_some_and(|focus| focus.starts_with("card-")),
+        "at launch the first ask's card holds the keyboard, not {}",
+        before["focus"]
     );
-    let second = with_id(&before, "session:")[1]["id"]
+    let second = rows_of(&before, "session:")[1]["id"]
         .as_str()
         .unwrap()
         .to_owned();

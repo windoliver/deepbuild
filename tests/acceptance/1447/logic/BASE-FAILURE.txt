@@ -1,0 +1,36 @@
+The #1447 part L suite run at base commit 850a2d2bf1267211780180b489cc7612e5368b2b ("Merge pull request #5343 …"; no
+implementation of #1447), on macOS 27.2 arm64, a Mac17,10 (rustc 1.99.1, Node 26.14.0, vitest 5.0.5). The base's release
+deep-logic was built just before through the throttle's build grant (`sh scripts/lease cargo build --locked --release
+--bin deep-logic`, 6 min 15 s cold) into a scratchpad target, so the run's own build of it was a no-op:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<scratchpad>/blind-l/target NO_COLOR=1 CARGO_INCREMENTAL=0 \
+    CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1447/logic \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The first request got no test grant in 60 minutes ("INCONCLUSIVE no grant: no test grant came within 60 min", exit 3)
+and ran nothing; the second, the same command, got one.
+
+Run: 6 of 6 tests fail, each at an assertion because the surface is absent, none in the harness, none BLOCKED or
+INCONCLUSIVE, none passing (Duration 289.34 s, most of it #533's WAT assembler built cold in the first file):
+
+- ac6-match.test.ts (#1447.f4c2b0fa), 2 tests.
+  - The two-player piece is refused at check and at open, but not for the rule: both answer
+    {"ok":false,"code":"bad_input","what":"sky: shape is scalar, vec, layout or series","source":"sky"}, so the judge
+    fails: "check doesn't refuse the match's piece with logic_refused", "check's refusal doesn't name the item painter",
+    "check's refusals hold none with rule live naming the template sky", and the same three for open.
+  - The planted twin: "deep-logic --planted live_in_match_admitted exits 0 (no signal); stdout:
+    {"ok":false,"code":"bad_input"}; expected 2 to be +0": the base has no such planted name.
+- ac7-imports.test.ts (#1447.a23d774d), 2 tests.
+  - "check admits the item that asks gen.ask@1 and imports nothing: {"ok":false,"code":"bad_input","what":"sky: shape is
+    scalar, vec, layout or series","source":"sky"}: expected false to be true". The net.fetch half isn't reached.
+  - The gen.ask@1.query import: the same bad_input reply, so "check doesn't refuse the program importing
+    gen.ask@1.query with the subset check's subset_refused", "the refusal doesn't name the item painter", "no refusal
+    with rule import names gen.ask@1.query".
+- ac9-budgets.test.ts (#1447.ed4c980c), 2 tests, both at the gate before the merge base is built: "the change's
+  deep-logic opens a piece with a live block and an image slot, so this run compares the change with the merge base:
+  {"ok":false,"code":"bad_input","what":"sky: shape is scalar, vec, layout or series","source":"sky"}: expected false to
+  be true". Nothing was timed.
+
+Before this run the merge-base path of ac9 was checked once by a probe (README: Harness checks at the base): the
+reference 27723e6bd2f6 exported and built in release, and the 600-step play of the piece with no live block gave equal
+step hashes, arrays, deep hashes and tracks in both builds.

@@ -1298,10 +1298,10 @@ dependencies = [
  "deep-fonts",
  "deep-hdr",
  "deep-text",
- "png",
  "serde_json",
  "sha2",
  "vello_cpu",
+ "zune-inflate",
 ]
 
 [[package]]
@@ -7494,7 +7494,3 @@ dependencies = [
  "syn 3.0.9",
  "winnow",
 ]
-
-[[patch.unused]]
-name = "fontdb"
-version = "0.23.0"
