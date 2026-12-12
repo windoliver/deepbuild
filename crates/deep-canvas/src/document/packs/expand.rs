@@ -236,9 +236,12 @@ pub(super) fn expand_one(
         match expr.eval_in(&env, spent) {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
-                let refused: BTreeSet<String> = (what == UNMAPPED)
-                    .then(|| expr.names())
-                    .unwrap_or_default()
+                let reads = if what == UNMAPPED {
+                    expr.names()
+                } else {
+                    Default::default()
+                };
+                let refused: BTreeSet<String> = reads
                     .into_iter()
                     .filter(|n| recipe.inputs.contains_key(n))
                     .collect();

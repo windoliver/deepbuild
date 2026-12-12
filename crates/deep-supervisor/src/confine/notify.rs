@@ -406,7 +406,7 @@ fn bind_unix(v: &mut Server<'_>, a: &libc::sockaddr_storage, len: libc::socklen_
     }
     let max_sun = u.sun_path.len();
     let n = plen.min(max_sun);
-    let raw = unsafe { std::slice::from_raw_parts(u.sun_path.as_ptr() as *const u8, n) };
+    let raw = unsafe { std::slice::from_raw_parts(u.sun_path.as_ptr().cast::<u8>(), n) };
     let nul = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
     let path = String::from_utf8_lossy(&raw[..nul]).into_owned();
     let (dir_str, name) = match path.rfind('/') {
@@ -487,7 +487,7 @@ fn bind_unix(v: &mut Server<'_>, a: &libc::sockaddr_storage, len: libc::socklen_
     unsafe {
         ptr::copy_nonoverlapping(
             name.as_ptr(),
-            mine.sun_path.as_mut_ptr() as *mut u8,
+            mine.sun_path.as_mut_ptr().cast::<u8>(),
             name.len(),
         );
     }
@@ -605,7 +605,7 @@ fn handle_socket_call(v: &mut Server<'_>, is_bind: bool) {
             return;
         }
         let n = plen.min(u.sun_path.len());
-        let raw = unsafe { std::slice::from_raw_parts(u.sun_path.as_ptr() as *const u8, n) };
+        let raw = unsafe { std::slice::from_raw_parts(u.sun_path.as_ptr().cast::<u8>(), n) };
         let nul = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
         let path = String::from_utf8_lossy(&raw[..nul]).into_owned();
         let (real, pathfd) = match locate(tid, libc::AT_FDCWD, &path, false, false, true) {
@@ -641,7 +641,7 @@ fn handle_socket_call(v: &mut Server<'_>, is_bind: bool) {
         unsafe {
             ptr::copy_nonoverlapping(
                 via.as_ptr(),
-                mine.sun_path.as_mut_ptr() as *mut u8,
+                mine.sun_path.as_mut_ptr().cast::<u8>(),
                 via.len().min(mine.sun_path.len() - 1),
             );
         }

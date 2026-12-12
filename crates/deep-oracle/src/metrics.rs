@@ -173,7 +173,12 @@ pub fn iou(a: &[bool], b: &[bool]) -> f64 {
 }
 
 pub fn lowest_item_iou(oracle: &[u32], ours: &[u32]) -> f64 {
-    let mut ids: Vec<u32> = oracle.iter().chain(ours).copied().filter(|v| *v != 0).collect();
+    let mut ids: Vec<u32> = oracle
+        .iter()
+        .chain(ours)
+        .copied()
+        .filter(|v| *v != 0)
+        .collect();
     ids.sort_unstable();
     ids.dedup();
     ids.iter()
