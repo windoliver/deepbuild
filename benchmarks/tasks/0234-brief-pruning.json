@@ -1,0 +1,11 @@
+{
+  "id": "brief-pruning",
+  "command": ["node", "benchmarks/brief-pruning.mjs"],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "broken96": 1
+  },
+  "initialReason": "Issue #5437 adds this task, so the window has no previous task to pair with it. The target judge runs briefOf on both prepared checkouts for broken and valid chains of 24, 48, 96 and 192 tasks, alternating which side goes first. Each of 20 samples per side runs after a warm-up in its own process and reports call time and peak RSS. The broken 96-task median must fall on introduction. If the order of the pair changes the timing verdict, it is inconclusive. Subsequent comparisons use the design's 50% margin.",
+  "criteria": ["#5437.9d9d13e6", "#5437.ebb0ddf9"]
+}
