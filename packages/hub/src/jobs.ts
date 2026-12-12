@@ -775,16 +775,16 @@ export class Jobs {
     const manifest = await this.d.keep(new TextEncoder().encode(JSON.stringify({ candidates: listed })), `job:${kind}/${tool}#pick`);
     const prompt = typeof params.prompt === 'string' ? ` for the prompt ${JSON.stringify(params.prompt)}` : '';
     const option = (c: string) => ({ id: c, label: `Candidate ${c.slice(1)}`, decision: 'none' });
-    const raise = (options: Obj[], ref: string) => this.d.raise('job.pick', {
-      kind: 'taste', may_answer: 'verified_channel', question: `Which of the ${listed.length} candidates ${tool} made for ${kind}${prompt} do you keep? Each is listed by hash in the evidence store's ${manifest}; the one you pick is the result from now on.`,
+    const raise = (options: Obj[], ref: string, question: string) => this.d.raise('job.pick', {
+      kind: 'taste', may_answer: 'verified_channel', question,
       options, recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: options[0]!.id, provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(`pick ${key}${ref}`)), pinned_to: { kind: 'evidence', ref: manifest },
     });
     if (this.d.plant === 'gen-asks-per-candidate') {
       const asks: string[] = [];
-      for (const l of listed) asks.push(await raise([option(l.candidate), { id: 'skip', label: 'Not this one', decision: 'none' }], ` ${l.candidate}`));
+      for (const l of listed) asks.push(await raise([option(l.candidate), { id: 'skip', label: 'Not this one', decision: 'none' }], ` ${l.candidate}`, `Do you keep candidate ${l.candidate} that ${tool} made for ${kind}${prompt}? Its outputs are listed by hash in the evidence store's ${manifest}.`));
       return asks[0]!;
     }
-    return raise(listed.map((l) => option(l.candidate)), '');
+    return raise(listed.map((l) => option(l.candidate)), '', `Which of the ${listed.length} candidates ${tool} made for ${kind}${prompt} do you keep? Each is listed by hash in the evidence store's ${manifest}; the one you pick is the result from now on.`);
   }
   /**
    * The key: the tool's name@version, the canonical params and each input's hash, and an open model's weight files by

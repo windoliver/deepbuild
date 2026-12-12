@@ -99,7 +99,7 @@ fn js_number(f: f64) -> String {
 }
 
 /// A request's key, as the hub computes it; `many` names the inputs its kind declares as lists.
-fn key(request: &Value, many: &[&str]) -> String {
+fn key(request: &Value, many: &[&str], pin: Option<&Value>) -> String {
     let mut inputs = Map::new();
     for n in many {
         inputs.insert((*n).to_string(), json!([]));
@@ -115,11 +115,13 @@ fn key(request: &Value, many: &[&str]) -> String {
             }
         }
     }
+    let mut parts = json!({"kind": request["kind"], "tool": request["tool"], "params": request["params"], "inputs": inputs});
+    if let Some(receipt) = pin {
+        parts["triple"] = receipt["triple"].clone();
+        parts["build"] = receipt["build"].clone();
+    }
     let mut text = String::new();
-    canonical(
-        &json!({"kind": request["kind"], "tool": request["tool"], "params": request["params"], "inputs": inputs}),
-        &mut text,
-    );
+    canonical(&parts, &mut text);
     evidence::sha256_hex(text.as_bytes())
 }
 
@@ -206,7 +208,7 @@ impl Hub<'_> {
         output: &str,
         material: Option<&str>,
         whose: &str,
-    ) -> Result<(String, Value, String), Value> {
+    ) -> Result<(String, Value, String, &'static [&'static str]), Value> {
         if let Some(rest) = job.strip_prefix("foley.") {
             let job = match (rest.split_once('.'), material) {
                 (Some(_), _) => job.to_string(),
@@ -218,8 +220,8 @@ impl Hub<'_> {
                 }
             };
             let request = self.foley_request(d, &job)?;
-            let k = key(&request, &[]);
-            return Ok((job, request, k));
+            let k = key(&request, &[], None);
+            return Ok((job, request, k, &[]));
         }
         if d.pointer(&format!("/items/{job}/kind"))
             .and_then(Value::as_str)
@@ -233,8 +235,8 @@ impl Hub<'_> {
                     plan
                 });
             };
-            let k = key(&request, &["samples"]);
-            return Ok((job.to_string(), request, k));
+            let k = key(&request, &["samples"], None);
+            return Ok((job.to_string(), request, k, &["samples"]));
         }
         Err(bad(format!(
             "{whose}: generator job {job} is no foley preset (foley.<material>.<action>, foley.<action>) or score item"
@@ -242,10 +244,19 @@ impl Hub<'_> {
     }
 
     /// The outputs of the done run of `key` among the scenario's `jobs`, `{name → sha256}`.
-    fn outputs_of(&self, key: &str) -> Option<BTreeMap<String, String>> {
+    fn outputs_of(
+        &self,
+        k: &str,
+        request: &Value,
+        many: &[&str],
+    ) -> Option<BTreeMap<String, String>> {
         let run = self.scenario.jobs.iter().find(|r| {
+            let receipt = &r["receipt"];
+            let pinned = receipt["triple"].is_string() && receipt["build"].is_string();
             r.get("status").and_then(Value::as_str) == Some("done")
-                && r.pointer("/receipt/key").and_then(Value::as_str) == Some(key)
+                && receipt["key"].as_str().is_some_and(|got| {
+                    got == k || (pinned && got == key(request, many, Some(receipt)))
+                })
         })?;
         Some(
             run.get("outputs")?
@@ -268,8 +279,8 @@ impl Hub<'_> {
         if let Some(entry) = generated_entry(d, job) {
             return self.generated_assets(d, job, entry, whose);
         }
-        let (job, request, k) = self.request_of(d, job, output, material, whose)?;
-        match self.outputs_of(&k) {
+        let (job, request, k, many) = self.request_of(d, job, output, material, whose)?;
+        match self.outputs_of(&k, &request, many) {
             // A score's job renders one stem, kept as its output `stem`, which the source names.
             Some(mut outputs) if request["kind"] == crate::mixdown::score_plan::KIND => {
                 let stem = outputs.remove("stem").unwrap_or_default();
