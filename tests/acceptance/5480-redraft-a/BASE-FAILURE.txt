@@ -1,0 +1,24 @@
+Base: 74c91e49ce8393c83b0788c52a074dc4849f3146 plus the first draft's suite (tests/acceptance/5480/), built in this
+checkout's own target/ (deep-show, deep-logic, deep-hook) and packages/*/dist. <worktree> is this checkout. One run
+under node scripts/throttle.mjs test --wait 60:
+
+  npx vitest run --root tests/acceptance/5480-redraft-a --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Tests 2 failed (2), 19.1 s.
+
+#5480.1fe10cc1, the live piece played in the app while the model holds its own ask: FAIL (15.1 s)
+  It fails before Play, at `deep show`:
+  BLOCKED: deep show didn't present the live piece (exit 1, outcome refused):
+    logic_refused at items/painter/params: the logic module refuses this logic item
+      [{"rule":"field","what":"logic@1 has no field images","field":"images"}];
+    unknown_field at items/painter/params/images: logic@1.0 does not define `images` "";
+    unknown_field at items/painter/params/live: logic@1.0 does not define `live` ""
+
+  The app can't show the first draft's live piece at the base, so no play reaches its ask of step 30, no hold starts
+  and no step is counted. The hold-and-count steps are unproven against the base.
+
+#5480.1fe10cc1 twin live-app-ask-waits: FAIL (0.9 s)
+  live-app-ask-waits: a failure matches /a step waited on the model$/; the failures were:
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=live-app-ask-waits: <worktree>/packages/hub/dist/plant.js:182
+    throw Error(`DEEP_HUB_PLANT=${value} names no planted program`)
+  The base lists no such plant, so the world can't start, and the twin's test fails, never passes.
