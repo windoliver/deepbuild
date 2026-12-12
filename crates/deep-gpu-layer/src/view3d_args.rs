@@ -25,6 +25,7 @@ pub(crate) struct Args {
     pub(crate) selection: Vec<String>,
     pub(crate) from: u64,
     pub(crate) timings: bool,
+    pub(crate) trail: bool,
     pub(crate) size: [u32; 2],
     pub(crate) frames: u64,
     pub(crate) fps: u64,
@@ -60,6 +61,7 @@ pub(crate) struct Args {
     pub(crate) states: BTreeMap<String, String>,
     pub(crate) cold: bool,
     pub(crate) theme: String,
+    pub(crate) drawn_in: &'static str,
     pub(crate) status: Option<Status>,
     pub(crate) surface: Surface,
     pub(crate) packs: Vec<(Option<String>, PathBuf)>,
@@ -517,6 +519,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .collect(),
         from: call["from"].as_u64().unwrap_or(0),
         timings: call["timings"].as_bool().unwrap_or(false),
+        trail: call["trail"].as_bool().unwrap_or(false),
         size,
         frames,
         fps,
@@ -588,6 +591,11 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .map_or(3, |m| m.min(64) as i64),
         cutaway: call.get("cutaway").filter(|c| !c.is_null()).cloned(),
         states,
+        drawn_in: if theme == "dark" && planted != Some(Planted::StatusColorsInDark) {
+            "dark"
+        } else {
+            "light"
+        },
         theme,
         status,
         cold: call["cold"].as_bool().unwrap_or(false),

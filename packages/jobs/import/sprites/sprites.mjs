@@ -1,0 +1,121 @@
+import { createHash } from 'node:crypto';
+import { refusal } from './ase.mjs';
+import { clipsOf, framesOf } from './frames.mjs';
+import { encodePng } from './png.mjs';
+
+const PLANT = process.env.DEEP_516_PLANT;
+const COLUMNS = 16;
+const MOST_FRAMES = 255;
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const rational = (p, q) => {
+  const d = gcd(p, q);
+  return q / d === 1 ? `${p / d}` : `${p / d}/${q / d}`;
+};
+const itemId = (name, taken) => {
+  const base = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+|-+$/g, '') || 'clip';
+  let n = 0;
+  while (taken.has(n ? `${base}-${n}` : base)) n += 1;
+  return n ? `${base}-${n}` : base;
+};
+const column = (dtype, values) => {
+  const size = { i32: 4, u16: 2, u8: 1 }[dtype];
+  const b = Buffer.alloc(size * values.length);
+  values.forEach((v, i) => (dtype === 'i32' ? b.writeInt32LE(v, i * 4) : dtype === 'u16' ? b.writeUInt16LE(v, i * 2) : b.writeUInt8(v, i)));
+  return { dtype, len: values.length, data: b.toString('base64') };
+};
+
+function cellsOf(name, clip) {
+  const step = clip.reduce((g, f) => gcd(g, f.ms), 0);
+  const cells = clip.flatMap((f) => Array(f.ms / step).fill(f.frame));
+  if (cells.length > MOST_FRAMES) throw refusal('clip_long', `the clip ${JSON.stringify(name)} shows frames of ${clip.map((f) => f.ms).join(', ')} ms, which at one rate of ${rational(1000, step)} a second need ${cells.length} atlas cells, past the ${MOST_FRAMES} a row's frames hold`, { clip: name, cells: cells.length });
+  return { cells, rate: rational(1000, step) };
+}
+
+function atlasOf(frames, played) {
+  const [w, h] = [frames[0].width, frames[0].height];
+  const cells = played.flatMap((p) => p.cells);
+  const columns = Math.min(cells.length, COLUMNS);
+  const width = columns * w;
+  const data = new Uint8Array(width * Math.ceil(cells.length / columns) * h * 4);
+  cells.forEach((f, k) => {
+    const [x, y] = [(k % columns) * w, Math.floor(k / columns) * h];
+    for (let row = 0; row < h; row += 1) data.set(frames[f].data.subarray(row * w * 4, (row + 1) * w * 4), ((y + row) * width + x) * 4);
+  });
+  return encodePng({ width, height: data.length / (width * 4), data });
+}
+
+function fragmentOf(frames, clips, played, sha) {
+  const [w, h] = [frames[0].width, frames[0].height];
+  const items = {};
+  const taken = new Set();
+  let tile = 0;
+  Object.keys(clips).forEach((name, k) => {
+    const { cells, rate } = played[k];
+    const id = itemId(name, taken);
+    taken.add(id);
+    items[id] = {
+      id, kind: 'marks@1', layer: 'main', name, order: `a${k}`, at: { pos: [k * w + w / 2, h / 2, 0] },
+      params: {
+        mark: 'image', n: 1,
+        atlas: { asset: sha, cell: [w, h], margin: [0, 0], separation: [0, 0] },
+        grid: { shape: 'square', cell: [w, h] },
+        columns: {
+          cx: column('i32', [0]), cy: column('i32', [0]), tile: column('u16', [tile]), flip: column('u8', [0]),
+          ...(cells.length > 1 && { frames: column('u8', [cells.length]), frame_rate: { dtype: 'str', len: 1, data: [rate] } }),
+        },
+      },
+    };
+    tile += cells.length;
+  });
+  const names = Object.keys(clips).join(', ');
+  return {
+    format: 1, id: 'sprites', profile: 'figure', title: `Sprite clips ${names}`,
+    description: `The clips ${names} of a ${w} x ${h} sprite, each a flipbook of its frames for their durations.`,
+    items,
+    size: [Object.keys(clips).length * w, h], budget: { class: 'figure' }, layers: { main: { writer: 'import', title: 'Sprite import', order: 'a0' } },
+    assets: { [sha]: { sha256: sha, license: 'NOASSERTION' } },
+  };
+}
+
+export function importSprites(params, file, image) {
+  const { frames, tags, layers } = framesOf(params, file, image, PLANT === 'drops_trim_offsets');
+  if (!tags.length) throw refusal('tags_missing', 'the file tags no frames, so it holds no clip; tag each run of frames that plays as one');
+  const clips = clipsOf(tags, frames, layers);
+  const played = Object.entries(clips).map(([name, clip]) => cellsOf(name, clip));
+  const atlas = atlasOf(frames, played);
+  const sha = createHash('sha256').update(atlas).digest('hex');
+  return {
+    ...Object.fromEntries(frames.map((f, k) => [`frame.${k}`, encodePng(f)])),
+    clips: Buffer.from(JSON.stringify(clips), 'utf8'),
+    atlas,
+    fragment: Buffer.from(JSON.stringify(fragmentOf(frames, clips, played, sha)), 'utf8'),
+  };
+}
+
+function answer(line) {
+  const { params, inputs } = JSON.parse(line);
+  const bytes = (b64) => (b64 === undefined ? undefined : Buffer.from(String(b64), 'base64'));
+  try {
+    const out = importSprites(params ?? {}, bytes(inputs?.file) ?? Buffer.alloc(0), bytes([inputs?.image].flat()[0]));
+    return `${JSON.stringify({ outputs: Object.fromEntries(Object.entries(out).map(([n, b]) => [n, b.toString('base64')])) })}\n`;
+  } catch (e) {
+    return `${JSON.stringify({ refused: e.refusal ? `${e.refusal.code}: ${e.message}` : `sprite_unreadable: ${e.message}` })}\n`;
+  }
+}
+
+if (import.meta.main) {
+  let held = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    held += chunk;
+    for (let i = held.indexOf('\n'); i >= 0; i = held.indexOf('\n')) {
+      const line = held.slice(0, i);
+      held = held.slice(i + 1);
+      if (line.trim()) process.stdout.write(answer(line));
+    }
+  });
+  process.stdin.on('end', () => {
+    if (held.trim()) process.stdout.write(answer(held));
+  });
+}

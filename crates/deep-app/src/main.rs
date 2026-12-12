@@ -55,7 +55,7 @@
 use deep_fonts as _;
 use std::{path::PathBuf, time::Instant};
 
-use deep_app::{commands::Palette, init, menu_bar_line, mount_panel, show::CanvasPanel, views};
+use deep_app::{commands::Palette, init, mount_panel, show::CanvasPanel, views};
 use deep_shell::ui::*;
 
 // The probes that stay (#1457): each a flag the suites run as `target/debug/deep-app --flag`, in a file of its own.
@@ -86,6 +86,8 @@ mod hdr;
 #[cfg(target_os = "macos")]
 #[path = "probes/notification_center.rs"]
 mod notification_center;
+#[path = "probes/screenshot.rs"]
+mod screenshot;
 #[cfg(not(target_os = "macos"))]
 #[path = "probes/unsupported.rs"]
 mod unsupported;
@@ -104,6 +106,9 @@ enum Mode {
     CaptureDevices { store: PathBuf },
     ColorCheck { planted: Option<String> },
     CaptureSeam,
+    Screenshot { png: PathBuf, check: bool },
+    NotificationGrant,
+    UpdateFrom { release: PathBuf },
 }
 
 fn main() {
@@ -160,6 +165,20 @@ fn main() {
     let _ = deep_app::actions::MENUS_SET.set(menu_bar::windows_menu);
     if mode == Mode::NotificationCenter {
         notification_center::print();
+        return;
+    }
+    if mode == Mode::NotificationGrant {
+        notification_center::grant();
+        return;
+    }
+    if let Mode::UpdateFrom { release } = &mode {
+        match deep_app::update::from(release) {
+            Ok(line) => println!("{line}"),
+            Err(why) => {
+                eprintln!("deep-app: {why}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     if mode == Mode::HubNeeds {
@@ -258,6 +277,7 @@ fn main() {
     }
     // A `deepbuild://` link the OS hands the app waits for the tick, which can open it (#1460).
     let (links, linked) = std::sync::mpsc::channel::<String>();
+    let shot = matches!(mode, Mode::Screenshot { .. });
     let app = application();
     app.on_open_urls(move |urls| {
         for url in urls {
@@ -276,6 +296,13 @@ fn main() {
         if let Some(path) = std::env::var_os("DEEP_APP_TEST_BOUND") {
             if let Err(why) = deep_app::bound::load(std::path::Path::new(&path)) {
                 eprintln!("deep-app: DEEP_APP_TEST_BOUND: {why}");
+            }
+        }
+        #[cfg(feature = "frame-log")]
+        if let Some(path) = std::env::var_os("DEEP_APP_FRAMES") {
+            if let Err(why) = deep_shell::ui::frame_log::open(std::path::Path::new(&path)) {
+                eprintln!("deep-app: DEEP_APP_FRAMES: {why}");
+                std::process::exit(1);
             }
         }
         let runtime = deep_app::new_runtime().expect("panel runtime");
@@ -298,7 +325,16 @@ fn main() {
                 Default::default()
             };
             // #1808's planted app opens at the opening size, centred, whatever it kept.
-            let (bounds, display_id) = if deep_app::plain::planted("opens-at-opening-size") {
+            let (bounds, display_id) = if shot {
+                let (wide, tall) = screenshot::POINTS;
+                let reference = size(px(wide as f32), px(tall as f32));
+                let centred = Bounds::centered(None, reference, cx).origin;
+                let whole = point(
+                    px(f32::from(centred.x).round()),
+                    px(f32::from(centred.y).round()),
+                );
+                (WindowBounds::Windowed(Bounds::new(whole, reference)), None)
+            } else if deep_app::plain::planted("opens-at-opening-size") {
                 deep_app::frame::opening(&Default::default(), cx)
             } else {
                 deep_app::frame::opening(&kept, cx)
@@ -333,7 +369,7 @@ fn main() {
                     let handle = window.window_handle();
                     deep_app::shown::start(vec![view], handle, &deep_app::hub::address(), cx);
                 }
-                window.on_next_frame(move |_, cx| {
+                window.on_next_frame(move |window, cx| {
                     let ms = started.elapsed().as_secs_f64() * 1000.0;
                     eprintln!("first-frame-ms {ms:.1}");
                     if std::env::var_os("DEEP_APP_EXIT_AFTER_FIRST_FRAME").is_some() {
@@ -346,6 +382,9 @@ fn main() {
                         Mode::CaptureDevices { store } => capture_devices::start(store, cx),
                         #[cfg(target_os = "macos")]
                         Mode::CaptureSeam => capture_seam::start(cx),
+                        Mode::Screenshot { png, check } => {
+                            screenshot::start(png, check, window, cx)
+                        }
                         // The other modes ran before the window opened.
                         _ => {}
                     }
@@ -392,18 +431,22 @@ fn main() {
         // Every window reads the record; only the one app of a user notifies (#994). The planted build shows the spike's
         // made-up count and no record.
         #[cfg(not(feature = "plant-spike-window"))]
-        if mode == Mode::Window {
+        if mode == Mode::Window || shot {
             notifications::start(held, linked, reopen, cx);
         }
         #[cfg(feature = "plant-spike-window")]
         let _ = (held, linked, reopen);
         #[cfg(not(feature = "plant-spike-window"))]
-        menu_bar::show_title(&menu_bar_line());
+        menu_bar::show_title(&deep_app::menu_bar());
         #[cfg(feature = "plant-spike-window")]
-        menu_bar::show_title(&deep_app::menu_bar_title(&deep_app::sessions()));
+        menu_bar::show_title(&deep_app::MenuBar {
+            line: deep_app::menu_bar_title(&deep_app::sessions()),
+            number: Some(deep_app::waiting_count(&deep_app::sessions())),
+            answering: true,
+        });
         let (window, palette) = open_shell(cx);
         #[cfg(not(feature = "plant-spike-window"))]
-        if opens {
+        if opens || shot {
             load_installed(window, palette, cx);
         }
         #[cfg(feature = "plant-spike-window")]
@@ -456,7 +499,31 @@ fn args() -> (Option<PathBuf>, Option<String>, Mode) {
             "--set-up" => mode = Mode::SetUp,
             "--hub-needs" => mode = Mode::HubNeeds,
             "--hub-check" => mode = Mode::HubCheck,
-            "--check-for-updates" => mode = Mode::CheckForUpdates,
+            "--check-for-updates" => {
+                mode = match mode {
+                    Mode::Screenshot { png, .. } => Mode::Screenshot { png, check: true },
+                    _ => Mode::CheckForUpdates,
+                }
+            }
+            "--screenshot" => {
+                let png = PathBuf::from(args.next().expect("--screenshot takes the PNG to write"));
+                let check = match mode {
+                    Mode::Window => false,
+                    Mode::CheckForUpdates => true,
+                    other => panic!(
+                        "--screenshot takes the window or --check-for-updates, not {other:?}"
+                    ),
+                };
+                mode = Mode::Screenshot { png, check };
+            }
+            "--notification-grant" => mode = Mode::NotificationGrant,
+            "--update-from" => {
+                mode = Mode::UpdateFrom {
+                    release: PathBuf::from(
+                        args.next().expect("--update-from takes a release folder"),
+                    ),
+                }
+            }
             "--notification-center" => mode = Mode::NotificationCenter,
             "--capture-bug" => {
                 mode = Mode::CaptureBug {
@@ -604,7 +671,7 @@ mod notifications {
             let (mut begun, mut active) = (false, false);
             let notifies = held.is_some();
             let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let mut shown = deep_app::menu_bar_line();
+            let mut shown = deep_app::menu_bar();
             // The status item's menu: a line per session with its state's word and mark (#1462).
             let mut listed: Vec<String> = Vec::new();
             if notifies {
@@ -711,16 +778,20 @@ mod notifications {
                     // What the reader applied reaches the views that observe it, and marks their windows dirty (#1546).
                     record::sync(cx);
                     // What the app can reach, the hub's age and setup draw beside the record, and move the count's line.
-                    let line = deep_app::menu_bar_line();
-                    if (reached || line != shown) && !stopped {
+                    let bar = deep_app::menu_bar();
+                    if (reached || bar != shown) && !stopped {
                         record::notify_views(cx);
-                        super::menu_bar::show_title(&line);
-                        shown = line;
+                        super::menu_bar::show_title(&bar);
+                        shown = bar.clone();
                     }
-                    let lines = record::with_view(|view| {
-                        deep_app::states::menu(&view.table(), deep_app::views::now())
-                    })
-                    .unwrap_or_default();
+                    let lines = if bar.answering {
+                        record::with_view(|view| {
+                            deep_app::states::menu(&view.table(), deep_app::views::now())
+                        })
+                        .unwrap_or_default()
+                    } else {
+                        vec![bar.line]
+                    };
                     if lines != listed {
                         super::menu_bar::show_menu(&lines);
                         listed = lines;
@@ -822,20 +893,33 @@ mod menu_bar {
         sel, AllocAnyThread as _, MainThreadMarker, MainThreadOnly,
     };
     use objc2_app_kit::{
-        NSApplication, NSBitmapImageRep, NSCellImagePosition, NSImage, NSMenu, NSMenuDelegate,
-        NSMenuItem, NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+        NSAccessibility, NSApplication, NSBitmapImageRep, NSCellImagePosition, NSImage, NSMenu,
+        NSMenuDelegate, NSMenuItem, NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
     };
-    use objc2_foundation::{NSData, NSObjectProtocol, NSSize, NSString};
+    use objc2_foundation::{ns_string, NSData, NSObjectProtocol, NSSize, NSString};
     use std::sync::{mpsc::Sender, OnceLock};
 
     thread_local! {
         /// The count's one status item, kept for the life of the process.
-        static ITEM: Retained<NSStatusItem> =
-            NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
+        static ITEM: Retained<NSStatusItem> = {
+            if deep_app::plain::planted("menu-bar-stores-position") {
+                stores_position();
+            }
+            NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength)
+        };
         static DOORS: Retained<Doors> = Doors::new(MainThreadMarker::new().expect("the main thread"));
     }
 
     static KNOCKS: OnceLock<Sender<Door>> = OnceLock::new();
+
+    fn stores_position() {
+        let Some(defaults) = AnyClass::get(c"NSUserDefaults") else {
+            return;
+        };
+        let defaults: Retained<AnyObject> = unsafe { msg_send![defaults, standardUserDefaults] };
+        let key = ns_string!("NSStatusItem Preferred Position Item-0");
+        let _: () = unsafe { msg_send![&*defaults, setDouble: 0.0f64, forKey: key] };
+    }
 
     fn knock(door: Door) {
         if let Some(knocks) = KNOCKS.get() {
@@ -928,8 +1012,8 @@ mod menu_bar {
         unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(image.as_deref()) };
     }
 
-    /// gpui-kit has no menu-bar item, so the count is one `NSStatusItem`, with the template mark before the count.
-    pub fn show_title(title: &str) {
+    /// gpui-kit has no menu-bar item, so the count is one `NSStatusItem`: the mark and the number, the sentence its name.
+    pub fn show_title(bar: &deep_app::MenuBar) {
         let mtm = MainThreadMarker::new().expect("the menu bar is set from the main thread");
         ITEM.with(|item| {
             if let Some(button) = item.button(mtm) {
@@ -939,7 +1023,11 @@ mod menu_bar {
                         button.setImagePosition(NSCellImagePosition::ImageLeading);
                     }
                 }
-                button.setTitle(&NSString::from_str(title));
+                let line = NSString::from_str(&bar.line);
+                button.setTitle(&NSString::from_str(&bar.drawn()));
+                button.setAccessibilityTitle(Some(&line));
+                button.setToolTip(Some(&line));
+                button.setAppearsDisabled(!bar.answering);
             }
         });
     }
@@ -1004,7 +1092,7 @@ mod menu_bar;
 mod menu_bar {
     pub fn listen(_: std::sync::mpsc::Sender<deep_app::open::Door>) {}
     pub fn set_dock_icon() {}
-    pub fn show_title(_: &str) {}
+    pub fn show_title(_: &deep_app::MenuBar) {}
     pub fn show_menu(_: &[String]) {}
     pub fn app_active() -> bool {
         false

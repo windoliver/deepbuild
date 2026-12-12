@@ -1,0 +1,7 @@
+Base 1c55869618feab0f3be243530e77e1e0ed6185f5.
+
+NOT RUN: no twin has been laid and run. vitest could not start (see BASE-FAILURE.txt), and this job does not see the change, so there is no right program to lay a twin over.
+
+Checked: each twin's find lines match exactly once in the base file it names.
+- #3935.05130f82 suite-46-refuses-mac17-10: tests/acceptance/46/helpers.ts, right after the machine is read, returns `not a reference Mac` for a Mac17,10. Both reference-mac tests must fail on it: suite 46 skips the Mac17,10.
+- #3935.05130f82 suite-29-reads-only-lowpowermode: tests/acceptance/29/helpers.ts, right after the machine is read, reports Low Power Mode unknown when pmset -g prints no lowpowermode line, as a Mac17,10 on macOS 26 prints powermode instead. The second reference-mac test must fail on it (suite 29 skips); the first passes, since that reason is not `not a reference Mac`.

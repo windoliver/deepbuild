@@ -130,12 +130,13 @@ impl Draw {
         viewed: Option<&deep_canvas::camera::Pose>,
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
+        let shown = p.shown();
         let posed = viewed.map(|pose| {
-            let mut doc = p.document().clone();
+            let mut doc = shown.clone().into_owned();
             deep_canvas_scene3d::follow::posed(&mut doc, pose);
             doc
         });
-        let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(p.document()), px)?;
+        let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(&shown), px)?;
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
             if let Some(t) = maps.get(&map).or_else(|| maps.get(&of.sha)) {

@@ -1,0 +1,54 @@
+Base 850a2d2bf1, Dec 11, one run on macOS arm64 after scripts/lease npm ci --no-audit --no-fund, the test grant taken in the wait:
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/2376 --testTimeout=600000 --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2376-476282/<worktree>/tests/acceptance/2376
+ Test Files  6 failed (6)
+      Tests  15 failed (15)
+   Duration  6.49s
+
+Every test fails, none passes, each for the expected reason: the base has no palette tool, and neither pixel.grid nor
+sprite.procedural takes a palette asset's ID; the sprite import (#516) and sprite.rows (#2372) aren't built. The run
+covered both commits' files; ac4-sprite-import-and-rows.test.ts lands in the second.
+
+FAIL ac1-forms.test.ts > AC1 #2376.5d19209c the 16-color .gpl, .hex, .pal and 772-byte .act with count 16 import to one palette asset hash, and the .png strip of the same colors in order gives that hash too
+  AssertionError: the tool packages/jobs/import/palette/palette.mjs exists: expected false to be true
+FAIL ac1-forms.test.ts > AC1 #2376.5d19209c planted act_reads_bgr gives the .act import another hash than the .gpl's, and the first color it names differing is color 1
+  AssertionError: the tool packages/jobs/import/palette/palette.mjs exists: expected false to be true
+
+FAIL ac2-sprite.test.ts > AC2 #2376.fe9bd30a palette {sprite} on the 4-frame walk gives its 9 colors in first-seen order by frame, then row, then column
+  AssertionError: the tool packages/jobs/import/palette/palette.mjs exists: expected false to be true
+FAIL ac2-sprite.test.ts > AC2 #2376.fe9bd30a palette {sprite} on a picture of 5,000 colors is refused with palette.too_many naming 5,000 and 256, and stores nothing
+  AssertionError: the same
+FAIL ac2-sprite.test.ts > AC2 #2376.fe9bd30a planted keeps_first_256 stores a palette asset of 256 colors from the 5,000-color picture where it must refuse
+  AssertionError: the same
+
+FAIL ac3-grid.test.ts > AC3 #2376.9cdfa90e pixel.grid with the walk's palette asset ID passes the walk and fails the walk with one pixel off in frame 3, naming frame 3 and (7, 7), with the report the same 9 colors given as a list give apart from the palette's name
+  AssertionError: the tool packages/jobs/import/palette/palette.mjs exists: expected false to be true
+FAIL ac3-grid.test.ts > AC3 #2376.9cdfa90e planted grid_id_skips_palette passes the walk with one pixel off when the palette is given by ID
+  AssertionError: the same
+
+FAIL ac4-large.test.ts > AC4 #2376.4f81beaf pixel.grid takes the 64-color palette asset by ID and passes a picture holding all 64 colors
+  AssertionError: pixel.grid passes the 64-color picture against the 64-color palette asset: expected [ Array(1) ] to deeply equal []
+  + "threw: palette \"62b31d07bd5af73a4daedb7c73a256beca0f88835e67cf1e93941de4f88f054d\" is no pixel@1 palette; it has dawn16, meadow8, slate32"
+FAIL ac4-large.test.ts > AC4 #2376.4f81beaf sprite.procedural refuses the 64-color palette asset with palette.too_large_to_draw naming 64 and 32, and writes nothing
+  AssertionError: refused with palette.too_large_to_draw naming 64 and 32: expected 'sprite.procedural: palette "62b31d07b…' to match /palette\.too_large_to_draw(?=.*\b64\…/s
+  "sprite.procedural: palette \"62b31d07bd5af73a4daedb7c73a256beca0f88835e67cf1e93941de4f88f054d\" is no pixel@1 palette; it has dawn16, meadow8, slate32"
+FAIL ac4-large.test.ts > AC4 #2376.4f81beaf planted procedural_draws_past_32 draws a sprite in the 64-color palette where it must refuse
+  AssertionError: the planted sprite.procedural isn't refused: expected 'sprite.procedural: palette "62b31d07b…' to be null
+
+FAIL ac4-sprite-import-and-rows.test.ts > AC4 #2376.4f81beaf the sprite import takes the 64-color palette asset by ID and imports a sheet of 8 frames holding all 64 colors, every frame passing pixel.grid by that ID
+  + packages/jobs/import registers no tool matching /^sprites?-import@\d+\.\d+\.\d+$/ for import; it registers lottie-import@1.0.0, urdf-import@1.3.0, table-import@1.0.0, tilemap-import@1.1.0, nrrd-import@1.0.0, vdb-convert@1.0.0
+FAIL ac4-sprite-import-and-rows.test.ts > AC4 #2376.4f81beaf sprite.rows refuses the 64-color palette asset with palette.too_large_to_draw naming 64 and 32, and writes nothing
+  + packages/jobs/asset-tools registers no tool matching /^.+@\d+\.\d+\.\d+$/ for sprite.rows; it registers none
+
+FAIL ac5-entries.test.ts > AC5 #2376.dbc17bca a .gpl listing one color twice imports it once at its first place with duplicates 1, and a .gpl under Channels: RGBA whose first entry has alpha 0 imports without it with transparent 1
+  AssertionError: the tool packages/jobs/import/palette/palette.mjs exists: expected false to be true
+FAIL ac5-entries.test.ts > AC5 #2376.dbc17bca a .hex line of five digits is refused naming line 3, and a .pal whose count line says 16 over 15 colors is refused naming 16 and 15, each storing nothing
+  AssertionError: the same
+FAIL ac5-entries.test.ts > AC5 #2376.dbc17bca planted keeps_doubled_color imports the doubled .gpl with its color at two indices, and pixel.grid by that asset's ID fails with palette.unreadable naming the color
+  AssertionError: the same
+
+Not run here: no test was run against an implementation; every twin's plant is unbuilt, so each twin fails at the base
+for the same missing tool or ID, not yet for its plant. node node_modules/typescript/bin/tsc -p
+tests/acceptance/2376/tsconfig.json passed (exit 0).

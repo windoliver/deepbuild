@@ -1,4 +1,6 @@
+import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
 import { ORDER, erode } from './erode.mjs';
 import { ln } from './maths.mjs';
 import { Refused, readInput } from './plate.mjs';
@@ -90,11 +92,16 @@ async function run(params, from) {
 
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
-const { params, inputs = {} } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+const { params, inputs = {}, out } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 let answer;
 try {
   const wrote = await run(params, inputs.from === undefined ? undefined : Buffer.from(inputs.from, 'base64'));
-  answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, b.toString('base64')])) };
+  if (typeof out === 'string' && process.env.DEEP_5329_PLANT !== 'erode_answers_base64') {
+    for (const [n, b] of Object.entries(wrote)) writeFileSync(join(out, n), b);
+    answer = { files: Object.keys(wrote) };
+  } else {
+    answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, b.toString('base64')])) };
+  }
 } catch (e) {
   if (!(e instanceof Refused)) throw e;
   answer = { refused: `erode: ${e.message}` };

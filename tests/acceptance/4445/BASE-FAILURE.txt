@@ -1,0 +1,324 @@
+Acceptance tests for #4445, run at the base 1c55869618feab0f3be243530e77e1e0ed6185f5 (main) on 2026-12-10, on a shared
+Mac under load, each run under `node scripts/throttle.mjs test --wait 60`, with JAVA=OpenJDK 27 and TLA2TOOLS=tla2tools
+v1.8.0. Builds: npm ci, `scripts/lease npm run build --workspaces`, then `cargo build --locked -p deep-hook` and
+`-p deep-evidence` under scripts/lease with CARGO_TARGET_DIR=<checkout>/target. target/debug/deep-show (the canvas core)
+was not built: every deep_show test is refused before the canvas core is reached at the base.
+
+Result at the base: every criterion test fails at its assertion for the expected reason; the inline planted model passes.
+
+- #4445.2b0a4a05 model.test.ts TLC test: FAIL, formal/tla/AgentToolDiscoverability.tla does not exist.
+- #4445.2b0a4a05 model.test.ts planted model: PASS, TLC finds AcceptsNativeJsonObjects violated (the inline twin).
+- #4445.30c613aa (and #4445.15324ea1) show.test.ts mint test: FAIL, the hub refuses doc null: code required at /params/arguments/doc.
+- #4445.30c613aa show.test.ts dry-run test: FAIL, the same refusal of doc null.
+- #4445.30c613aa show.test.ts legacy test: FAIL, the same refusal of doc null; the legacy string call is held by the twin
+  refuses-string-document, since the base cannot mint the doc it revises.
+- #4445.a7e6f6f3 llms.test.ts llms test: FAIL, resources/list does not name deep://llms.txt.
+- #4445.15324ea1 llms.test.ts composition test: FAIL, reading deep://llms.txt is an MCP error (No resource deep://llms.txt).
+
+Runs, in order. Run 1 had no deep-hook built, so both hub files were BLOCKED (the hub did not start); its model file
+results stand. Run 2, with deep-hook built, ran both hub files: its llms results stand, and its show tests were refused
+for want of target/debug/deep-evidence, so show.test.ts ran again as run 3 once deep-evidence was built.
+
+==== Run 1: tests/acceptance/4445 (model.test.ts results stand) ====
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4445/model.test.ts (2 tests | 1 failed) 1908ms
+   × #4445.2b0a4a05 TLC checks formal/tla/AgentToolDiscoverability.tla with its .cfg and finds 0 violations of CanMintNewDocWithoutPreMint, AcceptsNativeJsonObjects 7ms
+ ❯ tests/acceptance/4445/show.test.ts (3 tests | 3 skipped) 3286ms
+ ❯ tests/acceptance/4445/llms.test.ts (2 tests | 2 skipped) 3225ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4445/llms.test.ts [ tests/acceptance/4445/llms.test.ts ]
+Error: BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+    at deepHook (file://<checkout>/packages/hub/dist/paths.js:283:15)
+    at Object.guard (file://<checkout>/packages/hub/dist/core.js:446:75)
+    at Products.secure (file://<checkout>/packages/hub/dist/products.js:218:36)
+    at Products.open (file://<checkout>/packages/hub/dist/products.js:206:24)
+    at Core.openExecution (file://<checkout>/packages/hub/dist/core.js:919:29)
+    at async Core.init (file://<checkout>/packages/hub/dist/core.js:657:9)
+
+ ❯ startHub tests/acceptance/26/helpers.ts:262:21
+    260|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    261|   });
+    262|   if (!ready) throw Error(`BLOCKED: the hub didn't start${o.plant ? ` …
+       |                     ^
+    263|   return { pid: child.pid!, home, socket: join(rootOf(home), 'hub.sock…
+    264| }
+ ❯ backendSession tests/acceptance/4445/helpers.ts:47:15
+ ❯ tests/acceptance/4445/llms.test.ts:10:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts [ tests/acceptance/4445/show.test.ts ]
+Error: BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+    at deepHook (file://<checkout>/packages/hub/dist/paths.js:283:15)
+    at Object.guard (file://<checkout>/packages/hub/dist/core.js:446:75)
+    at Products.secure (file://<checkout>/packages/hub/dist/products.js:218:36)
+    at Products.open (file://<checkout>/packages/hub/dist/products.js:206:24)
+    at Core.openExecution (file://<checkout>/packages/hub/dist/core.js:919:29)
+    at async Core.init (file://<checkout>/packages/hub/dist/core.js:657:9)
+
+ ❯ startHub tests/acceptance/26/helpers.ts:262:21
+    260|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    261|   });
+    262|   if (!ready) throw Error(`BLOCKED: the hub didn't start${o.plant ? ` …
+       |                     ^
+    263|   return { pid: child.pid!, home, socket: join(rootOf(home), 'hub.sock…
+    264| }
+ ❯ backendSession tests/acceptance/4445/helpers.ts:47:15
+ ❯ tests/acceptance/4445/show.test.ts:9:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4445/model.test.ts > #4445.2b0a4a05 TLC checks formal/tla/AgentToolDiscoverability.tla with its .cfg and finds 0 violations of CanMintNewDocWithoutPreMint, AcceptsNativeJsonObjects
+AssertionError: formal/tla/AgentToolDiscoverability.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4445/model.test.ts:50:62
+     48|   const spec = join(FOLDER, `${MODEL}.tla`);
+     49|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     50|   expect(existsSync(spec), `formal/tla/${MODEL}.tla exists`).toBe(true…
+       |                                                              ^
+     51|   expect(existsSync(cfg), `formal/tla/${MODEL}.cfg exists`).toBe(true);
+     52|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  1 failed | 1 passed | 5 skipped (7)
+   Start at  16:09:11
+   Duration  12.43s (tests 74%, transform 18%, import 7%, setup 1%)
+
+    Isolate  3 workers spawned · ~327ms startup each (spawn + environment, per file)
+             at least ~655ms faster with isolate: false — reuses workers across files instead of one per file
+
+base run exit 1
+
+==== Run 2: show.test.ts and llms.test.ts (llms.test.ts results stand) ====
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4445/show.test.ts (3 tests | 3 failed) 3366ms
+   × #4445.30c613aa #4445.15324ea1 deep_show with doc null and a native JSON object document mints a 26-character doc ID, presents it with no issues, and that doc takes its next native-object revision 102ms
+   × #4445.30c613aa dry_run true returns the schema issues of a document at its field and advances no revision 3ms
+   × #4445.30c613aa a legacy deep_show whose document is one string holding its JSON text still presents, as the minted doc's next revision 3ms
+ ❯ tests/acceptance/4445/llms.test.ts (2 tests | 2 failed) 3827ms
+   × #4445.a7e6f6f3 resources/list lists deep://llms.txt, and reading it in a backend repo returns its spec's exact check names and the happy path deep_status, deep_claim, deep_run in at most 500 tokens 6ms
+   × #4445.15324ea1 deep://llms.txt points at deep://examples/<family> for every starter #4411 lists, and no resource but deep://examples/<family> holds a starter document, each listed once 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4445/llms.test.ts > #4445.a7e6f6f3 resources/list lists deep://llms.txt, and reading it in a backend repo returns its spec's exact check names and the happy path deep_status, deep_claim, deep_run in at most 500 tokens
+AssertionError: resources/list names deep://llms.txt: expected [ Array(13) ] to include 'deep://llms.txt'
+ ❯ tests/acceptance/4445/llms.test.ts:26:50
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/4445/llms.test.ts > #4445.15324ea1 deep://llms.txt points at deep://examples/<family> for every starter #4411 lists, and no resource but deep://examples/<family> holds a starter document, each listed once
+AssertionError: deep://llms.txt reads as text: {"jsonrpc":"2.0","id":"ac4445#4","error":{"code":-32002,"message":"No resource deep://llms.txt; the codes' pages are deep://codes/unlisted_field, deep://codes/required, deep://codes/type, deep://codes/enum, deep://codes/pattern, deep://codes/not_found, deep://codes/unbound, deep://codes/unavailable."}}: expected undefined to deeply equal Any<String>
+
+- Expected:
+Any<String>
+
++ Received:
+undefined
+
+ ❯ llmsText tests/acceptance/4445/llms.test.ts:20:82
+     18| async function llmsText(): Promise<string> {
+     19|   const { text, reply } = await mcp.read(LLMS);
+     20|   expect(text, `${LLMS} reads as text: ${JSON.stringify(reply).slice(0…
+       |                                                                                  ^
+     21|   return text!;
+     22| }
+ ❯ tests/acceptance/4445/llms.test.ts:39:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts > #4445.30c613aa #4445.15324ea1 deep_show with doc null and a native JSON object document mints a 26-character doc ID, presents it with no issues, and that doc takes its next native-object revision
+AssertionError: deep_show with doc null and a native object document presents with no issues: {"code":"unavailable","retryable":true,"remediation":"no deep-evidence is built under <checkout>/target; run cargo build -p deep-evidence first","path":"","actual":"","evidence":[]}: expected { outcome: undefined, …(1) } to deeply equal { outcome: 'presented', issues: [] }
+
+- Expected
++ Received
+
+  {
+-   "issues": [],
+-   "outcome": "presented",
++   "issues": undefined,
++   "outcome": undefined,
+  }
+
+ ❯ presented tests/acceptance/4445/show.test.ts:24:136
+     22| async function presented(args: Line, what: string): Promise<{ doc: unk…
+     23|   const value = await show(args, what);
+     24|   expect({ outcome: value.outcome, issues: value.issues }, `${what} pr…
+       |                                                                                                                                        ^
+     25|   expect(typeof value.rev, `${what} answers the revision it made: ${JS…
+     26|   return { doc: value.doc, rev: Number(value.rev) };
+ ❯ minted tests/acceptance/4445/show.test.ts:30:16
+ ❯ tests/acceptance/4445/show.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts > #4445.30c613aa dry_run true returns the schema issues of a document at its field and advances no revision
+AssertionError: deep_show with doc null and a native object document presents with no issues: {"code":"unavailable","retryable":true,"remediation":"no deep-evidence is built under <checkout>/target; run cargo build -p deep-evidence first","path":"","actual":"","evidence":[]}: expected { outcome: undefined, …(1) } to deeply equal { outcome: 'presented', issues: [] }
+
+- Expected
++ Received
+
+  {
+-   "issues": [],
+-   "outcome": "presented",
++   "issues": undefined,
++   "outcome": undefined,
+  }
+
+ ❯ presented tests/acceptance/4445/show.test.ts:24:136
+     22| async function presented(args: Line, what: string): Promise<{ doc: unk…
+     23|   const value = await show(args, what);
+     24|   expect({ outcome: value.outcome, issues: value.issues }, `${what} pr…
+       |                                                                                                                                        ^
+     25|   expect(typeof value.rev, `${what} answers the revision it made: ${JS…
+     26|   return { doc: value.doc, rev: Number(value.rev) };
+ ❯ minted tests/acceptance/4445/show.test.ts:30:16
+ ❯ tests/acceptance/4445/show.test.ts:42:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts > #4445.30c613aa a legacy deep_show whose document is one string holding its JSON text still presents, as the minted doc's next revision
+AssertionError: deep_show with doc null and a native object document presents with no issues: {"code":"unavailable","retryable":true,"remediation":"no deep-evidence is built under <checkout>/target; run cargo build -p deep-evidence first","path":"","actual":"","evidence":[]}: expected { outcome: undefined, …(1) } to deeply equal { outcome: 'presented', issues: [] }
+
+- Expected
++ Received
+
+  {
+-   "issues": [],
+-   "outcome": "presented",
++   "issues": undefined,
++   "outcome": undefined,
+  }
+
+ ❯ presented tests/acceptance/4445/show.test.ts:24:136
+     22| async function presented(args: Line, what: string): Promise<{ doc: unk…
+     23|   const value = await show(args, what);
+     24|   expect({ outcome: value.outcome, issues: value.issues }, `${what} pr…
+       |                                                                                                                                        ^
+     25|   expect(typeof value.rev, `${what} answers the revision it made: ${JS…
+     26|   return { doc: value.doc, rev: Number(value.rev) };
+ ❯ minted tests/acceptance/4445/show.test.ts:30:16
+ ❯ tests/acceptance/4445/show.test.ts:53:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  16:47:24
+   Duration  9.60s (tests 83%, import 10%, transform 7%)
+
+base run exit 1
+
+==== Run 3: show.test.ts ====
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4445/show.test.ts (3 tests | 3 failed) 1840ms
+   × #4445.30c613aa #4445.15324ea1 deep_show with doc null and a native JSON object document mints a 26-character doc ID, presents it with no issues, and that doc takes its next native-object revision 58ms
+   × #4445.30c613aa dry_run true returns the schema issues of a document at its field and advances no revision 2ms
+   × #4445.30c613aa a legacy deep_show whose document is one string holding its JSON text still presents, as the minted doc's next revision 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts > #4445.30c613aa #4445.15324ea1 deep_show with doc null and a native JSON object document mints a 26-character doc ID, presents it with no issues, and that doc takes its next native-object revision
+AssertionError: deep_show with doc null and a native object document presents with no issues: {"code":"required","retryable":false,"remediation":"Give doc; it is required.","path":"/params/arguments/doc","actual":"null","evidence":[]}: expected { outcome: undefined, …(1) } to deeply equal { outcome: 'presented', issues: [] }
+
+- Expected
++ Received
+
+  {
+-   "issues": [],
+-   "outcome": "presented",
++   "issues": undefined,
++   "outcome": undefined,
+  }
+
+ ❯ presented tests/acceptance/4445/show.test.ts:24:136
+     22| async function presented(args: Line, what: string): Promise<{ doc: unk…
+     23|   const value = await show(args, what);
+     24|   expect({ outcome: value.outcome, issues: value.issues }, `${what} pr…
+       |                                                                                                                                        ^
+     25|   expect(typeof value.rev, `${what} answers the revision it made: ${JS…
+     26|   return { doc: value.doc, rev: Number(value.rev) };
+ ❯ minted tests/acceptance/4445/show.test.ts:30:16
+ ❯ tests/acceptance/4445/show.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts > #4445.30c613aa dry_run true returns the schema issues of a document at its field and advances no revision
+AssertionError: deep_show with doc null and a native object document presents with no issues: {"code":"required","retryable":false,"remediation":"Give doc; it is required.","path":"/params/arguments/doc","actual":"null","evidence":[]}: expected { outcome: undefined, …(1) } to deeply equal { outcome: 'presented', issues: [] }
+
+- Expected
++ Received
+
+  {
+-   "issues": [],
+-   "outcome": "presented",
++   "issues": undefined,
++   "outcome": undefined,
+  }
+
+ ❯ presented tests/acceptance/4445/show.test.ts:24:136
+     22| async function presented(args: Line, what: string): Promise<{ doc: unk…
+     23|   const value = await show(args, what);
+     24|   expect({ outcome: value.outcome, issues: value.issues }, `${what} pr…
+       |                                                                                                                                        ^
+     25|   expect(typeof value.rev, `${what} answers the revision it made: ${JS…
+     26|   return { doc: value.doc, rev: Number(value.rev) };
+ ❯ minted tests/acceptance/4445/show.test.ts:30:16
+ ❯ tests/acceptance/4445/show.test.ts:42:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/4445/show.test.ts > #4445.30c613aa a legacy deep_show whose document is one string holding its JSON text still presents, as the minted doc's next revision
+AssertionError: deep_show with doc null and a native object document presents with no issues: {"code":"required","retryable":false,"remediation":"Give doc; it is required.","path":"/params/arguments/doc","actual":"null","evidence":[]}: expected { outcome: undefined, …(1) } to deeply equal { outcome: 'presented', issues: [] }
+
+- Expected
++ Received
+
+  {
+-   "issues": [],
+-   "outcome": "presented",
++   "issues": undefined,
++   "outcome": undefined,
+  }
+
+ ❯ presented tests/acceptance/4445/show.test.ts:24:136
+     22| async function presented(args: Line, what: string): Promise<{ doc: unk…
+     23|   const value = await show(args, what);
+     24|   expect({ outcome: value.outcome, issues: value.issues }, `${what} pr…
+       |                                                                                                                                        ^
+     25|   expect(typeof value.rev, `${what} answers the revision it made: ${JS…
+     26|   return { doc: value.doc, rev: Number(value.rev) };
+ ❯ minted tests/acceptance/4445/show.test.ts:30:16
+ ❯ tests/acceptance/4445/show.test.ts:53:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  17:45:22
+   Duration  2.25s (tests 88%, import 7%, transform 5%)
+
+base run exit 1

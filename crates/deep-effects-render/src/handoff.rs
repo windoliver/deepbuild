@@ -99,6 +99,7 @@ pub struct Effects {
     pub(crate) checks: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
     pub(crate) counts: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
     pub(crate) built_on: Option<u64>,
+    pub(crate) wrote: Vec<(&'static str, wgpu::Texture)>,
 }
 
 impl Effects {

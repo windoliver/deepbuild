@@ -591,6 +591,9 @@ impl Shell {
         let mut restarted = Vec::new();
         for &id in &ids {
             let needs = self.app.borrow_mut().window_needs_draw(id);
+            if needs {
+                super::frame_log::arm(id);
+            }
             if !needs && !super::frame_link::wants_present(id) {
                 continue;
             }
@@ -777,6 +780,7 @@ impl Shell {
         }
         native.filled = true;
         native.unshown = true;
+        super::frame_log::drawing(id, native.display, native.renderer.device());
         if cursor != native.cursor {
             native.cursor = cursor;
             native.window.set_cursor(cursor_icon(cursor).into());
@@ -810,6 +814,9 @@ impl Shell {
         let Some((dirty, interval)) = asked else {
             return;
         };
+        if dirty {
+            super::frame_log::arm(id);
+        }
         let presents = super::frame_link::take_present(id);
         let due = dirty && last.is_none_or(|last| Instant::now() + display / 2 >= last + interval);
         if due {
@@ -831,6 +838,7 @@ impl Shell {
     fn frame(&mut self, _: WindowId) {}
 
     fn input(&mut self, id: WindowId, input: PlatformInput) {
+        super::frame_log::heard();
         let mut app = self.app.borrow_mut();
         app.update_window(id, |window, cx| window.dispatch_event(input, cx));
         app.flush();

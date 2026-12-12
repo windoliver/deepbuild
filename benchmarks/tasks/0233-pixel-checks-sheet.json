@@ -1,0 +1,16 @@
+{
+  "id": "pixel-checks-sheet",
+  "command": [
+    "node",
+    "tests/acceptance/195/jobs/budget-run.mjs",
+    "checks"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 350
+  },
+  "initialReason": "Issue #195 first measurement (#195.d0a5fda4): the merge base has no pixel checks. pixel.grid on a 512 px sheet, tiles.coverage on the 141-tile index and sprite.frames on an 8-frame strip, each from check/pixel.mjs and each timed in the report line; the issue caps each at 50 ms a sheet, and this limit holds the three together with Node's start and the sheets' encoding. One reading on the PR's Mac at load 47: pixel.grid 14.3 ms, tiles.coverage 0.15 ms, sprite.frames 2.9 ms, the command 0.21 s. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#195.d0a5fda4"
+  ]
+}

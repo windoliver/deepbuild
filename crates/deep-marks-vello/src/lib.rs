@@ -28,7 +28,7 @@ use deep_canvas::color::srgb_decode;
 use deep_canvas_marks::grid_image::Drawn;
 use deep_canvas_marks::paint::{self, Adjust, Extend, Geometry, Ramp};
 use deep_canvas_marks::path::Verb;
-use deep_canvas_marks::scene::{Blend, Fill, ImageSampling, Line, Rgb, Scope};
+use deep_canvas_marks::scene::{Blend, Fill, ImageSampling, Line, Mark, Rgb, Scope};
 use vello_cpu::color::{AlphaColor, DynamicColor, Srgb};
 use vello_cpu::kurbo::{Affine, BezPath, Cap, Join, PathEl, Point, Rect, Stroke};
 use vello_cpu::peniko::{
@@ -394,6 +394,33 @@ pub fn bez(verbs: &[Verb], by: [f64; 2], zoom: f64) -> BezPath {
 
 pub fn rect(b: [f64; 4]) -> Rect {
     Rect::new(b[0], b[1], b[0] + b[2], b[1] + b[3])
+}
+
+pub fn pixel_text(ctx: &mut impl Canvas, mark: &Mark) {
+    let Mark::Text {
+        spec,
+        origin,
+        color,
+        ..
+    } = mark
+    else {
+        return;
+    };
+    let Some((font, scale)) = spec.pixel() else {
+        return;
+    };
+    let at = ctx.transform();
+    ctx.set_transform(Affine::IDENTITY);
+    ctx.set_paint(solid(*color));
+    for [c, r] in font.cells(&spec.text) {
+        let corner = |k: u32| {
+            let [x, y] = [c, r].map(|v| f64::from(v + k) * scale);
+            let p = at * Point::new(origin[0] + x, origin[1] + y);
+            Point::new(p.x.round(), p.y.round())
+        };
+        ctx.fill_rect(&Rect::from_points(corner(0), corner(1)));
+    }
+    ctx.set_transform(at);
 }
 
 /// Strokes as SVG draws them by default: butt caps and miter joins with a limit of 4.

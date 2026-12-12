@@ -28,7 +28,7 @@ const LIVE_QUOTA: shared::Quota = shared::Quota {
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
 /// otherwise evaluate every earlier page again on each new one. A render-back is one (#3262): it
 /// mints no revision and writes nothing but its snapshot, by hash.
-const READS: [&str; 9] = [
+const READS: [&str; 10] = [
     "deep_kinds",
     "cells",
     "cell",
@@ -38,6 +38,7 @@ const READS: [&str; 9] = [
     "revisions",
     "deep_query",
     "render_back",
+    "live_run",
 ];
 
 struct CanvasSide {
@@ -57,6 +58,7 @@ struct CanvasSide {
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
     shown_at: BTreeMap<String, Shown>,
+    answered_layers: hub::presented::AnsweredLayers,
     again: BTreeSet<String>,
     reread: bool,
     beside_world: Option<Arc<World>>,
@@ -422,6 +424,7 @@ impl CanvasSide {
             sessions_held: Map::new(),
             bound: BTreeMap::new(),
             shown_at: BTreeMap::new(),
+            answered_layers: Default::default(),
             again: BTreeSet::new(),
             reread: false,
             beside_world: None,
@@ -717,6 +720,7 @@ impl CanvasSide {
         if call.get("call").and_then(Value::as_str) == Some("presented") {
             let doc = call.get("doc").and_then(Value::as_str);
             let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
+            let presented = presented.map(|p| self.answered_layers.only_changed(p));
             let held = self.calls.count();
             let answer = json!({"ok": true, "reply": {}, "presented": presented, "held": held, "played": replayed});
             return (begin(false), Turn::Answer(answer));
@@ -741,7 +745,9 @@ impl CanvasSide {
         self.played += 1;
         let at = self.played * CANVAS_SPACING;
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
-        let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
+        let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
+        let read = READS.contains(&name)
+            || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
             self.keep(call);
@@ -840,7 +846,7 @@ impl CanvasSide {
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
     fn answer(
-        &self,
+        &mut self,
         hub: &hub::Hub,
         reply: Value,
         doc: Option<&str>,
@@ -860,6 +866,7 @@ impl CanvasSide {
             }
             _ => None,
         };
+        let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
         json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
     }

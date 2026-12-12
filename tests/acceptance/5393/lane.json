@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-env-plants-whole.test.mjs and ac2-plain-never-whole.test.mjs each build deep-app's acceptance_4431 test target with cargo through scripts/lease into target/acceptance-5393, one with the env-plants feature and one without, and run it with DEEP_HUB_PLANT set", "slow": ["ac2-env-plants-whole.test.mjs", "ac2-plain-never-whole.test.mjs"] }

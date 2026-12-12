@@ -83,7 +83,7 @@ for (const pkg of existsSync(PACKAGES) ? readdirSync(PACKAGES) : []) {
   for (const path of sources(src)) {
     if (/(^|[\/])plant\.ts$/.test(path)) continue;
     readFileSync(path, 'utf8').split('\n').forEach((line, i) => {
-      if (!/DEEP_[A-Z]+_PLANT/.test(line.replace(/process\.env\.DEEP_[A-Z]+_PLANT\b/g, ''))) return;
+      if (!/DEEP_[A-Z0-9_]+_PLANT/.test(line.replace(/process\.env\.DEEP_[A-Z0-9_]+_PLANT\b/g, ''))) return;
       failed = named = true;
       console.log(`FAIL plant: ${relative(root, path)}:${i + 1}: a plant variable is named where the release stage can't strip it; read it as process.env.<name> or name it only in the package's plant.ts`);
     });

@@ -278,6 +278,10 @@ pub(crate) fn forget_placed() {
 
 impl CanvasPanel {
     pub fn new(evidence: PathBuf) -> CanvasPanel {
+        let store = evidence.clone();
+        deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+            std::fs::read(store.join(sha.get(..2)?).join(sha.get(2..)?)).ok()
+        }));
         CanvasPanel {
             evidence,
             shown: Vec::new(),

@@ -54,6 +54,7 @@ mod kinematic;
 mod lanes;
 mod laws;
 mod motor_caps;
+mod nearest;
 mod occurrences;
 mod pairs;
 pub mod planted;

@@ -346,6 +346,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
         "R6",
     );
+    r.entry(
+        "export.target@1",
+        "gltf",
+        json!({"writer": "scene3d", "fidelity": ["asset.validate", "asset.roundtrip"], "reader": crate::gltf::IMPORTER, "hidden": "left_out"}),
+        "R6",
+    );
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
@@ -501,7 +507,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             crate::descriptions::describe(r, spec.kind);
         }
         if spec.kind == "mesh.sequence@1" {
-            r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "");
+            r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "")
+                .refs(&[Decl::new("params/asset", Holds::Asset, names::ASSET)]);
             crate::descriptions::describe(r, spec.kind);
         }
         // The local and area lights and the material (#421).

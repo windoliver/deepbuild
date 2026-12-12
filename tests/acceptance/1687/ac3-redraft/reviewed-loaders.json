@@ -153,11 +153,11 @@
       },
       {
         "from": "packages/extension-host/runtime/deep.mjs",
-        "line": 87,
+        "line": 96,
         "expression": "import(file)",
         "expressionDigest": "f849bf3aec0adf77d7f0f24b6376b97b506159668016529ef0687edd4e394810",
         "scope": "extensionSide",
-        "scopeDigest": "7daf33f895881e2eec02eff1c994ff4afd94a796c5bf5d6b71c82b02188c05d2",
+        "scopeDigest": "fb429936e25d774416c4d9fd4dd7b8452aa3630bd46946114de1dd716e9be320",
         "kind": "unused-default",
         "origin": "extensionSide third argument default imports(file); test RPC params.file reaches it only if caller omits third argument.",
         "boundary": "Both production callers supply their own importer. Freeze the caller inventory; default is never used by a production path. No arbitrary path from extension RPC may activate it."
@@ -168,7 +168,7 @@
         "expression": "import(url)",
         "expressionDigest": "0c9247a2940ca1520d4d20486d90bde822e48bc077a11fe859e7568385499104",
         "scope": "IfStatement",
-        "scopeDigest": "a05d48a252f965c5cb0cb10f75de7a18f0eda903d9fa93d3e1918f33520574ba",
+        "scopeDigest": "b93165d8decacd13e201823de6bec899788b4689723fe88ebea99df72fbefefe",
         "kind": "sandbox",
         "origin": "Host.sandboxed passes private snapshot folder/entry in argv and host runTests supplies enumerated relative tests path and optional stripped TS source.",
         "boundary": "Supervisor process with package cwd, no inherited environment, grant limited to Node/runtime and private connection. index.ts or tests/*.test.{ts,mjs,js} under snapshot; packageDigest rejects symlinks. The importer lives inside that sandbox, not the hub.",
@@ -180,11 +180,11 @@
       },
       {
         "from": "packages/extension-host/src/host.ts",
-        "line": 1743,
+        "line": 1498,
         "expression": "import(url)",
         "expressionDigest": "0c9247a2940ca1520d4d20486d90bde822e48bc077a11fe859e7568385499104",
         "scope": "Host",
-        "scopeDigest": "ba6705627643de075b8fb2c90b3417a9f68999251559c50d15d46dc344d3b952",
+        "scopeDigest": "25731089f31757321f1e0d0cebc72135036da33744bbcf6b128615588f4768d8",
         "kind": "release",
         "origin": "Host.start index.ts in immutable digest snapshot with cache-busting digest/start query.",
         "boundary": "Only ext.place=hub after hubBound: builtBy=null, index.ts exists, signed-release id/version/digest match. Every other package executes through supervisor sandbox. load requires passing conformance for exact digest and trust. No module path comes from an extension dispatch argument.",
@@ -196,11 +196,11 @@
       },
       {
         "from": "packages/extension-host/src/host.ts",
-        "line": 1745,
+        "line": 1500,
         "expression": "import(pathToFileURL(join(ext.folder, file)).href)",
         "expressionDigest": "cf58751cf93e890a6e261b50a6d4c42c214e40feaf40e4f0c72090ae64a49c3c",
         "scope": "Host",
-        "scopeDigest": "ba6705627643de075b8fb2c90b3417a9f68999251559c50d15d46dc344d3b952",
+        "scopeDigest": "25731089f31757321f1e0d0cebc72135036da33744bbcf6b128615588f4768d8",
         "kind": "release",
         "origin": "Host.runTests enumerates tests recursively from the same snapshot; callback joins each relative path under ext.folder.",
         "boundary": "Only ext.place=hub after hubBound: builtBy=null, index.ts exists, signed-release id/version/digest match. Every other package executes through supervisor sandbox. load requires passing conformance for exact digest and trust. No module path comes from an extension dispatch argument.",
@@ -212,44 +212,44 @@
       },
       {
         "from": "packages/hub/src/hub-runtime.ts",
-        "line": 43,
+        "line": 63,
         "expression": "import(pathToFileURL(module).href)",
         "expressionDigest": "06e2f718060795a532c8294a919482451f575e800e4fc6ba034e7c1b39e3a46a",
         "scope": "createCore",
-        "scopeDigest": "629b1f89309d7771d06f99a30dadf5f13b2860a9f41bd84eca556c03be43c7ef",
+        "scopeDigest": "90e98d121d1af4971ed0587766c9c16ff9458c35b0cd051a7ec0809aa2b26e96",
         "kind": "outer-test-provider",
         "origin": "CoreOptions.host / CoreOptions.index from server DEEP_HUB_TEST_HOST / DEEP_HUB_TEST_INDEX; explicit test injection.",
         "boundary": "Arbitrary module path has no sandbox and cannot be approved inside core. Only outer composition may load it and supply capability inward. Acceptance computes core closure and refuses any reach to this module; frozen source excludes concrete hidden specifiers."
       },
       {
         "from": "packages/hub/src/hub-runtime.ts",
-        "line": 54,
+        "line": 84,
         "expression": "import(pathToFileURL(module).href)",
         "expressionDigest": "06e2f718060795a532c8294a919482451f575e800e4fc6ba034e7c1b39e3a46a",
         "scope": "createCore",
-        "scopeDigest": "629b1f89309d7771d06f99a30dadf5f13b2860a9f41bd84eca556c03be43c7ef",
+        "scopeDigest": "90e98d121d1af4971ed0587766c9c16ff9458c35b0cd051a7ec0809aa2b26e96",
         "kind": "outer-test-provider",
         "origin": "CoreOptions.host / CoreOptions.index from server DEEP_HUB_TEST_HOST / DEEP_HUB_TEST_INDEX; explicit test injection.",
         "boundary": "Arbitrary module path has no sandbox and cannot be approved inside core. Only outer composition may load it and supply capability inward. Acceptance computes core closure and refuses any reach to this module; frozen source excludes concrete hidden specifiers."
       },
       {
         "from": "packages/hub/src/mcp.ts",
-        "line": 118,
+        "line": 275,
         "expression": "import(new URL(file, dir).href)",
         "expressionDigest": "9809eadb808ffaf0d777b806b027e2f8ab3346f9414eb26c1b67b7f55dc1c952",
         "scope": "runMcp",
-        "scopeDigest": "a0a3031f3d2b22ca281a7c6ef618d938ec3af5c9252d5fbb125c6941aeb16db3",
+        "scopeDigest": "5f9a1df0250a0cafb4fe91a947335333150d1c087997a14dd55230041e4912ae",
         "kind": "hub-directory",
         "origin": "Only server=deep with activePlant()=mcp-loads-hub; readdirSync of import.meta.url directory, .js filenames only.",
         "boundary": "Deliberate wrong-program plant, not a production provider. ALL top-level hub TS source targets (dist JS counterparts), including self, become static runtime edges on BOTH base and candidate. No cycle waiver."
       },
       {
         "from": "packages/pi/src/index.ts",
-        "line": 398,
+        "line": 458,
         "expression": "import('@earendil-works/pi-coding-agent' as string)",
         "expressionDigest": "b7b08d28dc507135ef36dec8ad5a1330279fb57a329d5e5fa2356b9921e24249",
         "scope": "deepbuild",
-        "scopeDigest": "67466a188ddbe172dba3e0ba629f9f01a2cbec27e1e50d45f85f131f8810b1d0",
+        "scopeDigest": "8dc54561463cebd86736011a24dd7daeb6c3fa8bc65c11431fd22b5978100d88",
         "kind": "literal",
         "target": "@earendil-works/pi-coding-agent",
         "origin": "Constant string under TypeScript as string cast; reads VERSION of pi host.",
@@ -258,25 +258,25 @@
     ],
     "inputs": {
       "packages/conformance/src/bin.ts": "1dbacdc8a8d2993f403b03d194bf73d812c9e50dd10ac14ec64b82d4e7813a92",
-      "packages/extension-host/src/host.ts": "53c5a887b1238ce1383eb988a040953e9811e217c5d14331bbb8df895b8a7384",
-      "packages/extension-host/src/digest.ts": "04753795c54abdba347b0b67aea68e586585cd90c3b3dd7bd38b98d736bb7d41",
-      "packages/extension-host/runtime/deep.mjs": "34873cb206cc434269f9c8f971112f61f0529224c3bb56d319b189cee53b0606",
-      "packages/extension-host/runtime/runner.mjs": "a2e4ec2e91feefde7af7c88e05f4c8ac66270e87a342cae2fa72005873284793",
-      "packages/hub/src/plant.ts": "647c34f1440978d0f43320f768f3048f60a6319e6f78b82b4b5c42fcc39b1c6d",
-      "packages/hub/src/core.ts": "72b082a9b6ad403030978560c1bb43bdc2edf98976f0eef9984e374611c5689a",
-      "packages/hub/src/server.ts": "abeb21c7be1c06955a65331203defd2d633774e235d5a130bcbec111596ddd0a",
-      "packages/hub/src/core-worker.ts": "7f6455593a94b659feacca6fc73a06277dd5c5feb21ca93ab2c9a5aa6903df61",
-      "packages/hub/src/search.ts": "50880b61da487fc5e2622862f5a5a51c04ab5172118946dc04acb2683a0258fb"
+      "packages/extension-host/src/host.ts": "8f7bab9c7239c75cf273e9c5629ae2a70874b2621aac20a66908a13a321a8dbd",
+      "packages/extension-host/src/digest.ts": "00a99e373bb466bc12ab12bf7dbb938cfa9d5fba95625e8f0739bc56d8c5b1b1",
+      "packages/extension-host/runtime/deep.mjs": "43ef5f71ae9393d96353c2fb8f1290751eb285cf852f3e6ff2db4a322c87fdfc",
+      "packages/extension-host/runtime/runner.mjs": "0f4327f181c05c68bb067a7d52ef807de83780eebf2ba7e82a935e7b7b761c32",
+      "packages/hub/src/plant.ts": "23d768c450192b91455a80208209a794faa91bdf5a19e7e2418b7b5a955cbff3",
+      "packages/hub/src/core.ts": "d5f795bc12b1a15266b929a300a62c4f6fb94fe38ea899ff853ddff12e90de19",
+      "packages/hub/src/server.ts": "7daf3b184b1d5aa0bd2dfec49651ee20a6d3b9262a9f06e283f9e997db8c0bf3",
+      "packages/hub/src/core-worker.ts": "8d79a6a6767c4fe68e5d4efe65e3576e1f7ae983d2b3cc800a370425cd0f2810",
+      "packages/hub/src/search.ts": "343c7f25b1010fe3e043c8cc42e9880a9124bed81ddae5e00cb9d736b2035496"
     },
     "extensionSideCalls": [
       "packages/extension-host/runtime/runner.mjs:3:4dca52d8ec6ac5d68c74cde68f03284d49c6b64c8084aa4d6e81b6de463b7ded",
       "packages/extension-host/src/host.ts:3:fec1d5b512cb6222f67c786020ccb430028da07c7bc0788e5099f0a7d82bd5f3"
     ],
     "providerCalls": [
-      "packages/hub/src/core-worker.ts:017570be520dc3e4735ce181ca101268b305c819554e650c66f9d44770303cd6",
+      "packages/hub/src/core-link.ts:7a16032521f6f756fdb0661ae5f6de1160493f95c9fcfc4867b239d25a314e6b",
+      "packages/hub/src/core-worker.ts:b12e93aa22498ca4f46b904a9e5b916f522a16b3b7bfdd783866c3fadee16edd",
       "packages/hub/src/core.ts:7c5b277b8c21a9597a507065b40eca37bc7ad9a4b098c5f179c35483ad59e57f",
-      "packages/hub/src/core.ts:ee88c11d5cc963ae3607c96100e5e81bbc1dd9f15393de278f9f1ee0680d5b08",
-      "packages/hub/src/server.ts:130dfe5944b101ce83f7ea9c866809915d33f5bbe33ddfc0895a03b8fe4984fb"
+      "packages/hub/src/core.ts:ee88c11d5cc963ae3607c96100e5e81bbc1dd9f15393de278f9f1ee0680d5b08"
     ]
   }
 }

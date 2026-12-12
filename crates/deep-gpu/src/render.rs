@@ -180,4 +180,7 @@ pub trait RenderModule: Send {
     }
     /// The frame's encodes, each named by the pass it records.
     fn layers(&mut self, device: &Device, target: &Target) -> Vec<(String, Job)>;
+    fn written(&self, _pass: &str, _target: &str) -> Option<crate::trail::Written> {
+        None
+    }
 }

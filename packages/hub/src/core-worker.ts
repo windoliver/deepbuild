@@ -49,6 +49,7 @@ export type CoreMessage =
   | { op: 'unsubscribe'; sub: string }
   // A PreToolUse the gate's reply denied (#1033): what denied it, for a PostToolUse that shows it ran anyway.
   | { op: 'denied'; session: string; call: string; guard: string; label: string }
+  | { op: 'unheld'; meta: HookMeta }
   | (CoreRequest & { n: number });
 
 /** Runs one request against the core: the core's answer, or the refusal to write back. */
@@ -80,7 +81,7 @@ if (parentPort && workerData?.core) {
   // A record a newer version wrote is opened read-only, by a stand-in that appends nothing (#41).
   const options = workerData.core as CoreOptions;
   const why = unreadable(options);
-  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun, pathsLeased) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
+  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, key) => port.postMessage({ op: 'frame', sub, event, ...(key ? { key } : {}) }), (sessions, judged, resend, cantRun, pathsLeased, approved) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased, approved }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
   core.started().then(
     () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),
@@ -97,6 +98,7 @@ if (parentPort && workerData?.core) {
     if (message.op === 'line') return void core.line(message.session, message.agent, message.text).catch(() => undefined);
     if (message.op === 'unsubscribe') return core.unsubscribe(message.sub);
     if (message.op === 'denied') return core.denied(message.session, message.call, { guard: message.guard, label: message.label });
+    if (message.op === 'unheld') return void core.unheld(message.meta).catch(() => undefined);
     const { n } = message;
     answer(core, message).then((result) => port.postMessage({ n, result }), (error: unknown) => port.postMessage({ n, error: asRefusal(error) }));
   });

@@ -108,6 +108,9 @@ pub enum Plant {
     FighterIgnoresListing,
     ShaperIgnoresOuter,
     TerminalKeepsStartColors,
+    GridIgnoresAttributes,
+    LiveFallbackAnswers,
+    LiveEndpointUnchecked,
 }
 
 impl Plant {
@@ -173,6 +176,9 @@ impl Plant {
             "fighter-ignores-listing" => Some(Plant::FighterIgnoresListing),
             "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
             "terminal-keeps-start-colors" => Some(Plant::TerminalKeepsStartColors),
+            "grid-ignores-attributes" => Some(Plant::GridIgnoresAttributes),
+            "live-fallback-answers" => Some(Plant::LiveFallbackAnswers),
+            "live-endpoint-unchecked" => Some(Plant::LiveEndpointUnchecked),
             _ => None,
         }
     }

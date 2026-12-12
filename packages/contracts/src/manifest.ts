@@ -99,7 +99,7 @@ const JOB_KIND = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
 const JOB_TOOL = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
 /** The one host a job tool that calls a provider reaches (#1923), with its port. */
 const JOB_PROVIDER = /^[a-z0-9.-]+:\d{1,5}$/;
-function checkJobs(jobs: unknown, tools: unknown): ContractIssue[] {
+function checkJobs(jobs: unknown, tools: unknown, secrets: unknown): ContractIssue[] {
   const found: ContractIssue[] = [];
   if (jobs !== undefined) {
     if (!Array.isArray(jobs)) found.push(issue('type', '/jobs', jobs));
@@ -108,30 +108,56 @@ function checkJobs(jobs: unknown, tools: unknown): ContractIssue[] {
   if (tools !== undefined) {
     if (!Array.isArray(tools)) found.push(issue('type', '/job_tools', tools));
     else tools.forEach((t, i) => {
-      const { kind, tool, host, provider, ...rest } = (typeof t === 'object' && t !== null ? t : {}) as Record<string, unknown>;
+      const { kind, tool, host, provider, secret, ...rest } = (typeof t === 'object' && t !== null ? t : {}) as Record<string, unknown>;
       if (typeof t !== 'object' || t === null || Object.keys(rest).length) return void found.push(issue('type', `/job_tools/${i}`, t));
       if (typeof kind !== 'string' || !JOB_KIND.test(kind)) found.push(issue('pattern', `/job_tools/${i}/kind`, kind));
       if (typeof tool !== 'string' || !JOB_TOOL.test(tool)) found.push(issue('pattern', `/job_tools/${i}/tool`, tool));
       if (host !== undefined && (typeof host !== 'string' || !host)) found.push(issue('type', `/job_tools/${i}/host`, host));
       if (provider !== undefined && (typeof provider !== 'string' || !JOB_PROVIDER.test(provider))) found.push(issue('pattern', `/job_tools/${i}/provider`, provider));
+      if (secret !== undefined && (provider === undefined || !(Array.isArray(secrets) && secrets.some((s: unknown) => (s as { name?: unknown } | null)?.name === secret)))) found.push(issue('required', `/job_tools/${i}/secret`, secret));
     });
   }
   return found;
 }
 const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
+const IMAGE_FIELDS = ['provider', 'model', 'license', 'sizes', 'timeout', 'max_bytes', 'concurrent', 'usd'];
+const LICENSE = /^(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9][A-Za-z0-9.+-]*)$/;
+const SHIPPED = ['export', 'report', 'post'];
+const licensed = (l: unknown): boolean => {
+  if (typeof l === 'string') return LICENSE.test(l);
+  const { name, allows, ...rest } = (typeof l === 'object' && l !== null ? l : {}) as Record<string, unknown>;
+  return typeof name === 'string' && LICENSE.test(name) && Array.isArray(allows) && allows.every((a) => SHIPPED.includes(a as string)) && Object.keys(rest).length === 0;
+};
+const PIXELS = 8192;
+const whole = (n: unknown, least: number, most: number): boolean => Number.isSafeInteger(n) && (n as number) >= least && (n as number) <= most;
+function checkImageRow(row: Record<string, unknown>, at: string): ContractIssue[] {
+  const { model, license, sizes, timeout, max_bytes, concurrent, usd } = row;
+  const sized = Array.isArray(sizes) && sizes.length > 0 && sizes.every((s) => Array.isArray(s) && s.length === 2 && s.every((n) => whole(n, 1, PIXELS)));
+  return [
+    ...(typeof model === 'string' && model.length > 0 ? [] : [issue('required', `${at}/model`, model)]),
+    ...(licensed(license) ? [] : [issue('pattern', `${at}/license`, license)]),
+    ...(sized ? [] : [issue('type', `${at}/sizes`, sizes)]),
+    ...(typeof timeout === 'number' && timeout > 0 && timeout <= 3600 ? [] : [issue('range', `${at}/timeout`, timeout)]),
+    ...(whole(max_bytes, 1, 0xffffffff) ? [] : [issue('range', `${at}/max_bytes`, max_bytes)]),
+    ...(concurrent === undefined || whole(concurrent, 1, 255) ? [] : [issue('range', `${at}/concurrent`, concurrent)]),
+    ...(usd === undefined || (typeof usd === 'number' && usd >= 0 && Number.isFinite(usd)) ? [] : [issue('range', `${at}/usd`, usd)]),
+  ];
+}
 function checkModels(models: unknown, secrets: unknown): ContractIssue[] {
   if (!Array.isArray(models)) return [issue('type', '/models', models)];
   const named = new Set(Array.isArray(secrets) ? secrets.map((s: unknown) => (s as { name?: unknown } | null)?.name) : []);
   const seen = new Set<unknown>();
   return models.flatMap((m, i): ContractIssue[] => {
     const { name, secret, ...rest } = (typeof m === 'object' && m !== null ? m : {}) as Record<string, unknown>;
-    if (typeof m !== 'object' || m === null || Object.keys(rest).length) return [issue('type', `/models/${i}`, m)];
+    const image = rest.provider === 'images@1';
+    if (typeof m !== 'object' || m === null || Object.keys(rest).some((k) => !image || !IMAGE_FIELDS.includes(k))) return [issue('type', `/models/${i}`, m)];
     const twice = seen.has(name);
     seen.add(name);
     return [
       ...(typeof name === 'string' && MODEL_NAME.test(name) ? [] : [issue('pattern', `/models/${i}/name`, name)]),
       ...(twice ? [issue('enum', `/models/${i}/name`, name)] : []),
       ...(secret === undefined || named.has(secret) ? [] : [issue('required', `/models/${i}/secret`, secret)]),
+      ...(image ? checkImageRow(rest, `/models/${i}`) : []),
     ];
   });
 }
@@ -215,7 +241,7 @@ export function checkManifest(value: unknown, release = false): Validation {
   const issues: ContractIssue[] = [
     ...(templates === undefined ? [] : checkTemplates(templates)),
     ...(environments === undefined ? [] : checkEnvironments(environments)),
-    ...checkJobs(jobs, job_tools),
+    ...checkJobs(jobs, job_tools, secrets),
     ...(models === undefined ? [] : checkModels(models, secrets)),
     ...(devices === undefined ? [] : checkDevices(devices, (value as Manifest).access?.words ?? [])),
     ...(state_sources === undefined ? [] : checkEnvironments(state_sources, 'state_sources')),

@@ -1,0 +1,11 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  { name: 'Mac17,10 (M5 Max, 64 GB)', model: 'Mac17,10', chip: 'Apple M5 Max', memoryBytes: 64 * 2 ** 30, cores: 18 },",
+        "  { name: 'Mac18,1 (M6, 32 GB)', model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, cores: 12 },"
+      ],
+      "wrong": []
+    }
+  ]
+}

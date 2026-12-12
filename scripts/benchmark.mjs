@@ -48,7 +48,7 @@ export function parseInstructions(report, platform) {
 // The two builds of count-children.c, or null where it can't be built, as off macOS: a host with no
 // counter. They live past any one run, since a daemon a run leaves behind still loads the library.
 let counter;
-function counterBuild() {
+export function counterBuild() {
   if (counter !== undefined) return counter;
   counter = null;
   if (process.platform === 'linux') return (counter = linuxCounter());

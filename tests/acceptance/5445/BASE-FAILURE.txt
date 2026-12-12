@@ -1,0 +1,125 @@
+base: b1666359ca139054008ad905c9dd4888bb34d039 (b1666359ca), 2026-12-12T05:18Z, node v22.22.1
+command: npx vitest run tests/acceptance/5445/ (with a config naming only this folder, since this checkout's vitest.config.ts needs built workspace packages)
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-2466-wasm-soft-655cd0
+
+ × tests/acceptance/5445/sidebar.test.ts > #5445.dd80d474 Before the first snapshot the view shows that it is loading; a confirmed empty snapshot shows "Nothing needs you" > #5445.dd80d474 the sidebar reads loading with nothing to choose before needs_you.items sends, and "Nothing needs you" once an empty snapshot arrives 6ms
+   → before the first snapshot the view does not claim nothing needs you: texts ["Nothing needs you"]; actions []: expected true to be false // Object.is equality
+ × tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 2 arrives before revision 1's success resolves: revision 2 shows its own options and no word of that success 2ms
+   → revision 1's success ("Sent to DeepBuild") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","Sent to DeepBuild","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+ × tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 1's success resolves before revision 2 arrives: revision 2 shows its own options and no word of that success 1ms
+   → revision 1's success ("Sent to DeepBuild") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","Sent to DeepBuild","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+ × tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 2 arrives before revision 1's refusal resolves: revision 2 shows its own options and no word of that refusal 1ms
+   → revision 1's refusal ("ask:db shows revision 2 now, not 1 (planted 5445 refusal)") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","ask:db shows revision 2 now, not 1 (planted 5445 refusal)","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+ × tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 1's refusal resolves before revision 2 arrives: revision 2 shows its own options and no word of that refusal 1ms
+   → revision 1's refusal ("ask:db shows revision 2 now, not 1 (planted 5445 refusal)") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","ask:db shows revision 2 now, not 1 (planted 5445 refusal)","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+ ✓ tests/acceptance/5445/sidebar.test.ts > #5445.2f3d0fc6 A reply to the current revision still shows its own result, a different thread keeps its own feedback, and a view-only item offers no choice > #5445.2f3d0fc6 an answer to revision 2, the revision shown, shows "Sent to DeepBuild" when taken 1ms
+ ✓ tests/acceptance/5445/sidebar.test.ts > #5445.2f3d0fc6 A reply to the current revision still shows its own result, a different thread keeps its own feedback, and a view-only item offers no choice > #5445.2f3d0fc6 an answer to revision 2, the revision shown, shows its own refusal when not taken 1ms
+ ✓ tests/acceptance/5445/sidebar.test.ts > #5445.2f3d0fc6 A reply to the current revision still shows its own result, a different thread keeps its own feedback, and a view-only item offers no choice > #5445.2f3d0fc6 a thread answered and taken keeps "Sent to DeepBuild" when a different thread moves to revision 2, which shows none 1ms
+ ✓ tests/acceptance/5445/sidebar.test.ts > #5445.2f3d0fc6 A reply to the current revision still shows its own result, a different thread keeps its own feedback, and a view-only item offers no choice > #5445.2f3d0fc6 a view-only item offers no choice, though it carries options 1ms
+ ✓ tests/acceptance/5445/provider.test.ts > #5445.1934b378 the provider still refuses an answer to revision 1 once revision 2 is shown on the same thread, and takes the answer to revision 2 16ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5445/sidebar.test.ts > #5445.dd80d474 Before the first snapshot the view shows that it is loading; a confirmed empty snapshot shows "Nothing needs you" > #5445.dd80d474 the sidebar reads loading with nothing to choose before needs_you.items sends, and "Nothing needs you" once an empty snapshot arrives
+AssertionError: before the first snapshot the view does not claim nothing needs you: texts ["Nothing needs you"]; actions []: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/5445/sidebar.test.ts:39:130
+     37|     view = await openSidebar(CLIENT);
+     38|     const before = view.shown();
+     39|     expect(hasText(view, 'Nothing needs you'), `before the first snaps…
+       |                                                                                                                                  ^
+     40|     expect(showsLoading(view), `before the first snapshot the view sho…
+     41|     expect(offered(view), 'before the first snapshot nothing is offere…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 2 arrives before revision 1's success resolves: revision 2 shows its own options and no word of that success
+AssertionError: revision 1's success ("Sent to DeepBuild") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","Sent to DeepBuild","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/5445/sidebar.test.ts:67:137
+     65|       await call.settle(outcome.reply);
+     66|       const shown = view.shown();
+     67|       expect(hasText(view, outcome.words), `revision 1's ${outcome.nam…
+       |                                                                                                                                         ^
+     68|       expect(hasText(view, 'multi-tenant'), `revision 2 is shown: ${sh…
+     69|       expect(offered(view).some((a) => a.includes('Postgres per tenant…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 1's success resolves before revision 2 arrives: revision 2 shows its own options and no word of that success
+AssertionError: revision 1's success ("Sent to DeepBuild") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","Sent to DeepBuild","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/5445/sidebar.test.ts:81:137
+     79|       await view.deliver([revision2()]);
+     80|       const shown = view.shown();
+     81|       expect(hasText(view, outcome.words), `revision 1's ${outcome.nam…
+       |                                                                                                                                         ^
+     82|       expect(hasText(view, 'multi-tenant'), `revision 2 is shown: ${sh…
+     83|       expect(offered(view).some((a) => a.includes('Postgres per tenant…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 2 arrives before revision 1's refusal resolves: revision 2 shows its own options and no word of that refusal
+AssertionError: revision 1's refusal ("ask:db shows revision 2 now, not 1 (planted 5445 refusal)") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","ask:db shows revision 2 now, not 1 (planted 5445 refusal)","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/5445/sidebar.test.ts:67:137
+     65|       await call.settle(outcome.reply);
+     66|       const shown = view.shown();
+     67|       expect(hasText(view, outcome.words), `revision 1's ${outcome.nam…
+       |                                                                                                                                         ^
+     68|       expect(hasText(view, 'multi-tenant'), `revision 2 is shown: ${sh…
+     69|       expect(offered(view).some((a) => a.includes('Postgres per tenant…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/5445/sidebar.test.ts > #5445.1934b378 Show revision 1, answer it, deliver revision 2 on the same thread, then resolve the first call: neither success nor refusal for revision 1 appears on revision 2 > #5445.1934b378 revision 1's refusal resolves before revision 2 arrives: revision 2 shows its own options and no word of that refusal
+AssertionError: revision 1's refusal ("ask:db shows revision 2 now, not 1 (planted 5445 refusal)") does not appear on revision 2: texts ["Which database should the store use, now that it is multi-tenant?","ask:db shows revision 2 now, not 1 (planted 5445 refusal)","Postgres per tenant","Shared Postgres"]; actions ["Postgres per tenant","Shared Postgres"]: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/5445/sidebar.test.ts:81:137
+     79|       await view.deliver([revision2()]);
+     80|       const shown = view.shown();
+     81|       expect(hasText(view, outcome.words), `revision 1's ${outcome.nam…
+       |                                                                                                                                         ^
+     82|       expect(hasText(view, 'multi-tenant'), `revision 2 is shown: ${sh…
+     83|       expect(offered(view).some((a) => a.includes('Postgres per tenant…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  5 failed | 5 passed (10)
+   Start at  21:18:37
+   Duration  137ms (tests 83%, import 7%, transform 6%, setup 3%, worker 1%)
+

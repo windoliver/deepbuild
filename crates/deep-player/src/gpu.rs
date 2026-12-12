@@ -203,6 +203,23 @@ impl IdsRead {
     }
 }
 
+#[cfg(feature = "full")]
+pub struct Disclosing {
+    doc: Value,
+    size: [u32; 2],
+    picks: std::collections::BTreeMap<u32, String>,
+    read: IdsRead,
+}
+
+#[cfg(feature = "full")]
+impl Disclosing {
+    pub fn line(&self) -> Option<Option<String>> {
+        use deep_canvas_scene3d::disclosure::{cover, shown};
+        let ids = self.read.take()?;
+        Some(shown(&self.doc, &cover(self.size, &ids, &self.picks)).line)
+    }
+}
+
 /// A WebGPU device for `canvas` asking exactly `needs` (the bundle's `gpu_needs`, as JSON).
 #[wasm_bindgen]
 pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Result<Gpu, JsValue> {
@@ -524,6 +541,21 @@ impl Gpu {
             mapped,
             row: row as usize,
             padded: padded as usize,
+        })
+    }
+
+    #[cfg(feature = "full")]
+    pub fn disclosing(&self, doc: &Value) -> Option<Disclosing> {
+        if !deep_canvas::certainty::real(doc) {
+            return None;
+        }
+        let (size, picks) = self.picks()?;
+        let read = self.read_ids()?;
+        Some(Disclosing {
+            doc: doc.clone(),
+            size,
+            picks,
+            read,
         })
     }
 

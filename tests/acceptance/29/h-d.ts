@@ -97,6 +97,9 @@ const owned = new Set<number>();
 export function own(pid: number | undefined): void {
   if (pid) owned.add(pid);
 }
+export function disown(pid: number): void {
+  owned.delete(pid);
+}
 export function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);

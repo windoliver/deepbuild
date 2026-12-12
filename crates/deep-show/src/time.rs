@@ -532,7 +532,7 @@ impl Hub<'_> {
             return refused("bad_input");
         }
         let view = default_view(&document);
-        let mut session = self.new_session();
+        let mut session = self.new_session(&document);
         session.load(&mut self.sched, &document);
         // The step of every stepping operator the document has a node for: each step changes
         // what it writes, so the next step arms a frame whatever motion says.
@@ -663,7 +663,7 @@ impl Hub<'_> {
         seek: bool,
     ) -> Result<Evaluated, String> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         // #544's planted start_on: a run starts at the first frame the session evaluates.
         let mut planted = doc.clone();
         if self.scenario.planted == Some(Planted::StartOnAtFirstFrame) {

@@ -1,0 +1,57 @@
+#1538's blind redraft b on its base, 54f9654b2 (850a2d2bf plus the first draft), 2026-12-11, macOS 27.2 (Darwin 27.2),
+one display, "Built-in Retina Display", 1736 x 1133 pt, notch x 838.5-897.5 (probe access: ax true, screen true,
+locked false at 17:34). The workspaces were built under scripts/lease (npm run build --workspaces, exit 0), and so were
+deep-hook, deep-app with env-plants and deep-app plain (cargo, exit 0, 17:48 to 18:00).
+
+Result: INCONCLUSIVE for every test, not run. None passed; none reached its criterion.
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    <scratchpad>/menubar.sh node scripts/throttle.mjs test --wait 60 -- npx vitest run \
+    --root tests/acceptance/1538-redraft-b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The screen was locked at 18:00; the run waited for it to unlock and started at 18:03:35. The menu bar's shared lock
+was then held by the other redraft job's suite run from 18:03 until 19:03. At one hour from the run's start
+(AGENTS.md, Delivery: testing takes at most an hour, the waits included) the run was stopped by PID: the lock runner
+had taken the lock at 19:03:40 and its throttle was still waiting for a test grant, so vitest never started, no world,
+crowd or app was launched, and no defaults domain was made. The lock was released.
+
+  seen.test.ts
+    - AC1 #1538.05c1ddb0                               INCONCLUSIVE: not run
+    - AC4 #1538.f78a29e5                               INCONCLUSIVE: not run
+  dragged.test.ts
+    - AC2 #1538.73ffe484                               INCONCLUSIVE: not run
+    - AC2 plant menu-bar-stores-position               INCONCLUSIVE: not run
+  kept.test.ts
+    - AC3 #1538.2d6f6a40                               INCONCLUSIVE: not run
+  narrow.test.ts
+    - AC5 #1538.2fd2305a (count beside the mark)       INCONCLUSIVE: not run
+    - AC5 #1538.2fd2305a (hub stopped)                 INCONCLUSIVE: not run
+    - AC5 plant menu-bar-draws-sentence                INCONCLUSIVE: not run
+
+What was run on this Mac, outside the suite, under the menu bar's lock at 17:34: a scratch stand-in drawing the kit's
+brand/png/trayTemplate@2x.png as a 16 pt template, image leading, with titles "2", "0" and none, read with this
+suite's beside.swift and the first draft's probe beside-mark:
+
+  "2"   frame x 1125, 48 pt   beside: mark 13.5-25.5 pt, ink 30-36.5 pt, text "2"   first draft: text "2"
+  "0"   frame x 1078, 49 pt   beside: mark 13.5-25.5 pt, ink 30.5-37.5 pt, no text  first draft: no text
+  none  frame x 1046, 34 pt   beside: mark 11.5-23.5 pt, no ink after it, no text   first draft: no text
+
+So the hub-stopped test tells a drawn "0" from an empty title, which a text reading can't. MenuBarAgent's bar read 12
+groups before and 15 while the stand-in ran, every one with children (none parked); the parked-group reading of the
+overflow was not seen on this Mac by this job.
+
+What the base is expected to give, from the brief and the base's source (crates/deep-app copy/en.json: the count's
+sentence; no tooltip set anywhere in crates/deep-app/src):
+
+1. AC1, AC2, AC3: the base's item draws the sentence, which on the bar crowded to 80 pt goes to the overflow, so each
+   fails as "the item has no frame on the bar: it went to the overflow behind the « chevron (...), where no one sees
+   the count; the notch covers x 838.5-897.5" (AC2 prefixed "before the drag:"), or reads INCONCLUSIVE if no parked
+   group is seen. AC2's twin then fails, since it refuses a failure before the drag.
+2. AC4: INCONCLUSIVE, its real reading not passing.
+3. AC5 on the bar as it is (275 pt right of the notch at 17:34): the base draws "2 asks need you", so it fails as
+   "the item draws "2 asks need you" (12 characters) beside its mark, <W> pt wide", and on its tooltip (none). The
+   sentence plant's twin then fails too, since it wants the width failure alone. With the hub stopped the base draws
+   "The hub isn't answering since <moment>" or "No hub" (empties.hub_down_since, lib.no_hub): ink beside the mark,
+   so it fails, or reads INCONCLUSIVE if that title sends the item to the overflow.
+
+Not run: every criterion on the real deep-app, at the base.

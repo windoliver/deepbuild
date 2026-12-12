@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: the Vitest worker runs the report drafts together in memory in the acceptance folder's own lane",
+  "timed": [],
+  "slow": []
+}

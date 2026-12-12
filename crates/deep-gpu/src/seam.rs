@@ -368,7 +368,8 @@ fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlag
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
-    let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
+    let platform =
+        futures::executor::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
     #[cfg(target_os = "linux")]
     let (instance, platform) =
         crate::software::unless_hardware_answers(instance, platform, instance_flags)?;

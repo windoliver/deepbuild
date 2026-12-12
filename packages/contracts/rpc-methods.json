@@ -388,6 +388,24 @@
     "decide_by": "R9"
   },
   {
+    "method": "agents.subscribe",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#5014",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "called_by": "the app's Agents page"
+  },
+  {
+    "method": "terminal.subscribe",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#5014",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "called_by": "the app's Terminal tab"
+  },
+  {
     "method": "pack.rule",
     "since": "R6",
     "stability": "preview",

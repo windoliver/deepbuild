@@ -1,0 +1,7 @@
+export default {
+  'NVDA has a price': async (t) => {
+    const r = await t.read('ext.stocks.prices@1');
+    if (!r || !('value' in r)) throw Error('no price: ' + JSON.stringify(r));
+    if (r.value.symbol !== 'NVDA' || typeof r.value.price !== 'number') throw Error('not a price of NVDA: ' + JSON.stringify(r.value));
+  },
+};

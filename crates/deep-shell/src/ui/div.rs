@@ -405,7 +405,11 @@ impl Element for Div {
                 }
             }
             s.offset = clamp_offset(s.offset, max);
-            offset = s.offset;
+            let scale = window.scale_factor();
+            offset = Point {
+                x: s.offset.x.on_device_pixels(scale),
+                y: s.offset.y.on_device_pixels(scale),
+            };
         }
         let mask = style.clips().then_some(ContentMask { bounds });
         window.with_text_style(Some(style.text.clone()), |window| {

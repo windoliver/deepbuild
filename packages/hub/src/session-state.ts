@@ -20,7 +20,7 @@ import { alive as running } from '@deepbuild/supervisor';
 
 import { sessionHomes } from './codex-settings.js';
 
-import { sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
+import { clockMoved, sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
 import { plantedKeeps } from './plant.js';
 import { buildRows, distinctTitles, ENTRY, askInSight, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
@@ -220,8 +220,9 @@ export class SessionState {
   /** What the appends since the last state pass name: the pass reads the sessions these lead to as well (#3389). */
   private names = new Set<string>();
 
-  /** When the clock alone ends each session's state, for those whose last reading gave a time (#2646). */
+  /** When the clock alone ends each kept session's state, for those whose last reading gave a time (#2646). */
   private readonly until = new Map<string, number>();
+  private clockFrom: number | undefined;
 
   /**
    * The list's rows as last appended (#1463), by ID; empty until the record's are read at start, which makes the first
@@ -306,7 +307,9 @@ export class SessionState {
 
   liveOf(meta: HookMeta): Live {
     let live = this.live.get(meta.session);
-    if (!live) this.live.set(meta.session, (live = { agent: meta.agent, cwd: meta.cwd, last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false, turn: 0, judged: false }));
+    if (live) return live;
+    this.live.set(meta.session, (live = { agent: meta.agent, cwd: meta.cwd, last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false, turn: 0, judged: false }));
+    this.options.schedule.askingSoon();
     return live;
   }
 
@@ -612,7 +615,12 @@ export class SessionState {
   minutePassed(): void {
     const now = this.options.services.now();
     if (this.touched !== 'all') for (const [id, until] of this.until) if (until < now) this.touched.add(id);
-    this.stateSoon();
+    const from = this.clockFrom;
+    if (from === undefined || this.options.settings.plant === 'let-go-forgets-time') { this.stateSoon(); return; }
+    this.clockFrom = now;
+    void clockMoved(this.options.services.raw, from, now).then((ids) => {
+      if (this.touched !== 'all') for (const id of ids) this.touched.add(id);
+    }, () => { this.clockFrom = from; }).finally(() => this.stateSoon());
   }
 
   /** Stop owns the debounce: wake it before draining so shutdown never waits on an abandoned delay. */
@@ -647,6 +655,7 @@ export class SessionState {
     if (touched !== 'all' && !touched.size && !names.size) return;
     try {
       const all = touched === 'all';
+      if (all) this.clockFrom = this.options.services.now();
       const only = !all ? new Set([...touched, ...await this.sessionsOf(names)]) : this.rowsFirst ? undefined : await this.inSight();
       // Appended together, so the record commits them in one batch, as it does a first start's state for every session.
       // An ask of no session has no state to read, only its row below.
@@ -656,7 +665,7 @@ export class SessionState {
       const readings = read.filter((r) => !due.some((d) => d.session_id === r.id));
       if (all) this.until.clear();
       else for (const id of only!) this.until.delete(id);
-      for (const r of readings) if (r.until !== undefined) this.until.set(r.id, r.until);
+      for (const r of readings) if (r.until !== undefined && this.keeps(r.id)) this.until.set(r.id, r.until);
       // The list's rows (#1463): each that changed, and each ask's that left the list, in the same batch.
       // The open asks are the asks core's inbox projection, by its one close rule (#2026), and of those the ones in
       // sight: shown at their batch or at once, or put off with Later. One waiting for its batch, held for the agent's
@@ -1080,10 +1089,7 @@ export class SessionState {
       if (pid && ![...this.sessions.values()].some((s) => s.id !== id && s.pid === pid)) this.starts.delete(pid);
       this.sessions.delete(id);
       if (this.tails.has(id)) plantedKeeps(this.options.settings.plant, 'churn-keeps-usage-tail', id, this.tails.get(id));
-      for (const kept of [this.projects, this.sessionPeople, this.sessionMachines, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles]) kept.delete(id);
-      // When the clock ends its state stays until then (#3389): the minute pass reads it, and no append will. The planted
-      // wrong program lets it go with the session.
-      if (this.options.settings.plant === 'let-go-forgets-time') this.until.delete(id);
+      for (const kept of [this.projects, this.sessionPeople, this.sessionMachines, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles, this.until]) kept.delete(id);
       this.rows.delete(`session:${id}`);
       for (const kept of [this.versioned, this.miscalled, this.modes]) kept.delete(id);
       this.startChecked.delete(id);
