@@ -20,7 +20,7 @@ const statStamp = (path: string): string | null => {
   }
 };
 interface Folder { stamp: string; names: Map<string, string | null> }
-const afterKqueueHoldsNewWatches = (then: () => void): void => { setImmediate(() => setImmediate(then)); };
+const afterLoopHoldsNewWatches = (then: () => void): void => { setImmediate(() => setImmediate(then)); };
 const polled = new Set<() => void>();
 let pollTimer: NodeJS.Timeout | undefined;
 const nearest = (path: string): string => (dirname(path) !== path && entryStamp(dirname(path)) === null ? nearest(dirname(path)) : path);
@@ -84,8 +84,10 @@ export class FileWatch {
         if (event === 'rename') this.drop(file, watcher);
         this.changed();
       });
-      afterKqueueHoldsNewWatches(() => {
-        if (!heard && this.files.get(file) === watcher && statStamp(file) !== was) this.changed();
+      afterLoopHoldsNewWatches(() => {
+        if (heard || this.files.get(file) !== watcher || statStamp(file) === was) return;
+        this.drop(file, watcher);
+        this.changed();
       });
       watcher.on('error', () => {
         this.drop(file, watcher);
