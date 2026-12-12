@@ -583,6 +583,7 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     // The document's controls, so an item that reads one reads its input entries (#544's Fire).
     let controls = doc.get("controls").cloned().unwrap_or(json!({}));
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
+    crate::play::image_slots(&mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
     }
