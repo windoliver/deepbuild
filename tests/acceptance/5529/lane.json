@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show (full) with cargo and runs it from target/; item.test.ts and direction.test.ts also build deep-gpu and draw on this Mac's GPU, through deep-gpu's view3d and deep-show's lights_cameras mode", "slow": ["item.test.ts", "direction.test.ts"] }

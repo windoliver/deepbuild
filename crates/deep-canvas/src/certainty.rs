@@ -94,6 +94,7 @@ pub fn mark<'d>(doc: &'d Value, id: &str) -> Option<Mark<'d>> {
             Some(e) => ("items", Some(e)),
             None => ("assemblies", assemblies.and_then(|a| member(a, &at))),
         };
+        chain.push(at.clone());
         let Some(entry) = entry else { break };
         if let Some(c) = member(entry, "certainty") {
             if let Some(kind) = kind_of(c) {
@@ -104,7 +105,6 @@ pub fn mark<'d>(doc: &'d Value, id: &str) -> Option<Mark<'d>> {
                 });
             }
         }
-        chain.push(at.clone());
         match member(entry, "parent").and_then(Value::as_str) {
             Some(p) => at = p.to_string(),
             None => break,

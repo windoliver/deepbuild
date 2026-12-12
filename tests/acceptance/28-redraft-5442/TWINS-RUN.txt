@@ -1,0 +1,258 @@
+Unit i5442ac22b, run.sh 0f0d7cab, same resolution as BASE-RUN.txt. Each twin's lines.json laid on the base worktree, run, then reverted with git checkout -- packages scripts.
+
+=== twin slow-verdict, 2026-12-12T06:56:57Z, load 13.47 13.32 12.49
+ packages/verdicts/src/engine.ts | 2 ++
+ 1 file changed, 2 insertions(+)
+
+ RUN  v5.0.5 /var/tmp/r5442ac22/base
+
+ ✓ tests/acceptance/28-redraft-5442/machines.test.ts (19 tests) 56ms
+stdout | tests/acceptance/28-redraft-5442/verdict-budget.test.ts > #28.2ab958de a verdict from 1,000 runs is computed in under 10 ms on the reference Mac, compared with the merge base > #28.2ab958de five runs of a verdict over a claim of 1,000 runs are each under 10 ms at p50, and not more than 50% above the merge base
+this checkout p50 a run: 15.364, 15.351, 15.353, 15.351, 15.349 ms
+merge base df13607427bd p50 a run: 0.348, 0.330, 0.327, 0.325, 0.323 ms
+idle cores a run (thousandths): 5917, 8666, 9454, 10101, 9730; 1-min load 13.3, 13.3, 13.3, 13.3, 13.3 on 20 cores
+machine: {"model":null,"chip":null,"memoryBytes":null,"power":null,"lowPowerMode":null,"thermalState":null,"macosBuild":null}
+judged: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false; thermal state is null, not "nominal"; the macOS build is missing)
+
+ ✓ tests/acceptance/28-redraft-5442/verdict-budget.test.ts (1 test | 1 skipped) 5405ms
+
+ Test Files  2 passed (2)
+      Tests  19 passed | 1 skipped (20)
+   Start at  22:56:57
+   Duration  5.64s (tests 96%, transform 2%, import 1%)
+
+exit 0
+=== twin conditions-ignored, 2026-12-12T06:57:03Z, load 13.40 13.31 12.50
+ scripts/benchmark.mjs | 3 ---
+ 1 file changed, 3 deletions(-)
+
+ RUN  v5.0.5 /var/tmp/r5442ac22/base
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts (19 tests | 7 failed) 46ms
+   ❯ #28.2ab958de which machines a timing budget of 10 ms counts on (19)
+     ✓ #28.2ab958de the reference MacBook Pro 16-inch Mac15,7, M3 Pro, 36 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 1ms
+     ✓ #28.2ab958de the reference MacBook Air 13-inch Mac15,12, M3, 16 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 0ms
+     ✓ #28.2ab958de the reference MacBook Pro 16-inch Mac17,10, M5 Max, 64 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 0ms
+     ✓ #28.2ab958de the reference MacBook Pro 14-inch Mac18,1, M6, 32 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 0ms
+     ✓ #28.2ab958de on a non-reference Mac, a MacBook Pro Mac14,6 with an M2 Max and 64 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on the floor Mac, a MacBook Air MacBookAir10,1 with an M1 and 8 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference model with another chip, Mac15,12 reporting an M3 Pro the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference model with other memory, Mac15,12 with 8 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a Linux machine, where nothing a Mac reports can be read the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference Mac on battery power the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 3ms
+     × #28.2ab958de on a reference Mac with Low Power Mode on the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference Mac in thermal state fair the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference Mac in thermal state serious the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference Mac whose power source is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference Mac whose Low Power Mode is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference Mac whose thermal state is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac whose macOS build is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac, five runs neither all within 10 ms nor all over it by the margin are INCONCLUSIVE 0ms
+     ✓ #28.2ab958de the machine this file runs on is judged only if it is a qualifying reference Mac 15ms
+stdout | tests/acceptance/28-redraft-5442/verdict-budget.test.ts > #28.2ab958de a verdict from 1,000 runs is computed in under 10 ms on the reference Mac, compared with the merge base > #28.2ab958de five runs of a verdict over a claim of 1,000 runs are each under 10 ms at p50, and not more than 50% above the merge base
+this checkout p50 a run: 0.309, 0.307, 0.306, 0.310, 0.310 ms
+merge base df13607427bd p50 a run: 0.308, 0.307, 0.307, 0.308, 0.309 ms
+idle cores a run (thousandths): 9035, 9509, 9971, 9965, 8839; 1-min load 13.4, 13.4, 13.4, 13.4, 13.4 on 20 cores
+machine: {"model":null,"chip":null,"memoryBytes":null,"power":null,"lowPowerMode":null,"thermalState":null,"macosBuild":null}
+judged: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); the macOS build is missing)
+
+ ✓ tests/acceptance/28-redraft-5442/verdict-budget.test.ts (1 test | 1 skipped) 4131ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac on battery power the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac on battery power, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac with Low Power Mode on the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac with Low Power Mode on, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac in thermal state fair the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac in thermal state fair, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac in thermal state serious the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac in thermal state serious, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac whose power source is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac whose power source is unknown, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac whose Low Power Mode is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac whose Low Power Mode is unknown, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference Mac whose thermal state is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference Mac whose thermal state is unknown, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  7 failed | 12 passed | 1 skipped (20)
+   Start at  22:57:04
+   Duration  4.35s (tests 96%, transform 2%, import 2%)
+
+exit 1
+=== twin model-only, 2026-12-12T06:57:08Z, load 13.21 13.27 12.49
+ scripts/benchmark.mjs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+ RUN  v5.0.5 /var/tmp/r5442ac22/base
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts (19 tests | 2 failed) 53ms
+   ❯ #28.2ab958de which machines a timing budget of 10 ms counts on (19)
+     ✓ #28.2ab958de the reference MacBook Pro 16-inch Mac15,7, M3 Pro, 36 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 1ms
+     ✓ #28.2ab958de the reference MacBook Air 13-inch Mac15,12, M3, 16 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 0ms
+     ✓ #28.2ab958de the reference MacBook Pro 16-inch Mac17,10, M5 Max, 64 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 0ms
+     ✓ #28.2ab958de the reference MacBook Pro 14-inch Mac18,1, M6, 32 GB on mains power, Low Power Mode off and thermal state nominal is judged: five runs within 10 ms pass, five well over it fail 0ms
+     ✓ #28.2ab958de on a non-reference Mac, a MacBook Pro Mac14,6 with an M2 Max and 64 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on the floor Mac, a MacBook Air MacBookAir10,1 with an M1 and 8 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     × #28.2ab958de on a reference model with another chip, Mac15,12 reporting an M3 Pro the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 3ms
+     × #28.2ab958de on a reference model with other memory, Mac15,12 with 8 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 1ms
+     ✓ #28.2ab958de on a Linux machine, where nothing a Mac reports can be read the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac on battery power the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac with Low Power Mode on the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac in thermal state fair the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac in thermal state serious the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac whose power source is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac whose Low Power Mode is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac whose thermal state is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac whose macOS build is unknown the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it 0ms
+     ✓ #28.2ab958de on a reference Mac, five runs neither all within 10 ms nor all over it by the margin are INCONCLUSIVE 0ms
+     ✓ #28.2ab958de the machine this file runs on is judged only if it is a qualifying reference Mac 12ms
+stdout | tests/acceptance/28-redraft-5442/verdict-budget.test.ts > #28.2ab958de a verdict from 1,000 runs is computed in under 10 ms on the reference Mac, compared with the merge base > #28.2ab958de five runs of a verdict over a claim of 1,000 runs are each under 10 ms at p50, and not more than 50% above the merge base
+this checkout p50 a run: 0.306, 0.305, 0.306, 0.306, 0.305 ms
+merge base df13607427bd p50 a run: 0.307, 0.306, 0.306, 0.309, 0.306 ms
+idle cores a run (thousandths): 9648, 10349, 10936, 10646, 11125; 1-min load 13.2, 13.2, 13.2, 13.2, 13.2 on 20 cores
+machine: {"model":null,"chip":null,"memoryBytes":null,"power":null,"lowPowerMode":null,"thermalState":null,"macosBuild":null}
+judged: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false; thermal state is null, not "nominal"; the macOS build is missing)
+
+ ✓ tests/acceptance/28-redraft-5442/verdict-budget.test.ts (1 test | 1 skipped) 4090ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference model with another chip, Mac15,12 reporting an M3 Pro the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference model with another chip, Mac15,12 reporting an M3 Pro, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/28-redraft-5442/machines.test.ts > #28.2ab958de which machines a timing budget of 10 ms counts on > #28.2ab958de on a reference model with other memory, Mac15,12 with 8 GB the timing is INCONCLUSIVE whether its five runs are within 10 ms or over it
+AssertionError: a reference model with other memory, Mac15,12 with 8 GB, runs 3.1, 3.4, 3.2, 3.3, 3.5 ms: : expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/28-redraft-5442/machines.test.ts:50:94
+     48|       for (const runs of [WITHIN, OVER]) {
+     49|         const result = judged(machine, runs);
+     50|         expect(result.status, `${name}, runs ${runs.join(', ')} ms: ${…
+       |                                                                                              ^
+     51|       }
+     52|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 17 passed | 1 skipped (20)
+   Start at  22:57:09
+   Duration  4.26s (tests 96%, transform 2%, import 1%)
+
+exit 1

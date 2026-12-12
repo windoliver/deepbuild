@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/pushes.ts": [
+    {
+      "find": [
+        "  private readonly files = new FileWatch(() => {",
+        "    this.watchAgents();"
+      ],
+      "wrong": [
+        "  private readonly files = new FileWatch(() => {"
+      ]
+    }
+  ]
+}

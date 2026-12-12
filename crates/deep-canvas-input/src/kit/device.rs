@@ -105,7 +105,12 @@ fn fixture(planted: Planted, fallback: bool) -> Value {
         class.decode(&bytes, false).ok()
     };
     let hardware = |at: f64, name: &str| json!({"op": "device", "class": name, "value": sample(name), "t": fl(at)});
-    let ops = [notes()[0].clone(), bridge, hardware(3.5, "pen@1"), hardware(4.0, device::HANDS)];
+    let ops = [
+        notes()[0].clone(),
+        bridge,
+        hardware(3.5, "pen@1"),
+        hardware(4.0, device::HANDS),
+    ];
     let input = match play(planted, (60, 1), fallback, &ops) {
         Some(s) => {
             let entries = s.track.entries();
