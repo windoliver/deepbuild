@@ -31,7 +31,7 @@ a dispute goes to a blind redraft of this job (design: Dogfooding).
 |---|---|---|
 | AC1 `#5519.e513954f` (90° at the origin, (1, 1, −4) m, the four positions within 0.5 px, the optical axis centred) | framing.test.ts: the alias and the four positions | `camera_fov_across_wider` fails exactly the landscape KEEP_HEIGHT and portrait KEEP_WIDTH cases |
 | AC2 `#5519.a8af1c52` (only the viewport aspect: the landmark against the pinned engine within 0.5 px; near and far read back; translation keeps the frame positions) | defaults.test.ts: the landmark against the engine (BLOCKED until the engine is fetched); the planes and the translated frame | `camera_position_dropped` fails the translated frame, naming position; `camera_planes_auto` fails the read back, naming near and far |
-| AC3 `#5519.f6e75436` (an orthographic projection and a nonzero horizontal offset each refused by input name; the previous version expands its existing examples unchanged) | refusals.test.ts: the two refusals; 1.1.0's examples beside 1.2.0 | `camera_offset_dropped` fails, naming h_offset; `range_word_dropped` (#2054's, already in deep-show) fails, naming point_r8 and spot_r8 |
+| AC3 `#5519.f6e75436` (an orthographic projection and a nonzero horizontal offset each refused by input name; the previous version expands its existing examples unchanged) | refusals.test.ts: the two refusals; 1.1.0's examples beside 1.2.0 | `camera_offset_dropped` fails, naming h_offset; `range_word_dropped` (#2054's, already in deep-show; at the base its twin of 1.1.0 is refused at install by the pack check's field.effect on omni_range and spot_range, and the test takes either outcome) fails, naming point_r8 and spot_r8 |
 
 Each test title starts with its criterion's ID, the first 8 hex digits of SHA-256 of the checkbox text, trimmed and
 whitespace collapsed, recomputed from the live issue. `twins.json` maps the same IDs to the twins.
@@ -74,7 +74,9 @@ What these tests invent, each the smallest the criteria need:
    - `camera_planes_auto`: the derived camera writes no `near` and no `far`, leaving our automatic planes.
    - `camera_offset_dropped`: `h_offset` takes any number and is drawn as 0; nothing is refused at
      `items/<id>/params/h_offset`.
-   `range_word_dropped` is #2054's and exists at the base.
+   `range_word_dropped` is #2054's and exists at the base. Its test needs `packs/godot-1.2.0` beside 1.1.0, then
+   holds only the expansions: 1.1.0 refused at install or installed with its range word dropped, its light examples
+   don't expand as at the base.
 5. **The engine's pin rows.** `scripts/fetch-lock.json` gains one row per engine build, its `url`, `sha256` and `size`
    exactly as below (the test refuses any other pin), a `path` of the implementer's choosing and the credit line
    "Godot Engine contributors (github.com/godotengine/godot), MIT License". Their URLs name a release by its exact

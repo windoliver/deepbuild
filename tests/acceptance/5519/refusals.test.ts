@@ -1,4 +1,6 @@
-import { describe, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import { failsNaming, none, refusalProblems, runShow, scenario, show, useDir, useShow } from '../433/helpers.ts';
 import { AC, CAMERA_KIND, PACK_NEXT, PACK_PREVIOUS, SLOW, docId, framedDoc, previousProblems, type Framing, type JsonObject, type Planted } from './helpers.ts';
 
@@ -36,9 +38,9 @@ describe(`${AC[3]} what the camera word can't honor is refused by name, and the 
     none([...p.installs, ...p.expansions], `the examples under ${PACK_PREVIOUS.id}@${PACK_PREVIOUS.version}`);
   }, SLOW);
 
-  it(`${AC[3]} the planted range_word_dropped changes ${PACK_PREVIOUS.version}'s light examples and fails, naming them`, () => {
+  it(`${AC[3]} the planted range_word_dropped, refused at install or installed, keeps ${PACK_PREVIOUS.version}'s light examples from expanding as at the base and fails, naming them`, () => {
+    expect(existsSync(join(PACK_NEXT.dir, 'pack.json')), `${PACK_NEXT.id}@${PACK_NEXT.version} ships beside ${PACK_PREVIOUS.version}`).toBe(true);
     const p = previousProblems(bin(), dir(), 'range_word_dropped');
-    none(p.installs, `${PACK_PREVIOUS.version} and ${PACK_NEXT.version} both installed under the twin`);
     failsNaming(p.expansions, ['point_r8', 'spot_r8'], 'the planted range_word_dropped');
   }, SLOW);
 });
