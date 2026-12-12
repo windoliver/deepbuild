@@ -1,0 +1,26 @@
+[
+  {
+    "name": "request-8x.png",
+    "bytes": 3586,
+    "sha256": "78d7e7667eee5d46ba41ef66f0728f9d001720b0ddb4360fb4cf1bda2ea22411",
+    "commit": "881dcdce09568f306438a36933deaef181637317"
+  },
+  {
+    "name": "result-8x.png",
+    "bytes": 3581,
+    "sha256": "b00a5bf6ad27b3cf8cf195d9e84c574b2f64501e9d677c16180587701af725d6",
+    "commit": "881dcdce09568f306438a36933deaef181637317"
+  },
+  {
+    "name": "source-8x.png",
+    "bytes": 2633,
+    "sha256": "a47f0173d7341ebcb0efda8d2fa690cc45a43795e404efefc98fb9bdb5ff39ca",
+    "commit": "881dcdce09568f306438a36933deaef181637317"
+  },
+  {
+    "name": "stored-8x.png",
+    "bytes": 2788,
+    "sha256": "5e51db7622cc0439d61006a01bdbe7e9349ad24c82182d466d49cf944a303775",
+    "commit": "881dcdce09568f306438a36933deaef181637317"
+  }
+]

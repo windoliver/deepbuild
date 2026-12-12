@@ -5,7 +5,7 @@ import { YOUNG } from './settle.js';
 import { Refused, type CoreOptions, type Refusal } from './wire.js';
 
 export interface CoreLink {
-  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' }): void;
+  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' | 'unheld' }): void;
   request(request: CoreRequest): Promise<unknown>;
   started: Promise<{ hooks: string[] }>;
   close(): Promise<void>;
@@ -62,6 +62,7 @@ export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal
       else if (message.op === 'line') void core.line(message.session, message.agent, message.text).catch(() => undefined);
       else if (message.op === 'denied') core.denied(message.session, message.call, { guard: message.guard, label: message.label });
       else if (message.op === 'call-gone') core.callGone(message.call, message.closed === true);
+      else if (message.op === 'unheld') void core.unheld(message.meta).catch(() => undefined);
       else core.unsubscribe(message.sub);
     },
     request: (request) => answer(core, request).catch((error: unknown) => { throw new Refused(asRefusal(error)); }),

@@ -1,0 +1,14 @@
+{
+  "issue": 2427,
+  "criterion": "#2427.61581a4a",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion, \"Shown to you\", is delegated; the owner overrules by reopening)",
+  "when": "2026-12-12T07:32:24Z",
+  "screenshots": {
+    "source-8x.png": "a47f0173d7341ebcb0efda8d2fa690cc45a43795e404efefc98fb9bdb5ff39ca",
+    "request-8x.png": "78d7e7667eee5d46ba41ef66f0728f9d001720b0ddb4360fb4cf1bda2ea22411",
+    "result-8x.png": "b00a5bf6ad27b3cf8cf195d9e84c574b2f64501e9d677c16180587701af725d6",
+    "stored-8x.png": "5e51db7622cc0439d61006a01bdbe7e9349ad24c82182d466d49cf944a303775"
+  },
+  "note": "Pictures from the AC1 run on the merged head 57ab19ac97. The stored frame reads as the approved knight holding a blade: the grey blade sits in the six-cell room, the three hand cells beside it went outline-dark, and the head, eyes, chest marks, belt, legs and the striped arm are the source's own, cell for cell. The result's scattered single-cell drift on the body is in the result picture and nowhere in the stored frame. The request picture is the source on a flat #00ff00 ground with the room to the right, each cell one even block. The outlined region covers exactly the blade and the hand."
+}

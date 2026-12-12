@@ -762,7 +762,7 @@ A figure that looks flat isn't worth drawing. These pieces make a scene look lik
   - doors and windows cut as holes in the wall face, with reveals, frames, sills and glass, and no runtime boolean geometry;
   - slabs as polygons with holes;
   - gable, hip, shed, flat, mansard, gambrel, Dutch and conical roofs;
-  - straight, L, U and spiral stairs, with the riser count from the rise;
+  - straight, L, U and spiral stairs, with risers set or from the rise;
   - rooms with names and areas;
   - furniture from small recipes.
 

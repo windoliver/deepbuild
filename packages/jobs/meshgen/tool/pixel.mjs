@@ -20,7 +20,7 @@ function heldColors(id, palettes) {
   return colors;
 }
 
-function paletteOf(palette, palettes) {
+export function paletteOf(palette, palettes) {
   if (typeof palette === 'string' && ID.test(palette)) return heldColors(palette, palettes);
   return typeof palette === 'string' ? PACK.palettes[palette] : palette.map((c) => c.toLowerCase());
 }

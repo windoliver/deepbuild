@@ -443,7 +443,8 @@ const jsonOf = (v: unknown): any => JSON.parse(bytes(v).toString('utf8'));
 
 function pixelAssets(s: Spec): { name: string; bytes: Buffer; frame?: number }[] {
   const frame = (n: string): number | undefined => (/^frame\.\d+$/.test(n) ? Number(n.slice(6)) + 1 : undefined);
-  return Object.entries(s.outputs ?? {}).map(([name, v]) => ({ name, bytes: bytes(v), frame: frame(name) })).filter((a) => isPng(a.bytes))
+  const pngs = Object.entries(s.outputs ?? {}).map(([name, v]) => ({ name, bytes: bytes(v), frame: frame(name) })).filter((a) => isPng(a.bytes));
+  return (pngs.some((a) => a.frame !== undefined) ? pngs.filter((a) => a.frame !== undefined) : pngs)
     .sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map(({ frame: f, ...a }) => (f === undefined ? a : { ...a, frame: f }));
 }

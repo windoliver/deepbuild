@@ -1,0 +1,28 @@
+{
+  "packages/checks-numbers/src/speed.ts": [
+    {
+      "find": [
+        "  if (missing) return result('uncounted', { outcome: 'INVALID', reasons: [missing], warm });"
+      ],
+      "wrong": [
+        "  if (missing && !/\\s+at\\s+/.test(claim.stated)) return result('uncounted', { outcome: 'INVALID', reasons: [missing], warm });"
+      ]
+    },
+    {
+      "find": [
+        "  if (unflushed.length) return result('uncounted', { outcome: 'INVALID', reasons: unflushed, warm });"
+      ],
+      "wrong": [
+        "  if (unflushed.length && target.kind !== 'duration') return result('uncounted', { outcome: 'INVALID', reasons: unflushed, warm });"
+      ]
+    },
+    {
+      "find": [
+        "  const off = plant === 'any-toolchain' ? [] : named.flatMap(([name, side]) => offToolchain(name, side, claim));"
+      ],
+      "wrong": [
+        "  const off = plant === 'any-toolchain' || target.kind === 'duration' ? [] : named.flatMap(([name, side]) => offToolchain(name, side, claim));"
+      ]
+    }
+  ]
+}

@@ -571,6 +571,7 @@ pub struct Item {
     /// The circuit its `circuit` declares, its nodes and parts checked, whose bytes are its asset 0
     /// (#1181).
     pub circuit: Option<std::sync::Arc<crate::circuit::Circuit>>,
+    pub tiles: Option<std::sync::Arc<crate::tiles::Table>>,
     /// What the item's bake key covers of it: its rewritten program, its fields as given and
     /// its assets' hashes (Logic: checkpoints and bake).
     pub content: String,

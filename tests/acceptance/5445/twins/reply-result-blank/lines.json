@@ -1,0 +1,12 @@
+{
+  "packages/paseo/index.client.tsx": [
+    {
+      "find": [
+        "      (taken) => tell(item, taken.taken ? 'Sent to DeepBuild' : taken.reason ?? 'Not taken'),"
+      ],
+      "wrong": [
+        "      (taken) => tell(item, taken.taken ? '' : ''),"
+      ]
+    }
+  ]
+}

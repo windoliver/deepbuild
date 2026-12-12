@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the three crates' release test targets for the change and its merge base, times their unit lanes (cargo test --release --tests) alternately, one warm-up and five runs, and judges the change's added seconds against 5 s with judgeLimit on each run's idle cores", "timed": ["budget.test.ts"] }

@@ -28,6 +28,7 @@ pub(crate) mod actions;
 pub(crate) mod camera;
 pub(crate) mod device;
 pub(crate) mod follow;
+pub(crate) mod hands;
 pub(crate) mod lens;
 pub(crate) mod lock;
 pub(crate) mod look;
@@ -442,9 +443,15 @@ impl Hub<'_> {
         if matches!(event, Event::Pad) && g.synthetic {
             return json!({"serial": null, "appended": []});
         }
+        if let Some(reply) = self.camera_synthetic(g) {
+            return reply;
+        }
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
         let (serial, reached) = self.routed(panel, event, g);
+        if let Some(reply) = self.camera_press(panel, event, g, serial) {
+            return reply;
+        }
         if let Some(reply) = self.follow_control(panel, &doc, event, serial) {
             return reply;
         }
@@ -813,6 +820,10 @@ impl Hub<'_> {
     /// `view`: the panel's view drawn by render-back, as a PNG in the evidence store: the
     /// revision it shows with what it hides invisible and its lens's colors, never saved.
     pub fn view(&mut self, panel: &str) -> Value {
+        self.view_at(panel, 0)
+    }
+
+    pub(crate) fn view_at(&mut self, panel: &str, t: i64) -> Value {
         if let Err(e) = self.panel_scope(panel) {
             return e;
         }
@@ -827,11 +838,14 @@ impl Hub<'_> {
             // #539: the current revision as its session draws it, its logic baked, unless the
             // view is scrubbed back to an older one.
             Some(id) if live && self.forms.contains_key(id) => {
-                self.shown_at(id, &self.forms[id], 0)
+                self.shown_at(id, &self.forms[id], t)
             }
-            Some(id) => self.shown_at(id, &doc, 0),
+            Some(id) => self.shown_at(id, &doc, t),
             None => doc,
         };
+        if let Some(id) = &id {
+            self.preview_box_into(id, &mut played);
+        }
         // #539: the live view draws the viewer state of its pick controls, hover and focus.
         self.viewer_into(panel, &mut played);
         let lens = self.lens_into(panel, &mut played, 0);
@@ -862,7 +876,7 @@ impl Hub<'_> {
                 Err(e) => return e,
             }
         }
-        match self.snapshot(&shown, 0, None) {
+        match self.snapshot(&shown, t, None) {
             Ok(snap) => json!({"snapshot": snap}),
             Err(e) => e,
         }

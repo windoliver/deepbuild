@@ -2277,6 +2277,7 @@ enum Expr {
 
 /// The most terms a bounded sum adds (The closed function list: bounded sums).
 const MAX_SUM: f64 = 1024.0;
+const UNMAPPED: &str = "the pack maps no such value: refused, never guessed";
 
 impl Expr {
     fn parse(text: &str) -> Result<Expr, String> {
@@ -2501,7 +2502,7 @@ impl Expr {
                 })
             }
             Expr::Call(name, args) if name == "unmapped" && args.is_empty() => {
-                Err("the pack maps no such value: refused, never guessed".into())
+                Err(UNMAPPED.into())
             }
             // An ID joined from its parts, `id(instance, shot, i)` → `film.shot.3`, a time
             // anchored on a marker, `at(cues, c.id, end)` → `@cues.c3.end`, and a document path,
