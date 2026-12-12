@@ -19,6 +19,8 @@ pub const PLANTED: &[&str] = &[
     FALLOFF_DRAWN,
     RANGE_AS_METRES,
     RANGE_AS_RADIUS,
+    SPOT_INNER_SHRUNK,
+    SPOT_POWER_RAW_OUTER,
     SUN_AXIS_REVERSED,
     SUN_DIAMETER_HALVED,
     SUN_LUX_AS_LUMENS,
@@ -27,6 +29,8 @@ pub const PLANTED: &[&str] = &[
 ];
 
 const LIGHTS_CM: &str = "deepbuild/lights_cm";
+const SPOT_INNER_SHRUNK: &str = "spot_inner_shrunk";
+const SPOT_POWER_RAW_OUTER: &str = "spot_power_raw_outer";
 const SUN_RECIPE: &str = "lights_cm.directional_light";
 const SUN_AXIS_REVERSED: &str = "sun_axis_reversed";
 const SUN_DIAMETER_HALVED: &str = "sun_diameter_halved";
@@ -46,6 +50,12 @@ const RANGE_AS_RADIUS: &str = "attenuation_radius_in_source_radius";
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
     if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
         return light_twin(planted, manifest);
+    }
+    if planted == SPOT_INNER_SHRUNK || planted == SPOT_POWER_RAW_OUTER {
+        if id == LIGHTS_CM {
+            spot_cone_twin(planted, manifest);
+        }
+        return;
     }
     if id == LIGHTS_CM {
         return sun_twin(planted, manifest);
@@ -179,6 +189,35 @@ fn sun_twin(planted: &str, manifest: &mut Value) {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+fn spot_cone_twin(planted: &str, manifest: &mut Value) {
+    let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for recipe in recipes
+        .values_mut()
+        .filter(|r| r.get("let").and_then(|l| l.get("outer")).is_some())
+    {
+        if planted == SPOT_INNER_SHRUNK {
+            recipe["let"]["outer"] = Value::String("OuterConeAngle".into());
+            for step in recipe["steps"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|s| s.values_mut())
+            {
+                if let Some(inner) = step.get_mut("params").and_then(|p| p.get_mut("inner")) {
+                    *inner = Value::String("min(InnerConeAngle, OuterConeAngle)".into());
+                }
+            }
+        } else if let Some(lm) = recipe["let"].get_mut("lm") {
+            let raw = lm
+                .as_str()
+                .unwrap_or("")
+                .replace("rad(outer)", "rad(OuterConeAngle)");
+            *lm = Value::String(raw);
         }
     }
 }

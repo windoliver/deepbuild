@@ -1,10 +1,10 @@
 {
   "id": "lights_cm.spot_light",
-  "version": "1.1",
+  "version": "1.2",
   "title": "Spot light",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "Convert cone lumens to whole-sphere lumens by multiplying by 2 ÷ (1 − cos θ_outer), or candela by 4π. Cone angles are half angles. Light travels along +X in the input frame and +Z in the scene. AttenuationRadius, in cm, becomes our range in metres (÷ 100), 1,000 cm (10 m) when unwritten, so the light's direct contribution falls to zero there at every exposure. The cutoff is our window (1 − (d ÷ range)⁴)² over the inverse square, which doesn't promise the source's own falloff curve. Inverse-square lights only: bUseInverseSquaredFalloff false is refused, as is an AttenuationRadius of 0 or less.",
+  "description": "Convert cone lumens to whole-sphere lumens by multiplying by 2 ÷ (1 − cos θ_outer), or candela by 4π. Cone angles are half angles. InnerConeAngle is kept as written; OuterConeAngle is widened to at least InnerConeAngle + 0.001 rad (0.0573°), and that widened angle is both the beam's outer angle and θ_outer. Light travels along +X in the input frame and +Z in the scene. AttenuationRadius, in cm, becomes our range in metres (÷ 100), 1,000 cm (10 m) when unwritten, so the light's direct contribution falls to zero there at every exposure. The cutoff is our window (1 − (d ÷ range)⁴)² over the inverse square, which doesn't promise the source's own falloff curve. Inverse-square lights only: bUseInverseSquaredFalloff false is refused, as is an AttenuationRadius of 0 or less.",
   "inputs": {
     "Location": {
       "type": "vec3",
@@ -37,7 +37,7 @@
       "unit": "deg",
       "min": 1,
       "max": 80,
-      "about": ""
+      "about": "Half angle; at least InnerConeAngle + 0.001 rad for the beam and the lumens"
     },
     "InnerConeAngle": {
       "type": "number",
@@ -45,7 +45,7 @@
       "unit": "deg",
       "min": 0,
       "max": 80,
-      "about": ""
+      "about": "Half angle, kept as written"
     },
     "AttenuationRadius": {
       "type": "number",
@@ -61,7 +61,8 @@
     }
   },
   "let": {
-    "lm": "IntensityUnits == Lumens ? Intensity * 2 / (1 - cos(rad(OuterConeAngle))) : Intensity * 4 * pi",
+    "outer": "max(OuterConeAngle, InnerConeAngle + deg(0.001))",
+    "lm": "IntensityUnits == Lumens ? Intensity * 2 / (1 - cos(rad(outer))) : Intensity * 4 * pi",
     "range_m": "AttenuationRadius > 0 ? AttenuationRadius / 100 : unmapped()",
     "inverse_square": "bUseInverseSquaredFalloff ? 1 : unmapped()"
   },
@@ -71,8 +72,8 @@
       "kind": "light.spot@1",
       "params": {
         "power": "lm",
-        "outer": "OuterConeAngle",
-        "inner": "min(InnerConeAngle, OuterConeAngle)",
+        "outer": "outer",
+        "inner": "InnerConeAngle",
         "range": "range_m"
       },
       "at": {
