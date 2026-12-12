@@ -16,7 +16,7 @@ A 2D writer layer's frame on the GPU layer (#1561), as a render crate both `deep
 
 ## What it may import
 
-A render crate on the GPU layer: deep-canvas, deep-canvas-marks, deep-canvas-drawn, deep-canvas-effects and deep-canvas-scene3d, deep-gpu, deep-effects-render, deep-scene3d-render and deep-marks-render (for Vello GPU), each through its crate root, plus image, serde_json and wgpu. No app crate, and neither proof binary's crate.
+A render crate on the GPU layer: deep-canvas, deep-canvas-marks, deep-canvas-drawn, deep-canvas-effects and deep-canvas-scene3d, deep-gpu, deep-effects-render, deep-scene3d-render and deep-marks-render (for Vello GPU), each through its crate root, plus deep-pixels (named `image`), serde_json and wgpu. No app crate, and neither proof binary's crate.
 
 ## Deviations
 
