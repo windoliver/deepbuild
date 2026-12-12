@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import type { ReplayPlan } from '@deepbuild/record';
 import { bubblewrap, seatbelt, type Grant, type SandboxBackend } from '@deepbuild/supervisor';
-import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made } from './index.js';
+import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made } from './replay-types.js';
 import { openAnswering, serve, type ListedTool } from './recording.js';
 
 export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[]; instructions?: string }

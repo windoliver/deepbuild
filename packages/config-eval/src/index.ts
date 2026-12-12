@@ -12,61 +12,15 @@ import { promisify } from 'node:util';
 import { compareReplay, planHash, type Comparison, type ReplayPlan, type ReplayRun } from '@deepbuild/record';
 import { askOf, control, NO_CHANGE } from './control.js';
 import { defaultLauncher } from './launcher.js';
-import type { Grant, Launch } from '@deepbuild/supervisor';
+import type { EvalOptions, Grade, JudgeRequest, Launcher, ReplayTask } from './replay-types.js';
 
 export { archivedTasks } from './archive.js';
 export { runToolCases } from './cases.js';
 export { removalPlan } from './removal.js';
+export type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made, RecordedCall, ReplayTask } from './replay-types.js';
 
-/** One outside call the original session made, with its result, as its transcript holds them (#1108). */
-export interface RecordedCall {
-  /** Claude Code's tool name: `Bash`, or `mcp__<server>__<tool>`. */
-  tool: string;
-  input: unknown;
-  /** The tool result's text. */
-  result: string;
-  error?: boolean;
-}
-/**
- * A real past task, as read from the transcript archive: the handle of the message that asked for it, when, the repo,
- * the commit it started from, your words, the outside calls its session made, when it made one, and whether its session
- * changed a file (a work task), which the plan freezes.
- */
-export interface ReplayTask { id: string; at: number; repo: string; commit: string; prompt: string; recording?: RecordedCall[]; work?: boolean }
-/** The agent's whole view: its model, prompt, folder and environment; and the recording its outside calls are answered from. */
-export interface AgentRun { model: string; prompt: string; cwd: string; env: Record<string, string>; recording?: RecordedCall[] }
-/** One outside call a run made, and whether the recording answered it. */
-export interface Made { tool: string; input: unknown; answered: boolean }
-/** A run's end: with the outside calls it made. */
-export interface AgentResult { ok: boolean; result?: string; usage?: { input: number; output: number }; calls?: Made[] }
 /** One outside call a replayed agent made, as the replay recorded it: `answered` false got the not-in-the-recording error. */
 interface ReplayCall { task: string; side: 'base' | 'change'; repeat: number; tool: string; input: unknown; answered: boolean }
-export interface JudgeRequest { model: string; prompt: string; outputs: { label: string; text: string }[] }
-/** A score from 0 to 1. */
-export interface Grade { label: string; score: number }
-/** Where the agents under test and the judge run: by default the real ones, on your plan. */
-export interface Launcher {
-  work(run: AgentRun): Promise<AgentResult>;
-  judge(request: JudgeRequest): Promise<Grade[]>;
-  /** The share of the 5-hour window used so far (0 to 1), or null. */
-  planUsed?(): Promise<number | null>;
-}
-export interface EvalOptions {
-  plan: ReplayPlan;
-  /** Every task the plan names, deciding and fitted. */
-  tasks: ReplayTask[];
-  /** A folder of its own for the agents' checkouts. */
-  root: string;
-  /** The environment it runs in, which each agent gets as it is. */
-  env: Record<string, string | undefined>;
-  launcher?: Launcher;
-  /** Hub jobs recheck the account's reserve before every model turn. Standalone evals use their own budget. */
-  checkpoint?: (agent: 'claude-code' | 'codex') => Promise<void>;
-  signal?: AbortSignal;
-  /** Supplied by an installed hub: all subprocesses retain supervisor ownership and per-agent sign-in isolation. */
-  execute?: (launch: Launch, grant: Grant, prompt: string, deadline: number) => Promise<unknown[]>;
-  read?: (agent: 'claude-code' | 'codex', model: string, prompt: string, deadline: number) => Promise<unknown[]>;
-}
 export interface EvalReport {
   plan: ReplayPlan;
   /** planHash(plan), taken before either side ran. */

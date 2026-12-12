@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import type { RecordReader } from '@deepbuild/record';
-import type { RecordedCall, ReplayTask } from './index.js';
+import type { RecordedCall, ReplayTask } from './replay-types.js';
 import { isOutside, writesFile } from './recording.js';
 
 const run = promisify(execFile);

@@ -2,7 +2,7 @@
 // memory stand its hash, its place and the few fields a pass or a put reads of many at once, in arrays outside the heap,
 // so a file kept for a month costs the store about a hundred bytes and no object.
 import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
-import type { Stored } from './index.js';
+import type { Stored } from './stored.js';
 
 type Field = Pick<Stored, 'size' | 'kind' | 'origin' | 'redaction' | 'storedAt'> & { parts: boolean; sealed: boolean };
 /** What one journal line is worth: a record, a hash removed, or a yes to a send. */

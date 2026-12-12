@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, type Host } from '@deepbuild/supervisor';
 import type { Box } from './png.js';
+import type { ScreenElement } from './screen-element.js';
 import type { DriverLocator } from './journey.js';
 import type { KeyFact } from './keys.js';
 import type { LayoutFacts, UsedFact } from './layout.js';
@@ -22,7 +23,6 @@ export interface Job { url: string; profile: Profile; video: boolean; trace: boo
 
 interface Control { role: string; name: string; testId?: string }
 interface AnimationEntry { target: Control | null; property: string; from: string; to: string; duration: number | null; delay: number; easing: string }
-export interface ScreenElement { role: string; name: string; testId: string | null; label: string | null; explicitRole: string | null; tag: string; box: Box }
 interface ReportFailure { step: string; line: number | null; assertion: boolean; message: string; selector?: string; screenshot?: string | null; box?: Box | null; action?: string; outside?: boolean; stack?: string | null }
 interface ReportStep {
   id: string; index: number; startMs: number; endMs: number | null; outcome: 'passed' | 'failed' | 'overran'; failure: ReportFailure | null;

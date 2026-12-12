@@ -3,7 +3,7 @@
   "packages/extension-host/runtime/deep.d.mts": 1,
   "packages/extension-host/runtime/deep.mjs": 73,
   "packages/extension-host/runtime/runner.mjs": 7,
-  "packages/extension-host/src/action-schema.ts": 11,
+  "packages/extension-host/src/action-schema.ts": 9,
   "packages/extension-host/src/adapter-routing.ts": 23,
   "packages/extension-host/src/aside.ts": 12,
   "packages/extension-host/src/compose.ts": 26,

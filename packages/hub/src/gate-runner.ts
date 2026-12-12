@@ -15,15 +15,16 @@
 import { expectedMs } from './expected-ms.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type Added, type Silenced, type StandIn, type TempCheckout } from '@deepbuild/gate';
+import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type DeclaredSurface, type JudgeFault, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
-import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict, type Waiver } from '@deepbuild/verdicts';
+import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps } from './plant.js';
 import { shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
-import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
+import type { Claim, ClaimCheck, DefinitionState, Entry, StatePin, StopRequest } from './claim-types.js';
+import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
 import { agreeing, Audits, chosen, linkedIn, readsIn, said } from './audits.js';
 import { audited, auditedBase, type Auditor } from './audit-runs.js';
 import { CarryReadings } from './carry-readings.js';
@@ -32,59 +33,13 @@ import { stopOnHost } from './host-gate.js';
 import type { Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
-import { afterSleep, sleptReason, type GateOptions, type RunKey, type Surface } from './gate-options.js';
+import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
-import { bareOf, knownFailures, listed, unsilence, type Bare } from './unsilenced.js';
+import { bareOf, knownFailures, listed, unsilence } from './unsilenced.js';
 
+export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
 
-/**
- * A check of a claim, as the definition locks it: its approved bytes, the command its run is, the requirements it
- * covers, its lane facts and the assertions it names; with them the requirement it judges and the surface it declares, for a stand-in on a base
- * with nothing to start (#874).
- */
-export interface ClaimCheck {
-  check: string;
-  /** The approved bytes its run is written from, by digest; null for a check that is a command alone, as the repo's spec checks are. */
-  approved: string | null;
-  command: string; covers: string[]; depth: 'unit' | 'integration' | 'journey' | 'live'; on_base: 'fails' | 'passes'; asserts: string[]; expected_ms?: number; deadline_ms?: number; req?: string; surface?: Surface | null;
-  /** Whose check it is (#322): the repo's spec, the task's definition, or the agent's own, as a command its final message told you to run (#323). */
-  source?: 'spec' | 'definition' | 'own';
-  /** The expected outputs it references, each written from its approved bytes beside the check (#322). */
-  references?: { path: string; sha256: string }[];
-  /** False for a result that is never a send-back: the definition still to lock, or held by a cause outside the code. */
-  holds?: boolean;
-  /** A prerequisite checked before a command can run: a release check's (#2067), where a missing input blocks and a merge conflict fails; a spec's (#2218), a key or a count only you can put right. */
-  prerequisite?: { outcome: 'missing' | 'failed'; cause: string };
-  /**
-   * The commit it runs on instead of the claim's snapshot (#325): a release check's, the PR's head merged with main.
-   * It runs in the slow lane, once per commit: a later claim on the same commit reuses its run.
-   */
-  commit?: string;
-  /** The clean runs it needs (#1018), one when absent; its held-out variants, each file by its digest in the store. */
-  runs?: number; held_out?: { files: Record<string, string> }[];
-  /** The fewest tests a passing run of it may count, as a spec check's `min_tests` names it (#2218). */
-  min_tests?: number;
-  /** The memory it declares it takes, in MB, as a spec check's `memory_mb` names it (#3220): admitted on until its key has three clean runs. */
-  memory_mb?: number;
-  /** A timing check (#352): a run that fails while the machine's load is past its core count is rerun alone once. */
-  timing?: boolean;
-  /** A document check's deliverable, by doc ID (#1723): the merge base holds no revision of it, so it never runs there. */
-  document?: string;
-  /**
-   * The review of the claim's diff (#87): a run on the merge base would read the same diff, and a finding on a line the
-   * change didn't add is already its follow-up, so it never runs there, and a finding sends the claim back (#1512).
-   */
-  review?: true;
-}
-/**
- * What a workspace claim's checks read (#67): the digests its verdict pins, the reading each check's checkout holds
- * now, and the reading pinned at the definition's lock, which a run on the base commit reads, so a check of state can
- * be proven: at the base it sees what held when the definition was fixed. Files by their path in the checkout.
- */
-export interface StatePin { digests: string[]; files: Record<string, string>; pinned: Record<string, string> }
-/** How a claim's definition stands when its checks start (#322): locked; waiting for a lock on its way, which the hold waits for; pending with none; or held by a cause outside the code. */
-export type DefinitionState = 'locked' | 'waiting' | 'pending' | { blocked: string };
 /**
  * A green stop's loop reading beside its background work (#965): its session, the origin of the prompt that opened its
  * turn, the soonest wake-up or cron job due, and what starts its checks whatever the loop does: a claim the agent made
@@ -111,20 +66,6 @@ const stackOf = (c: Pick<Claim, 'session' | 'cwd'>, check: ClaimCheck, more: Par
 const DEFINITION = 'definition';
 /** The fault the kit gate@1 plays on every verdict this hub makes (#33): DEEP_HUB_TEST_JUDGE_FAULT, which only the kit sets; the server refuses a name it doesn't know. */
 const JUDGE_FAULT = process.env.DEEP_HUB_TEST_JUDGE_FAULT as JudgeFault | undefined || undefined;
-/**
- * A claim's check on one snapshot: its runs, its run on the merge base and the stand-in that run had, its lane, and whether a newer claim outdated it;
- * the key its result is read from (#1018), the base run's source when another claim's, its held-out variants' runs, and whether it waits on another
- * session's run of its key.
- */
-export interface Entry {
-  check: ClaimCheck; claim: string; commit: string; lane: 'fast' | 'slow'; runs: string[]; base: string | null; standIn?: StandIn; outcome: string | null; running: boolean; stale: boolean; ends?: number;
-  group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string; audit?: Group & { digest: string };
-  /** The readings its carry records (#1018), written after its verdict so the verdict never waits on them. */
-  readings?: Promise<void>;
-  /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
-  loaded?: { run: string; idle: number; load: number; cores: number }; slept?: { run: string; ms: number };
-  personOpened?: boolean; bare?: Bare;
-}
 /** Every run an entry's result rests on. */
 const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : []), ...(e.slept ? [e.slept.run] : []), ...(e.bare ? [e.bare.run] : [])];
 /** How often a timing check's rerun reads the idle cores again while it waits for one core's worth of them. */
@@ -136,7 +77,6 @@ const LOAD_WAIT_MS = 30 * 60_000;
 interface Held { entry: Entry; why: 'background' | 'due' | 'grace'; record: HeldRecord }
 /** A reply that ended the turn before its fast lane was ready to place slow checks (#2075). */
 interface TurnEnd { session: string; background: string[]; stopAt: number; repliedAt: number; reading: LoopReading | undefined }
-export interface Claim { claim: string; session: string; task: string; cwd: string; base: string; snapshot: string; tree: string | undefined; checkout: Promise<TempCheckout> | null; requirements: ClaimRequirement[]; entries: Map<string, Entry>; repo: Promise<string>; installs: Promise<string>; names: Promise<string>; programs: Map<string, string>; state?: StatePin | undefined; changes?: Changes; ready?: boolean; host?: string; written?: Map<string, string>; known?: Waiver[]; silencers?: { dir: string; of: Promise<(runner: string) => Added[]> } }
 const READ_FLOOR_MS = 5_000;
 /** Run outcomes a key keeps: a result. Missing, stopped and uncounted runs say nothing of the key, so they never carry. */
 const KEPT = new Set(['passed', 'failed', 'overran', 'ran_nothing']);
@@ -671,7 +611,7 @@ export class GateRunner {
    * A claim made at a stop: its snapshot and checkout, its checks taken in turn for the fast lane, the rest left to
    * the slow lane. Resolves once the fast lane has ended or the hold has, with the claim's checks as they stand.
    */
-  async stop(r: { session: string; claim: string; task: string; cwd: string; base: string; requirements: ClaimRequirement[]; checks: ClaimCheck[]; stopAt: number; definition?: DefinitionState; joins?: boolean; state?: StatePin; host?: string }): Promise<{ fast: string[]; slow: string[]; snapshot: string; readyAt: number; budgetCost: string[]; changed: boolean }> {
+  async stop(r: StopRequest): Promise<{ fast: string[]; slow: string[]; snapshot: string; readyAt: number; budgetCost: string[]; changed: boolean }> {
     if (r.host) return stopOnHost({ claims: this.claims, definition: (c, d, s) => this.definitionEntry(c, d, s), cantStart: (e, error) => this.cantStart(e, error), o: this.o, readMs: Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2) }, { ...r, host: r.host });
     // The snapshot and the checkout share one budget (#31): past it the claim is INCONCLUSIVE, naming the reason and
     // the count of untracked files, and none of its checks runs, in the live worktree or anywhere.
