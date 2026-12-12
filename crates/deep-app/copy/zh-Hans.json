@@ -172,12 +172,16 @@
     "source": "ff39ee05d246d1de4f22355a1e501033c1c197f264f9a5d9ffd17cb16197df25"
   },
   "card.not_sent": {
-    "text": "你的回答没有发送：无法连接 DeepBuild。再回答一次即可发送。",
-    "source": "01cd022fc36ea173fd1fead0a257021d955baf986811d1f9c6fb3644379e4451"
+    "text": "你的回答没有发送：无法连接 DeepBuild。请确认 DeepBuild 正在运行，然后再回答一次。",
+    "source": "75e394ce704b7c75b353ef527f370069ae08ec5220b4b97506c61bdea14d3ded"
   },
   "card.not_sent_because": {
-    "text": "你的回答没有发送：{0} 再回答一次即可发送。",
-    "source": "14e2aff4332cd29ed86318c430a3588caf065bc06827957d9f48505744dc2795"
+    "text": "你的回答没有发送，原因见下文。解决后再回答一次。",
+    "source": "e5e947a4e40221837717ba42173a1c8506b3882387cf3dbdf2b7f4922139c14b"
+  },
+  "card.not_sent_clock": {
+    "text": "你的回答没有发送：这台设备的时钟与 DeepBuild 的相差太大。请检查设备的日期、时间和时区，然后再回答一次。",
+    "source": "1db35ac7a199b639e3ac4233b52e006ece47f2889650f1b8f5ad41edfa5ea54d"
   },
   "card.picture": {
     "text": "第 {0} 张图片，共 {1} 张",

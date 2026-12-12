@@ -1058,14 +1058,12 @@ impl Card {
                     .enumerate()
                     .map(|(index, row)| self.row(index, row, chrome, cx))
                     .collect();
-                drawn.extend(self.failed.clone().map(|line| {
-                    crate::views::observed("card-failed")
-                        .role(Role::Label)
-                        .aria_label(line.clone())
-                        .typed(sizes().small)
-                        .child(line)
-                        .into_any_element()
-                }));
+                drawn.extend(
+                    self.failed
+                        .as_deref()
+                        .map(|failed| refusal::drawn(failed, chrome))
+                        .unwrap_or_default(),
+                );
                 drawn
             }
             None => vec![
