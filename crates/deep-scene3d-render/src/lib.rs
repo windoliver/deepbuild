@@ -8,9 +8,9 @@
 //! target and writes the slot.
 
 pub mod air;
-pub mod area;
 mod albedo;
 pub mod ao;
+pub mod area;
 mod backdrop;
 mod band_masks;
 mod buffer_entry;
