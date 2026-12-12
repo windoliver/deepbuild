@@ -236,9 +236,12 @@ pub(super) fn expand_one(
         match expr.eval_in(&env, spent) {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
-                let refused: BTreeSet<String> = (what == UNMAPPED)
-                    .then(|| expr.reads().0)
-                    .unwrap_or_default()
+                let reads = if what == UNMAPPED {
+                    expr.reads().0
+                } else {
+                    Default::default()
+                };
+                let refused: BTreeSet<String> = reads
                     .into_iter()
                     .filter(|n| recipe.inputs.contains_key(n))
                     .collect();
@@ -248,7 +251,10 @@ pub(super) fn expand_one(
                         id,
                         at(&format!("params/{word}")),
                         inputs[word].clone(),
-                        &format!("{what}: {}'s input `{word}`, read by let `{name}`", recipe.id),
+                        &format!(
+                            "{what}: {}'s input `{word}`, read by let `{name}`",
+                            recipe.id
+                        ),
                     ));
                 }
                 if refused.is_empty() {
