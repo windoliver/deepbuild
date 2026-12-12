@@ -11,7 +11,7 @@ The app shell, drawn without GPUI (#4382): a GPUI-shaped `ui` module on winit, t
 
 ## What it may import
 
-`deep-text`, `deep-canvas`, `deep-canvas-marks` and `deep-shell-macros` through their public entries, plus `taffy`, `wgpu`, `winit`, `accesskit`, `tiny-skia` and `roxmltree` (svg() reads the app's artwork itself, #4980); AccessKit's platform adapters `accesskit_unix` on Linux and `accesskit_windows` on Windows; on macOS `objc2` and AppKit for the menu bar, activation and the AccessKit adapter, which reads the tree through `accesskit_consumer`. It imports nothing from `deep-app` or GPUI.
+`deep-text`, `deep-fonts`, `deep-canvas`, `deep-canvas-marks`, `deep-gpu` and `deep-shell-macros` through their public entries, plus `taffy`, `wgpu`, `winit`, `accesskit`, `tiny-skia` and `roxmltree` (svg() reads the app's artwork itself, #4980); AccessKit's platform adapters `accesskit_unix` on Linux and `accesskit_windows` on Windows; on macOS `objc2` and AppKit for the menu bar, activation and the AccessKit adapter, which reads the tree through `accesskit_consumer`. It imports nothing from `deep-app` or GPUI.
 
 ## Deviations
 
