@@ -18,6 +18,18 @@
     "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
   },
   {
+    "name": "deepbuild-one-shot.png",
+    "bytes": 413812,
+    "sha256": "a68ac83540b03d3a4416ec7a63aa290d4dfa742bac1e7b9dd7b974084d41c33e",
+    "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
+  },
+  {
+    "name": "every-joule-60fps.mp4",
+    "bytes": 67959375,
+    "sha256": "6a4ff209216fb03e13befd42017540669d2bcf8ff8ff3980092e4319b5b29c07",
+    "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
+  },
+  {
     "name": "lesson-desk.png",
     "bytes": 1342069,
     "sha256": "0945d3d842dd5bee5762233c97fb915119057ae76bbc14cc80461588be5ee3e3",
