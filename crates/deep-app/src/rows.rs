@@ -557,9 +557,15 @@ impl RowDrawn {
             .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
         let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
         let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        // #1808's planted rows: a title drawn whole over the slots to its right, and one cut at 8 characters whatever
+        // room it has.
+        let under = crate::plain::planted("title-under-word");
+        let eight = crate::plain::planted("title-shows-8");
         let title = match (&row.topic, shape.width) {
             (Some(topic), Some(width))
                 if ask
+                    && !under
+                    && !eight
                     && title == row.title
                     && fitted(
                         window,
@@ -597,10 +603,6 @@ impl RowDrawn {
             )
         });
         let timed = roomy.is_none_or(|(timed, _)| timed);
-        // #1808's planted rows: a title drawn whole over the slots to its right, and one cut at 8 characters whatever
-        // room it has.
-        let under = crate::plain::planted("title-under-word");
-        let eight = crate::plain::planted("title-shows-8");
         let twin = twin.filter(|_| !eight);
         let cut = if eight {
             let mut eight: String = title.chars().take(8).collect();
