@@ -1,0 +1,10 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "    this.#last = performance.now();"
+      ],
+      "wrong": []
+    }
+  ]
+}
