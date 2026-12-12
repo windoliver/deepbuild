@@ -314,22 +314,32 @@ fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<I
 }
 
 fn topics(asks: &[Ask]) -> Vec<Option<String>> {
-    asks.iter()
-        .map(|ask| {
-            let words: Vec<&str> = ask.question.split(' ').collect();
-            let shared = asks
-                .iter()
-                .filter(|other| other.handle != ask.handle)
-                .map(|other| {
+    let questions: Vec<(&str, Vec<&str>)> = asks
+        .iter()
+        .map(|ask| (ask.handle.as_str(), ask.question.split(' ').collect()))
+        .collect();
+    questions
+        .iter()
+        .map(|(handle, words)| {
+            let others = || questions.iter().filter(|(other, _)| other != handle);
+            let shared = others()
+                .map(|(_, theirs)| {
                     words
                         .iter()
-                        .zip(other.question.split(' '))
-                        .take_while(|(word, theirs)| **word == *theirs)
+                        .zip(theirs)
+                        .take_while(|(word, theirs)| word == theirs)
                         .count()
                 })
                 .max()
                 .unwrap_or(0);
-            (shared > 0 && shared < words.len()).then(|| words[shared..].join(" "))
+            if shared >= words.len() {
+                return None;
+            }
+            let from = (1..=shared)
+                .rev()
+                .find(|&from| !others().any(|(_, theirs)| theirs.ends_with(&words[from..])))?;
+            let topic = words[from..].join(" ").trim_start().to_owned();
+            (!topic.is_empty()).then_some(topic)
         })
         .collect()
 }
@@ -1196,6 +1206,20 @@ mod tests {
             ]
         );
         assert_eq!(asked(&["Ship it?", "Ship it?"]), [None, None]);
+        assert_eq!(
+            asked(&[
+                "Use Postgres for orders?",
+                "Use Postgres for users?",
+                "Use SQLite for orders?",
+                "Use SQLite for users?",
+            ]),
+            [
+                Some("Postgres for orders?".to_owned()),
+                Some("Postgres for users?".to_owned()),
+                Some("SQLite for orders?".to_owned()),
+                Some("SQLite for users?".to_owned()),
+            ]
+        );
         assert_eq!(
             asked(&["Keep the cart", "Keep the cart on SQLite?"]),
             [None, Some("on SQLite?".to_owned())]
