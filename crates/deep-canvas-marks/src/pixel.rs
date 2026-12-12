@@ -32,6 +32,15 @@ static FONTS: LazyLock<BTreeMap<String, PixelFont>> = LazyLock::new(|| {
         .collect()
 });
 
+static PALETTES: LazyLock<serde_json::Map<String, Value>> = LazyLock::new(|| {
+    let pack: Value = serde_json::from_str(SHIPPED).expect("pixel@1's manifest is JSON");
+    pack["palettes"].as_object().cloned().unwrap_or_default()
+});
+
+pub fn palette(name: &str) -> Option<&'static [Value]> {
+    PALETTES.get(name)?.as_array().map(Vec::as_slice)
+}
+
 fn font(name: &str) -> Option<&'static PixelFont> {
     FONTS.get(name.strip_prefix(FONT_FAMILY)?)
 }

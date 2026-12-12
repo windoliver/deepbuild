@@ -50,6 +50,7 @@ impl PatchCall {
 pub enum Call {
     /// #411: deep_query, and deep.canvas.read for a check plug-in.
     SceneQuery(Box<crate::query::Query>),
+    Pixels(Box<crate::query::pixel_rows::Pixels>),
     /// #411: a deep_show or deep show call in a diagnostic mode; #412: from its readings' cursor.
     Mode(Box<Show>, Box<crate::modes::ModeArgs>),
     /// #379: the cost model's micro-benchmark.

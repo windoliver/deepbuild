@@ -110,8 +110,8 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     from: maybe({ type: 'integer', description: 'mode atlas_cells: the first cell drawn, by its index, as an earlier reply\'s next gave it; null for 0.' }),
   }),
   deep_query: object({
-    doc: str('The document, by its doc ID.', '^[0-9A-Za-z]{26}$'),
-    what: oneOf(['rows', 'summary', 'why', 'refs_to', 'cost'], 'rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field\'s path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter\'s CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total. null for rows.'),
+    doc: maybe(str('The document, by its doc ID; null for pixels.', '^[0-9A-Za-z]{26}$')),
+    what: oneOf(['rows', 'summary', 'why', 'refs_to', 'cost', 'pixels'], 'rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field\'s path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter\'s CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total; pixels for one frame of a pixel asset as rows of palette keys, in a legend fixed by the palette, with readings beside them. null for rows.'),
     rev: maybe({ type: 'integer', description: 'The revision read; null for the current one.' }),
     items: maybe({ type: 'array', items: str(), description: 'rows: only these items, by ID; null for every item.' }),
     paths: maybe({ type: 'array', items: str(), description: 'rows: values read at items/<id>/<field>, such as items/door/params/open or items/<id>/modifiers/<k>#out; null for none.' }),
@@ -123,6 +123,10 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     t: maybe(str('why and cost: the time, in the time grammar; null for 0s.')),
     target: maybe(str('refs_to: what the rows name: an item by its ID, a keyed copy\'s table row as <table>[<key>], a pack entry as name@major, or an asset by its SHA-256.')),
     by: oneOf(['cpu_ms', 'gpu_ms', 'gpu_mb', 'decoded_mb'], 'cost: the column the rows are ranked by, the costliest first. null for gpu_ms.'),
+    of: maybe(str('pixels: the pixel asset, by its SHA-256 in the evidence store.', '^[0-9a-f]{64}$')),
+    frame: maybe({ type: 'integer', description: 'pixels: the frame, from 0: a square of a strip whose width is a whole multiple of its height, else the whole picture. null for 0.' }),
+    palette: maybe(str('pixels: the palette the rows name, a pixel@1 palette\'s name or a palette asset\'s SHA-256.')),
+    against: maybe({ type: 'integer', description: 'pixels: another frame of the same asset; the reply\'s changed counts the pixels that differ and the box that holds them. null for none.' }),
   }),
   deep_drive: object({
     call: { type: 'string', enum: ['launch', 'act', 'open', 'notification', 'wait_for', 'see', 'probe', 'screenshot', 'record', 'expect', 'close'] },

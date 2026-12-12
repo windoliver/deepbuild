@@ -7,9 +7,9 @@ const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   return c >>> 0;
 });
 
-function crc32(bytes) {
+function crc32(...parts) {
   let c = 0xffffffff;
-  for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
+  for (const bytes of parts) for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -18,7 +18,7 @@ function chunk(type, data) {
   head.writeUInt32BE(data.length, 0);
   head.write(type, 4, 'latin1');
   const tail = Buffer.alloc(4);
-  tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+  tail.writeUInt32BE(crc32(head.subarray(4), data), 0);
   return Buffer.concat([head, data, tail]);
 }
 
@@ -35,10 +35,9 @@ const reversed = (code, length) => {
   return r;
 };
 const fixedCode = (s) => (s < 144 ? [0x30 + s, 8] : s < 256 ? [0x190 + s - 144, 9] : s < 280 ? [s - 256, 7] : [0xc0 + s - 280, 8]);
-const LITERAL = Array.from({ length: 288 }, (_, s) => {
-  const [code, length] = fixedCode(s);
-  return [reversed(code, length), length];
-});
+const LITERAL_CODE = Uint16Array.from({ length: 288 }, (_, s) => reversed(...fixedCode(s)));
+const LITERAL_LENGTH = Uint8Array.from({ length: 288 }, (_, s) => fixedCode(s)[1]);
+const ADLER_RUN = 5552;
 const symbolOf = (bases, value) => {
   let k = 0;
   while (k + 1 < bases.length && bases[k + 1] <= value) k++;
@@ -61,7 +60,7 @@ function deflated(raw) {
       bits -= 8;
     }
   };
-  const symbol = (s) => put(LITERAL[s][0], LITERAL[s][1]);
+  const symbol = (s) => put(LITERAL_CODE[s], LITERAL_LENGTH[s]);
   const head = new Int32Array(WINDOW).fill(-1);
   const prev = new Int32Array(WINDOW);
   const hash = (i) => ((raw[i] << 10) ^ (raw[i + 1] << 5) ^ raw[i + 2]) & (WINDOW - 1);
@@ -110,9 +109,14 @@ function deflated(raw) {
   if (bits > 0) out[at++] = acc & 0xff;
   let a = 1;
   let b = 0;
-  for (let i = 0; i < raw.length; i++) {
-    a = (a + raw[i]) % 65521;
-    b = (b + a) % 65521;
+  for (let start = 0; start < raw.length; start += ADLER_RUN) {
+    const end = Math.min(raw.length, start + ADLER_RUN);
+    for (let i = start; i < end; i++) {
+      a += raw[i];
+      b += a;
+    }
+    a %= 65521;
+    b %= 65521;
   }
   const tail = Buffer.alloc(4);
   tail.writeUInt32BE(((b << 16) | a) >>> 0, 0);

@@ -1384,7 +1384,7 @@ impl<'a> Hub<'a> {
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
             Call::Steps(s) => self.steps_call(s),
-            Call::SceneQuery(q) => self.scene_query(q),
+            Call::SceneQuery(_) | Call::Pixels(_) => self.query_reply(call),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
                 self.install_pack(id, dir, session.as_deref())
