@@ -1377,7 +1377,7 @@ impl<'a> Hub<'a> {
             Call::History { doc, item } => self.as_shared(doc, |hub| hub.history(doc, item)),
             Call::ByWriter(doc) => self.as_shared(doc, |hub| hub.by_writer(doc)),
             Call::Registry => self.registry_reply(),
-            Call::Geometry(g) => self.geometry(g),
+            Call::Geometry(_) | Call::Projected(_) => self.geometry_reply(call),
             Call::KindSchemas => self.kind_schemas_reply(),
             Call::Spatial(s) => self.spatial(s),
             Call::Logic(l) => self.logic_call(l),
