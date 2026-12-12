@@ -24,17 +24,8 @@ pub struct Planted {
     pub chroma_rounds_down: bool,
 }
 
-/// The pipelines, built once per device.
 pub struct Nv12 {
-    luma: wgpu::ComputePipeline,
-    chroma: wgpu::ComputePipeline,
-}
-
-/// One plane's dispatch: a workgroup row per plane row.
-struct Pass {
     pipeline: wgpu::ComputePipeline,
-    group: wgpu::BindGroup,
-    rows: u32,
 }
 
 /// The planes of one size of frame, in push order.
@@ -44,12 +35,12 @@ pub struct Planes {
     size: [u32; 2],
     /// Bytes in a row of either plane in `out`: the width up to wgpu's copy alignment.
     stride: u32,
-    passes: [Pass; 2],
+    pipeline: wgpu::ComputePipeline,
+    group: wgpu::BindGroup,
     /// The Y rows, then the CbCr rows.
     out: wgpu::Buffer,
     /// Where planes are read back, in turn.
-    ring: [wgpu::Buffer; 2],
-    slot: usize,
+    ring: [Option<wgpu::Buffer>; 2],
     /// The last converted frame's ring slot and submission, until its planes are read.
     pending: Option<(usize, wgpu::SubmissionIndex)>,
 }
@@ -60,23 +51,18 @@ impl Nv12 {
             label: Some("nv12"),
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
         });
-        let pipe = |entry: &str| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: None,
-                module: &module,
-                entry_point: Some(entry),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("chroma_rounds_down", f64::from(planted.chroma_rounds_down))],
-                    ..Default::default()
-                },
-                cache: None,
-            })
-        };
-        Nv12 {
-            luma: pipe("luma"),
-            chroma: pipe("chroma"),
-        }
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("nv12"),
+            layout: None,
+            module: &module,
+            entry_point: Some("convert"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("chroma_rounds_down", f64::from(planted.chroma_rounds_down))],
+                ..Default::default()
+            },
+            cache: None,
+        });
+        Nv12 { pipeline }
     }
 
     /// The planes of each frame `frames` hashes, bound to its input buffer; `size` is the frames'
@@ -96,15 +82,12 @@ impl Nv12 {
         );
         let stride = w.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let bytes = u64::from(stride) * u64::from(h + h / 2);
-        let buffer = |label: &str, usage: U| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        let out = buffer("nv12 planes", U::STORAGE | U::COPY_SRC);
+        let out = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("nv12 planes"),
+            size: bytes,
+            usage: U::STORAGE | U::COPY_SRC,
+            mapped_at_creation: false,
+        });
         let layout = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("nv12 layout"),
             size: 16,
@@ -117,33 +100,25 @@ impl Nv12 {
             .flat_map(|v| v.to_le_bytes())
             .collect();
         queue.write_buffer(&layout, 0, &words);
-        let pass = |pipeline: &wgpu::ComputePipeline, rows: u32| {
-            let entries: Vec<_> = (0u32..)
-                .zip([&layout, input, &out])
-                .map(|(binding, b)| wgpu::BindGroupEntry {
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("nv12"),
+            layout: &self.pipeline.get_bind_group_layout(0),
+            entries: &[(0, &layout), (1, input), (2, &out)].map(|(binding, buffer)| {
+                wgpu::BindGroupEntry {
                     binding,
-                    resource: b.as_entire_binding(),
-                })
-                .collect();
-            Pass {
-                pipeline: pipeline.clone(),
-                group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("nv12"),
-                    layout: &pipeline.get_bind_group_layout(0),
-                    entries: &entries,
-                }),
-                rows,
-            }
-        };
+                    resource: buffer.as_entire_binding(),
+                }
+            }),
+        });
         Planes {
             device: device.clone(),
             queue: queue.clone(),
             size,
             stride,
-            passes: [pass(&self.luma, h), pass(&self.chroma, h / 2)],
-            ring: [(); 2].map(|()| buffer("nv12 read back", U::COPY_DST | U::MAP_READ)),
+            pipeline: self.pipeline.clone(),
+            group,
+            ring: [None, None],
             out,
-            slot: 0,
             pending: None,
         }
     }
@@ -152,12 +127,10 @@ impl Nv12 {
 impl Planes {
     /// The conversion of the frame `Frames::push` just took, into `out`.
     fn encode(&self, encoder: &mut wgpu::CommandEncoder) {
-        for p in &self.passes {
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.uses(&p.pipeline);
-            pass.set_bind_group(0, &p.group, &[]);
-            pass.dispatch_workgroups((self.stride / 4).div_ceil(GROUP), p.rows, 1);
-        }
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.uses(&self.pipeline);
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.dispatch_workgroups((self.stride / 4).div_ceil(GROUP), self.size[1] / 2, 1);
     }
 
     /// Call right after `Frames::push`: converts this frame and returns the NV12 bytes of the
@@ -166,12 +139,22 @@ impl Planes {
     pub fn after_push(&mut self) -> Result<Option<Vec<u8>>, Lost> {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.encode(&mut encoder);
-        let back = &self.ring[self.slot];
+        let slot = self
+            .pending
+            .as_ref()
+            .map_or(0, |(previous, _)| previous ^ 1);
+        let back = self.ring[slot].get_or_insert_with(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("nv12 read back"),
+                size: self.out.size(),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
+        });
         encoder.copy_buffer_to_buffer(&self.out, 0, back, 0, back.size());
         let sent = self.queue.submit([encoder.finish()]);
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let before = self.pending.replace((self.slot, sent));
-        self.slot ^= 1;
+        let before = self.pending.replace((slot, sent));
         before.map(|frame| self.read(frame)).transpose()
     }
 
@@ -215,7 +198,7 @@ impl Planes {
     /// Waits for one frame's work, never a later frame's, and takes its planes without the rows'
     /// padding.
     fn read(&self, (slot, sent): (usize, wgpu::SubmissionIndex)) -> Result<Vec<u8>, Lost> {
-        let padded = read_back(&self.device, &self.ring[slot], sent)?;
+        let padded = read_back(&self.device, self.ring[slot].as_ref().ok_or(Lost)?, sent)?;
         let (w, stride) = (self.size[0] as usize, self.stride as usize);
         // #231: a row at a time, into a buffer of the planes' own size.
         let mut planes = Vec::with_capacity(padded.len() / stride * w);
