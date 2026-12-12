@@ -545,6 +545,76 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     Ok(m)
 }
 
+pub struct Sequence {
+    pub frame_rate: f64,
+    pub start: f64,
+    pub frames: Vec<Vec<(String, usize)>>,
+}
+
+pub fn sequence(bytes: &[u8]) -> Result<Sequence, Fault> {
+    let (doc, _) = split(bytes)?;
+    let timing = doc
+        .pointer("/extras/sequence")
+        .ok_or_else(|| bad("no extras.sequence"))?;
+    let frame_rate = timing["frame_rate"]
+        .as_f64()
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .ok_or_else(|| bad("an extras.sequence without a positive frame_rate"))?;
+    let start = timing["start"]
+        .as_f64()
+        .filter(|s| s.is_finite())
+        .ok_or_else(|| bad("an extras.sequence without a start"))?;
+    let scene = doc["scene"].as_u64().unwrap_or(0);
+    let roots = doc
+        .pointer(&format!("/scenes/{scene}/nodes"))
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad("a sequence without a scene"))?;
+    let meshed = |n: u64| doc.pointer(&format!("/nodes/{n}/mesh")).is_some();
+    let named = |n: u64| {
+        doc["nodes"][n as usize]["name"]
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
+    let mut frames = Vec::with_capacity(roots.len());
+    for root in roots {
+        let root = root
+            .as_u64()
+            .ok_or_else(|| bad("a scene node that isn't an index"))?;
+        let children = doc
+            .pointer(&format!("/nodes/{root}/children"))
+            .and_then(Value::as_array)
+            .map(|c| c.iter().filter_map(Value::as_u64).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let mut nodes: Vec<(String, usize)> = std::iter::once((String::new(), root))
+            .chain(children.into_iter().map(|n| (named(n), n)))
+            .filter(|(_, n)| meshed(*n))
+            .map(|(path, n)| (path, n as usize))
+            .collect();
+        nodes.sort();
+        if nodes.is_empty() {
+            return Err(bad("a sequence frame without a mesh"));
+        }
+        frames.push(nodes);
+    }
+    if frames.is_empty() {
+        return Err(bad("a sequence without frames"));
+    }
+    Ok(Sequence {
+        frame_rate,
+        start,
+        frames,
+    })
+}
+
+pub fn frame(bytes: &[u8], nodes: &[(String, usize)]) -> Result<Mesh, Fault> {
+    let mut out = Mesh::default();
+    for (_, n) in nodes {
+        out.append(&mesh(bytes, &Value::from(*n))?, "");
+    }
+    Ok(out)
+}
+
 // ---- #453: each primitive as geometry.shading reads it (Check input: loop kinds: shading defects)
 
 /// One primitive of a node's mesh, as the file holds it, or why the check can't read it: `draco`

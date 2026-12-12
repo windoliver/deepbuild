@@ -65,19 +65,12 @@ fn sequence(
         code,
         path: format!("{path}/{at}"),
     };
-    let named: Vec<&str> = (params["frames"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .collect();
-    let rate = params["frame_rate"].as_f64().unwrap_or(24.0);
-    if named.is_empty() {
-        return Err(refused("out_of_range", "frames".into()));
-    }
-    if !(rate.is_finite() && rate > 0.0) {
-        return Err(refused("out_of_range", "frame_rate".into()));
-    }
+    let played = crate::fixtures::played(params, path, read)?;
+    let rate = played.rate;
+    let count = played.len();
     let mixes = params["interpolate"].as_str() == Some("linear");
     let mut h = Hasher::new("scene3d.cycle");
-    for sha in &named {
+    for sha in &played.hashes {
         h.text(sha);
     }
     h.bytes(&rate.to_le_bytes()).int(i64::from(mixes));
@@ -90,19 +83,16 @@ fn sequence(
     let mut frames = Frames {
         positions: Vec::new(),
         normals: Vec::new(),
-        count: named.len() as u32,
+        count: count as u32,
         mixes,
-        span: named.len() as f64 / rate,
+        span: count as f64 / rate,
         bounds: [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]],
     };
-    for (k, sha) in named.iter().enumerate() {
-        let at = format!("frames/{k}");
-        let bytes = read(sha).ok_or_else(|| refused("asset_missing", at.clone()))?;
-        let mesh = crate::gltf::mesh(&bytes, &Value::from(0))
-            .map_err(|_| refused("out_of_range", at.clone()))?;
+    for k in 0..count {
+        let mesh = played.load(k, path, read)?;
         let rest = first.get_or_insert_with(|| mesh.clone());
         if mesh.positions.len() != rest.positions.len() || mesh.indices != rest.indices {
-            return Err(refused("out_of_range", at));
+            return Err(refused("out_of_range", played.at(k)));
         }
         let [lo, hi] = mesh.bounds();
         for axis in 0..3 {
