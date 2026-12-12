@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every file builds #1477's lists_1477 bench and opens its real 1,200 × 700 windows or times its sort against judgeLimit on the cores each run leaves idle, so another suite beside it would take the cores and the GPU it times", "timed": ["record.test.ts", "table.test.ts", "sort.test.ts"], "slow": ["record.test.ts", "table.test.ts"] }

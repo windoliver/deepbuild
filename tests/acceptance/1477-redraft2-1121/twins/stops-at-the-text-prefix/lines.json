@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/lists_1477/table/sort.rs": [
+    {
+      "find": [
+        "            if !cfg!(feature = \"plant-unstable-text-sort\") {"
+      ],
+      "wrong": [
+        "            if false {"
+      ]
+    }
+  ]
+}
