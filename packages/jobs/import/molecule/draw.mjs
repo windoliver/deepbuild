@@ -74,8 +74,10 @@ export function fragmentOf(atoms, bonds, scale, look) {
     });
   }
   add({ id: 'camera', kind: 'camera@1', params: cameraOf(pos, elements.reduce((m, e) => Math.max(m, ballRadius(e)), 0)) });
+  add({ id: 'sky', kind: 'sky@1', params: { top: [0.75, 0.82, 0.92, 1], low: [0.92, 0.92, 0.9, 1], ambient_top: [0.5, 0.5, 0.55], ambient_low: [0.35, 0.33, 0.3] } });
+  add({ id: 'sun', kind: 'light.sun@1', params: { illuminance: 3, color: [1, 1, 1], shadow: false }, at: { rot: [-55, -40, 0] } });
   return Buffer.from(canonical({
-    format: 1, id: 'molecule', profile: 'scene', title: 'Molecule',
+    format: 1, id: 'molecule', profile: 'scene', title: 'Molecule', requires: { modules: { scene3d: '^1' } },
     description: `A molecule imported ball-and-stick: ${atoms.length} atoms, ${bonds.length} bonds.`,
     size: SIZE, layers: { main: { order: 'a0', title: 'Molecule import', writer: 'import' } },
     items, camera: 'camera', look: { asset: 'molecule@1', theme: 'light' },
