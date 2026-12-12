@@ -46,6 +46,10 @@ impl Pixels {
     pub fn scale(self, factor: f32) -> ScaledPixels {
         ScaledPixels(self.0 * factor)
     }
+
+    pub(crate) fn on_device_pixels(self, factor: f32) -> Pixels {
+        Pixels((self.0 * factor).round() / factor)
+    }
 }
 
 impl From<Pixels> for f32 {

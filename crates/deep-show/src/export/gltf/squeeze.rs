@@ -15,10 +15,26 @@ fn rows_of<const N: usize>(bytes: &[u8]) -> Vec<[u8; N]> {
 fn encode_rows(bytes: &[u8], stride: usize) -> Result<Vec<u8>, String> {
     let e = |r: meshopt::Result<Vec<u8>>| r.map_err(|e| format!("{e:?}"));
     match stride {
-        4 => e(codec::encode_vertex_buffer_level(&rows_of::<4>(bytes), 2, Some(0))),
-        8 => e(codec::encode_vertex_buffer_level(&rows_of::<8>(bytes), 2, Some(0))),
-        12 => e(codec::encode_vertex_buffer_level(&rows_of::<12>(bytes), 2, Some(0))),
-        16 => e(codec::encode_vertex_buffer_level(&rows_of::<16>(bytes), 2, Some(0))),
+        4 => e(codec::encode_vertex_buffer_level(
+            &rows_of::<4>(bytes),
+            2,
+            Some(0),
+        )),
+        8 => e(codec::encode_vertex_buffer_level(
+            &rows_of::<8>(bytes),
+            2,
+            Some(0),
+        )),
+        12 => e(codec::encode_vertex_buffer_level(
+            &rows_of::<12>(bytes),
+            2,
+            Some(0),
+        )),
+        16 => e(codec::encode_vertex_buffer_level(
+            &rows_of::<16>(bytes),
+            2,
+            Some(0),
+        )),
         s => Err(format!("a vertex stride of {s} bytes")),
     }
 }
@@ -26,10 +42,18 @@ fn encode_rows(bytes: &[u8], stride: usize) -> Result<Vec<u8>, String> {
 fn decode_rows(data: &[u8], count: usize, stride: usize) -> Result<Vec<u8>, String> {
     let e = |e: meshopt::Error| format!("{e:?}");
     Ok(match stride {
-        4 => codec::decode_vertex_buffer::<[u8; 4]>(data, count).map_err(e)?.concat(),
-        8 => codec::decode_vertex_buffer::<[u8; 8]>(data, count).map_err(e)?.concat(),
-        12 => codec::decode_vertex_buffer::<[u8; 12]>(data, count).map_err(e)?.concat(),
-        16 => codec::decode_vertex_buffer::<[u8; 16]>(data, count).map_err(e)?.concat(),
+        4 => codec::decode_vertex_buffer::<[u8; 4]>(data, count)
+            .map_err(e)?
+            .concat(),
+        8 => codec::decode_vertex_buffer::<[u8; 8]>(data, count)
+            .map_err(e)?
+            .concat(),
+        12 => codec::decode_vertex_buffer::<[u8; 12]>(data, count)
+            .map_err(e)?
+            .concat(),
+        16 => codec::decode_vertex_buffer::<[u8; 16]>(data, count)
+            .map_err(e)?
+            .concat(),
         s => return Err(format!("a vertex stride of {s} bytes")),
     })
 }
@@ -78,7 +102,10 @@ fn positions(source: &[[f32; 3]], one_step_off: bool) -> (Vec<[u32; 3]>, f32) {
     (words, step)
 }
 
-pub(super) fn compress(g: &Gltf, one_step_off: bool) -> Result<(Vec<u8>, BTreeMap<usize, f32>), String> {
+pub(super) fn compress(
+    g: &Gltf,
+    one_step_off: bool,
+) -> Result<(Vec<u8>, BTreeMap<usize, f32>), String> {
     let mut json = g.json.clone();
     let mut bin = Vec::new();
     let mut fallback = 0usize;
@@ -93,7 +120,9 @@ pub(super) fn compress(g: &Gltf, one_step_off: bool) -> Result<(Vec<u8>, BTreeMa
         align(&mut bin);
         let (data, mode, filter, target) = match v.role {
             Role::Other => {
-                views.push(json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": v.bytes.len()}));
+                views.push(
+                    json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": v.bytes.len()}),
+                );
                 bin.extend_from_slice(&v.bytes);
                 continue;
             }
@@ -104,23 +133,55 @@ pub(super) fn compress(g: &Gltf, one_step_off: bool) -> Result<(Vec<u8>, BTreeMa
                     *at = at.max(step);
                 }
                 let decoded = decoded_exp(&words);
-                if let Some(a) = json.get_mut("accessors").and_then(|a| a.get_mut(v.accessor)) {
-                    let fold = |pick: fn(f32, f32) -> f32| (0..3).map(|k| decoded.iter().map(|p| p[k]).reduce(pick).unwrap_or(0.0)).collect::<Vec<_>>();
+                if let Some(a) = json
+                    .get_mut("accessors")
+                    .and_then(|a| a.get_mut(v.accessor))
+                {
+                    let fold = |pick: fn(f32, f32) -> f32| {
+                        (0..3)
+                            .map(|k| decoded.iter().map(|p| p[k]).reduce(pick).unwrap_or(0.0))
+                            .collect::<Vec<_>>()
+                    };
                     a["min"] = json!(fold(f32::min));
                     a["max"] = json!(fold(f32::max));
                 }
-                let raw: Vec<u8> = words.iter().flatten().flat_map(|w| w.to_le_bytes()).collect();
-                (encode_rows(&raw, 12)?, "ATTRIBUTES", Some("EXPONENTIAL"), ARRAY_BUFFER)
+                let raw: Vec<u8> = words
+                    .iter()
+                    .flatten()
+                    .flat_map(|w| w.to_le_bytes())
+                    .collect();
+                (
+                    encode_rows(&raw, 12)?,
+                    "ATTRIBUTES",
+                    Some("EXPONENTIAL"),
+                    ARRAY_BUFFER,
+                )
             }
-            Role::Vertex { .. } => (encode_rows(&v.bytes, v.stride)?, "ATTRIBUTES", None, ARRAY_BUFFER),
+            Role::Vertex { .. } => (
+                encode_rows(&v.bytes, v.stride)?,
+                "ATTRIBUTES",
+                None,
+                ARRAY_BUFFER,
+            ),
             Role::Index => {
-                let indices: Vec<u32> = v.bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+                let indices: Vec<u32> = v
+                    .bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| u32::from_le_bytes(*c))
+                    .collect();
                 let most = indices.iter().max().map_or(0, |m| *m as usize + 1);
                 let (data, mode) = match indices.len() % 3 {
                     0 => (codec::encode_index_buffer(&indices, most), "TRIANGLES"),
                     _ => (codec::encode_index_sequence(&indices, most), "INDICES"),
                 };
-                (data.map_err(|e| format!("{e:?}"))?, mode, None, ELEMENT_ARRAY_BUFFER)
+                (
+                    data.map_err(|e| format!("{e:?}"))?,
+                    mode,
+                    None,
+                    ELEMENT_ARRAY_BUFFER,
+                )
             }
         };
         let mut ext = json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": data.len(), "byteStride": v.stride, "count": v.count, "mode": mode});
@@ -176,7 +237,11 @@ fn chunks(bytes: &[u8]) -> Result<(Value, Vec<u8>), String> {
 
 pub(super) fn decompress(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let (mut json, bin) = chunks(bytes)?;
-    let views = json.get("bufferViews").and_then(Value::as_array).cloned().unwrap_or_default();
+    let views = json
+        .get("bufferViews")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let mut out = Vec::new();
     let mut rewritten = Vec::new();
     for v in views {
@@ -188,22 +253,32 @@ pub(super) fn decompress(bytes: &[u8]) -> Result<Vec<u8>, String> {
             Some(e) => {
                 let (off, len) = (num(e, "byteOffset"), num(e, "byteLength"));
                 let (count, stride) = (num(e, "count"), num(e, "byteStride"));
-                let src = bin.get(off..off + len).ok_or("a compressed view past its buffer")?;
+                let src = bin
+                    .get(off..off + len)
+                    .ok_or("a compressed view past its buffer")?;
                 let mode = e.get("mode").and_then(Value::as_str).unwrap_or("");
                 match mode {
                     "ATTRIBUTES" => {
                         let mut raw = decode_rows(src, count, stride)?;
-                        if e.get("filter").and_then(Value::as_str) == Some("EXPONENTIAL") && stride == 12 {
+                        if e.get("filter").and_then(Value::as_str) == Some("EXPONENTIAL")
+                            && stride == 12
+                        {
                             let words: Vec<[u32; 3]> = raw
                                 .as_chunks::<12>()
                                 .0
                                 .iter()
                                 .map(|c| {
-                                    let w = |k: usize| u32::from_le_bytes([c[k], c[k + 1], c[k + 2], c[k + 3]]);
+                                    let w = |k: usize| {
+                                        u32::from_le_bytes([c[k], c[k + 1], c[k + 2], c[k + 3]])
+                                    };
                                     [w(0), w(4), w(8)]
                                 })
                                 .collect();
-                            raw = decoded_exp(&words).iter().flatten().flat_map(|f| f.to_le_bytes()).collect();
+                            raw = decoded_exp(&words)
+                                .iter()
+                                .flatten()
+                                .flat_map(|f| f.to_le_bytes())
+                                .collect();
                         }
                         raw
                     }
@@ -213,14 +288,19 @@ pub(super) fn decompress(bytes: &[u8]) -> Result<Vec<u8>, String> {
                             (_, 4) => codec::decode_index_sequence::<u32>(src, count),
                             _ => return Err(format!("a {stride}-byte index stride")),
                         };
-                        d.map_err(|e| format!("{e:?}"))?.iter().flat_map(|i| i.to_le_bytes()).collect()
+                        d.map_err(|e| format!("{e:?}"))?
+                            .iter()
+                            .flat_map(|i| i.to_le_bytes())
+                            .collect()
                     }
                     other => return Err(format!("meshopt mode {other}")),
                 }
             }
             None => {
                 let (off, len) = (num(&v, "byteOffset"), num(&v, "byteLength"));
-                bin.get(off..off + len).ok_or("a view past its buffer")?.to_vec()
+                bin.get(off..off + len)
+                    .ok_or("a view past its buffer")?
+                    .to_vec()
             }
         };
         let mut view = json!({"buffer": 0, "byteOffset": out.len(), "byteLength": data.len()});

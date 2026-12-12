@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/195/sprites/ac4-frames.test.ts › AC4 #195.07f1a349 a 4-frame walk's drift and palette › AC4 #195.07f1a349 the 4-frame walk passes sprite.frames and pixel.grid, and the same walk whose third frame drops 3 px fails sprite.frames with sprite.drift naming frame 3",
+      "note": "",
+      "reason": "retired by #2373: its walk is built of rectangles 2 px or wider (skin 4 × 3, shirt 6 × 5, boots 2 × 3 with a 2 px gap), so no frame holds a run of equal pixels shorter than 2 px; since #2373 pixel.grid fails such art with pixel.mixed_size, naming walk frame 1 and its run of length 2, and the test fails on that, not on sprite.frames or the palette; #5428 redrafts its criterion with a walk holding a 1 px run",
+      "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/195/sprites/ac4-frames.test.ts › AC4 #195.07f1a349 a 4-frame walk's drift and palette › AC4 #195.07f1a349 the walk whose fourth frame's shirt is a color outside the palette fails pixel.grid with pixel.off_palette naming frame 4 and its first pixel off",
+      "note": "",
+      "reason": "retired by #2373: its walk is built of rectangles 2 px or wider, so no frame holds a run of equal pixels shorter than 2 px; since #2373 pixel.grid also fails it with pixel.mixed_size naming walk frame 1, and the test, which requires that no failure name frames 1 to 3, fails on that line, not on pixel.off_palette, which still names frame 4 and its first pixel off; #5428 redrafts its criterion with a walk holding a 1 px run",
+      "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/195/sprites/ac1-drawing.test.ts › AC1 #195.536be21b a drawing job with pixel snaps every frame to the palette and the grid › AC1 #195.536be21b a drawing with pixel {cell: 16, palette: 16 fixture colors} answers frames of palette colors with alpha 0 or 255 where the provider's third frame has anti-aliased edges, which fail pixel.grid with pixel.soft_alpha at its first soft pixel and are never kept",
+      "note": "",
+      "reason": "retired by #2373: the provider's frames are filled discs on transparency, so no frame holds a run of equal pixels shorter than 2 px (the shortest is 3); since #2373 the drawing's pixel.grid output check fails them with pixel.mixed_size naming frame.0 frame 1, and the drawing isn't done, which the test fails on, not on the snap to the palette and alpha; #5428 redrafts its criterion with frames holding a 1 px run",
+      "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

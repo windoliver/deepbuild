@@ -29,7 +29,10 @@ pub(super) fn write(
         let factor = m.emission.map(|c| c / bright.max(1.0));
         out["emissiveFactor"] = json!(factor);
         if bright > 1.0 {
-            ext.insert("KHR_materials_emissive_strength".into(), json!({"emissiveStrength": bright}));
+            ext.insert(
+                "KHR_materials_emissive_strength".into(),
+                json!({"emissiveStrength": bright}),
+            );
         }
     }
     match m.alpha_mode {
@@ -52,16 +55,25 @@ pub(super) fn write(
         ext.insert("KHR_materials_unlit".into(), json!({}));
     }
     if m.coat > 0.0 {
-        ext.insert("KHR_materials_clearcoat".into(), json!({"clearcoatFactor": m.coat, "clearcoatRoughnessFactor": m.coat_roughness}));
+        ext.insert(
+            "KHR_materials_clearcoat".into(),
+            json!({"clearcoatFactor": m.coat, "clearcoatRoughnessFactor": m.coat_roughness}),
+        );
     }
     if l.sheen_weight > 0.0 {
-        ext.insert("KHR_materials_sheen".into(), json!({"sheenColorFactor": l.sheen, "sheenRoughnessFactor": l.sheen_roughness}));
+        ext.insert(
+            "KHR_materials_sheen".into(),
+            json!({"sheenColorFactor": l.sheen, "sheenRoughnessFactor": l.sheen_roughness}),
+        );
     }
     if l.anisotropy != 0.0 {
         ext.insert("KHR_materials_anisotropy".into(), json!({"anisotropyStrength": l.anisotropy, "anisotropyRotation": l.anisotropy_rotation}));
     }
     if l.transmission > 0.0 {
-        ext.insert("KHR_materials_transmission".into(), json!({"transmissionFactor": l.transmission}));
+        ext.insert(
+            "KHR_materials_transmission".into(),
+            json!({"transmissionFactor": l.transmission}),
+        );
     }
     if l.ior != 1.5 {
         ext.insert("KHR_materials_ior".into(), json!({"ior": l.ior}));
@@ -81,11 +93,17 @@ pub(super) fn write(
         ext.insert("KHR_materials_volume".into(), v);
     }
     if l.dispersion > 0.0 {
-        ext.insert("KHR_materials_dispersion".into(), json!({"dispersion": l.dispersion}));
+        ext.insert(
+            "KHR_materials_dispersion".into(),
+            json!({"dispersion": l.dispersion}),
+        );
     }
     if l.iridescence > 0.0 {
-        ext.insert("KHR_materials_iridescence".into(), json!({"iridescenceFactor": l.iridescence, "iridescenceIor": l.film_ior,
-            "iridescenceThicknessMinimum": l.film_nm, "iridescenceThicknessMaximum": l.film_nm}));
+        ext.insert(
+            "KHR_materials_iridescence".into(),
+            json!({"iridescenceFactor": l.iridescence, "iridescenceIor": l.film_ior,
+            "iridescenceThicknessMinimum": l.film_nm, "iridescenceThicknessMaximum": l.film_nm}),
+        );
     }
     if m.specular_level != 0.5 || m.specular_color != [1.0; 3] {
         let factor = 2.0 * m.specular_level;
@@ -96,7 +114,10 @@ pub(super) fn write(
                 shown(m.specular_level)
             ));
         }
-        ext.insert("KHR_materials_specular".into(), json!({"specularFactor": factor.min(1.0), "specularColorFactor": m.specular_color}));
+        ext.insert(
+            "KHR_materials_specular".into(),
+            json!({"specularFactor": factor.min(1.0), "specularColorFactor": m.specular_color}),
+        );
     }
     if l.amount > 0.0 {
         ext.insert("KHR_materials_diffuse_transmission".into(), json!({"diffuseTransmissionFactor": l.amount, "diffuseTransmissionColorFactor": l.translucency}));
@@ -106,7 +127,10 @@ pub(super) fn write(
         }
     }
     if l.diffuse_roughness > 0.0 {
-        ext.insert("KHR_materials_diffuse_roughness".into(), json!({"diffuseRoughnessFactor": l.diffuse_roughness}));
+        ext.insert(
+            "KHR_materials_diffuse_roughness".into(),
+            json!({"diffuseRoughnessFactor": l.diffuse_roughness}),
+        );
     }
     for (field, on) in [
         ("retroreflection", l.retroreflection > 0.0),
@@ -118,7 +142,9 @@ pub(super) fn write(
     ] {
         if on {
             unwritten.push(field);
-            warnings.push(format!("{field} not written: no glTF material extension holds it"));
+            warnings.push(format!(
+                "{field} not written: no glTF material extension holds it"
+            ));
         }
     }
     if !ext.is_empty() {
@@ -142,31 +168,93 @@ fn near_all(a: &[f64], b: &[f64]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| near(*x, *y))
 }
 
-pub(super) fn first_difference(a: &Material, b: &Material, unwritten: &[&str]) -> Option<&'static str> {
+pub(super) fn first_difference(
+    a: &Material,
+    b: &Material,
+    unwritten: &[&str],
+) -> Option<&'static str> {
     let (x, y) = (&a.lobes, &b.lobes);
     let rows: [(&'static str, &'static str, bool); 22] = [
         ("base_color", "base_color", near_all(&a.base, &b.base)),
         ("metallic", "metallic", near(a.metallic, b.metallic)),
         ("roughness", "roughness", near(a.roughness, b.roughness)),
-        ("specular_level", "specular_level", near(a.specular_level, b.specular_level)),
-        ("specular_color", "specular_color", near_all(&a.specular_color, &b.specular_color)),
+        (
+            "specular_level",
+            "specular_level",
+            near(a.specular_level, b.specular_level),
+        ),
+        (
+            "specular_color",
+            "specular_color",
+            near_all(&a.specular_color, &b.specular_color),
+        ),
         ("emission", "emission", near_all(&a.emission, &b.emission)),
-        ("coat", "coat", near(a.coat, b.coat) && near(a.coat_roughness, b.coat_roughness)),
+        (
+            "coat",
+            "coat",
+            near(a.coat, b.coat) && near(a.coat_roughness, b.coat_roughness),
+        ),
         ("alpha_mode", "alpha_mode", a.alpha_mode == b.alpha_mode),
         ("unlit", "unlit", a.unlit == b.unlit),
-        ("double_sided", "double_sided", a.double_sided == b.double_sided),
-        ("sheen", "sheen", near_all(&x.sheen, &y.sheen) && (x.sheen_weight == 0.0 || near(x.sheen_roughness, y.sheen_roughness))),
-        ("anisotropy", "anisotropy", near(x.anisotropy, y.anisotropy) && near(x.anisotropy_rotation, y.anisotropy_rotation)),
-        ("translucency", "translucency", near(x.amount, y.amount) && (x.amount == 0.0 || near_all(&x.translucency, &y.translucency))),
-        ("transmission", "transmission", near(x.transmission, y.transmission)),
+        (
+            "double_sided",
+            "double_sided",
+            a.double_sided == b.double_sided,
+        ),
+        (
+            "sheen",
+            "sheen",
+            near_all(&x.sheen, &y.sheen)
+                && (x.sheen_weight == 0.0 || near(x.sheen_roughness, y.sheen_roughness)),
+        ),
+        (
+            "anisotropy",
+            "anisotropy",
+            near(x.anisotropy, y.anisotropy) && near(x.anisotropy_rotation, y.anisotropy_rotation),
+        ),
+        (
+            "translucency",
+            "translucency",
+            near(x.amount, y.amount)
+                && (x.amount == 0.0 || near_all(&x.translucency, &y.translucency)),
+        ),
+        (
+            "transmission",
+            "transmission",
+            near(x.transmission, y.transmission),
+        ),
         ("ior", "ior", near(x.ior, y.ior)),
-        ("absorption", "absorption/thickness", near(x.thickness, y.thickness)),
-        ("absorption", "absorption/attenuation", near_all(&x.attenuation, &y.attenuation)),
+        (
+            "absorption",
+            "absorption/thickness",
+            near(x.thickness, y.thickness),
+        ),
+        (
+            "absorption",
+            "absorption/attenuation",
+            near_all(&x.attenuation, &y.attenuation),
+        ),
         ("dispersion", "dispersion", near(x.dispersion, y.dispersion)),
-        ("iridescence", "iridescence/weight", near(x.iridescence, y.iridescence)),
-        ("iridescence", "iridescence/ior", x.iridescence == 0.0 || near(x.film_ior, y.film_ior)),
-        ("iridescence", "iridescence/thickness", x.iridescence == 0.0 || near(x.film_nm, y.film_nm)),
-        ("diffuse_roughness", "diffuse_roughness", near(x.diffuse_roughness, y.diffuse_roughness)),
+        (
+            "iridescence",
+            "iridescence/weight",
+            near(x.iridescence, y.iridescence),
+        ),
+        (
+            "iridescence",
+            "iridescence/ior",
+            x.iridescence == 0.0 || near(x.film_ior, y.film_ior),
+        ),
+        (
+            "iridescence",
+            "iridescence/thickness",
+            x.iridescence == 0.0 || near(x.film_nm, y.film_nm),
+        ),
+        (
+            "diffuse_roughness",
+            "diffuse_roughness",
+            near(x.diffuse_roughness, y.diffuse_roughness),
+        ),
     ];
     rows.iter()
         .find(|(param, _, same)| !same && !unwritten.contains(param))

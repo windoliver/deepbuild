@@ -12,8 +12,8 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
-import { focusesTests, type Listed } from './listing.js';
-import { CONTROL, isControl, type Ran } from './report.js';
+import { CONTROL, focusesTests, isControl, type Listed } from './listing.js';
+import type { Ran } from './report.js';
 
 /** Replaces a file whose approved bytes the hub keeps read-only, in one step and with its mode: a run reading it while another plants reads it whole. */
 function rewrite(path: string, text: string): void {

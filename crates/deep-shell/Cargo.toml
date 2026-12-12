@@ -56,3 +56,7 @@ name = "acceptance_3626_window"
 path = "../../tests/acceptance/3626/window.rs"
 harness = false
 test = false
+
+[[test]]
+name = "acceptance_1549_scroll"
+path = "../../tests/acceptance/1549/scroll.rs"

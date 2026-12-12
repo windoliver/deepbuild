@@ -475,6 +475,10 @@ impl Flat {
         let place = self.place(size, zoom, offsets);
         let moving = self.shown.is_some_and(|(_, p)| p != pose);
         self.shown = Some((self.version, pose));
+        vello.set_moving(Arc::new(match moving {
+            true => self.program.items.iter().cloned().collect(),
+            false => self.program.moving_or_turned(&self.state),
+        }));
         let uploaded = vello.uploaded_bytes();
         self.counts.evaluated = std::mem::take(&mut self.evaluated);
         // A look's paper and relief draw in the compositor, as a composited group does.
