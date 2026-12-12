@@ -1,10 +1,10 @@
 {
-  "id": "godot.omni_light_3d",
+  "id": "scene_m.omni_light_3d",
   "version": "1.1",
   "title": "OmniLight3D",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "The engine's OmniLight3D in physical units: light_intensity_lumens kept, over the whole sphere as ours; omni_range in metres onto range, the engine's 5 m when unwritten; omni_attenuation 2 only, the inverse square.",
+  "description": "Keep the point light output in whole-sphere lumens. The range defaults to 5 m. Only inverse-square attenuation is supported.",
   "inputs": {
     "position": {
       "type": "vec3",

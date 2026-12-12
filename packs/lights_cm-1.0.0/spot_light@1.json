@@ -1,10 +1,10 @@
 {
-  "id": "unreal.spot_light",
+  "id": "lights_cm.spot_light",
   "version": "1.0",
   "title": "Spot light",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "Unreal's SpotLightComponent: lumens over its cone become ours by × 2 ÷ (1 − cos θ_outer), candela × 4π; cone angles are half angles; it shines along Unreal's +X, our +Z.",
+  "description": "Convert cone lumens to whole-sphere lumens by multiplying by 2 ÷ (1 − cos θ_outer), or candela by 4π. Cone angles are half angles. Light travels along +X in the input frame and +Z in the scene.",
   "inputs": {
     "Location": {
       "type": "vec3",

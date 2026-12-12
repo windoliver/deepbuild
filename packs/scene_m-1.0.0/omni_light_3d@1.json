@@ -1,10 +1,10 @@
 {
-  "id": "godot.omni_light_3d",
+  "id": "scene_m.omni_light_3d",
   "version": "1.0",
   "title": "OmniLight3D",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "Godot 4's OmniLight3D in physical units: light_intensity_lumens kept, over the whole sphere as ours.",
+  "description": "Keep the point light output in whole-sphere lumens.",
   "inputs": {
     "position": {
       "type": "vec3",

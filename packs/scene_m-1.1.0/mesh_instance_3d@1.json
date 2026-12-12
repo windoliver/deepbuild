@@ -1,10 +1,10 @@
 {
-  "id": "godot.mesh_instance_3d",
+  "id": "scene_m.mesh_instance_3d",
   "version": "1.1",
   "title": "MeshInstance3D",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "The engine's MeshInstance3D with a BoxMesh: metres and +Y up kept; rotation in radians in the engine's default YXZ order, through the rotation matrix to our degrees.",
+  "description": "Place a box mesh in metres with +Y up. Convert YXZ Euler angles in radians through a rotation matrix to the scene angles in degrees.",
   "inputs": {
     "mesh": {
       "type": "record",

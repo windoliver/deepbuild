@@ -1,10 +1,10 @@
 {
-  "id": "godot.spot_light_3d",
-  "version": "1.1",
+  "id": "scene_m.spot_light_3d",
+  "version": "1.0",
   "title": "SpotLight3D",
   "license": "Apache-2.0",
   "author": "DeepBuild",
-  "description": "The engine's SpotLight3D in physical units: its lumens are an omni light's, kept; spot_angle the outer half angle; it shines along its local −Z, as ours; spot_range in metres onto range, the engine's 5 m when unwritten; spot_attenuation 2 only, the inverse square.",
+  "description": "Keep whole-sphere lumens and use spot_angle as the outer half angle. The beam points along local −Z.",
   "inputs": {
     "position": {
       "type": "vec3",
@@ -40,23 +40,9 @@
       "min": 0,
       "max": 90,
       "about": ""
-    },
-    "spot_range": {
-      "type": "number",
-      "default": 5,
-      "unit": "m",
-      "about": "Our range, one for one; above 0"
-    },
-    "spot_attenuation": {
-      "type": "number",
-      "default": 2,
-      "min": 2,
-      "max": 2,
-      "about": "2 only, the inverse square: the engine's default of 1 is a falloff our lights can't draw, refused"
     }
   },
   "let": {
-    "spot_range": "spot_range > 0 ? spot_range : unmapped()",
     "ca": "cos(rotation[0])",
     "sa": "sin(rotation[0])",
     "cb": "cos(rotation[1])",
@@ -91,8 +77,7 @@
       "kind": "light.spot@1",
       "params": {
         "power": "light_intensity_lumens",
-        "outer": "spot_angle",
-        "range": "spot_range"
+        "outer": "spot_angle"
       },
       "at": {
         "pos": [
