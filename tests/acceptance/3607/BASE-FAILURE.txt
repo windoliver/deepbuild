@@ -1,0 +1,330 @@
+The suite at the merge base 2a831022ca, run once through the throttle on 2026-12-12:
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3607 --testTimeout=600000 --no-file-parallelism
+(CARGO_TARGET_DIR the worktree's own target/, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0.)
+
+All 13 tests fail at their first assertion: packs/circuit-2.1.0/pack.json and packages/checks/circuit/deepbuild.json are not in the base. No test passes at the base, so none is a guard.
+
+ac07-budget.test.ts also failed its file with a 10 s hook timeout in ../411's afterAll: its first test built the WebAssembly assembler (../416/interfaces/wat.ts) under ../411's temporary HOME, and deleting that HOME overran the hook. hub.ts's prebuildHub now builds the assembler under the caller's HOME. A rerun of ac07 at the base after that fix got no throttle grant within the hour and was stopped: not run.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3607-e8c54d/agent-ad115b581a680f486/tests/acceptance/3607
+
+ ❯ ac02-board.test.ts (2 tests | 2 failed) 301141ms
+   ❯ AC2 #3607.cefb0d2c the board's diagram (2)
+     × AC2 #3607.cefb0d2c a source, a main switch, an RCD and four breakers each feeding one load: the RCD stands across both rails ahead of the rungs, and the four rungs follow the order the circuit declares them 24561ms
+     × AC2 #3607.cefb0d2c opening the second breaker draws it open and takes the arrows off its rung alone; the third trips on its own overload and draws open at the step its on turns 0, with no input entry 873ms
+ ❯ ac08-kit.test.ts (1 test | 1 failed) 357459ms
+   ❯ AC8 #3607.726c5f11 circuit.diagram@1's kind kit (1)
+     × AC8 #3607.726c5f11 the kind kit passes: every example builds to the same bytes twice, every clean example passes, and each rule's planted twin fails with that rule's code 8ms
+ ❯ ac04-drawn.test.ts (2 tests | 2 failed) 2131ms
+   ❯ AC4 #3607.b437c845 circuit.drawn holds what is drawn to what is solved (2)
+     × AC4 #3607.b437c845 circuit.drawn passes on the lamp, the board and the stair, at every change of the closed set 4ms
+     × AC4 #3607.b437c845 planted twins fail circuit.drawn: a derived wire patched to the switch's far port names the wire and both nodes, a breaker's symbol rebound to its reset control names the part and the step, and an arrow kept on an open rung names the wire and the step 1ms
+ ❯ ac01-lamp.test.ts (2 tests | 2 failed) 1307ms
+   ❯ AC1 #3607.512ca432 the lamp circuit's diagram (2)
+     × AC1 #3607.512ca432 a 230 V source, a switch and a 60 W lamp expand into three symbols, three wires and no junction, to the same bytes twice, laid out by ladder with the source leftmost 801ms
+     × AC1 #3607.512ca432 with the switch's input at 0 the switch draws open, the lamp unlit and no wire an arrow; from the first step after it turns on, the switch draws closed, the lamp lit, all three wires an arrow, and the value beside the lamp reads 0.26 A, bound to the circuit 2ms
+ ❯ ac09-taste.test.ts (1 test | 1 failed) 1336ms
+   ❯ AC9 #3607.de63295b the pictures of the three diagrams and the one taste call on them (1)
+     × AC9 #3607.de63295b the check run takes screenshots of the lamp, the board and the stair light, each open and closed, from the canvas's own frames; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS 685ms
+ ❯ ac07-budget.test.ts (2 tests | 2 failed) 57567ms
+   ❯ AC7 #3607.e5bf416e the diagram's budgets (2)
+     × AC7 #3607.e5bf416e a circuit of 64 nodes and 128 parts expands, lays out and routes in under 50 ms on the reference Mac; unmeasured is never PASS 43620ms
+     × AC7 #3607.e5bf416e circuit.drawn over a track of 100 changes runs in under 1 s on the reference Mac; unmeasured is never PASS 1ms
+ ❯ ac03-stair.test.ts (1 test | 1 failed) 8682ms
+   ❯ AC3 #3607.ac62a1f8 the stair light's diagram (1)
+     × AC3 #3607.ac62a1f8 two changeovers and two straps: each changeover draws its arm the way its on reads, and the arrows follow the strap in use in each of the four states 8054ms
+ ❯ ac05-labels.test.ts (1 test | 1 failed) 1255ms
+   ❯ AC5 #3607.811d1cd9 the diagram's value labels (1)
+     × AC5 #3607.811d1cd9 every value label is a bound value, and a planted label typed as "0.26 A" fails honest numbers, naming the item 631ms
+ ❯ ac06-ladder.test.ts (1 test | 1 failed) 1755ms
+   ❯ AC6 #3607.98d37d51 the ladder layout (1)
+     × AC6 #3607.98d37d51 ladder is a graph.layout@1 entry of the circuit's pack and passes the layout kit: the same graph and seed give the same bytes twice, a pinned node keeps its place, and every position is finite 7ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac07-budget.test.ts [ ac07-budget.test.ts ]
+Error: Hook timed out in 10000ms.
+If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+ ❯ ../411/helpers.ts:590:1
+    588| }
+    589|
+    590| afterAll(async () => {
+       | ^
+    591|   for (const close of closers.splice(0)) await close();
+    592|   for (const child of cores.splice(0)) if (child.exitCode === null && …
+ ❯ hub.ts:5:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-lamp.test.ts > AC1 #3607.512ca432 the lamp circuit's diagram > AC1 #3607.512ca432 a 230 V source, a switch and a 60 W lamp expand into three symbols, three wires and no junction, to the same bytes twice, laid out by ladder with the source leftmost
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ once ac01-lamp.test.ts:21:12
+ ❯ shownTwice ac01-lamp.test.ts:25:19
+ ❯ ac01-lamp.test.ts:34:81
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  ac01-lamp.test.ts > AC1 #3607.512ca432 the lamp circuit's diagram > AC1 #3607.512ca432 with the switch's input at 0 the switch draws open, the lamp unlit and no wire an arrow; from the first step after it turns on, the switch draws closed, the lamp lit, all three wires an arrow, and the value beside the lamp reads 0.26 A, bound to the circuit
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac01-lamp.test.ts:55:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  ac02-board.test.ts > AC2 #3607.cefb0d2c the board's diagram > AC2 #3607.cefb0d2c a source, a main switch, an RCD and four breakers each feeding one load: the RCD stands across both rails ahead of the rungs, and the four rungs follow the order the circuit declares them
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac02-board.test.ts:20:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  ac02-board.test.ts > AC2 #3607.cefb0d2c the board's diagram > AC2 #3607.cefb0d2c opening the second breaker draws it open and takes the arrows off its rung alone; the third trips on its own overload and draws open at the step its on turns 0, with no input entry
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac02-board.test.ts:61:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  ac03-stair.test.ts > AC3 #3607.ac62a1f8 the stair light's diagram > AC3 #3607.ac62a1f8 two changeovers and two straps: each changeover draws its arm the way its on reads, and the arrows follow the strap in use in each of the four states
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac03-stair.test.ts:23:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  ac04-drawn.test.ts > AC4 #3607.b437c845 circuit.drawn holds what is drawn to what is solved > AC4 #3607.b437c845 circuit.drawn passes on the lamp, the board and the stair, at every change of the closed set
+AssertionError: the check package deepbuild/circuit is in the checkout at packages/checks/circuit/deepbuild.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ hub.ts:38:153
+     36| export function openHub(): Promise<Hub> {
+     37|   opened ??= (async () => {
+     38|     expect(existsSync(join(CHECK_DIR, 'deepbuild.json')), `the check p…
+       |                                                                                                                                                         ^
+     39|     const evidence = tempDir('evidence3607');
+     40|     const core = await openCanvasCore(binOf(), {
+ ❯ openHub hub.ts:69:4
+ ❯ ac04-drawn.test.ts:21:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  ac04-drawn.test.ts > AC4 #3607.b437c845 circuit.drawn holds what is drawn to what is solved > AC4 #3607.b437c845 planted twins fail circuit.drawn: a derived wire patched to the switch's far port names the wire and both nodes, a breaker's symbol rebound to its reset control names the part and the step, and an arrow kept on an open rung names the wire and the step
+AssertionError: the check package deepbuild/circuit is in the checkout at packages/checks/circuit/deepbuild.json: expected false to be true // Object.is equality
+
+Expected: "true"
+Received: "false"
+
+ ❯ hub.ts:38:153
+     36| export function openHub(): Promise<Hub> {
+     37|   opened ??= (async () => {
+     38|     expect(existsSync(join(CHECK_DIR, 'deepbuild.json')), `the check p…
+       |                                                                                                                                                         ^
+     39|     const evidence = tempDir('evidence3607');
+     40|     const core = await openCanvasCore(binOf(), {
+ ❯ openHub hub.ts:69:4
+ ❯ ac04-drawn.test.ts:21:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  ac05-labels.test.ts > AC5 #3607.811d1cd9 the diagram's value labels > AC5 #3607.811d1cd9 every value label is a bound value, and a planted label typed as "0.26 A" fails honest numbers, naming the item
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac05-labels.test.ts:15:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  ac06-ladder.test.ts > AC6 #3607.98d37d51 the ladder layout > AC6 #3607.98d37d51 ladder is a graph.layout@1 entry of the circuit's pack and passes the layout kit: the same graph and seed give the same bytes twice, a pinned node keeps its place, and every position is finite
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac06-ladder.test.ts:11:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  ac07-budget.test.ts > AC7 #3607.e5bf416e the diagram's budgets > AC7 #3607.e5bf416e a circuit of 64 nodes and 128 parts expands, lays out and routes in under 50 ms on the reference Mac; unmeasured is never PASS
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ reading ac07-budget.test.ts:32:33
+ ❯ ac07-budget.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  ac07-budget.test.ts > AC7 #3607.e5bf416e the diagram's budgets > AC7 #3607.e5bf416e circuit.drawn over a track of 100 changes runs in under 1 s on the reference Mac; unmeasured is never PASS
+AssertionError: the check package deepbuild/circuit is in the checkout at packages/checks/circuit/deepbuild.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ hub.ts:38:153
+     36| export function openHub(): Promise<Hub> {
+     37|   opened ??= (async () => {
+     38|     expect(existsSync(join(CHECK_DIR, 'deepbuild.json')), `the check p…
+       |                                                                                                                                                         ^
+     39|     const evidence = tempDir('evidence3607');
+     40|     const core = await openCanvasCore(binOf(), {
+ ❯ openHub hub.ts:69:4
+ ❯ ac07-budget.test.ts:43:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  ac08-kit.test.ts > AC8 #3607.726c5f11 circuit.diagram@1's kind kit > AC8 #3607.726c5f11 the kind kit passes: every example builds to the same bytes twice, every clean example passes, and each rule's planted twin fails with that rule's code
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ listed ac08-kit.test.ts:26:21
+ ❯ ac08-kit.test.ts:64:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  ac09-taste.test.ts > AC9 #3607.de63295b the pictures of the three diagrams and the one taste call on them > AC9 #3607.de63295b the check run takes screenshots of the lamp, the board and the stair light, each open and closed, from the canvas's own frames; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS
+AssertionError: deepbuild/circuit@2.1.0 is in the checkout at packs/circuit-2.1.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ showRun helpers.ts:114:117
+    112|
+    113| export function showRun(evidence: string, docs: string[], calls: JsonO…
+    114|   expect(existsSync(join(PACK.dir, 'pack.json')), `${PACK_AT} is in th…
+       |                                                                                                                     ^
+    115|   const [packs, ...replies] = runShow(binOf(), { ...scenario(evidence,…
+    116|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+ ❯ ac09-taste.test.ts:27:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+ Test Files  9 failed (9)
+      Tests  13 failed (13)
+   Start at  11:43:53
+   Duration  735.90s (tests 100%)
+
+exit 1
