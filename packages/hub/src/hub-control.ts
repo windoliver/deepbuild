@@ -10,7 +10,7 @@ import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, Transcript
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 import { homedir } from 'node:os';
 
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
@@ -84,6 +84,8 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import type { Item } from './doctor.js';
+import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
 import { Pushes } from './pushes.js';
 import { LivePlay } from './live-play.js';
@@ -94,7 +96,9 @@ interface HubControlOptions {
     readonly wikiWritten: KnowledgeProvider['writtenOf'];
     readonly log: LogReads;
     readonly people: People;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
+    readonly telemetryDoctor: (env: NodeJS.ProcessEnv) => Promise<Item[]>;
+    readonly forge: (api: string, token: string | undefined) => ForgeReads;
     readonly staging: Staging;
     readonly agents: Agents;
     readonly box: Box;
@@ -185,8 +189,11 @@ export class HubControl {
     plant: () => this.options.settings.plant,
     evidence: () => this.options.services.root.evidence,
     run: (args, caller) => this.options.services.jobKinds?.run(args, caller),
-    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string; model?: string }[] }[],
+    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string; model?: string; license?: { name: string; allows: string[] } }[] }[],
     keep: (bytes, source) => this.keep(bytes, source),
+    dir: () => join(this.options.services.root.dir, 'live'),
+    now: () => this.options.services.now(),
+    check: async (kind, spec) => this.options.services.extensions?.runCheck(kind, spec as never, { checkout: this.options.services.root.dir, deadline: 60_000 }),
     canvas: (call) => this.options.services.canvasSide.canvasCall(call),
     present: (doc) => this.options.services.canvasSide.presentAgain(doc),
   });
@@ -257,6 +264,7 @@ export class HubControl {
       case 'live.play': return this.live.play(params);
       case 'live.replay': return this.live.replay(params);
       case 'live.run': return this.live.run(params);
+      case 'live.release': return this.live.release(params);
       case 'eval.report': {
         // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
         let report: unknown;
@@ -571,7 +579,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications,
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications, telemetry: s.telemetryDoctor,
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),

@@ -117,7 +117,8 @@ pub fn listen(_: std::sync::mpsc::Sender<deep_app::open::Door>) {}
 
 pub fn set_dock_icon() {}
 
-pub fn show_title(title: &str) {
+pub fn show_title(bar: &deep_app::MenuBar) {
+    let title = bar.line.as_str();
     let added = ADDED.with(Cell::get);
     let window = added.unwrap_or_else(owner);
     if window.is_null() {

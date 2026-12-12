@@ -17,7 +17,7 @@ pub fn part(kind: &str) -> bool {
 
 pub fn cover(size: [u32; 2], ids: &[u8], picks: &BTreeMap<u32, String>) -> BTreeMap<String, f64> {
     let mut counts: BTreeMap<u32, u64> = BTreeMap::new();
-    for px in ids.chunks_exact(4) {
+    for px in ids.as_chunks::<4>().0 {
         let pick = u32::from_le_bytes([px[0], px[1], px[2], px[3]]);
         if pick != 0 {
             *counts.entry(pick).or_default() += 1;

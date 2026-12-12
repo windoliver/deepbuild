@@ -1,9 +1,5 @@
 {
-  "failures": {
-    "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 1, Needs you lists 0 open asks and the session's page counts 1: the first draft finds rows by node names starting ask:, which rows lost with #1172 and #1459; its redraft awaits a swap. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)",
-    "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)",
-    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)"
-  },
+  "failures": {},
   "lint": {
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2
   },
@@ -653,6 +649,20 @@
       "reason": "retired by #5390's blind redraft, with its sibling license.test.ts: it counts asks the same way (`before` as every ask, `newAsks` from that index among the authority asks). The hub refuses on disk room before any ask, so it passes on main, but #5390 names it with license.test.ts. tests/acceptance/1820-redraft-5390/ is its test. It still runs and reads as LISTED.",
       "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
       "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/26/tools.test.ts › #26.e335d28b every tool is one the design allowlists, an unlisted one is refused, and none takes free-form shell input",
+      "note": "",
+      "reason": "retired by #26.e335d28b's two blind redrafts (#5346): this first draft refuses any input field named script, and deep_root_plan (#1945) takes script, the absolute path of a script on a host that the person runs with deep host run after an authority ask, not shell input the hub runs, so the test can never pass while #1945 holds (main 850a2d2bf1). Renaming the field would break 1945, 1946, 1947 and 1947-redraft-a, which call deep_root_plan with script. tests/acceptance/26-redraft-tools-a/ (2 of 2) and tests/acceptance/26-redraft-tools-b/ (2 of 2) pass on the base and on #5346's change; a fails at an assertion with deep-run-runs-unnamed-check laid, b with run-takes-shell-line.",
+      "approval": "#5346, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. #5346 named a blind redraft as its second path and asked for the owner's approval of it; the PR's merge gives it (#3850).",
+      "redraft": "tests/acceptance/26-redraft-tools-a/"
+    },
+    {
+      "id": "tests/acceptance/5493/ac1-boundary.test.mjs › AC1 twin: with the issue paths cut the emitted check passes, and a provider import planted in a built core module fails it, naming the edge",
+      "note": "",
+      "reason": "retired by #5493's two blind redrafts of AC1: this first-draft twin lays its second wrong program in packages/hub/dist/numbers.js and stops BLOCKED unless that file is in the built core's closure. AC1 lets a right program supply Numbers from the outer composition, as #5493 does, so the twin has nowhere to be laid. tests/acceptance/5493-redraft-a/ (6 of 6) and tests/acceptance/5493-redraft-b/ (4 of 4) pass on #5493's change and fail on base 3e6297ec75 for the expected reason, each rejecting its twins. The suite's other tests, AC1's source, emitted and startup tests among them, pass on the change. It still runs and reads as LISTED.",
+      "approval": "#5493, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5493-redraft-a/"
     }
   ]
 }

@@ -12,7 +12,7 @@ import type { Action } from './action-schema.js';
 type ChannelKind = 'device' | 'chat' | 'email' | 'text';
 export type ServiceAt = { socketPath: string } | { host: string; port: number };
 export interface ImageRow {
-  name: string; provider: 'images@1'; model: string; license: string; sizes: [number, number][];
+  name: string; provider: 'images@1'; model: string; license: string | { name: string; allows: ('export' | 'report' | 'post')[] }; sizes: [number, number][];
   timeout: number; max_bytes: number; concurrent?: number; secret?: string; usd?: number;
 }
 export interface RegisteredModel { name: string; endpoint: string; host: string | null; secret: string | null; refused?: string; at?: ServiceAt; served?: string; image?: ImageRow }

@@ -86,7 +86,7 @@ impl Hub<'_> {
         let Some(baked) = self.live_baked(&doc, &track, steps) else {
             return json!({"code": "no_live_piece", "doc": doc});
         };
-        let asks: Vec<Value> = (pictures::asked(&baked.piece).into_iter())
+        let asks: Vec<Value> = (pictures::asked(&baked.world).into_iter())
             .flat_map(|a| a.as_array().cloned().unwrap_or_default())
             .filter(|a| a["step"].as_i64().is_some_and(|k| k >= from))
             .collect();

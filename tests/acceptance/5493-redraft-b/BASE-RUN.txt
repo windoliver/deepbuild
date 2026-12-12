@@ -1,0 +1,70 @@
+Base 3e6297ec75f83b02f5020e53d680926fb645798f, 2026-12-11, macOS, Node v26.14.0, machine load average about 35-55 at the run.
+Builds from this base, all under scripts/lease: npm ci, cargo build -p deep-hook, and npm run build of the 31 packages README.md names.
+Command (exit 1):
+node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec --test-name-pattern=^AC1 tests/acceptance/5493-redraft-b/ac1.test.mjs
+Expected at the base: the boundary test fails because the core reaches the four providers; the start test passes, since the base start leaves the command and review providers unloaded.
+
+✖ AC1: the hub core reaches no extension in its source, types and literal dynamic imports counted, or in its emitted JavaScript (3513.604375ms)
+ℹ source modules reached=408; emitted modules reached=383
+ℹ providers reached in source: checks-command, checks-review, github, otlp
+ℹ providers reached in emitted JavaScript: checks-command, checks-review, github, otlp
+✔ AC1: a fresh hub start loads neither the command nor the review provider before a check needs them (14570.764708ms)
+ℹ threads=3; modules loaded=519
+ℹ providers loaded at start: github, otlp
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78316.605708
+
+✖ failing tests:
+
+test at tests/acceptance/5493-redraft-b/ac1.test.mjs:60:1
+✖ AC1: the hub core reaches no extension in its source, types and literal dynamic imports counted, or in its emitted JavaScript (3513.604375ms)
+  AssertionError [ERR_ASSERTION]: AC1: the hub core reaches an extension in its source or emitted JavaScript
+  + actual - expected
+  
+    {
+  +   emitted: [
+  +     'packages/hub/dist/doctor-tasks.js -> @deepbuild/otlp (packages/otlp/dist/index.js)',
+  +     'packages/hub/dist/forge.js -> @deepbuild/github (packages/github/dist/index.js)',
+  +     'packages/hub/dist/github-source.js -> @deepbuild/github (packages/github/dist/index.js)',
+  +     'packages/hub/dist/landing.js -> @deepbuild/github (packages/github/dist/index.js)',
+  +     'packages/hub/dist/numbers.js -> @deepbuild/github (packages/github/dist/index.js)',
+  +     'packages/hub/dist/rules.js -> @deepbuild/checks-review (packages/checks-review/dist/index.js)',
+  +     'packages/hub/dist/shared-runs.js -> @deepbuild/checks-command (packages/checks-command/dist/index.js)',
+  +     'packages/hub/dist/work.js -> @deepbuild/github (packages/github/dist/index.js)'
+  +   ],
+  +   source: [
+  +     'packages/hub/src/doctor-tasks.ts -> @deepbuild/otlp (packages/otlp/src/index.ts)',
+  +     'packages/hub/src/forge.ts -> @deepbuild/github (packages/github/src/index.ts)',
+  +     'packages/hub/src/github-source.ts -> @deepbuild/github (packages/github/src/index.ts)',
+  +     'packages/hub/src/landing.ts -> @deepbuild/github (packages/github/src/index.ts)',
+  +     'packages/hub/src/numbers.ts -> @deepbuild/github (packages/github/src/index.ts)',
+  +     'packages/hub/src/review-passes.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)',
+  +     'packages/hub/src/rules.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)',
+  +     'packages/hub/src/rules.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)',
+  +     'packages/hub/src/session-memory.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)',
+  +     'packages/hub/src/shared-runs.ts -> @deepbuild/checks-command (packages/checks-command/src/index.ts)',
+  +     'packages/hub/src/work.ts -> @deepbuild/github (packages/github/src/index.ts)'
+  +   ]
+  -   emitted: [],
+  -   source: []
+    }
+  
+      at assertNoCrossings (file://<repo>/tests/acceptance/5493-redraft-b/ac1.test.mjs:24:10)
+      at TestContext.<anonymous> (file://<repo>/tests/acceptance/5493-redraft-b/ac1.test.mjs:67:3)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { source: [ 'packages/hub/src/doctor-tasks.ts -> @deepbuild/otlp (packages/otlp/src/index.ts)', 'packages/hub/src/forge.ts -> @deepbuild/github (packages/github/src/index.ts)', 'packages/hub/src/github-source.ts -> @deepbuild/github (packages/github/src/index.ts)', 'packages/hub/src/landing.ts -> @deepbuild/github (packages/github/src/index.ts)', 'packages/hub/src/numbers.ts -> @deepbuild/github (packages/github/src/index.ts)', 'packages/hub/src/review-passes.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)', 'packages/hub/src/rules.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)', 'packages/hub/src/rules.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)', 'packages/hub/src/session-memory.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts)', 'packages/hub/src/shared-runs.ts -> @deepbuild/checks-command (packages/checks-command/src/index.ts)', 'packages/hub/src/work.ts -> @deepbuild/github (packages/github/src/index.ts)' ], emitted: [ 'packages/hub/dist/doctor-tasks.js -> @deepbuild/otlp (packages/otlp/dist/index.js)', 'packages/hub/dist/forge.js -> @deepbuild/github (packages/github/dist/index.js)', 'packages/hub/dist/github-source.js -> @deepbuild/github (packages/github/dist/index.js)', 'packages/hub/dist/landing.js -> @deepbuild/github (packages/github/dist/index.js)', 'packages/hub/dist/numbers.js -> @deepbuild/github (packages/github/dist/index.js)', 'packages/hub/dist/rules.js -> @deepbuild/checks-review (packages/checks-review/dist/index.js)', 'packages/hub/dist/shared-runs.js -> @deepbuild/checks-command (packages/checks-command/dist/index.js)', 'packages/hub/dist/work.js -> @deepbuild/github (packages/github/dist/index.js)' ] },
+    expected: { source: [], emitted: [] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

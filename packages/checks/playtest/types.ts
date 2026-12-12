@@ -61,6 +61,7 @@ export interface PlaytestInput {
   play?: PlayIface;
   /** #1048: one long run of a bot as `bots` spells one, read every `every` steps against the brief's limits. */
   soak?: { bot: Bot; steps: number; every?: number; limits: { memory?: number; save?: number; step?: number } };
+  live?: { answers?: Recorded[]; endpoint?: string };
 }
 
 /** What `deep.canvas.play` answers (Check input: extension reads). */
@@ -85,7 +86,11 @@ export interface PlayAnswer {
   changes?: Record<string, { step: number; value: unknown }[]>;
   access?: unknown;
   roamer?: { nodes: [number, number, number][] } | null;
+  live?: StandInCall[] | null;
 }
+export interface Recorded { template: string; prompt: string; sha256: string }
+export type Live = { refuse: true } | { answers: Recorded[]; endpoint?: string };
+export interface StandInCall { step: number; request: number; template: string; prompt: string; state: 'ready' | 'refused'; sha256: string | null }
 /** `deep.canvas.play`'s run. */
 export interface PlayRun {
   seed: number; piece_seed?: 'own' | 'run'; span?: Span; bot?: Lowered; track?: Record<string, unknown>[]; values: string[]; frames: number[]; play?: PlayIface; subject?: Subject;
@@ -101,6 +106,7 @@ export interface PlayRun {
   rows?: number[][];
   roam?: { from: number; round: number; toward?: number[] };
   access?: Record<string, unknown>;
+  live?: Live;
 }
 export type Play = (piece: string, run: PlayRun) => Promise<PlayAnswer>;
 

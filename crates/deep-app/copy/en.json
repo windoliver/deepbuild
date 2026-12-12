@@ -304,7 +304,7 @@
   "kinds.saves_for_task": "Answering saves it for this task",
   "kinds.yes": "yes",
   "lib.hub_older": "Hub is older",
-  "lib.no_hub": "No hub",
+  "lib.over_99": "99+",
   "list.added_to_project": "Added to the project",
   "list.agent_stopped": "agent stopped",
   "list.answered": "answered",

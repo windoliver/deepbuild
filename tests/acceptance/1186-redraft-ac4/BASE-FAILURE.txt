@@ -1,0 +1,37 @@
+#1186 criterion 4, blind redraft, at the base 974eb6fc0 (with the first draft 37deb4ec72 on it): INCONCLUSIVE, the
+base run got no test grant
+
+Machine: Mac17,10 (a reference Mac in crates/deep-show/reference-macs.json), 18 cores, macOS 27.2, Node v26.14.0.
+Worktree: ~/dev/claude-worktrees/<job worktree>, on the branch redraft-1186-ac4 from 974eb6fc0, its own target/.
+
+Command, from the checkout's root (run through a node script that set the same environment):
+
+  CARGO_TARGET_DIR=<checkout>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac4 --no-file-parallelism \
+    --testTimeout=600000 --hookTimeout=3600000
+
+Run: 2026-12-12T03:37Z to 04:37Z, --wait 60, load average 180.9 / 148.5 / 135.1 at the start and
+331.9 / 288.4 / 210.4 at the end.
+  Output: INCONCLUSIVE no grant: no test grant came within 60 min
+  Exit 3.
+
+An earlier start of the same command at 03:35Z was stopped by its PID after 2 minutes, still waiting for its grant, so
+the test could be reordered (the strip's entries after the pinch); it ran nothing.
+
+No test ran, so neither test has been seen failing at the base, and the planted router has not been seen answering
+the card. This is not a pass (AGENTS.md: no grant in the wait means not run). The suite was never run bare.
+
+What ran outside the throttle: `npm ci --no-audit --no-fund --prefer-offline` (the worktree had no node_modules; npm
+ran no install scripts), the type-check `node node_modules/typescript/bin/tsc -p
+tests/acceptance/1186-redraft-ac4/tsconfig.json` (no errors), `node scripts/alone-lint.mjs` (no line names 1186; its
+two FAIL lines name tests/acceptance/4382/ and 4868/, the base's), `node scripts/repo-rules.mjs` (secrets PASS; its
+FAIL lines name only tests/acceptance/4759/probe, and physics-build is BLOCKED on an unbuilt deep-physics, both the
+base's) and `node scripts/public-text.mjs` (0 studied names in the change; 2 in open issues #4813 and #4443).
+
+Expected failures at the base, from reading the base and not from a run (to be confirmed by the first run with a grant):
+- Both tests: #544's assembler builds for the fixture's logic, then `crates/deep-show/Cargo.toml` declares no feature
+  `camera-clip`, so `binOf('clip')` fails with "deep-show declares no cargo feature camera-clip (README: Builds)": the
+  test camera camera.clip, the hands@1 class, the camera session, `aim`, `aimed` and `camera_state` are all missing.
+- The planted twin fails at the same build, before the plant router_gives_camera_serial, which the base doesn't know.

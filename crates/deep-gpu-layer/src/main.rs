@@ -73,6 +73,7 @@ mod over_limit;
 mod paint;
 mod parity;
 mod particles;
+mod pass_trail;
 mod passes;
 mod physics;
 mod plugin;
@@ -237,6 +238,12 @@ pub enum Planted {
     SlowGlow,
     ComparesAnyEnvironment,
     FailsMissingSnapshot,
+    GoldensOwnFlip,
+    TrailSkipsCascades,
+    ShadowBiasDoubledCascade2,
+    ToneMapChanged,
+    TrailReadbackResamples,
+    ReportsLastEncoded,
     SkipsOperatorCheck,
     NoiseFromFrameCounter,
     NoiseFromClock,
@@ -778,6 +785,12 @@ impl Planted {
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
             "fails_missing_snapshot" => Planted::FailsMissingSnapshot,
+            "goldens_own_flip" => Planted::GoldensOwnFlip,
+            "trail_skips_cascades" => Planted::TrailSkipsCascades,
+            "shadow_bias_doubled_cascade_2" => Planted::ShadowBiasDoubledCascade2,
+            "tone_map_changed" => Planted::ToneMapChanged,
+            "trail_readback_resamples" => Planted::TrailReadbackResamples,
+            "reports_last_encoded" => Planted::ReportsLastEncoded,
             "skips_operator_check" => Planted::SkipsOperatorCheck,
             "noise_from_frame_counter" => Planted::NoiseFromFrameCounter,
             "noise_from_clock" => Planted::NoiseFromClock,

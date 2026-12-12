@@ -198,6 +198,8 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             error_by_step: plant == Some(Plant::FighterErrorByStep),
             ignores_listing: plant == Some(Plant::FighterIgnoresListing),
         },
+        live_fallback_answers: plant == Some(Plant::LiveFallbackAnswers),
+        live_endpoint_unchecked: plant == Some(Plant::LiveEndpointUnchecked),
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).

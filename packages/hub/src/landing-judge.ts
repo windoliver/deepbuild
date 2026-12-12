@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { sha256Hex } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
 import { AskTasks } from './ask-tasks.js';
-import { liveFetch, readIssue, recordedFetch } from './github-source.js';
+import { readIssue, recordedFetch } from './issue-source.js';
 import { ghToken, letters } from './hub-shared.js';
 import type { Outcome } from './landing.js';
 import type { StopJudgingOptions } from './stop-judging-options.js';
@@ -34,7 +34,7 @@ export class LandingJudge {
    */
   async judgeLanding(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<Judged | undefined> {
     const [owner, name] = r.repo.split('/') as [string, string];
-    const fetch = this.settings.github ? recordedFetch(this.settings.github) : liveFetch(this.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken());
+    const fetch = this.settings.github ? recordedFetch(this.settings.github) : this.services.forge.issues(this.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken());
     // A reading with no revision time is revised by its text: the definition still names the issue it locked from.
     const readings = (await readIssue(fetch, owner, name, r.issue, this.settings.plant).catch(() => undefined))?.map((x) => (x.updated ? x : { ...x, updated: sha256Hex(new TextEncoder().encode(x.body)) }));
     if (!readings?.[0]) throw Error(`issue #${r.issue} of ${r.repo} couldn't be read, so its change can't be judged`);

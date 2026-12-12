@@ -23,24 +23,24 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const LANES = ['quick', 'full', 'cross', 'oracle'];
 /** The wrong suites criterion 8 names, each reachable only through `--planted`. */
-const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend', 'widens_tolerance', 'trusts_exit_zero', 'report_ours_only', 'scores_without_light_fixtures', 'transforms_by_name'];
+const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend', 'widens_tolerance', 'trusts_exit_zero', 'report_ours_only', 'scores_without_light_fixtures', 'transforms_by_name', 'asks_on_final_alone', 'review_decides', 'flip_test_shifted'];
 /** Worst first: what a fixture reads when its lanes disagree. */
 const RANK = ['FAIL', 'INVALID', 'INCONCLUSIVE', 'BLOCKED', 'PASS'];
 
 function usage() {
-  console.error('usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle> | report | promote <fixture> | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]');
+  console.error('usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]');
   process.exit(2);
 }
 const words = [], options = {};
 for (let args = process.argv.slice(2); args.length;) {
   const arg = args.shift();
   if (!arg.startsWith('--')) words.push(arg);
-  else if (['--suite', '--store', '--commit', '--now', '--planted'].includes(arg) && args.length) options[arg.slice(2)] = args.shift();
+  else if (['--suite', '--store', '--commit', '--now', '--planted', '--base', '--via'].includes(arg) && args.length) options[arg.slice(2)] = args.shift();
   else usage();
 }
 const [command, subject] = words;
 if (options.planted !== undefined && !PLANTED.includes(options.planted)) usage();
-if (!({ run: LANES.includes(subject), report: subject === undefined, promote: subject !== undefined, list: subject === undefined })[command] || words.length > 2) usage();
+if (!({ run: LANES.includes(subject), report: subject === undefined, promote: subject !== undefined, baseline: subject !== undefined, list: subject === undefined })[command] || words.length > 2) usage();
 
 const suiteFile = resolve(options.suite ?? join(root, 'scripts', 'parity-suite.json'));
 const suite = JSON.parse(readFileSync(suiteFile, 'utf8'));
@@ -81,6 +81,22 @@ function promote() {
   return [{ outcome: 'promoted', fixture: subject }, 0];
 }
 
+function baseline() {
+  const fixture = suite.fixtures.find((f) => f.name === subject);
+  if (!fixture) return [{ outcome: 'refused', code: 'unknown_fixture', fixture: subject }, 1];
+  if (options.via !== 'you') return [{ outcome: 'refused', code: 'not_your_decision', fixture: subject }, 1];
+  const numbers = load(`oracle-numbers-${commit}`, {})[subject];
+  if (!numbers) return [{ outcome: 'refused', code: 'no_run', fixture: subject }, 1];
+  const raw = readFileSync(suiteFile, 'utf8');
+  const before = JSON.stringify(fixture);
+  fixture.perceptual = { ...(fixture.perceptual ?? {}), baseline: numbers };
+  const lines = raw.split('\n');
+  const at = lines.findIndex((line) => line.trim().replace(/,$/, '') === before);
+  if (at >= 0) lines[at] = lines[at].replace(before, JSON.stringify(fixture));
+  writeFileSync(suiteFile, at >= 0 ? lines.join('\n') : `${JSON.stringify(suite, null, 2)}\n`);
+  return [{ outcome: 'decided', fixture: subject, baseline: numbers }, 0];
+}
+
 /** `report`: every fixture's verdict on the commit, and the bar over them. */
 function report() {
   const rows = load(`rows-${commit}`, {});
@@ -105,7 +121,7 @@ function report() {
 /** `run <lane>`: the lane's runner asked once for each fixture and twin, and the lane's record. */
 function run(lane) {
   const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane));
-  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null };
+  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null, base: options.base ?? null };
   const requests = fixtures.flatMap((f) => [{ lane, fixture: f.name, twin: null, ...context }, ...f.twins.map((twin) => ({ lane, fixture: f.name, twin, ...context }))]);
   const runner = suite.lanes?.[lane]?.runner ?? [];
   const started = runner.length ? spawnSync(runner[0], runner.slice(1), { cwd: root, input: requests.map((r) => `${JSON.stringify(r)}\n`).join(''), encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'inherit'] }) : { error: Error('no runner') };
@@ -155,7 +171,11 @@ function run(lane) {
       const compared = twin.comparison && reply.comparisons?.find((c) => c.name === twin.comparison);
       return compared ? compared.verdict === 'PASS' : reply.verdict === 'PASS';
     };
-    const twins = f.twins.map((twin, i) => ({ name: twin.name, verdict: passed(twin, twinReplies[i]) ? 'PASS' : ['BLOCKED', 'INCONCLUSIVE'].includes(twinReplies[i].verdict) ? twinReplies[i].verdict : 'FAIL' }));
+    const judged = ['oracle', 'cross'].includes(lane);
+    const twins = f.twins.map((twin, i) => ({
+      name: twin.name, verdict: passed(twin, twinReplies[i]) ? 'PASS' : ['BLOCKED', 'INCONCLUSIVE'].includes(twinReplies[i].verdict) ? twinReplies[i].verdict : 'FAIL',
+      ...(judged ? { reason: twinReplies[i].reason ?? null, guards: twinReplies[i].guards ?? [] } : {}),
+    }));
     const comparisons = (own.comparisons ?? []).map((c) => {
       const twin = twins[f.twins.findIndex((t) => t.comparison === c.name)];
       if (!twin) return { name: c.name, verdict: 'INVALID', reason: 'no_twin', twin: null };
@@ -230,6 +250,6 @@ function run(lane) {
 }
 
 // Stdout drains before the process ends, so a long record is never cut short.
-const [answer, status] = command === 'list' ? [suite, 0] : command === 'promote' ? promote() : command === 'report' ? report() : run(subject);
+const [answer, status] = command === 'list' ? [suite, 0] : command === 'promote' ? promote() : command === 'baseline' ? baseline() : command === 'report' ? report() : run(subject);
 console.log(JSON.stringify(answer));
 process.exitCode = status;
