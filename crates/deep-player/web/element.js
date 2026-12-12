@@ -239,7 +239,7 @@ class DeepPlayer extends HTMLElement {
     if (this.#started) {
       if (this.#ending) [this.#t, this.#last] = [this.#clock(performance.now()), performance.now()];
       this.#away(true);
-      if (this.#undrawn && this.#paused) this.#redraw();
+      if (this.#undrawn && this.#paused && !this.#stopped) this.#redraw();
       this.#undrawn = false;
       this.#run();
       return;
