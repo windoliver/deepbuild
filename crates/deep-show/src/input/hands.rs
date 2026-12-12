@@ -52,40 +52,25 @@ struct Seen {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tracker {
     slots: [Option<Seen>; SLOTS],
-    pub mirrored: bool,
 }
 
 fn unit(v: f64) -> i64 {
     (v.clamp(0.0, 1.0) * UNIT).round() as i64
 }
 
-fn side_of(d: &Detection, mirrored: bool) -> u8 {
-    let right = d.right.unwrap_or_else(|| {
-        let (thumb, pinky) = (d.points[4].0, d.points[17].0);
-        (thumb > pinky) != mirrored
-    });
-    u8::from(right != mirrored)
+fn side_of(d: &Detection) -> u8 {
+    u8::from(d.right.unwrap_or(d.points[4].0 > d.points[17].0))
+}
+
+fn selfie(p: (f64, f64)) -> (f64, f64) {
+    (1.0 - p.0, p.1)
 }
 
 impl Tracker {
-    pub(crate) fn new(mirrored: bool) -> Tracker {
-        Tracker {
-            mirrored,
-            ..Tracker::default()
-        }
-    }
-
-    fn selfie(&self, p: (f64, f64)) -> (f64, f64) {
-        match self.mirrored {
-            true => p,
-            false => (1.0 - p.0, p.1),
-        }
-    }
-
     fn value(&self, hand: usize, side: u8, d: &Detection, aspect: i64) -> Value {
         let points: Vec<Value> = (d.points.iter())
             .map(|p| {
-                let (x, y) = self.selfie(*p);
+                let (x, y) = selfie(*p);
                 json!({"x": unit(x), "y": unit(y), "z": 0})
             })
             .collect();
@@ -99,8 +84,8 @@ impl Tracker {
         let mut taken = [false; SLOTS];
         let mut out = Vec::new();
         for d in f.hands.iter().take(MOST_HANDS) {
-            let side = side_of(d, self.mirrored);
-            let wrist = self.selfie(d.points[0]);
+            let side = side_of(d);
+            let wrist = selfie(d.points[0]);
             let near = (0..SLOTS)
                 .filter(|k| !taken[*k])
                 .filter_map(|k| Some((k, self.slots[k].as_ref()?)))
@@ -155,10 +140,10 @@ pub(crate) fn read_clip(path: &str, mirrored: bool) -> Result<(usize, usize, Vec
     }
     #[cfg(target_os = "macos")]
     {
-        let mut tracker = Tracker::new(mirrored);
+        let mut tracker = Tracker::default();
         let mut entries = Vec::new();
         let mut one = 0;
-        let frames = vision::clip(path, |f, _| {
+        let frames = vision::clip(path, mirrored, |f, _| {
             one += usize::from(f.hands.len() == 1);
             entries.extend(tracker.frame(&f));
             true

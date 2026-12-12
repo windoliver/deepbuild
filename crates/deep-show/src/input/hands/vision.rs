@@ -12,6 +12,7 @@ use objc2_core_video::{
     CVPixelBufferUnlockBaseAddress,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
+use objc2_image_io::CGImagePropertyOrientation;
 use objc2_vision::{
     VNChirality, VNDetectHumanHandPoseRequest, VNHumanHandPoseObservation,
     VNHumanHandPoseObservationJointName, VNImageRequestHandler, VNRequest,
@@ -110,15 +111,19 @@ fn observed(hand: &VNHumanHandPoseObservation) -> Option<Detection> {
     })
 }
 
-pub(crate) fn detect(picture: &CVPixelBuffer) -> Result<Vec<Detection>, String> {
+pub(crate) fn detect(picture: &CVPixelBuffer, mirrored: bool) -> Result<Vec<Detection>, String> {
     autoreleasepool(|_| {
         let request = unsafe { VNDetectHumanHandPoseRequest::new() };
         unsafe { request.setMaximumHandCount(MOST_HANDS) };
         let options = NSDictionary::new();
         let handler = unsafe {
-            VNImageRequestHandler::initWithCVPixelBuffer_options(
+            VNImageRequestHandler::initWithCVPixelBuffer_orientation_options(
                 VNImageRequestHandler::alloc(),
                 picture,
+                match mirrored {
+                    true => CGImagePropertyOrientation::UpMirrored,
+                    false => CGImagePropertyOrientation::Up,
+                },
                 &options,
             )
         };
@@ -138,6 +143,7 @@ pub(crate) fn seconds(t: CMTime) -> Option<(i64, i32)> {
 
 pub(crate) fn clip(
     path: &str,
+    mirrored: bool,
     mut each: impl FnMut(Frame, &CVPixelBuffer) -> bool,
 ) -> Result<usize, String> {
     let url = NSURL::fileURLWithPath(&NSString::from_str(path));
@@ -174,7 +180,7 @@ pub(crate) fn clip(
                 .ok_or_else(|| format!("a frame of {path} has no presentation time"))?;
             let (width, height) = size(&picture);
             let started = std::time::Instant::now();
-            let hands = detect(&picture)?;
+            let hands = detect(&picture, mirrored)?;
             frames += 1;
             let frame = Frame {
                 time,

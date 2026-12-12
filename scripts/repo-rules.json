@@ -1743,6 +1743,10 @@
         "objc2-core-video": {
           "spec": "^0.3",
           "why": "Issue #1186: the camera frame's pixel buffer Vision reads; already in the lockfile."
+        },
+        "objc2-image-io": {
+          "spec": "^0.3",
+          "why": "Issue #1186: the orientation Vision is told a mirrored camera's frames come in, so it reads every hand as the camera sees it; already in the lockfile through objc2-vision."
         }
       }
     },

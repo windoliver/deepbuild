@@ -2041,6 +2041,7 @@ dependencies = [
  "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation",
+ "objc2-image-io",
  "objc2-vision",
  "png",
  "rav1e",

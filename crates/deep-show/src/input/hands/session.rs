@@ -142,7 +142,7 @@ pub(crate) fn load(file: &str, mirrored: bool, mut first: impl FnMut(&[u8], usiz
     #[cfg(target_os = "macos")]
     {
         let mut frames = Vec::new();
-        super::vision::clip(file, |frame, picture| {
+        super::vision::clip(file, mirrored, |frame, picture| {
             if frames.is_empty() {
                 let (bgra, w, h) = super::vision::bgra(picture);
                 first(&bgra, w, h);
@@ -248,7 +248,7 @@ impl Hub<'_> {
             Err(e) => return Some(e),
         };
         let class = super::class();
-        let mut tracker = Tracker::new(mirrored);
+        let mut tracker = Tracker::default();
         let captured: Vec<(i64, Vec<u8>)> = (clip.frames.iter())
             .flat_map(|f| tracker.frame(&f.frame))
             .map(|(t, v)| (t, bytes_of(&class, &v)))
@@ -311,7 +311,7 @@ impl Hub<'_> {
             panel: panel.to_string(),
             start: now,
             next: 0,
-            tracker: Tracker::new(device.mirrored),
+            tracker: Tracker::default(),
             clip,
             pending: Vec::new(),
             shown: None,
@@ -544,12 +544,20 @@ impl Hub<'_> {
             let Some(items) = played.get_mut("items").and_then(Value::as_object_mut) else {
                 return;
             };
-            let key = format!("deep.camera.{id}");
-            items.insert(format!("{key}.box"), json!({"id": format!("{key}.box"), "kind": "rect@1", "name": "Camera", "order": "zzz0",
+            let layer = items.values().find_map(|i| i.get("layer")).cloned();
+            let (frame, label) = (format!("{id}-camera"), format!("{id}-camera-label"));
+            let mut put = |key: String, mut item: Value| {
+                if let Some(layer) = &layer {
+                    item["layer"] = layer.clone();
+                }
+                items.insert(key, item);
+            };
+            put(frame.clone(), json!({"id": frame, "kind": "rect@1", "name": "Camera", "role": "decoration", "order": "zzz0",
                 "params": {"box": rect, "paint": {"fill": {"role": "ink"}}}}));
-            items.insert(format!("{key}.label"), json!({"id": format!("{key}.label"), "kind": "text@1", "name": "Camera label", "order": "zzz1",
-                "at": {"pos": [rect[0] + 8.0, rect[1] + 8.0, 0]},
-                "params": {"text": "camera", "size": 11, "paint": {"fill": {"role": "ground"}}}}));
+            put(label.clone(), json!({"id": label, "kind": "text@1", "name": "Camera label", "role": "label", "order": "zzz1",
+                "at": {"pos": [rect[0] + 8.0, rect[1] + 8.0, 0.0]},
+                "params": {"text": "camera", "font": "body", "size": 12, "box": {"w": rect[2] - 16.0, "h": 16.0},
+                    "paint": {"fill": {"role": "ground"}}}}));
         }
     }
 
@@ -584,7 +592,7 @@ impl Hub<'_> {
                     rgba[o..o + 4].copy_from_slice(&shown.picture[i..i + 4]);
                 }
             }
-            let mut tracker = Tracker::new(live.clip.mirrored);
+            let mut tracker = Tracker::default();
             for d in tracker.frame(&shown.frame).into_iter().map(|(_, v)| v) {
                 for p in d["points"].as_array().into_iter().flatten() {
                     let fx = p["x"].as_f64().unwrap_or(0.0) / 65_535.0;
