@@ -12,6 +12,18 @@
     "commit": "86220ac1d60f4f812b586bc9df85a43ee53308b7"
   },
   {
+    "name": "mac-house-pool-after-fix.png",
+    "bytes": 10418,
+    "sha256": "328daca397ae5b98fbfae8e81cb10f53a06bb951dfe338bcffb77d56c4424c12",
+    "commit": "2c73146a46439c2dac419041b13dc098f0d13908"
+  },
+  {
+    "name": "mac-house-pool-before-main.png",
+    "bytes": 9324,
+    "sha256": "fa0c15cfbedcb29bf3afbdd0d83875d7b30fee8d7caf86a231050a7cf41a8a0e",
+    "commit": "2c73146a46439c2dac419041b13dc098f0d13908"
+  },
+  {
     "name": "taste-446-engine-cut.png",
     "bytes": 18327,
     "sha256": "d8c784837b1366d6795646d0e6867fcd53836cd806c79c69ebaea9ed4fded44f",
