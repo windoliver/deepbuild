@@ -1,4 +1,4 @@
-import { PACK, PLANT, Refused, byName, paletteOf, rgbOf, seedOf, serve, snapped, streamOf } from './common.mjs';
+import { PACK, PLANT, Refused, byName, paletteOf, palettesOf, rgbOf, seedOf, serve, snapped, streamOf } from './common.mjs';
 import { decodePng, encodeRgba } from './png.mjs';
 
 const CLASS = /^[a-z][a-z0-9_]*$/;
@@ -81,7 +81,7 @@ serve('tiles.transitions', async (params, inputs) => {
   const ragged = (params.mask ?? 'ragged') === 'ragged';
   if (!['straight', 'ragged'].includes(params.mask ?? 'ragged')) throw new Refused(`mask ${JSON.stringify(params.mask)} is neither straight nor ragged`);
   const seed = seedOf(params.seed);
-  const palette = paletteOf(params.palette).map(rgbOf);
+  const palette = paletteOf(params.palette, palettesOf(inputs), { draw: true }).map(rgbOf);
   const files = byName(params.bases, inputs.bases, 'bases');
   const bases = {};
   for (const [name, bytes] of Object.entries(files)) {

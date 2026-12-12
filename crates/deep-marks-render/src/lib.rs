@@ -1419,7 +1419,7 @@ pub fn main() {
         let line = std::str::from_utf8(&buf).map(|l| l.trim_end_matches(['\n', '\r']));
         let request = match line.map(serde_json::from_str::<Value>) {
             Ok(Ok(Value::Object(mut input))) => match inline_sidecars(&mut input) {
-                Ok(()) => parse(&command, &input),
+                Ok(()) => parse(&command, formulas::plant_always_snap(&mut input)),
                 Err(refusal) => Some(Answer::Now(refusal)),
             },
             _ => None,

@@ -1,4 +1,4 @@
-import { PACK, layoutOf, paletteOf } from '../pixel/common.mjs';
+import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf } from '../pixel/common.mjs';
 import { decodePng } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
@@ -29,8 +29,14 @@ function same(img, i, j) {
 }
 const stripOf = (img) => (img.width % img.height === 0 ? { count: img.width / img.height, side: img.height } : { count: 1, side: img.width });
 
-function offPixels(img, palette, count, side, label) {
-  const keys = new Set(paletteOf(palette).map(keyOf));
+function paletteKeys(palette, palettes) {
+  try { return new Set(paletteOf(palette, palettes).map(keyOf)); } catch (e) {
+    if (e instanceof Refused) return e.message;
+    throw e;
+  }
+}
+
+function offPixels(img, keys, count, side, label) {
   const opaque = 255 * img.scale;
   let soft;
   let off;
@@ -47,20 +53,74 @@ function offPixels(img, palette, count, side, label) {
   return [soft, off].filter(Boolean);
 }
 
-export function gridHolds(assets, palette, cell) {
-  paletteOf(palette);
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+function runsOf({ img, x0, side }) {
+  const { data: d, width, height } = img;
+  const differs = (i, j) => !((d[i + 3] === 0 && d[j + 3] === 0) || (d[i] === d[j] && d[i + 1] === d[j + 1] && d[i + 2] === d[j + 2] && d[i + 3] === d[j + 3]));
+  let k = gcd(side, height);
+  let shortest;
+  let changed = false;
+  const settled = () => k === 1 && shortest?.length === 1;
+  for (let y = 0; y < height && !settled(); y++) {
+    for (let x = 1, start = 0, i = (y * width + x0 + 1) * 4; x < side; x++, i += 4) {
+      if (!differs(i, i - 4)) continue;
+      changed = true;
+      if (k > 1) k = gcd(k, x);
+      if (start > 0 && !(shortest?.length <= x - start)) shortest = { length: x - start, from: [start, y], to: [x - 1, y] };
+      start = x;
+    }
+  }
+  for (let x = 0; x < side && !settled(); x++) {
+    for (let y = 1, start = 0, i = (width + x0 + x) * 4; y < height; y++, i += width * 4) {
+      if (!differs(i, i - width * 4)) continue;
+      changed = true;
+      if (k > 1) k = gcd(k, y);
+      if (start > 0 && !(shortest?.length <= y - start)) shortest = { length: y - start, from: [x, start], to: [x, y - 1] };
+      start = y;
+    }
+  }
+  return { changed, k, shortest };
+}
+
+function sizeHolds(name, frames, plant) {
+  const read = [];
+  for (const f of frames) {
+    const runs = runsOf(f);
+    if (runs.k === 1 && runs.shortest?.length === 1) return [];
+    if (runs.changed) read.push({ ...f, ...runs });
+  }
+  if (!read.length) return [];
+  const k = read.reduce((g, f) => gcd(g, f.k), 0);
+  if (k >= 2) return [`pixel.upscaled: ${name} is made of whole ${k} × ${k} blocks of one color from the top left of every frame that holds more than one color, k = ${k}, so the same art stored at 1/${k} of its size draws the same picture`];
+  if (plant === 'grid_whole_blocks_only' || read.some((f) => !f.shortest || f.shortest.length < 2)) return [];
+  const { label, shortest: { length, from, to } } = read[0];
+  return [`pixel.mixed_size: ${label}'s shortest run of equal pixels, from (${from.join(', ')}) to (${to.join(', ')}), has length ${length}; no frame that holds more than one color has a run under 2 px, not counting runs a frame's edge cuts, and the frames aren't whole blocks, so the art's own pixel is larger than a stored pixel and uneven`];
+}
+
+export function gridHolds(assets, palette, cell, palettes = []) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
+  const plant = process.env.DEEP_2373_PLANT;
+  const sized = (name, frames) => (plant === 'grid_colors_alpha_size_only' ? [] : sizeHolds(name, frames, plant));
   const found = [];
+  const flipbook = [];
   for (const { name, bytes, frame } of assets) {
     let img;
     try { img = imageOf(bytes, name); } catch (e) { found.push(`pixel.off_grid: ${name} isn't an image the check reads: ${e.message}`); continue; }
     const { count, side } = frame === undefined ? stripOf(img) : { count: 1, side: img.width };
     const label = (f) => `${name} frame ${frame ?? f + 1}`;
-    if (side % cell || img.height % cell) {
-      const [x, y] = side % cell ? [side - (side % cell), 0] : [0, img.height - (img.height % cell)];
-      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cell} px cells, so its pixel (${x}, ${y}) lies off the grid`);
+    const [cw, ch] = Array.isArray(cell) ? cell : [cell, cell];
+    if (side % cw || img.height % ch) {
+      const [x, y] = side % cw ? [side - (side % cw), 0] : [0, img.height - (img.height % ch)];
+      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cw === ch ? cw : `${cw} × ${ch}`} px cells, so its pixel (${x}, ${y}) lies off the grid`);
     }
-    found.push(...offPixels(img, palette, count, side, label));
+    if (PALETTE_PLANT !== 'grid_id_skips_palette' || !/^[0-9a-f]{64}$/.test(palette)) found.push(...offPixels(img, keys, count, side, label));
+    const frames = Array.from({ length: count }, (_, f) => ({ img, x0: f * side, side, label: label(f) }));
+    if (frame === undefined) found.push(...sized(name, frames));
+    else flipbook.push({ name, frames });
   }
+  if (flipbook.length) found.push(...sized(flipbook.map((a) => a.name).join(', '), flipbook.flatMap((a) => a.frames)));
   return found;
 }
 

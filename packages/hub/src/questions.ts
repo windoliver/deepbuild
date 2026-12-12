@@ -6,12 +6,12 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import type { Asks, PlanInput } from '@deepbuild/asks';
+import type { Asks } from '@deepbuild/asks';
 import { ADAPTERS } from '@deepbuild/adapters';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
-import { address, type Holds } from './holds.js';
+import { address, type Effect, type Holds } from './holds.js';
 import { repoRoot, type Rule } from './rules.js';
 import { formBreaks, ONE_PR } from './rule-drafts.js';
 import type { HookMeta, Plant } from './wire.js';
@@ -21,8 +21,6 @@ import { registry } from './socket-adapters.js';
 type Obj = Record<string, unknown>;
 const rewriters = new Set(registry().names().filter((name) => registry().get(name).caps.rewrite));
 interface Requirement { id: string; text: string }
-/** What an offered step does, by the guard engine's effect classes; commit counts only where your rules reserve it. */
-export type Effect = 'commit' | 'push' | 'pr' | 'merge' | 'dispatch' | 'send' | 'delete' | 'spend';
 type Opens = { kind: 'secret'; name: string } | { kind: 'sign_in'; command: string };
 interface Choice { question: string; options: { id: string; label: string }[]; recommended: string | null; requirement: string | null; own: boolean }
 type Read =
@@ -310,9 +308,4 @@ export class Questions {
     }
     return rewriters.has(ADAPTERS[meta.agent] ?? meta.agent) && Object.keys(answers).length === questions.length ? { answers } : { reason: said.join('\n') };
   }
-}
-
-/** The plan an offer's authority ask shows. */
-export function offerPlan(source: string, does: string): PlanInput {
-  return { steps: [{ does: does.slice(0, 8192), changes: ['what the offered step touches'], undo: null, public: true, cost: 0 }], diff: sha256Hex(canonicalize({ source, does })) };
 }

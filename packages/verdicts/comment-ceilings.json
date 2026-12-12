@@ -1,7 +1,7 @@
 {
   "packages/verdicts/src/conduct.ts": 6,
   "packages/verdicts/src/contract.ts": 9,
-  "packages/verdicts/src/engine.ts": 101,
+  "packages/verdicts/src/engine.ts": 84,
   "packages/verdicts/src/index.ts": 2,
   "packages/verdicts/src/line.ts": 37,
   "packages/verdicts/src/record.ts": 6,
