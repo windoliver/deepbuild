@@ -154,7 +154,8 @@ fn a_toggle_of_none_is_no_toggle_and_the_check_takes_it() {
 #[test]
 fn a_rebind_moves_the_key_from_its_step_on_and_a_conflict_keeps_the_declared_chord() {
     let k = crate::keys::key_code("KeyK").unwrap_or(0);
-    let arrays = json!({"rules.bindings": written(8, &[(100, 0, i64::from(k)), (200, 4, i64::from(k))])});
+    let arrays =
+        json!({"rules.bindings": written(8, &[(100, 0, i64::from(k)), (200, 4, i64::from(k))])});
     let doc = piece(rebindable(), arrays);
     let spec = &controls(&doc)[0];
     let keys = |t: i64, action: usize| {
@@ -266,8 +267,7 @@ fn the_check_refuses_a_chord_two_actions_of_one_context_hold_and_takes_it_across
         check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,
         "ref_unresolved"
     );
-    let narrow =
-        json!({"kind": "actions", "sticks": {"left": {"dead_zone": 0.5, "outer": 0.5}}});
+    let narrow = json!({"kind": "actions", "sticks": {"left": {"dead_zone": 0.5, "outer": 0.5}}});
     assert_eq!(
         check(&piece(narrow, json!({})), &[])[0].code,
         "out_of_range"
@@ -277,7 +277,8 @@ fn the_check_refuses_a_chord_two_actions_of_one_context_hold_and_takes_it_across
         check(&piece(unshaped, json!({})), &[])[0].code,
         "out_of_range"
     );
-    let fine = json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}});
+    let fine =
+        json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}});
     assert_eq!(check(&piece(fine, json!({})), &[]), []);
 }
 
