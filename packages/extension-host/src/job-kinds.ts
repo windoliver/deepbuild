@@ -13,7 +13,7 @@ interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: 
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
   schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
-  outputs: Record<string, { media?: string; when?: string }>;
+  outputs: Record<string, { media?: string; when?: string | string[] }>;
   key: string[];
   output_checks: string[];
   checks_when?: Record<string, string>;
@@ -42,6 +42,7 @@ export interface JobTool {
   terms?: Terms;
   license?: { name: string; allows: ('export' | 'report' | 'post')[] };
   timeout_s?: number;
+  decodes?: boolean;
 }
 export interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
 /**
@@ -156,7 +157,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
   for (const [name, o] of Object.entries(k.outputs)) {
     const when = isPlain(o) ? o.when : undefined;
-    if (when !== undefined && (typeof when !== 'string' || !['boolean', 'object'].includes(String(flags[when]?.type)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, and ${JSON.stringify(when)} names none`);
+    const flagged = (w: unknown): boolean => typeof w === 'string' && ['boolean', 'object'].includes(String(flags[w]?.type));
+    if (when !== undefined && !(flagged(when) || (Array.isArray(when) && when.length > 0 && when.every(flagged)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, or when any of a list of them holds, and ${JSON.stringify(when)} names none`);
   }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);
@@ -218,6 +220,7 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   if (t.cost !== undefined && !(isPlain(t.cost) && typeof t.cost.usd === 'number' && t.cost.usd >= 0)) throw Error(`${t.tool}'s cost is {usd}, a price per run`);
   if (t.terms !== undefined && !termsHold(t.terms)) throw Error(`${t.tool}'s terms are {identifiers: "keep", regions: {excluded, clause}, use: {only, clause}}, each optional: identifiers its provider's terms forbid altering, the regions its output isn't licensed in and the uses it is limited to, each with its clause`);
   if (t.license !== undefined && !(isPlain(t.license) && typeof t.license.name === 'string' && !!t.license.name && Array.isArray(t.license.allows) && t.license.allows.every((a) => a === 'export' || a === 'report' || a === 'post'))) throw Error(`${t.tool}'s license is {name, allows}: the licence its provider gives what it makes, as an SPDX ID or LicenseRef, and what it allows of export, report and post`);
+  if (t.decodes !== undefined && !(t.decodes === true && run.dir !== undefined)) throw Error(`${t.tool}'s decodes is true for a tool of its package's own files, which may ask the hub's decode worker for the frames of a file it wrote`);
   if (t.timeout_s !== undefined && !(typeof t.timeout_s === 'number' && t.timeout_s > 0 && t.timeout_s <= 3600)) throw Error(`${t.tool}'s timeout_s is how long one run may take, in seconds, up to an hour`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
   return plain(t) as unknown as JobTool;

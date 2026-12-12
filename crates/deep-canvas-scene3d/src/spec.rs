@@ -291,8 +291,7 @@ fn mesh_asset() -> Spec {
 /// ⌊(t − start) × frame_rate⌋ of its per-frame meshes from the asset store (#419's form; #1729
 /// registers it, so a check keeps it).
 fn mesh_sequence() -> Spec {
-    let a = "a".repeat(64);
-    let b = "b".repeat(64);
+    let (a, b) = ("a".repeat(64), "b".repeat(64));
     Spec {
         kind: "mesh.sequence@1",
         module: "scene3d",
@@ -306,6 +305,7 @@ fn mesh_sequence() -> Spec {
                 json!([a]),
                 json!([b]),
             ),
+            p("asset", "sha256", "", Value::Null, G, json!(a), json!(b)),
             p("frame_rate", "f32", "", json!(24), G, json!(24), json!(30)),
             p("start", "s | text", "", json!(0), G, json!(0), json!(1)),
             p(

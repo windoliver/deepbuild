@@ -22,7 +22,7 @@ import { execFile } from 'node:child_process';
 import { countMcp, OWN_SERVERS, shownText, toolLists, type Listed } from './mcp-servers.js';
 import { namedIn, pushBranches, type Named } from './named.js';
 import { CLOSE_AFTER_PASS, ONE_PR } from './rule-drafts.js';
-import type { About } from './standing.js';
+import type { About } from './standing-types.js';
 import { askForApproval, signingHeld } from './approval-asks.js';
 import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
