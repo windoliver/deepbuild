@@ -152,8 +152,8 @@ class Module {
         break;
       case 'array': {
         const items = this.rule(schema.items as Schema);
-        if (items || 'minItems' in schema || 'maxItems' in schema) {
-          text = `deep_contracts::ArrayRule { min: ${bound(schema, 'minItems', count)}, max: ${bound(schema, 'maxItems', count)}, items: ${items ? `Some(&${items})` : 'None'} }`;
+        if (items || 'minItems' in schema || 'maxItems' in schema || schema.uniqueItems === true) {
+          text = `deep_contracts::ArrayRule { min: ${bound(schema, 'minItems', count)}, max: ${bound(schema, 'maxItems', count)}, unique: ${schema.uniqueItems === true}, items: ${items ? `Some(&${items})` : 'None'} }`;
         }
         break;
       }
