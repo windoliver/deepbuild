@@ -15,7 +15,7 @@ The binary `deep-gpu`, the proof surface for the GPU layer (#377): `deep-gpu run
 
 ## What it may import
 
-The proof binary uses deep-gpu, the canvas and render crates, deep-effects-source, deep-codecs, deep-pixels, deep-logic, deep-physics-rapier, deep-fonts and deep-text. On macOS and Windows it also links deep-app and deep-shell. No crate depends on it.
+The proof binary uses deep-gpu, the canvas and render crates, deep-effects-source, deep-codecs, deep-pixels, deep-logic, deep-physics-rapier, deep-fonts, deep-oracle (the goldens' FLIP, the one function the oracle lanes use) and deep-text. On macOS and Windows it also links deep-app and deep-shell. No crate depends on it.
 
 ## Deviations
 
