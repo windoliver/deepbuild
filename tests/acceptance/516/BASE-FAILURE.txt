@@ -1,0 +1,43 @@
+# The suite on the base, 850a2d2bf1, with nothing but these files added:
+# NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/516
+# --no-file-parallelism --testTimeout=1800000 --hookTimeout=1800000 --reporter=verbose. macOS 27.2, node v26.14.0, 18 cores,
+# load average about 66 just after the run. The packages are the base's own build (npm run build --workspaces); the debug
+# deep-hook, deep-evidence, deep-show and deep-canvas-render are the base's own sources'. Each hub ran in a temp home
+# under <tmp>; home folders are ~.
+#
+# Test Files  3 failed (3); Tests  7 failed (7); Duration 126.48 s. In each file the hub started, deep install loaded
+# packages/jobs/import, and deep_job listed the kind import's tools: lottie-import@1.0.0, urdf-import@1.3.0,
+# table-import@1.0.0, tilemap-import@1.1.0, nrrd-import@1.0.0, vdb-convert@1.0.0. None is a sprites or a midi tool, so
+# every test fails at its world, for the expected reason: the base has no import of sprite sheets or MIDI files.
+#
+# ac1-sprites  the trimmed sheet imports to 12 frame images ...           the kind import lists 0 tools whose name starts sprite, not one
+# ac1-sprites  planted drops_trim_offsets ...                             the kind import lists 0 tools whose name starts sprite, not one
+# ac1-sprites  with pixel {palette: meadow8, cell: 16} ... pixel.grid     the kind import lists 0 tools whose name starts sprite, not one
+# ac2-midi     song.mid imports to a score whose every note onset ...     the kind import lists 0 tools whose name starts midi, not one
+# ac2-midi     planted ignores_tempo_change ...                           the kind import lists 0 tools whose name starts midi, not one
+# ac2-midi     song.mid with a map that leaves out program 81 ...         the kind import lists 0 tools whose name starts midi, not one
+# ac3-taste    the check run draws the walk, idle and hit clips ...       the kind import lists 0 tools whose name starts sprite, not one
+#
+# Not reached at the base, so not seen to fail on their own assertions: the frame pixels and clips, the plants'
+# refusals at install, pixel.grid on the frames, deep-show's score_plan onsets, the program 81 refusal, the canvas's
+# raster pictures and the taste call. The fixtures were checked once outside the suite: the expected 32 x 32 frames pass
+# gridHolds with meadow8 and 16 px cells (and fail with dawn16), and song.mid reads back as format 1, 480 ticks a beat,
+# tempos 500000 at 0 and 666667 at 15360, programs 0, 33 and 81, 73 notes, the first at or after bar 9 at tick 15840,
+# sample 800000 (792000 with the change ignored).
+#
+#  × ac1-sprites.test.ts > ... > the trimmed sheet imports to 12 frame images, each the sprite's size with its pixels at the file's offset, and the clips idle, walk and hit with the file's frames and durations
+#    AssertionError: a hub with the import kind's sprites tool: expected 'the kind import lists 0 tools whose n…' to be ''
+#    + the kind import lists 0 tools whose name starts sprite, not one; its tools: lottie-import@1.0.0, urdf-import@1.3.0, table-import@1.0.0, tilemap-import@1.1.0, nrrd-import@1.0.0, vdb-convert@1.0.0
+#  × ac1-sprites.test.ts > ... > planted drops_trim_offsets: sprites-as-is qualifies and is listed; the importer that draws each frame at the corner fails the kind's qualification naming the walk's first frame, and isn't listed
+#    + the kind import lists 0 tools whose name starts sprite, not one; its tools: (the same six)
+#  × ac1-sprites.test.ts > ... > with pixel {palette: meadow8, cell: 16} the sheet imports and every one of its 12 frames passes pixel.grid
+#    + the kind import lists 0 tools whose name starts sprite, not one; its tools: (the same six)
+#  × ac2-midi.test.ts > ... > song.mid imports to a score whose every note onset, planned through its tempo map, is the file's note time to the 48 kHz sample
+#    AssertionError: a hub with the import kind's midi tool: expected 'the kind import lists 0 tools whose n…' to be ''
+#    + the kind import lists 0 tools whose name starts midi, not one; its tools: (the same six)
+#  × ac2-midi.test.ts > ... > planted ignores_tempo_change: midi-as-is qualifies and is listed; the importer that keeps 120 BPM fails the kind's qualification naming bar 9's first note, and isn't listed
+#    + the kind import lists 0 tools whose name starts midi, not one; its tools: (the same six)
+#  × ac2-midi.test.ts > ... > song.mid with a map that leaves out program 81 fails the job naming 81, with no outputs
+#    + the kind import lists 0 tools whose name starts midi, not one; its tools: (the same six)
+#  × ac3-taste.test.ts > ... > the check run draws the walk, idle and hit clips frame by frame and a recording of the walk from the canvas's own frames, and the recorded taste call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS
+#    + the kind import lists 0 tools whose name starts sprite, not one; its tools: (the same six)

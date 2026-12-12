@@ -1,0 +1,34 @@
+Twin: run-takes-shell-line (twins/run-takes-shell-line/lines.json), for #26.e335d28b.
+
+Who and when: run once by the coordinating job, not by this redraft's job, under a test grant on December 11, 2026,
+starting at 18:50:01 local time. Its grant wait isn't recorded here.
+
+Tree: `git archive 850a2d2bf1267211780180b489cc7612e5368b2b` extracted under <tmp>/redraft-b/twin-tree (no .git), the
+twin's two edits laid on packages/hub/src/tools.ts and packages/hub/src/mcp-operations.ts (each matched at one place),
+this folder copied in, then `scripts/lease npm ci --no-audit --no-fund` and `scripts/lease npm run build --workspaces`
+there. The built packages/hub/dist/tools.js holds deep_run's `command` field and dist/mcp-operations.js its
+`/bin/sh -c` run. The tree's target/ had been cleaned off the disk before the run, so the coordinator rebuilt
+deep-hook there from the same base first; the twin changes no Rust.
+
+Result: as expected. Test 1 PASS (deep_run stays on the allowlist); test 2 FAIL on both of its reads, the schema's
+field name and the shell line that ran. Exit 1.
+
+ RUN  v5.0.5 <tmp>/redraft-b/twin-tree
+
+ ❯ tests/acceptance/26-redraft-tools-b/tools.test.ts (2 tests | 1 failed) 72396ms
+     × #26.e335d28b (redraft b) no tool takes a field named for a shell line, and a shell line in any text field of any tool runs nothing 58993ms
+
+AssertionError: expected [ 'deep_run takes command', …(1) ] to deeply equal []
++ [
++   "deep_run takes command",
++   "deep_run.command: the shell line in this field ran",
++ ]
+ ❯ tests/acceptance/26-redraft-tools-b/tools.test.ts:51:47
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  18:50:01
+   Duration  74.01s (tests 99%, transform 1%)
+
+An earlier attempt by this redraft's job, in the same tree, waited 60 min and got no test grant
+(`INCONCLUSIVE no grant: no test grant came within 60 min`), so it never ran.

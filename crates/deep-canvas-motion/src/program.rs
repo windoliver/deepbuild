@@ -2215,7 +2215,7 @@ impl Program {
 
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`
     /// keeps, or the input track, changes next.
-    fn next_change(
+    pub(crate) fn next_change(
         &self,
         t: i64,
         doc_t: i64,

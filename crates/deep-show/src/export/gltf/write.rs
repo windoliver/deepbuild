@@ -62,8 +62,11 @@ fn encoded(t: &Typed) -> (Vec<u8>, usize) {
                 (5126, _) => out.extend((v as f32).to_le_bytes()),
                 (5120, true) => out.push(((v * 127.0).round().clamp(-128.0, 127.0) as i8) as u8),
                 (5121, true) => out.push((v * 255.0).round().clamp(0.0, 255.0) as u8),
-                (5122, true) => out.extend(((v * 32767.0).round().clamp(-32768.0, 32767.0) as i16).to_le_bytes()),
-                (5123, true) => out.extend(((v * 65535.0).round().clamp(0.0, 65535.0) as u16).to_le_bytes()),
+                (5122, true) => out
+                    .extend(((v * 32767.0).round().clamp(-32768.0, 32767.0) as i16).to_le_bytes()),
+                (5123, true) => {
+                    out.extend(((v * 65535.0).round().clamp(0.0, 65535.0) as u16).to_le_bytes())
+                }
                 (5120, false) => out.push((v as i8) as u8),
                 (5121, false) => out.push(v as u8),
                 (5122, false) => out.extend((v as i16).to_le_bytes()),
@@ -258,15 +261,28 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         for p in &m.prims {
             counts.triangles += p.indices.len() / 3;
             counts.vertices += p.attributes.get("POSITION").map_or(0, Typed::rows);
-            let uv = p.attributes.keys().filter(|k| k.starts_with("TEXCOORD_")).count();
+            let uv = p
+                .attributes
+                .keys()
+                .filter(|k| k.starts_with("TEXCOORD_"))
+                .count();
             counts.uv_sets = counts.uv_sets.max(uv);
         }
         let mut mesh = json!({"name": m.name, "primitives": prims});
         if let Some(e) = &m.extras {
             mesh["extras"] = e.clone();
         }
-        let most = m.prims.iter().map(|p| p.targets.len().max(p.zero_targets)).max().unwrap_or(0);
-        if let Some(weights) = m.weights.as_ref().filter(|w| w.as_array().is_some_and(|a| a.len() == most)) {
+        let most = m
+            .prims
+            .iter()
+            .map(|p| p.targets.len().max(p.zero_targets))
+            .max()
+            .unwrap_or(0);
+        if let Some(weights) = m
+            .weights
+            .as_ref()
+            .filter(|w| w.as_array().is_some_and(|a| a.len() == most))
+        {
             mesh["weights"] = weights.clone();
         }
         meshes.push(mesh);
@@ -310,7 +326,11 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         if !n.rows.is_empty() {
             let rows: Vec<Trs> = n.rows.iter().map(|r| trs::decompose(r).0).collect();
             let t = b.floats(3, rows.iter().flat_map(|r| r.t).collect(), false);
-            let r = b.floats(4, rows.iter().flat_map(|x| rotation_out(x.r, w)).collect(), false);
+            let r = b.floats(
+                4,
+                rows.iter().flat_map(|x| rotation_out(x.r, w)).collect(),
+                false,
+            );
             let s = b.floats(3, rows.iter().flat_map(|r| r.s).collect(), false);
             node["extensions"] = json!({"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": t, "ROTATION": r, "SCALE": s}}});
         }
@@ -330,13 +350,21 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
     }
     let mut animations = Vec::new();
     for clip in &plan.clips {
-        let input = b.floats(1, clip.times.iter().map(|t| f64::from(*t as f32)).collect(), true);
+        let input = b.floats(
+            1,
+            clip.times.iter().map(|t| f64::from(*t as f32)).collect(),
+            true,
+        );
         let (mut samplers, mut channels) = (Vec::new(), Vec::new());
         for ch in &clip.channels {
             let keys = sampled(&ch.worlds, w.alternates_sign);
             let paths: [(&str, usize, Vec<f64>); 3] = [
                 ("translation", 3, keys.iter().flat_map(|k| k.t).collect()),
-                ("rotation", 4, keys.iter().flat_map(|k| rotation_out(k.r, w)).collect()),
+                (
+                    "rotation",
+                    4,
+                    keys.iter().flat_map(|k| rotation_out(k.r, w)).collect(),
+                ),
                 ("scale", 3, keys.iter().flat_map(|k| k.s).collect()),
             ];
             for (path, width, values) in paths {
@@ -346,17 +374,22 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
             }
         }
         if !channels.is_empty() {
-            animations.push(json!({"name": clip.ask.name, "samplers": samplers, "channels": channels}));
+            animations
+                .push(json!({"name": clip.ask.name, "samplers": samplers, "channels": channels}));
         }
     }
     let mut json = Map::new();
-    json.insert("asset".into(), json!({"version": "2.0", "generator": "deep-show export"}));
+    json.insert(
+        "asset".into(),
+        json!({"version": "2.0", "generator": "deep-show export"}),
+    );
     let mut used: Vec<String> = plan.extensions.iter().cloned().collect();
-    let quantized = plan
-        .meshes
-        .iter()
-        .flat_map(|m| &m.prims)
-        .any(|p| p.attributes.iter().chain(p.targets.iter().flatten()).any(|(name, t)| !core_format(name, t)));
+    let quantized = plan.meshes.iter().flat_map(|m| &m.prims).any(|p| {
+        p.attributes
+            .iter()
+            .chain(p.targets.iter().flatten())
+            .any(|(name, t)| !core_format(name, t))
+    });
     if quantized {
         used.push(QUANTIZATION.into());
         json.insert("extensionsRequired".into(), json!([QUANTIZATION]));
@@ -366,13 +399,23 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         json.insert("extensionsUsed".into(), json!(used));
     }
     json.insert("scene".into(), json!(0));
-    let children: std::collections::BTreeSet<usize> = plan.nodes.iter().flat_map(|n| n.children.iter().copied()).collect();
-    json.insert("scenes".into(), json!([{"nodes": (0..nodes.len()).filter(|i| !children.contains(i)).collect::<Vec<_>>()}]));
+    let children: std::collections::BTreeSet<usize> = plan
+        .nodes
+        .iter()
+        .flat_map(|n| n.children.iter().copied())
+        .collect();
+    json.insert(
+        "scenes".into(),
+        json!([{"nodes": (0..nodes.len()).filter(|i| !children.contains(i)).collect::<Vec<_>>()}]),
+    );
     for (key, list) in [
         ("nodes", nodes),
         ("meshes", meshes),
         ("skins", skins),
-        ("materials", plan.materials.iter().map(|m| m.json.clone()).collect()),
+        (
+            "materials",
+            plan.materials.iter().map(|m| m.json.clone()).collect(),
+        ),
         ("cameras", plan.cameras.clone()),
         ("animations", animations),
     ] {
@@ -381,12 +424,21 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         }
     }
     if !plan.lights.is_empty() {
-        json.insert("extensions".into(), json!({"KHR_lights_punctual": {"lights": plan.lights}}));
+        json.insert(
+            "extensions".into(),
+            json!({"KHR_lights_punctual": {"lights": plan.lights}}),
+        );
     }
     if !b.accessors.is_empty() {
         json.insert("accessors".into(), Value::Array(b.accessors));
     }
-    (Gltf { json, views: b.views }, counts)
+    (
+        Gltf {
+            json,
+            views: b.views,
+        },
+        counts,
+    )
 }
 
 pub(super) fn plain(g: &Gltf) -> Result<Vec<u8>, String> {
