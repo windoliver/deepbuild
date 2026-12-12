@@ -1,0 +1,14 @@
+[
+  {
+    "name": "spot-cone-5527-stills.png",
+    "bytes": 132347,
+    "sha256": "07da5e05cab50ab2769e16fe3d0913203df5ffa5979ee6430c08e35e2b14c4f4",
+    "commit": "1c3fb6b5c74962de95daf5348f35b1847efee92a"
+  },
+  {
+    "name": "spot-cone-5527.mp4",
+    "bytes": 141751,
+    "sha256": "e1b4186b836bafd7e99680d052f3331b188e79c44346daa7edf4bae9ea2b166f",
+    "commit": "1c3fb6b5c74962de95daf5348f35b1847efee92a"
+  }
+]
