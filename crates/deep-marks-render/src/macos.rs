@@ -303,11 +303,13 @@ mod animated;
 mod held;
 mod lacks;
 mod look_key;
+mod moves;
 mod placed_copy;
 mod usage;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
 use lacks::{gpui_draws, gpui_lacks};
 use look_key::look_key;
+use moves::moves;
 use placed_copy::placed_copy;
 use usage::{usage, ENERGY_COUNTER};
 
@@ -1589,12 +1591,9 @@ impl Renderer {
             .enumerate()
             .map(|(i, key)| {
                 dirty_below |= changed_layers.contains(&frame.layers[i].id);
-                // #499, #1489: a layer showing a video or an animation is never cached as a
-                // picture: its frames move.
-                dirty_below |= frame.layers[i].marks.iter().any(|m| {
-                    matches!(&m.mark, Mark::Image { item, .. }
-                        if session.players.contains_key(item) || session.anim.asked.contains_key(item))
-                });
+                // #499, #1489, #1497: a layer showing a video, an animation or moving text is
+                // never cached as a picture: its frames move.
+                dirty_below |= moves(session, &frame.layers[i]);
                 match session.stable.get(i) {
                     Some((prev, n)) if prev == key && !dirty_below => (*key, n + 1),
                     _ => (*key, 0),
