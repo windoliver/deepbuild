@@ -44,7 +44,7 @@ Not read: what each tool does with its arguments, or whether a refusal has the s
 ## Records
 
 - `BASE-RUN.txt`: both tests PASS on the base, after about 55 min waiting for a test grant. An earlier attempt was BLOCKED in setup, before deep-hook was built.
-- `TWINS-RUN.txt`: the twin laid over the base in a separate tree and built there, but the test run got no grant in 60 min, so the twin's failure is unverified (INCONCLUSIVE).
+- `TWINS-RUN.txt`: the twin laid over the base in a separate tree and built there, run once by the coordinating job: test 1 passes, test 2 fails naming `deep_run takes command` and `deep_run.command: the shell line in this field ran`.
 
 ## Files
 
