@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/speed.ts": [
+    {
+      "find": [
+        "const STATED = /(\\d+(?:\\.\\d+)?\\s*[×x]\\s+faster\\b[^.;()`]*?|\\d+(?:\\.\\d+)?\\s*(?:ns|µs|μs|us|ms|s)\\s+at\\s+[\\w-]+(?:\\s+\\d+)?)\\s*\\(\\s*timing check\\s+`?([\\w./-]+)`?\\s*\\)/gi;"
+      ],
+      "wrong": [
+        "const STATED = /(\\d+(?:\\.\\d+)?\\s*[×x]\\s+faster\\b[^.;()`]*?)\\s*\\(\\s*timing check\\s+`?([\\w./-]+)`?\\s*\\)/gi;"
+      ]
+    }
+  ]
+}
