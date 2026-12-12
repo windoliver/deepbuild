@@ -548,7 +548,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
 pub struct Sequence {
     pub frame_rate: f64,
     pub start: f64,
-    pub frames: Vec<Vec<usize>>,
+    pub frames: Vec<Vec<(String, usize)>>,
 }
 
 pub fn sequence(bytes: &[u8]) -> Result<Sequence, Fault> {
@@ -570,6 +570,12 @@ pub fn sequence(bytes: &[u8]) -> Result<Sequence, Fault> {
         .and_then(Value::as_array)
         .ok_or_else(|| bad("a sequence without a scene"))?;
     let meshed = |n: u64| doc.pointer(&format!("/nodes/{n}/mesh")).is_some();
+    let named = |n: u64| {
+        doc["nodes"][n as usize]["name"]
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
     let mut frames = Vec::with_capacity(roots.len());
     for root in roots {
         let root = root
@@ -580,11 +586,12 @@ pub fn sequence(bytes: &[u8]) -> Result<Sequence, Fault> {
             .and_then(Value::as_array)
             .map(|c| c.iter().filter_map(Value::as_u64).collect::<Vec<_>>())
             .unwrap_or_default();
-        let nodes: Vec<usize> = std::iter::once(root)
-            .chain(children)
-            .filter(|n| meshed(*n))
-            .map(|n| n as usize)
+        let mut nodes: Vec<(String, usize)> = std::iter::once((String::new(), root))
+            .chain(children.into_iter().map(|n| (named(n), n)))
+            .filter(|(_, n)| meshed(*n))
+            .map(|(path, n)| (path, n as usize))
             .collect();
+        nodes.sort();
         if nodes.is_empty() {
             return Err(bad("a sequence frame without a mesh"));
         }
@@ -600,9 +607,9 @@ pub fn sequence(bytes: &[u8]) -> Result<Sequence, Fault> {
     })
 }
 
-pub fn frame(bytes: &[u8], nodes: &[usize]) -> Result<Mesh, Fault> {
+pub fn frame(bytes: &[u8], nodes: &[(String, usize)]) -> Result<Mesh, Fault> {
     let mut out = Mesh::default();
-    for n in nodes {
+    for (_, n) in nodes {
         out.append(&mesh(bytes, &Value::from(*n))?, "");
     }
     Ok(out)

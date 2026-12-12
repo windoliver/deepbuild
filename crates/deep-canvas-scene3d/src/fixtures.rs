@@ -205,7 +205,7 @@ pub(crate) struct Played {
     pub rate: f64,
     pub start: i64,
     pub hashes: Vec<String>,
-    file: Option<(Vec<u8>, Vec<Vec<usize>>)>,
+    file: Option<(Vec<u8>, Vec<Vec<(String, usize)>>)>,
 }
 
 impl Played {
@@ -272,6 +272,12 @@ pub(crate) fn played(
             })?;
             let seq = crate::gltf::sequence(&bytes)
                 .map_err(|fault| unread(&fault, format!("{path}/asset")))?;
+            for (f, nodes) in seq.frames.iter().enumerate() {
+                if let Some(twice) = nodes.windows(2).find(|w| w[0].0 == w[1].0) {
+                    let object = twice[0].0.trim_start_matches('/');
+                    return bad(format!("{path}/asset/frames/{f}/{object}"));
+                }
+            }
             let start = time(&Value::from(seq.start))
                 .ok_or(format!("{path}/asset"))
                 .or_else(bad)?;
