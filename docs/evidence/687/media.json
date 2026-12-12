@@ -18,10 +18,28 @@
     "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
   },
   {
+    "name": "lesson-desk.png",
+    "bytes": 1342069,
+    "sha256": "0945d3d842dd5bee5762233c97fb915119057ae76bbc14cc80461588be5ee3e3",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
+  },
+  {
     "name": "lesson-flap.png",
     "bytes": 187767,
     "sha256": "f15aefd8415aba80ac13ac6d1c1ff2ae6c9c21771edca0b34f408ef5feb03890",
     "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-frost.png",
+    "bytes": 28789,
+    "sha256": "a3597c95bce659bafb013322149bffe1c10ba58cd60424d1e76e28eca69a7829",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
+  },
+  {
+    "name": "lesson-glass.png",
+    "bytes": 124396,
+    "sha256": "fcc367cedb6783b2f1085d960cf2041e0c1986398897aa5487ecf934a07a9cec",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
     "name": "lesson-r12-and-revision.png",
@@ -34,6 +52,12 @@
     "bytes": 760545,
     "sha256": "ba717019e688d975cdf9db6aa6dc445e6a7bc4b38830bb1e3f15b3bb156472d3",
     "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-turn.png",
+    "bytes": 460146,
+    "sha256": "27d6df2e9f2e85bf5e4d671ddba43e1448893b343ad9cf3e9f36c291dafa610a",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
     "name": "r12-canvas-take.mp4",
