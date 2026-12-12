@@ -1629,7 +1629,6 @@ impl<'a> Hub<'a> {
                 None => self.audio_call(a),
             },
             Call::Ports(p) => self.ports_call(p),
-            Call::Hands(h) => self.hands_call(h),
             Call::RuntimeGolden(g) => self.golden_call(g),
             Call::Term(t) => self.term_call(t),
         };

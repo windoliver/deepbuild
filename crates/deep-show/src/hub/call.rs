@@ -420,7 +420,6 @@ pub enum Call {
     Gate(Box<crate::gate::GateCall>),
     /// #210: a port's Connect, its state, the shell's mute and a play's seek.
     Ports(Box<crate::ports::PortCall>),
-    Hands(Box<Option<crate::input::hands::session::HandsCall>>),
     /// #507: present mode's state, the presenter view and the menu bar's count.
     Present(crate::present::PresentCall),
     /// #499: the media module's mix.
