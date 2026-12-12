@@ -46,6 +46,7 @@ struct State {
     updating: bool,
     first: Option<Failing>,
     note: Option<String>,
+    updated: Option<String>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
@@ -54,6 +55,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     updating: false,
     first: None,
     note: None,
+    updated: None,
 });
 
 fn sized(bytes: u64) -> String {
@@ -278,7 +280,7 @@ fn update() {
         ),
     };
     if let Ok(mut state) = STATE.lock() {
-        state.note = Some(note);
+        state.updated = Some(note);
         state.updating = false;
         state.checked = None;
     }
@@ -290,7 +292,7 @@ pub fn press_update() {
         return;
     }
     state.updating = true;
-    state.note = Some(copy::text("hub_down.updating").to_owned());
+    state.updated = Some(copy::text("hub_down.updating").to_owned());
     drop(state);
     std::thread::spawn(update);
 }
@@ -322,11 +324,6 @@ pub fn place(
 
 fn section(chrome: &chrome::Chrome) -> AnyElement {
     refresh();
-    let (first, note) = STATE
-        .lock()
-        .map(|s| (s.first.clone(), s.note.clone()))
-        .unwrap_or_default();
-    let first = first.filter(|_| !planted("hub-down-restart-only"));
     let older = crate::record::older_side()
         .filter(|side| {
             !planted(match side {
@@ -335,6 +332,21 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             })
         })
         .or_else(|| planted("stopped-hub-says-update").then_some(Older::Hub));
+    let (first, note, updated, updating) = STATE
+        .lock()
+        .map(|mut s| {
+            if older != Some(Older::Hub) && !s.updating {
+                s.updated = None;
+            }
+            (
+                s.first.clone(),
+                s.note.clone(),
+                s.updated.clone(),
+                s.updating,
+            )
+        })
+        .unwrap_or_default();
+    let first = first.filter(|_| !planted("hub-down-restart-only"));
     let label = match first {
         Some(Failing::LoginItem) => copy::text("hub_down.login_items"),
         _ => copy::text("hub_down.restart"),
@@ -364,7 +376,8 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             };
             line("hub-down-steps", copy::text(steps).to_owned())
         }))
-        .children((older == Some(Older::Hub)).then(|| {
+        .children(updated.map(|u| line("hub-down-updated", u)))
+        .children((older == Some(Older::Hub) && !updating).then(|| {
             control(
                 "hub-down-update",
                 Control::Main,
@@ -373,7 +386,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             )
             .on_click(|_, _, _| press_update())
         }))
-        .children((older != Some(Older::App)).then(|| {
+        .children((older != Some(Older::App) && !updating).then(|| {
             control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))
         }))
         .into_any_element()

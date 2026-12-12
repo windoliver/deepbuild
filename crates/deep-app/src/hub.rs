@@ -101,14 +101,14 @@ pub const NEEDS: &[&str] = &[
 const HUB_FIX: &str = "hub.hub_fix";
 const CLIENT_FIX: &str = "hub.client_fix";
 
-/// The one screen the app shows instead of calling, when the hub's hello doesn't cover what the app calls: which side
-/// is older and the one step that fixes it, as packages/hub/src/compat.ts words it. `None` when the hello covers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Older {
     Hub,
     App,
 }
 
+/// The one screen the app shows instead of calling, when the hub's hello doesn't cover what the app calls: which side
+/// is older and the one step that fixes it, as packages/hub/src/compat.ts words it. `None` when the hello covers it.
 #[cfg(not(feature = "plant-calls-unlisted"))]
 pub fn older(hello: &Value) -> Option<(Older, String)> {
     let parts = |contract: &str| {

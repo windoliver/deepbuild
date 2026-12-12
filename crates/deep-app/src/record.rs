@@ -569,7 +569,15 @@ impl RecordReader {
     /// `log_pos`.
     fn connect(&mut self) -> Result<(), HubError> {
         let token = self.token()?;
-        let mut client = HubClient::connect(&self.socket)?;
+        let mut client = match HubClient::connect(&self.socket) {
+            Ok(client) => client,
+            Err(error) => {
+                if self.checks {
+                    *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                }
+                return Err(error);
+            }
+        };
         if self.checks {
             let older = crate::hub::older(&client.hello);
             *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = older.clone();
