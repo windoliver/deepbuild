@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/pixel.mjs": [
+    {
+      "find": [
+        "        if (a !== 0 && a !== opaque) soft ??= `pixel.soft_alpha: ${label(f)}'s pixel (${x}, ${y}) has alpha ${Math.round(a / img.scale)}, not 0 or 255`;"
+      ],
+      "wrong": [
+        "        if (a !== 0 && a !== opaque && false) soft ??= `pixel.soft_alpha: ${label(f)}'s pixel (${x}, ${y}) has alpha ${Math.round(a / img.scale)}, not 0 or 255`;"
+      ]
+    }
+  ]
+}

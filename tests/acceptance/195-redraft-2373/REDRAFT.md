@@ -38,7 +38,8 @@ run are part of the tests, not twins.
 | Test | Twin folder: the wrong program | Where the test fails on it |
 |---|---|---|
 | AC1 drawing done | `drawing-keeps-provider-frames`: `meshgen/tool/hosted.mjs`'s `onGrid` snaps each frame and then keeps the provider's bytes (`outputs[name] = bytes`) | `pixel.grid` fails the frames with `pixel.soft_alpha`, so the drawing isn't `done` |
-| AC1 drawing_unsnapped | none of its own; it is the plant run, and it reads `pixel.grid`'s failure, which the twins above and below don't remove | — |
+| AC1 drawing done | `grid-never-soft-alpha`: `offPixels` never sets the `pixel.soft_alpha` line | the recorded frames' `gridHolds` has no `pixel.soft_alpha` (its first assertion) |
+| AC1 drawing_unsnapped | `grid-never-soft-alpha` (above); `drawing-keeps-provider-frames` doesn't reach it, since the plant skips `onGrid` | the run still fails at `pixel.grid`, now with `pixel.off_palette` alone, so the reason names no `pixel.soft_alpha` |
 | AC4 walk passes, eyeless fails, dropped fails | `frames-never-drift`: `framesHold` takes every frame's box from frame 1, so no box ever moves | the dropped walk gives no `sprite.drift` |
 | AC4 walk passes, eyeless fails, dropped fails | `grid-never-mixed-size`: `pixel.grid`'s size reading returns before `pixel.mixed_size` | the eyeless walk passes `pixel.grid` |
 | AC4 off palette | `grid-never-off-palette`: `offPixels` never sets the `pixel.off_palette` line | the off walk gives no `pixel.off_palette` |
@@ -62,7 +63,10 @@ has length 3 …`; the raw frames give `pixel.soft_alpha: frame.2 …'s pixel (1
 `grid-never-off-palette`, the off walk's `gridHolds` is `[]`. Each one changes only its own reading. Under
 `drawing-keeps-provider-frames`, the base `onGrid` was run on the four delivered frames: all four came back as
 delivered, and `gridHolds` gave `pixel.soft_alpha: frame.2 frame 3's pixel (12, 5) …` and `pixel.off_palette: … (12, 6)`.
-The unmutated `onGrid` kept none and gave `[]`. Vitest, the hub and
+The unmutated `onGrid` kept none and gave `[]`. Under `grid-never-soft-alpha`, the raw frames give only
+`pixel.off_palette: frame.2 frame 1's pixel (12, 6) …`, and the delivered frames, read as the hub reads them, give only
+`pixel.off_palette: frame.2 frame 3's pixel (12, 6) …`. Its `find` line matches once at the base and, by a match test
+only, once in `1986abf692`'s `pixel.mjs`. Vitest, the hub and
 `tsc` were not run (no queue GO for this job).
 
 ## Run it

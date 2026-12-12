@@ -1,4 +1,4 @@
 {
-  "#195.536be21b": ["drawing-keeps-provider-frames"],
+  "#195.536be21b": ["drawing-keeps-provider-frames", "grid-never-soft-alpha"],
   "#195.07f1a349": ["frames-never-drift", "grid-never-off-palette", "grid-never-mixed-size"]
 }
