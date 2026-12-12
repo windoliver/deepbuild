@@ -23,11 +23,12 @@ const sessionOf = (e: RecordEvent): string | null => {
   const named = e.session ?? str(e.data.session) ?? (e.subject?.startsWith('session:') ? e.subject : null);
   return named ? canon(named) : null;
 };
-const inOrder = (events: readonly RecordEvent[]): RecordEvent[] => events.map((e, i) => ({ e, i })).sort((a, b) => a.e.ts - b.e.ts || a.i - b.i).map((x) => x.e);
+const inOrder = (events: readonly RecordEvent[]): RecordEvent[] => events.toSorted((a, b) => a.ts - b.ts);
 const noHold = (): HeldBy => ({ question: 0, slow: 0, fast: 0, snapshot_start: 0, queue_wait: 0 });
 const addBy = (to: HeldBy, e: RecordEvent): void => { for (const k of Object.keys(to) as (keyof HeldBy)[]) to[k] += num(e.data[k]); };
 const nearestRank = (sorted: readonly number[], p: number): number | null => (sorted.length ? sorted[Math.ceil(p * sorted.length) - 1]! : null);
-function bySession(events: readonly RecordEvent[]): Map<string, RecordEvent[]> {
+type SessionEvents = ReadonlyMap<string, RecordEvent[]>;
+function bySession(events: readonly RecordEvent[]): SessionEvents {
   const out = new Map<string, RecordEvent[]>();
   for (const e of inOrder(events)) {
     const s = sessionOf(e);
@@ -36,11 +37,25 @@ function bySession(events: readonly RecordEvent[]): Map<string, RecordEvent[]> {
   return out;
 }
 
+function promptAt(asks: readonly RecordEvent[], at: number): string | undefined {
+  let lo = 0, hi = asks.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (asks[mid]!.ts <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  return asks[lo - 1]?.id;
+}
+
 export function heldTime(events: RecordEvent[], options: { budget_ms: number }) {
+  return heldIn(bySession(events), options);
+}
+
+function heldIn(groups: SessionEvents, options: { budget_ms: number }) {
   const stops: { stop: string; session: string; turn: string; total_ms: number; by: HeldBy; code_changing: boolean; at: number }[] = [];
   const turns = new Map<string, { turn: string; session: string; total_ms: number; by: HeldBy }>();
   const sessions: { session: string; total_ms: number; by: HeldBy; code_changing: { stops: number; p50_ms: number | null; p95_ms: number | null; budget_ms: number; band: 'inside' | 'over'; slow_hold_ms: number } }[] = [];
-  for (const [session, list] of bySession(events)) {
+  for (const [session, list] of groups) {
     const asks = list.filter((e) => e.kind === 'user.ask' && e.data.no_model !== true);
     const by = noHold();
     let total = 0;
@@ -52,7 +67,7 @@ export function heldTime(events: RecordEvent[], options: { budget_ms: number }) 
       holds++;
       const hold = num(e.data.total);
       const began = e.ts - hold;
-      const turn = asks.filter((a) => a.ts <= began).at(-1)?.id ?? `none:${session}`;
+      const turn = promptAt(asks, began) ?? `none:${session}`;
       const own = noHold();
       addBy(own, e);
       const code_changing = e.data.code_changing === true;
@@ -76,10 +91,14 @@ export function heldTime(events: RecordEvent[], options: { budget_ms: number }) 
 }
 
 export function budgetCost(events: RecordEvent[]) {
+  return budgetCostIn(bySession(events));
+}
+
+function budgetCostIn(groups: SessionEvents) {
   const items: { check: string; claim: string; turn_started: string | null }[] = [];
   let left = 0;
   let failed_after_reply = 0;
-  for (const list of bySession(events).values()) {
+  for (const list of groups.values()) {
     const started = new Map(list.filter((e) => e.kind === 'run.started').map((e) => [String(e.data.run), e]));
     for (const stop of list) {
       if (stop.kind !== 'stop.held' || !Array.isArray(stop.data.budget_cost)) continue;
@@ -97,8 +116,12 @@ export function budgetCost(events: RecordEvent[]) {
 }
 
 export function staleRuns(events: RecordEvent[]) {
+  return staleRunsIn(bySession(events));
+}
+
+function staleRunsIn(groups: SessionEvents) {
   const sessions: { session: string; count: number; within_30s: number; runs: { run: string; check: string; outdated_by: string; after_ms: number | null }[] }[] = [];
-  for (const [session, list] of bySession(events)) {
+  for (const [session, list] of groups) {
     const stale = list.filter((e) => e.kind === 'run.stale');
     if (!stale.length) continue;
     const runs = stale.map((e) => {
@@ -125,8 +148,12 @@ export const SLOT_WAIT = 'a check slot';
  * newest record for a check and snapshot stands. A place a newer snapshot took before it started is a run the loop saved.
  */
 export function loopHolds(events: RecordEvent[]) {
+  return loopHoldsIn(bySession(events));
+}
+
+function loopHoldsIn(groups: SessionEvents) {
   const sessions: { session: string; places_taken: number; runs_saved: number; runs_started: number; starts: { check: string; claim: string; by: string; waited_ms: number | null }[] }[] = [];
-  for (const [session, list] of bySession(events)) {
+  for (const [session, list] of groups) {
     const places = new Map<string, Record<string, unknown>>();
     for (const e of list) if (e.kind === 'check.held' && e.data.reason !== SLOT_WAIT) places.set(`${str(e.data.check)}\0${str(e.data.snapshot)}`, e.data);
     if (!places.size) continue;
@@ -140,9 +167,9 @@ export function loopHolds(events: RecordEvent[]) {
 }
 
 const PERSON_PROMPTS = new Set(['person', 'app']);
-function slotWaits(events: RecordEvent[]) {
+function slotWaits(groups: SessionEvents) {
   const waits: { person: boolean; ms: number; at: number }[] = [];
-  for (const [, list] of bySession(events)) {
+  for (const list of groups.values()) {
     const places = new Map<string, Record<string, unknown>>();
     const openedBy = new Map<string, unknown>();
     let from: unknown;
@@ -235,15 +262,19 @@ function foldSession(session: string, list: RecordEvent[]): Part {
   const readings: Reading[] = [];
   const count = (id: string, value: number, as_of: number, unit = 'count', detail?: Record<string, unknown>[]) => readings.push({ id, subject, value, unit, source: RECORD, as_of, basis: 'observed', ...(detail?.length ? { detail } : {}) });
 
-  const held = heldTime(list, { budget_ms: BUDGET_MS });
-  const lastHold = (stopIds: Set<string>) => Math.max(...list.filter((e) => e.kind === 'stop.held' && stopIds.has(String(e.data.stop))).map((e) => e.ts));
+  const groups = new Map([[session, list]]);
+  const held = heldIn(groups, { budget_ms: BUDGET_MS });
+  const lastByStop = new Map<string, number>();
+  const lastByTurn = new Map<string, number>();
+  for (const s of held.stops) lastByStop.set(s.stop, s.at);
+  for (const s of held.stops) lastByTurn.set(s.turn, Math.max(lastByTurn.get(s.turn) ?? s.at, lastByStop.get(s.stop)!));
   for (const t of held.turns) {
-    const as_of = lastHold(new Set(held.stops.filter((s) => s.turn === t.turn).map((s) => s.stop)));
+    const as_of = lastByTurn.get(t.turn)!;
     readings.push({ id: 'held.turn', subject: t.turn, value: t.total_ms, unit: 'ms', source: RECORD, as_of, basis: 'observed', by: t.by });
   }
   for (const s of held.stops) readings.push({ id: 'held.stop', subject: s.stop, value: s.total_ms, unit: 'ms', source: RECORD, as_of: s.at, basis: 'observed', by: s.by });
   for (const s of held.sessions) {
-    const as_of = lastHold(new Set(held.stops.map((x) => x.stop)));
+    const as_of = held.stops.at(-1)!.at;
     readings.push({ id: 'held.session', subject, value: s.total_ms, unit: 'ms', source: RECORD, as_of, basis: 'observed', by: s.by });
     if (s.code_changing.stops) {
       readings.push({ id: 'held.p50', subject, value: s.code_changing.p50_ms, unit: 'ms', source: RECORD, as_of, basis: 'observed' });
@@ -251,11 +282,11 @@ function foldSession(session: string, list: RecordEvent[]): Part {
     }
     if (s.code_changing.slow_hold_ms) count('held.slow', s.code_changing.slow_hold_ms, as_of, 'ms');
   }
-  const cost = budgetCost(list);
+  const cost = budgetCostIn(groups);
   const newest = list.at(-1)?.ts ?? 0;
   if (cost.left) { count('budget.left', cost.left, newest); count('budget.failed_after_reply', cost.failed_after_reply, newest, 'count', cost.items); }
-  for (const s of staleRuns(list).sessions) { count('stale.count', s.count, newest, 'count', s.runs); count('stale.within_30s', s.within_30s, newest); }
-  for (const s of loopHolds(list).sessions) { count('loop.places_taken', s.places_taken, newest); count('loop.runs_started', s.runs_started, newest, 'count', s.starts); }
+  for (const s of staleRunsIn(groups).sessions) { count('stale.count', s.count, newest, 'count', s.runs); count('stale.within_30s', s.within_30s, newest); }
+  for (const s of loopHoldsIn(groups).sessions) { count('loop.places_taken', s.places_taken, newest); count('loop.runs_started', s.runs_started, newest, 'count', s.starts); }
 
   const tasks = new Map<string, Spend>();
   const own = new Map<string, Spend>();
@@ -331,9 +362,15 @@ function foldSession(session: string, list: RecordEvent[]): Part {
     let waited = 0;
     // A main stop writes usage behind it where the agent's usage is read; a subagent's stop never does.
     const ended = used.length ? 'turn.usage' : 'agent.stop';
+    let cursor = 0;
+    let stop: RecordEvent | undefined;
+    let before: RecordEvent | undefined;
     for (const a of typed) {
-      const stop = list.filter((e) => e.kind === ended && e.ts < a.ts).at(-1);
-      const before = list.filter((e) => e.kind === 'user.ask' && e.ts < a.ts).at(-1);
+      while (cursor < list.length && list[cursor]!.ts < a.ts) {
+        const e = list[cursor++]!;
+        if (e.kind === ended) stop = e;
+        if (e.kind === 'user.ask') before = e;
+      }
       if (stop && (!before || before.ts < stop.ts)) { wait += a.ts - stop.ts; waited = a.ts; }
     }
     if (waited) count('review.wait', wait, waited, 'ms');
@@ -345,7 +382,7 @@ function foldSession(session: string, list: RecordEvent[]): Part {
   }
   // Short of a plan session's unknown turn, or of tokens no one knows the billing of.
   const planKnown = !(unknownTurns && mode === 'plan') && !used.some((u) => u.mode === 'unknown');
-  return { readings, slotWaits: slotWaits(list).waits, tasks, plan, planKnown, failed };
+  return { readings, slotWaits: slotWaits(groups).waits, tasks, plan, planKnown, failed };
 }
 
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)]!;
@@ -468,20 +505,23 @@ export function readingsOf(state: ReadingsState): Reading[] {
   let plan = 0;
   let planAt = 0;
   let planKnown = true;
-  const waits: Part['slotWaits'] = [];
+  const waits = { person: { ms: [] as number[], as_of: -Infinity }, others: { ms: [] as number[], as_of: -Infinity } };
   for (const { part, events } of state.sessions.values()) {
-    out.push(...part.readings);
-    waits.push(...part.slotWaits);
+    for (const reading of part.readings) out.push(reading);
+    for (const w of part.slotWaits) {
+      const group = w.person ? waits.person : waits.others;
+      group.ms.push(w.ms);
+      group.as_of = Math.max(group.as_of, w.at);
+    }
     planKnown &&= part.planKnown;
     for (const [task, s] of part.tasks) addSpend(tasks, task, s);
     for (const [sig, f] of part.failed) { const o = failed.get(sig); failed.set(sig, { n: (o?.n ?? 0) + f.n, as_of: Math.max(o?.as_of ?? 0, f.as_of) }); }
     if (part.plan) { plan += part.plan; planAt = Math.max(planAt, events.at(-1)!.ts); }
   }
   for (const [task, s] of tasks) out.push(spendReading(task, s));
-  for (const [subject, person] of [['person', true], ['others', false]] as const) {
-    const ms = waits.filter((w) => w.person === person).map((w) => w.ms).sort((a, b) => a - b);
+  for (const [subject, { ms, as_of }] of Object.entries(waits)) {
     if (!ms.length) continue;
-    const as_of = Math.max(...waits.filter((w) => w.person === person).map((w) => w.at));
+    ms.sort((a, b) => a - b);
     for (const [id, p] of [['slot_wait.p50', 0.5], ['slot_wait.p95', 0.95]] as const) out.push({ id, subject, value: nearestRank(ms, p), unit: 'ms', source: RECORD, as_of, basis: 'observed' });
   }
   for (const [sig, f] of failed) out.push({ id: 'failed_calls', subject: sig, value: f.n, unit: 'count', source: RECORD, as_of: f.as_of, basis: 'observed' });
