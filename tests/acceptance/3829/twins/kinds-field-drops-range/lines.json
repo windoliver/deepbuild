@@ -1,0 +1,17 @@
+{
+  "crates/deep-show/src/kinds/replies.rs": [
+    {
+      "find": [
+        "            l[\"module\"] = e[\"module\"].clone();"
+      ],
+      "wrong": [
+        "            l[\"module\"] = e[\"module\"].clone();",
+        "            if l[\"path\"] == \"camera@1.fov\" {",
+        "                if let Some(o) = l.as_object_mut() {",
+        "                    o.remove(\"range\");",
+        "                }",
+        "            }"
+      ]
+    }
+  ]
+}
