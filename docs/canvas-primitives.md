@@ -4023,7 +4023,7 @@ Back leaves any screen for the one that opened it, through `opened_by`, unless t
 
 #### Pack
 
-**Migrating saved documents (#5539).** Choose the recipe set by its units and axes. For point and spot lights positioned in centimetres with +Z up, use `lights_cm`. For a lens and sensor camera or radiant-watt lights with +Z up, use `optics`. For a box mesh or lights in metres with +Y up, use `scene_m`. Replace the name in the document’s package pin and the prefix on each of its recipes together. Keep the owner, version, recipe suffix, inputs and item IDs. For example, a 1.1.0 point light in metres uses `deepbuild/scene_m@1.1.0` and `scene_m.omni_light_3d@1`. Check and save a new revision. Existing installed versions remain subject to the retirement rules below. The previous names are not aliases.
+**Migrating saved documents (#5539).** Choose the recipe set by its units and axes. For point and spot lights positioned in centimetres with +Z up, use `lights_cm`. For a lens and sensor camera or radiant-watt lights with +Z up, use `optics`. For a box mesh or lights in metres with +Y up, use `scene_m`. Replace the name in the document's package pin and the prefix on each of its recipes together. Keep the owner, version, recipe suffix, inputs and item IDs. For example, a 1.1.0 point light in metres uses `deepbuild/scene_m@1.1.0` and `scene_m.omni_light_3d@1`. Check and save a new revision. Existing installed versions remain subject to the retirement rules below: a document that still pins a previous name loads as before while the store holds that version, and once that version's bytes are gone it opens with the pack's instances kept and skipped, with `pack_missing` (Pack: retired and missing). The previous names are not aliases.
 
 **Fields**
 
