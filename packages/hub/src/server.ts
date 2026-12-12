@@ -180,7 +180,6 @@ type Obj = Record<string, unknown>;
 /** A file's identity, size and times, so a change is read once, one to its mode alone included; 'none' while it is missing. */
 const fileKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return 'none'; } };
 
-
 /**
  * One subscription: how many of its frames the socket holds and hasn't taken, and their bytes, the frames waiting
  * beyond those, and since when it has taken none.
@@ -700,6 +699,7 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
+    else if (meta.event === 'Stop' && !this.off) this.core.post({ op: 'unheld', meta });
   }
 
   private versionHeard(meta: HookMeta): void {
