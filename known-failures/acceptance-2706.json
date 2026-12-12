@@ -1,0 +1,14 @@
+{
+  "failures": {
+    "tests/acceptance/2706/unedited-446.test.ts › AC2 #2706.e41dc0b3 #446's suite passes with no edit › AC2 #2706.e41dc0b3 run as it is, every test of #446's suite passes": "fails on main 2ea1a09a30 and on #2706's change alike, on #446's point-cache glass check (the contact shadow shadows the floor it marches from) and on #446's taste call, recorded on other pictures; the change draws #446's five pictures byte for byte as the merge base does (#5256, added 2026-12-10)"
+  },
+  "skips": [
+    {
+      "id": "tests/acceptance/2706/timing.test.ts › AC4 #2706.ccfc84de the contact shadow's measured cost › AC4 #2706.ccfc84de the prepass and the march with ao off, and the three passes with ao on at 8 samples, are timed on the castle at 1080p with a contact shadow on the sun, as p50 and p95 over five runs after warm-up, under the GPU lease",
+      "note": "",
+      "reason": "retired by #2706: the first draft judges its runs with loads alone, and the base's judgeLimit (#4609) wants each run's idle cores, so it reads INCONCLUSIVE \"the cores weren't read\" on every machine before it draws; tests/acceptance/2706-redraft-a/ and tests/acceptance/2706-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (2706-redraft-a and 2706-redraft-b, both timing.test.ts passing on #2706's change on the reference Mac17,10, 2026-12-10)",
+      "redraft": "tests/acceptance/2706-redraft-a/timing.test.ts"
+    }
+  ]
+}

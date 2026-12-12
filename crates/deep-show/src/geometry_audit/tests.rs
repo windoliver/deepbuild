@@ -93,6 +93,7 @@ fn swept(doc: Value, sweeps: Value) -> DocRun {
         samples_only: false,
         overlaps_only: false,
         assemblies_at_rest: false,
+        support: None,
     })
 }
 

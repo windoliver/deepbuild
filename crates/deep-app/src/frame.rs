@@ -43,6 +43,7 @@ pub fn read() -> Kept {
 
 thread_local! {
     /// What this process kept last, so an unchanged state writes nothing; `None` until the window keeps its state.
+    // cache: entries 1, bytes one kept window state
     static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
 }
 

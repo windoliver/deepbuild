@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use crate::registry::operators::AppliesIn;
 use crate::registry::{Per, Sealed, SealedOp};
 use crate::schedule::is_check_phase;
 
@@ -55,6 +56,23 @@ const TERMS: [&str; 12] = [
 ];
 
 impl Terms {
+    pub const fn declared(ns_per_px: f64, ns_per_pass: f64, bytes_per_px: f64) -> Terms {
+        Terms {
+            ns_per_item: 0.0,
+            ns_per_vertex: 0.0,
+            ns_per_glyph: 0.0,
+            ns_per_glyph_warm: 0.0,
+            ns_per_px,
+            bytes_per_item: 0.0,
+            bytes_per_px,
+            ns_per_pass,
+            rw_bytes_per_px: 0.0,
+            us_per_mb: 0.0,
+            step_mb: 0.0,
+            us_per_mb_above: 0.0,
+        }
+    }
+
     fn read(v: &Value) -> Terms {
         let n = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Terms {
@@ -134,11 +152,13 @@ pub const OPTIMIZED: [&str; 2] = ["release", "bench"];
 
 /// Every operator's and pass's terms, the fingerprint of the machine they were measured on, and
 /// the build that measured them: `{profile, toolchain}`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Coefficients {
     pub fingerprint: Value,
     pub build: Value,
     pub terms: BTreeMap<String, Terms>,
+    pub sources: BTreeMap<String, Value>,
+    pub charges_every_pass: bool,
 }
 
 /// Why a coefficient file isn't read: the profile it names (`None` when it names none, or isn't
@@ -173,17 +193,41 @@ impl Coefficients {
                 ))
             }
         }
-        let terms = v["terms"]
+        let listed = v["terms"]
             .as_object()
-            .ok_or_else(|| refused(profile, "costs: no terms".into()))?
-            .iter()
-            .map(|(k, t)| (k.clone(), Terms::read(t)))
-            .collect();
+            .ok_or_else(|| refused(profile, "costs: no terms".into()))?;
         Ok(Coefficients {
             fingerprint: v["fingerprint"].clone(),
             build: v["build"].clone(),
-            terms,
+            terms: listed
+                .iter()
+                .map(|(k, t)| (k.clone(), Terms::read(t)))
+                .collect(),
+            sources: listed
+                .iter()
+                .filter_map(|(k, t)| Some((k.clone(), t.get("source")?.clone())))
+                .collect(),
+            charges_every_pass: false,
         })
+    }
+
+    pub fn is_declared(&self, name: &str) -> bool {
+        self.sources.get(name).and_then(Value::as_str) == Some("declared")
+    }
+
+    pub fn listed(&self, name: &str) -> Option<Value> {
+        let mut listed = self.terms.get(name)?.to_json();
+        if let Some(source) = self.sources.get(name) {
+            listed["source"] = source.clone();
+        }
+        Some(listed)
+    }
+
+    pub fn every_pass_charged(&self) -> Coefficients {
+        Coefficients {
+            charges_every_pass: true,
+            ..self.clone()
+        }
     }
 
     /// The reference Mac's coefficients, which every check estimates with unless the process
@@ -299,7 +343,17 @@ pub struct AssetSize {
 }
 
 /// The sizes of a document's assets, by SHA-256.
-pub type Sizes = BTreeMap<String, AssetSize>;
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sizes {
+    pub assets: BTreeMap<String, AssetSize>,
+    pub look: Value,
+}
+
+impl Sizes {
+    pub fn new() -> Sizes {
+        Sizes::default()
+    }
+}
 
 /// One asset's part of the estimate (#1801): its bytes on the device, counted once however many
 /// items draw it, and those items, in item order.
@@ -454,13 +508,13 @@ fn facts<'e>(
     doc: &Value,
     sealed: &Sealed,
     items: &Map<String, Value>,
-    item_ops: &[&SealedOp],
+    applies: &[AppliesIn<'_>],
     run: &[Entry<'e>],
 ) -> Facts<'e> {
     let mut f = Facts {
         fulls: Vec::with_capacity(run.len()),
         counts: Vec::with_capacity(run.len()),
-        applies: Vec::with_capacity(run.len() * item_ops.len()),
+        applies: Vec::with_capacity(run.len() * applies.len()),
         named: Vec::new(),
         hidden: Vec::with_capacity(run.len()),
         drawn: Vec::with_capacity(run.len()),
@@ -480,11 +534,7 @@ fn facts<'e>(
         let drawn = sealed.vertices_for(full).and_then(|v| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
         f.counts.push(c);
-        f.applies.extend(
-            item_ops
-                .iter()
-                .map(|o| o.op.applies.is_none_or(|a| a(doc, id, item))),
-        );
+        f.applies.extend(applies.iter().map(|a| a(id, item)));
         let mut named = Vec::new();
         if let Some(p) = item.get("parent").and_then(Value::as_str) {
             named.push(p);
@@ -576,8 +626,9 @@ pub(crate) fn estimate_by(
         hidden: Vec::with_capacity(items.len()),
         drawn: Vec::with_capacity(items.len()),
     };
+    let applies: Vec<AppliesIn<'_>> = item_ops.iter().map(|o| o.op.applies_in(doc)).collect();
     for part in split(&mut entries, &|run| {
-        facts(doc, sealed, items, &item_ops, run)
+        facts(doc, sealed, items, &applies, run)
     }) {
         f.fulls.extend(part.fulls);
         f.counts.extend(part.counts);
@@ -588,13 +639,14 @@ pub(crate) fn estimate_by(
     }
     let ids: Vec<&str> = items.keys().map(String::as_str).collect();
     // #1801: the assets each item draws, sized, each held once; a mesh's vertices are its item's.
-    if !sizes.is_empty() {
+    if !sizes.assets.is_empty() {
         let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
         for r in crate::refs::refs(doc, sealed) {
             let crate::refs::Name::Asset(sha) = &r.name else {
                 continue;
             };
-            let (Some(size), Some(id)) = (sizes.get(sha), r.row.strip_prefix("items/")) else {
+            let (Some(size), Some(id)) = (sizes.assets.get(sha), r.row.strip_prefix("items/"))
+            else {
                 continue;
             };
             let Some(&i) = index.get(id) else { continue };
@@ -690,11 +742,18 @@ pub(crate) fn estimate_by(
                     && kinds.iter().any(|x| x == f.fulls[i])
             })
             .collect();
-        if drawn.is_empty() {
-            continue;
-        }
         for pass in &m.shapes.passes {
-            let t = coefficients.get(&pass.name);
+            let charged = match pass.on {
+                Some(on) if !coefficients.charges_every_pass => on(doc, &sizes.look),
+                _ => !drawn.is_empty(),
+            };
+            if !charged {
+                continue;
+            }
+            let t = *coefficients
+                .terms
+                .get(&pass.name)
+                .expect("the seal refuses a pass with no term");
             let own_ns = t.ns_per_pass + t.pixels_ns(px);
             gpu_ns += own_ns;
             bytes += t.bytes_per_px * px;
@@ -817,12 +876,11 @@ mod tests {
             ..Terms::default()
         };
         let coefficients = Coefficients {
-            fingerprint: Value::Null,
-            build: Value::Null,
             terms: BTreeMap::from([
                 ("core.fields".to_string(), per_item(1000.0)),
                 ("core.lower".to_string(), per_item(1e6)),
             ]),
+            ..Coefficients::default()
         };
         // The moving rect, its child and the rect naming it, never the 100 still ones.
         let moving = estimate(&board(100, true), &sealed, &coefficients);
@@ -858,8 +916,6 @@ mod tests {
             .seal()
             .expect("seals");
         let coefficients = Coefficients {
-            fingerprint: Value::Null,
-            build: Value::Null,
             terms: BTreeMap::from([(
                 "sized.work".to_string(),
                 Terms {
@@ -867,6 +923,7 @@ mod tests {
                     ..Terms::default()
                 },
             )]),
+            ..Coefficients::default()
         };
         let mut doc = board(1, false);
         doc["items"]["s0"]["params"]["rows"] = json!(4);
@@ -919,8 +976,6 @@ mod tests {
             .expect("seals");
         let refusal = |rows: f64, bytes: f64| {
             let coefficients = Coefficients {
-                fingerprint: Value::Null,
-                build: Value::Null,
                 terms: BTreeMap::from([(
                     "sized.work".to_string(),
                     Terms {
@@ -928,6 +983,7 @@ mod tests {
                         ..Terms::default()
                     },
                 )]),
+                ..Coefficients::default()
             };
             let mut doc = board(0, false);
             doc["budget"] = json!({"class": "data_view"});

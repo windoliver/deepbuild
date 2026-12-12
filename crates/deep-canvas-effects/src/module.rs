@@ -16,6 +16,7 @@ use crate::graph::{self, Class, Kind, Origin};
 use crate::source::FrontEnd;
 
 mod pack_fields;
+pub mod passes;
 use pack_fields::{pack_functions, pack_operators};
 
 pub const GRID: &str = "effects.grid";
@@ -853,7 +854,9 @@ fn register(r: &mut Registrar) {
 /// The module's registration, with `rule` as its operator check.
 fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     for (name, place) in PASSES {
-        r.pass(name, place);
+        r.pass(name, place)
+            .pass_on(passes::on(name))
+            .pass_declares(passes::declared(name));
     }
     r.pack_field("operators", |m, _, s| pack_operators(m, s))
         .pack_field("functions", |m, _, s| pack_functions(m, s));

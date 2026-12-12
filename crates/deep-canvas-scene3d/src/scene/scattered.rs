@@ -746,7 +746,14 @@ pub(super) fn asset_scene(
     item: &Value,
     model: &Affine3,
     look: &Look3,
-) -> Result<(Vec<Solid>, Vec<([[f64; 4]; 3], Value)>), Refused> {
+) -> Result<
+    (
+        Vec<Solid>,
+        Vec<([[f64; 4]; 3], Value)>,
+        Vec<(Shape, String)>,
+    ),
+    Refused,
+> {
     let path = format!("items/{id}/params/sha256");
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", path);
@@ -774,16 +781,50 @@ pub(super) fn asset_scene(
         }
         None => None,
     };
+    let variant = match params.get("variant") {
+        None => None,
+        Some(v) => Some(
+            imported
+                .variants
+                .iter()
+                .position(|n| Some(n.as_str()) == v.as_str())
+                .ok_or_else(|| Refused {
+                    code: "out_of_range",
+                    path: format!("items/{id}/params/variant"),
+                })?,
+        ),
+    };
+    let lobe_ops: Vec<Option<SolidOp>> = imported
+        .materials
+        .iter()
+        .enumerate()
+        .map(|(m, material)| {
+            let item = crate::gltf::lobe_operator(material)?;
+            Some(SolidOp {
+                id: format!("{id}#operator{m}"),
+                item: Arc::new(item),
+                t: 0.0,
+                doc_seed: 0,
+                lobe_inputs: true,
+            })
+        })
+        .collect();
     // How many of the skinned mesh's vertices the primitives before this one hold.
     let mut before = 0;
     let mut out = Vec::new();
+    let mut drawn_as = Vec::new();
     // The file's punctual lights at their world transforms under the item's (#428).
     let lights = imported
         .lights
         .iter()
         .map(|(w, l)| (matmul(model, w), l.clone()))
         .collect();
+    let kept_ids = params.get("import_ids").and_then(Value::as_array);
     for (k, node) in imported.nodes.iter().enumerate() {
+        let node_id = kept_ids
+            .and_then(|ids| ids.get(node.index)?.as_str())
+            .unwrap_or(&node.id);
+        let overrides = params.get("overrides").and_then(|o| o.get(node_id));
         let named = |n: &Value| match n {
             Value::Number(i) => i.as_u64() == Some(node.index as u64),
             Value::String(s) => *s == node.name,
@@ -813,22 +854,33 @@ pub(super) fn asset_scene(
             }
             let pick = match one {
                 Some(_) => id.to_string(),
-                None => format!("{id}#{}", node.name),
+                None => format!("{id}#{node_id}"),
             };
-            let mat_id = format!("{id}#material{}", prim.material.map_or(-1, |m| m as i64));
-            let mat_item = serde_json::json!({"kind": "material@1", "params": prim
-                .material
+            let drawn = prim.material_under(variant);
+            let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
+            let mut fields = drawn
                 .and_then(|m| imported.materials.get(m))
-                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone())});
+                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone());
+            for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
+                fields[field] = value.clone();
+            }
+            let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
             let holder = serde_json::json!({"material": mat_id});
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
             let maps = light::maps(&holder, named, &Map::new(), &material)?;
+            let lobe_maps = drawn
+                .and_then(|m| imported.materials.get(m))
+                .is_some_and(|m| !m.lobes.is_empty());
+            let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
             match &skinned {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
                 Some(_) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                None => h.text(&format!("{sha}#scene{scene_i}#{k}#{p}")),
+                None => h.text(&format!(
+                    "{sha}#scene{scene_i}#{k}#{p}{}",
+                    tint.unwrap_or_default()
+                )),
             };
             let key = h.finish().0;
             let hash = u64::from_le_bytes([
@@ -840,7 +892,7 @@ pub(super) fn asset_scene(
                 light::AlphaMode::Opaque => 1.0,
                 _ => m.base[3],
             });
-            out.push(Solid {
+            let solid = Solid {
                 id: pick,
                 shape: Shape::Built(hash),
                 model: solid_model,
@@ -862,18 +914,51 @@ pub(super) fn asset_scene(
                 sort_bias: 0.0,
                 alpha,
                 maps,
-                // An imported material names no operator.
-                op: None,
+                op: drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()),
                 cut: false,
                 per_pixel: false,
                 adjust: None,
                 batch: 0,
                 row: 0,
                 sway: None,
-            });
+            };
+            drawn_as.push((solid.shape, mat_id.clone()));
+            match one.is_none() && !node.instances.is_empty() {
+                false => out.push(solid),
+                true => out.extend(node.instances.iter().enumerate().map(|(r, w)| Solid {
+                    id: format!("{id}#{}.{r}", node.id),
+                    model: matmul(model, w),
+                    ..solid.clone()
+                })),
+            }
         }
     }
-    Ok((out, lights))
+    Ok((out, lights, drawn_as))
+}
+
+fn vertex_colored(
+    mesh: &mut crate::geom::Mesh,
+    material: Option<&light::Material>,
+    maps: Option<&light::Maps>,
+    lobe_maps: bool,
+) -> Option<String> {
+    let m = material?;
+    let channels = ["color.r", "color.g", "color.b"];
+    if !channels.iter().all(|c| mesh.attributes.contains_key(*c)) {
+        return None;
+    }
+    for (k, c) in channels.iter().enumerate() {
+        for v in mesh.attributes.get_mut(*c).into_iter().flatten() {
+            let linear = deep_canvas::color::srgb_decode(*v) * m.base[k];
+            *v = deep_canvas::color::srgb_encode(linear);
+        }
+    }
+    let reads_tangent =
+        maps.is_some_and(|m| m.normal.is_some()) || m.lobes.anisotropy != 0.0 || lobe_maps;
+    if !reads_tangent {
+        mesh.tangents = vec![[0.0; 4]; mesh.positions.len()];
+    }
+    Some(format!("#tint{:?}{reads_tangent}", &m.base[..3]))
 }
 
 /// A figure lights one item at most (Object: `tone`, "one lit per figure"), and every tone is
@@ -921,5 +1006,6 @@ pub(super) fn solid_op(
         item: Arc::new(op_item.clone()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
+        lobe_inputs: false,
     }))
 }

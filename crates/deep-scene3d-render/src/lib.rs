@@ -12,6 +12,8 @@ mod albedo;
 pub mod ao;
 mod backdrop;
 mod band_masks;
+mod buffer_entry;
+pub(crate) use buffer_entry::buffer_entry;
 pub mod captures;
 /// The shadow maps' pipelines for each caster kind the frame draws into them (#432, #2888):
 /// the opaque and mask-alpha casters', for the sun's maps and the local maps, each made the first
@@ -114,7 +116,7 @@ pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
-    PostFrame, Profiler, Shared, LIGHT, PYRAMID_NS_PER_PX,
+    PostFrame, Profiler, Shared, LIGHT,
 };
 pub use crate::op::{
     fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
@@ -145,6 +147,7 @@ const IDS_MS: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Uint;
 pub const FORWARD_FAR: f64 = 10_000.0;
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("thin_film.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("local_lit.wgsl"),
@@ -185,7 +188,7 @@ fn shader(planted: &Planted) -> String {
     if planted.ids_by_compacted_place {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
-    captures::planted_source(source, planted.captures)
+    planted.cutout(captures::planted_source(source, planted.captures))
 }
 
 deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
@@ -876,6 +879,9 @@ fn drawn_lobes(s: &Solid, l: &light::Lobes) -> light::Lobes {
     if !spreads(s) {
         l.subsurface = 0.0;
     }
+    if op_writes(s, &["thickness"]) {
+        l.thickness = 1.0;
+    }
     l
 }
 
@@ -1024,23 +1030,6 @@ pub(crate) fn texture_entry() -> wgpu::BindGroupLayoutEntry {
             sample_type: wgpu::TextureSampleType::Float { filterable: false },
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
-        },
-        count: None,
-    }
-}
-
-pub(crate) fn buffer_entry(
-    binding: u32,
-    visibility: wgpu::ShaderStages,
-    ty: wgpu::BufferBindingType,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty,
-            has_dynamic_offset: false,
-            min_binding_size: None,
         },
         count: None,
     }
@@ -1284,8 +1273,8 @@ struct Targets {
 /// (#1173).
 #[derive(Clone)]
 struct Drawn {
-    /// The multisampled color, transient, and the linear target it resolves into; the linear
-    /// target alone at one sample.
+    /// The multisampled color and the linear target it resolves into; the linear target alone
+    /// at one sample.
     color: (wgpu::TextureView, Option<wgpu::TextureView>),
     ids_ms: wgpu::TextureView,
     depth_ms: wgpu::TextureView,
@@ -1300,7 +1289,7 @@ struct Drawn {
         wgpu::Texture,
         Arc<AtomicBool>,
     )>,
-    first_sample: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    color_resolve: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
 }
 
 /// The key light's shadow map and what draws it.
@@ -2222,7 +2211,7 @@ impl Renderer {
         };
         let output_pipeline = output_into(FORMAT);
         let output_f32 = output_into(status::FINISHED);
-        let (resolve, accumulate, first_sample) =
+        let (resolve, accumulate, color_resolve) =
             passes::resolve_pipelines(d, samples, first_sample, planted.resolve_accumulates);
         // Thin lines and outlines at full size: output.wgsl's `finish` for their color, the
         // core's depth target to test against (#386).
@@ -2435,8 +2424,8 @@ impl Renderer {
             normal: None,
             resolve,
             accumulate,
-            compiled: 2 + u32::from(first_sample.is_some()),
-            first_sample,
+            compiled: 2 + u32::from(color_resolve.is_some()),
+            color_resolve,
             log: created::Log::default(),
             logged: 0,
             made_for: BTreeMap::new(),
@@ -2553,27 +2542,19 @@ impl Renderer {
         let output_bind = self.output_bind(d, &linear_view);
         let depth_view = depth.counted_view(&Default::default());
         let ids_view = ids.counted_view(&Default::default());
-        // The geometry pass's targets at its sample count (#1173): the color resolves in the
-        // pass, so it's never stored; the IDs and depth the resolve pass reads.
+        // The geometry pass's targets at its sample count (#1173), which the resolve passes read.
         let samples = self.families.samples;
         let ms = |label, format, usage| {
             multisampled(d, samples, label, size, format, usage).counted_view(&Default::default())
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
-            let transient =
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
-            let usage = if self.first_sample.is_some() {
-                read
-            } else {
-                transient
-            };
-            let ms = ms("scene3d linear ms", LINEAR, usage);
+            let ms = ms("scene3d linear ms", LINEAR, read);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
         };
-        let first_sample = self.first_sample.clone().map(|p| {
+        let color_resolve = self.color_resolve.clone().map(|p| {
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(RESOLVE_PASS),
                 layout: &p.get_bind_group_layout(0),
@@ -2624,7 +2605,7 @@ impl Renderer {
             depth: depth_view.clone(),
             resolve: (self.resolve.clone(), resolve_bind),
             accumulates,
-            first_sample,
+            color_resolve,
         };
         let o = &self.outlines;
         self.outlines.binds = Some([&o.display, &o.internal].map(|buffer| {
@@ -5076,16 +5057,8 @@ impl Renderer {
         self.bind_lent(device);
         self.sky = scene.sky.as_ref().is_some_and(|s| s.draws_background());
         self.prepare_puffs(device, scene);
-        if self.sky && self.sky_pipeline.is_none() {
-            self.sky_pipeline = Some(backdrop::sky_pipeline(
-                &device.device,
-                self.families.samples,
-                &self.scene_module,
-                &self.solid_layout,
-                self.planted.forward_z,
-            ));
-            self.compiled += 1;
-            self.names.push(SKY_PASS);
+        if self.sky {
+            self.compile_sky(device);
         }
         let shader = (self.families.samples, self.planted.forward_z);
         let view = (&camera, internal);
@@ -6535,7 +6508,10 @@ impl Renderer {
         let mut declared = match (&self.pyramid, self.counts.pyramid) {
             (Some(p), true) => vec![(
                 cull::PYRAMID_PASS,
-                f64::from(PYRAMID_NS_PER_PX) * f64::from(p.size[0]) * f64::from(p.size[1]) / 1e6,
+                deep_canvas_scene3d::passes::PYRAMID.ns_per_px
+                    * f64::from(p.size[0])
+                    * f64::from(p.size[1])
+                    / 1e6,
             )],
             _ => Vec::new(),
         };

@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::geometry_audit::Shape;
 
 const SAME_M: f64 = 1e-7;
@@ -12,21 +13,47 @@ type P2 = [f64; 2];
 type Side = [P2; 2];
 type Ends = ((i64, i64), (i64, i64));
 
+static SKINS_HELD: Gauge = Gauge::new("SKINS", Place::Heap, 256, 16_777_216);
+
 thread_local! {
-    static SKINS: RefCell<HashMap<String, Option<Rc<Vec<Shape>>>>> = RefCell::new(HashMap::new());
+    // cache: entries 256, bytes 16_777_216
+    static SKINS: RefCell<Kept<String, Option<Rc<Vec<Shape>>>>> = RefCell::new(Kept::new(&SKINS_HELD));
+}
+
+pub(crate) fn turn() {
+    SKINS.with(|s| s.borrow_mut().turn());
 }
 
 pub(crate) fn skin(sha: &str, bytes: impl FnOnce() -> Option<Vec<u8>>) -> Option<Rc<Vec<Shape>>> {
-    if let Some(held) = SKINS.with(|s| s.borrow().get(sha).cloned()) {
+    let key = sha.to_string();
+    if let Some(held) = SKINS.with(|s| s.borrow_mut().get(&key).cloned()) {
         return held;
     }
     let made = bytes().and_then(|b| skin_of(&b)).map(Rc::new);
-    SKINS.with(|s| s.borrow_mut().insert(sha.to_string(), made.clone()));
+    let size = made
+        .as_ref()
+        .map_or(0, |shapes| shapes.iter().map(shape_bytes).sum())
+        + key.len();
+    SKINS.with(|s| {
+        let mut s = s.borrow_mut();
+        s.insert(key, made.clone(), size as u64);
+        s.evict();
+    });
     made
 }
 
+fn shape_bytes(shape: &Shape) -> usize {
+    std::mem::size_of::<Shape>()
+        + match shape {
+            Shape::Plate { corners, .. } => std::mem::size_of_val(&**corners),
+            _ => 0,
+        }
+}
+
 pub(crate) fn kept(sha: &str) -> Option<Rc<Vec<Shape>>> {
-    SKINS.with(|s| s.borrow().get(sha).cloned()).flatten()
+    SKINS
+        .with(|s| s.borrow().peek(&sha.to_string()).cloned())
+        .flatten()
 }
 
 fn word(bytes: &[u8], at: usize) -> Option<u32> {

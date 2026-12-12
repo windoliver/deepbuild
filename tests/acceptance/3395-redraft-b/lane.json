@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files draw on the Metal device through deep-gpu and build the merge base's deep-gpu, ac4-near runs #3257's whole suite in this checkout and on the merge base, and ac7-budget times frames on the GPU in release builds", "timed": ["ac7-budget.test.ts"], "slow": ["ac4-near.test.ts"] }

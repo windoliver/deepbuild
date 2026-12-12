@@ -390,10 +390,16 @@ pub(crate) fn compile(
             "input {name}: a material operator's storage and target inputs don't draw in 3D yet"
         ));
     }
+    let lobe_key = |n: &str, t: TexIn| match t {
+        TexIn::Asset(sha) if op.lobe_inputs => {
+            TexIn::Asset(deep_canvas_scene3d::light::lobe_texels(&sha, n).unwrap_or(sha))
+        }
+        t => t,
+    };
     let textures: Vec<TexIn> = checked
         .textures
         .iter()
-        .filter_map(|n| texture_of(&checked.op.inputs[n].from))
+        .filter_map(|n| texture_of(&checked.op.inputs[n].from).map(|t| lobe_key(n, t)))
         .collect();
     let [responds, moves] = flags(&checked);
     let needs = FragmentBindings::with(textures.len(), [responds, moves]);

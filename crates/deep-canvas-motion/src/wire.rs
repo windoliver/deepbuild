@@ -265,7 +265,7 @@ fn template_data(item: &Value) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|p| match p {
-            deep_canvas::template::Part::Slot(s) => s.strip_prefix("data/").map(str::to_string),
+            deep_canvas::template::Part::Slot(s, _) => s.strip_prefix("data/").map(str::to_string),
             deep_canvas::template::Part::Words(_) => None,
         })
         .collect()

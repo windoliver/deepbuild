@@ -98,7 +98,7 @@ struct At {
 /// #1430: whether a text's base direction is right to left as parley finds it for a whole text
 /// (UAX #9 P2 and P3: its first strong character outside isolates). Each of its paragraphs is
 /// shaped in it, so splitting a text into paragraphs turns none of them around.
-pub(crate) fn rtl(text: &str) -> bool {
+pub fn rtl(text: &str) -> bool {
     let mut isolates = 0u32;
     for c in text.chars() {
         match Properties::get(c).bidi_class() {

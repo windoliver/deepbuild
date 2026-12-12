@@ -473,7 +473,7 @@ impl DocOps {
     pub fn pass_of(&self, mark: &str) -> Option<(u128, &[(String, f64)])> {
         self.ops
             .iter()
-            .find(|o| o.mark == mark && o.kind != Kind::Compute && o.runner.is_some())
+            .find(|o| &*o.mark == mark && o.kind != Kind::Compute && o.runner.is_some())
             .map(|o| (o.key, o.members.as_slice()))
     }
 
@@ -903,7 +903,7 @@ impl DocOps {
             let item = op.item.clone();
             let op_members = op.members.clone();
             let kind = op.kind;
-            let mark = op.mark;
+            let mark = op.mark.clone();
             let runner = op.runner.clone();
             let structural = op.structural;
             let stepped = op.stepped;

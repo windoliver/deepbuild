@@ -55,8 +55,9 @@ mod lanes;
 mod laws;
 mod motor_caps;
 mod occurrences;
+mod pairs;
 pub mod planted;
-pub use recorder::{Recorder, Saved};
+pub use recorder::{Recorder, RingPlant, Saved};
 mod recorder;
 mod resolved;
 mod rigid_shapes;
@@ -77,6 +78,7 @@ pub use vehicle::Plant as VehiclePlant;
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
 /// made, by method, `query`'s by kind (`query.ray`), which `backend_calls` answers.
 #[cfg(feature = "test-count-calls")]
+// cache: entries one per backend method name, bytes a name and a count each
 pub static CALLS: std::sync::Mutex<BTreeMap<&str, u32>> = std::sync::Mutex::new(BTreeMap::new());
 
 /// Counts one backend-interface call in the test backend; nothing in a shipped build.
@@ -177,6 +179,7 @@ pub struct Rapier {
     up: Vector,
     fall: f32,
     slip: f32,
+    rows: std::sync::Arc<pairs::Rows>,
     ended: Vec<(ColliderHandle, ColliderHandle, bool)>,
     /// #2243: within a step's character moves, what the later ones cast against.
     stage: Option<character::Stage>,
@@ -419,8 +422,9 @@ impl Rapier {
                 InteractionTestMode::And,
             ))
             .sensor(u.sensor);
-        let surface = (m.tangent_speed, m.friction_static);
-        c = belt::carrying(c, surface, belt::turns(w, id, self.twin), self.twin);
+        let paired = self.rows.number(u.material.as_ref());
+        let surface = (m.tangent_speed, m.friction_static, paired);
+        c = belt::carrying(c, surface, pairs::anew(w, id, self.twin), self.twin);
         // #191: a sensor reports every body that overlaps it, kinematic ones included, which the
         // engine's default pair filter would skip against a static or kinematic sensor.
         if u.sensor && self.twin != Twin::DefaultPairFilter {
@@ -784,6 +788,7 @@ impl Backend for Rapier {
         self.shapes = w.shapes.clone();
         self.hit_threshold = w.solver.hit_threshold as f32;
         (self.slip, self.ended) = (w.solver.slip_speed as f32, Vec::new());
+        self.rows = pairs::Rows::new(w, self.twin);
         self.tags = w
             .bodies
             .iter()
@@ -1019,6 +1024,7 @@ impl Backend for Rapier {
             &mut self.world,
             &self.bodies,
             (self.twin, self.up, self.slip),
+            self.rows.clone(),
         );
         if self.twin == Twin::SlipFromEndState {
             belts.ended = Some(std::mem::take(&mut self.ended));

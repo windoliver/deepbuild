@@ -1,0 +1,212 @@
+#1844's acceptance tests on the base f982cff48a, with only this folder added, Dec 9 2026 (UTC), Node 24.22.0, toolchain
+1.99.1, on an 18-core Mac shared with other sessions (1-minute load 54 to 73 while the run waited). The workspaces were
+built from this checkout. Home folders are written ~, temp folders <tmp>.
+
+  CARGO_TARGET_DIR=<this checkout>/target node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1844 --no-file-parallelism --reporter=verbose --testTimeout=600000
+
+One run: about 23 min waiting for the test grant, then 770 s, most of it the one build grant and the builds of deep-hook,
+deep-drive and deep-app (env-plants) into this checkout's target. All five tests stopped BLOCKED: the Mac's screen was
+locked. A read right after the run said the same: {"screen":true,"ax":true,"locked":true} (Accessibility and Screen
+Recording granted, screen locked). So no criterion was read on the base, and nothing here passed.
+
+Per criterion:
+
+  AC1 #1844.9469992e BLOCKED (screen locked), and its plant test with it. Not proven to fail on the base. What the base
+      should read, from its code and not from a run: on the press, the card's receipt reads "Answered: Plain files"
+      (question.rs, the receipt's rows, copy question.answered) while the app's ask.answer is out; the socket holds it
+      4 s, so the watch reads "Answered" before the hub's reply, and the test fails naming the ask. After the refusal the
+      base drops the receipt (closed.rs, not_sent) and prints the hub's message (card/refusal.rs, card.not_sent_because),
+      so "says why" and "presented again" should hold on the base.
+  AC2 #1844.f596c612 BLOCKED (screen locked), and its plant test with it. Not proven to fail on the base. What the base
+      should read, from its code and not from a run: a plain answer's receipt draws Row::Undo (question.rs, the receipt's
+      rows), the node card-undo, so the test fails naming the ask; pressed, Undo resets the card and sends nothing
+      (question.rs, undo_answer: no ask.undo without a hold), so the card reads presented or armed while deep inbox
+      lists no open ask, which the test names as presenting the closed ask again.
+  AC3 #1844.9a1336bf BLOCKED (screen locked). With the screen unlocked it reads INCONCLUSIVE until TASTE.json holds a
+      call on that run's pictures; never PASS.
+
+The run, as vitest printed it, paths redacted:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844
+
+ × shown.test.ts > #1844 AC3 #1844.9a1336bf > #1844.9a1336bf Shown to you: the real app's receipt after an answer and its card after a refused send, at the reference window, judged only by the recorded taste call 45155ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why and is presented again unarmed 722035ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 0ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 the receipt of a plain answer, which the hub can't undo, has no Undo control in the tree 1400ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 a planted card whose Undo presents a closed ask again (undo-presents-closed-ask) fails, naming the ask 0ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+
+ Each failure's stack ends in realWindowAccess (../1806/helpers.ts:257), from App.launch (../1806/helpers.ts:270) in
+ refused.test.ts and undo.test.ts, and directly in shown.test.ts:63.
+
+ Test Files  3 failed (3)
+      Tests  5 failed (5)
+   Duration  770.15s (tests 100%)
+
+To read the base for the criteria's own reasons, run the same command once in an unlocked session.
+
+Run 2, Dec 10 2026 (UTC), with the screen unlocked (ioreg's IOConsoleLocked read false just before) and
+DA1844_SCREENS=<tmp>/screens-1844-base, the same command otherwise: not run. The throttle gave no test grant in its
+60 min wait (1-minute load about 12 when read), so vitest never started, nothing was built or pictured, and no test
+read anything. The throttle printed, and exited 3:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+So Run 1's BLOCKED above is still this suite's only reading of the base.
+
+Run 3, Dec 10 2026 at 05:41 (UTC), with the screen unlocked (IOConsoleLocked false), 1-minute load 28 to 33, Node
+24.22.0. The coordinator ran it in this checkout, with the suite unchanged, through a chain that held the throttle's grant:
+
+  DA1844_SCREENS=<tmp>/screens-1844-base CARGO_TARGET_DIR=<this checkout>/target CARGO_INCREMENTAL=0 \
+    CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1844 --no-file-parallelism --reporter=verbose --testTimeout=600000
+
+52.5 s in all. This is the suite's reading of the base.
+
+Per criterion:
+
+  AC1 #1844.9469992e FAILS for its reason, naming the ask: the card read "Answered: Plain files" 108 ms after the press,
+      before the hub replied. It also reads "armed" at the first read that shows the hub's reason, not presented again
+      unarmed (with no read gap over 450 ms before it, so not INCONCLUSIVE); Run 1's code reading above expected the base
+      to present it again, and it doesn't. Its plant test stops at the clean precondition.
+  AC2 #1844.f596c612 FAILS for its reason, naming the ask: the plain answer's receipt has card-undo in the tree 1 s after
+      the answer. The press on that Undo added no second failure (the test adds one only when, 2 s after the press, the
+      card reads presented or armed while deep inbox doesn't list the ask). Its plant test stops at the clean
+      precondition.
+  AC3 #1844.9a1336bf INCONCLUSIVE: no taste call is recorded in TASTE.json for that run's pictures; not a pass. The
+      pictures it took, in <tmp>/screens-1844-base, not committed:
+        e3c5220c08848362d26b2c005c3950ed48debab9ce45e0b70ad02cf0ff4373b5  receipt-after-answer.png
+        7b145f7cb85ae1c9c1e245baf02037837bf71fcad69f53e99f8e1d69e35d8776  card-after-refused-send.png
+        9cd87e48b086a4b07126e1b1d1481aefbab149fb246789c9678ba71e0e355161  run.json
+
+The run, as vitest printed it, paths redacted:
+
+   RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844
+
+   × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why and is presented again unarmed 26167ms
+     → ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 108 ms after the press, before the hub replied: "Answered: Plain files"
+  ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: when it says why, the card reads "armed", not presented again unarmed: expected [ …(2) ] to deeply equal []
+   × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 108 ms after the press, before the hub replied: "Answered: Plain files"
+  ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: when it says why, the card reads "armed", not presented again unarmed: expected [ …(2) ] to deeply equal []
+   × undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 the receipt of a plain answer, which the hub can't undo, has no Undo control in the tree 9775ms
+     → ask:01M9F5TWH9CK2RBQ6A92ER616Y ("Which store keeps the release notes?"), answered Plain files on its card, an answer the hub can't undo: its receipt has an Undo control in the tree 1 s after the answer (card-undo); the page reads "answered", "Pick one", "Which store keeps the release notes?", "Answered: Plain files", "Undo", "⌘Z", "Say a change in words", "Your words": expected [ Array(1) ] to deeply equal []
+   × undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 a planted card whose Undo presents a closed ask again (undo-presents-closed-ask) fails, naming the ask 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01M9F5TWH9CK2RBQ6A92ER616Y ("Which store keeps the release notes?"), answered Plain files on its card, an answer the hub can't undo: its receipt has an Undo control in the tree 1 s after the answer (card-undo); the page reads "answered", "Pick one", "Which store keeps the release notes?", "Answered: Plain files", "Undo", "⌘Z", "Say a change in words", "Your words": expected [ Array(1) ] to deeply equal []
+   × shown.test.ts > #1844 AC3 #1844.9a1336bf > #1844.9a1336bf Shown to you: the real app's receipt after an answer and its card after a refused send, at the reference window, judged only by the recorded taste call 15085ms
+     → INCONCLUSIVE: no taste call is recorded in TASTE.json for the pictures in <tmp>/screens-1844-base; this is not a pass
+
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+   FAIL  refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why and is presented again unarmed
+  AssertionError: ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 108 ms after the press, before the hub replied: "Answered: Plain files"
+  ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: when it says why, the card reads "armed", not presented again unarmed: expected [ …(2) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: the card read \"Answered\" 108 ms after the press, before the hub replied: \"Answered: Plain files\"",
+  +   "ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: when it says why, the card reads \"armed\", not presented again unarmed",
+  + ]
+
+   ❯ refused.test.ts:72:43
+       70|   it(`${ID.refused} with the hub refusing the answer, the card never r…
+       71|     const { failures, unsure } = await cleanRun();
+       72|     expect(failures, failures.join('\n')).toEqual([]);
+         |                                           ^
+       73|     if (unsure.length) inconclusive(unsure.join('\n'));
+       74|   }, 300 * MINUTE);
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+   FAIL  refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask
+  AssertionError: the clean run already fails, so the plant can't be told from it: ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 108 ms after the press, before the hub replied: "Answered: Plain files"
+  ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: when it says why, the card reads "armed", not presented again unarmed: expected [ …(2) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: the card read \"Answered\" 108 ms after the press, before the hub replied: \"Answered: Plain files\"",
+  +   "ask:01M9F5T2GMEJZ6D1BF2NNBFDV1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: when it says why, the card reads \"armed\", not presented again unarmed",
+  + ]
+
+   ❯ refused.test.ts:78:127
+       76|   it(`${ID.refused} a planted card that keeps "Answered" after the hub…
+       77|     const before = await cleanRun();
+       78|     expect(before.failures, `the clean run already fails, so the plant…
+         |                                                                                                                               ^
+       79|     const planted = await answerTheHubRefuses(PLANT.keepsAnswered);
+       80|     const caught = planted.failures.filter((f) => f.includes(planted.a…
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+   FAIL  shown.test.ts > #1844 AC3 #1844.9a1336bf > #1844.9a1336bf Shown to you: the real app's receipt after an answer and its card after a refused send, at the reference window, judged only by the recorded taste call
+  AssertionError: INCONCLUSIVE: no taste call is recorded in TASTE.json for the pictures in <tmp>/screens-1844-base; this is not a pass
+   ❯ inconclusive ../1806/helpers.ts:23:60
+       21| export const SUITE = new URL('.', import.meta.url).pathname;
+       22| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       23| export const inconclusive = (why: string): never => expect.fail(`INCON…
+         |                                                            ^
+       24| const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? St…
+       25|
+   ❯ shown.test.ts:73:25
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+   FAIL  undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 the receipt of a plain answer, which the hub can't undo, has no Undo control in the tree
+  AssertionError: ask:01M9F5TWH9CK2RBQ6A92ER616Y ("Which store keeps the release notes?"), answered Plain files on its card, an answer the hub can't undo: its receipt has an Undo control in the tree 1 s after the answer (card-undo); the page reads "answered", "Pick one", "Which store keeps the release notes?", "Answered: Plain files", "Undo", "⌘Z", "Say a change in words", "Your words": expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "ask:01M9F5TWH9CK2RBQ6A92ER616Y (\"Which store keeps the release notes?\"), answered Plain files on its card, an answer the hub can't undo: its receipt has an Undo control in the tree 1 s after the answer (card-undo); the page reads \"answered\", \"Pick one\", \"Which store keeps the release notes?\", \"Answered: Plain files\", \"Undo\", \"⌘Z\", \"Say a change in words\", \"Your words\"",
+  + ]
+
+   ❯ undo.test.ts:55:43
+       53|   it(`${ID.undo} the receipt of a plain answer, which the hub can't un…
+       54|     const { failures } = await cleanRun();
+       55|     expect(failures, failures.join('\n')).toEqual([]);
+         |                                           ^
+       56|   }, 300 * MINUTE);
+       57|
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+   FAIL  undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 a planted card whose Undo presents a closed ask again (undo-presents-closed-ask) fails, naming the ask
+  AssertionError: the clean run already fails, so the plant can't be told from it: ask:01M9F5TWH9CK2RBQ6A92ER616Y ("Which store keeps the release notes?"), answered Plain files on its card, an answer the hub can't undo: its receipt has an Undo control in the tree 1 s after the answer (card-undo); the page reads "answered", "Pick one", "Which store keeps the release notes?", "Answered: Plain files", "Undo", "⌘Z", "Say a change in words", "Your words": expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "ask:01M9F5TWH9CK2RBQ6A92ER616Y (\"Which store keeps the release notes?\"), answered Plain files on its card, an answer the hub can't undo: its receipt has an Undo control in the tree 1 s after the answer (card-undo); the page reads \"answered\", \"Pick one\", \"Which store keeps the release notes?\", \"Answered: Plain files\", \"Undo\", \"⌘Z\", \"Say a change in words\", \"Your words\"",
+  + ]
+
+   ❯ undo.test.ts:60:109
+       58|   it(`${ID.undo} a planted card whose Undo presents a closed ask again…
+       59|     const before = (await cleanRun()).failures;
+       60|     expect(before, `the clean run already fails, so the plant can't be…
+         |                                                                                                             ^
+       61|     const planted = await receiptOfAPlainAnswer(PLANT.undoPresentsClos…
+       62|     const caught = planted.failures.filter((f) => f.includes(planted.a…
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+   Test Files  3 failed (3)
+        Tests  5 failed (5)
+     Start at  21:41:20
+     Duration  52.54s (tests 99%, import 1%)

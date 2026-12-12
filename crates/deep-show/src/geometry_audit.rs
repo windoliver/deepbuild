@@ -1438,6 +1438,7 @@ impl crate::hub::Hub<'_> {
                 if drawn.get("size").is_none() {
                     drawn["size"] = json!([640, 480]);
                 }
+                crate::extruded::turn();
                 for item in drawn["items"]
                     .as_object()
                     .into_iter()

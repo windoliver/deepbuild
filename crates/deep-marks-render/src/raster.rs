@@ -887,10 +887,13 @@ fn driven_weights(doc: &Map<String, Value>) -> Vec<String> {
 /// whole unit, is shaped once and kept in the shaped-run cache, so playing shapes nothing. Once
 /// per document per process.
 pub(crate) fn preshape(req: &Request) {
+    use deep_canvas::gauge::{Gauge, Kept, Place};
     use std::collections::HashSet;
     use std::hash::{Hash, Hasher};
-    use std::sync::{LazyLock, Mutex};
-    static SEEN: LazyLock<Mutex<HashSet<u64>>> = LazyLock::new(Mutex::default);
+    use std::sync::Mutex;
+    static GAUGE: Gauge = Gauge::new("SEEN", Place::Heap, 4_096, 65_536);
+    // cache: entries 4_096, bytes 65_536
+    static SEEN: Mutex<Option<Kept<u64, ()>>> = Mutex::new(None);
     let driven = driven_weights(&req.doc);
     if driven.is_empty() {
         return;
@@ -900,11 +903,19 @@ pub(crate) fn preshape(req: &Request) {
         .unwrap_or_default()
         .hash(&mut h);
     (req.snaps_weight, req.view.theme as u8).hash(&mut h);
-    if !SEEN
-        .lock()
-        .map(|mut s| s.insert(h.finish()))
-        .unwrap_or(false)
-    {
+    let hash = h.finish();
+    let first = {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_with(|| Kept::new(&GAUGE));
+        seen.turn();
+        let first = !seen.touch(&hash);
+        if first {
+            seen.insert(hash, (), 16);
+            seen.evict();
+        }
+        first
+    };
+    if !first {
         return;
     }
     let transport = req.doc.get("transport").cloned().unwrap_or(Value::Null);
@@ -955,6 +966,7 @@ pub(crate) fn preshape(req: &Request) {
 
 thread_local! {
     /// The images this process's `raster` lines decoded, kept from frame to frame.
+    // cache: entries the images of the last frame and the one drawing, bytes 134_217_728
     static KEPT: RefCell<asset::Kept> = RefCell::default();
 }
 
@@ -1493,35 +1505,6 @@ pub fn geometry(
     }
 }
 
-/// Verbs moved by `by` as #373's sub-paths: one per move, its verb names, its points and whether
-/// it closes.
-fn subpaths_of(verbs: &[Verb], by: [f64; 2]) -> Vec<Value> {
-    let m = |p: [f64; 2]| json!([p[0] + by[0], p[1] + by[1]]);
-    let mut paths: Vec<(Vec<&str>, Vec<Value>, bool)> = Vec::new();
-    for v in verbs {
-        if let Verb::Move(_) = v {
-            paths.push((Vec::new(), Vec::new(), false));
-        }
-        let Some((names, points, closed)) = paths.last_mut() else {
-            continue;
-        };
-        let (name, at): (&str, &[[f64; 2]]) = match v {
-            Verb::Move(p) => ("M", std::slice::from_ref(p)),
-            Verb::Line(p) => ("L", std::slice::from_ref(p)),
-            Verb::Quad(a, b) => ("Q", &[*a, *b]),
-            Verb::Cubic(a, b, c) => ("C", &[*a, *b, *c]),
-            Verb::Close => ("Z", &[]),
-        };
-        names.push(name);
-        points.extend(at.iter().map(|p| m(*p)));
-        *closed |= name == "Z";
-    }
-    paths
-        .into_iter()
-        .map(|(names, points, closed)| json!({"closed": closed, "verbs": names, "points": points}))
-        .collect()
-}
-
 /// #160: a `path` line (tests/acceptance/160/README.md, The surface under test): the item's
 /// frames at each time, with its copies, ends, anchors, columns and tessellation digest.
 pub struct PathRequest {
@@ -1563,11 +1546,13 @@ mod crosshair;
 mod glyphs;
 mod path_answer;
 mod pictures;
+mod subpaths;
 mod timing;
 use composite::composite;
 pub use crosshair::crosshair;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
 pub(crate) use pictures::{picture, premultiplied};
+use subpaths::subpaths_of;
 use timing::mix_ms;
 pub use timing::rank_ms;

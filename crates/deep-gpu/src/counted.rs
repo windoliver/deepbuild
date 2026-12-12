@@ -150,6 +150,7 @@ impl CountedView for wgpu::Texture {
     }
 }
 
+// cache: entries one per device alive when the last was made, bytes 16 each
 static DEVICES: Mutex<Vec<(u64, std::sync::Weak<Counts>)>> = Mutex::new(Vec::new());
 
 fn devices() -> std::sync::MutexGuard<'static, Vec<(u64, std::sync::Weak<Counts>)>> {
@@ -229,7 +230,7 @@ fn scoped(_: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
 
 /// Whether the scope around a creation caught an error, the first creation then made again.
 fn popped(scope: Option<wgpu::ErrorScopeGuard>) -> bool {
-    scope.is_some_and(|s| pollster::block_on(s.pop()).is_some())
+    scope.is_some_and(|s| futures::executor::block_on(s.pop()).is_some())
 }
 
 impl Wgpu {

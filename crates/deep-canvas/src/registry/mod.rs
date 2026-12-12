@@ -22,7 +22,7 @@ pub mod fields;
 mod implementation;
 mod known;
 pub mod lists;
-mod operators;
+pub(crate) mod operators;
 pub mod paths;
 mod priced;
 mod report;
@@ -33,6 +33,8 @@ mod shapes;
 mod kind_shape;
 use kind_shape::kind_shape_fault;
 
+mod access;
+use access::{may_depend, may_read};
 mod frames;
 pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
 
@@ -495,8 +497,8 @@ pub struct Operator {
     /// Its own arrays.
     pub writes: Vec<String>,
     pub per: Per,
-    /// The items (or the document) it has a node on; `None` is every item, or the document.
     pub applies: Option<Applies>,
+    pub applies_ids: Option<operators::AppliesIds>,
     /// Its body; an operator without one is a shape only and has no node.
     pub run: Option<Run>,
     /// A stepping operator's step length in flicks: it steps in simulate at every multiple of it.
@@ -542,7 +544,11 @@ pub struct Pass {
     pub shader: &'static str,
     /// The `gpu.step@1` steps it compiles from, each resolved at the seal (#200).
     pub steps: Vec<String>,
+    pub declared: Option<crate::cost::Terms>,
+    pub on: Option<PassOn>,
 }
+
+pub type PassOn = fn(&Value, &Value) -> bool;
 
 /// A document check kind a canvas module registers, which joins the core's in the document
 /// check registry `check.kind.doc@1`: its run over a whole document, on request, and the codes
@@ -612,10 +618,10 @@ pub struct Registrar {
     pub fixtures: Vec<Fixture>,
     /// The codes its check can emit, in the check catalog.
     pub catalog: Vec<CatalogEntry>,
-    /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
+    pub issue_rules: Vec<(String, rules::IssueRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     pub bytes: Vec<(String, Bytes)>,
@@ -944,7 +950,23 @@ impl Registrar {
             kind: String::new(),
             shader: "",
             steps: Vec::new(),
+            declared: None,
+            on: None,
         });
+        self
+    }
+
+    pub fn pass_declares(&mut self, terms: Option<crate::cost::Terms>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.declared = terms;
+        }
+        self
+    }
+
+    pub fn pass_on(&mut self, on: Option<PassOn>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.on = on;
+        }
         self
     }
 
@@ -3199,65 +3221,6 @@ fn declares(modules: &[Module], name: &str, dep: &str) -> bool {
         || modules
             .iter()
             .any(|m| m.manifest.name == name && m.manifest.depends_on.contains_key(dep))
-}
-
-/// Refuses `who` (`operator `o` of `m` reads`, say) reading `read`, an array of `owner`, unless
-/// its module `name` may: a private array is read by its owner alone, a public one through a
-/// declared dependency.
-fn may_read(
-    modules: &[Module],
-    name: &str,
-    who: &str,
-    read: &str,
-    owner: &str,
-    private: bool,
-) -> Result<(), Box<SealError>> {
-    if private && owner != name {
-        let implementation = |n: &str| {
-            modules
-                .iter()
-                .find(|m| m.manifest.name == n)
-                .map(|m| m.manifest.implementation.name.as_str())
-        };
-        let (reader, owned_by) = (implementation(name), implementation(owner));
-        let mut err = SealError::new(
-            "private_read",
-            &[name, owner],
-            &[read],
-            format!(
-                "{who} `{read}`, a private array of `{owner}` ({})",
-                owned_by.unwrap_or(owner)
-            ),
-        );
-        err.implementations = [reader, owned_by]
-            .into_iter()
-            .flatten()
-            .map(str::to_string)
-            .collect();
-        err.implementations.sort();
-        return Err(err);
-    }
-    may_depend(modules, name, who, &format!("`{read}`"), read, owner)
-}
-
-/// Refuses `who` reading `what` of `owner` through `read` unless `name` is `owner` or declares it.
-fn may_depend(
-    modules: &[Module],
-    name: &str,
-    who: &str,
-    what: &str,
-    read: &str,
-    owner: &str,
-) -> Result<(), Box<SealError>> {
-    if owner != name && !declares(modules, name, owner) {
-        return Err(SealError::new(
-            "undeclared_dependency",
-            &[name, owner],
-            &[read],
-            format!("{who} {what} of `{owner}`, which `{name}` does not depend on"),
-        ));
-    }
-    Ok(())
 }
 
 /// The missing optional dependency that owns `name` (an array or table named `<module>.<x>`),

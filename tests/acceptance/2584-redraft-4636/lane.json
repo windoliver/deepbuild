@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the supervisor's long-lived helper: the test stops and kills the supervisor's long-lived helper by its PID, and reruns its first test under a macOS sandbox-exec that refuses to exec lsof anywhere in the process tree" }

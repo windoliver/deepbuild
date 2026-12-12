@@ -99,6 +99,10 @@ pub(crate) fn evidence(dir: &str) -> std::path::PathBuf {
         let (head, tail) = (sha.get(..2)?, sha.get(2..)?);
         std::fs::read_to_string(held.join(head).join(tail)).ok()
     }));
+    let held = root.clone();
+    deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+        crate::evidence::read(&held, sha)
+    }));
     root
 }
 
@@ -384,9 +388,12 @@ impl Hub<'_> {
         let sizes = self.asset_sizes(doc);
         let sealed = &self.startup.sealed;
         let checked = deep_canvas::document::check_sized(doc, sealed, &self.packs, &sizes);
-        let pixels_alone = (self.scenario.planted == Some(Planted::PricesPixelsAlone))
-            .then(|| sealed.costs.pixels_alone());
-        let costs = pixels_alone.as_ref().unwrap_or(&sealed.costs);
+        let planted = match self.scenario.planted {
+            Some(Planted::PricesPixelsAlone) => Some(sealed.costs.pixels_alone()),
+            Some(Planted::ChargesEveryPass) => Some(sealed.costs.every_pass_charged()),
+            _ => None,
+        };
+        let costs = planted.as_ref().unwrap_or(&sealed.costs);
         let e = deep_canvas::cost::estimate_sized(&checked.lowered, sealed, costs, &sizes);
         let kinds = checked.lowered.get("items");
         let share = |part: f64, total: f64| if total > 0.0 { part / total } else { 0.0 };

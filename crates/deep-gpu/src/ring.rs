@@ -47,11 +47,20 @@ struct Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     /// A render began in the slot.
-    Drawn { frame: u64, slot: usize },
+    Drawn {
+        frame: u64,
+        slot: usize,
+    },
     /// The GPU signalled the slot's render done (its `gpu_done` fence).
-    GpuDone { frame: u64, slot: usize },
+    GpuDone {
+        frame: u64,
+        slot: usize,
+    },
     /// The UI thread latched the slot for the window.
-    Shown { frame: u64, slot: usize },
+    Shown {
+        frame: u64,
+        slot: usize,
+    },
     /// A GPUI frame command buffer that samples the slot, holding `frame`, was committed.
     Sampled {
         frame: u64,
@@ -59,14 +68,27 @@ pub enum Mark {
         buffer: u64,
     },
     /// That command buffer completed, after `gpu_ns` on the GPU.
-    Completed { buffer: u64, gpu_ns: u64 },
+    Completed {
+        buffer: u64,
+        gpu_ns: u64,
+    },
     /// The slot was released (its `released` fence) and is free again.
-    Released { slot: usize },
+    Released {
+        slot: usize,
+    },
     /// A ready slot was passed over for a newer one and freed without being shown.
-    Dropped { frame: u64, slot: usize },
+    Dropped {
+        frame: u64,
+        slot: usize,
+    },
     /// No slot was free, so the frame was skipped.
-    Skipped { frame: u64 },
-    Abandoned { frame: u64, slot: usize },
+    Skipped {
+        frame: u64,
+    },
+    Abandoned {
+        frame: u64,
+        slot: usize,
+    },
 }
 
 pub struct Ring {

@@ -138,6 +138,17 @@ impl Frames2 {
         }
     }
 
+    pub fn sheet_rgba(
+        &mut self,
+        device: &Device,
+        page: &Page,
+        size: [u32; 2],
+    ) -> Result<Option<Vec<u8>>, (&'static str, String)> {
+        let sheet = self.groups.sheet(device, page, size);
+        let sheet = sheet.map_err(|e| ("not_drawn", e.to_string()))?;
+        Ok(sheet.map(|(image, _)| image.into_raw()))
+    }
+
     /// The frame of `doc` at `t`, whose `items` are evaluated there, in the look's `palette` and
     /// `ty` on `page`: opaque RGBA rows top-down, as `film2d` captures it.
     #[allow(clippy::too_many_arguments)]

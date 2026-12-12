@@ -739,7 +739,7 @@ impl Hub<'_> {
             // A 2D film with shots: each side through its own camera and look, blended (#239).
             let (rgba, _, size) = match &sides {
                 Some(sides) => self.film_rgba(&drawing, None, sides, doc, (true, None)),
-                None => self.canonical_rgba(&drawing, None, true),
+                None => self.canonical_rgba(&drawing, doc, None, true),
             }
             .map_err(|u| u.code.to_string())?;
             (rgba, size)

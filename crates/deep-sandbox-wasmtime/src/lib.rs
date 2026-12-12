@@ -151,7 +151,7 @@ fn config(faults: Faults, pooled: bool) -> Config {
         .consume_fuel(faults.wasmtime_fuel)
         .epoch_interruption(true)
         .max_wasm_stack(NATIVE_STACK)
-        .wasm_simd(false)
+        .wasm_simd(true)
         .wasm_relaxed_simd(false)
         .wasm_tail_call(false)
         .wasm_multi_memory(false)
@@ -177,6 +177,7 @@ fn config(faults: Faults, pooled: bool) -> Config {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn shared_engine(faults: Faults, pooled: bool) -> Result<Engine, String> {
+    // fixed: four shared engines, one per fuel and pooling choice, made on first use
     static ENGINES: [OnceLock<Result<Engine, String>>; 4] = [const { OnceLock::new() }; 4];
     ENGINES[usize::from(faults.wasmtime_fuel) * 2 + usize::from(pooled)]
         .get_or_init(|| Engine::new(&config(faults, pooled)).map_err(|e| e.to_string()))

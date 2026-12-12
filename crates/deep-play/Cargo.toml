@@ -54,3 +54,19 @@ path = "../../tests/acceptance/4399/from_json.rs"
 [[test]]
 name = "acceptance_4399_seek"
 path = "../../tests/acceptance/4399/seek.rs"
+
+[[test]]
+name = "acceptance_4399_redraft_a_subnormal"
+path = "../../tests/acceptance/4399-redraft-a/subnormal.rs"
+
+[[test]]
+name = "acceptance_4399_redraft_a_from_json"
+path = "../../tests/acceptance/4399-redraft-a/from_json.rs"
+
+[[test]]
+name = "acceptance_4399_redraft_b_subnormal"
+path = "../../tests/acceptance/4399-redraft-b/subnormal.rs"
+
+[[test]]
+name = "acceptance_4399_redraft_b_from_json"
+path = "../../tests/acceptance/4399-redraft-b/from_json.rs"

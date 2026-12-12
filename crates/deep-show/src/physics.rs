@@ -217,6 +217,7 @@ pub(crate) fn poses_at(
     Ok(out)
 }
 
+// fixed: the module --register-first names, set at start
 static REGISTER_FIRST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 pub(crate) fn register_first(args: &[String]) -> Vec<String> {
@@ -662,13 +663,21 @@ impl Hub<'_> {
     /// them (programs not yet inlined), kept by the form's hash so each played form of a page's
     /// listing bakes once however many times its rest, key and frame ask.
     pub(crate) fn baked_once(&self, form: &Value) -> Option<Value> {
+        use deep_canvas::gauge::{Gauge, Kept, Place};
         use std::cell::RefCell;
-        use std::collections::HashMap;
+        static GAUGE: Gauge = Gauge::new("BAKED", Place::Heap, 64, 67_108_864);
         thread_local! {
-            static BAKED: RefCell<HashMap<String, Option<Value>>> = RefCell::new(HashMap::new());
+            // cache: entries 64, bytes 67_108_864
+            static BAKED: RefCell<Kept<String, Option<Value>>> = RefCell::new(Kept::new(&GAUGE));
         }
-        let key = deep_canvas::canon::sha256_hex(form.to_string().as_bytes());
-        if let Some(hit) = BAKED.with(|b| b.borrow().get(&key).cloned()) {
+        let text = form.to_string();
+        let key = deep_canvas::canon::sha256_hex(text.as_bytes());
+        let hit = BAKED.with(|b| {
+            let mut b = b.borrow_mut();
+            b.turn();
+            b.get(&key).cloned()
+        });
+        if let Some(hit) = hit {
             return hit;
         }
         let mut out = form.clone();
@@ -677,7 +686,12 @@ impl Hub<'_> {
             .inline_occurrences(&mut out, &track)
             .is_ok()
             .then_some(out);
-        BAKED.with(|b| b.borrow_mut().insert(key, baked.clone()));
+        let bytes = baked.as_ref().map_or(0, |b| b.to_string().len()) + key.len();
+        BAKED.with(|b| {
+            let mut b = b.borrow_mut();
+            b.insert(key, baked.clone(), bytes as u64);
+            b.evict();
+        });
         baked
     }
 

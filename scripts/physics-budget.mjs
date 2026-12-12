@@ -10,7 +10,7 @@
 // (#1921: or `"scene"` with `"world"` the ID of a world it lists, which every deep-physics call takes as given).
 // #2317: with `"before"`, the path of another release deep-physics, as the merge base's, the app host times the same
 // world on it too, run for run beside its own, and lists each run's step p50 and p95 on both as `before` and `after`,
-// so what a change costs is read from one report; the verdict is still judged on this checkout's runs alone.
+// so what a change costs is read from one report; without it `after` alone (#4232); the verdict is this checkout's.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -103,7 +103,7 @@ function timeApp() {
     }
   }
   const host = judged('app', triple, 'native', timed);
-  return before === undefined ? host : { ...host, before: spread(earlier), after: spread(timed) };
+  return before === undefined ? { ...host, after: spread(timed) } : { ...host, before: spread(earlier), after: spread(timed) };
 }
 
 // The page: the release wasm32 build, stepped one exported call at a time and timed on the page's clock; the server

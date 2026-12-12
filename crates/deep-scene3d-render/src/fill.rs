@@ -106,15 +106,14 @@ const FRAME_NS_PER_PX: f64 = 0.52;
 const LIGHT_NS_PER_PX: f64 = 0.09;
 const SCORING_NS_PER_LIGHT: f64 = 160.0;
 
-/// The lights' own pass's terms: a cell, and a light a cell lists. The night city's cells list
-/// 6,200 lights and its pass takes 0.073 ms; with its ranges 8 times as long they list 257,000
-/// and it takes 0.84 ms.
-const CELL_NS: f64 = 16.0;
+/// The lights' own pass's terms: a light a cell lists, over its cells' fixed walk. The night
+/// city's cells list 6,200 lights and its pass takes 0.073 ms; with its ranges 8 times as long
+/// they list 257,000 and it takes 0.84 ms.
 const LISTED_NS: f64 = 3.0;
 
 /// What the lights' pass's declared cost prices a run that lists `walked` lights at, ms.
 pub fn pass_ms(walked: usize) -> f64 {
-    (CELL_NS * CELLS as f64 + LISTED_NS * walked as f64) / 1e6
+    (deep_canvas_scene3d::passes::LIGHT_CLUSTERS.ns_per_pass + LISTED_NS * walked as f64) / 1e6
 }
 
 /// The cost model's estimate of a frame that shades fill lights, drawn at `px` pixels, whose

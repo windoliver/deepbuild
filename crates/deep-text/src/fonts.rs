@@ -1,9 +1,9 @@
 //! The bundled fonts: the only fonts the canvas's text ever uses, on every platform. Each role
 //! names one family; the shaper picks the face by weight. Issue #417 adds the faces a look names
 //! beside Inter and JetBrains Mono: a math face (STIX Two Math), a handwriting face (Caveat) and the
-//! fallback faces for Han (Noto Sans SC), Arabic (Noto Sans Arabic) and emoji (Noto Emoji). Every
-//! face ships under the SIL Open Font License, its text beside it (fonts/LICENSE-*.txt), and its
-//! own embedding bits allow embedding (Look `look@1`: `fonts`).
+//! Noto fallback faces for Han, Arabic and emoji, then (#1496) Hangul, Hebrew, Devanagari, Bengali,
+//! Tamil, Telugu and Thai. Every face ships under the SIL Open Font License, its text beside it
+//! (fonts/LICENSE-*.txt), and its own embedding bits allow embedding (Look `look@1`: `fonts`).
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -113,7 +113,7 @@ impl Loader {
     }
 }
 
-// cache: entries 9, bytes 14_159_784
+// cache: entries 16, bytes 19_564_932
 static LOADER: Mutex<Loader> = Mutex::new(Loader {
     read: None,
     planted: Planted {
@@ -168,6 +168,7 @@ pub fn provide(file: &str, bytes: Vec<u8>) {
     };
     let mut held = loader();
     if !matches!(held.slots[at], Slot::Verified(_)) {
+        // fixed: each bundled face the web player provides, once
         held.slots[at] = Slot::Verified(Box::leak(bytes.into_boxed_slice()));
     }
 }
@@ -197,8 +198,36 @@ pub const LICENSES: &[(&str, &str)] = &[
         include_str!("../fonts/LICENSE-NotoSansArabic.txt"),
     ),
     (
+        "LICENSE-NotoSansBengali.txt",
+        include_str!("../fonts/LICENSE-NotoSansBengali.txt"),
+    ),
+    (
+        "LICENSE-NotoSansDevanagari.txt",
+        include_str!("../fonts/LICENSE-NotoSansDevanagari.txt"),
+    ),
+    (
+        "LICENSE-NotoSansHebrew.txt",
+        include_str!("../fonts/LICENSE-NotoSansHebrew.txt"),
+    ),
+    (
+        "LICENSE-NotoSansKR.txt",
+        include_str!("../fonts/LICENSE-NotoSansKR.txt"),
+    ),
+    (
         "LICENSE-NotoSansSC.txt",
         include_str!("../fonts/LICENSE-NotoSansSC.txt"),
+    ),
+    (
+        "LICENSE-NotoSansTamil.txt",
+        include_str!("../fonts/LICENSE-NotoSansTamil.txt"),
+    ),
+    (
+        "LICENSE-NotoSansTelugu.txt",
+        include_str!("../fonts/LICENSE-NotoSansTelugu.txt"),
+    ),
+    (
+        "LICENSE-NotoSansThai.txt",
+        include_str!("../fonts/LICENSE-NotoSansThai.txt"),
     ),
     (
         "LICENSE-STIXTwoMath.txt",
@@ -249,7 +278,7 @@ impl Face {
 }
 
 /// Every bundled face, in the order they register.
-// cache: entries 9, bytes 14_159_784
+// cache: entries 16, bytes 19_564_932
 pub static FACES: &[Face] = &[
     Face {
         family: "Inter",
@@ -323,6 +352,75 @@ pub static FACES: &[Face] = &[
         license_file: "LICENSE-NotoEmoji.txt",
         sha256: "de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551",
     },
+    Face {
+        family: "Noto Sans KR",
+        weight: 400,
+        file: "NotoSansKR-Regular.otf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansKR.txt",
+        sha256: "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68",
+    },
+    Face {
+        family: "Noto Sans Hebrew",
+        weight: 400,
+        file: "NotoSansHebrew-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansHebrew.txt",
+        sha256: "cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee",
+    },
+    Face {
+        family: "Noto Sans Devanagari",
+        weight: 400,
+        file: "NotoSansDevanagari-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansDevanagari.txt",
+        sha256: "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313",
+    },
+    Face {
+        family: "Noto Sans Bengali",
+        weight: 400,
+        file: "NotoSansBengali-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansBengali.txt",
+        sha256: "b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193",
+    },
+    Face {
+        family: "Noto Sans Tamil",
+        weight: 400,
+        file: "NotoSansTamil-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansTamil.txt",
+        sha256: "3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9",
+    },
+    Face {
+        family: "Noto Sans Telugu",
+        weight: 400,
+        file: "NotoSansTelugu-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansTelugu.txt",
+        sha256: "b274780b69d1d23fe84b55e809a152cb2ac5306d33864b1f87622f6971871aae",
+    },
+    Face {
+        family: "Noto Sans Thai",
+        weight: 400,
+        file: "NotoSansThai-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-NotoSansThai.txt",
+        sha256: "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44",
+    },
+];
+
+pub const SHIPPED_FALLBACK: &[&str] = &[
+    "Noto Sans SC",
+    "Noto Sans Arabic",
+    "Noto Emoji",
+    "Noto Sans KR",
+    "Noto Sans Hebrew",
+    "Noto Sans Devanagari",
+    "Noto Sans Bengali",
+    "Noto Sans Tamil",
+    "Noto Sans Telugu",
+    "Noto Sans Thai",
 ];
 
 /// #496's planted snapping build: the weight nearest `weight` among `family`'s static faces, the
@@ -390,15 +488,24 @@ mod tests {
             "NotoSansSC-Regular.otf" => include_bytes!("../fonts/NotoSansSC-Regular.otf"),
             "NotoSansArabic-Regular.ttf" => include_bytes!("../fonts/NotoSansArabic-Regular.ttf"),
             "NotoEmoji-Regular.ttf" => include_bytes!("../fonts/NotoEmoji-Regular.ttf"),
+            "NotoSansKR-Regular.otf" => include_bytes!("../fonts/NotoSansKR-Regular.otf"),
+            "NotoSansHebrew-Regular.ttf" => include_bytes!("../fonts/NotoSansHebrew-Regular.ttf"),
+            "NotoSansDevanagari-Regular.ttf" => {
+                include_bytes!("../fonts/NotoSansDevanagari-Regular.ttf")
+            }
+            "NotoSansBengali-Regular.ttf" => include_bytes!("../fonts/NotoSansBengali-Regular.ttf"),
+            "NotoSansTamil-Regular.ttf" => include_bytes!("../fonts/NotoSansTamil-Regular.ttf"),
+            "NotoSansTelugu-Regular.ttf" => include_bytes!("../fonts/NotoSansTelugu-Regular.ttf"),
+            "NotoSansThai-Regular.ttf" => include_bytes!("../fonts/NotoSansThai-Regular.ttf"),
             _ => return None,
         })
     }
 
     #[test]
-    fn the_faces_are_the_nine_files_their_declared_bound_counts_each_verified_by_its_digest() {
+    fn the_faces_are_the_sixteen_files_their_declared_bound_counts_each_verified_by_its_digest() {
         super::set_reader(checkout, || 0.);
         let bytes: Option<usize> = super::FACES.iter().map(|f| Some(f.bytes()?.len())).sum();
-        assert_eq!((super::FACES.len(), bytes), (9, Some(14_159_784)));
+        assert_eq!((super::FACES.len(), bytes), (16, Some(19_564_932)));
         assert_eq!(super::take_refused(), Vec::<&str>::new());
     }
 

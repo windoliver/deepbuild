@@ -848,7 +848,7 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
                 e["migrations"] = json!(migrations);
             }
         }
-        out.push(KindRow { entry: e, example });
+        out.push(KindRow::of(&name, e, example));
     };
     for entry in registry.entries() {
         let full = entry.full_name();

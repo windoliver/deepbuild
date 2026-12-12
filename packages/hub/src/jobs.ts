@@ -626,13 +626,13 @@ export class Jobs {
     const read = base64Of(bytes);
     const readings: Record<string, number> = {};
     for (const check of held.descriptor.output_checks) {
-      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read } } as CheckSpec;
+      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
+      Object.assign(readings, ran.readings);
       if (ran.outcome !== 'passed') {
         const why = ran.failures.map((f) => f.message).join('; ');
-        return { status: 'failed', check, outcome: ran.outcome, reason: `${tool}'s output fails ${kind}'s output check ${check} (${ran.outcome}${why ? `: ${why}` : ''}); nothing was kept, so no item can name it`, receipt: receipt(pinned.build, 'miss') };
+        return { status: 'failed', check, outcome: ran.outcome, reason: `${tool}'s output fails ${kind}'s output check ${check} (${ran.outcome}${why ? `: ${why}` : ''}); nothing was kept, so no item can name it`, receipt: { ...readings, ...receipt(pinned.build, 'miss') } };
       }
-      Object.assign(readings, ran.readings);
     }
     const tables = held.descriptor.schema.tables;
     let record: unknown;

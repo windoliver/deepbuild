@@ -201,9 +201,6 @@ const LOOK = join(root, 'tests', 'acceptance', '379', 'fixtures', 'look.json');
 // Bytes per pixel from the passes' formats: the linear, object-ID and depth targets, and three BGRA slots.
 const PASS_BYTES = { 'scene3d.geometry': 16, 'scene3d.output': 12 };
 const PASS_RW_BYTES = { 'scene3d.geometry': 20, 'scene3d.output': 12 };
-// Passes the bench doesn't time, which keep their declared terms (#200): the shadow map, which its scenes don't cast,
-// and the object-ID writes, which run and are timed inside scene3d.geometry, whose bytes count the object-ID target.
-const DECLARED_ONLY = ['scene3d.shadow', 'scene3d.object_id'];
 
 /** `deep-gpu run` with one live call per entry of `calls`, each over its own documents: the replies. */
 function liveCalls(dir, calls) {
@@ -277,7 +274,7 @@ workloads.costs = () => {
     if (!measured?.terms || !measured.build?.profile) throw Error(`deep-show costs answered ${JSON.stringify(answer).slice(0, 1500)}`);
     Object.assign(terms, measured.terms);
     for (const [pass, bytes] of Object.entries({ ...PASS_BYTES, ...EFFECT_BYTES })) terms[pass] = { ...(declared.terms[pass] ?? {}), bytes_per_px: bytes };
-    for (const pass of DECLARED_ONLY) if (declared.terms[pass]) terms[pass] = declared.terms[pass];
+    for (const [pass, term] of Object.entries(declared.terms)) if (term.source === 'declared') terms[pass] = term;
   }
   const refused = [];
   const readings = {};
@@ -317,6 +314,7 @@ workloads.costs = () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+  for (const term of Object.values(terms)) term.source ??= 'measured';
   const report = { fingerprint: machine, build: measured.build, terms, refused, readings, caches: measured.caches, declared: declared.terms, declaredFingerprint: declared.fingerprint };
   if (write) {
     if (passesOnly) throw Error('--write takes every term: run the bench without --passes-only');

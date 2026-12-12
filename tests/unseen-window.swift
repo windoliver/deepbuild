@@ -20,7 +20,9 @@ func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
 func words(_ element: AXUIElement, _ name: String) -> String { attribute(element, name) as? String ?? "" }
 func nodes(_ element: AXUIElement, _ depth: Int) -> [[String: String]] {
   let title = words(element, kAXTitleAttribute)
-  let own = ["identifier": words(element, kAXIdentifierAttribute), "label": title.isEmpty ? words(element, kAXDescriptionAttribute) : title]
+  let description = words(element, kAXDescriptionAttribute)
+  let label = !title.isEmpty ? title : !description.isEmpty ? description : words(element, kAXValueAttribute)
+  let own = ["identifier": words(element, kAXIdentifierAttribute), "label": label]
   let children = depth > 40 ? [] : attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
   return [own] + children.flatMap { nodes($0, depth + 1) }
 }

@@ -269,10 +269,12 @@ pub struct Device {
 /// adapter's limits its setup asserts as soon as a pass draws indirect (#1903's 4,000 items).
 fn noop(desc: &wgpu::DeviceDescriptor<'_>) -> (wgpu::Device, wgpu::Queue) {
     let (instance, _) = seam::instance(wgpu::Backends::NOOP);
-    let adapter =
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-            .expect("the noop backend has an adapter");
-    pollster::block_on(adapter.request_device(desc)).expect("the noop adapter opens a device")
+    let adapter = futures::executor::block_on(
+        instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
+    )
+    .expect("the noop backend has an adapter");
+    futures::executor::block_on(adapter.request_device(desc))
+        .expect("the noop adapter opens a device")
 }
 
 impl Device {
@@ -297,7 +299,7 @@ impl Device {
                 // A storage binding as large as the adapter holds: the per-pixel resolve's lists
                 // grow up to the class's GPU memory (#424).
                 let limits = adapter.limits();
-                pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                     label: Some("deep-gpu"),
                     required_features: features,
                     required_limits: wgpu::Limits {
@@ -439,7 +441,23 @@ impl Device {
 }
 
 #[cfg(test)]
-pub(crate) fn open_gpu_or_blocked() -> Arc<Gpu> {
-    Gpu::open(Backend::Gpu)
-        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"))
+pub(crate) struct GpuAlone {
+    gpu: Arc<Gpu>,
+    _alone: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+impl GpuAlone {
+    pub(crate) fn device(&self) -> Arc<Device> {
+        self.gpu.device()
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn open_gpu_or_blocked() -> GpuAlone {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let gpu = Gpu::open(Backend::Gpu)
+        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"));
+    GpuAlone { gpu, _alone: alone }
 }

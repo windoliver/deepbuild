@@ -92,6 +92,7 @@ impl Session {
 }
 
 fn held() -> Result<&'static Sealed, Reason> {
+    // fixed: the sealed module registry, built on first use
     static HELD: OnceLock<Result<Sealed, String>> = OnceLock::new();
     let sealed = HELD.get_or_init(|| {
         let modules = [
@@ -117,6 +118,7 @@ fn held() -> Result<&'static Sealed, Reason> {
 }
 
 /// The app's one device for its GPU-layer views (GPU surface: `device: one per app`), opened with the first 3D layer.
+// fixed: the app's one GPU device or why it failed to open, opened with the first 3D layer
 static GPU: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -571,7 +573,7 @@ fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTreeSet<Strin
     let slots = templates.flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default());
     slots
         .filter_map(|part| match part {
-            deep_canvas::template::Part::Slot(s) => s
+            deep_canvas::template::Part::Slot(s, _) => s
                 .strip_prefix("assemblies/")?
                 .split('/')
                 .next()

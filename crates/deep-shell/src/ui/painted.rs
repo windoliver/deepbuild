@@ -7,6 +7,7 @@ use super::element::GlobalElementId;
 use super::geometry::{Bounds, Pixels};
 
 thread_local! {
+    // cache: entries the elements painted since the last take while paints are noted, bytes an id and bounds each
     static PAINTED: RefCell<Option<Vec<Painted>>> = const { RefCell::new(None) };
 }
 

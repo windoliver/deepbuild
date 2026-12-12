@@ -5,6 +5,7 @@ use std::time::Instant;
 use serde_json::{json, Map, Value};
 
 use deep_text::cache::{self, Planted};
+use deep_text::fonts::SHIPPED_FALLBACK;
 use deep_text::{face_of, unicode, Align, Columns, Dir, Flow, Role, Shaper, Spec, FACES};
 
 fn bad_input() -> Value {
@@ -131,7 +132,14 @@ fn read_spec(input: &Map<String, Value>) -> Result<(Spec<'_>, Option<f32>, Optio
 
 fn fit_line(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
     let (spec, height, widest) = match read_spec(input) {
-        Ok(read) => read,
+        Ok((spec, height, widest)) => (
+            Spec {
+                fallback: SHIPPED_FALLBACK,
+                ..spec
+            },
+            height,
+            widest,
+        ),
         Err(refusal) => return refusal,
     };
     let vertical = matches!(spec.flow, Flow::Vertical(_));

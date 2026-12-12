@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { bones, coverage, hulls } from './check/mesh.mjs';
 import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
+import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
+import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
 
 const PARAMS = {
@@ -42,7 +44,7 @@ const FIXTURE_LINEAGE = JSON.stringify({
   rows: { north: { sites: ['n1', 'n2'] }, south: { sites: ['s1'] } },
 });
 
-interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]> } }
+interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]>; plant?: string } }
 const bytes = (v: unknown): Buffer => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
 
 const MESH = { mesh: { media: 'model/gltf-binary' } };
@@ -201,26 +203,39 @@ const LIGHT = object({
 }, ['probe', 'rays', 'bounces', 'seed']);
 
 const all = (v: unknown): Buffer[] => (Array.isArray(v) ? v : [v]).map((x) => Buffer.from(String(x ?? ''), 'base64'));
+type Mesh = [string, Buffer, boolean?];
+const shading = (kind: string, inputs: (s: Spec) => Mesh[], outputs: (s: Spec) => Mesh[]) => meshCheck(`${kind}.shading`, (_p, s) => held(kind, inputs(s), outputs(s), s.job?.plant));
+const theMesh = (s: Spec): Mesh[] => [['mesh', bytes(s.job?.inputs?.mesh)]];
 
 async function modelingJobs(deep: any): Promise<void> {
-  await deep.registerCheck('boolean.result', meshCheck('boolean.result', (p, s) => booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh)).found));
+  await deep.registerCheck('boolean.shading', shading('boolean', (s) => [['base', bytes(s.job?.inputs?.base)], ...all(s.job?.inputs?.with).map((b, i): Mesh => [`with[${i}]`, b])], (s) => [['mesh', bytes(s.outputs?.mesh)]]));
+  await deep.registerCheck('remesh.shading', shading('remesh', theMesh, (s) => [['mesh', bytes(s.outputs?.mesh)]]));
+  await deep.registerCheck('fracture.shading', shading('fracture', theMesh, (s) => [['pieces', bytes(s.outputs?.pieces), true], ['source', bytes(s.outputs?.source)]]));
+  await deep.registerCheck('boolean.result', meshCheck('boolean.result', (p, s) => {
+    const solid = booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh));
+    return { found: solid.found, readings: { 'boolean.tested': solid.tested, 'boolean.disagreed': solid.disagreed } };
+  }));
   await deep.registerCheck('remesh.quad_ratio', meshCheck('remesh.quad_ratio', (p, s) => remeshQuads(p, bytes(s.outputs?.mesh))));
   await deep.registerCheck('remesh.error', meshCheck('remesh.error', (p, s) => remeshError(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.mesh))));
   await deep.registerCheck('fracture.hulls', meshCheck('fracture.hulls', (p, s) => fractureHolds(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.fracture), bytes(s.outputs?.source))));
   const simple = (name: string, params: Record<string, unknown>, input: Record<string, string | { base64: string }>) => [{ name, params, inputs: input, expect: {} }];
   const kinds = [
-    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.result'],
-      fixtures: [{ name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } }] },
-    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.quad_ratio', 'remesh.error'],
+    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.shading', 'boolean.result'],
+      toolParams: { ...BOOLEAN, properties: { ...BOOLEAN.properties, solver: { enum: ['manifold'], default: 'manifold' } } },
+      fixtures: [
+        { name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } },
+        { name: 'block-slot-exact', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }], solver: 'exact' }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: {} },
+      ] },
+    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error'],
       fixtures: simple('block-quad', { mode: 'quad', faces: 96 }, { mesh: fixture('block.glb') }) },
-    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.hulls'],
+    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
       fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },
     { kind: 'light', tool: 'deep-light@1.1.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
       fixtures: simple('block-2', { probe: 'probe', rays: 8, bounces: 1, seed: 1 }, { scene: fixture('block.glb'), probe: expected('block.probe.json') }) },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
-    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'mesh', entry: k.entry }, qualification: { same_bytes: true } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: 'toolParams' in k ? k.toolParams : k.params, run: { dir: 'mesh', entry: k.entry }, qualification: { same_bytes: true } });
   }
   await deep.registerJob('simulate', { schema: { params: SIMULATE, inputs: { from: GLB } }, outputs: { sequence: GLB }, key: ['tool', 'params', 'inputs'], output_checks: [],
     qualification: { fixtures: simple('block-cloth', { engine: 'ours', sim: 'cloth', span: 1, frame_rate: 24, seed: 1 }, { from: fixture('block.glb') }) } });
@@ -323,11 +338,11 @@ const CONVERT_FIXTURES = [
   { name: 'lwo3-panel', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('panel-lwo3.lwo') }, expect: {} },
 ];
 
-interface Imported { file?: string; report?: string; log?: string; failed?: string }
+interface Imported { file?: string; report?: string; log?: string; failed?: string; expect?: { dropped?: number } }
 function imports(spec: Spec & { imports?: Imported[] }): string[] {
   if (Array.isArray(spec.imports)) {
     if (!spec.imports.length) return ['asset.import: the check names no file to import'];
-    return spec.imports.flatMap((i) => (i.failed ? [i.failed] : importHolds(bytes(i.file), bytes(i.report), bytes(i.log))));
+    return spec.imports.flatMap((i) => (i.failed ? [i.failed] : importHolds(bytes(i.file), bytes(i.report), bytes(i.log), i.expect)));
   }
   if (!spec.outputs?.report) return ['asset.import: no import ran, so nothing was parsed'];
   return importHolds(bytes(spec.job?.inputs?.file), bytes(spec.outputs.report), bytes(spec.outputs.log));
@@ -357,6 +372,37 @@ async function outsideJobs(deep: any): Promise<void> {
   await deep.registerJob('import.headless', { ...runner, schema: { params: object({}, []), inputs: { file: GLB } }, outputs: { report: JSON_FILE, log: { media: 'text/plain' } }, output_checks: ['asset.import'] });
 }
 
+const ERODE = object({
+  fluvial: { 'x-opaque': 'the fluvial stage {k, m = 0.5, uplift = 0, dt, steps, tolerance}, or none to skip it; the tool refuses a wrong field by name' },
+  thermal: { 'x-opaque': 'the thermal stage {talus = 35, rate = 0.5, steps, tolerance}, or none to skip it; the tool refuses a wrong field by name' },
+  droplets: { 'x-opaque': 'the droplet stage {count ≤ 4,000,000, seed, capacity = 4, erode = 0.3, deposit = 0.3, evaporate = 0.01, radius = 3}, or none to skip it; the tool refuses a wrong field by name' },
+  outlets: { 'x-opaque': 'edges, the default, or a list of [column, row] outlet cells' },
+  order: { type: 'array', items: { type: 'string', enum: ['fluvial', 'thermal', 'droplets'] }, default: ['fluvial', 'thermal', 'droplets'] },
+  range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+  spacing: { type: 'number', exclusiveMinimum: 0 },
+}, []);
+const RIDGE = { kind: 'plate@1', params: { terrain: { height: '20 - 0.5 * (abs(position.x) + abs(position.z)) + 2 * abs(position.x / 4 - floor(position.x / 4) - 0.5)', size: [16, 16], spacing: 1 } } };
+const GREY16 = { media: 'image/png' };
+
+async function erodeJob(deep: any): Promise<void> {
+  const from = (s: Spec) => bytes(s.job?.inputs?.from);
+  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))));
+  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))));
+  await deep.registerJob('erode', {
+    schema: { params: ERODE, inputs: { from: {} } },
+    outputs: { height: GREY16, flow: GREY16, deposit: GREY16, receipt: JSON_FILE, 'height.f64': { media: 'application/octet-stream' }, drainage: JSON_FILE },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: ['erode.volume', 'erode.drainage'],
+    qualification: { fixtures: [{
+      name: 'ridge-16',
+      params: { fluvial: { k: 1e-4, dt: 1000, uplift: 0.0005, steps: 4 }, thermal: { steps: 4 }, droplets: { count: 64, seed: 969 } },
+      inputs: { from: JSON.stringify(RIDGE) },
+      expect: { receipt: expected('ridge-16.erode.json') },
+    }] },
+  });
+  await deep.registerJobTool('erode', { tool: 'deep-erode@1.0.0', params: ERODE, run: { dir: 'erode', entry: 'run-erode.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+}
+
 export default async function (deep: any): Promise<void> {
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
@@ -380,6 +426,7 @@ export default async function (deep: any): Promise<void> {
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
     output_checks: ['data.derived'],
+    delta: { table: 'changed_rows' },
     qualification: {
       fixtures: [{
         name: 'sites-by-region',
@@ -403,4 +450,5 @@ export default async function (deep: any): Promise<void> {
   await modelingJobs(deep);
   await cadJob(deep);
   await outsideJobs(deep);
+  await erodeJob(deep);
 }

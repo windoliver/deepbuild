@@ -12,6 +12,8 @@ import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
+import { keepRunsAsYouOut } from '@deepbuild/supervisor';
+import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
 import { Conn, type Role } from './connection.js';
@@ -44,8 +46,10 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
+import { noticed, versionRefusal } from './line-replies.js';
 import { disk, testVfs } from './vfs.js';
 import { endPromotion, type Notice, settlePromotion, versionsOf } from './promotion.js';
 import { restoreShippedEntries, writeHookTables, writeRules } from './guards.js';
@@ -86,7 +90,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['staged.undo', ['app', 'cli']],
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
-  ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['box.read', ['app']], ['mcp.exec', ['cli']],
+  ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.subscribe', ['app']], ['terminal.subscribe', ['app']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['box.read', ['app']], ['mcp.exec', ['cli']],
   ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['card.used', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
@@ -173,17 +177,8 @@ type Obj = Record<string, unknown>;
  * The connection as one call of a deprecated method sees it: its reply line carries the notice beside its result.
  * Every other property reads and writes through to the connection itself.
  */
-function noticed<C extends object>(conn: C & { write(value: Obj): void }, id: unknown, notice: DeprecatedNotice): C {
-  const write = (value: Obj): void => conn.write(value.id === id && 'result' in value ? { ...value, deprecated: notice } : value);
-  return new Proxy(conn, {
-    get: (target, key) => (key === 'write' ? write : Reflect.get(target, key, target)),
-    set: (target, key, value) => Reflect.set(target, key, value, target),
-  });
-}
 /** A file's identity, size and times, so a change is read once, one to its mode alone included; 'none' while it is missing. */
 const fileKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return 'none'; } };
-const versionRefusal = (value: Obj): Refusal =>
-  refusal('v' in value ? 'const' : 'required', '/v', 'Send every line with "v": 1, the socket protocol version.', value.v);
 
 
 /**
@@ -247,6 +242,7 @@ class Hub {
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
   readonly start = ulid(Date.now());
+  private resume = '';
   private helloLine = '';
   /** The long waits (#120): expected times, overruns and the lines they show; one timer for the earliest due. */
   private readonly waits: Waits;
@@ -291,10 +287,10 @@ class Hub {
       ...(process.env.DEEP_HUB_TEST_GITHUB ? { github: process.env.DEEP_HUB_TEST_GITHUB } : {}),
       ...(process.env.DEEP_HUB_TEST_FAIL_JOB ? { failJob: process.env.DEEP_HUB_TEST_FAIL_JOB } : {}),
       ...(process.env.DEEP_HUB_TEST_RELEASE ? { release: process.env.DEEP_HUB_TEST_RELEASE } : {}) };
-    const frame = (sub: string, event: string, caught?: boolean) => {
+    const frame = (sub: string, event: string, key?: 'caught_up' | 'push') => {
       const s = this.subs.get(sub);
       if (!s || s.conn.done) return;
-      const text = `{"v":${VERSION},"id":${JSON.stringify(s.id)},${caught ? `"caught_up":${event}` : `"event":${event}`}}\n`;
+      const text = `{"v":${VERSION},"id":${JSON.stringify(s.id)},${key === 'push' ? event.slice(1, -1) : `"${key ?? 'event'}":${event}`}}\n`;
       if (s.next === s.held.length && s.queued < BEHIND && s.bytes < BEHIND_BYTES) return this.send(sub, s, text);
       s.held.push(text);
       s.watch ??= setInterval(() => {
@@ -316,7 +312,8 @@ class Hub {
     // The record's writer generation (#572), read before the core opens the ledger so every hello carries it from the
     // first; read-only, so this thread never checkpoints or syncs the ledger, and one that can't be read stops the start.
     this.identity = identityAt(join(this.root.dir, 'hub.key'), 'deep-hub');
-    this.helloLine = line({ hello: 'deep-hub', start: this.start, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
+    this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;
+    this.helloLine = line({ hello: 'deep-hub', start: this.start, resume: this.resume, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
     this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at));
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
     // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
@@ -1278,6 +1275,12 @@ class Hub {
       case 'health':
         // While the record replays, health says how far it is, at once or as soon as the replay begins (#3544), which a call waits to hear of only until the core is up, so none gathers on a start that replays nothing. Else it waits for the core's start, as calls through the core's queue do (#2801): its readings aren't open before; the process readings come after the core's, whose own checks start short-lived children (the secret store's) that would count as the hub's.
         return void reply((this.coreUp ? Promise.resolve() : Promise.race([this.core.started, replay.begun])).then((): Obj | Promise<Obj> => (replay.at ? { pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), restarts: this.restarts(), rebuilding: replay.at } : this.core.started.then(() => this.core.request({ op: 'health', role: conn.name })).then(async (health) => ({ pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), ...(health as Obj), restarts: this.restarts(), process: await processHealth() })))));
+      case 'agents.subscribe': case 'terminal.subscribe': {
+        const sub = `${conn.id}:${method}:${JSON.stringify(id)}`;
+        for (const held of conn.subs) if (held.startsWith(`${conn.id}:${method}:`)) this.unsubscribe(conn, held);
+        conn.subs.add(sub); this.subs.set(sub, { conn, id, queued: 0, bytes: 0, held: [], next: 0, since: Date.now() });
+        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, sub } }).finally(() => { if (!this.subs.has(sub)) this.core.post({ op: 'unsubscribe', sub }); }));
+      }
       case 'stream.subscribe': {
         const sub = `${conn.id}:${JSON.stringify(id)}`;
         const after = Number.isSafeInteger(params.after) && (params.after as number) >= 0 ? (params.after as number) : 0;
@@ -1385,6 +1388,7 @@ class Hub {
     if (!answers) for (const conn of this.conns) if (conn.sock !== requester) conn.sock.destroy();
     try {
       await Promise.race([this.core.request({ op: 'stop', reason }), new Promise((_, reject) => setTimeout(() => reject(Error('the core took over 20 s to stop')), 20_000))]);
+      keepResumeId(this.root.dir, this.root.ledger, this.resume);
     } catch (error) {
       process.stderr.write(`deep hub: ${error instanceof Error ? error.message : String(error)}\n`);
     }
@@ -1398,13 +1402,6 @@ class Hub {
     try { this.lock.release(); } catch { /* the OS drops it at exit anyway */ }
     process.exit(code);
   }
-}
-
-/** Values the hub holds by handle from its start, as tests name them in DEEP_HUB_TEST_HELD: scrubbed from all it writes. */
-function testHeld(): string[] {
-  const file = process.env.DEEP_HUB_TEST_HELD;
-  if (!file) return [];
-  try { return readFileSync(file, 'utf8').split('\n').map((v) => v.trim()).filter(Boolean); } catch { return []; }
 }
 
 /**
@@ -1466,7 +1463,16 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   process.stdout.on('error', () => undefined);
   process.stderr.on('error', () => undefined);
   (await import('./hub-log.js')).keepLog(join(root.logs, 'hub.log'), plant); // the hub that holds the lock holds its log to its size (#3548)
-  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken), lock, plant, vfs, options.safe === true);
+  if (process.platform === 'win32' && plant !== 'hub-process-open-to-runs') {
+    try {
+      keepRunsAsYouOut(process.pid);
+    } catch (error) {
+      lock.release();
+      process.stderr.write(`deep hub: a run as you couldn't be kept out of the hub's process, so no token is written: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 1;
+    }
+  }
+  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken, plant !== 'restart-token-open-to-runs'), lock, plant, vfs, options.safe === true);
   // On the installed hub a signal is a restart, not a stop (#2975): a command's child can send one with no confirmation,
   // and an exit 0 would keep the hub down till your next login. Logout and shutdown send it too, so it doesn't wait.
   const onSignal = hub.installed() ? RESTART_EXIT : 0;

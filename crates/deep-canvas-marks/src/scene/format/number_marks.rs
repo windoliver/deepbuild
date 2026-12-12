@@ -86,6 +86,7 @@ pub fn row(line: &'static str) -> Option<Row> {
 }
 
 pub fn rows() -> &'static [Row] {
+    // fixed: the rows of number-marks.tsv, parsed on first use
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| {
         TABLE

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/channel-email",
   "version": "1.0.0",
-  "digest": "d1:82322075143286df9b75d2262bceaa1008f572e5ba6f257bc26cbc5f87555c24",
+  "digest": "d1:66c3bdea1ab714bfd6c4b09ca1484cdbed3796cfc16ba2b1c059f1f4b812822b",
   "requires": {
     "preview": [
       "deep.registerChannel",

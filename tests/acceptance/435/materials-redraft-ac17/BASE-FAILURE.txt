@@ -1,0 +1,30 @@
+#435 AC17 (blind redraft): the run at the base f982cff48a
+
+Result: NOT RUN, INCONCLUSIVE. The throttle gave no test grant within the 60 minutes it waited, so neither test ran;
+by the rules, a run with no grant is not run, never run bare, and the hour for testing was spent.
+
+Command (from the worktree, after npm ci):
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/435/materials-redraft-ac17 \
+  --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Output (whole):
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Exit code 3.
+
+Expected at the base, not observed (to check on the next run with a grant):
+- AC17 #435.e2fa10f4 iridescence thickness, roughness, … : FAIL. The base lists lobe textures in `dropped` and draws
+  each textured sphere as its factor alone (factor 1), so each draws off its factor twin, naming the texture; the
+  receipt names no map for the fixture's images; clearcoat, which the base doesn't map, also fails its control.
+- AC17 #435.e2fa10f4 AttenuationTest's thickness texture … : FAIL. The base drops KHR_materials_volume/thicknessTexture
+  (#428's suite lists it in `dropped`), so R3's blocks draw at thicknessFactor 2 and the 0.25, 0.50, 1.0 and 1.5
+  columns draw off their R2 blocks, naming the texture; the planted run isn't reached.
+
+Checked without a grant: the role fixture (SHA-256 415058acb43cc0b19a0c99724ef7e77003fc305f02ee9ae85108a69452b91ef2,
+351,280 B) validates with the Khronos glTF Validator 2.0.0-dev.3.10 with 0 errors; `npx tsc -p` on this folder reports
+no errors; AttenuationTest's thickness texels are uniform (G 32, 64, 128, 191, 255) over each R3 front face's UV
+rectangle and one texel around it.

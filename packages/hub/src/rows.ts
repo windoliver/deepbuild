@@ -3,6 +3,11 @@
 // app and the replica fold those events, and deep, deep status and deep inbox read the `rows` table they project, from
 // the hub or, with it down, from its database. So every reader holds the same rows, words and order at one log_pos.
 import { basename } from 'node:path';
+import type { JsonValue } from '@deepbuild/contracts';
+import { openAsks, type InboxRow } from '@deepbuild/asks';
+import type { RecordStore } from '@deepbuild/record';
+import { activePlant } from './plant.js';
+import { ulid } from './wire.js';
 import { SECTION } from './sections.js';
 import { ISSUE_UNREAD } from './github-source.js';
 import { listed, repoOf, sessionStates, WORDS, type Fact, type Flag, type Query, type Reading } from './status.js';
@@ -84,7 +89,7 @@ export function jobRow(job: RunningJob): Row {
   const left = timeLeft(job);
   return {
     id: `job:${job.key}`, title: job.kind, project: null, session: '', agent: null, entry: 'running', word: 'running',
-    why: `${job.tool} runs it, and it keeps running when the app or the session closes`, waits_on: null, since: job.started, actions: [], unread: false,
+    why: `${job.tool} runs it, and it keeps running when the app or its agent closes`, waits_on: null, since: job.started, actions: [], unread: false,
     ...(count ? { progress: left === undefined ? count : `${count} · ${span(left)} left` } : {}),
   };
 }
@@ -102,7 +107,7 @@ const RANK: Record<Reading['state'], number> = {
 /** An agent by the name a person knows it by, for a session with no task to title it. */
 const AGENTS: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
 /** What kind of ask a row is, in a few words. */
-const KINDS: Record<string, string> = { taste: 'a taste call', authority: 'an approval', unblock: 'something only you can clear', exception: 'an exception', choice: 'a choice', definition: 'a definition to approve' };
+const KINDS: Record<string, string> = { taste: 'how it looks', authority: 'an approval', unblock: 'something only you can clear', exception: 'a problem', choice: 'pick one', definition: 'a definition to approve' };
 /** Each state a session's first sighting is unread in: what ended badly (#1461). */
 const FIRST_UNREAD = new Set(['stuck', 'flagged', 'interrupted']);
 /** How much of a first prompt's first line names a session no one named (#2018). */
@@ -189,7 +194,7 @@ export async function buildRows(query: Query, readings: readonly Reading[], open
     const project = projectOf(r.worktree, r.project_id);
     const row: Row = {
       id: `session:${r.id}`, address: `session/${r.id}`, title: titles.get(r.id) ?? AGENTS[r.agent ?? ''] ?? r.agent ?? 'agent', project, session: r.id, agent: r.agent,
-      entry: ENTRY[r.state], word: r.state, why: [r.plain, unread.get(r.id)].filter(Boolean).join(' · '), waits_on: r.waits_on,
+      entry: ENTRY[r.state], word: r.state, why: r.state === 'BLOCKED' && activePlant() === 'blocked-row-pr' ? 'PR #12 is ready for review' : [r.plain, unread.get(r.id)].filter(Boolean).join(' · '), waits_on: r.waits_on,
       since: r.since, actions: [], unread: FIRST_UNREAD.has(r.cause) || FIRST_UNREAD.has(r.state),
       ...(doing.has(r.id) ? { doing: doing.get(r.id)! } : {}), ...(r.host ? { host: r.host } : {}),
     };
@@ -338,6 +343,22 @@ export function settle(before: ReadonlyMap<string, Placed>, built: readonly Row[
     if (!was || content(was) !== content(row) || was.since !== row.since || was.unread !== row.unread || before.get(r.id)!.order !== order) set.push({ order, row });
   }
   return set;
+}
+
+export const askInSight = (ask: InboxRow): boolean => ask.status === 'shown' || ask.status === 'later';
+
+export async function writeRows(record: RecordStore, now: number, jobs: readonly RunningJob[] = []): Promise<void> {
+  const query: Query = (sql, values) => record.raw(sql, values);
+  const readings = await sessionStates(query, now);
+  const asks = await openAsks({ record, now: () => now, deliver: () => undefined });
+  const built = await buildRows(query, readings, (await asks.inbox()).filter(askInSight).map((a) => a.ask));
+  const titles = distinctTitles(new Map(built.filter((r) => r.id.startsWith('session:')).map((r) => [r.id, r.title])));
+  const placed = [...settle(new Map(), built.map((r) => (titles.has(r.id) ? { ...r, title: titles.get(r.id)! } : r)), true), ...jobs.map(jobRow).map((row) => ({ order: orderOf(row), row }))];
+  let ts = now;
+  for (const p of placed) {
+    ts += 1;
+    await record.append({ writer: 'core', actor: 'you', scope: 'you', ...(p.row.session ? { session: p.row.session } : {}) }, { v: p.row.id.startsWith('job:') ? 2 : rowVersion(p.row), id: ulid(ts), kind: 'row.set', ts, data: { listed: true, order: p.order, ...p.row } as unknown as JsonValue });
+  }
 }
 
 /**

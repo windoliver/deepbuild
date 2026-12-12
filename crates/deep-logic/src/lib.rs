@@ -922,14 +922,15 @@ impl Logic {
                 w.run(worst + 1, &mut scratch, &mut |_, _| {});
                 let mut by: BTreeMap<String, i64> = BTreeMap::new();
                 for (b, n) in counted.blocks.iter().zip(w.blocks(i)) {
-                    for op in &b.ops {
+                    for (j, op) in b.ops.iter().enumerate() {
+                        let units = b.units.get(j).copied().unwrap_or(1);
                         let at = if self.planted.budget_first_line {
                             src.function_at(*op)
                         } else {
                             src.at(*op)
                         };
                         if let Some(s) = at {
-                            *by.entry(s).or_default() += n;
+                            *by.entry(s).or_default() += n * i64::from(units);
                         }
                     }
                 }
@@ -1395,6 +1396,7 @@ fn adapter(line: &Value) -> String {
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| {
+            // fixed: this host's adapter fingerprint, hashed on first use
             static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             HOST.get_or_init(|| {
                 let host = format!(

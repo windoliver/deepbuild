@@ -41,6 +41,7 @@ pub(crate) struct Diff {
 pub(crate) enum Choice<'a> {
     Every,
     Marked(&'a [bool]),
+    Kept(usize),
 }
 
 pub(crate) trait Filter {
@@ -165,6 +166,21 @@ impl Diff {
         items + self.tail.as_ref().map_or(0, Vec::len)
     }
 
+    pub(crate) fn forget(&mut self, path: &[&'static str], items: &[bool]) {
+        let key = path_hash(path);
+        for o in self.seqs.iter_mut().filter(|o| o.key == key) {
+            let (mut from, mut kept, mut left) = (0, Vec::new(), Vec::new());
+            for &(i, end) in &o.items {
+                if !items.get(i as usize).copied().unwrap_or(false) {
+                    kept.extend_from_slice(&o.kept[from..end as usize]);
+                    left.push((i, kept.len() as u32));
+                }
+                from = end as usize;
+            }
+            (o.kept, o.items) = (kept, left);
+        }
+    }
+
     pub(crate) fn count_at(&self, path: &[&'static str]) -> u64 {
         let key = path_hash(path);
         self.seqs
@@ -236,6 +252,25 @@ impl<'a> Walk<'a> {
         }
     }
 
+    fn kept(&mut self) -> bool {
+        let Choice::Kept(len) = self.filter.choose(&self.path) else {
+            return false;
+        };
+        let at = self.ordinal;
+        let same = self.img.seqs.get(at).is_some_and(|s| {
+            at < self.diff.count && s.path == path_hash(&self.path) && s.items.len() >= len
+        });
+        if same {
+            let hint = self.img.seqs[at].hint;
+            let mut run = self.open(len);
+            run.next = len;
+            self.close(run);
+            let s = &mut self.img.seqs[at];
+            s.hint = s.hint.max(hint);
+        }
+        same
+    }
+
     fn close(&mut self, mut run: Run<'a>) {
         let s = &mut self.img.seqs[run.at];
         if run.next < s.items.len() {
@@ -266,7 +301,7 @@ impl<'a> Walk<'a> {
         run.next += 1;
         let known = i < self.img.seqs[run.at].items.len() && run.old.path.is_none();
         let wanted = match run.rule {
-            Choice::Every => true,
+            Choice::Every | Choice::Kept(_) => true,
             Choice::Marked(m) => m.get(i).copied().unwrap_or(true),
         };
         if known && !wanted {
@@ -574,7 +609,10 @@ impl ser::SerializeStruct for Compound<'_, '_> {
         v: &T,
     ) -> Result<(), postcard::Error> {
         self.w.path.push(key);
-        let r = self.element(v);
+        let r = match self.run.is_none() && self.w.kept() {
+            true => Ok(()),
+            false => self.element(v),
+        };
         self.w.path.pop();
         r
     }

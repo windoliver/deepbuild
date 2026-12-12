@@ -3149,7 +3149,7 @@ pub fn reads_anchor(item: &Value) -> bool {
             let parts = template::parts(t).unwrap_or_default();
             parts
                 .iter()
-                .any(|p| matches!(p, template::Part::Slot(s) if anchor(s)))
+                .any(|p| matches!(p, template::Part::Slot(s, _) if anchor(s)))
         })
 }
 
@@ -3253,16 +3253,16 @@ pub fn text_at(
         for part in template::parts(template).or_else(|_| refuse("ref_unresolved", path.clone()))? {
             match part {
                 template::Part::Words(w) => text.push_str(w),
-                template::Part::Slot(slot) => match anchor_of(items, slot)? {
+                template::Part::Slot(slot, d) => match anchor_of(items, slot)? {
                     Some(Some((v, p))) => {
                         numbered = true;
-                        text.push_str(&story::number(v, p))
+                        text.push_str(&story::number_to(v, d, p))
                     }
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
                         Some(shown) => {
                             numbered |= shown.number;
-                            text.push_str(&shown.text)
+                            text.push_str(&template::to_decimals(shown, d).text)
                         }
                         None => return refuse("ref_unresolved", path),
                     },

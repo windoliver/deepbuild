@@ -265,7 +265,7 @@ mod tests {
             (64, 64),
             &[(0, bytes.to_vec())],
             false,
-            (12, false),
+            (12, false, false),
         )
         .unwrap();
         assert_eq!(crate::sha256(&worker[0].planes), ffmpeg);

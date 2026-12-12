@@ -13,8 +13,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU32;
-use std::sync::Arc;
+use std::sync::{atomic::AtomicU32, Arc};
 use std::time::Instant;
 
 use deep_canvas::document::{
@@ -53,6 +52,7 @@ pub enum Planted {
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
     PricesPixelsAlone,
+    ChargesEveryPass,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -526,6 +526,7 @@ pub enum Planted {
     PluginCodePerFrame,
     TwoCallsOnOneDocument,
     CheckBesidePatch,
+    BesidePanics,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -722,7 +723,6 @@ pub struct Row {
     pub(crate) back: Option<back::Back>,
 }
 
-/// A document's current revision among `revisions`.
 pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
@@ -773,8 +773,7 @@ pub struct Hub<'a> {
     pub(crate) clips: crate::clip::Clips,
     /// Panels a `panel` call showed or hid.
     pub panels_shown: BTreeMap<String, bool>,
-    /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there
-    /// is none.
+    /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there is none.
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
     /// #1719: the looks its 3D frames draw in, kept by their hash.
     pub looks3: BTreeMap<String, crate::scene3d::look::Dressed>,
@@ -821,6 +820,7 @@ pub struct Hub<'a> {
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
+    pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -837,8 +837,7 @@ pub struct Hub<'a> {
     pub card_rearms: Vec<i64>,
     /// A press down the card holds until its release: its platform stamp and its option (#327).
     pub card_down: Option<(i64, String)>,
-    /// Who sent each document's last whole revision: a revision that arrives at a frame's latch
-    /// comes from them (#856).
+    /// Who sent each document's last whole revision: a revision that arrives at a frame's latch comes from them (#856).
     pub vias: BTreeMap<String, Via>,
     /// The times the shaper shaped each paragraph's key in this process (#856, #1430).
     pub shapings: HashMap<Arc<deep_text::cache::ShapeKey>, u32>,
@@ -941,6 +940,7 @@ impl<'a> Hub<'a> {
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
             compares: Default::default(),
+            layer_pictures: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1340,7 +1340,6 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply, or the render-back it leaves to draw.
     pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
@@ -1634,6 +1633,7 @@ impl<'a> Hub<'a> {
             Call::Ring(r) => self.ring_call(r),
             Call::Capture(c) => self.capture_call(c),
             Call::Media(m) => self.media_call(m),
+            Call::Review(r) => self.review_call(r),
             Call::Gate(g) => self.gate_call(g),
             Call::Present(p) => self.present_call(p),
             Call::Mix(m) => self.mix_call(m),
@@ -1696,7 +1696,6 @@ impl<'a> Hub<'a> {
         let newest = self.revisions.get(&show.doc).and_then(|rows| rows.last());
         let rev = newest.map_or(0, |r| r.rev) + 1;
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
-
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
         let stamped = stamp(
@@ -1931,6 +1930,7 @@ impl<'a> Hub<'a> {
                 &mut reply,
             );
         }
+        self.import_assets(stamped.as_ref(), &mut issues, &mut reply);
         let error = self.issue_reply(&issues, &mut reply);
         if !error {
             if let Some((expansions, _)) = fresh {

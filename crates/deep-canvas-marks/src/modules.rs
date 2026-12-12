@@ -24,7 +24,6 @@ use deep_canvas::schedule::{canonical, Canonical, Hasher, Key, OpError, Outside,
 use deep_text::{Role, Shaped, Shaper};
 use serde_json::{json, Map, Value};
 
-use atlas_frame::atlas_frame;
 use counter::counter;
 
 use crate::look::Status;
@@ -87,19 +86,6 @@ fn record_of(outside: &Outside) -> Record {
         }
     }
     record
-}
-
-impl Canonical for Shown {
-    fn encode(&self, out: &mut Vec<u8>) {
-        (
-            &self.bound,
-            &self.text,
-            self.stale,
-            self.age,
-            self.changes_at,
-        )
-            .encode(out);
-    }
 }
 
 /// An item's fields as the document writes them, built here from `core.fields` with motion's
@@ -584,6 +570,7 @@ const LEGEND_ROW: f64 = 20.0;
 pub fn unmapped() -> Status {
     Status {
         colors: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
+        dark: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
         glyphs: crate::look::STATES
             .iter()
             .map(|s| (*s, String::new()))
@@ -976,7 +963,7 @@ fn register_data(r: &mut Registrar, decimate: fn(&mut View<'_>) -> Result<(), Op
         .applies(is_line_series)
         .run(decimate);
     crate::arrays::register(r);
-    crate::find::register(r);
+    crate::find::register(r, points_board());
     // #226: 3D axes' marks and their deform, through the core's fills.
     crate::axes3d::register(r);
     // #225: the vector field, its stream table and flow, and its `follow_stream` entry.
@@ -1250,22 +1237,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.operator("warp", "items", &["self", "t"], &["marks2d.warp"])
         .applies(|_, _, item| crate::warp::reads_time(item))
         .run(warp_time);
-    r.contribution(
-        "marks2d.atlas_frame",
-        "fields",
-        "item",
-        "geometry",
-        "items",
-        "core.fields",
-    );
-    r.operator(
-        "atlas_frame",
-        "items",
-        &["self", "refs", "t"],
-        &["marks2d.atlas_frame"],
-    )
-    .applies(|_, _, item| crate::atlas::animates(item))
-    .run(atlas_frame);
+    atlas_frame::register(r);
     r.code(
         relations::CYCLE,
         "Items placed by relation that read each other back, through relations or parents.",

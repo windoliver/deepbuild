@@ -381,6 +381,9 @@ export const checks = [
   },
 ];
 
+const IMPORT_IDS_RELEASED = 'scripts/import-ids-released.json';
+const IMPORT_IDS_BREAK = 'scripts/import-ids-break.json';
+
 /**
  * Lanes only the release preflight runs, after the checks and apart from their time budget: #666's spine checkpoint,
  * #668's setup checkpoint, #567's spine exit and #18's live sessions start real Claude Code sessions on your plan, and take minutes.
@@ -422,6 +425,11 @@ export const releaseLanes = [
     name: 'ecosystem corpus',
     commands: [[process.execPath, 'scripts/contract-diff.mjs', 'corpus'], [process.execPath, 'scripts/contract-diff.mjs', 'old-load']],
     fix: 'Fix the piece each new corpus failure names, or record your decision in contracts/corpus-decisions.json: fixed once it passes again, or accepted with a reviewed break file quoting its diff line and a workaround.',
+  },
+  {
+    name: 'tool versions',
+    commands: [[process.execPath, 'scripts/tool-versions.mjs', 'check'], [process.execPath, 'scripts/tool-versions.mjs', 'lint']],
+    fix: 'Under FAIL, review what the new version changed and add contracts/tool-breaks/<tool>.txt naming the tool, from, to and a bound per measure; under INCONCLUSIVE, give the kind a delta measure for the output named.',
   },
   {
     // #429's calibration run: deep-gpu's calibrate call times every shipped operator and the fixture graphs, each in
@@ -491,6 +499,14 @@ export const releaseLanes = [
     name: 'gpu validation',
     commands: [[process.execPath, 'scripts/gpu-validation.mjs']],
     fix: 'Repair the shader each FAIL line names (an out-of-bounds access or a non-finite value it wrote); a BLOCKED line names the shader kind or the validation the lane could not run.',
+  },
+  {
+    name: 'import ids',
+    commands: [
+      ['cargo', 'build', '--locked', '-p', 'deep-gpu-layer', '--bin', 'deep-gpu'],
+      [process.execPath, 'scripts/import-ids.mjs', 'diff', '--previous', IMPORT_IDS_RELEASED, '--gpu', `${process.env.CARGO_TARGET_DIR ?? 'target'}/debug/deep-gpu`, ...(existsSync(join(root, IMPORT_IDS_BREAK)) ? ['--break', IMPORT_IDS_BREAK] : [])],
+    ],
+    fix: `Undo the importer change each line above names, or, when it is meant, commit ${IMPORT_IDS_BREAK} as {reviewed: "<who>", breaks: [{asset, id, now}, …]} listing exactly those lines. Once the release ships, record its import IDs in ${IMPORT_IDS_RELEASED} (node scripts/import-ids.mjs record --gpu target/debug/deep-gpu --out ${IMPORT_IDS_RELEASED}) and delete the break file; a BLOCKED line names the file the network or the recorded release left missing.`,
   },
 ];
 

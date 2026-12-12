@@ -6,8 +6,6 @@
   "naga": "Issue #4817: the carried naga (#205, vendor/README.md) beside the registry's naga 30.0.1, which wgpu builds. Named out of #4817's scope.",
   "num-derive": "Issue #4817: the carried parry2d and parry3d ask for 0.5; rav1e, which deep-codecs encodes AV1 with, asks for 0.4. Leaves with a rav1e release on num-derive 0.5.",
   "read-fonts": "Issue #4817: the font subsetter's second font reader (skera, read-fonts 0.47) beside parley's and harfrust's 0.41. Out of #4817's scope.",
-  "roxmltree": "Issue #4817: deep-canvas-vector, deep-pptx-reader and deep-urdf ask for 0.21; usvg 0.45 still takes 0.20. Leaves with a usvg release on roxmltree 0.21.",
   "rustc-hash": "Issue #4817: the carried naga asks for 1.1, as the registry's naga and wgpu-core do; cranelift, oxc and bindgen ask for 2.1. Leaves with a naga release on rustc-hash 2.",
-  "sha2": "Issue #4817: sha2 0.11, which #4482 brought for deep-evidence's continuation state and a few crates since, beside 0.10, which wasmtime and most of our crates ask for. Named out of #4817's scope.",
   "skrifa": "Issue #4817: the font subsetter's second font reader (skera, skrifa 0.50) beside deep-text's and parley's 0.44. Out of #4817's scope."
 }
