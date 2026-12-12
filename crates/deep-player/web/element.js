@@ -184,6 +184,8 @@ class DeepPlayer extends HTMLElement {
   #decoded = {};
   #last = 0;
   #frame = null;
+  #ending = null;
+  #undrawn = false;
   #hooks = null;
   #wake = null;
   #canvas = null;
@@ -235,6 +237,9 @@ class DeepPlayer extends HTMLElement {
     this.querySelector('[data-deep-unstarted]')?.remove();
     this.#hook();
     if (this.#started) {
+      this.#away(true);
+      if (this.#undrawn) this.#draw();
+      this.#undrawn = false;
       this.#run();
       return;
     }
@@ -272,6 +277,28 @@ class DeepPlayer extends HTMLElement {
     this.#hooks?.abort();
     this.#hooks = null;
     this.#halt();
+    this.#away(false);
+  }
+
+  #away(moved) {
+    clearTimeout(this.#ending);
+    this.#ending = null;
+    if (this.#paused || this.isConnected || !this.#ready) return;
+    const now = performance.now();
+    if (!moved) this.#t = this.#clock(now);
+    this.#last = now;
+    this.#ending = setTimeout(() => this.#end(), (this.#duration - this.#clock(now)) * 1000);
+  }
+
+  #end() {
+    this.#ending = null;
+    this.#t = this.#duration;
+    this.#paused = true;
+    this.#hush();
+    this.#undrawn = true;
+    this.#staged();
+    this.dispatchEvent(new Event('timeupdate'));
+    this.dispatchEvent(new Event('ended'));
   }
 
   #hook() {
@@ -386,7 +413,7 @@ class DeepPlayer extends HTMLElement {
   get ready() { return this.#ready; }
   get paused() { return this.#paused; }
   get duration() { return this.#duration; }
-  get currentTime() { return this.#t; }
+  get currentTime() { return this.#ending ? this.#clock(performance.now()) : this.#t; }
   set currentTime(s) { if (this.#ready) this.#seek(Number(s)); }
   get stage() { return this.#stage; }
   set stage(id) {
@@ -401,9 +428,12 @@ class DeepPlayer extends HTMLElement {
     this.#last = performance.now();
     this.#hear();
     this.#run();
+    this.#away(true);
   }
   pause() {
+    if (this.#ending) this.#t = this.#clock(performance.now());
     this.#paused = true;
+    this.#away(true);
     this.#halt();
     this.#hush();
   }
@@ -1298,6 +1328,7 @@ class DeepPlayer extends HTMLElement {
     this.#t = t;
     if (!this.#paused) this.#hear();
     this.#draw();
+    this.#away(true);
     this.dispatchEvent(new Event('timeupdate'));
   }
 
@@ -1311,6 +1342,10 @@ class DeepPlayer extends HTMLElement {
     this.#announce();
     this.#disclose();
     this.#overlay();
+    this.#staged();
+  }
+
+  #staged() {
     const now = this.#stages.filter((s) => s.t <= this.#t).pop()?.id ?? null;
     if (now !== this.#stage) {
       this.#stage = now;
@@ -1332,13 +1367,16 @@ class DeepPlayer extends HTMLElement {
     }
   }
 
+  #clock(now) {
+    const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
+    const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + (now - this.#last) / 1000;
+    return Math.min(t, this.#duration);
+  }
+
   #tick(now) {
     if (this.#paused) return;
-    const dt = (now - this.#last) / 1000;
+    this.#t = this.#clock(now);
     this.#last = now;
-    const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
-    const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + dt;
-    this.#t = Math.min(t, this.#duration);
     try {
       this.#draw();
       this.#pads();
