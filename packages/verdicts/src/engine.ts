@@ -314,9 +314,11 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
       const timing = r.timing;
       if (!timing || timing.outcome === 'counts') continue;
       const reasons = timing.reasons.length ? timing.reasons : [`timing report ${timing.outcome} with no reasons from ${r.run}`];
+      const result = timing.outcome === 'INVALID' ? 'INVALID' : 'INCONCLUSIVE';
       for (const reason of reasons) {
-        if (timing.outcome === 'INVALID') row('INVALID', reason);
-        else row('INCONCLUSIVE', `a reading, not a timing: ${reason}`);
+        const detail = result === 'INVALID' ? reason : `a reading, not a timing: ${reason}`;
+        if (timing.reasons.length) row(result, `${r.run}: ${detail}`, detail);
+        else row(result, detail, 'a timing report gave no reason');
       }
     }
     for (const why of uncounted) row('INCONCLUSIVE', `uncounted: ${why}`);
