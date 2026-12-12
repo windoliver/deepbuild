@@ -1,8 +1,50 @@
 [
   {
+    "name": "hero-palette-swatches.png",
+    "bytes": 2863,
+    "sha256": "f9b23eb42f11f2e9c1e344a46340e1ce2aff6697cd7341e06148cdaf145d13e8",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
+  },
+  {
     "name": "palette-2376-swatches.png",
     "bytes": 7805,
     "sha256": "6667de5d85c9a01fa140ef68cc1d496c7d566c00b39d6fdd886d4bbd2d8f4b9d",
     "commit": "c628102c8b3e77cb6d46f3e3f108d23f6a3c3fd4"
+  },
+  {
+    "name": "rows-heart-canvas.png",
+    "bytes": 2989,
+    "sha256": "ee9979e4c857f19224b50b554f672f208e0bb16306719089c12a8ec3ab2739fb",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
+  },
+  {
+    "name": "rows-walk-canvas.apng",
+    "bytes": 8494,
+    "sha256": "05518d0cbd26ebf1e448abb37218d35e77e7de480a44fb55048fe72e45ef2e36",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
+  },
+  {
+    "name": "rows-walk-canvas.mp4",
+    "bytes": 6196,
+    "sha256": "e8ea8aafdb0817a72fcc61cc2ac2c791d6a3a7b4aca2546df252e83af6c141b0",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
+  },
+  {
+    "name": "rows-walk-canvas.png",
+    "bytes": 11569,
+    "sha256": "764c01591625cd4a5c4b13bab779b2280d9a8693fac7b86a05609c4322426470",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
+  },
+  {
+    "name": "sixty-four-import-canvas.png",
+    "bytes": 7981,
+    "sha256": "53984140e71b5041cd063cb52a3e90e6056d3f6e31428ef5d8b55e7ae3aba80a",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
+  },
+  {
+    "name": "sixty-four-palette-swatches.png",
+    "bytes": 24003,
+    "sha256": "13b6cbf5c4c3ac275414e9196822487a79f3c3ca5837889bc743a4cfa87ff543",
+    "commit": "c7240bda4114294d095996a0423a9c17342e8e7c"
   }
 ]
