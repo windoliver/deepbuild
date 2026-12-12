@@ -18,6 +18,24 @@
     "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
   },
   {
+    "name": "lesson-flap.png",
+    "bytes": 187767,
+    "sha256": "f15aefd8415aba80ac13ac6d1c1ff2ae6c9c21771edca0b34f408ef5feb03890",
+    "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-r12-and-revision.png",
+    "bytes": 2701715,
+    "sha256": "00c1eae4c0c54f9f28f866cbd3229b2997616d6f870da561b3aba67ae695569a",
+    "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-switches.png",
+    "bytes": 760545,
+    "sha256": "ba717019e688d975cdf9db6aa6dc445e6a7bc4b38830bb1e3f15b3bb156472d3",
+    "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
     "name": "r12-canvas-take.mp4",
     "bytes": 3684646,
     "sha256": "d16b874a34a012377370eb36b84208e420d1b6ea2a2513858fcb31c1874165f8",
