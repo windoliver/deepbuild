@@ -574,7 +574,17 @@ export class HubCanvas {
   async canvasUser(params: Obj, context: CallContext): Promise<Obj> {
     if (context.role !== 'app') throw refuse('role', '/method', 'Only the app plays your input on the canvas.', 'canvas.user');
     const call = isObj(params.call) ? params.call : {};
+    if (call.call === 'live_tick' || call.call === 'live_run') throw refuse('role', '/params/call', 'Only the hub delivers live pictures.', call.call);
     return this.canvasCall(call);
+  }
+
+  async presentAgain(doc: string): Promise<void> {
+    const held = this.presented.get(doc);
+    const again = (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale: this.appScale })).presented;
+    if (again && held && this.presented.get(doc) === held && held.revision.rev === again.rev) {
+      held.atScale.clear();
+      this.present({ ...held.revision, rect: again.rect, scale: again.scale, layers: again.layers });
+    }
   }
 
   /** A revision for the app to draw: its document's newest, and one more an open app takes. */
