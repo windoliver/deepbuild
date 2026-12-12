@@ -1,0 +1,18 @@
+[package]
+name = "deep-oracle"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.95"
+
+[[bin]]
+name = "deep-oracle"
+path = "src/main.rs"
+
+[dependencies]
+deep-gpu = { path = "../deep-gpu" }
+image = { package = "deep-pixels", path = "../deep-pixels" }
+nv-flip = "0.1.2"
+serde_json = "1"
+sha2 = "0.10"
