@@ -17,7 +17,13 @@ pub const PLANTED: &[&str] = &[
     "familiar_copies_spot_power",
     RANGE_DROPPED,
     FALLOFF_DRAWN,
+    SPOT_INNER_SHRUNK,
+    SPOT_POWER_RAW_OUTER,
 ];
+
+const LIGHTS_CM: &str = "deepbuild/lights_cm";
+const SPOT_INNER_SHRUNK: &str = "spot_inner_shrunk";
+const SPOT_POWER_RAW_OUTER: &str = "spot_power_raw_outer";
 
 /// #2054: the range word accepted and passed on to nothing, so the light takes the automatic range.
 const RANGE_DROPPED: &str = "range_word_dropped";
@@ -29,6 +35,12 @@ const FALLOFF_DRAWN: &str = "falloff_one_drawn";
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
     if planted == RANGE_DROPPED || planted == FALLOFF_DRAWN {
         return light_twin(planted, manifest);
+    }
+    if planted == SPOT_INNER_SHRUNK || planted == SPOT_POWER_RAW_OUTER {
+        if id == LIGHTS_CM {
+            spot_cone_twin(planted, manifest);
+        }
+        return;
     }
     if id != FAMILIAR {
         return;
@@ -114,6 +126,35 @@ fn light_twin(planted: &str, manifest: &mut Value) {
                     input.remove("max");
                 }
             }
+        }
+    }
+}
+
+fn spot_cone_twin(planted: &str, manifest: &mut Value) {
+    let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for recipe in recipes
+        .values_mut()
+        .filter(|r| r.get("let").and_then(|l| l.get("outer")).is_some())
+    {
+        if planted == SPOT_INNER_SHRUNK {
+            recipe["let"]["outer"] = Value::String("OuterConeAngle".into());
+            for step in recipe["steps"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|s| s.values_mut())
+            {
+                if let Some(inner) = step.get_mut("params").and_then(|p| p.get_mut("inner")) {
+                    *inner = Value::String("min(InnerConeAngle, OuterConeAngle)".into());
+                }
+            }
+        } else if let Some(lm) = recipe["let"].get_mut("lm") {
+            let raw = lm
+                .as_str()
+                .unwrap_or("")
+                .replace("rad(outer)", "rad(OuterConeAngle)");
+            *lm = Value::String(raw);
         }
     }
 }
