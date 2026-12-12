@@ -112,12 +112,16 @@ fn register(r: &mut Registrar) {
             0.5,
         ),
     ] {
-        r.fixture(name, opened(title, walls, at), None)
-            .planted()
-            .sidecar(json!({
-                "codes": [code],
-                "covers": {"kinds": ["arch.opening@1"], "fields": ["arch.opening@1/params/at_along"]},
-            }));
+        r.fixture(
+            name,
+            two_walls_with_a_window_on_the_first(title, walls, at),
+            None,
+        )
+        .planted()
+        .sidecar(json!({
+            "codes": [code],
+            "covers": {"kinds": ["arch.opening@1"], "fields": ["arch.opening@1/params/at_along"]},
+        }));
     }
     r.fixture("zone-open", unclosed(), None)
         .planted()
@@ -168,8 +172,7 @@ fn unclosed() -> Value {
     })
 }
 
-/// A wall `w` and a second wall `x`, with a 1 m window on `w` centred `at` metres along it.
-fn opened(title: &str, walls: [[f64; 4]; 2], at: f64) -> Value {
+fn two_walls_with_a_window_on_the_first(title: &str, walls: [[f64; 4]; 2], at: f64) -> Value {
     let wall = |id: &str, [ax, ay, bx, by]: [f64; 4], order: &str| {
         json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
                "params": {"a": [ax, ay], "b": [bx, by], "thickness": 0.12, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
