@@ -1,0 +1,12 @@
+{
+  "packages/checks-numbers/src/speed.ts": [
+    {
+      "find": [
+        "const MS_PER_UNIT: Record<string, number> = { ns: 1e-6, 'µs': 1e-3, 'μs': 1e-3, us: 1e-3, ms: 1, s: 1000 };"
+      ],
+      "wrong": [
+        "const MS_PER_UNIT: Record<string, number> = { ns: 1e-6, 'µs': 1e-3, us: 1e-3, ms: 1, s: 1000 };"
+      ]
+    }
+  ]
+}
