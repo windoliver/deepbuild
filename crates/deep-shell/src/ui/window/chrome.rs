@@ -4,8 +4,8 @@
 use crate::bands::Band;
 
 use super::super::chrome_layers::{
-    effects_last, multiplies_per_element, next_capture, BackdropScale, Chrome, ChromeEffect,
-    ChromeLayer, ChromeRefusal,
+    multiplies_per_element, next_capture, BackdropScale, Chrome, ChromeEffect, ChromeLayer,
+    ChromeRefusal,
 };
 use super::super::element::SharedString;
 use super::super::geometry::{Bounds, Corners, Pixels};
@@ -71,8 +71,7 @@ impl Window {
             radii,
             edge,
         };
-        let band = effects_last().then_some(Band::Card);
-        self.push_chrome(bounds, Chrome::Effect(effect), band);
+        self.push_chrome(bounds, Chrome::Effect(effect), None);
         Ok(())
     }
 
