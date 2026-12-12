@@ -1,0 +1,71 @@
+Base 0dbc7c840a with the #5486 tests
+ × transitions.test.ts > AC1 #5486.9436ebe1 writes 47 distinct grass tiles with water around the grass centre of mask 255 39ms
+   → expected { name: 'grass.water.255', …(4) } to match object { terrain: 'grass', …(1) }
+ × transitions.test.ts > AC1 #5486.9436ebe1 picks mask 255 at (2, 2) and the water base for all 24 other cells 2497ms
+   → grass at (2, 2) surrounded by water passes the check: ref_unresolved [floor] items/floor/params/cells : expected false to be true // Object.is equality
+ ✓ transitions.test.ts > AC2 #5486.9ba4b08b passes the job’s registered coverage and edge checks on the same output 12ms
+      Tests  2 failed | 1 passed (3)
+check false [{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["floor"],"path":"items/floor/params/cells","actual":{"cell":[2,2],"terrain":"grass","labels":["water","grass","water","grass","water","grass","water","grass"]},"what":"no tile matches cell (2, 2): it wants terrain grass with labels [water, grass, water, grass, water, grass, water, grass]","fix":"Name an ID the document holds, or remove the reference."}]
+
+Change 1c4127d6a1 with the same tests
+ ✓ transitions.test.ts > AC1 #5486.9436ebe1 writes 47 distinct grass tiles with water around the grass centre of mask 255 13ms
+ ✓ transitions.test.ts > AC1 #5486.9436ebe1 picks mask 255 at (2, 2) and the water base for all 24 other cells 275ms
+ ✓ transitions.test.ts > AC2 #5486.9ba4b08b passes the job’s registered coverage and edge checks on the same output 12ms
+      Tests  3 passed (3)
+straight corners_and_sides 47 tiles, 47 distinct PNGs, 47 label sets
+tiles.coverage passed
+tiles.transitions.edges passed
+straight edges_6 64 tiles, 64 distinct PNGs, 64 label sets
+straight sides 16 tiles, 16 distinct PNGs, 16 label sets
+ragged corners_and_sides 47 tiles, 47 distinct PNGs, 47 label sets
+tiles.coverage passed
+tiles.transitions.edges passed
+check true []
+ragged edges_6 64 tiles, 64 distinct PNGs, 64 label sets
+ragged sides 16 tiles, 16 distinct PNGs, 16 label sets
+straightcorners_and_sides changed masks [ 255 ]
+straightedges_6 changed masks []
+straightsides changed masks []
+raggedcorners_and_sides changed masks [ 255 ]
+raggededges_6 changed masks []
+raggedsides changed masks []
+
+Twin grass-on-every-side
+ × transitions.test.ts > AC1 #5486.9436ebe1 writes 47 distinct grass tiles with water around the grass centre of mask 255 27ms
+ × transitions.test.ts > AC2 #5486.9ba4b08b passes the job’s registered coverage and edge checks on the same output 6ms
++     "tiles.transitions.edges: tile grass.water.255's label 0 is labelled water, and grass fills its midpoint (8, 1)",
+      Tests  2 failed | 1 passed (3)
+
+Original #195 AC3 on 0dbc7c840a
+      Tests  4 passed (4)
+Original #195 AC3 on 1c4127d6a1
++   "floor.wall.255: terrain floor, not wall",
++   "floor.water.255: terrain floor, not water",
++   "wall.water.255: terrain wall, not water",
+      Tests  1 failed | 3 passed (4)
+
+#195 AC3 first blind redraft on 0dbc7c840a
+   → floor.wall.255: expected { name: 'floor.wall.255', …(4) } to match object { terrain: 'floor', …(1) }
+      Tests  1 failed | 1 passed (2)
+#195 AC3 first blind redraft on 1c4127d6a1
+ ✓ transitions.test.ts > AC3 #195.7f0820ce corners_and_sides covers 47 masks per floor, wall and water pair and reports mask 234 for rules_without_t_junction 1100ms
+ ✓ transitions.test.ts > AC3 #195.7f0820ce edges_6 covers 64 masks per floor, wall and water pair and reports mask 16 for four_edges_only 524ms
+      Tests  2 passed (2)
+Twin coverage-ignores-gaps
+ × transitions.test.ts > AC3 #195.7f0820ce corners_and_sides covers 47 masks per floor, wall and water pair and reports mask 234 for rules_without_t_junction 1313ms
+   → expected undefined to deeply equal []
+ × transitions.test.ts > AC3 #195.7f0820ce edges_6 covers 64 masks per floor, wall and water pair and reports mask 16 for four_edges_only 409ms
+   → expected undefined to deeply equal []
+      Tests  2 failed (2)
+
+#195 AC6 and #2385 AC7 on 1c4127d6a1
+ ✓ 195/jobs/ac6-hex-edges.test.ts > AC6 #195.97e2af32 edges_6 labels and the hex recipe > AC6 #195.97e2af32 edges_6 for water and grass writes the terrain and six counterclockwise edge labels of each of its 64 tiles, each label the class whose base fills that edge's midpoint, and the job's own fixture passes 1258ms
+ ✓ 195/jobs/ac6-hex-edges.test.ts > AC6 #195.97e2af32 edges_6 labels and the hex recipe > AC6 #195.97e2af32 the 6 by 6 pointy odd hex fixture's terrain recipe, given only the 64 water and grass tiles packed by atlas.pack, finds a tile for every cell with the labels it wants 8452ms
+ ✓ 195/jobs/ac6-hex-edges.test.ts > AC6 #195.97e2af32 edges_6 labels and the hex recipe > AC6 #195.97e2af32 planted edges_clockwise fails the job's own fixture, tiles.transitions.edges, naming a mislabelled tile and its edge 376ms
+ ✓ 2385/ac7-transitions.test.ts > AC7 #2385.7c39e356 tiles.transitions writes square labels the recipe reads > AC7 #2385.7c39e356 sides for [grass, water] writes 16 grass tiles with four labels each, each label the class whose base fills that side's midpoint, and the job's own checks pass 555ms
+ ✓ 2385/ac7-transitions.test.ts > AC7 #2385.7c39e356 tiles.transitions writes square labels the recipe reads > AC7 #2385.7c39e356 the second criterion's first fixture, given only those tiles packed by atlas.pack, the water base tile and precedence [water, grass], finds a tile for every cell 1749ms
+      Tests  5 passed (5)
+
+#195 AC3 second blind redraft at d81b5ccd5e
+ ✓ corners-and-sides.test.ts > AC3 #195.7f0820ce corners_and_sides cuts 47 masks per floor, wall and water pair, and coverage names a missing T-junction 1734ms
+      Tests  1 passed (1)
