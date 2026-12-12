@@ -731,11 +731,58 @@ type Shown<'a> = (
 
 #[derive(Default)]
 struct Page {
+    previous: Option<([u16; 2], deep_canvas_marks::scene::Frame)>,
     #[cfg(test)]
     rows: u16,
 }
 
+fn text_rows(mark: &deep_canvas_marks::scene::Mark, scale: f64) -> Option<(f64, f64)> {
+    let deep_canvas_marks::scene::Mark::Text { spec, origin, .. } = mark else {
+        return None;
+    };
+    if spec.width.is_some()
+        || !spec.spans.is_empty()
+        || spec.flow != Default::default()
+        || spec.line_height.is_some()
+        || !spec.text.is_ascii()
+        || spec.pixel().is_some()
+    {
+        return None;
+    }
+    let lines = spec.text.lines().count().max(1) as f64;
+    let top = (origin[1] - 2.0 * spec.size) * scale;
+    let bottom = (origin[1] + (2.0 * lines + 1.0) * spec.size) * scale;
+    Some((top.floor() - 2.0, bottom.ceil() + 2.0))
+}
+
 impl Page {
+    fn changed(&self, drawn: &deep_marks_raster::Drawn, px: [u16; 2]) -> Option<(u16, u16)> {
+        let (size, old) = self.previous.as_ref()?;
+        if *size != px
+            || old.size != drawn.frame.size
+            || old.layers.len() != drawn.frame.layers.len()
+        {
+            return None;
+        }
+        let scale = drawn.scale(px);
+        let mut top = px[1];
+        let mut bottom = 0;
+        for (a, b) in old.layers.iter().zip(&drawn.frame.layers) {
+            if a.marks.len() != b.marks.len() {
+                return None;
+            }
+            for (before, after) in a.marks.iter().zip(&b.marks).filter(|(a, b)| a != b) {
+                for mark in [before, after] {
+                    let (lo, hi) = text_rows(&mark.mark, scale)?;
+                    top = top.min(lo as u16);
+                    bottom = bottom.max(hi as u16);
+                }
+            }
+        }
+        bottom = bottom.min(px[1]);
+        (top < bottom && bottom - top < px[1]).then_some((top, bottom))
+    }
+
     fn raster(
         &mut self,
         renderer: &mut deep_marks_raster::Renderer,
@@ -746,7 +793,62 @@ impl Page {
         {
             self.rows = px[1];
         }
-        renderer.raster(drawn, px, None)
+        let mut bgra = renderer.raster(drawn, px, None);
+        for p in bgra.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        bgra
+    }
+
+    fn paint(
+        &mut self,
+        renderer: &mut deep_marks_raster::Renderer,
+        mut drawn: deep_marks_raster::Drawn,
+        px: [u16; 2],
+        previous: Option<&[u8]>,
+        plain: bool,
+    ) -> Vec<u8> {
+        let cacheable = plain
+            && drawn.status.legend.is_empty()
+            && drawn.status.marks.is_empty()
+            && drawn
+                .frame
+                .layers
+                .iter()
+                .flat_map(|l| &l.marks)
+                .all(|d| !matches!(d.mark, deep_canvas_marks::scene::Mark::Image { .. }));
+        let band = previous
+            .filter(|_| cacheable)
+            .and_then(|bytes| self.changed(&drawn, px).map(|rows| (bytes, rows)));
+        self.previous = cacheable.then(|| (px, drawn.frame.clone()));
+        let Some((previous, (top, bottom))) = band else {
+            return self.raster(renderer, &drawn, px);
+        };
+        let scale = drawn.scale(px);
+        for layer in &mut drawn.frame.layers {
+            layer.marks = layer
+                .marks
+                .iter()
+                .filter(|m| {
+                    text_rows(&m.mark, scale)
+                        .is_none_or(|(lo, hi)| lo < f64::from(bottom) && hi > f64::from(top))
+                })
+                .cloned()
+                .collect();
+        }
+        let size = [px[0], bottom - top];
+        drawn.frame.size = size.map(|n| f64::from(n) / scale);
+        drawn.view = Some(
+            drawn
+                .view
+                .unwrap_or_default()
+                .then_translate((0., -f64::from(top) / scale)),
+        );
+        let band = self.raster(renderer, &drawn, size);
+        let mut pixels = previous.to_vec();
+        let offset = usize::from(top) * usize::from(px[0]) * 4;
+        pixels[offset..offset + band.len()].copy_from_slice(&band);
+        pixels
     }
 }
 
@@ -769,6 +871,9 @@ fn draw_items(
     if let Some(turns) = shown.get_mut("assemblies").and_then(Value::as_object_mut) {
         turns.retain(|id, _| read_assemblies.contains(id));
     }
+    let plain = items
+        .values()
+        .all(|item| item.pointer("/params/paint/fill/noise").is_none());
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
@@ -792,12 +897,10 @@ fn draw_items(
         )
         .map_err(|u| format!("{}: {}", u.code, u.path))?;
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-    let rgba = page.raster(renderer, &drawn, px);
-    let mut picture = image::RgbaImage::from_raw(size[0], size[1], rgba)
+    let previous = kept.as_ref().and_then(|(_, image)| image.as_bytes(0));
+    let bgra = page.paint(renderer, drawn, px, previous, plain);
+    let picture = image::RgbaImage::from_raw(size[0], size[1], bgra)
         .ok_or("out_of_range: the 2D items' picture")?;
-    for p in picture.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-    }
     let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
     *kept = Some((key, image.clone()));
     Ok(Some(image))
