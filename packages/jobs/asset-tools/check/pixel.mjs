@@ -171,9 +171,9 @@ export function framesHold(sprite, palette, { drift = 1, loop = false, palettes 
     const [was, now] = [boxes[k - 1], boxes[k]];
     if (!was !== !now) return [`sprite.drift: frame ${k + 1} ${now ? 'shows opaque pixels where' : 'has no opaque pixels, where'} frame ${k} ${now ? 'has none' : 'has some'}`];
     if (!now) continue;
-    if (Math.abs(now[3] - was[3]) > drift) return [`sprite.drift: frame ${k + 1}'s baseline moves from row ${was[3]} to row ${now[3]}, past the drift of ${drift} px from frame ${k}`];
+    if (Math.abs(now[3] - was[3]) > drift) return [`sprite.drift: frame ${k + 1}'s baseline moves from row ${was[3]} to row ${now[3]}, past the drift of ${drift} px from the frame before it`];
     const moved = Math.max(...now.map((v, i) => Math.abs(v - was[i])));
-    if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from frame ${k}`];
+    if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from the frame before it`];
   }
   if (!loop || n < 2) return [];
   const steps = Array.from({ length: n - 1 }, (_, f) => changed(img, side, f, f + 1));
