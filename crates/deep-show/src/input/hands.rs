@@ -6,8 +6,10 @@ use crate::shared::FLICKS;
 #[cfg(all(feature = "camera-clip", not(debug_assertions)))]
 compile_error!("camera.clip is hands@1's test camera backend, for replicas and test builds only, and a release build refuses it");
 
-pub(crate) const CLIP_BUILT: bool =
-    cfg!(all(feature = "camera-clip", not(feature = "test-leave-out-camera-backend")));
+pub(crate) const CLIP_BUILT: bool = cfg!(all(
+    feature = "camera-clip",
+    not(feature = "test-leave-out-camera-backend")
+));
 
 pub(crate) mod session;
 #[cfg(target_os = "macos")]
@@ -106,11 +108,9 @@ impl Tracker {
                 value,
             });
         }
-        for k in 0..SLOTS {
-            let gone = (self.slots[k].as_ref()).filter(|s| !taken[k] && t - s.last >= LOST_AFTER);
-            if let Some(s) = gone {
+        for (slot, taken) in self.slots.iter_mut().zip(taken) {
+            if let Some(s) = slot.take_if(|s| !taken && t - s.last >= LOST_AFTER) {
                 out.push((t, lost(&s.value)));
-                self.slots[k] = None;
             }
         }
         out
@@ -134,9 +134,14 @@ pub(crate) fn class() -> Class {
     classes::named(HANDS).unwrap_or_else(|| unreachable!("hands@1 is a first-party class"))
 }
 
-pub(crate) fn read_clip(path: &str, mirrored: bool) -> Result<(usize, usize, Vec<(i64, Value)>), String> {
+type ClipReading = (usize, usize, Vec<(i64, Value)>);
+
+pub(crate) fn read_clip(path: &str, mirrored: bool) -> Result<ClipReading, String> {
     if !CLIP_BUILT {
-        return Err(format!("{} is a test backend this build doesn't hold", classes::CLIP));
+        return Err(format!(
+            "{} is a test backend this build doesn't hold",
+            classes::CLIP
+        ));
     }
     #[cfg(target_os = "macos")]
     {
@@ -186,7 +191,10 @@ pub(crate) fn command(args: &[String]) -> i32 {
             0
         }
         Err(why) => {
-            println!("{}", json!({"clip": path, "code": "clip_unread", "why": why}));
+            println!(
+                "{}",
+                json!({"clip": path, "code": "clip_unread", "why": why})
+            );
             1
         }
     }

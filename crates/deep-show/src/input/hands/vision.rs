@@ -21,7 +21,10 @@ use objc2_vision::{
 use super::{Detection, Frame, JOINTS, MOST_HANDS};
 
 pub(crate) fn size(picture: &CVPixelBuffer) -> (usize, usize) {
-    (CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture))
+    (
+        CVPixelBufferGetWidth(picture),
+        CVPixelBufferGetHeight(picture),
+    )
 }
 
 pub(crate) fn bgra(picture: &CVPixelBuffer) -> (Vec<u8>, usize, usize) {
@@ -129,10 +132,15 @@ pub(crate) fn detect(picture: &CVPixelBuffer, mirrored: bool) -> Result<Vec<Dete
         };
         let base: &VNRequest = &request;
         let requests = objc2_foundation::NSArray::from_slice(&[base]);
-        handler
-            .performRequests_error(&requests)
-            .map_err(|e| format!("Vision's hand-pose request failed: {}", e.localizedDescription()))?;
-        let found = unsafe { request.results() }.map(|r| r.to_vec()).unwrap_or_default();
+        handler.performRequests_error(&requests).map_err(|e| {
+            format!(
+                "Vision's hand-pose request failed: {}",
+                e.localizedDescription()
+            )
+        })?;
+        let found = unsafe { request.results() }
+            .map(|r| r.to_vec())
+            .unwrap_or_default();
         Ok(found.iter().filter_map(|h| observed(h)).collect())
     })
 }
@@ -149,19 +157,24 @@ pub(crate) fn clip(
     let url = NSURL::fileURLWithPath(&NSString::from_str(path));
     let asset = unsafe { AVAsset::assetWithURL(&url) };
     #[allow(deprecated)]
-    let tracks = unsafe { asset.tracksWithMediaType(AVMediaTypeVideo.ok_or("no video media type")?) };
+    let tracks =
+        unsafe { asset.tracksWithMediaType(AVMediaTypeVideo.ok_or("no video media type")?) };
     let track = tracks
         .firstObject()
         .ok_or_else(|| format!("{path} holds no video track"))?;
     let reader = unsafe { AVAssetReader::assetReaderWithAsset_error(&asset) }
         .map_err(|e| format!("{path} can't be read: {}", e.localizedDescription()))?;
-    let key: &NSString = unsafe { &*(kCVPixelBufferPixelFormatTypeKey as *const _ as *const NSString) };
+    let key: &NSString =
+        unsafe { &*(kCVPixelBufferPixelFormatTypeKey as *const _ as *const NSString) };
     let format = NSNumber::new_u32(kCVPixelFormatType_32BGRA);
     let value: &AnyObject = &format;
     let settings: Retained<NSDictionary<NSString, AnyObject>> =
         NSDictionary::from_slices(&[key], &[value]);
     let output = unsafe {
-        AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(&track, Some(&settings))
+        AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(
+            &track,
+            Some(&settings),
+        )
     };
     unsafe { reader.addOutput(&output) };
     if !unsafe { reader.startReading() } {
