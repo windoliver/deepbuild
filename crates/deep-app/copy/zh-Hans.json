@@ -787,6 +787,10 @@
     "text": "你的话没有送达：投递超时",
     "source": "8cc9b2fc1077fe30b69ddb1e30a91ddd190a620f159535ec14b7443e8513af03"
   },
+  "hub_down.app_older_steps": {
+    "text": "请把此应用更新到与中枢匹配的版本，然后重新打开它。重启中枢无法解决此问题。",
+    "source": "4016a04522160be2e8a8b39d68ceab678c15a1916b5373eec75ed6b4c250076c"
+  },
   "hub_down.disk": {
     "text": "磁盘快满了：DeepBuild 保存记录的位置只剩 {0}。",
     "source": "bad5245fb7e917d2c5ec1a36780030ea0400569fcf6b0222a3808e4745d13362"
@@ -794,6 +798,10 @@
   "hub_down.gb": {
     "text": "{0} GB",
     "source": "ed585b7be72624100e550a396388b34a7cf275714e6886576ae33a54b5a25938"
+  },
+  "hub_down.hub_older_steps": {
+    "text": "先把中枢更新到此应用的版本，然后重启它。只重启仍会运行同一个旧版中枢。",
+    "source": "2b9b7ad7245834bf58177ea0bdd00c5af7f97cbc7394ad6e41812a47d7266728"
   },
   "hub_down.login_item": {
     "text": "DeepBuild 的登录项在系统设置中已关闭，因此中心无法启动。",
@@ -830,6 +838,22 @@
   "hub_down.restart": {
     "text": "重新启动中心",
     "source": "2afe87316594f5592b2118dd22e5e537e8f2fbdec2b9cfe10dc5ebe025f805ef"
+  },
+  "hub_down.update": {
+    "text": "更新中枢",
+    "source": "f4cbd2f6f0e3391808fc2c8a73aca22335ab115dc49bc050dea8e3a8ceaaea36"
+  },
+  "hub_down.update_stopped": {
+    "text": "更新已停止：{0}",
+    "source": "4afbfec83b8e53bb46ce8dd2d3a65e8b275b9cb5810290516ddd77e3c5abb3ca"
+  },
+  "hub_down.updated": {
+    "text": "此应用版本的中枢已安装。现在重启中枢以运行它。",
+    "source": "e6e38dade1d9fd68dcde37be2a765cf2329552c01b4c5c2b43d5eaa82ef7a216"
+  },
+  "hub_down.updating": {
+    "text": "正在把中枢更新到此应用的版本…",
+    "source": "e9740ebc8658b1c8427112988607ae05a04f87d5042d70d905a31b59d6ef47e0"
   },
   "installed.agents": {
     "text": "智能体",

@@ -9,6 +9,7 @@ use deep_shell::ui::*;
 
 use crate::chrome;
 use crate::copy;
+use crate::hub::Older;
 use crate::opened;
 use crate::plain::planted;
 use crate::views::{control, observed, Control};
@@ -42,6 +43,7 @@ impl Failing {
 struct State {
     checked: Option<Instant>,
     running: bool,
+    updating: bool,
     first: Option<Failing>,
     note: Option<String>,
 }
@@ -49,6 +51,7 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State {
     checked: None,
     running: false,
+    updating: false,
     first: None,
     note: None,
 });
@@ -263,6 +266,32 @@ fn restart() {
     }
 }
 
+fn update() {
+    let note = match crate::setup::set_up() {
+        Ok(_) => copy::text("hub_down.updated").to_owned(),
+        Err(stopped) => copy::fill(
+            "hub_down.update_stopped",
+            &[&stopped.line.or_else(crate::setup::reason).unwrap_or_default()],
+        ),
+    };
+    if let Ok(mut state) = STATE.lock() {
+        state.note = Some(note);
+        state.updating = false;
+        state.checked = None;
+    }
+}
+
+pub fn press_update() {
+    let Ok(mut state) = STATE.lock() else { return };
+    if state.updating {
+        return;
+    }
+    state.updating = true;
+    state.note = Some(copy::text("hub_down.updating").to_owned());
+    drop(state);
+    std::thread::spawn(update);
+}
+
 pub fn press(cx: &mut App) {
     let first = STATE.lock().ok().and_then(|s| s.first.clone());
     if first == Some(Failing::LoginItem) && !planted("hub-down-restart-only") {
@@ -295,6 +324,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
         .map(|s| (s.first.clone(), s.note.clone()))
         .unwrap_or_default();
     let first = first.filter(|_| !planted("hub-down-restart-only"));
+    let older = crate::record::older_side();
     let label = match first {
         Some(Failing::LoginItem) => copy::text("hub_down.login_items"),
         _ => copy::text("hub_down.restart"),
@@ -317,6 +347,19 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
         })
         .children(first.map(|f| line("hub-down-item", f.words())))
         .children(note.map(|n| line("hub-down-note", n)))
-        .child(control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx)))
+        .children(older.map(|side| {
+            let steps = match side {
+                Older::Hub => "hub_down.hub_older_steps",
+                Older::App => "hub_down.app_older_steps",
+            };
+            line("hub-down-steps", copy::text(steps).to_owned())
+        }))
+        .children((older == Some(Older::Hub)).then(|| {
+            control("hub-down-update", Control::Main, copy::text("hub_down.update"), chrome)
+                .on_click(|_, _, _| press_update())
+        }))
+        .children((older != Some(Older::App)).then(|| {
+            control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))
+        }))
         .into_any_element()
 }
