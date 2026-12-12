@@ -25,6 +25,7 @@ use deep_canvas_media::foley::MATERIALS;
 /// #155's planted spawn: a foley job named by its action alone takes the first bound collection's
 /// material for every occurrence.
 const FIRST_COLLECTION: &str = "foley_first_collection_material";
+const ONE_LEVEL: &str = "generated_takes_one_level";
 
 /// RFC 8785 text: object keys sorted by UTF-16 code units, numbers and strings as JSON prints
 /// them.
@@ -264,6 +265,9 @@ impl Hub<'_> {
         material: Option<&str>,
         whose: &str,
     ) -> Result<(String, BTreeMap<String, String>), Value> {
+        if let Some(entry) = generated_entry(d, job) {
+            return self.generated_assets(d, job, entry, whose);
+        }
         let (job, request, k) = self.request_of(d, job, output, material, whose)?;
         match self.outputs_of(&k) {
             // A score's job renders one stem, kept as its output `stem`, which the source names.
@@ -277,6 +281,43 @@ impl Hub<'_> {
                 "reason": format!("{whose} plays an output of the job {job}, which hasn't run (no done run with the key {k}): run its request through deep_job"),
             })),
         }
+    }
+
+    fn generated_assets(
+        &mut self,
+        d: &Value,
+        id: &str,
+        entry: &Value,
+        whose: &str,
+    ) -> Result<(String, BTreeMap<String, String>), Value> {
+        let gen = self.audio_gen(d, id)?;
+        if gen["state"] != "PASS" {
+            return Err(json!({
+                "code": "audio.gen.unpassed", "sound": id, "state": gen["state"], "issues": gen["issues"], "blocked": gen["blocked"],
+                "what": format!("{whose} plays the sound {id}, whose audio.gen reads {}, not PASS", gen["state"].as_str().unwrap_or_default()),
+            }));
+        }
+        let text = |v: &Value| v.as_str().map(String::from);
+        let mut out = BTreeMap::new();
+        if let Some(a) = entry.get("asset").and_then(text) {
+            out.insert("bed".to_string(), a);
+        }
+        for (name, a) in entry
+            .get("stems")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            out.extend(text(a).map(|a| (name.clone(), a)));
+        }
+        let levels = entry.get("variants").and_then(Value::as_array);
+        for (l, level) in levels.into_iter().flatten().enumerate() {
+            let takes = level.get("takes").and_then(Value::as_array);
+            for (r, take) in takes.into_iter().flatten().enumerate() {
+                out.extend(text(take).map(|a| (format!("l{}r{}", l + 1, r + 1), a)));
+            }
+        }
+        Ok((id.to_string(), out))
     }
 
     /// Whether `d` holds a generator source on a strip or a Spawn template.
@@ -379,10 +420,11 @@ impl Hub<'_> {
                     e["output"] = json!(name);
                     Ok(e)
                 };
+                let flat = self.module_planted_is(ONE_LEVEL) && generated_entry(d, &job).is_some();
                 if output == "variant" {
                     for l in 1..=LEVELS {
                         for r in 1..=ROUND_ROBINS {
-                            play.push(take(&format!("l{l}r{r}"), json!(l))?);
+                            play.push(take(&format!("l{l}r{r}"), json!(if flat { 1 } else { l }))?);
                         }
                     }
                 } else {
@@ -452,6 +494,16 @@ impl Hub<'_> {
         }
         json!({"jobs": jobs})
     }
+}
+
+pub(crate) fn generated_entry<'a>(d: &'a Value, job: &str) -> Option<&'a Value> {
+    let score = d
+        .pointer(&format!("/items/{job}/kind"))
+        .and_then(Value::as_str)
+        == Some("score.music@1");
+    (!job.starts_with("foley.") && !score)
+        .then(|| d.get("sounds")?.get(job))
+        .flatten()
 }
 
 /// A Spawn's templates and the `play` entry each sits in, as `{template, weight?, level?}`.
