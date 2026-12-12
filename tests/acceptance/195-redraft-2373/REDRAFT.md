@@ -66,7 +66,14 @@ delivered, and `gridHolds` gave `pixel.soft_alpha: frame.2 frame 3's pixel (12, 
 The unmutated `onGrid` kept none and gave `[]`. Under `grid-never-soft-alpha`, the raw frames give only
 `pixel.off_palette: frame.2 frame 1's pixel (12, 6) …`, and the delivered frames, read as the hub reads them, give only
 `pixel.off_palette: frame.2 frame 3's pixel (12, 6) …`. Its `find` line matches once at the base and, by a match test
-only, once in `1986abf692`'s `pixel.mjs`. Vitest, the hub and
+only, once in `1986abf692`'s `pixel.mjs`.
+
+The AC1 tests install `packages/jobs/asset-tools`, and the hub refuses a package whose files don't match its manifest
+digest. So `grid-never-soft-alpha` also replaces the `"digest"` line of `packages/jobs/asset-tools/deepbuild.json`, as
+`tests/acceptance/510/twins/engine-without-cost/` does for speech. The values are from head `cb4a338ddc`: `d1:7d6182…`
+becomes `d1:dc0519…`, the digest the hub printed for the mutated files. The `find` line matches once at `cb4a338ddc` by
+a match test. The base's digest differs (`d1:4b598b…`), as expected. Any later change to asset-tools means writing this
+line again. Vitest, the hub and
 `tsc` were not run (no queue GO for this job).
 
 ## Run it

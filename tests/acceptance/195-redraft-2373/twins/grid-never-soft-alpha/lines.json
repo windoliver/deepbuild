@@ -8,5 +8,15 @@
         "        if (a !== 0 && a !== opaque && false) soft ??= `pixel.soft_alpha: ${label(f)}'s pixel (${x}, ${y}) has alpha ${Math.round(a / img.scale)}, not 0 or 255`;"
       ]
     }
+  ],
+  "packages/jobs/asset-tools/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:7d61825566c94427c668da39370eb58608707000b9e67ea0e10905b95f93ef36\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:dc051977f02fd55685d24b4a1351c883641f659a876c45a426cd371148d9219d\","
+      ]
+    }
   ]
 }
