@@ -1,0 +1,14 @@
+{
+  "issue": 2430,
+  "criterion": "#2430.664e4eb9",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion, \"Shown to you\", is delegated; the owner overrules by reopening)",
+  "when": "2026-12-12T10:20:00Z",
+  "screenshots": {
+    "still.png": "5f0c379b69f788effbba6ff3deaedbd0994c4e8a77e6d5e0c1cfb0362d735e0a",
+    "request.png": "2c7904034769246400356bb338e6429aa421ed74d3ece805956da1e17d634263",
+    "flipbook-light.png": "1b7fe5f91c9dc7fa8f3b91d4b93df7634bb7e84603b3b4808a0dd90bb4009288",
+    "flipbook-dark.png": "88708c9971da04d895beb1eee5ece1f28906d4a2e7582bcf939f974d3c0ab9eb"
+  },
+  "note": "Pictures from the AC7 run of the blind suite on this branch before main was merged. The request picture is the still at 0.8 standing on the bottom of the 592 x 512 room of a flat #ff00ff canvas. The flipbook holds 12 frames of 740 x 640: the figure stands, rises over frames 2 to 5 to its top 60 px up, comes down over 6 to 9 and stands on its ground again from frame 9, never cropped, at the still's place and size. Over the light and the dark ground its edges show no magenta rim; enlarged six times, the edge of the body and legs at the top of the jump is one soft pixel of its own colour. The legs read a little warmer than the still's slate, which is the clip's colour, not the keying."
+}
