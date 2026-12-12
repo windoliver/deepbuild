@@ -1355,3 +1355,7 @@ pub const SIZE: [i64; 2] = question::CARD_SIZE;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/acceptance/5447/card.rs"]
+mod acceptance_5447;

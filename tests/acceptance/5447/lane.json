@@ -1,0 +1,1 @@
+{ "alone": false, "why": "in-crate unit tests of deep-app: card.rs is compiled into the card module by a cfg(test) path module and runs with cargo test -p deep-app --lib acceptance_5447, with no window, socket, hub or screen", "timed": [], "slow": [] }
