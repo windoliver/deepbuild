@@ -3,7 +3,7 @@
 //! manifest as the store reads it, and reachable only through the scenario's `planted`. #2054's
 //! twins rewrite the light recipes of a familiar-names pack that take a range and a falloff word.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// The pack the twins rewrite.
 const FAMILIAR: &str = "deepbuild/familiar";
@@ -19,7 +19,20 @@ pub const PLANTED: &[&str] = &[
     FALLOFF_DRAWN,
     RANGE_AS_METRES,
     RANGE_AS_RADIUS,
+    SUN_AXIS_REVERSED,
+    SUN_DIAMETER_HALVED,
+    SUN_LUX_AS_LUMENS,
+    SUN_SOFT_ANGLE_DROPPED,
+    OLD_PIN_REWRITTEN,
 ];
+
+const LIGHTS_CM: &str = "deepbuild/lights_cm";
+const SUN_RECIPE: &str = "lights_cm.directional_light";
+const SUN_AXIS_REVERSED: &str = "sun_axis_reversed";
+const SUN_DIAMETER_HALVED: &str = "sun_diameter_halved";
+const SUN_LUX_AS_LUMENS: &str = "sun_lux_as_lumens";
+const SUN_SOFT_ANGLE_DROPPED: &str = "sun_soft_angle_dropped";
+const OLD_PIN_REWRITTEN: &str = "old_pin_rewritten";
 
 /// #2054: the range word accepted and passed on to nothing, so the light takes the automatic range.
 const RANGE_DROPPED: &str = "range_word_dropped";
@@ -33,6 +46,9 @@ const RANGE_AS_RADIUS: &str = "attenuation_radius_in_source_radius";
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
     if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
         return light_twin(planted, manifest);
+    }
+    if id == LIGHTS_CM {
+        return sun_twin(planted, manifest);
     }
     if id != FAMILIAR {
         return;
@@ -131,6 +147,38 @@ fn light_twin(planted: &str, manifest: &mut Value) {
                     input.remove("max");
                 }
             }
+        }
+    }
+}
+
+fn sun_twin(planted: &str, manifest: &mut Value) {
+    let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let published = !recipes.values().any(|r| r["id"] == SUN_RECIPE);
+    for recipe in recipes.values_mut() {
+        match (planted, recipe["id"].as_str()) {
+            (OLD_PIN_REWRITTEN, Some("lights_cm.point_light")) if published => {
+                recipe["steps"]["light"]["at"]["pos"][0] = json!("Location[1] / 100");
+            }
+            (SUN_SOFT_ANGLE_DROPPED, Some(SUN_RECIPE)) => {
+                recipe["inputs"]["LightSourceSoftAngle"] = json!({"type": "number", "default": 0});
+                if let Some(refuses) = recipe.get_mut("refuses").and_then(Value::as_object_mut) {
+                    refuses.remove("LightSourceSoftAngle");
+                }
+            }
+            (_, Some(SUN_RECIPE)) => {
+                let lets: &[(&str, &str)] = match planted {
+                    SUN_AXIS_REVERSED => &[("f0", "cp * sy"), ("f1", "-sp"), ("f2", "-cp * cy")],
+                    SUN_DIAMETER_HALVED => &[("diameter", "LightSourceAngle / 2")],
+                    SUN_LUX_AS_LUMENS => &[("lx", "Intensity * 4 * pi")],
+                    _ => &[],
+                };
+                for (name, expr) in lets {
+                    recipe["let"][*name] = json!(expr);
+                }
+            }
+            _ => {}
         }
     }
 }
