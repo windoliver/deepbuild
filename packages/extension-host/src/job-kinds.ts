@@ -22,7 +22,7 @@ export interface JobKind {
   qualification: { fixtures: JobFixture[]; core?: string };
   runner?: boolean;
   outside?: boolean;
-  pick?: { pictures: string[]; when?: string; question: string };
+  pick?: { pictures: string[]; beside?: Record<string, string>; when?: string; question: string };
   candidates?: string;
   images?: { dir: string; entry: string };
 }
@@ -173,7 +173,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (images !== undefined && !(isPlain(images) && [images.dir, images.entry].every((p) => typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')))) throw Error(`the job kind ${kind}'s images names the files that turn a registered image model's pictures into its outputs, as {dir, entry} inside its package`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   const pick = k.pick;
-  if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, question, when}: the outputs a person's pick shows, by name, the question it asks, and the params' boolean or object it is asked for`);
+  if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && (pick.beside === undefined || (isPlain(pick.beside) && Object.entries(pick.beside).every(([n, p]) => !Object.hasOwn(k.outputs!, n) && typeof p === 'string' && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(p)))) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, beside, question, when}: the outputs a person's pick shows, by name, the inputs it shows beside them, by the params' field holding each one's SHA-256, the question it asks, and the params' boolean or object it is asked for`);
   if (k.candidates !== undefined && !(typeof k.candidates === 'string' && flags[k.candidates]?.type === 'integer')) throw Error(`the job kind ${kind}'s candidates names the integer of its params that asks for that many candidates`);
   for (const f of fixtures as Partial<JobFixture>[]) {
     if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !(isPlain(f.expect) && Object.values(f.expect).every(fixtureFile))) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs and expected outputs as text or {base64}`);

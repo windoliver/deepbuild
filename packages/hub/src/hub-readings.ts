@@ -23,7 +23,8 @@ import { type Root } from './paths.js';
 
 import { changeSentence, openItemSentence, verdictSentence } from './sentences.js';
 import { RAN_LIKE, ranOf } from './dependencies.js';
-import { Forge, parsePrUrl } from './forge.js';
+import type { ForgeReads } from './forge-port.js';
+import { parsePrUrl } from './pr-links.js';
 
 
 import { LogReads } from './log-reads.js';
@@ -50,6 +51,7 @@ readonly libraries: Libraries | undefined;
 readonly canvasSide: Pick<HubCanvas, "explainsOf">;
 /** The handlers it set aside, for the doctor (#2402). */
 readonly extensions: Pick<ExtensionHost, 'setAside'> | undefined;
+readonly forge: (api: string, token: string | undefined) => ForgeReads;
  };
  events: Pick<HubEvents, "appendCore" | "append" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs">;
@@ -161,7 +163,7 @@ export class HubReadings {
       const line = verdictLine(state.state);
       const url = await this.options.judging().prOf(state.session);
       const pr = url ? parsePrUrl(url) : undefined;
-      const forge = pr ? new Forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()) : undefined;
+      const forge = pr ? this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()) : undefined;
       const pulled = pr && forge ? await forge.pull(pr) : undefined;
       const files = state.session ? ((await this.options.services.record.raw(`SELECT path FROM session_files WHERE session = ? AND kind IN ('edit', 'write') ORDER BY last`, [state.session])) as { path: string }[]).map((r) => r.path) : [];
       const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await forge.nextIssue(pr, pulled.closes) : null;

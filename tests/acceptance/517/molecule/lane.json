@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each file starts real hubs (a planted one per twin) that install packages/jobs/import and run its job tools in the platform sandbox; ac9-taste.test.ts also builds deep-show with cargo and renders three views on the GPU", "timed": [], "slow": ["ac9-taste.test.ts"] }

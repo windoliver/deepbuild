@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { registry } from './adapter-facts.js';
 import { cwdOf, openArchive } from '@deepbuild/archive';
 import { answers, composeKind, downStack, environmentOf, keysOf, leaseKinds, newRun, portKind, SESSION_KINDS, upStack, WarmStack } from '@deepbuild/env-local';
-import { gateTokens, openGitHub, repoOf, revoke, sessionToken } from '@deepbuild/github';
+import { forgeFetch, gateTokens, openGitHub, repoOf, revoke, sessionToken } from '@deepbuild/github';
 import { evidence, judge, resolverDecisions } from '@deepbuild/resolver-decisions';
 import type { Host } from '@deepbuild/supervisor';
 import { writtenOf } from '@deepbuild/wiki';
@@ -20,6 +20,9 @@ import type { WikiBuild } from './knowledge-port.js';
 import type { CoreOptions } from './wire.js';
 import { Intake } from './intake.js';
 import { Workspaces } from './workspaces.js';
+import { Forge } from './forge.js';
+import { liveFetch, liveGraphql } from './github-source.js';
+import { Numbers } from './numbers.js';
 
 const RECEIVER_CLOSE_MS = 5000;
 
@@ -42,6 +45,7 @@ export function createCore(
         return () => (kinds ??= openKinds(o));
       },
       reviewOutcomes: async (...args) => (await import('@deepbuild/checks-review')).itemOutcomes(...args),
+      rulesRead: async () => (await import('@deepbuild/checks-review')).RULES_READ,
     },
     environment: {
       resources: (folder, free) => {
@@ -82,7 +86,8 @@ export function createCore(
         return fill;
       },
     },
-    forge: { open: openGitHub, gateTokens, repoOf, revoke, sessionToken },
+    forge: { open: openGitHub, gateTokens, repoOf, revoke, sessionToken, request: forgeFetch, reads: (api, token) => new Forge(api, token), issues: liveFetch, graphql: liveGraphql },
+    numbers: (o) => new Numbers(o),
     workspaces: { create: (o) => new Workspaces(o), renamedSince, intake: (o) => new Intake(o) },
     telemetry: async (o, asked) => {
       const otlp = await import('@deepbuild/otlp');
@@ -90,6 +95,7 @@ export function createCore(
       const receiver = await otlp.startReceiver(o);
       return { close: () => Promise.race([receiver.close(), new Promise<void>((done) => { setTimeout(done, RECEIVER_CLOSE_MS).unref(); })]) };
     },
+    telemetryDoctor: async (env) => (await import('@deepbuild/otlp')).doctor(env),
   };
   return new Core(options, emit, providers, asking, acking, scrubbing, forgot, replayTold);
 }

@@ -12,7 +12,7 @@ import { MODE_CODES, NOTED, readingCode, type ReadingCode } from './reading-code
 import { shadowedBy, topLevel } from './claude-settings.js';
 import { call, notAnswered } from './client.js';
 import { rowReadings } from './codex-loops.js';
-import { numbersLines } from './numbers.js';
+import { numbersLines } from './numbers-port.js';
 import { hubControl } from './paths.js';
 import { activePlant } from './plant.js';
 import { clockTime, elapsed } from './promises.js';

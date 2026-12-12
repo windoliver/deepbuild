@@ -9,7 +9,8 @@ use serde_json::{json, Map, Value};
 use crate::piece::Item;
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, process, separation, track, world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, process, separation, tiles, track, world,
+    Logic,
 };
 
 /// A first-party interface's default for a rule's param, as its pack gives it.
@@ -119,6 +120,11 @@ impl Logic {
                 .into()
         };
         for item in &piece.items {
+            if let Some(t) = &item.tiles {
+                let agreed = tiles::agree(item, t, &rec, steps).map_err(|e| bad(&e))?;
+                out.insert(item.id.clone(), json!({"rules": {"tiles.agree": agreed}}));
+                continue;
+            }
             if let Some(c) = &item.circuit {
                 let rules = line.get("rules").unwrap_or(&Value::Null);
                 let mut judge =

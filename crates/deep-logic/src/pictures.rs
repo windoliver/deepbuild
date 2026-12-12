@@ -18,6 +18,8 @@ const MAX_PER_STEP: u32 = 16;
 const FUEL_PER_REQUEST: i64 = 100;
 const TEXT_MAX: usize = 800;
 const SLOTS_MAX: usize = 8;
+const TYPED_MAX: u64 = 200;
+const AMOUNT_UNITS: [&str; 2] = ["usd", "gpu_hours"];
 const STATES: [&str; 3] = ["ready", "refused", "failed"];
 
 pub type Asks = Rc<RefCell<Vec<Value>>>;
@@ -26,6 +28,7 @@ pub type Asks = Rc<RefCell<Vec<Value>>>;
 enum Slot {
     List(Vec<Value>),
     Bounded(f64, f64),
+    Typed(String, usize),
 }
 
 #[derive(Clone, Debug)]
@@ -34,6 +37,14 @@ pub struct Template {
     text: String,
     slots: Vec<(String, Slot)>,
     fallback: String,
+    typed: Option<Typed>,
+}
+
+#[derive(Clone, Debug)]
+struct Typed {
+    slot: String,
+    control: String,
+    max: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -46,6 +57,7 @@ struct Image {
 #[derive(Debug, Default)]
 pub struct Pictures {
     fallbacks: BTreeMap<String, String>,
+    typed: BTreeMap<String, Typed>,
     images: Vec<Image>,
     pub asks: Asks,
 }
@@ -58,6 +70,11 @@ fn slot_of(v: &Value) -> Option<Slot> {
     match v {
         Value::Array(a) if !a.is_empty() && a.iter().all(|x| x.is_string() || x.is_number()) => {
             Some(Slot::List(a.clone()))
+        }
+        Value::Object(o) if o.contains_key("typed") => {
+            let control = o.get("typed")?.as_str()?;
+            let max = o.get("max")?.as_u64().filter(|m| (1..=TYPED_MAX).contains(m))?;
+            (o.len() == 2).then(|| Slot::Typed(control.to_string(), max as usize))
         }
         Value::Object(o) => {
             let (min, max) = (o.get("min")?.as_f64()?, o.get("max")?.as_f64()?);
@@ -80,12 +97,83 @@ fn named(text: &str) -> Vec<&str> {
     out
 }
 
-fn template_of(
+fn amount_of(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| {
+        !o.is_empty()
+            && o.iter().all(|(unit, n)| {
+                AMOUNT_UNITS.contains(&unit.as_str())
+                    && n.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0)
+            })
+    })
+}
+
+fn rules_of(t: &Value) -> Option<&'static str> {
+    let kind = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty());
+    if !t.get("rules").is_none_or(|r| r.as_array().is_some_and(|a| a.iter().all(kind))) {
+        return Some("rules lists the check kinds each answer passes before it's shown");
+    }
+    if !t.get("safety").is_none_or(kind) {
+        return Some("safety names the check kind that reads each answer before it's shown, or none");
+    }
+    let cap_ok = t.get("cap").is_none_or(|c| {
+        c.as_object().is_some_and(|o| {
+            o.iter()
+                .all(|(k, v)| (k == "session" || k == "day") && amount_of(v))
+        })
+    });
+    (!cap_ok).then_some(
+        "cap is {session, day}, each an amount {usd, gpu_hours} of at least one, none negative",
+    )
+}
+
+pub(crate) struct Checking<'a> {
+    pub holds: &'a dyn Fn(&str) -> bool,
+    pub text: &'a dyn Fn(&str) -> bool,
+    pub sources: &'a BTreeMap<String, Read>,
+    pub typed_unchecked: bool,
+}
+
+fn typed_of(
     name: &str,
     t: &Value,
-    holds: &dyn Fn(&str) -> bool,
-    sources: &BTreeMap<String, Read>,
-) -> Result<Template, Value> {
+    slots: &[(String, Slot)],
+    c: &Checking,
+) -> Result<Option<Typed>, Value> {
+    let typed: Vec<Typed> = slots
+        .iter()
+        .filter_map(|(slot, s)| match s {
+            Slot::Typed(control, max) => Some(Typed {
+                slot: slot.clone(),
+                control: control.clone(),
+                max: *max,
+            }),
+            _ => None,
+        })
+        .collect();
+    let no = |slot: &str, what: String| {
+        refusal("live", what, json!({"template": name, "slot": slot}))
+    };
+    let Some(first) = typed.first() else {
+        return Ok(None);
+    };
+    if typed.len() > 1 {
+        let what = format!("live template {name}: slot {} is a second typed slot, and a template takes one", typed[1].slot);
+        return Err(no(&typed[1].slot, what));
+    }
+    if !(c.text)(&first.control) {
+        let what = format!("live template {name}: typed slot {} reads {}, which isn't a text control the piece declares", first.slot, first.control);
+        return Err(no(&first.slot, what));
+    }
+    let safety = t.get("safety").and_then(Value::as_str).filter(|s| *s != "none");
+    if safety.is_none() && !c.typed_unchecked {
+        let what = format!("live template {name}: slot {} takes a player's typed words, so the template names a safety check that reads each answer before it's shown", first.slot);
+        return Err(no(&first.slot, what));
+    }
+    Ok(Some(first.clone()))
+}
+
+fn template_of(name: &str, t: &Value, c: &Checking) -> Result<Template, Value> {
+    let (holds, sources) = (c.holds, c.sources);
     let no = |what: &str| refused(name, format!("live template {name}: {what}"));
     let text = t
         .get("template")
@@ -111,7 +199,7 @@ fn template_of(
     for (slot, v) in given {
         let s = slot_of(v).ok_or_else(|| {
             no(&format!(
-                "slot {slot} is a list of values or {{min, max}} with min at most max"
+                "slot {slot} is a list of values, {{min, max}} with min at most max, or {{typed: <text control>, max: 1 to {TYPED_MAX}}}"
             ))
         })?;
         slots.push((slot.clone(), s));
@@ -131,6 +219,10 @@ fn template_of(
         return Err(no("size is [w, h] in px"));
     }
     whole(t.get("per_minute"), 65_535).ok_or_else(|| no("per_minute is 1 to 65,535"))?;
+    if let Some(what) = rules_of(t) {
+        return Err(no(what));
+    }
+    let typed = typed_of(name, t, &slots, c)?;
     let fallback = t.get("fallback").and_then(Value::as_str).ok_or_else(|| {
         no("it names no fallback asset, and a live picture never plays without one")
     })?;
@@ -156,14 +248,11 @@ fn template_of(
         text: text.to_string(),
         slots,
         fallback: fallback.to_string(),
+        typed,
     })
 }
 
-pub(crate) fn templates(
-    live: Option<&Value>,
-    holds: &dyn Fn(&str) -> bool,
-    sources: &BTreeMap<String, Read>,
-) -> Result<Vec<Template>, Vec<Value>> {
+pub(crate) fn templates(live: Option<&Value>, c: &Checking) -> Result<Vec<Template>, Vec<Value>> {
     let Some(live) = live else {
         return Ok(Vec::new());
     };
@@ -176,7 +265,7 @@ pub(crate) fn templates(
     })?;
     let (ok, bad): (Vec<_>, Vec<_>) = map
         .iter()
-        .map(|(name, t)| template_of(name, t, holds, sources))
+        .map(|(name, t)| template_of(name, t, c))
         .partition(Result::is_ok);
     if bad.is_empty() {
         Ok(ok.into_iter().filter_map(Result::ok).collect())
@@ -233,6 +322,7 @@ fn picked(slot: &Slot, v: f64, unchecked: bool) -> Option<Value> {
             Some(list[v as usize].clone())
         }
         Slot::Bounded(min, max) if v.is_finite() && *min <= v && v <= *max => Some(number(v)),
+        Slot::Typed(..) => None,
         _ if unchecked => Some(number(v)),
         _ => None,
     }
@@ -248,6 +338,10 @@ fn decoded(
     let mut slots = Map::new();
     let mut prompt = t.text.clone();
     for (j, (name, slot)) in t.slots.iter().enumerate() {
+        if matches!(slot, Slot::Typed(..)) {
+            slots.insert(name.clone(), json!(""));
+            continue;
+        }
         let at = 8 + 8 * j;
         let v = f64::from_le_bytes(request[at..at + 8].try_into().ok()?);
         let value = picked(slot, v, unchecked)?;
@@ -377,8 +471,13 @@ pub(crate) fn pictures(
         .iter()
         .map(|t| (t.name.clone(), t.fallback.clone()))
         .collect();
+    let typed = templates
+        .iter()
+        .filter_map(|t| Some((t.name.clone(), t.typed.clone()?)))
+        .collect();
     Ok(Some(Rc::new(Pictures {
         fallbacks,
+        typed,
         images,
         asks,
     })))
@@ -515,8 +614,28 @@ pub fn drawn(piece: &crate::piece::Piece, mut steps: Value, entries: &[Entry]) -
     steps
 }
 
-pub fn asked(piece: &crate::piece::Piece) -> Option<Value> {
-    piece.pictures.as_ref().map(|p| Value::Array(p.take_asks()))
+pub fn asked(world: &crate::world::World) -> Option<Value> {
+    let piece = &world.piece;
+    let p = piece.pictures.as_ref()?;
+    let mut asks = p.take_asks();
+    for a in &mut asks {
+        let Some(typed) = a["template"].as_str().and_then(|t| p.typed.get(t)) else {
+            continue;
+        };
+        let step = piece.items.iter().find(|i| a["item"] == i.id.as_str());
+        let t = a["step"].as_i64().unwrap_or(0) * step.map_or(0, |i| i.step);
+        let committed = world.track.get(&typed.control).and_then(|on| {
+            on.iter().rev().find_map(|e| match &e.value {
+                crate::world::Given::Text(s) if e.t <= t => Some(s.clone()),
+                _ => None,
+            })
+        });
+        let text: String = committed.unwrap_or_default().chars().take(typed.max).collect();
+        let prompt = a["prompt"].as_str().unwrap_or_default().replace(&format!("{{{}}}", typed.slot), &text);
+        a["slots"][&typed.slot] = json!(text);
+        a["prompt"] = json!(prompt);
+    }
+    Some(Value::Array(asks))
 }
 
 pub fn sought(world: &crate::world::World, to: i64, out: &mut Value) {
@@ -530,5 +649,90 @@ pub fn sought(world: &crate::world::World, to: i64, out: &mut Value) {
     if let Some((images, frame)) = p.now(&piece.items, &arrays, t, &world.entries()) {
         out["images"] = images;
         out["frame"] = json!(frame);
+    }
+}
+
+pub struct StandIn {
+    refuse: bool,
+    fallback_answers: bool,
+    answers: Vec<(String, String, String)>,
+}
+
+pub fn stand_in(
+    call: &Value,
+    stored: &dyn Fn(&str) -> Option<Vec<u8>>,
+    endpoint_unchecked: bool,
+    fallback_answers: bool,
+) -> Result<Option<StandIn>, Value> {
+    let Some(live) = call.get("live").filter(|l| !l.is_null()) else {
+        return Ok(None);
+    };
+    let endpoint = live.get("endpoint").filter(|e| !e.is_null());
+    if let Some(e) = endpoint.filter(|e| *e != "stand-in" && !endpoint_unchecked) {
+        let named = e.as_str().map_or_else(|| e.to_string(), str::to_string);
+        return Err(json!({"ok": false, "code": "live.endpoint", "endpoint": named,
+            "what": format!("live.endpoint {named}: a play answers its pictures from the stand-in alone, never a live endpoint")}));
+    }
+    let mut answers = Vec::new();
+    for a in live.get("answers").and_then(Value::as_array).into_iter().flatten() {
+        let field = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
+        let (Some(template), Some(prompt), Some(sha)) = (field("template"), field("prompt"), field("sha256")) else {
+            return Err(json!({"ok": false, "code": "bad_input",
+                "what": format!("a recorded answer {a} needs a template, a prompt and a sha256")}));
+        };
+        if stored(&sha).is_none() {
+            return Err(json!({"ok": false, "code": "missing", "hash": sha,
+                "what": format!("the recorded picture {sha} isn't in the evidence store")}));
+        }
+        answers.push((template, prompt, sha));
+    }
+    Ok(Some(StandIn {
+        refuse: live.get("refuse") == Some(&json!(true)),
+        fallback_answers,
+        answers,
+    }))
+}
+
+impl StandIn {
+    pub fn answer(&self, world: &mut crate::world::World, step: i64) -> Result<Vec<Value>, Value> {
+        let Some(Value::Array(asks)) = asked(world) else {
+            return Ok(Vec::new());
+        };
+        let mut log = Vec::new();
+        for a in asks {
+            let (Some(template), Some(request)) = (a["template"].as_str(), a["request"].as_u64()) else {
+                continue;
+            };
+            let source = format!("reading:{template}");
+            let held = world.track.get(&source).is_some_and(|on| {
+                on.iter().any(|e| match &e.value {
+                    crate::track::Given::Record(b) if b.len() >= 4 => {
+                        u64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])) == request
+                    }
+                    _ => false,
+                })
+            });
+            if held {
+                continue;
+            }
+            let prompt = a["prompt"].as_str().unwrap_or_default();
+            let sha = match (self.refuse, self.fallback_answers) {
+                (true, true) => world.piece.pictures.as_ref().and_then(|p| p.fallbacks.get(template).cloned()),
+                (true, false) => None,
+                _ => self
+                    .answers
+                    .iter()
+                    .find(|(t, p, _)| t == template && p == prompt)
+                    .map(|(_, _, s)| s.clone()),
+            };
+            let state = if sha.is_some() { "ready" } else { "refused" };
+            let value = json!({"request": request, "state": state, "sha256": sha});
+            let entry = Entry::parse(&json!({"reading": source, "value": value, "as_of": 0, "t": 0, "writer": "plugin"}))
+                .ok_or_else(|| json!({"ok": false, "code": "bad_input", "what": format!("the stand-in's answer to request {request}")}))?;
+            world.append(entry)?;
+            log.push(json!({"step": step, "request": request, "template": template, "prompt": prompt,
+                "state": state, "sha256": sha}));
+        }
+        Ok(log)
     }
 }

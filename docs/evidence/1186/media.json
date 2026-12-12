@@ -1,0 +1,38 @@
+[
+  {
+    "name": "clip-driving-fixture.apng",
+    "bytes": 787866,
+    "sha256": "e550b2cba8becd506848876c40577382577a69092e1b46894d5e5bfbc808c27a",
+    "commit": "208064c9cace2d4d829eb6ab27a9181775eb8505"
+  },
+  {
+    "name": "inset-closing-4x.png",
+    "bytes": 5888,
+    "sha256": "4326ae849dca5bba85201545f723e63f3c9dd50997f8d22573cf13daeb69c16b",
+    "commit": "208064c9cace2d4d829eb6ab27a9181775eb8505"
+  },
+  {
+    "name": "inset-fist-4x.png",
+    "bytes": 5815,
+    "sha256": "e51adb88bfef44b3290fad7b10b40cfbfd130fc1f26f96c77f22205d3042b786",
+    "commit": "208064c9cace2d4d829eb6ab27a9181775eb8505"
+  },
+  {
+    "name": "inset-open-4x.png",
+    "bytes": 8107,
+    "sha256": "ca49febf1ea7ba9cd3552161c836743e7a52e000aeb41d1a34cd4e565f66f3e0",
+    "commit": "208064c9cace2d4d829eb6ab27a9181775eb8505"
+  },
+  {
+    "name": "preview-evidence.png",
+    "bytes": 4056,
+    "sha256": "b9f1b36468427265b697bbd203615b6ee97edcba6f98fc2b48dfd9aa8a3435de",
+    "commit": "208064c9cace2d4d829eb6ab27a9181775eb8505"
+  },
+  {
+    "name": "preview-live.png",
+    "bytes": 40018,
+    "sha256": "093fd8fde9f39cf6f5934552ce2c138977110dcd3110cf9a801cc4acae0d9d88",
+    "commit": "208064c9cace2d4d829eb6ab27a9181775eb8505"
+  }
+]

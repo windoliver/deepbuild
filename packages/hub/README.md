@@ -49,6 +49,8 @@ An empty archive pass still discovers sources and checks capture health. Previou
 
 The top of the TypeScript stack under the CLI: the core packages and the first-party extensions, each through its package name, never a path into its `src`. Only the CLI imports it; no core package or extension ever imports the hub.
 
+The core (`src/core.ts` and what it reaches) imports no extension (#5493). `src/hub-runtime.ts` hands it forge reads and requests, the numbers panel, the telemetry doctor and the review rules' read through `src/core-providers.ts`; `src/forge.ts`, `src/github-source.ts` and `src/numbers.ts` are outer modules beside it, and the core reads their pure halves in `src/pr-links.ts`, `src/issue-source.ts` and `src/numbers-port.ts`.
+
 ## Deviations
 
 - `licenses/`: CC0 1.0 and CC BY 4.0 legal texts from Creative Commons' canonical `legalcode.txt` URLs, unchanged except one redundant EOF blank line removed from CC BY. These two canonical terms URLs read their shipped files without network access; any other terms URL is read through the Source block after authorization. All legal text and notices are retained.

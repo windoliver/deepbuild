@@ -52,6 +52,8 @@ pub struct Plants {
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
     pub fighter: crate::fighter::Plants,
+    pub live_fallback_answers: bool,
+    pub live_endpoint_unchecked: bool,
 }
 
 const WORLD: &str = "world";
@@ -615,6 +617,13 @@ pub fn play_bound(
             )),
         ));
     }
+    let stand_in = crate::pictures::stand_in(
+        call,
+        stored,
+        plants.live_endpoint_unchecked,
+        plants.live_fallback_answers,
+    )?;
+    let mut live = Vec::new();
     // A logic bot: one more item on this copy of the piece, at 60 Hz, its plays as arrays of a
     // value and a serial.
     let logic = bot.and_then(|b| b.get("logic"));
@@ -1099,6 +1108,9 @@ pub fn play_bound(
                 })?;
             }
         }
+        if let Some(answers) = stand_in.as_ref().filter(|_| k + 1 < until) {
+            live.extend(answers.answer(&mut world, k + 1)?);
+        }
         // #552: a piece played alone writes its own bits for each drawn step at the next step.
         if k + 1 < until {
             crate::draws::alone(&mut world, &draw_after, (k, step), &mut alone_bits)?;
@@ -1261,5 +1273,6 @@ pub fn play_bound(
         "frames": frames,
         "memory": memory,
         "off": off.map(|o| o.answer),
+        "live": stand_in.map(|_| live),
     }))
 }

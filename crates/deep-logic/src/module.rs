@@ -49,7 +49,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 35] = [
+const PARAMS: [(&str, &str); 36] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -122,6 +122,10 @@ const PARAMS: [(&str, &str); 35] = [
     ("process", "{kinds: [name]}"),
     // circuit@1's nodes and parts, which the check builds into its table and its kind rules read (#1181).
     ("circuit", "{nodes: [name], parts: [{id, kind, …}]}"),
+    (
+        "tiles",
+        "{grid: {shape: square | hex, size: [cols, rows], hex?}, rules: sides | corners | corners_and_sides | edges_6, precedence?: [name], seed, terrains: [name], tiles: [{tile: index, terrain: name, labels?: [name], edges?: [name]}]}",
+    ),
     (
         "behave",
         "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
@@ -314,6 +318,7 @@ fn register(r: &mut Registrar) {
     for (kind, description) in [
         ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
         ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+        ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
     }
