@@ -14,7 +14,7 @@ pub(super) fn why(error: &HubError) -> String {
         HubError::Refused(refusal) if refusal["path"] == SIGNED_AT => "card.not_sent_clock",
         _ => "card.not_sent_because",
     };
-    format!("{}\n{}", crate::copy::text(lead), crate::hub::why(error))
+    crate::copy::fill(lead, &[&crate::hub::why(error)])
 }
 
 pub(super) fn drawn(failed: &str, chrome: &Chrome) -> Vec<AnyElement> {

@@ -176,12 +176,12 @@
     "source": "75e394ce704b7c75b353ef527f370069ae08ec5220b4b97506c61bdea14d3ded"
   },
   "card.not_sent_because": {
-    "text": "你的回答没有发送，原因见下文。解决后再回答一次。",
-    "source": "e5e947a4e40221837717ba42173a1c8506b3882387cf3dbdf2b7f4922139c14b"
+    "text": "你的回答没有发送，原因见下文。解决后再回答一次。\n{0}",
+    "source": "6dc298b731c847cb37d0ebbb2197b01560447cd3f757da402ab24cc01eef4698"
   },
   "card.not_sent_clock": {
-    "text": "你的回答没有发送：这台设备的时钟与 DeepBuild 的相差太大。请检查设备的日期、时间和时区，然后再回答一次。",
-    "source": "1db35ac7a199b639e3ac4233b52e006ece47f2889650f1b8f5ad41edfa5ea54d"
+    "text": "你的回答没有发送：这台设备的时钟与 DeepBuild 的相差太大。请检查设备的日期、时间和时区，然后再回答一次。\n{0}",
+    "source": "2052d46e2000863eedae1d8afeae9101858944da4d01e1d9c574f7230f6f7355"
   },
   "card.picture": {
     "text": "第 {0} 张图片，共 {1} 张",
