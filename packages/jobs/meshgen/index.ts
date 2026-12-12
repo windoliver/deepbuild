@@ -6,7 +6,7 @@ import { lighting } from './check/lighting.mjs';
 import { quadRatio } from './check/quad.mjs';
 import { weights } from './check/rig.mjs';
 import { coverage, edit, seams } from './check/texture.mjs';
-import { fringe, reference } from './check/drawing.mjs';
+import { fringe, palette, reference } from './check/drawing.mjs';
 import { KEYS, clash, shares } from './check/key.mjs';
 import { facing } from './check/facing.mjs';
 import { profile } from './check/clip.mjs';
@@ -21,7 +21,7 @@ interface Descriptor {
 }
 const manifest: { job_tools: Row[] } = JSON.parse(readFileSync(new URL('./deepbuild.json', import.meta.url), 'utf8'));
 const providers: Record<string, Descriptor> = JSON.parse(readFileSync(new URL('./providers.json', import.meta.url), 'utf8'));
-const pixel: { cells: number[] } = JSON.parse(readFileSync(new URL('./tool/pixel.json', import.meta.url), 'utf8'));
+const pixel: { cells: number[]; palettes: Record<string, string[]> } = JSON.parse(readFileSync(new URL('./tool/pixel.json', import.meta.url), 'utf8'));
 
 const SHA = { type: 'string', pattern: '^[0-9a-f]{64}$' };
 const COMMON = {
@@ -209,6 +209,10 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('mesh.quad_ratio', check('mesh.quad_ratio', (spec) => (spec.job?.plant === 'gen-rig-unchecked' ? passed() : quadRatio(bytesOf(spec.job?.inputs?.mesh), {}))));
   await deep.registerCheck('rig.weights', check('rig.weights', (spec) => weights(resultMesh(spec) ?? Buffer.alloc(0), {})));
   await deep.registerCheck('clip.profile', check('clip.profile', (spec) => profile(bytesOf(spec.outputs?.clip))));
+  await deep.registerCheck('drawing.palette', check('drawing.palette', (spec, params) => {
+    const colours = typeof params.palette === 'string' ? pixel.palettes[params.palette] : params.palette;
+    return palette(bytesOf(spec.outputs?.['frame.0']), colours);
+  }));
   await deep.registerCheck('drawing.fringe', check('drawing.fringe', (spec, params) => {
     const frames = Object.keys(spec.outputs ?? {}).filter((n) => n.startsWith('frame.')).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6))).map((n) => bytesOf(spec.outputs![n]));
     const asked = (JSON.parse(bytesOf(spec.outputs?.record).toString('utf8') || '{}') as { made_by?: { key?: { color?: string } } }).made_by?.key?.color;

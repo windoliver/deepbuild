@@ -4,8 +4,8 @@
 // `light.spot@1`. A planted recipe that accepts the range word and doesn't pass it on leaves our automatic range,
 // 35.68 m at 800 lm, and fails, naming the word"
 //
-// fixtures/light-range.json `ac1`: the engine's point light (godot.omni_light_3d@1) and spot light
-// (godot.spot_light_3d@1) at 800 lm, each with its range word (omni_range, spot_range) at 8 and unwritten, in one
+// fixtures/light-range.json `ac1`: the engine's point light (scene_m.omni_light_3d@1) and spot light
+// (scene_m.spot_light_3d@1) at 800 lm, each with its range word (omni_range, spot_range) at 8 and unwritten, in one
 // document naming the pack's next minor, shown through `deep-show run`. Each instance must expand to one light of its
 // kind whose `params.range` (read with #433's oneOfKind and paramOf, as its lights.test.ts reads `power`) is 8 or 5
 // within 1e-9. A light that names no range takes our automatic range and fails, naming the word.
