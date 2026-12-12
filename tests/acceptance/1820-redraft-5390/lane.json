@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: starts a real hub with deep mcp and a local HTTPS pack server, and installs packs with deep install on the built deep-show", "slow": ["disk.test.ts", "license.test.ts"] }
