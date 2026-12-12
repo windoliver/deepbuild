@@ -106,6 +106,7 @@ pub enum Call {
     Registry,
     /// #420: an item's built mesh, or its count from its params.
     Geometry(Box<crate::geometry::Geometry>),
+    Projected(Box<crate::geometry::projected::Projected>),
     /// #420: every kind's schema, dirty map, reads, fixture and sweep.
     KindSchemas,
     /// #421: the spatial index's bounds and the answers to its queries.

@@ -1,0 +1,379 @@
+{
+  "about": "The previous minor's examples: the scene recipes' instances of tests/acceptance/433/fixtures/tool-words.json (ac2, the engine's) and tests/acceptance/2054/fixtures/light-range.json (ac1, ac3.same), copied; `expanded` is what each expanded to under deepbuild/godot@1.1.0 at the base, b12478e071, read from the deep_show reply's expansions, keys sorted.",
+  "base": "b12478e0716177978d47cd61ad38e3f58934d3b7",
+  "instances": {
+    "gd_box": {
+      "kind": "scene_m.mesh_instance_3d@1",
+      "params": {
+        "mesh": {
+          "type": "BoxMesh",
+          "size": [
+            1,
+            1,
+            1
+          ]
+        },
+        "position": [
+          1,
+          2,
+          3
+        ],
+        "rotation": [
+          0.5,
+          1,
+          -0.25
+        ],
+        "scale": [
+          1,
+          2,
+          0.5
+        ]
+      }
+    },
+    "gd_omni": {
+      "kind": "scene_m.omni_light_3d@1",
+      "params": {
+        "position": [
+          1,
+          2,
+          3
+        ],
+        "light_intensity_lumens": 1000
+      }
+    },
+    "gd_spot": {
+      "kind": "scene_m.spot_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800,
+        "spot_angle": 30
+      }
+    },
+    "point_r8": {
+      "kind": "scene_m.omni_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800,
+        "omni_range": 8
+      }
+    },
+    "point_r5": {
+      "kind": "scene_m.omni_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800
+      }
+    },
+    "spot_r8": {
+      "kind": "scene_m.spot_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800,
+        "spot_range": 8
+      }
+    },
+    "spot_r5": {
+      "kind": "scene_m.spot_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800
+      }
+    },
+    "point_falloff_2": {
+      "kind": "scene_m.omni_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800,
+        "omni_attenuation": 2
+      }
+    },
+    "point_falloff_unwritten": {
+      "kind": "scene_m.omni_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800
+      }
+    },
+    "spot_falloff_2": {
+      "kind": "scene_m.spot_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800,
+        "spot_attenuation": 2
+      }
+    },
+    "spot_falloff_unwritten": {
+      "kind": "scene_m.spot_light_3d@1",
+      "params": {
+        "light_intensity_lumens": 800
+      }
+    }
+  },
+  "expanded": {
+    "gd_box": [
+      {
+        "at": {
+          "pivot": [
+            0,
+            0.5,
+            0
+          ],
+          "pos": [
+            1,
+            2,
+            3
+          ],
+          "rot": [
+            5.157665784806124,
+            61.569818268915014,
+            -27.132200893579675
+          ],
+          "scale": [
+            1,
+            2,
+            0.5
+          ]
+        },
+        "id": "gd_box.mesh",
+        "kind": "slab@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "gd_box.mesh",
+        "order": "a001",
+        "params": {
+          "paint": {
+            "fill": {
+              "role": "accent"
+            }
+          },
+          "size": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "gd_omni": [
+      {
+        "at": {
+          "pos": [
+            1,
+            2,
+            3
+          ]
+        },
+        "id": "gd_omni.light",
+        "kind": "light.point@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "gd_omni.light",
+        "order": "a002",
+        "params": {
+          "power": 1000,
+          "range": 5
+        }
+      }
+    ],
+    "gd_spot": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "gd_spot.light",
+        "kind": "light.spot@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "gd_spot.light",
+        "order": "a003",
+        "params": {
+          "outer": 30,
+          "power": 800,
+          "range": 5
+        }
+      }
+    ],
+    "point_r8": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "point_r8.light",
+        "kind": "light.point@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "point_r8.light",
+        "order": "a004",
+        "params": {
+          "power": 800,
+          "range": 8
+        }
+      }
+    ],
+    "point_r5": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "point_r5.light",
+        "kind": "light.point@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "point_r5.light",
+        "order": "a005",
+        "params": {
+          "power": 800,
+          "range": 5
+        }
+      }
+    ],
+    "spot_r8": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "spot_r8.light",
+        "kind": "light.spot@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "spot_r8.light",
+        "order": "a006",
+        "params": {
+          "outer": 45,
+          "power": 800,
+          "range": 8
+        }
+      }
+    ],
+    "spot_r5": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "spot_r5.light",
+        "kind": "light.spot@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "spot_r5.light",
+        "order": "a007",
+        "params": {
+          "outer": 45,
+          "power": 800,
+          "range": 5
+        }
+      }
+    ],
+    "point_falloff_2": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "point_falloff_2.light",
+        "kind": "light.point@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "point_falloff_2.light",
+        "order": "a008",
+        "params": {
+          "power": 800,
+          "range": 5
+        }
+      }
+    ],
+    "point_falloff_unwritten": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "point_falloff_unwritten.light",
+        "kind": "light.point@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "point_falloff_unwritten.light",
+        "order": "a009",
+        "params": {
+          "power": 800,
+          "range": 5
+        }
+      }
+    ],
+    "spot_falloff_2": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "spot_falloff_2.light",
+        "kind": "light.spot@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "spot_falloff_2.light",
+        "order": "a010",
+        "params": {
+          "outer": 45,
+          "power": 800,
+          "range": 5
+        }
+      }
+    ],
+    "spot_falloff_unwritten": [
+      {
+        "at": {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "id": "spot_falloff_unwritten.light",
+        "kind": "light.spot@1",
+        "layer": "agent-cbdef1d2df05",
+        "name": "spot_falloff_unwritten.light",
+        "order": "a011",
+        "params": {
+          "outer": 45,
+          "power": 800,
+          "range": 5
+        }
+      }
+    ]
+  }
+}
