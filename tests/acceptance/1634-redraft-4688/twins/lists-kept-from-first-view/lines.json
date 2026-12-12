@@ -1,0 +1,8 @@
+{
+  "crates/deep-scene3d-render/src/fill.rs": [
+    {
+      "find": ["        if read != self.read {"],
+      "wrong": ["        if self.read.is_empty() && read != self.read {"]
+    }
+  ]
+}

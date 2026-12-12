@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts builds a release deep-logic and times the writing twin in its live view and the metering benchmark in the app and in headless Chrome, five runs after a warm-up each, judged by scripts/benchmark.mjs judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budgets.test.ts"] }

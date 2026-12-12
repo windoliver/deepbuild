@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times release deep-show's 256-cell atlas_cells replies against render-backs with no mode of the same size, and render-backs with no mode against the merge base's release deep-show, five runs after a warm-up, each judged by judgeLimit on the cores each run left idle", "timed": ["budget.test.ts"] }

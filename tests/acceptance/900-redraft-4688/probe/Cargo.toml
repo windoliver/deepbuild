@@ -1,0 +1,16 @@
+[package]
+name = "acceptance-900-match-probe"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-900-match-probe"
+path = "src/main.rs"
+
+[dependencies]
+deep-canvas-marks = { path = "../../../../crates/deep-canvas-marks" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[workspace]
