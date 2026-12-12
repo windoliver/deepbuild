@@ -296,6 +296,9 @@ impl Hub<'_> {
                 k..k + 1
             }
         };
+        if target == "sheet" {
+            return self.export_sheet(job, &doc, ((p, q), frame), frames);
+        }
         // Written under a temporary name beside `out`, renamed only when whole.
         let out = PathBuf::from(&job.out);
         let temp = temp_of(&out);

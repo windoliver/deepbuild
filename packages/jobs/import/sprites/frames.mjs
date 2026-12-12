@@ -18,7 +18,7 @@ export function framesOf(params, file, image, dropOffsets = false) {
     const size = sheet.frames[0].source.join(' × ');
     const other = sheet.frames.findIndex((f) => f.source.join(' × ') !== size);
     if (other >= 0) throw refusal('frame_sizes', `frame ${other} is ${sheet.frames[other].source.join(' × ')} px and frame 0 ${size} px, where a flipbook's frames share one size`, { frame: other });
-    return { frames: sheet.frames.map((f) => placed(f, dropOffsets ? [0, 0] : f.offset)), tags: sheet.tags, layers: [null] };
+    return { frames: sheet.frames.map((f) => placed(f, dropOffsets ? [0, 0] : f.offset)), tags: sheet.tags, layers: [null], rate: sheet.rate, pivot: sheet.pivot, beats: sheet.beats };
   }
   const ase = readAse(file, mode);
   return { frames: ase.layers.flatMap((l) => l.frames), tags: ase.tags, layers: ase.layers.map((l) => l.name) };

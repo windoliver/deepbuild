@@ -29,7 +29,7 @@ const TILEMAP_TOOL = 'tilemap-import@1.1.0';
 const NRRD_TOOL = 'nrrd-import@1.0.0';
 const VDB_TOOL = 'vdb-convert@1.0.0';
 const PALETTE_TOOL = 'palette-import@1.0.0';
-const SPRITES_TOOL = 'sprites-import@1.0.0';
+const SPRITES_TOOL = 'sprites-import@1.1.0';
 const MIDI_TOOL = 'midi-import@1.0.0';
 const GCODE_TOOL = 'gcode-import@1.0.0';
 
@@ -88,7 +88,7 @@ const TABLE_OUTPUTS = ['table', 'report'];
 const TILEMAP_OUTPUTS = ['table', 'tables', 'atlas', 'fragment', 'objects', 'report'];
 const GRID_OUTPUTS = ['grid', 'report'];
 const PALETTE_OUTPUTS = ['palette', 'report', 'record'];
-const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment'];
+const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment', 'markers'];
 const MIDI_OUTPUTS = ['fragment', 'report'];
 const GCODE_OUTPUTS = ['table', 'fragment', 'report'];
 
@@ -234,7 +234,7 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.toolpath', async (spec: Spec) => (spec?.job?.params?.from !== 'gcode' ? result('import.toolpath') : result('import.toolpath', toolpathOutputs(spec.outputs))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, markers: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath'],
     qualification: { fixtures: FIXTURES },

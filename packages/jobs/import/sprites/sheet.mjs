@@ -4,7 +4,19 @@ import { refusal } from './ase.mjs';
 const DIRECTIONS = new Set(['forward', 'reverse', 'pingpong', 'pingpong_reverse']);
 const isRect = (r, keys) => r && keys.every((k) => Number.isInteger(r[k]) && r[k] >= 0);
 
-export function readSheet(jsonBytes, pngBytes) {
+const rateOf = (r) => {
+  const [p, q] = Array.isArray(r) ? r : [r, 1];
+  return Number.isInteger(p) && Number.isInteger(q) && p > 0 && q > 0 ? [p, q] : undefined;
+};
+const pivotOf = (p) => (Number.isFinite(p?.x) && Number.isFinite(p?.y) ? [p.x, p.y] : undefined);
+const beatsOf = (list, frames) => (Array.isArray(list) ? list : []).map((b, i) => {
+  if (!['beat', 'hit'].includes(b?.kind) || !Number.isInteger(b.frame) || b.frame < 0 || b.frame >= frames.length) throw refusal('sprite_unreadable', `the sheet's beat ${i} isn't a beat or a hit on one of frames 0 to ${frames.length - 1}`);
+  const start = frames.slice(0, b.frame).reduce((ms, f) => ms + f.duration, 0);
+  return { kind: b.kind, frame: b.frame, time: Number.isFinite(b.time) ? b.time : start, hold: Number.isFinite(b.hold) ? b.hold : 0 };
+});
+
+export function readSheet(jsonBytes, pngs) {
+  const images = [pngs ?? []].flat();
   let doc;
   try {
     doc = JSON.parse(Buffer.from(jsonBytes).toString('utf8'));
@@ -13,15 +25,20 @@ export function readSheet(jsonBytes, pngBytes) {
   }
   const listed = Array.isArray(doc?.frames) ? doc.frames.map((f) => [f.filename, f]) : Object.entries(doc?.frames ?? {});
   if (!listed.length) throw refusal('sprite_unreadable', 'the sheet\'s JSON lists no frames');
-  if (pngBytes === undefined) throw refusal('sheet_image_missing', `the sheet's JSON names the image ${JSON.stringify(doc?.meta?.image ?? '')}, and no image was given`);
-  let sheet;
-  try {
-    sheet = decodePng(pngBytes);
-  } catch (e) {
-    throw refusal('sprite_unreadable', `the sheet's image is no PNG the import reads: ${e.message}`);
-  }
+  if (!images.length) throw refusal('sheet_image_missing', `the sheet's JSON names the image ${JSON.stringify(doc?.meta?.image ?? '')}, and no image was given`);
+  const decoded = [];
+  const pageOf = (page, label) => {
+    if (images[page] === undefined) throw refusal('sheet_image_missing', `${label} sits on page ${page}, and ${images.length} image${images.length === 1 ? ' was' : 's were'} given`, { page });
+    try {
+      decoded[page] ??= decodePng(images[page]);
+    } catch (e) {
+      throw refusal('sprite_unreadable', `the sheet's image ${page} is no PNG the import reads: ${e.message}`);
+    }
+    return decoded[page];
+  };
   const frames = listed.map(([name, f], i) => {
     const label = `frame ${i} (${JSON.stringify(name)})`;
+    const sheet = pageOf(Number.isInteger(f.page) && f.page >= 0 ? f.page : 0, label);
     if (!isRect(f.frame, ['x', 'y', 'w', 'h'])) throw refusal('sprite_unreadable', `${label} has no frame rectangle`, { frame: i });
     if (f.rotated) throw refusal('sprite_rotated', `${label} is stored turned in the sheet, which the import doesn't read`, { frame: i });
     const { x, y, w, h } = f.frame;
@@ -38,5 +55,6 @@ export function readSheet(jsonBytes, pngBytes) {
     if (typeof t?.name !== 'string' || !Number.isInteger(t.from) || !Number.isInteger(t.to) || t.from > t.to || t.to >= frames.length) throw refusal('sprite_unreadable', `the sheet's tag ${JSON.stringify(t?.name)} doesn't name frames 0 to ${frames.length - 1}`);
     return { name: t.name, from: t.from, to: t.to, direction: DIRECTIONS.has(t.direction) ? t.direction : 'forward' };
   });
-  return { frames, tags };
+  const meta = doc?.meta ?? {};
+  return { frames, tags, rate: rateOf(meta.frame_rate), pivot: pivotOf(meta.pivot), beats: beatsOf(meta.beats, frames) };
 }

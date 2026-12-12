@@ -118,7 +118,7 @@ pub(crate) struct Clips {
     live: BTreeMap<String, Live>,
     /// Each panel's cards, in the order its actions ran.
     cards: BTreeMap<String, Vec<Value>>,
-    reader: Option<Reader>,
+    pub(crate) reader: Option<Reader>,
 }
 
 /// The finest step among `doc`'s logic items, in flicks: a piece that plays live presents a

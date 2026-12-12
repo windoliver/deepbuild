@@ -6,6 +6,7 @@ import { encodePng } from './png.mjs';
 const PLANT = process.env.DEEP_516_PLANT;
 const COLUMNS = 16;
 const MOST_FRAMES = 255;
+const FLICKS_PER_MS = 705_600;
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const rational = (p, q) => {
@@ -25,7 +26,16 @@ const column = (dtype, values) => {
   return { dtype, len: values.length, data: b.toString('base64') };
 };
 
-function cellsOf(name, clip) {
+function atRate(clip, [p, q]) {
+  const near = (t) => Math.round((t * p) / (1000 * q));
+  const ends = clip.reduce((e, f) => [...e, e[e.length - 1] + f.ms], [0]);
+  if (ends.some((t) => Math.abs(near(t) * 1000 * q - t * p) >= p) || ends.some((t, k) => k && near(t) <= near(ends[k - 1]))) return undefined;
+  return clip.flatMap((f, k) => Array(near(ends[k + 1]) - near(ends[k])).fill(f.frame));
+}
+
+function cellsOf(name, clip, rate) {
+  const timed = rate && atRate(clip, rate);
+  if (timed && timed.length <= MOST_FRAMES) return { cells: timed, rate: rational(...rate) };
   const step = clip.reduce((g, f) => gcd(g, f.ms), 0);
   const cells = clip.flatMap((f) => Array(f.ms / step).fill(f.frame));
   if (cells.length > MOST_FRAMES) throw refusal('clip_long', `the clip ${JSON.stringify(name)} shows frames of ${clip.map((f) => f.ms).join(', ')} ms, which at one rate of ${rational(1000, step)} a second need ${cells.length} atlas cells, past the ${MOST_FRAMES} a row's frames hold`, { clip: name, cells: cells.length });
@@ -45,7 +55,7 @@ function atlasOf(frames, played) {
   return encodePng({ width, height: data.length / (width * 4), data });
 }
 
-function fragmentOf(frames, clips, played, sha) {
+function fragmentOf(frames, clips, played, sha, pivot) {
   const [w, h] = [frames[0].width, frames[0].height];
   const items = {};
   const taken = new Set();
@@ -55,10 +65,10 @@ function fragmentOf(frames, clips, played, sha) {
     const id = itemId(name, taken);
     taken.add(id);
     items[id] = {
-      id, kind: 'marks@1', layer: 'main', name, order: `a${k}`, at: { pos: [k * w + w / 2, h / 2, 0] },
+      id, kind: 'marks@1', layer: 'main', name, order: `a${k}`, at: { pos: [k * w + (pivot?.[0] ?? w / 2), pivot?.[1] ?? h / 2, 0] },
       params: {
         mark: 'image', n: 1,
-        atlas: { asset: sha, cell: [w, h], margin: [0, 0], separation: [0, 0] },
+        atlas: { asset: sha, cell: [w, h], margin: [0, 0], separation: [0, 0], ...(pivot && { anchor: [pivot[0] / w, pivot[1] / h] }) },
         grid: { shape: 'square', cell: [w, h] },
         columns: {
           cx: column('i32', [0]), cy: column('i32', [0]), tile: column('u16', [tile]), flip: column('u8', [0]),
@@ -78,18 +88,28 @@ function fragmentOf(frames, clips, played, sha) {
   };
 }
 
+function markersOf(beats) {
+  const counted = {};
+  return Object.fromEntries(beats.map((b) => {
+    counted[b.kind] = (counted[b.kind] ?? -1) + 1;
+    const flicks = (ms) => Math.round(ms * FLICKS_PER_MS);
+    return [`${b.kind}.${counted[b.kind]}`, { kind: b.kind, t: flicks(b.time), ...(b.kind === 'hit' && { hold: flicks(b.hold) }) }];
+  }));
+}
+
 export function importSprites(params, file, image) {
-  const { frames, tags, layers } = framesOf(params, file, image, PLANT === 'drops_trim_offsets');
+  const { frames, tags, layers, rate, pivot, beats = [] } = framesOf(params, file, image, PLANT === 'drops_trim_offsets');
   if (!tags.length) throw refusal('tags_missing', 'the file tags no frames, so it holds no clip; tag each run of frames that plays as one');
   const clips = clipsOf(tags, frames, layers);
-  const played = Object.entries(clips).map(([name, clip]) => cellsOf(name, clip));
+  const played = Object.entries(clips).map(([name, clip]) => cellsOf(name, clip, rate));
   const atlas = atlasOf(frames, played);
   const sha = createHash('sha256').update(atlas).digest('hex');
   return {
     ...Object.fromEntries(frames.map((f, k) => [`frame.${k}`, encodePng(f)])),
     clips: Buffer.from(JSON.stringify(clips), 'utf8'),
     atlas,
-    fragment: Buffer.from(JSON.stringify(fragmentOf(frames, clips, played, sha)), 'utf8'),
+    fragment: Buffer.from(JSON.stringify(fragmentOf(frames, clips, played, sha, pivot)), 'utf8'),
+    ...(beats.length && { markers: Buffer.from(JSON.stringify(markersOf(beats)), 'utf8') }),
   };
 }
 
@@ -97,7 +117,7 @@ function answer(line) {
   const { params, inputs } = JSON.parse(line);
   const bytes = (b64) => (b64 === undefined ? undefined : Buffer.from(String(b64), 'base64'));
   try {
-    const out = importSprites(params ?? {}, bytes(inputs?.file) ?? Buffer.alloc(0), bytes([inputs?.image].flat()[0]));
+    const out = importSprites(params ?? {}, bytes(inputs?.file) ?? Buffer.alloc(0), [inputs?.image ?? []].flat().map(bytes));
     return `${JSON.stringify({ outputs: Object.fromEntries(Object.entries(out).map(([n, b]) => [n, b.toString('base64')])) })}\n`;
   } catch (e) {
     return `${JSON.stringify({ refused: e.refusal ? `${e.refusal.code}: ${e.message}` : `sprite_unreadable: ${e.message}` })}\n`;
