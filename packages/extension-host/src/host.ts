@@ -46,7 +46,7 @@ import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, typ
 import { packageDigest } from './digest.js';
 import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, playInput, runSeed, startedAt, unplayed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
-import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
+import { Jobs, JobTools, type Answer, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
@@ -84,7 +84,7 @@ export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance
 
 /** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
 export interface ReleaseEntry { id: string; version: string; digest: string }
-export interface ExtensionHostOptions {
+export interface ExtensionHostOptions extends Pick<JobToolsOptions, 'decode'> {
   record: RecordStore;
   /** Every out-of-process package starts through it, in the platform sandbox. */
   supervisor: Supervisor;
@@ -300,7 +300,7 @@ class Host implements ExtensionHost {
     for (const e of Object.values(this.entries)) e.holds ??= options.safe ? [] : manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
-    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, secret: (owner, name) => this.sources.secret(owner, name), images: () => this.models.images([...this.exts.values()]), imageProxy: (model, call) => this.models.proxy(model, call, [...this.exts.values()]), ...(options.canvas ? { canvas: options.canvas } : {}) });
+    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, secret: (owner, name) => this.sources.secret(owner, name), images: () => this.models.images([...this.exts.values()]), imageProxy: (model, call) => this.models.proxy(model, call, [...this.exts.values()]), ...(options.canvas ? { canvas: options.canvas } : {}), ...(options.decode ? { decode: options.decode } : {}) });
     this.published = new Map((options.api ?? extensionApi()).map((e) => [e.method, e]));
     this.runAsYou = this.read('run-as-you.json');
     const plant = options.plant;

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: the UI thread CPU time of each frame of a release deep-canvas-render live view playing 200 animated GIFs at 60 Hz, its p99 over 600 frames judged against 3 ms by scripts/benchmark.mjs judgeLimit on five runs after a warm-up, each run with the cores the machine left idle over it", "timed": ["animations.test.ts"] }

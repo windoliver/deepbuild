@@ -1,7 +1,7 @@
 {
   "packages/config-eval/src/archive.ts": 16,
   "packages/config-eval/src/control.ts": 6,
-  "packages/config-eval/src/index.ts": 67,
+  "packages/config-eval/src/index.ts": 48,
   "packages/config-eval/src/launcher.ts": 56,
   "packages/config-eval/src/recording.ts": 58,
   "packages/config-eval/src/removal.ts": 3,

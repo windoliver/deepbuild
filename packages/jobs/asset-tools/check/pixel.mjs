@@ -156,22 +156,24 @@ const medianOf = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-export function framesHold(sprite, palette, { drift = 1, loop = false } = {}) {
+export function framesHold(sprite, palette, { drift = 1, loop = false, palettes = [] } = {}) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
   let img;
   try { img = imageOf(sprite); } catch (e) { return [`sprite.drift: the sprite isn't an image the check reads: ${e.message}`]; }
   if (img.width % img.height) return [`sprite.drift: the sprite is ${img.width} × ${img.height} px, not a strip of square frames sharing one cell`];
   const n = img.width / img.height;
   const side = img.height;
-  const off = offPixels(img, palette, n, side, (f) => `frame ${f + 1}`);
+  const off = offPixels(img, keys, n, side, (f) => `frame ${f + 1}`);
   if (off.length) return off;
   const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));
   for (let k = 1; k < n; k++) {
     const [was, now] = [boxes[k - 1], boxes[k]];
     if (!was !== !now) return [`sprite.drift: frame ${k + 1} ${now ? 'shows opaque pixels where' : 'has no opaque pixels, where'} frame ${k} ${now ? 'has none' : 'has some'}`];
     if (!now) continue;
-    if (Math.abs(now[3] - was[3]) > drift) return [`sprite.drift: frame ${k + 1}'s baseline moves from row ${was[3]} to row ${now[3]}, past the drift of ${drift} px from frame ${k}`];
+    if (Math.abs(now[3] - was[3]) > drift) return [`sprite.drift: frame ${k + 1}'s baseline moves from row ${was[3]} to row ${now[3]}, past the drift of ${drift} px from the frame before it`];
     const moved = Math.max(...now.map((v, i) => Math.abs(v - was[i])));
-    if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from frame ${k}`];
+    if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from the frame before it`];
   }
   if (!loop || n < 2) return [];
   const steps = Array.from({ length: n - 1 }, (_, f) => changed(img, side, f, f + 1));
