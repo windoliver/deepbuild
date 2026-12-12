@@ -105,7 +105,8 @@
     "fits_width": "sensor_fit == HORIZONTAL || (sensor_fit == AUTO && aspect >= 1)",
     "shift_right": "0 - (fits_width ? shift_x : shift_x / aspect)",
     "shift_down": "fits_width ? shift_y * aspect : shift_y",
-    "rotation_euler": "(shift_x != 0 || shift_y != 0) && abs(roll) > 0.000001 ? unmapped() : rotation_euler"
+    "shifted": "shift_x != 0 || shift_y != 0",
+    "rotation_euler": "shifted && abs(roll) > 0.000001 ? unmapped() : rotation_euler"
   },
   "steps": {
     "camera": {
