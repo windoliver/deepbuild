@@ -37,6 +37,7 @@ enum Kind {
 struct Container {
     id: String,
     kind: Kind,
+    layer: Option<Value>,
 }
 
 impl Container {
@@ -80,6 +81,7 @@ fn containers(doc: &Value) -> Vec<Container> {
                 Container {
                     id: id.clone(),
                     kind,
+                    layer: item.get("layer").cloned(),
                 },
             ))
         })
@@ -294,34 +296,35 @@ impl Viewer {
     fn draw(&self, all: &[Container]) -> Vec<(String, Value)> {
         let mut out = Vec::new();
         for (n, c) in all.iter().enumerate() {
-            let order = format!("zy{n:04}");
+            let from = out.len();
+            let [back, bar, text, ring] = [0, 1, 2, 3].map(|tier| format!("zy{n:04}{tier}"));
             let id = |part: &str| format!("{}-ui-{part}", c.id);
             match (&c.kind, self.held.get(&c.id)) {
                 (Kind::Scroll(s), Some(Held::Scroll { offset, focus })) => {
                     for i in s.drawn(*offset).map_or(1..=0, |[a, b]| a..=b) {
                         let b = clip(s.row_box(*offset, i), s.frame);
                         if i % 2 == 1 {
-                            out.push(rect(id(&format!("row-{i}")), &order, b, "ground", false));
+                            out.push(rect(id(&format!("row-{i}")), &back, b, "raised", false));
                         }
                         out.push(label(
                             id(&format!("label-{i}")),
-                            &order,
+                            &text,
                             b,
                             &format!("Row {i}"),
                         ));
                         if *focus == Some(i) {
-                            out.push(rect(id("focus"), &order, b, "accent", true));
+                            out.push(rect(id("focus"), &ring, b, "focus", true));
                         }
                     }
                     for (k, (track, thumb)) in s.bar_boxes(*offset).into_iter().enumerate() {
                         out.push(rect(
                             id(&format!("track-{k}")),
-                            &order,
+                            &back,
                             track,
-                            "ground",
+                            "raised",
                             false,
                         ));
-                        out.push(rect(id(&format!("thumb-{k}")), &order, thumb, "ink", false));
+                        out.push(rect(id(&format!("thumb-{k}")), &bar, thumb, "muted", false));
                     }
                 }
                 (Kind::Tree(t), Some(Held::Tree(h))) => {
@@ -329,30 +332,35 @@ impl Viewer {
                     for (k, row) in shown.iter().take(t.drawn(&shown)).enumerate() {
                         let r = &t.rows[row.row];
                         let b = clip(t.row_box(k), t.frame);
-                        let [mark, text] = t.zones(k, row.depth);
+                        let [mark, words] = t.zones(k, row.depth);
                         if row.children {
                             let sign = if h.open.contains(&r.id) { "-" } else { "+" };
-                            out.push(label(id(&format!("mark-{k}")), &order, mark, sign));
+                            out.push(label(id(&format!("mark-{k}")), &text, mark, sign));
                         }
                         let named = r.label.as_deref().unwrap_or(&r.id);
-                        out.push(label(id(&format!("label-{k}")), &order, text, named));
+                        out.push(label(id(&format!("label-{k}")), &text, words, named));
                         if h.focus.as_ref() == Some(&r.id) {
-                            out.push(rect(id("focus"), &order, b, "accent", true));
+                            out.push(rect(id("focus"), &ring, b, "focus", true));
                         }
                     }
                 }
                 (Kind::Tabs(t), Some(Held::Tabs(h))) => {
                     for (k, b) in t.headers().into_iter().enumerate() {
-                        let role = if h.index == Some(k) {
-                            "accent"
-                        } else {
-                            "ground"
-                        };
-                        out.push(rect(id(&format!("header-{k}")), &order, b, role, false));
-                        out.push(label(id(&format!("title-{k}")), &order, b, &t.tabs[k]));
+                        let shown = h.index == Some(k);
+                        let role = if shown { "raised" } else { "ground" };
+                        out.push(rect(id(&format!("header-{k}")), &back, b, role, false));
+                        out.push(label(id(&format!("title-{k}")), &text, b, &t.tabs[k]));
+                        if shown {
+                            out.push(rect(id("shown"), &ring, b, "accent", true));
+                        }
                     }
                 }
                 _ => {}
+            }
+            if let Some(layer) = &c.layer {
+                for (_, item) in &mut out[from..] {
+                    item["layer"] = layer.clone();
+                }
             }
         }
         out

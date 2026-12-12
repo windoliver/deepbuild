@@ -153,7 +153,7 @@ impl Scroll {
             } else {
                 1.0
             };
-            let span = track[2 + axis] * share;
+            let span = (track[2 + axis] * share).max((2.0 * BAR).min(track[2 + axis]));
             let max = self.max()[axis];
             let at = if max > 0.0 {
                 (track[2 + axis] - span) * o[axis] / max

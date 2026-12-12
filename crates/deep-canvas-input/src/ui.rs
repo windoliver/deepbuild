@@ -156,7 +156,7 @@ pub fn label(id: String, order: &str, b: [f64; 4], text: &str) -> (String, Value
     let size = (b[3] * 0.55).clamp(6.0, 48.0);
     let item = json!({"id": id, "kind": "text@1", "name": id, "role": "decoration", "order": order,
         "at": {"pos": [b[0] + 4.0, b[1] + (b[3] - size).max(0.0) / 2.0, 0]},
-        "params": {"text": text, "size": size, "box": {"w": (b[2] - 8.0).max(1.0), "h": size}, "max_lines": 1}});
+        "params": {"text": text, "size": size, "box": {"w": (b[2] - 4.0).max(1.0), "h": size}, "max_lines": 1}});
     (id, item)
 }
 
