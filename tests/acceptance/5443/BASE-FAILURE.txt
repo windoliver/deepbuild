@@ -1,0 +1,15 @@
+Base 5a2aa8ea13 plus this suite (e1309cb005), on Linux (the Spark), 2026-12-12, unit b5443-r2 under GO b5443-r2:
+node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5443 --no-file-parallelism --testTimeout=1800000
+
+Test Files  3 failed (3); Tests  7 failed (7). Each fails BLOCKED before any build or hub, the one reason vitest printed for all seven:
+Error: BLOCKED: the replica draws on macOS only; this is linux
+
+ FAIL  contract.test.ts > #5443 AC3 #5443.763dc341 the five rows keep #1808's row contract and #1461's row geometry > #5443.763dc341: at the reference window and with the list at its narrowest, each of the five rows is 32 tall with its mark, title, state word and time in #1461's places, draws its title on one line inside its slot clear of its word and time, the title slot's text whole or its start cut at an ellipsis, keeps its time, and holds that text and the full question in its accessible name
+ FAIL  contract.test.ts > #5443 AC3 #5443.763dc341 the five rows keep #1808's row contract and #1461's row geometry > #5443.763dc341 planted twin: rows 24 tall (row-24) fail, naming every one of the five rows
+ FAIL  narrow.test.ts > #5443 AC2 #5443.4587340e at the list's narrowest the rows stay legible and open the same card by key and by pointer > #5443.4587340e planted twin: rows that draw their title whole over the slots to its right (title-under-word) fail at the list's narrowest, naming the row
+ FAIL  narrow.test.ts > #5443 AC2 #5443.4587340e at the list's narrowest the rows stay legible and open the same card by key and by pointer > #5443.4587340e: with the list at its narrowest, 208, each of the five rows draws its topic, kind and due time clear of each other inside the row, its topic still leads to its own question, and its accessible name holds the full question
+ FAIL  narrow.test.ts > #5443 AC2 #5443.4587340e at the list's narrowest the rows stay legible and open the same card by key and by pointer > #5443.4587340e: with the list at its narrowest, the arrows and Return on each of the five rows open the same card, saying its full question, as a click on it
+ FAIL  topics.test.ts > #5443 AC1 #5443.559cba1c the five Needs you rows draw five topics > #5443.559cba1c: at the reference window, before any row is chosen, each of the five fixture rows draws a topic that leads to its own full question alone, and its accessible name holds that question
+ FAIL  topics.test.ts > #5443 AC1 #5443.559cba1c the five Needs you rows draw five topics > #5443.559cba1c planted twin: rows that draw their question's first 8 characters (title-shows-8) fail, naming every one of the five rows
+
+This is not the base's reading of any criterion: none ran. The expected base failure (AC1 and AC2: all five rows draw "Which st…", leading to every question) is read on macOS only, by the first Mac run at the base.
