@@ -73,6 +73,7 @@ mod over_limit;
 mod paint;
 mod parity;
 mod particles;
+mod pass_trail;
 mod passes;
 mod physics;
 mod plugin;
@@ -237,6 +238,12 @@ pub enum Planted {
     SlowGlow,
     ComparesAnyEnvironment,
     FailsMissingSnapshot,
+    GoldensOwnFlip,
+    TrailSkipsCascades,
+    ShadowBiasDoubledCascade2,
+    ToneMapChanged,
+    TrailReadbackResamples,
+    ReportsLastEncoded,
     SkipsOperatorCheck,
     NoiseFromFrameCounter,
     NoiseFromClock,
@@ -589,6 +596,7 @@ pub enum Planted {
     PuffFullOpacity,
     LightAfterUpscale,
     FlickerWallTime,
+    PixelFontOutlined,
     // #1619: the screen's wrong programs (tests/acceptance/1619/README.md: Planted programs).
     ConvergenceAngleIgnored,
     TrackingWallTime,
@@ -682,6 +690,7 @@ pub enum Planted {
     ProbeCopiesReportedErrors,
     MergeSharesByPositions,
     CollectionProxyIgnoresMemberEdit,
+    StatusColorsInDark,
 }
 
 impl Planted {
@@ -776,6 +785,12 @@ impl Planted {
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
             "fails_missing_snapshot" => Planted::FailsMissingSnapshot,
+            "goldens_own_flip" => Planted::GoldensOwnFlip,
+            "trail_skips_cascades" => Planted::TrailSkipsCascades,
+            "shadow_bias_doubled_cascade_2" => Planted::ShadowBiasDoubledCascade2,
+            "tone_map_changed" => Planted::ToneMapChanged,
+            "trail_readback_resamples" => Planted::TrailReadbackResamples,
+            "reports_last_encoded" => Planted::ReportsLastEncoded,
             "skips_operator_check" => Planted::SkipsOperatorCheck,
             "noise_from_frame_counter" => Planted::NoiseFromFrameCounter,
             "noise_from_clock" => Planted::NoiseFromClock,
@@ -808,6 +823,7 @@ impl Planted {
             "host_cache_by_doc_id" => Planted::HostCacheByDocId,
             "host_check_once" => Planted::HostCheckOnce,
             "guard_to_grey" => Planted::GuardToGrey,
+            "status_colors_in_dark" => Planted::StatusColorsInDark,
             "loads_everything" => Planted::LoadsEverything,
             "slow_gpu_frame" => Planted::SlowGpuFrame,
             "flare_fixed_ghosts" => Planted::FlareFixedGhosts,
@@ -1058,6 +1074,7 @@ impl Planted {
             "puff_full_opacity" => Planted::PuffFullOpacity,
             "light_after_upscale" => Planted::LightAfterUpscale,
             "flicker_wall_time" => Planted::FlickerWallTime,
+            "pixel_font_outlined" => Planted::PixelFontOutlined,
             "convergence_angle_ignored" => Planted::ConvergenceAngleIgnored,
             "tracking_wall_time" => Planted::TrackingWallTime,
             "keeps_latest_error" => Planted::KeepsLatestError,

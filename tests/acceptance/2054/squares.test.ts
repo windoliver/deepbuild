@@ -4,7 +4,7 @@
 // reads 25.0% and a lit third square, and a planted window of `(1 − (d ÷ range)²)²` reads 4.6%. Each fails, naming
 // the square"
 //
-// fixtures/light-range.json `ac2`: the engine's point light word (godot.omni_light_3d@1, 800 lm, omni_range 5, at
+// fixtures/light-range.json `ac2`: the engine's point light word (scene_m.omni_light_3d@1, 800 lm, omni_range 5, at
 // (0, 1.5, 0)) is expanded by `deep-show run` through the pack's next minor, and the light it expanded to is drawn as
 // expanded by `deep-gpu`'s view3d before three white matte slabs, sq_2m, sq_4m and sq_6m, whose faces stand square to
 // the lamp 2 m, 4 m and 6 m away at −30°, 0° and 30° from −Z, under a black sky with no ambient light. The view is a

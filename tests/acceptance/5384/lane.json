@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: window.test.mjs runs one real budget window over a fixture task, whose record reads INCONCLUSIVE, and so closes no issue, when a round leaves under one core idle; a suite beside it took those cores in one of this job's runs" }

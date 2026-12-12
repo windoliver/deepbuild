@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/list/patch.rs": [
+    {
+      "find": [
+        "        .filter(|was| !whole && was.start == view.start && was.folded == folded)"
+      ],
+      "wrong": [
+        "        .filter(|was| !whole && std::env::var_os(\"DEEP_HUB_PLANT\").is_none() && was.start == view.start && was.folded == folded)"
+      ]
+    }
+  ]
+}

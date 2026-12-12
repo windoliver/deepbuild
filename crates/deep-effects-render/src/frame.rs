@@ -166,6 +166,7 @@ impl Effects {
             checks: None,
             counts: None,
             built_on: None,
+            wrote: Vec::new(),
         }
     }
 
@@ -819,6 +820,7 @@ impl Effects {
             );
             jobs.push((HAZE.into(), job));
             *cur = out;
+            self.wrote.push((HAZE, cur.texture().clone()));
         }
     }
 
@@ -890,6 +892,11 @@ impl Post for Effects {
         self.settings.shadow.is_some()
     }
 
+    fn written(&self, pass: &str) -> Option<wgpu::Texture> {
+        let wrote = self.wrote.iter().rev().find(|(p, _)| *p == pass);
+        wrote.map(|(_, texture)| texture.clone())
+    }
+
     fn jobs(
         &mut self,
         device: &Device,
@@ -911,6 +918,7 @@ impl Post for Effects {
         self.crop = frame.crop;
         self.passes = 0;
         self.uniforms.begin();
+        self.wrote.clear();
         if s.grid.is_some() {
             let out = self.target(device, next, size);
             next += 1;
@@ -929,6 +937,7 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((GRID, cur.texture().clone()));
         }
         if let (Some((_, seed)), Some(map), Some(light)) =
             (&s.shadow, frame.shadow, frame.light_clip)
@@ -956,6 +965,7 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((SHADOW, cur.texture().clone()));
         }
         if let Some(dabs) = s.strokes.as_ref().filter(|d| !d.is_empty()) {
             let draw = self
@@ -971,6 +981,8 @@ impl Post for Effects {
                 self.profiler.clone(),
             );
             jobs.push((crate::strokes::STROKES.into(), job));
+            self.wrote
+                .push((crate::strokes::STROKES, cur.texture().clone()));
         }
         if s.edges.is_some() {
             let out = self.target(device, next, size);
@@ -1008,6 +1020,7 @@ impl Post for Effects {
                 size,
             );
             jobs.push((SPARKS.into(), job));
+            self.wrote.push((SPARKS, cur.texture().clone()));
         }
         for (i, e) in s.emits.iter().enumerate() {
             let small = size.map(|n| ((f64::from(n) * e.scale).ceil() as u32).max(1));
@@ -1021,6 +1034,7 @@ impl Post for Effects {
             );
             next += 1;
             jobs.push((emit_label(e.kind).into(), job));
+            self.wrote.push((emit_label(e.kind), cur.texture().clone()));
         }
         if self.planted.haze_feeds_check_readback {
             self.haze_jobs(device, &camera, &mut cur, &mut next, size, &mut jobs);
@@ -1052,6 +1066,7 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((OUTLINE, cur.texture().clone()));
         }
         // #508: the color the checks read back, where the document's operators read the chain.
         if s.checks {
@@ -1158,6 +1173,7 @@ impl Post for Effects {
                     }
                 }),
             ));
+            self.wrote.push((GLOW, cur.texture().clone()));
             // Past the chain's levels and the planted glow's two targets.
             next = first + runs.len() + 3;
         }
@@ -1312,6 +1328,13 @@ impl Post for Shared {
 
     fn shadows(&self) -> bool {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).shadows()
+    }
+
+    fn written(&self, pass: &str) -> Option<wgpu::Texture> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .written(pass)
     }
 
     fn jobs(

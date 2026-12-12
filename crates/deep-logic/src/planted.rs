@@ -81,6 +81,9 @@ pub struct Planted {
     pub outside_interface_binds_all: bool,
     /// #210: an `each` reading's read region that keeps only the last value a step received.
     pub read_region_keeps_last: bool,
+    pub gen_ask_unchecked: bool,
+    pub live_in_match_admitted: bool,
+    pub typed_slot_unchecked: bool,
     /// #860: a rewind that puts back only each item's arrays as the stop left them, leaving the
     /// rest of its memory and its globals as they stood when the rewind came.
     pub rewind_restores_arrays_only: bool,
@@ -177,6 +180,9 @@ impl Planted {
             "restore_zeroes_move_count" => p.restore_zeroes_move_count = true,
             "outside_interface_binds_all" => p.outside_interface_binds_all = true,
             "read_region_keeps_last" => p.read_region_keeps_last = true,
+            "gen_ask_unchecked" => p.gen_ask_unchecked = true,
+            "live_in_match_admitted" => p.live_in_match_admitted = true,
+            "typed_slot_unchecked" => p.typed_slot_unchecked = true,
             "rewind_restores_arrays_only" => p.rewind_restores_arrays_only = true,
             "rewind_clears_seen" => p.rewind_clears_seen = true,
             "profile_replay_reads_store" => p.profile_replay_reads_store = true,

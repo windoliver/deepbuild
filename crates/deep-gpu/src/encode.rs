@@ -108,7 +108,7 @@ impl Pool {
         queue: &crate::counted::Queue,
         jobs: Vec<Job>,
     ) -> Vec<Encode> {
-        self.run_timed(device, queue, jobs).0
+        self.run_timed(device, queue, jobs, &mut |_| {}).0
     }
 
     /// Encodes every job and submits the buffers, returning each layer's order and the wall times
@@ -118,6 +118,7 @@ impl Pool {
         device: &crate::counted::Wgpu,
         queue: &crate::counted::Queue,
         mut jobs: Vec<Job>,
+        submitted: &mut dyn FnMut(usize),
     ) -> (Vec<Encode>, Duration, Duration) {
         let start = Instant::now();
         let n = jobs.len();
@@ -140,7 +141,8 @@ impl Pool {
             let buffer = encoder.finish();
             let encoded = Instant::now();
             queue.submit([buffer]);
-            let submitted = Instant::now();
+            submitted(0);
+            let done = Instant::now();
             return (
                 vec![Encode {
                     layer: 0,
@@ -148,7 +150,7 @@ impl Pool {
                     submitted: 0,
                 }],
                 encoded.saturating_duration_since(start),
-                submitted.saturating_duration_since(encoded),
+                done.saturating_duration_since(encoded),
             );
         }
         let (done, arrived) = mpsc::channel();
@@ -184,12 +186,13 @@ impl Pool {
             for (rank, (i, buffer)) in finished.into_iter().enumerate() {
                 report[i].submitted = rank;
                 queue.submit([buffer]);
+                submitted(i);
             }
-            let submitted = Instant::now();
+            let done = Instant::now();
             return (
                 report,
                 encoded.saturating_duration_since(start),
-                submitted.saturating_duration_since(encoded),
+                done.saturating_duration_since(encoded),
             );
         }
         let mut slots: Vec<Option<wgpu::CommandBuffer>> = (0..n).map(|_| None).collect();
@@ -198,12 +201,15 @@ impl Pool {
             slots[i] = Some(buffer);
         }
         let encoded = Instant::now();
-        queue.submit(slots.into_iter().map(|b| b.expect("every job finished")));
-        let submitted = Instant::now();
+        for (i, buffer) in slots.into_iter().enumerate() {
+            queue.submit([buffer.expect("every job finished")]);
+            submitted(i);
+        }
+        let done = Instant::now();
         (
             report,
             encoded.saturating_duration_since(start),
-            submitted.saturating_duration_since(encoded),
+            done.saturating_duration_since(encoded),
         )
     }
 }

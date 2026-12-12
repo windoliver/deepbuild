@@ -2,12 +2,12 @@
 
 ## What it is for
 
-The replica (#338): a headless copy of the app on GPUI's virtual clock that checks run in, and the live capture that reads the real app's accessibility tree. Its binaries are `deep-replica` (a view's text snapshot and screenshot), `deep-live` (the live capture), `deep-drive` (#124, one replica an agent drives, started by packages/hub/src/drive.ts) and `deep-replica-canvas` (#806, the app's canvas panel connected to the hub). The render proof binaries and deep-show take their headless GPUI context from its library.
+The replica (#338): a headless copy of the app on deep-shell's virtual clock that checks run in, and the live capture that reads the real app's accessibility tree. Its binaries are `deep-replica` (a view's text snapshot and screenshot), `deep-live` (the live capture), `deep-drive` (#124, one replica an agent drives, started by packages/hub/src/drive.ts) and `deep-replica-canvas` (#806, the app's canvas panel connected to the hub). The render proof binaries and deep-show take their headless deep-shell context from its library.
 
 ## Where new code goes
 
 - `src/replica.rs`: the app headless as paired devices (#326) and the question card (#327). `src/shell.rs`, `src/snapshot.rs` and `src/kit.rs`: opening the shell, the text snapshot and the Needs you and notifier kits.
-- `src/drive/`: deep_drive's locators and hit test, drawn-glyph reading, planted guards, the UI check (`check.rs`), and the motion recording and check (`motion.rs`, #1427), which reads each element's painted bounds and opacity through the vendored GPUI patch `window/painted.rs`, and the replica that draws only the frames a real window would (`frames.rs`, #1546: `launch.frames: "dirty"`, `feed`, `resize`), through the GPUI patch `headless_app_context/request_frame.rs`. `said.rs` holds the notifier's tick and the lines the window said, which `see` gives as `snapshot.announcements` (#3232); its notifier posts nothing while the window has the keyboard focus only with `launch.focused: true` (#4440, ADR 0087).
+- `src/drive/`: deep_drive's locators and hit test, drawn-glyph reading, planted guards, the UI check (`check.rs`), and the motion recording and check (`motion.rs`, #1427), which reads each element's painted bounds and opacity through deep-shell's `ui/painted.rs`, and the replica that draws only the frames a real window would (`frames.rs`, #1546: `launch.frames: "dirty"`, `feed`, `resize`), through deep-shell's `HeadlessAppContext::request_frame`. `said.rs` holds the notifier's tick and the lines the window said, which `see` gives as `snapshot.announcements` (#3232); its notifier posts nothing while the window has the keyboard focus only with `launch.focused: true` (#4440, ADR 0087).
 - `src/scene3d.rs`: `deep-replica --first-screen --scene3d` (#4382 AC5), the first screen with the app's canvas panel holding `fixtures/scene3d.json`, drawn through scene3d's render module and the shell's renderer on the app's one wgpu device, on every platform; `render.json` names the adapter's backend and the layers the frame composed.
 - `src/chrome.rs`: `deep-replica --chrome <fixture>`, #1434's `chrome@1` fixture drawn headless, under the `chrome-fixture` feature only.
 - One binary root per `[[bin]]` in `Cargo.toml`: `src/main.rs`, `src/live.rs` (with `--watch`, #1546: the real window on your hub, a line per frame it draws), `src/deep_drive.rs`, `src/canvas.rs`.
@@ -17,7 +17,7 @@ The replica (#338): a headless copy of the app on GPUI's virtual clock that chec
 
 ## What it may import
 
-A tool beside the app: deep-app through its crate root and deep-shell's headless context, so the app binary itself carries no test support. AppKit (objc2) only on macOS, for the live capture. deep-app never imports it.
+The replica uses deep-app through its crate root and deep-shell's headless context. It links the canvas crates, deep-text, deep-fonts, deep-marks-raster, deep-marks-vello, deep-pixels and deep-gpu for rendering and capture, and deep-logic and deep-physics-rapier for play. Live capture uses AppKit (objc2) on macOS. The app never imports the replica.
 
 ## Deviations
 

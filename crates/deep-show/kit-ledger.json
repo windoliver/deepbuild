@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "0536fad97037cf2d6901eefb8a36276346b670b8b6229f029cb9689ecc7549e4",
+    "digest": "1d6c150641b9a46ce94d075beb0bcd6c5ee589625cf9bad82f63bba74c830d1e",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -18,7 +18,7 @@
   },
   "building": {
     "version": "1.0.0",
-    "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
+    "digest": "cf100caa6e0fffdafeb2554deab3ec4b432cac76a7fd24283f73799f2d80bfdc",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -68,7 +68,7 @@
   },
   "effects": {
     "version": "1.0.0",
-    "digest": "9d7222cd0a4fd8b634f93bfb5409c1d32fcc8160681523637ee9ac48cff7c5fc",
+    "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

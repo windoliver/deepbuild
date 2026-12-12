@@ -22,6 +22,7 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
+pub(crate) mod disclosure;
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
@@ -223,7 +224,7 @@ impl<'a> Hub<'a> {
         frames: bool,
         readings: Option<&BTreeMap<String, Value>>,
     ) -> (Vec<OpIssue>, Option<Painted>) {
-        let mut base = self.new_session();
+        let mut base = self.new_session(doc);
         if let Some(r) = readings {
             base.set_readings(r.clone());
         }
@@ -579,6 +580,7 @@ impl<'a> Hub<'a> {
                     ),
                 }
             }
+            texts.extend(self.disclosed_texts(document.as_ref(), t));
             reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
@@ -677,7 +679,7 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-        let ground = self.ground_of(doc, &drawn, drawing.camera, size, opaque)?;
+        let ground = self.ground_of(doc, drawing, &drawn, None, size, opaque)?;
         let rgba = if self.renderer.caption.is_some() {
             // #502: the caption layer draws over every item and under the status marks.
             let items = drawn.part(drawn.view, true, false);
@@ -757,8 +759,7 @@ impl<'a> Hub<'a> {
             let mut rgba = match printed {
                 Some(rgba) => rgba,
                 None => {
-                    let camera = drawn2d::pose_view(&side.pose, frame);
-                    let ground = self.ground_of(doc, &drawn, Some(camera), size, opaque)?;
+                    let ground = self.ground_of(doc, drawing, &drawn, Some(side), size, opaque)?;
                     ground.raster(&mut self.renderer, &part, size)
                 }
             };
@@ -1039,6 +1040,7 @@ impl<'a> Hub<'a> {
             size: None,
             include: Vec::new(),
             check: false,
+            dry_run: false,
             claim: None,
         })))
     }
@@ -1121,7 +1123,7 @@ impl<'a> Hub<'a> {
     /// A new batch of a document's source: each column hashed once as it arrives.
     pub fn batch(&mut self, doc: &str, source: &str, columns: &BTreeMap<String, Vec<u8>>) -> Value {
         if !self.sessions.contains_key(doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&Value::Null);
             self.sessions.insert(doc.to_string(), fresh);
         }
         let session = self.sessions.get_mut(doc).expect("made above");

@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/547/ac4-keyframes.test.ts › #547.636c1d36 a recorded match keeps a keyframe every 10 s of play in the cache, so a seek re-runs at most 10 s › #547.636c1d36 a recorded 72,000-step, 300-unit match at 30 Hz lands each of 20 seeded seeks within 2 s with keyframes under a 512 MiB cache budget",
+      "note": "",
+      "reason": "retired by #5335: its recorded 300-unit match declares budget.fuel 10,000,000, sized for one fuel unit a float instruction; since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the match traps fuel, no keyframe is kept and a seek re-runs from the start (14,441 steps for the seek to step 14,440, against 41 at the merge base), and the test fails on that, not on what it tests; #5376 redrafts its criterion with a budget sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/547/ac4-keyframes.test.ts › #547.636c1d36 a recorded match keeps a keyframe every 10 s of play in the cache, so a seek re-runs at most 10 s › #547.636c1d36 a planted ring held to 64 MiB (keyframes_held_in_ring) misses 2 s, naming the seek",
+      "note": "",
+      "reason": "retired by #5335: its recorded 300-unit match declares budget.fuel 10,000,000, sized for one fuel unit a float instruction; since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the match traps fuel, no keyframe is kept and a seek re-runs from the start (14,441 steps for the seek to step 14,440, against 41 at the merge base), and the test fails on that, not on what it tests; #5376 redrafts its criterion with a budget sized for those units",
+      "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

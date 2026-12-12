@@ -1,0 +1,7 @@
+{
+  "#2373.39126de0": ["snap_block_top_left"],
+  "#2373.45ab31bf": ["snap_without_support"],
+  "#2373.7317cb37": ["snap_ties_by_visit_order"],
+  "#2373.04316a7c": ["grid_colors_alpha_size_only"],
+  "#2373.0290944e": ["grid_whole_blocks_only"]
+}

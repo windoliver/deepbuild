@@ -517,7 +517,7 @@ impl Hub<'_> {
             px,
         );
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(d.doc);
         session.load(&mut sched, d.doc);
         let floor = rules::quality_floor(&d.job.quality).unwrap_or(40.0);
         let lost = |_| json!({"outcome": "stopped", "code": "device_lost", "what": "the GPU device was lost reading the delivery"});

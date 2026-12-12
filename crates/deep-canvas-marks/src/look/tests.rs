@@ -286,6 +286,6 @@ fn a_role_at_an_alpha_reaches_the_frame_s_tokens_over_the_ground() {
     let look = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
     let expected = over([0, 0, 0, 0x80], look.light["ground"]);
     assert_ne!(expected, look.light["ground"]);
-    let tokens = crate::modules::look_tokens(&look);
+    let tokens = crate::modules::look_tokens(&look, "light");
     assert_eq!(tokens.get("bar"), Some(&json!(expected)));
 }

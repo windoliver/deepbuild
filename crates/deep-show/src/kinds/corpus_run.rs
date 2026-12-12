@@ -114,14 +114,9 @@ impl Hub<'_> {
         let record = self.record();
         let prepare = |hub: &mut Self, form: &Value| {
             let map = form.as_object().ok_or(Value::Null)?;
-            let prepared = hub.renderer.prepare(
-                map,
-                t,
-                &hub.look.light,
-                hub.look.status.as_ref(),
-                &record,
-                &hub.scenario.evidence,
-            );
+            let prepared = hub
+                .renderer
+                .prepare(map, t, &hub.look, &record, &hub.scenario.evidence);
             prepared.map_err(|unfit| json!({"code": unfit.code, "path": unfit.path}))
         };
         let drawn = match prepare(self, &form) {
@@ -224,6 +219,7 @@ impl Hub<'_> {
                 size: None,
                 include: vec![Include::Issues],
                 check: false,
+                dry_run: false,
                 claim: None,
             });
             let left_out: Vec<String> = shown["issues"]
@@ -270,7 +266,7 @@ impl Hub<'_> {
                     name,
                     golden,
                     &format!("its bot's play is refused: {refusal}"),
-                )
+                );
             }
         };
         let track: Vec<Value> = play["entries"].as_array().cloned().unwrap_or_default();

@@ -246,6 +246,27 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/tileslib-1.0.0/pack.json"),
+        &[
+            pack_file!("tileslib-1.0.0", "objects/tiles_masks.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/ignores_diagonals.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/edited_cell_only.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/counter_variants.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/diagonals.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/diagonals.json"),
+            pack_file!("tileslib-1.0.0", "objects/sides.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/sides.json"),
+            pack_file!("tileslib-1.0.0", "objects/corners.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/corners.json"),
+            pack_file!("tileslib-1.0.0", "objects/corners_and_sides.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/corners_and_sides.json"),
+            pack_file!("tileslib-1.0.0", "objects/edges_6.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/edges_6.json"),
+            pack_file!("tileslib-1.0.0", "objects/own.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/own.json"),
+        ],
+    ),
+    (
         include_str!("../../../packs/behave-1.0.0/pack.json"),
         &[
             pack_file!("behave-1.0.0", "objects/behave_tree.wasm"),

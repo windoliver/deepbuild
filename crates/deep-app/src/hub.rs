@@ -134,13 +134,21 @@ pub fn older(hello: &Value) -> Option<String> {
             "hub.hub_missing",
             &[&missing.join(", "), &copy::text(HUB_FIX)],
         )),
-        _ => Some(copy::fill(
+        Some(_) => Some(copy::fill(
             "hub.hub_older",
             &[
-                &contract.unwrap_or(copy::text("hub.none")),
+                &contract.unwrap_or_default(),
                 &CONTRACT,
                 &copy::text(HUB_FIX),
             ],
+        )),
+        None if crate::plain::planted("older-hub-says-contract-none") => Some(copy::fill(
+            "hub.hub_older",
+            &[&"none", &CONTRACT, &copy::text(HUB_FIX)],
+        )),
+        None => Some(copy::fill(
+            "hub.hub_older_unnamed",
+            &[&CONTRACT, &copy::text(HUB_FIX)],
         )),
     }
 }

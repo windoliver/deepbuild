@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\\n`);"
+      ],
+      "wrong": [
+        "  const generic = (message: Obj): Obj => { const result = message.result as Obj | undefined; const contents = result?.contents; const first = Array.isArray(contents) ? (contents[0] as Obj | undefined) : undefined; return result && first?.uri === 'deep://llms.txt' ? { ...message, result: { ...result, contents: [{ ...first, text: 'Begin with deep_status, then deep_claim, then deep_run. Start a canvas piece from deep://examples/<family>: figure2d, scene3d, physics, motion, play.' }] } } : message; };",
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...generic(message) })}\\n`);"
+      ]
+    }
+  ]
+}

@@ -73,6 +73,7 @@ pub enum Shape {
     Scalar(Ty, i64, i64),
     Array(Ty, usize),
     List(Vec<(String, Shape)>, usize),
+    Each(Vec<(String, Shape)>, usize),
 }
 
 impl Shape {
@@ -80,7 +81,9 @@ impl Shape {
         match self {
             Shape::Scalar(ty, ..) => ty.size(),
             Shape::Array(ty, n) => ty.size() * n,
-            Shape::List(fields, n) => fields.iter().map(|(_, s)| s.size()).sum::<usize>() * n,
+            Shape::List(fields, n) | Shape::Each(fields, n) => {
+                fields.iter().map(|(_, s)| s.size()).sum::<usize>() * n
+            }
         }
     }
 
@@ -88,7 +91,7 @@ impl Shape {
         match self {
             Shape::Scalar(ty, ..) => json!(ty.name()),
             Shape::Array(ty, n) => json!([ty.name(), n]),
-            Shape::List(fields, n) => {
+            Shape::List(fields, n) | Shape::Each(fields, n) => {
                 let each: Map<String, Value> =
                     fields.iter().map(|(k, s)| (k.clone(), s.types())).collect();
                 json!([each, n])
@@ -105,6 +108,7 @@ pub struct Class {
     pub class: String,
     pub plugin: Option<String>,
     pub declared_types: Option<Value>,
+    pub body: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -137,6 +141,7 @@ fn first(name: &str, fields: Vec<(String, Shape)>, max_per_step: u64) -> Class {
         class: "document".into(),
         plugin: None,
         declared_types: None,
+        body: false,
     }
 }
 
@@ -186,7 +191,35 @@ pub fn first_party() -> Vec<Class> {
             ],
             MOST_PER_STEP,
         ),
+        hands(),
     ]
+}
+
+pub const HANDS: &str = "hands@1";
+pub const CLIP: &str = "camera.clip";
+pub const JOINTS: usize = 21;
+
+fn hands() -> Class {
+    let point = vec![
+        scalar("x", Ty::U16, 0, 65_535),
+        scalar("y", Ty::U16, 0, 65_535),
+        scalar("z", Ty::I8, -128, 127),
+    ];
+    Class {
+        body: true,
+        ..first(
+            HANDS,
+            vec![
+                scalar("hand", Ty::U8, 0, 3),
+                scalar("side", Ty::U8, 0, 1),
+                scalar("score", Ty::U8, 0, 255),
+                scalar("flags", Ty::U8, 0, 1),
+                scalar("aspect", Ty::U16, 1, 65_535),
+                ("points".into(), Shape::Each(point, JOINTS)),
+            ],
+            4,
+        )
+    }
 }
 
 pub fn description(name: &str) -> Option<&'static str> {
@@ -197,6 +230,7 @@ pub fn description(name: &str) -> Option<&'static str> {
         }
         "motion@1" => "A device's gyroscope and accelerometer, three axes each, read each step.",
         "midi@1" => "A MIDI channel message: its port, its status byte and its two data bytes.",
+        HANDS => "Up to four hands each step from the camera, each with its number, the person's own side, a score, a lost flag, the image's aspect and 21 points, wrist then thumb, index, middle, ring and pinky from base to tip.",
         _ => return None,
     })
 }
@@ -267,10 +301,15 @@ pub fn declared(plugin: &str, name: &str, decl: &Value) -> Result<Class, Refusal
             .into(),
         plugin: Some(plugin.into()),
         declared_types: Some(Value::Object(types.clone())),
+        body: decl.get("body").and_then(Value::as_bool).unwrap_or(false),
     })
 }
 
 impl Class {
+    pub fn takes_serial(&self) -> bool {
+        self.plugin.is_none() && self.name != HANDS
+    }
+
     pub fn bytes(&self) -> usize {
         self.fields.iter().map(|(_, s)| s.size()).sum()
     }
@@ -327,6 +366,20 @@ impl Class {
                 }
                 out.resize(out.len() + one * (most - list.len()), 0);
             }
+            Shape::Each(each, n) => {
+                let list = v.as_array().filter(|a| a.len() == *n);
+                let list =
+                    list.ok_or_else(|| self.refused(name, format!("{v}, not {n} of them")))?;
+                for x in list {
+                    for (k, s) in each {
+                        let field = format!("{name}.{k}");
+                        let at = x
+                            .get(k)
+                            .ok_or_else(|| self.refused(&field, "missing".into()))?;
+                        self.put(&field, s, at, out)?;
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -371,6 +424,25 @@ impl Class {
                         for (f, s) in each {
                             if let Shape::Scalar(ty, ..) = s {
                                 o.insert(f.clone(), json!(ty.get(&bytes[p..])));
+                            }
+                            p += s.size();
+                        }
+                        list.push(Value::Object(o));
+                    }
+                    json!(list)
+                }
+                Shape::Each(each, n) => {
+                    let mut list = Vec::new();
+                    let mut p = at;
+                    for _ in 0..*n {
+                        let mut o = Map::new();
+                        for (f, s) in each {
+                            if let Shape::Scalar(ty, lo, hi) = s {
+                                let v = ty.get(&bytes[p..]);
+                                if ranges && (v < *lo || v > *hi) {
+                                    return Err(self.refused(&format!("{name}.{f}"), format!("{v}, outside the range [{lo}, {hi}]")));
+                                }
+                                o.insert(f.clone(), json!(v));
                             }
                             p += s.size();
                         }
@@ -432,6 +504,7 @@ impl Class {
             "max_per_step": self.max_per_step,
             "class": self.class,
             "plugin": self.plugin.is_some(),
+            "body": self.body,
             "backends": backends,
             "fixture": fixture,
         });
@@ -487,7 +560,7 @@ pub fn replay(class: &Class, recording: &[(i64, Vec<u8>)], fps: u32, r: Replica)
             } else {
                 Writer::You
             },
-            serial: class.plugin.is_none().then_some(k as u32 + 1),
+            serial: class.takes_serial().then_some(k as u32 + 1),
             player: None,
             device: Some(Box::new(Device {
                 plugin: class.plugin.clone(),
@@ -531,6 +604,12 @@ pub fn recorded(class: &Class) -> Vec<(i64, Vec<u8>)> {
             "motion@1" => json!({"gyro": [k % 100, -(k % 50), 0], "accel": [2048, 0, 3547]}),
             "midi@1" => {
                 json!({"port": 0, "status": if k % 2 == 0 { 0x90 } else { 0x80 }, "data1": 48 + k % 24, "data2": 40 + k % 80})
+            }
+            HANDS => {
+                let points: Vec<Value> = (0..JOINTS as i64)
+                    .map(|j| json!({"x": 20_000 + j * 900 + k * 31, "y": 40_000 - j * 1_100, "z": 0}))
+                    .collect();
+                json!({"hand": 0, "side": 1, "score": 230, "flags": 0, "aspect": 1_778, "points": points})
             }
             _ => Value::Null,
         }

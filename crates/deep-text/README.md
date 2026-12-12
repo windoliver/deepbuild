@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The canvas's one text shaper (#390): parley over HarfRust and skrifa on the bundled fonts only, the glyph atlas rasterized by Vello CPU at the scalar level, and the fit check; a family's fallback families and the graphemes none can draw (#417); the shaper's UAX #14, #29 and #9 readings (#381); and one shaped-run cache per process, with long text shaped on the render worker (#856), split into a shape cache of paragraphs and a run cache of laid-out texts, so a new width or a typed character shapes no paragraph that didn't change (#1430). deep-canvas-marks, deep-canvas-scene3d, deep-text-gpui and the render binaries call it; the `deep-text` binary is its JSON-lines proof surface.
+The canvas's one text shaper (#390): parley over HarfRust and skrifa on the bundled fonts only, the glyph atlas rasterized by Vello CPU at the scalar level, and the fit check; a family's fallback families and the graphemes none can draw (#417); the shaper's UAX #14, #29 and #9 readings (#381); and one shaped-run cache per process, with long text shaped on the render worker (#856), split into a shape cache of paragraphs and a run cache of laid-out texts, so a new width or a typed character shapes no paragraph that didn't change (#1430). deep-canvas-marks, deep-canvas-scene3d, deep-shell and the render binaries call it. The deep-text-lines crate builds the `deep-text` binary for JSON-lines checks.
 
 ## Where new code goes
 
@@ -10,7 +10,7 @@ The canvas's one text shaper (#390): parley over HarfRust and skrifa on the bund
 - The `deep-text` binary's subcommands (`fit`, `shape`, `fonts`, `breaks`, `graphemes`, `bidi`) go in `crates/deep-text-lines`.
 - A new font goes in `fonts/` with its license file, and in `src/fonts.rs`.
 - Tests: `tests/shape.rs` for the shaper and atlas; `tests/scripts.rs` and `tests/stripped_face.rs` for #1496's scripts, the latter alone in its process because it plants the face reader; the CLI's behavior is proven in tests/acceptance/390, 381, 856 and 1430.
-- Drawing through GPUI belongs in deep-text-gpui, never here.
+- Canvas label drawing belongs in `deep_shell::ui::label`.
 
 ## What it may import
 

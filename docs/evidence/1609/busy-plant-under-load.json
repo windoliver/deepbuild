@@ -1,0 +1,113 @@
+{
+ "format": "pacing.report@1",
+ "mode": "reference",
+ "claim": "INCONCLUSIVE",
+ "why": "follow-live-turn-busy: no grant: no timed grant came within 10 minutes; the thermal state was fair; under load: 0 idle cores of 18 in a run, below the lease's floor of 1; 1-minute load average 117.95, so its frame times count neither way",
+ "machine": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "memory_bytes": 68719476736,
+  "build": "26B8119",
+  "power": "ac",
+  "low_power": false,
+  "thermal": "fair",
+  "reference": true,
+  "floor": false
+ },
+ "load": {
+  "idle_cores": 0,
+  "cores": 18,
+  "idle_floor": 1,
+  "load_1m": 117.95
+ },
+ "refresh_ms": null,
+ "journeys": [
+  {
+   "name": "follow-live-turn-busy",
+   "claim": "INCONCLUSIVE",
+   "why": "follow-live-turn-busy: no grant: no timed grant came within 10 minutes; the thermal state was fair; under load: 0 idle cores of 18 in a run, below the lease's floor of 1; 1-minute load average 117.95, so its frame times count neither way",
+   "budget": {
+    "late_per_s": 5.01,
+    "longest_ms": 55.36
+   },
+   "runs": [
+    {
+     "late": 0,
+     "motion_s": 0,
+     "late_per_s": 0,
+     "longest_ms": 0,
+     "frames": 0,
+     "idle_cores": 0,
+     "first_settled_ms": null,
+     "peak_gpu_bytes": 45285376
+    },
+    {
+     "late": 0,
+     "motion_s": 0,
+     "late_per_s": 0,
+     "longest_ms": 0,
+     "frames": 0,
+     "idle_cores": 0.01,
+     "first_settled_ms": null,
+     "peak_gpu_bytes": 45285376
+    },
+    {
+     "late": 0,
+     "motion_s": 0,
+     "late_per_s": 0,
+     "longest_ms": 0,
+     "frames": 0,
+     "idle_cores": 0,
+     "first_settled_ms": null,
+     "peak_gpu_bytes": 54329344
+    },
+    {
+     "late": 0,
+     "motion_s": 0,
+     "late_per_s": 0,
+     "longest_ms": 0,
+     "frames": 0,
+     "idle_cores": 0,
+     "first_settled_ms": null,
+     "peak_gpu_bytes": 45285376
+    },
+    {
+     "late": 0,
+     "motion_s": 0,
+     "late_per_s": 0,
+     "longest_ms": 0,
+     "frames": 0,
+     "idle_cores": 0,
+     "first_settled_ms": 1572.28,
+     "peak_gpu_bytes": 54542336
+    }
+   ],
+   "late_per_s": 0,
+   "longest_ms": 0,
+   "late": [],
+   "pipelines": [],
+   "work": [
+    {
+     "name": "readings recompute",
+     "priority": "live",
+     "started_ms": -1501.3,
+     "ended_ms": 5659.78
+    },
+    {
+     "name": "wiki read job",
+     "priority": "background",
+     "started_ms": -1501.3,
+     "ended_ms": 5659.78
+    },
+    {
+     "name": "playtest batch",
+     "priority": "background",
+     "started_ms": -1501.3,
+     "ended_ms": 5659.78
+    }
+   ],
+   "refresh_ms": null
+  }
+ ],
+ "asks": []
+}

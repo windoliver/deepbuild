@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-logic --test acceptance_5335_float_free › every_seeded_program_without_a_float_instruction_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel",
+      "note": "",
+      "reason": "retired by #5367: its 300 seeded float-free programs each hold an i32.mul, and some an i64.mul, i32.div_u or i64.rem_s, and it compares their rewritten bytes and fuel with base.json, recorded on #5335's merge base; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so every program rewrites to other bytes and those with such an instruction charge more fuel, and the test fails on that, not on float instructions; #5409 redrafts its criterion",
+      "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's recording of integer instructions at one unit; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

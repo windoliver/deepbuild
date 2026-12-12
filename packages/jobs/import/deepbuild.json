@@ -1,13 +1,19 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:fec543aa5de0be3ca2da9782d41d24152deb380f2bbe3b9937aa577937b7b4af",
+  "digest": "d1:3ad80bb24b8fb114e65cbfbc86d63c3016e43ad7e75978533e95fef1b87c880d",
   "checks": [
     "import.document",
     "import.colors_mapped",
     "import.no_expression",
     "import.table",
-    "import.tilemap"
+    "import.tilemap",
+    "import.sprites",
+    "import.midi",
+    "import.palette",
+    "import.toolpath",
+    "import.scene",
+    "import.molecule"
   ],
   "jobs": [
     "import"
@@ -35,7 +41,31 @@
     },
     {
       "kind": "import",
+      "tool": "sprites-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "midi-import@1.0.0"
+    },
+    {
+      "kind": "import",
       "tool": "vdb-convert@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "scene-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "molecule-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "palette-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "gcode-import@1.0.0"
     }
   ],
   "requires": {

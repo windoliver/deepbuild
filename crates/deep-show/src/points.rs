@@ -39,6 +39,8 @@ pub struct Gesture {
     pub action: crate::input::actions::Raw,
     pub timings: bool,
     pub frame: Option<i64>,
+    pub camera: Option<String>,
+    pub replica: Option<String>,
 }
 
 type Plate = (String, [f64; 3], Arc<Heights>);
@@ -47,9 +49,12 @@ static PLATE: Mutex<Option<Plate>> = Mutex::new(None);
 
 pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {
     let timings = crate::optional(call.get("timings"), Value::as_bool)?;
+    let g = gesture(call.get("event")?);
     Some(Gesture {
         timings: timings.unwrap_or(false),
-        ..gesture(call.get("event")?)
+        synthetic: g.synthetic || call.get("source").and_then(Value::as_str) == Some("synthetic"),
+        replica: crate::optional(call.get("replica"), |r| Some(r.as_str()?.to_string()))?,
+        ..g
     })
 }
 
@@ -76,6 +81,11 @@ pub fn gesture(v: &Value) -> Gesture {
         action: crate::input::actions::raw(v),
         timings: false,
         frame: v.get("t").and_then(Value::as_i64),
+        camera: v
+            .pointer("/aim/camera")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        replica: None,
     }
 }
 

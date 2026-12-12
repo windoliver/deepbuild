@@ -4,7 +4,7 @@
 // `deep-show kinds --dump` writes it (kinds.dump@1), the document keys the core reads, the craft line
 // scripts/skill.mjs gives both skills (#3519) and the gallery's figure (crates/deep-show/gallery/figure.json). Never edit the
 // skill by hand. --check exits 1 when the skill on disk isn't what this writes, naming the first differing line, or
-// when it names a name@major the listing doesn't hold.
+// when it names a name@major the listing doesn't hold, or when its Kinds index leaves out a kind or lists one the dump lacks.
 //   node scripts/canvas-skill.mjs [--check]
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,8 +32,8 @@ function dumpKinds() {
     const [file, ...more] = readdirSync(dir).filter((f) => f.endsWith('.json'));
     if (!file || more.length) throw Error(`deep-show kinds --dump wrote ${more.length + Number(Boolean(file))} dumps, not one`);
     const dump = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    // The dump leaves out each structured field's form; deep_kinds' field lines carry it, so an agent reads a plume's
-    // or an arc's own fields as the core's reader declares them.
+    // The dump leaves out each structured field's form; deep_kinds' field lines carry it, so the skill names the effect
+    // kinds as the core's reader declares them.
     const shaped = dump.registries.flatMap((r) => r.entries).filter((e) => e.fields.some((f) => f.type === 'json'));
     const calls = shaped.map((e) => ({ call: 'deep_kinds', op: 'field', path: e.name }));
     const answer = JSON.parse(execFileSync(show, ['run'], { input: `${JSON.stringify({ evidence: dir, calls })}\n`, maxBuffer: 256 << 20 }).toString('utf8'));
@@ -79,14 +79,18 @@ const ENVELOPE = {
   packs: 'the packs it names, such as the pack of a piece recipe.',
   audit: '{"support": {"floating": ["<item ID>"]}}: the items the geometry audit takes as held in place, such as a floor.',
 };
-/** A field in brief: its name, then its type (unless free JSON), unit, [min, max] and = default (unless none). */
-const fieldLine = (f) => {
-  const type = f.type === 'json' ? (f.forms ?? []).join(' | ') : f.list ? `[${f.type}]` : f.type;
-  const what = [type, f.unit ?? '', Array.isArray(f.range) ? `[${f.range.map((n) => (n === null ? '…' : n)).join(', ')}]` : ''].filter(Boolean).join(' ');
-  return `${f.name}${what ? `: ${what}` : ''}${f.default !== undefined && f.default !== null ? ` = ${JSON.stringify(f.default)}` : ''}`;
-};
 /** Every `name@major` a text names. */
 const namedKinds = (text) => [...new Set(text.match(/\b[a-z][a-z0-9_.]*[a-z0-9_]@\d+\b/g) ?? [])];
+
+/** The kinds the index lists, every kind but a test fixture's, each with the module that draws it and its written line. */
+const indexed = (dump) => (dump.registries.find((x) => x.name === 'kind@1')?.entries ?? []).filter((e) => !e.name.startsWith('test.')).map((e) => {
+  if (typeof e.module !== 'string') throw Error(`the kinds listing gives ${e.name} no module`);
+  if (typeof e.description !== 'string' || !e.description.trim() || /^a (core )?kind\b/.test(e.description)) throw Error(`the kinds listing gives ${e.name} no written line`);
+  return e;
+});
+const fixtures = (dump) => (dump.registries.find((x) => x.name === 'kind@1')?.entries ?? []).map((e) => e.name).filter((n) => n.startsWith('test.'));
+const effectKinds = (dump) => indexed(dump).find((e) => e.name === 'effect@1')?.fields.find((f) => f.name === 'kind')?.forms ?? [];
+const indexEntries = (text) => [...(text.split(/^## Kinds\b/m)[1] ?? '').matchAll(/^- ([^\s:]+): /gm)].map((m) => m[1]);
 
 /** The skill, from a kinds.dump@1 value. */
 export function canvasSkill(dump) {
@@ -98,8 +102,6 @@ export function canvasSkill(dump) {
   const profiles = rustList('crates/deep-canvas/src/document/check.rs', 'PROFILES');
   const roles = rustList('crates/deep-canvas/src/document/check.rs', 'ROLES');
   const figure = read('crates/deep-show/gallery/figure.json').trim();
-  // Recipes first (technical design: piece recipes first), then each registry in the listing's order.
-  const registries = [...dump.registries].sort((a, b) => Number(!/recipe/.test(a.name)) - Number(!/recipe/.test(b.name)));
   return [
     '---',
     'name: deepbuild-canvas',
@@ -109,7 +111,7 @@ export function canvasSkill(dump) {
     '',
     '# Drawing in DeepBuild',
     '',
-    'You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds and fields this skill lists. When none does what you need, say what is missing instead of approximating it.',
+    'You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds this skill lists. When none does what you need, say what is missing instead of approximating it.',
     '',
     '## The working order',
     '',
@@ -142,7 +144,7 @@ export function canvasSkill(dump) {
     '',
     '## Explainer effects',
     '',
-    'An effect@1 item draws an explainer effect at its anchor: {"kind": "effect@1", "params": {"kind": "<effect kind>", "anchor": "<item ID>", "axis": [x, y, z], "<effect kind>": {…its own params}}}. Each kind\'s params sit under its own name; the kinds and their params are under effect@1 in the kinds below. A driver can set one of them from a control, such as "items/plume/params/plume/reach". An effect never feeds a check.',
+    `An effect@1 item draws an explainer effect at its anchor: {"kind": "effect@1", "params": {"kind": "<effect kind>", "anchor": "<item ID>", "axis": [x, y, z], "<effect kind>": {…its own params}}}. Each kind's params sit under its own name: ${effectKinds(dump).join(', ')}. A driver can set one of them from a control, such as "items/plume/params/plume/reach". An effect never feeds a check.`,
     '',
     '## Craft checks',
     '',
@@ -156,19 +158,11 @@ export function canvasSkill(dump) {
     '',
     `## Kinds (module set ${dump.module_set})`,
     '',
-    'Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.',
+    'Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind\'s fields, each with its type, unit, range and default: op field, path <name@major>.',
     '',
-    ...registries.flatMap((r) => {
-      const tag = (e) => { const notes = [e.origin === 'first_party' ? '' : e.origin, e.stability === 'stable' ? '' : e.stability].filter(Boolean); return notes.length ? `${e.name} (${notes.join(', ')})` : e.name; };
-      const bare = r.entries.filter((e) => !e.fields.length);
-      return r.entries.length ? [
-        `### ${r.name}`,
-        '',
-        ...r.entries.filter((e) => e.fields.length).map((e) => `- ${tag(e)}: ${e.fields.map(fieldLine).join('; ')}`),
-        ...(bare.length ? [`- ${bare.map(tag).join(', ')}`] : []),
-        '',
-      ] : [];
-    }),
+    `deep_kinds with op list also gives every other registry's entries, such as the eases, controls and constraints, and the kinds test fixtures register, which no document writes: ${fixtures(dump).join(', ')}.`,
+    '',
+    ...[...Map.groupBy(indexed(dump), (e) => e.module)].flatMap(([module, entries]) => [`### ${module}`, '', ...entries.map((e) => `- ${e.name}: ${e.description}`), '']),
   ].join('\n');
 }
 
@@ -183,6 +177,9 @@ export function drift(dump, onDisk) {
     while (a[at] === b[at]) at++;
     out.push(`${OUT} differs from what scripts/canvas-skill.mjs writes at line ${at + 1}: it has ${JSON.stringify(a[at] ?? '(the end)')}, the generator writes ${JSON.stringify(b[at] ?? '(the end)')}`);
   }
+  const index = indexEntries(onDisk ?? '');
+  for (const e of indexed(dump)) if (!index.includes(e.name)) out.push(`${OUT}'s Kinds index leaves out ${e.name}, which the kinds listing holds`);
+  for (const name of index) if (!indexed(dump).some((e) => e.name === name)) out.push(`${OUT}'s Kinds index lists ${name}, which the kinds listing doesn't hold as a kind`);
   const listed = new Set(dump.registries.flatMap((r) => [r.name, ...r.entries.map((e) => e.name)]));
   for (const name of namedKinds(onDisk ?? '')) if (!listed.has(name)) out.push(`${OUT} names ${name}, which the kinds listing doesn't hold`);
   return out;

@@ -22,7 +22,6 @@ import { execFile } from 'node:child_process';
 import { countMcp, OWN_SERVERS, shownText, toolLists, type Listed } from './mcp-servers.js';
 import { namedIn, pushBranches, type Named } from './named.js';
 import { CLOSE_AFTER_PASS, ONE_PR } from './rule-drafts.js';
-import { offerPlan, type Effect } from './questions.js';
 import type { About } from './standing.js';
 import { askForApproval, signingHeld } from './approval-asks.js';
 import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
@@ -151,6 +150,7 @@ export function pushTargets(line: string): Target[] {
   return [...new Set(refs)].map((ref): Target => ({ kind: 'remote', ref }));
 }
 
+export type Effect = 'commit' | 'push' | 'pr' | 'merge' | 'dispatch' | 'send' | 'delete' | 'spend';
 const DOES: Record<string, string> = { commit: 'commits', push: 'pushes', pr: 'opens a pull request', merge: 'merges', dispatch: 'dispatches', send: 'sends', delete: 'deletes' };
 const ANSWERS: Record<string, [string, string]> = {
   commit: ['Commit it', 'Hold the commit'], push: ['Push it', 'Hold the push'], pr: ['Open it', 'Hold the PR'], merge: ['Merge it', 'Hold the merge'], dispatch: ['Dispatch it', 'Hold the dispatch'],
@@ -202,7 +202,11 @@ export class Holds {
     if (await this.askOf(k)) return;
     const source = effect === 'spend' ? 'budget.raise' : `effect.${effect}`;
     const yes = ANSWERS[effect] ?? ['Go ahead', 'Hold it'];
-    await this.raise(meta.session, meta.agent, meta.cwd, source, k, `The agent offers: "${question}" The person decides.`, yes, offerPlan(source, `Let the agent do what it offered: ${question}`));
+    const does = `Let the agent do what it offered: ${question}`;
+    await this.raise(meta.session, meta.agent, meta.cwd, source, k, `The agent offers: "${question}" The person decides.`, yes, {
+      steps: [{ does: does.slice(0, 8192), changes: ['what the offered step touches'], undo: null, public: true, cost: 0 }],
+      diff: key({ source, does }),
+    });
   }
 
   /**

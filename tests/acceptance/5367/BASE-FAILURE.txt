@@ -1,0 +1,56 @@
+Issue #5367's blind suite at the base fe5c2e690bedc82f8401154dbf9e04985882cbdb, on a Mac17,10 (18 cores), Dec 11, 2026.
+
+The base lacks the two [[test]] entries (README: Wiring). For this run two untracked one-line files in
+crates/deep-logic/tests/ include!-d chains.rs and unchanged.rs; they were deleted afterwards.
+
+Build: scripts/lease cargo test --locked -p deep-logic --test acceptance_5367_chains --test acceptance_5367_unchanged --no-run
+(PATH with rustup's toolchain, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, CARGO_TARGET_DIR the worktree's own target/).
+scripts/lease found no built CLI, so the build ran under the throttle's build grant with no lease.
+Requested at 08:55 (1-minute load 68.85), ended at 09:07 (1-minute load 68.08), exit 0:
+
+    Finished `test` profile [unoptimized] target(s) in 3m 46s
+    Executable tests/acceptance_5367_chains.rs (target/debug/deps/acceptance_5367_chains-5622046c8e083b17)
+    Executable tests/acceptance_5367_unchanged.rs (target/debug/deps/acceptance_5367_unchanged-56b983eac34c7e50)
+
+Both files compiled with no warning.
+
+Run: one test grant around three cargo runs in a row:
+node scripts/throttle.mjs test --wait 240 -- node <tmp>/blind-5367/base-run.mjs
+(the script runs the three cargo test commands below and writes base.json from the first one's recording line).
+Requested at 09:07 (1-minute load 74.22); granted at 09:50; ended at 09:50 (1-minute load 18.80), exit 0.
+The runs took 1.9 s, 0.5 s and 2.0 s, at a 1-minute load of 18.8.
+
+1. cargo test --locked -p deep-logic --test acceptance_5367_unchanged -- --nocapture
+   BLOCKED, as it must be with no recording yet, after it printed the recording line:
+
+    BLOCKED: #5367.3f970547: the merge base's recording ~/dev/claude-worktrees/…/tests/acceptance/5367/base.json reads: No such file or directory (os error 2)
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+   base.json is that line, with "commit": "fe5c2e690bedc82f8401154dbf9e04985882cbdb" added, one program a line.
+   That's 300 programs, with fuel from 78 to 847,453 a run.
+
+2. cargo test --locked -p deep-logic --test acceptance_5367_unchanged
+   PASS at the base against base.json, as it must be:
+
+    test every_seeded_program_without_an_integer_divide_multiply_or_int_float_conversion_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+3. cargo test --locked -p deep-logic --test acceptance_5367_chains -- --nocapture
+   FAIL at the base for the expected reason: every chain is above the record, each named with its reading.
+
+    #5367.bcd356ab: each nested dependent chain runs at no more than the record's 0.25 ns a fuel unit, which the step ceiling divides by; above it on a Mac17,10:
+      i64.rem_u: 1.535 ns a fuel unit (3.070 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      i32.div_u: 0.815 ns a fuel unit (1.629 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      i64.div_u: 0.831 ns a fuel unit (1.662 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      i32.mul: 0.352 ns a fuel unit (0.703 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      f32.convert_i32_s after i32.trunc_sat_f32_s: 1.431 ns a fuel unit (2.863 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      f64.convert_i64_u after i64.trunc_sat_f64_u: 1.426 ns a fuel unit (2.852 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.38s
+
+   The record the ceiling divides by: 0.25 ns a fuel unit in the app, on a Mac17,10, the one Mac it rests on.
+   Five of the six agree with the issue's table's "ns an instruction": 1.629, 1.662, 0.703, 2.863 and 2.852 against
+   1.645, 1.648, 0.700, 2.817 and 2.817. i64.rem_u reads 3.070 ns a level here, against the table's 2.583: this
+   chain's dividend and divisor are both full width (x < y = 2^64 - 1, README: Criterion 1), and the issue doesn't say
+   which operands its probe used.
+
+The twins (divide-multiply-convert-one-unit, integer-add-two-units) set Faults fields the base lacks and were not laid.

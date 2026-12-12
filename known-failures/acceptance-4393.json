@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4393/ac1-threads.test.mjs › #4393.2e056c3a every parallelized stage writes bit-identical SHA-256 outputs at DEEP_THREADS = 1, 4 and the machine's cores › #4393.2e056c3a a planted reduction summing floats in worker completion order (DEEP_THREADS_PLANT=completion_order_sum) fails the thread-count invariance test",
+      "note": "",
+      "reason": "retired by #5297: deep-threads reads DEEP_THREADS_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable and release-stage stops refusing it. This twin sets the variable on binaries built without the feature, so it runs a right program and fails. tests/acceptance/4393-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's Scope: the suites that set the plant on a plain build build their planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/4393-redraft-5297/"
+    },
+    {
+      "id": "tests/acceptance/4393-redraft-speed/ac3-speedup.test.mjs › #4393.9031447c 10k-item scene3d build and #1436 chrome-fx@1 CPU interpreter checks speed up 4x on 8+ cores within the core cap › #4393.9031447c a planted pool that takes every core whatever DEEP_THREADS says (DEEP_THREADS_PLANT=ignores_core_cap) fails the core-cap test",
+      "note": "",
+      "reason": "retired by #5297: deep-threads reads DEEP_THREADS_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable and release-stage stops refusing it. This twin sets the variable on binaries built without the feature, so it runs a right program and fails. tests/acceptance/4393-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's Scope: the suites that set the plant on a plain build build their planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/4393-redraft-5297/"
+    }
+  ]
+}

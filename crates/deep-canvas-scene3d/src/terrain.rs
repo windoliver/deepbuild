@@ -51,22 +51,89 @@ pub fn set_reader(read: Reader) {
     *READER.write().unwrap_or_else(|e| e.into_inner()) = Some(read);
 }
 
-fn decode16(bytes: &[u8]) -> Option<Heightmap> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::IDENTITY);
-    let mut reader = decoder.read_info().ok()?;
-    let info = reader.info();
-    if info.bit_depth != png::BitDepth::Sixteen || info.color_type != png::ColorType::Grayscale {
+const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
+
+fn chunks(bytes: &[u8]) -> Option<(&[u8], Vec<u8>)> {
+    if bytes.get(..8)? != SIGNATURE {
         return None;
     }
-    let (cols, rows) = (info.width as usize, info.height as usize);
-    let mut buf = vec![0; reader.output_buffer_size()?];
-    let frame = reader.next_frame(&mut buf).ok()?;
-    let samples: Vec<u16> = buf[..frame.buffer_size()]
-        .chunks_exact(2)
-        .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    let (mut at, mut head, mut data) = (8, None, Vec::new());
+    loop {
+        let len = u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize;
+        let body = bytes.get(at + 8..(at + 8).checked_add(len)?)?;
+        match bytes.get(at + 4..at + 8)? {
+            b"IHDR" => head = Some(body),
+            b"IDAT" => data.extend_from_slice(body),
+            b"IEND" => return Some((head?, data)),
+            _ => {}
+        }
+        at += 12 + len;
+    }
+}
+
+fn paeth(a: u8, b: u8, c: u8) -> u8 {
+    let p = i16::from(a) + i16::from(b) - i16::from(c);
+    let (pa, pb, pc) = (
+        (p - i16::from(a)).abs(),
+        (p - i16::from(b)).abs(),
+        (p - i16::from(c)).abs(),
+    );
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
+}
+
+fn decode16(bytes: &[u8]) -> Option<Heightmap> {
+    let (head, data) = chunks(bytes)?;
+    if head.len() != 13 || head[8..13] != [16, 0, 0, 0, 0] {
+        return None;
+    }
+    let cols = u32::from_be_bytes(head[0..4].try_into().ok()?) as usize;
+    let rows = u32::from_be_bytes(head[4..8].try_into().ok()?) as usize;
+    let stride = cols.checked_mul(2)?;
+    let size = rows.checked_mul(stride + 1)?;
+    let options = zune_inflate::DeflateOptions::default()
+        .set_limit(size)
+        .set_size_hint(size);
+    let raw = zune_inflate::DeflateDecoder::new_with_options(&data, options)
+        .decode_zlib()
+        .ok()?;
+    if raw.len() != size {
+        return None;
+    }
+    let mut out = vec![0u8; rows * stride];
+    for r in 0..rows {
+        let line = &raw[r * (stride + 1)..(r + 1) * (stride + 1)];
+        for i in 0..stride {
+            let a = if i >= 2 { out[r * stride + i - 2] } else { 0 };
+            let b = if r > 0 { out[(r - 1) * stride + i] } else { 0 };
+            let c = if r > 0 && i >= 2 {
+                out[(r - 1) * stride + i - 2]
+            } else {
+                0
+            };
+            let x = line[i + 1];
+            out[r * stride + i] = match line[0] {
+                0 => x,
+                1 => x.wrapping_add(a),
+                2 => x.wrapping_add(b),
+                3 => x.wrapping_add(((u16::from(a) + u16::from(b)) / 2) as u8),
+                4 => x.wrapping_add(paeth(a, b, c)),
+                _ => return None,
+            };
+        }
+    }
+    let samples = out
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_be_bytes(*b))
         .collect();
-    (samples.len() == cols * rows).then_some(Heightmap {
+    Some(Heightmap {
         cols,
         rows,
         samples,
@@ -654,3 +721,6 @@ fn own_normals(level: &crate::lod::Level) -> crate::lod::Level {
         error: level.error,
     }
 }
+
+#[cfg(test)]
+mod tests;

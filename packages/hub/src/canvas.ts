@@ -37,6 +37,29 @@ function canvasCore(): string {
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }
 
+const DECODE_MS = 300_000;
+
+export async function decodeFrames(path: string, out: string): Promise<unknown> {
+  const child = spawn(canvasCore(), ['decode-worker'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = createInterface({ input: child.stdout });
+  let timer: NodeJS.Timeout | undefined;
+  const reply = new Promise<unknown>((resolve, reject) => {
+    timer = setTimeout(() => reject(Error(`the decode worker gave no reply in ${DECODE_MS / 1000} s`)), DECODE_MS);
+    child.once('error', reject);
+    child.once('close', (code) => reject(Error(`the decode worker exited ${code} with no reply`)));
+    lines.once('line', (line) => {
+      try { resolve((JSON.parse(line) as Obj).reply); } catch { reject(Error('the decode worker answered a line that isn\'t JSON')); }
+    });
+  });
+  child.stdin.on('error', () => undefined);
+  child.stdin.end(`${JSON.stringify({ op: 'decode', path, out, format: 'bgra' })}\n`);
+  try { return await reply; } finally {
+    clearTimeout(timer);
+    lines.close();
+    child.kill();
+  }
+}
+
 /**
  * `deep kinds --dump <dir> | --diff <a> <b>` (#412): the canvas core's sealed listing written as canonical JSON named by
  * its module-set digest, or two dumps diffed; the canvas core prints one JSON line and exits 0, or 2 on bad input.
@@ -207,6 +230,7 @@ export class Canvas {
   private readonly opened = new Map<string, Obj[]>();
   /** The record's objects that the documents and the calls this core was given name, by handle: it reads no other (#1866). */
   private readonly named = new Set<string>();
+  private readonly layerLists = new Map<string, { at: unknown; layers: unknown[] }>();
   readonly played = new Set<(call: CanvasCall) => void>();
   readonly feeds = new Map<string, number>();
 
@@ -218,6 +242,7 @@ export class Canvas {
 
   private start(): Core {
     if (this.core) return this.core;
+    this.layerLists.clear();
     const child = spawn(canvasCore(), ['canvas'], { stdio: ['pipe', 'pipe', 'pipe'] });
     const core: Core = { child, waiting: [], unmatched: undefined, expire: () => undefined };
     // The end of what the core says on stderr, so a core that exits says why (#1495: a read its sandbox refused).
@@ -352,7 +377,27 @@ export class Canvas {
     this.sending = sent.catch(() => undefined);
     const answer = await (await sent).answer;
     if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
-    return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: answer.presented } : {}) };
+    return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: this.everyLayer(answer.presented, String(call.call)) } : {}) };
+  }
+
+  private everyLayer(presented: Obj, call: string): Obj {
+    const { layers_at: at, layers_since: since, layers_kept: kept, ...rest } = presented;
+    const panel = String(rest.panel);
+    const listed = Array.isArray(rest.layers) ? rest.layers : [];
+    const held = this.layerLists.get(panel);
+    let layers: unknown[] = listed;
+    if (since !== undefined) {
+      layers = [];
+      for (const [from, to, count] of Array.isArray(kept) ? (kept as [number, number, number][]) : []) for (let k = 0; k < count; k++) layers[to + k] = held?.layers[from + k];
+      for (const layer of listed) if (isObj(layer)) { const { index, ...entry } = layer; layers[Number(index)] = entry; }
+      if (held?.at !== since || layers.includes(undefined)) {
+        this.layerLists.delete(panel);
+        this.core?.child.kill('SIGKILL');
+        throw refuse('unavailable', '', `The canvas core answered ${call} with the layers changed since a list the hub doesn't hold: the hub stopped it; call again, and a fresh core answers.`, call, true);
+      }
+    }
+    this.layerLists.set(panel, { at, layers });
+    return { ...rest, layers };
   }
 
   private async sent(read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall): Promise<{ answer: Promise<Obj> }> {
@@ -463,12 +508,13 @@ export function showCall(args: Obj): Obj {
   const document = parse('document');
   const patch = parse('patch');
   if (document !== null && document !== undefined) out.document = document;
-  else if (patch !== null && patch !== undefined) out.patch = patch;
+  else if (patch !== null && patch !== undefined) out.patch = args.dry_run === true && isObj(patch) ? { ...patch, dry_run: true } : patch;
   // A diagnostic mode with no document draws the current revision (#411, #427): the canvas core's deep_show call.
   else if (typeof out.mode !== 'string') {
     const probe = Object.fromEntries((['camera', 'probes', 'sheet'] as const).filter((k) => args[k] !== null && args[k] !== undefined).map((k) => [k, args[k]]));
     return { call: 'render_back', doc: args.doc, t: flicksOf(String(args.t ?? '0s')), rev: args.rev ?? null, ...(out.size ? { size: out.size } : {}), ...probe };
   }
+  if (args.dry_run === true && out.document !== undefined) out.dry_run = true;
   return out;
 }
 /** A time in the grammar's seconds (`4.2s`) as flicks, 705,600,000 a second; refused when it isn't one. */

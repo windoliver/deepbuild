@@ -486,7 +486,7 @@ struct MeshOut {
     @location(9) local: vec3<f32>,
     // uv0 and uv1 (#423), and the tangent in the world with its handedness in w.
     @location(10) uv: vec4<f32>,
-    @location(11) tangent: vec4<f32>,
+    @location(11) @interpolate(perspective, centroid) tangent: vec4<f32>,
     // Its band's mask inside a margin (#425); and the part's rotation as a unit quaternion's
     // vector (its w ≥ 0, two 16-bit snorm pairs), which flakes read (#428).
     @location(14) @interpolate(flat) mask: vec4<u32>,

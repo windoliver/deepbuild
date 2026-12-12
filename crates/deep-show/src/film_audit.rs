@@ -73,8 +73,8 @@ pub(crate) struct TextAt {
 
 /// One frame of a rendition: its texts, and every item's extent in the frame's pixels.
 #[derive(Default)]
-struct FrameAt {
-    texts: Vec<TextAt>,
+pub(crate) struct FrameAt {
+    pub(crate) texts: Vec<TextAt>,
     extents: BTreeMap<String, [f64; 4]>,
 }
 
@@ -243,7 +243,7 @@ impl Hub<'_> {
                 let shown = crate::played::at(doc, t).into_owned();
                 at.texts.extend(self.readouts_at(&shown, t));
             }
-            frames.push(at);
+            frames.push(self.disclosed_at(drawn, t, at));
         }
         Some(Played {
             frame,
@@ -259,7 +259,7 @@ impl Hub<'_> {
         let sealed = &self.startup.sealed;
         let unplaced = &mut deep_canvas_scene3d::scene::Labels::unplaced();
         let Ok(scene) =
-            crate::scene3d::scene_with(doc, t, &self.look.light, sealed, planted, unplaced)
+            crate::scene3d::scene_with(doc, t, &self.look.light, sealed, planted, unplaced, None)
         else {
             return Vec::new();
         };

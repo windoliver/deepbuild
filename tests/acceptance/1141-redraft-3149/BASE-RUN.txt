@@ -1,0 +1,37 @@
+#1141's AC2, redrafted for #3149, at the base 850a2d2bf1 (origin/main, which holds #1141, #994 and #1458), run on
+December 11, 2026 on a Mac17,10 (18 cores) shared with other sessions, dev profile, CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0. Compiler warnings from vendor/tiny-skia left out; paths shortened.
+
+== The build ==
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-app --test acceptance_1141_redraft_3149 --no-run
+INCONCLUSIVE no grant: no build grant came within 30 min
+(scripts/lease's default wait; nothing built)
+
+$ DEEP_LEASE_WAIT=600 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-app --test acceptance_1141_redraft_3149 --no-run
+    Finished `test` profile [unoptimized] target(s) in 10m 55s
+  Executable ../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs (target/debug/deps/acceptance_1141_redraft_3149-ec8b5e53cc3c59a2)
+(no warning in this suite's files or the first draft's files it includes)
+
+== The run ==
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-app --test acceptance_1141_redraft_3149
+    Finished `test` profile [unoptimized] target(s) in 6.91s
+     Running ../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs (target/debug/deps/acceptance_1141_redraft_3149-ec8b5e53cc3c59a2)
+
+running 2 tests
+test twin_plant_drops_close_a_reader_that_drops_an_asks_close_fails_ac2_naming_the_ask ... ignored, the wrong program is built only with --features plant-drops-close
+test ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases_whole_list_reads ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 44.39s
+
+== Each test ==
+
+- ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases_whole_list_reads
+  (AC2, #1141.a41acab7): PASS. All 12 streams of 1,200 records equal the merge base's whole-list reads under the
+  later notifier rules, and its BLOCKED check passed: the streams reached every case README.md lists.
+- twin_plant_drops_close_a_reader_that_drops_an_asks_close_fails_ac2_naming_the_ask (AC2's wrong program): ignored
+  in the default build, with its reason; it runs in a build with its feature, TWINS-RUN.txt.
+
+The run had no --nocapture, so the AC2 test's summary line (how many posts, notices, withdrawals and cases it reached)
+isn't shown here; its BLOCKED assertion holding is what says each case was reached.

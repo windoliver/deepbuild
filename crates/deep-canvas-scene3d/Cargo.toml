@@ -24,8 +24,8 @@ deep-canvas-motion = { path = "../deep-canvas-motion" }
 # #1635: a sky in any HDR format the probe reads, through its decoder's exact paths, for sun_from.
 deep-hdr = { path = "../deep-hdr" }
 deep-text = { path = "../deep-text" }
-# #969: a terrain plate's 16-bit greyscale heightmap.
-png = "0.18"
+# #969: the zlib stream of a terrain plate's 16-bit greyscale PNG heightmap, the inflater exr already brings.
+zune-inflate = { version = "=0.2.54", default-features = false, features = ["zlib"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #419: a fixture world's step hashes.
 sha2 = "0.10"

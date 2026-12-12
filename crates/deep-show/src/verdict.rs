@@ -19,6 +19,7 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
+mod certainty;
 mod changes;
 mod missing;
 use missing::{missing_packs, missing_rows};
@@ -294,6 +295,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
@@ -922,7 +924,7 @@ impl<'a> Hub<'a> {
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
         // #1183: each length mapping with the ratio it is drawn at, and whether any went unread.
-        let (mut lengths, mut unchecked) = (Vec::new(), false);
+        let (mut lengths, mut unchecked, mut marks) = (Vec::new(), false, Vec::new());
         let mut results: Vec<Value> = Vec::new();
         let mut timing = Map::new();
         // #1938: pixels that hold on another machine than the run's.
@@ -1217,6 +1219,10 @@ impl<'a> Hub<'a> {
                 numbers.extend(found.numbers);
                 raised.extend(found.issues);
                 blocked.extend(found.blocked);
+                let m = self.certainty_marks(doc, cur.doc, read);
+                marks.extend(m.record);
+                raised.extend(m.issues);
+                blocked.extend(m.blocked);
             }
             for i in &mut raised {
                 i["doc"] = json!(doc);
@@ -1287,6 +1293,7 @@ impl<'a> Hub<'a> {
         row.insert("issues".into(), Value::Array(issues));
         if honest {
             row.insert("numbers".into(), Value::Array(numbers));
+            row.extend((!marks.is_empty()).then(|| ("certainty".into(), Value::Array(marks))));
             if !lengths.is_empty() {
                 row.insert("lengths".into(), Value::Array(lengths));
             }
