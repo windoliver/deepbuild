@@ -233,6 +233,12 @@ path = "../../tests/acceptance/1141/app/folded.rs"
 name = "acceptance_1141_memory"
 path = "../../tests/acceptance/1141/app/memory.rs"
 
+# Issue #3149: #1141's AC2 redrafted blind in tests/acceptance/1141-redraft-3149, with the notifier's later rules (#994,
+# #1458) in its reference.
+[[test]]
+name = "acceptance_1141_redraft_3149"
+path = "../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs"
+
 # Issue #1510: the question card's text, its invisible and direction-changing characters marked, written blind in
 # tests/acceptance/1510.
 [[test]]
