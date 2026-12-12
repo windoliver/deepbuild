@@ -236,13 +236,30 @@ pub(super) fn expand_one(
         match expr.eval_in(&env, spent) {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    id,
-                    at(&format!("let/{name}")),
-                    expr.source().clone(),
-                    &format!("let `{name}`: {what}"),
-                ));
+                let refused: BTreeSet<String> = (what == UNMAPPED)
+                    .then(|| expr.reads().0)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|n| recipe.inputs.contains_key(n))
+                    .collect();
+                for word in &refused {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("params/{word}")),
+                        inputs[word].clone(),
+                        &format!("{what}: {}'s input `{word}`, read by let `{name}`", recipe.id),
+                    ));
+                }
+                if refused.is_empty() {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("let/{name}")),
+                        expr.source().clone(),
+                        &format!("let `{name}`: {what}"),
+                    ));
+                }
                 return None;
             }
         }
