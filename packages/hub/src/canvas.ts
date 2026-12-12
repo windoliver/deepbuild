@@ -37,6 +37,29 @@ function canvasCore(): string {
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }
 
+const DECODE_MS = 300_000;
+
+export async function decodeFrames(path: string, out: string): Promise<unknown> {
+  const child = spawn(canvasCore(), ['decode-worker'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = createInterface({ input: child.stdout });
+  let timer: NodeJS.Timeout | undefined;
+  const reply = new Promise<unknown>((resolve, reject) => {
+    timer = setTimeout(() => reject(Error(`the decode worker gave no reply in ${DECODE_MS / 1000} s`)), DECODE_MS);
+    child.once('error', reject);
+    child.once('close', (code) => reject(Error(`the decode worker exited ${code} with no reply`)));
+    lines.once('line', (line) => {
+      try { resolve((JSON.parse(line) as Obj).reply); } catch { reject(Error('the decode worker answered a line that isn\'t JSON')); }
+    });
+  });
+  child.stdin.on('error', () => undefined);
+  child.stdin.end(`${JSON.stringify({ op: 'decode', path, out, format: 'bgra' })}\n`);
+  try { return await reply; } finally {
+    clearTimeout(timer);
+    lines.close();
+    child.kill();
+  }
+}
+
 /**
  * `deep kinds --dump <dir> | --diff <a> <b>` (#412): the canvas core's sealed listing written as canonical JSON named by
  * its module-set digest, or two dumps diffed; the canvas core prints one JSON line and exits 0, or 2 on bad input.
