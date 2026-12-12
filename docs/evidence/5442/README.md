@@ -52,3 +52,15 @@ vi.mock('node:child_process', () => ({
 ```
 
 Each run: `DEMO_MACHINE=<model> node scripts/throttle.mjs test --wait 60 -- npx vitest run --config tests/acceptance/28-exclusion-demo/demo.config.ts --reporter=verbose`.
+
+## The real Mac18,1 reading (mac5442a)
+
+`mac18-1-ac22.txt` is coord-test-runs' Mac item mac5442a: the MacBook Pro runner, Mac18,1, Apple M6, 32 GB, macOS build 26B7131,
+on AC Power, `lowpowermode 0`, no thermal warning, 1-minute load 3.1–3.8 on 12 cores. A fresh clone detached at
+40eb8ceeb4, with `npm ci` and the workspaces built.
+
+| Run | Outcome |
+| --- | --- |
+| `tests/acceptance/28-redraft-5442` | 20/20 pass. `verdict-budget.test.ts` judged PASS: p50 0.192–0.196 ms a run against 10 ms; the merge base df13607427bd read 0.191–0.198 ms |
+| `tests/acceptance/28/budgets.test.ts`, the control | skipped: "INCONCLUSIVE (reading only): not a reference Mac: Mac18,1 / Apple M6 / 32 GiB" |
+| `verdict-budget.test.ts` with twin `slow-verdict` laid | fails: p50 15.21–15.33 ms, judged "FAIL (all five runs are over 10 by more than the 5.0% margin)" |
