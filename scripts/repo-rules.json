@@ -3073,6 +3073,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #308: reads controls and the input track's entries; already in the tree."
+        },
+        "taffy": {
+          "spec": "^0.14",
+          "why": "Issue #3990: ui.scroll@1, ui.tree@1 and ui.tabs@1 lay out their bars, rows and headers on Taffy, as the issue asks; the version deep-canvas-marks already locks."
         }
       },
       "dev-dependencies": {

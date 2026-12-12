@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set be40cf88f141b7e26c5401fac525a2adddc41513f024ef0da71ae2384938f798; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set bf7d65d7a4d92ef12fbcac8279d437e44a86c4da25b65ce6ce42bee982e55ffb; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set be40cf88f141b7e26c5401fac525a2adddc41513f024ef0da71ae2384938f798)
+## Kinds (module set bf7d65d7a4d92ef12fbcac8279d437e44a86c4da25b65ce6ce42bee982e55ffb)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -143,6 +143,12 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 ### graph
 
 - graph@1: nodes and edges laid out in ranks, with positions kept in layout memory between edits
+
+### input
+
+- ui.scroll@1: a scrolled list of rows that draws and hit-tests only the rows its viewport shows, following focus
+- ui.tree@1: rows in a hierarchy that open and close, walked by keys that wrap past either end
+- ui.tabs@1: panes behind headers, one shown at a time; the others never draw or take input
 
 ### logic
 

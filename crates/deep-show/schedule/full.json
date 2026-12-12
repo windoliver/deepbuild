@@ -2,11 +2,11 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "b67e5b5326e96205f1e1f69980696f66c1f4b9df1a028861415f3099f3c9b78c",
-  "runtime_digest": "520e2bbfbd834e30c031d7c0a2c8f262848fdefa2c34ad28687ad153648bfb5d",
+  "set_digest": "bf7d65d7a4d92ef12fbcac8279d437e44a86c4da25b65ce6ce42bee982e55ffb",
+  "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "interfaces": {
     "building@1": {
-      "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
+      "digest": "cf100caa6e0fffdafeb2554deab3ec4b432cac76a7fd24283f73799f2d80bfdc",
       "reference": "building",
       "kit": [
         "fixtures",
@@ -180,7 +180,7 @@
       }
     },
     "input@1": {
-      "digest": "917e6c5c470b3dca4f0d14f40a86bcb165cfc0d0b88f52427f5cb3f096d34135",
+      "digest": "0fceba80652de8539ad24b12ba6c4017b7fa91672f9b1f6d42b85d935655cac1",
       "reference": "input",
       "kit": [
         "fixtures",
@@ -209,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "063fe6f596db4431075ef1661353c8b0763a42c7a5934050fdc21b4c30c60a9f",
+      "digest": "b2fe2b0d9435881311e3f78e840cea222fcd185745a5b74bb1445bceb1b19f7a",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -529,11 +529,11 @@
             "features": []
           },
           "vendor/parry3d": {
-            "version": "d180f503913dbc57",
+            "version": "e50df2559d3ba60e",
             "features": []
           },
           "vendor/rapier3d": {
-            "version": "d13f473064e550f3",
+            "version": "0a852158edb78895",
             "features": []
           },
           "wide": {
@@ -646,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "1ab3b92ba76837463712e1577bb7ec32568663343616bc1746372c1ffb82500d",
+      "digest": "f09431294227e4a2e480db7d5405f5d4be18c3ce76b7d3398e6eacb867da1ec6",
       "reference": "scene3d",
       "kit": [
         "fixtures",

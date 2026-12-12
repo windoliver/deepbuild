@@ -1,0 +1,43 @@
+The #3990 Oracle lane run at the base commit 850a2d2bf1267211780180b489cc7612e5368b2b plus this folder (no
+implementation of #3990), on macOS 27.2 arm64 (Darwin 27.2.0, rustc 1.99.1, Node v26.14.0, vitest 5.0.5), from
+<checkout>, each under a test grant of the throttle:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    CARGO_TARGET_DIR=target NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- \
+    npx vitest run --root tests/acceptance/3990-oracle --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run 1, the whole folder: queued 2026-12-11 13:39 PST at load average 108.12 / 69.97 / 45.09, ended 13:49 PST.
+Duration 454.41 s (the first file's beforeAll built deep-show through scripts/lease from a cold target). 20 of 20
+tests fail (3 files), exit 1; none BLOCKED, none in the harness. 19 fail for the expected reason. The camera probe
+passed in both files that use it (the panel shows one page unit a px):
+
+- scroll-container.test.ts (AC1 #3990.043633b6), 5 of 5:
+    Default behavior:                   "the scope: state.ui_focus is given (state holds ["view","hidden","changed",
+                                        "lens","stale_if_changed","camera","rect","full_screen","buttons","selection",
+                                        "details","focus","hover","following","level","palette","join"])"
+    Scroll modes:                       "the scope: state.ui is an object, got undefined"
+    Scroll values and property setters: "the wheel by 25,35: state.ui is an object, got undefined"
+    follow_focus, keys and d-pad:       "enter: state.ui_focus is given (state holds [...])"
+    follow_focus false:                 "the fifth PageDown: state.ui is an object, got undefined"
+- tree.test.ts (AC2 #3990.a1a73cd1), 8 of 8, each at its first revision:
+    "<case>, step 0 (revision 1): state.ui is an object, got undefined"
+- tab-container.test.ts (AC3 #3990.1f2c57b6), 7 of 7: six "<case>: <first step>: state.ui is an object, got
+  undefined", and remove tabs for a fixture fault of this job's: its second revision left the pane tab0 out without
+  naming it in the deep_show call's `removes`, so the base refused it:
+    "remove tabs: the deep_show at call 2 is presented: [{"check":"document.validate","code":"unintended_removal",
+    "severity":"error","ids":["tab0"],"path":"items/tab0",...}]: expected 'refused' to be 'presented'"
+
+The fix: Script.show takes `removes`, and the tabs walk names each pane a revision drops. Then run 2, the corrected
+file alone (`... npx vitest run --root tests/acceptance/3990-oracle tab-container.test.ts ...`), queued 2026-12-11
+13:50 PST at load average 36.91 / 39.67 / 40.71, ended 14:28 PST: 7 of 7 fail, exit 1, Duration 10.98 s, each for
+the expected reason, remove tabs now past every revision:
+    "remove tabs: tabs ["tab0","tab1","tab2"], active 1: state.ui is an object, got undefined"
+The other two files are unchanged since run 1, whose results stand for them.
+
+What the base answers, from a probe under a test grant (one document holding a ui.scroll@1, a ui.tree@1 and a
+ui.tabs@1, presented with include: ["issues"], then scope): {"ok":true,"outcome":"presented","issues":[],
+"state_has_ui":false,"state_has_ui_focus":false}. The base presents the document and its scope carries neither
+state.ui nor state.ui_focus. The deep_show reply lists no issue, so this run doesn't show the unknown_kind code the
+contract names for the three kinds; it shows only that they are skipped.
+
+The type check, `npx tsc --noEmit -p tests/acceptance/3990-oracle/tsconfig.json`, exits 0.
