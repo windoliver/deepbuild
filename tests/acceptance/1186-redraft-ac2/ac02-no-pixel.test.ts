@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFile
 import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  CLIP, DOC, Script, TIMEOUT, arr, atSeconds, blocked, clipCamera, criterion, decodePng, getEvidence, isObject, mirrorClip, none, obj, patternIn, patternInRaw, prebuild, presented,
-  redact, runShow, scenario, sha256, show, str, useTemp, type Image, type JsonObject, type JsonValue,
+  CLIP, DOC, MARKS, Script, TIMEOUT, arr, atSeconds, blocked, clipCamera, criterion, decodePng, getEvidence, isObject, mirrorClip, none, obj, patternIn, prebuild, presented,
+  redact, runShow, scenario, sha256, show, str, useTemp, type Image, type JsonObject, type JsonValue, type Rgb,
 } from '../1186/helpers.ts';
 import { CONTROL, PAGE, PREVIEW_RECT, handsPiece } from '../1186/fixtures.ts';
 
@@ -26,6 +26,10 @@ const SKIN: [number, number, number][] = [[168, 116, 93], [214, 160, 130], [246,
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const JPEG_START = Buffer.from([0xff, 0xd8, 0xff]);
 const JPEG_END = Buffer.from([0xff, 0xd9]);
+const ROW_RUN = 12;
+const ROW_GAP = 3;
+const ROW_MARKS = [0, 1, 2, 3];
+const CHROMA_INTERPOLATED = 'bicubic+full_chroma_int+accurate_rnd';
 
 function ffmpeg(args: string[], what: string): void {
   const run = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 600_000, killSignal: 'SIGKILL' });
@@ -43,6 +47,37 @@ function movieOf(file: string, dir: string): string {
   const out = join(dir, 'open-fist-pinch.first-second.mp4');
   ffmpeg(['-i', file, '-t', '1', '-c:v', 'mpeg4', '-q:v', '2', '-an', out], 'an MPEG-4 movie of the clip\'s first second');
   return out;
+}
+function rawFrameOf(file: string, dir: string, format: 'bgra' | 'rgb24'): string {
+  const out = join(dir, `open-fist-pinch.first-frame.${format}`);
+  ffmpeg(['-i', file, '-frames:v', '1', '-sws_flags', CHROMA_INTERPOLATED, '-f', 'rawvideo', '-pix_fmt', format, out], `the clip's first frame as raw ${format} pixels`);
+  return out;
+}
+const nearMark = (r: number, g: number, b: number, c: Rgb): boolean => Math.abs(r - c[0]) <= 60 && Math.abs(g - c[1]) <= 60 && Math.abs(b - c[2]) <= 60;
+function rowOfTheBlockIn(bytes: Buffer): string | null {
+  for (const bpp of [3, 4]) for (const order of ['rgb', 'bgr'] as const) for (let offset = 0; offset < bpp; offset++) {
+    const marks: number[] = []; const lengths: number[] = []; const starts: number[] = [];
+    for (let i = offset; i + 2 < bytes.length; i += bpp) {
+      const r = order === 'rgb' ? bytes[i]! : bytes[i + 2]!; const g = bytes[i + 1]!; const b = order === 'rgb' ? bytes[i + 2]! : bytes[i]!;
+      const mark = MARKS.findIndex((c) => nearMark(r, g, b, c));
+      const last = marks.length - 1;
+      if (last >= 0 && marks[last] === mark) lengths[last] = lengths[last]! + 1;
+      else { marks.push(mark); lengths.push(1); starts.push(i); }
+    }
+    const isRun = (k: number, mark: number): boolean => marks[k] === mark && lengths[k]! >= ROW_RUN;
+    for (let j = 0; j < marks.length; j++) {
+      if (!isRun(j, ROW_MARKS[0]!)) continue;
+      let at = j; let step = 1;
+      while (step < ROW_MARKS.length) {
+        let gap = 0; let next = at + 1;
+        while (next < marks.length && !isRun(next, ROW_MARKS[step]!) && gap + lengths[next]! <= ROW_GAP) gap += lengths[next++]!;
+        if (next >= marks.length || !isRun(next, ROW_MARKS[step]!)) break;
+        at = next; step++;
+      }
+      if (step === ROW_MARKS.length) return `a row of the pattern as raw ${bpp * 8}-bit ${order.toUpperCase()} pixels at byte ${starts[j]}`;
+    }
+  }
+  return null;
 }
 const imageOf = (png: string): Image => decodePng(readFileSync(png));
 function patternInFrames(frames: string[]): string | null {
@@ -88,7 +123,7 @@ function patternInFile(file: string, scratch: string): string | null {
     const frame = patternInFrames(framesDecoded(file, scratch, 30, `the frames of ${redact(file)}`));
     if (frame) return `${frame} in a frame of it`;
   }
-  return patternInRaw(bytes);
+  return rowOfTheBlockIn(bytes);
 }
 function filesUnder(root: string): string[] {
   if (!existsSync(root)) return [];
@@ -142,6 +177,8 @@ function theScanFindsTheClipsBlock(): void {
   expect(patternIn(imageOf(mirrored)) ?? '', 'the scan finds the block, mirrored, at the mirror image\'s top-right corner').toMatch(/^the \d+ × \d+ px pattern, mirrored, at \(12[0-2]\d, [0-2]\)$/);
   expect(patternInFile(CLIP, dir), 'the scan finds the block in the clip\'s own file').not.toBeNull();
   expect(patternInFile(movieOf(CLIP, dir), dir) ?? '', 'the scan finds the block in the decoded frames of a movie that holds no JPEG').toMatch(/ in a frame of it$/);
+  expect(patternInFile(rawFrameOf(CLIP, dir, 'bgra'), dir) ?? '', 'the scan finds a row of the block in a raw BGRA frame decoded from the clip, a pixel or two blended at each cell\'s edge').toMatch(/^a row of the pattern as raw 32-bit BGR pixels at byte \d+$/);
+  expect(patternInFile(rawFrameOf(CLIP, dir, 'rgb24'), dir) ?? '', 'the scan finds a row of the block in a raw RGB24 frame decoded from the clip, a pixel or two blended at each cell\'s edge').toMatch(/^a row of the pattern as raw 24-bit RGB pixels at byte \d+$/);
 }
 
 function round(planted?: string): string[] {

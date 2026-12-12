@@ -44,6 +44,24 @@ file and in the decoded frames of an MPEG-4 movie of the clip's first second; an
 logic program (into target/acceptance-1186-wat/). Nothing about the export, the screenshots or the plants could run at
 the base; the planted twins are not seen refused.
 
+Second run, after the amend that gives the folder its own raw-pixel scan and the raw BGRA and RGB24 controls: the
+same folder, the same command without the sh -c wrapper and the AC5 folder, from 2026-12-12T05:37Z (load average
+157.23 / 182.00 / 170.18); the grant came at 05:41Z (load 305.14 / 243.71 / 198.72 after it ended).
+
+Outcome: Test Files 1 failed (1), Tests 2 failed (2), 15.48 s, exit 1, at the same line as the first run:
+
+  AssertionError: deep-show (clip) builds on this host: cargo build --locked -p deep-show --bin deep-show --features
+  camera-clip: expected 'deep-show declares no cargo feature c…' to be ''
+   ❯ binOf ../1186/helpers.ts:129:79
+   ❯ runShow ../1186/helpers.ts:261:24
+   ❯ round ac02-no-pixel.test.ts:196:13
+   ❯ ac02-no-pixel.test.ts:216:10 (test 1) and :221:24 (test 2)
+
+Before it, in test 1, every control of the scan held, the two new ones included: a row of the block found in the
+clip's first frame decoded with its chroma interpolated as raw BGRA (32-bit BGR) and as raw RGB24 (24-bit RGB), whose
+cell edges hold blended pixels.
+
 Not run bare at any point. What ran outside the throttle: `npm ci --offline --ignore-scripts` (the worktree had no
 node_modules), the type-check, node scripts/alone-lint.mjs, node scripts/repo-rules.mjs, node scripts/public-text.mjs,
-and two ffmpeg probes outside the checkout (README: What was read).
+and ffmpeg probes outside the checkout, with plain-JS copies of the raw scans over their scratch files (README: What
+was read).

@@ -18,6 +18,14 @@ doesn't edit this folder (AGENTS.md, Proof).
   `checks` holds `{"kind": "film.blank", "except": [[from, to], …]}` over them. The first draft's fixture is a flat
   grey page; its wrist mark is drawn off the page in an export, since a viewer control's value is session state and
   never reaches one. So its export is refused on every program.
+- **A decoded frame can blend the block's cell edges.** A raw frame decoded from the clip with its chroma
+  interpolated (`ffmpeg -sws_flags bicubic+full_chroma_int+accurate_rnd … -f rawvideo -pix_fmt bgra` or `rgb24`) reads,
+  along the block's top row, 16 pixels of mark 0, 16 of mark 1, 15 of mark 2, 2 matching no mark, then 15 of mark 3.
+  The first draft's `patternInRaw` starts over at any pixel that matches no mark, so it returns null for such a frame:
+  a backend whose decoder interpolates chroma and writes a raw frame to the temporary folder would go unseen. (Raised
+  by the coordinator after the first commit of this folder, from ffmpeg's default decode. On this Mac's ffmpeg 9.0.2
+  the default decode gives clean 16-pixel cells, which the first draft's scan does find; the chroma-interpolated
+  decode gives the blend.)
 
 ## What was read
 
@@ -34,7 +42,11 @@ doesn't edit this folder (AGENTS.md, Proof).
 - The first draft: its README, `helpers.ts`, `fixtures.ts` and `ac02-no-pixel.test.ts`.
 - `ffmpeg -version` on this Mac: 9.0.2. A probe outside the checkout decoded the clip's first frame, its mirror
   image's and an MPEG-4 movie of its first second with `-fps_mode vfr -pix_fmt rgb24`, and found the block in each
-  (at (0, 0), mirrored at (1222, 0), and at (0, 0)).
+  (at (0, 0), mirrored at (1222, 0), and at (0, 0)). A second probe read the clip's first frame as raw BGRA and RGB24:
+  decoded by default its cells are clean 16-pixel runs; decoded with `-sws_flags
+  bicubic+full_chroma_int+accurate_rnd` they hold 1 or 2 blended pixels at each edge, where a plain-JS copy of the
+  first draft's raw scan finds nothing and a copy of this folder's finds the row; neither finds anything in 3 MB of
+  random bytes.
 
 ## What changed from the first draft, and why
 
@@ -42,16 +54,22 @@ doesn't edit this folder (AGENTS.md, Proof).
   -pix_fmt rgb24` into PNGs the first draft's `decodePng` reads (8-bit RGB). It decodes the clip's and its mirror
   image's first frames, every JPEG found inside a file, a movie's frames (every 30th), and any PNG `decodePng` can't
   read. The scan (`scanFor`, `patternInFile`) is written here because the first draft's calls `framesOf` inside it; it
-  keeps that scan's rule unchanged: a file holds the pattern when, as a PNG, a JPEG inside it, or a movie's frames,
-  the 4 × 4 grid of the block's four colours (or its mirror) shows at a cell size from 2 to 64 px (`patternIn`), or
-  its bytes hold a row of the block as raw 24- or 32-bit RGB or BGR pixels (`patternInRaw`). Both finders, the PNG
-  decoder and `mirrorClip` are imported from `../1186/helpers.ts`.
+  keeps that scan's image rule unchanged: a file holds the pattern when, as a PNG, a JPEG inside it, or a movie's
+  frames, the 4 × 4 grid of the block's four colours (or its mirror) shows at a cell size from 2 to 64 px
+  (`patternIn`, the PNG decoder and `mirrorClip` imported from `../1186/helpers.ts`).
+- **Its own raw-pixel scan.** `rowOfTheBlockIn` reads a file's bytes as 24- or 32-bit RGB or BGR pixels at every byte
+  offset and finds a row of the block: a run of at least 12 pixels of each of the four marks in order, 0, 1, 2, 3
+  (each within 60 of its colour on each channel, the first draft's tolerance), with at most 3 pixels between one run
+  and the next. It replaces the first draft's `patternInRaw`, which allowed no pixel between runs.
 - **A file the scan can't read is not clean.** A movie or a PNG ffmpeg can't decode is a failure that names the file
   ("the scan can't decode …"); the first draft took it as holding nothing. A byte run that only looks like a JPEG and
   doesn't decode is still skipped, as before.
-- **The scan's control reaches movie frames.** Besides the clip's first frame, its mirror image's and the clip's own
-  file, the scan must find the block in the decoded frames of an MPEG-4 movie of the clip's first second, which holds
-  no JPEG, so its movie path is shown working before it is trusted to find nothing.
+- **The scan's control reaches movie frames and raw frames.** Besides the clip's first frame, its mirror image's and
+  the clip's own file, the scan must find the block in the decoded frames of an MPEG-4 movie of the clip's first
+  second, which holds no JPEG, and a row of it in the clip's first frame decoded with its chroma interpolated as raw
+  BGRA (as 32-bit BGR at its byte offset) and as raw RGB24 (as 24-bit RGB). The two raw frames hold blended pixels at
+  the cells' edges, so the first draft's raw scan fails these controls. Each path is shown working before it is
+  trusted to find nothing.
 - **The export is a film the guard takes.** The round presents the first draft's fixture with one addition,
   `checks: [{kind: "film.blank", except: [[0, 49392000000]]}]`: the whole 70 s span, in flicks, is a flat page by
   design. Nothing the scan reads changes: the frames are the same, and the guard only stops refusing them. The export
@@ -93,7 +111,8 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1186-redraft-ac2/tsconf
 macOS with the Vision framework, `ffmpeg` on `PATH` (without it a test throws `BLOCKED:`), Node 24, cargo. The file
 builds `deep-show` once with `cargo build --locked -p deep-show --bin deep-show --features camera-clip` and #544's
 assembler, as the first draft's helpers do, into the checkout's `target/`. Evidence stores, state folders, the
-temporary folder `deep-show` gets as `TMPDIR`, the mirror image, the MPEG-4 movie and decoded frames are temporary
+temporary folder `deep-show` gets as `TMPDIR`, the mirror image, the MPEG-4 movie, the raw frames and decoded frames
+are temporary
 folders named `deep-1186-*`, removed after each test; messages print the checkout as `<checkout>`, the temporary
 folder as `<tmp>` and the home folder as `~`. It runs alone (`lane.json`): it shares cargo's builds of `deep-show`,
 the hand-pose detector over the clip and ffmpeg. **Body motion:** every frame comes from the clip, whose statement says
@@ -103,7 +122,7 @@ the hand-pose detector over the clip and ffmpeg. **Body motion:** every frame co
 
 | ID | File (tests) | What it holds |
 |---|---|---|
-| AC2 `#1186.28f81ca0` | `ac02-no-pixel.test.ts` (2) | (1) The scan finds the block in the clip's first frame, mirrored in its mirror image's, in the clip's file and in a movie's decoded frames; after the 62 s round the export is taken with frames in its folder, the scan finds the pattern in no file of the record, the evidence store, the export or the temporary folder and can read each, every screenshot holds a picture, and every screenshot's and recording frame's preview is the blank box. (2) Each leaking plant: a hit naming a file in the evidence store, or in the temporary folder |
+| AC2 `#1186.28f81ca0` | `ac02-no-pixel.test.ts` (2) | (1) The scan finds the block in the clip's first frame, mirrored in its mirror image's, in the clip's file, in a movie's decoded frames, and a row of it in raw BGRA and RGB24 frames with blended cell edges; after the 62 s round the export is taken with frames in its folder, the scan finds the pattern in no file of the record, the evidence store, the export or the temporary folder and can read each, every screenshot holds a picture, and every screenshot's and recording frame's preview is the blank box. (2) Each leaking plant: a hit naming a file in the evidence store, or in the temporary folder |
 
 ## The base run
 
