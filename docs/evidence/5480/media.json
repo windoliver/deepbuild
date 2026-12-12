@@ -1,0 +1,26 @@
+[
+  {
+    "name": "5480-after-1-model-holding.png",
+    "bytes": 782932,
+    "sha256": "a8f5f7a3207e9322b2b94ea9de9d0cf2ca9ba4c9182fec7caf74b35458e3aac4",
+    "commit": "46212eeb13200f6f01cb43bcebacf49ef8c30e8a"
+  },
+  {
+    "name": "5480-after-2-model-picture.png",
+    "bytes": 866084,
+    "sha256": "d750767c38471d0242e484d8920a6f9a561691cf43f5310bf372397b37122892",
+    "commit": "46212eeb13200f6f01cb43bcebacf49ef8c30e8a"
+  },
+  {
+    "name": "5480-after-play.mp4",
+    "bytes": 629167,
+    "sha256": "d30987a25f50dcbfd6d99a38450493d8df2033123092305aa70f05fac511bc4a",
+    "commit": "46212eeb13200f6f01cb43bcebacf49ef8c30e8a"
+  },
+  {
+    "name": "5480-before-base.png",
+    "bytes": 83809,
+    "sha256": "cbd5238eeb8ba86d8a01f7662dc7a2cbc890b70ff029992617e6b6a945b561bd",
+    "commit": "46212eeb13200f6f01cb43bcebacf49ef8c30e8a"
+  }
+]
