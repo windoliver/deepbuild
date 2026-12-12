@@ -1,9 +1,5 @@
 {
-  "failures": {
-    "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 1, Needs you lists 0 open asks and the session's page counts 1: the first draft finds rows by node names starting ask:, which rows lost with #1172 and #1459; its redraft awaits a swap. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)",
-    "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)",
-    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)"
-  },
+  "failures": {},
   "lint": {
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2
   },

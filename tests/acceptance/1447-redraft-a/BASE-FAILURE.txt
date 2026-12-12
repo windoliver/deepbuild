@@ -1,0 +1,38 @@
+Run once at the base 850a2d2bf1 ("Merge pull request #5343 from windoliver/claude/1121-metal-reds"; no implementation of
+#1447), 2026-12-11, on macOS 27.2 arm64 (Node v26.14.0, rustc 1.99.1, vitest 5.0.5), the checkout's path redacted to
+<checkout>, home folders to ~. Before it, under scripts/lease: npm ci --ignore-scripts, npm run build --workspaces,
+cargo build --locked -p deep-hook and cargo build --locked --release --bin deep-logic (6 min 38 s), so the files' own
+deep-logic builds were no-ops. The run held a test grant:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1447-redraft-a \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+3 of 3 tests fail, none passes, each for the expected reason: the base's hub serves no live.play, and names no planted
+program live-ask-waits. Each world got that far for real: a hub in a temp home, deepbuild/meshgen installed,
+test/images-live installed and qualified against the fixture holding every answer 2 s, and the lantern programs
+assembled. Nothing was timed: the timed test fails at its warm-up pair's first play, before judgeLimit.
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1447-redraft-a
+
+ ❯ ac1-p99.test.ts (1 test | 1 failed) 50454ms
+     × AC1 #1447.7ab57628 over 600 steps of live.play with lantern-painter answering after 2 s, the p99 step time of the piece asking every 10 steps over the same piece's with no requests stays within 1.05 in five pairs after a warm-up 42089ms
+ ❯ ac1-on-time.test.ts (2 tests | 2 failed) 26989ms
+     × AC1 #1447.7ab57628 with lantern-painter answering after 2 s, every one of 180 steps of a piece asking gen.ask@1 every 10 steps ends within one step length, every ask is listed and the asks reach the model while the piece plays 20337ms
+     × AC1 #1447.7ab57628 the planted live-ask-waits, whose step waits for its asks' answers, fails it naming an asking step that took the fixture's 2 s 1688ms
+
+- on time (fail):
+  AssertionError: a 60 Hz piece asking while its answers take 2 s:
+    live.play didn't answer: live.play refused: {"code":"unknown_method","retryable":false,"remediation":"The hub serves no method live.play.","path":"/method","actual":"live.play","evidence":[]}
+
+- planted live-ask-waits (fail; a world that can't start never passes a twin):
+  AssertionError: live-ask-waits fails naming a step that asked and took at least 2000 ms; the failures were:
+    BLOCKED: the hub didn't start with DEEP_HUB_PLANT=live-ask-waits: ... Error: DEEP_HUB_PLANT=live-ask-waits names no planted program
+        at plantOf (file://<checkout>/packages/hub/dist/plant.js:180:15)
+
+- p99 (fail):
+  Error: live.play refused: {"code":"unknown_method","retryable":false,"remediation":"The hub serves no method live.play.","path":"/method","actual":"live.play","evidence":[]}
+
+ Test Files  2 failed (2)
+      Tests  3 failed (3)
+   Duration  92.01s

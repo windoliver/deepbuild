@@ -1,0 +1,38 @@
+#1447 part H (tests/acceptance/1447/hub) at the base commit 850a2d2bf1267211780180b489cc7612e5368b2b.
+
+Before it, in this worktree: npm ci --ignore-scripts; scripts/lease npm run build --workspaces;
+scripts/lease cargo build --locked -p deep-hook; scripts/lease cargo build --locked --bin deep-logic (both to the
+checkout's own target/).
+
+Command:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1447/hub --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run 1 (got its grant; 3,356 s with the wait for it): Test Files 7 failed (7), Tests 13 failed (13). No test passed.
+
+  - The six planted tests failed for the expected reason: each world's hub refused to start,
+    "Error: DEEP_HUB_PLANT=<plant> names no planted program" (live-ask-waits, live-replay-calls, live-slots-unchecked,
+    live-no-reuse, live-no-rate, live-replay-draws-missing), so no judge found the failure its twin must cause.
+  - The seven other tests started a real hub, installed deepbuild/meshgen and the test images@1 model easel at the
+    loopback fixture, then failed before any play: the base's deep-logic refuses the piece's asset source at check,
+    e.g. {"ok":false,"code":"bad_input","what":"wave: shape is scalar, vec, layout or series","source":"wave"}
+    (the same for tide, ink, kite, card and moth). The base has no asset shape, no gen.ask@1, no live and no
+    live.play, so none of them reached a hub control.
+
+  × AC1 #1447.7ab57628 a 600-step play at 60 Hz asking a picture every 50 steps of a fixture that answers after 2 s has no step that waits for an answer, and every ask reaches the fixture
+  × AC1 #1447.7ab57628 the planted live-ask-waits, whose step waits for its asks' answers, fails it naming the step
+  × AC1 #1447.7ab57628 over five pairs of 600-step plays after a warm-up pair, each pair's p99 step time asking over its p99 with no requests stays within 1.05
+  × AC2 #1447.f19d14e6 a 600-step play with one answered ask and one failed is replayed by live.replay to the run file's frames, each seek equals the frame played there, and the fixture gets no call
+  × AC2 #1447.f19d14e6 the planted live-replay-calls, whose replay hands the steps' asks to the model again, fails it with calls at the fixture
+  × AC3 #1447.1103e731 beast 7 of a 3-entry list settles refused with no call, and the two in-list asks reach the fixture as the locked template filled, 0.25 and 3 as JSON writes them
+  × AC3 #1447.1103e731 the planted live-slots-unchecked, whose deep-logic asks an out-of-list value with its raw number, fails it with a call the template didn't lock
+  × AC4 #1447.49ee0a4a the bird kite asked at steps 2 and 600 of a play, and again in a later play, makes one call and every ask settles ready with the fixture's one hash
+  × AC4 #1447.49ee0a4a the planted live-no-reuse, which calls the model for every ask, fails it with more than one call
+  × AC5 #1447.a4f12659 the third card ask in a minute at per_minute 2 settles refused with no call, a call answered 500 settles failed, both images keep the fallback at every step, and the play runs all 600 steps
+  × AC5 #1447.a4f12659 the planted live-no-rate, which ignores per_minute, fails it with a call past per_minute
+  × AC8 #1447.e4112fce once the answer's picture is removed from the evidence store, live.replay and a seek of the run each end BLOCKED naming its hash, with no frame drawn
+  × AC8 #1447.e4112fce the planted live-replay-draws-missing, which draws the fallback in its place and ends done, fails it
+
+Not seen at the base: any play, replay or call, and the encoder's asking programs inside deep-logic. The asking
+program was checked once outside the suite, run by Node's WebAssembly against a stand-in for the services region:
+requests at the scheduled steps with the template's index and slot values, results copied the step after, and the
+image slot's write set to the request's number.

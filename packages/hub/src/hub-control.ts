@@ -86,6 +86,7 @@ import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
 import { ExtensionStages } from './extension-stage.js';
 import { Pushes } from './pushes.js';
+import { LivePlay } from './live-play.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -180,6 +181,13 @@ export class HubControl {
   });
 
   private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
+  private readonly live = new LivePlay({
+    plant: () => this.options.settings.plant,
+    evidence: () => this.options.services.root.evidence,
+    run: (args, caller) => this.options.services.jobKinds?.run(args, caller),
+    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string }[] }[],
+    keep: (bytes, source) => this.keep(bytes, source),
+  });
 
   private readonly pushes = new Pushes({
     agents: () => this.options.services.agents.read(), watched: () => this.options.services.agents.watched(), push: (sub, json) => this.options.push(sub, json),
@@ -244,6 +252,8 @@ export class HubControl {
       case 'changes.read': return this.readings.change(params);
       case 'evidence.read': return this.evidence.evidence(params);
       case 'handle.read': return this.evidence.handle(params);
+      case 'live.play': return this.live.play(params);
+      case 'live.replay': return this.live.replay(params);
       case 'eval.report': {
         // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
         let report: unknown;
