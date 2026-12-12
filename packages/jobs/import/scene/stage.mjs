@@ -144,9 +144,25 @@ function variantChild(n, set) {
   return n.children.filter((c) => c.arc === 'variant' && c.path.startsWith(prefix) && c.path.indexOf('}', prefix.length) === c.path.length - 1);
 }
 
-export function protoKey(n) {
+function protoKey(n) {
   const head = n.arc === 'variant' ? `${n.set}=${n.path.slice(n.path.lastIndexOf('=') + 1)}` : `${n.arc}|${n.ls?.id}|${n.path}`;
   return `${head}@${n.offset.offset},${n.offset.scale}[${n.children.map(protoKey).join(',')}]`;
+}
+
+function hasSpecsBelow(n) {
+  if (!n.ls || n.path === null) return false;
+  const prefix = `${n.path}/`;
+  return n.ls.layers.some(({ layer }) => [...layer.specs.keys()].some((p) => p.startsWith(prefix)));
+}
+
+function instanceKey(tree, depth) {
+  const keys = [];
+  const collect = (n) => {
+    if (n.depth === depth || hasSpecsBelow(n)) keys.push(protoKey(n));
+    else n.children.forEach(collect);
+  };
+  tree.children.forEach(collect);
+  return keys.join(',');
 }
 
 export class Stage {
@@ -285,7 +301,7 @@ export class Stage {
     }
     this.expand(root, depth);
     this.resolveVariants(root, depth, path);
-    root.instance = !root.virtual && root.children.length > 0 && this.fieldOf(root, 'instanceable') === true;
+    root.instance = root.children.length > 0 && this.fieldOf(root, 'instanceable') === true;
     this.indexes.set(path, root);
     return root;
   }
@@ -307,7 +323,7 @@ export class Stage {
     return {
       path, name: lastName(path), tree, nodes, field, children,
       typeName: field('typeName') ?? '', defined: specifier === 'def', active: field('active') !== false,
-      instance: tree.instance, protoKey: tree.instance ? tree.children.map(protoKey).join(',') : undefined,
+      instance: tree.instance, protoKey: tree.instance ? instanceKey(tree, path.split('/').length - 1) : undefined,
     };
   }
 
