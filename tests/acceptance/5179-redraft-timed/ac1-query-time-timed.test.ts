@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TIMEOUT, binOf, inconclusive, load, none, prebuildPhysics, show, useBuilds, useTemp } from '../213/helpers.ts';
 import { FUEL_PER_CALL } from '../3979/helpers.ts';
 import { CRITERION, ITEMS, QUERIES } from '../5179/helpers.ts';
-import { LIMIT_MS, RUNS, STEPS, bakedLevelHashes, idleAtRest, idleBench, measuredRun, summedQueryMs, twoVolleys } from './helpers.ts';
+import { LIMIT_MS, RUNS, STEPS, bakedLevelHashes, idleBench, measuredRun, offReferenceMac, summedQueryMs, twoVolleys } from './helpers.ts';
 
 const ID = CRITERION;
 useBuilds(['show']);
@@ -27,10 +27,8 @@ describe(`${ID} two concurrent logic items' 1,000 synchronous queries a step on 
 
     const bn = await idleBench();
     const fingerprint = bn.fingerprint();
-    const rests = [];
-    for (let i = 0; i < RUNS; i++) rests.push(await idleAtRest(bn, load));
-    const gate = bn.judgeLimit({ limit: 1, runs: rests.map(() => 0), fingerprint, loads: rests.map((r) => r.load), idle: rests.map((r) => r.idle) });
-    if (gate.status !== 'PASS') inconclusive(`the 1.0 ms is judged only on a reference Mac at rest: ${gate.reason ?? gate.status}`);
+    const off = offReferenceMac(bn, fingerprint);
+    if (off.length) inconclusive(`the 1.0 ms is judged only on a reference Mac at rest: ${off.join('; ')}`);
 
     const release = binOf('show-release');
     summedQueryMs(twoVolleys(release, temp(), 'the two volleys, release, warm-up'));
