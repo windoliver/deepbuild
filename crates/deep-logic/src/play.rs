@@ -105,6 +105,7 @@ fn floor_line(params: &Value) -> Value {
 }
 
 pub fn piece_of(form: &Value) -> Option<Value> {
+    let mut images = Map::new();
     let items: Map<String, Value> = form
         .get("items")
         .and_then(Value::as_object)
@@ -115,6 +116,10 @@ pub fn piece_of(form: &Value) -> Option<Value> {
             let mut params = i.get("params").cloned().unwrap_or(json!({}));
             if let Some(p) = params.as_object_mut() {
                 p.remove("wasm");
+                if let Some(Value::Object(slots)) = p.get_mut("images") {
+                    images.append(slots);
+                    p.remove("images");
+                }
             }
             (id.clone(), json!({"kind": "logic@1", "params": params}))
         })
@@ -142,6 +147,9 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     }
     if let Some(sources) = form.get("sources") {
         piece["sources"] = sources.clone();
+    }
+    if !images.is_empty() {
+        piece["images"] = Value::Object(images);
     }
     // #192: the libraries the document's pinned packs carry, a provider's library form among
     // them, which its items' `links` reach (#190).

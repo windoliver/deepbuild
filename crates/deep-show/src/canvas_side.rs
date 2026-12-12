@@ -28,7 +28,7 @@ const LIVE_QUOTA: shared::Quota = shared::Quota {
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
 /// otherwise evaluate every earlier page again on each new one. A render-back is one (#3262): it
 /// mints no revision and writes nothing but its snapshot, by hash.
-const READS: [&str; 9] = [
+const READS: [&str; 10] = [
     "deep_kinds",
     "cells",
     "cell",
@@ -38,6 +38,7 @@ const READS: [&str; 9] = [
     "revisions",
     "deep_query",
     "render_back",
+    "live_run",
 ];
 
 struct CanvasSide {
@@ -744,7 +745,9 @@ impl CanvasSide {
         self.played += 1;
         let at = self.played * CANVAS_SPACING;
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
-        let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
+        let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
+        let read = READS.contains(&name)
+            || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
             self.keep(call);

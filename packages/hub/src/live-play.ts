@@ -14,7 +14,9 @@ export interface LiveOptions {
   plant(): string | undefined;
   evidence(): string;
   run(args: Obj, caller: string): Promise<Ran> | undefined;
-  tools(): { kind: string; tools: { tool: string }[] }[];
+  tools(): { kind: string; tools: { tool: string; model?: string }[] }[];
+  canvas(call: Obj): Promise<Obj>;
+  present(doc: string): Promise<void>;
   keep(bytes: Uint8Array, source: string): Promise<string>;
 }
 interface Template { per_minute: number; size: [number, number]; fallback: string }
@@ -78,11 +80,77 @@ export const framesOf = (steps: unknown): { step: number; frame: string }[] =>
   (Array.isArray(steps) ? steps : []).map(obj).filter((s) => typeof s.frame === 'string').map((s) => ({ step: Number(s.step), frame: String(s.frame) }));
 
 interface Answer { state: State; sha256: string | null }
+interface Playing { play: number; model: string; timer: NodeJS.Timeout; error?: string }
+const CANVAS_SPACING_MS = 1000 / 12;
 
 export class LivePlay {
   private readonly answers = new Map<string, Promise<Answer>>();
   private readonly called = new Map<string, number[]>();
+  private readonly playing = new Map<string, Playing>();
   constructor(private readonly o: LiveOptions) {}
+
+  watched(params: Obj, reply: Obj): Obj {
+    const call = obj(params.call);
+    if (call.call !== 'play' || reply.playing !== true) return reply;
+    const panel = String(call.panel);
+    const old = this.playing.get(panel);
+    if (old) clearInterval(old.timer);
+    this.playing.delete(panel);
+    const { live, ...result } = reply;
+    const play = obj(live).play;
+    if (typeof play === 'number') this.follow(panel, play, templatesOf(obj(live)));
+    return result;
+  }
+
+  private follow(panel: string, play: number, templates: Map<string, Template>): void {
+    const drawing = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((t) => t.model);
+    const model = drawing?.model ?? '';
+    const settled: Obj[] = [];
+    let from = 0, pending = 0, images = '', busy = false;
+    const tick = async (): Promise<void> => {
+      if (busy || (pending && this.o.plant() === 'live-app-ask-waits')) return;
+      busy = true;
+      try {
+        const reply = await this.o.canvas({ call: 'live_tick', panel, play, from, answers: settled.splice(0) });
+        if (this.playing.get(panel) !== playing) return;
+        if (typeof reply.steps !== 'number') throw Error(String(reply.code ?? 'no live steps'));
+        from = reply.steps;
+        for (const a of (Array.isArray(reply.asks) ? reply.asks : []).map(obj)) {
+          const template = String(a.template), request = Number(a.request);
+          const t = templates.get(template);
+          const answer = drawing && t ? this.ask(model, drawing.tool, template, t, String(a.prompt), request) : Promise.resolve({ state: 'refused', sha256: null });
+          pending++;
+          void answer.then((got) => {
+            settled.push({ template, value: { request, ...got }, as_of: Date.now() * 1000 });
+            pending--;
+          });
+        }
+        const shown = JSON.stringify(reply.images);
+        if (shown !== images && typeof reply.doc === 'string' && this.o.plant() !== 'live-app-keeps-fallback') {
+          await this.o.present(reply.doc);
+          images = shown;
+        }
+        if (reply.done) clearInterval(playing.timer);
+      } catch (e) {
+        playing.error = String(e);
+        clearInterval(playing.timer);
+      } finally {
+        busy = false;
+      }
+    };
+    const playing: Playing = { play, model, timer: setInterval(() => void tick(), CANVAS_SPACING_MS).unref() };
+    this.playing.set(panel, playing);
+  }
+
+  async run(params: Obj): Promise<Obj> {
+    const panel = String(params.panel);
+    const p = this.playing.get(panel);
+    if (!p) return { status: 'refused', reason: `no live play on panel ${panel}` };
+    if (p.error) return { status: 'failed', reason: p.error };
+    const r = await this.o.canvas({ call: 'live_run', panel, play: p.play });
+    if (typeof r.steps !== 'number' || !Array.isArray(r.asks)) return { status: 'BLOCKED', reason: r };
+    return this.save(obj(r.piece), p.model, r.steps, r, r.asks as Asked[]);
+  }
 
   private planted(): string[] {
     return this.o.plant() === 'live-slots-unchecked' ? ['gen_ask_unchecked'] : [];
@@ -153,12 +221,14 @@ export class LivePlay {
     });
     void worker.terminate();
     if (end.status !== 'done') return end;
-    const frames = Array.isArray(end.frames) ? end.frames : [];
-    const used = [...asked.values()].filter((a) => a.state === 'ready').map((a) => a.sha256!);
-    const hashes = [...new Set([...used, ...[...templates.values()].map((t) => t.fallback)])];
-    const file = { v: 1, kind: 'live.run', piece, model, steps, track: end.track, hashes, frames };
+    return this.save(piece, model, steps, end, [...asked.values()]);
+  }
+
+  private async save(piece: Obj, model: string, steps: number, end: Obj, rows: Asked[]): Promise<Obj> {
+    const used = rows.filter((a) => a.state === 'ready').map((a) => a.sha256!);
+    const hashes = [...new Set([...used, ...[...templatesOf(piece).values()].map((t) => t.fallback)])];
+    const file = { v: 1, kind: 'live.run', piece, model, steps, track: end.track, hashes, frames: end.frames };
     const run = await this.o.keep(Buffer.from(JSON.stringify(file)), `live.play ${model}`);
-    const rows = [...asked.values()];
     return { status: 'done', run, steps: end.steps, asks: rows, pending: rows.filter((a) => a.step === null).map((a) => a.request) };
   }
 
