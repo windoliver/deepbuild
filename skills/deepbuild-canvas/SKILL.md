@@ -6,7 +6,7 @@ version: 0.0.0
 
 # Drawing in DeepBuild
 
-You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds this skill lists, with the fields deep_kinds gives them. When none does what you need, say what is missing instead of approximating it.
+You draw in DeepBuild by writing a document: JSON data that names kinds and their fields, never code that runs per frame. Every frame is a function of the time and the controls, so seeking equals playing. A figure explains and never proves: only check results are evidence, never a picture. Write only the kinds this skill lists. When none does what you need, say what is missing instead of approximating it.
 
 ## The working order
 
@@ -56,7 +56,7 @@ Profiles: figure, film, scene, world, view, board, sheet, chart, cells. In 3D, u
 
 ## Explainer effects
 
-An effect@1 item draws an explainer effect at its anchor: {"kind": "effect@1", "params": {"kind": "<effect kind>", "anchor": "<item ID>", "axis": [x, y, z], "<effect kind>": {…its own params}}}. Each kind's params sit under its own name. The kinds: flare, dof, wave_field, plume, arc, airflow; `deep_kinds` gives their params (path effect@1). A driver can set one of them from a control, such as "items/plume/params/plume/reach". An effect never feeds a check.
+An effect@1 item draws an explainer effect at its anchor: {"kind": "effect@1", "params": {"kind": "<effect kind>", "anchor": "<item ID>", "axis": [x, y, z], "<effect kind>": {…its own params}}}. Each kind's params sit under its own name: flare, dof, wave_field, plume, arc, airflow. A driver can set one of them from a control, such as "items/plume/params/plume/reach". An effect never feeds a check.
 
 ## Craft checks
 
