@@ -206,7 +206,7 @@ impl Hub<'_> {
             }
             if !active {
                 self.release_look(&panel, "activation", now, None);
-                self.hands_panel_inactive(&panel, now);
+                self.hands_panel_left(&panel, now, "activation");
             }
         }
         reply

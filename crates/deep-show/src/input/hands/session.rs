@@ -436,9 +436,9 @@ impl Hub<'_> {
         self.replay(&live.doc, t);
     }
 
-    pub(crate) fn hands_panel_inactive(&mut self, panel: &str, t: i64) {
+    pub(crate) fn hands_panel_left(&mut self, panel: &str, t: i64, cause: &str) {
         if self.ports.hands.live.as_ref().is_some_and(|l| l.panel == panel) {
-            self.hands_stop(t, "activation");
+            self.hands_stop(t, cause);
         }
     }
 
@@ -496,29 +496,27 @@ impl Hub<'_> {
         let Some(doc) = self.panel_doc(panel) else {
             return json!({"code": "not_presented"});
         };
-        let Some(form) = self.forms.get(&doc).cloned() else {
-            return json!({"code": "not_presented"});
-        };
         let reads = !self.hands_controls(&doc).is_empty();
         let last = self.now.div_euclid(STEP);
         let first = (last - frames as i64 + 1).max(0);
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let timed = self.frames(&crate::hub::Frames {
+            doc: doc.clone(),
+            count: (last - first + 1) as usize,
+            from: first * STEP,
+            step: STEP,
+            paced: false,
+            revise: None,
+            pixels: false,
+            timings: false,
+            view: Map::new(),
+        });
+        let Some(timed) = timed["frames"].as_array().filter(|f| !f.is_empty()) else {
+            return json!({"code": "not_presented", "frames": timed});
+        };
         let mut out = Vec::new();
-        for k in first..=last {
-            let t = k * STEP;
-            let started = Instant::now();
-            let shown = crate::shared::drawable(&self.shown_at(&doc, &form, t));
-            if let Ok(drawn) = self.renderer.prepare(
-                shown.as_object().expect("a document is an object"),
-                t,
-                &self.look,
-                &self.record(),
-                &self.scenario.evidence,
-            ) {
-                let size = crate::snapshot::px(drawn.frame.size);
-                let _ = self.renderer.raster(&drawn, size, Some(ground));
-            }
-            let draw = (started.elapsed().as_nanos() as u64).max(1);
+        for f in timed {
+            let t = f["t"].as_i64().unwrap_or(0);
+            let draw = ((f["frame_ms"].as_f64().unwrap_or(0.0) * 1e6) as u64).max(1);
             let mut passes = vec![json!({"pass": "draw", "ns": draw})];
             if reads {
                 let detect: u64 = (self.ports.hands.detected.iter())
