@@ -150,7 +150,11 @@ export function briefOf(answer: unknown, sources: ReadonlyMap<string, string>, p
   }
   for (const f of FIELDS) {
     if (f === 'makes' || lines.some((l) => l.field === f)) continue;
-    lines.push({ id: `default:${f}`, field: f, text: DEFAULTS[f], cites: [], default: true });
+    const base = `default:${f}`;
+    let id = base;
+    for (let suffix = 2; ids.has(id); suffix++) id = `${base}:${suffix}`;
+    ids.add(id);
+    lines.push({ id, field: f, text: DEFAULTS[f], cites: [], default: true });
   }
   const required = new Map(lines.filter((l) => l.field !== 'fact').map((l) => [l.id, l] as const));
   // Every promise maps to a check of a named kind or a taste call, or the brief is refused naming it. A promise on a

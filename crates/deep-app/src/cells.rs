@@ -326,7 +326,7 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                         point(bounds.origin.x + grid(*col as f32, 0.).width, top),
                         &piece_label(r, *col, text),
                         base,
-                        &runs,
+                        (&runs, false),
                         window,
                     );
                     sprites += painted.sprites;
@@ -444,7 +444,7 @@ pub fn terminal(
                                 bounds.origin,
                                 &label(&text),
                                 color(bg),
-                                &runs,
+                                (&runs, false),
                                 window,
                             );
                         },
