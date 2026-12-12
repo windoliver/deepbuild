@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's check slots and process table; each of the four tests starts its own hub, which runs the cart's spec check in the gate's sandbox, a paseo stand-in and deep mcp, and the held-words and twin tests wait out quiet windows of 8 to 60 s", "timed": [], "slow": ["send-back.test.ts", "held-words.test.ts"] }
