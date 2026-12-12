@@ -1,11 +1,11 @@
-import { hiddenReasons, unhidden, waivedByYou, type Added, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
+import { hiddenReasons, unhidden, waivedByYou, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
 import { ulid } from '@deepbuild/record';
 import type { Waiver } from '@deepbuild/verdicts';
 import type { Admission } from './admission.js';
-import type { Claim, Entry, GateOptions } from './gate-runner.js';
+import type { Bare, Claim, Entry } from './claim-types.js';
+import type { GateOptions } from './gate-options.js';
 import { missingRun } from './shared-runs.js';
 
-export interface Bare { run: string; mine: Added[]; dir: string }
 export interface BareJudged { directives: Silenced[]; counts: RecordedRun | null; reasons: string[] }
 type Raw = (query: string, params?: readonly (string | number | bigint | null)[]) => Promise<unknown[]>;
 
