@@ -591,7 +591,7 @@ pub fn sequence(bytes: &[u8]) -> Result<Sequence, Fault> {
             .filter(|(_, n)| meshed(*n))
             .map(|(path, n)| (path, n as usize))
             .collect();
-        nodes.sort();
+        nodes.sort_by(|a, b| a.0.cmp(&b.0));
         if nodes.is_empty() {
             return Err(bad("a sequence frame without a mesh"));
         }

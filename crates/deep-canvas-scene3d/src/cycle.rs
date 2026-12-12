@@ -91,7 +91,8 @@ fn sequence(
     for k in 0..count {
         let mesh = played.load(k, path, read)?;
         let rest = first.get_or_insert_with(|| mesh.clone());
-        if mesh.positions.len() != rest.positions.len() || mesh.indices != rest.indices {
+        let same = mesh.positions.len() == rest.positions.len() && mesh.indices == rest.indices;
+        if !same || !played.pairs(0, k) {
             return Err(refused("out_of_range", played.at(k)));
         }
         let [lo, hi] = mesh.bounds();
@@ -538,5 +539,19 @@ mod tests {
         let read = columns::Read::of(&reader.column, "f64").unwrap();
         let raised = excursions(&arrays, &item, reader, &read, &arrays["brain.rate"]);
         assert_eq!(raised, [(2, 0, 0.0), (3, 1, 9.0), (5, 1, 8.5)]);
+    }
+
+    #[test]
+    fn a_sequence_prototype_whose_frames_hold_other_object_paths_is_refused_at_its_asset() {
+        use crate::fixtures::tests::{convert_sequence, third_frame_flag_renamed, SHA};
+        let params = json!({"asset": SHA, "interpolate": "linear"});
+        let played = |file: Vec<u8>| {
+            let read = move |sha: &str| (sha == SHA).then(|| file.clone());
+            let out = sequence(&params, "items/proto/params", &read, None);
+            out.err().map(|r| (r.code, r.path))
+        };
+        assert_eq!(played(convert_sequence(3, 30.0, 1.0)), None);
+        let at = ("out_of_range", "items/proto/params/asset".to_string());
+        assert_eq!(played(third_frame_flag_renamed(3)), Some(at));
     }
 }

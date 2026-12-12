@@ -218,6 +218,13 @@ impl Played {
         }
     }
 
+    pub(crate) fn pairs(&self, a: usize, b: usize) -> bool {
+        self.file.as_ref().is_none_or(|(_, frames)| {
+            let paths = |k: usize| frames[k].iter().map(|n| &n.0);
+            paths(a).eq(paths(b))
+        })
+    }
+
     pub(crate) fn at(&self, k: usize) -> String {
         match self.file {
             Some(_) => "asset".into(),
@@ -275,7 +282,8 @@ pub(crate) fn played(
             let seq = crate::gltf::sequence(&bytes)
                 .map_err(|fault| unread(&fault, format!("{path}/asset")))?;
             for (f, nodes) in seq.frames.iter().enumerate() {
-                if let Some(twice) = nodes.windows(2).find(|w| w[0].0 == w[1].0) {
+                let doubled = |w: &&[(String, usize)]| !w[0].0.is_empty() && w[0].0 == w[1].0;
+                if let Some(twice) = nodes.windows(2).find(doubled) {
                     let object = twice[0].0.trim_start_matches('/');
                     return bad(format!("{path}/asset/frames/{f}/{object}"));
                 }
@@ -330,7 +338,8 @@ pub fn sequence(
         0.0
     };
     let a = played.load(f, path, read)?;
-    if params.get("interpolate").and_then(Value::as_str) == Some("linear") && frac > 0.0 {
+    let linear = params.get("interpolate").and_then(Value::as_str) == Some("linear");
+    if linear && frac > 0.0 && played.pairs(f, f + 1) {
         let b = played.load(f + 1, path, read)?;
         if b.positions.len() == a.positions.len() && b.indices == a.indices {
             let mut m = a.clone();
@@ -543,13 +552,13 @@ pub fn bake(params: &Value, path: &str) -> Result<World, Refused> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
-    const SHA: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+    pub(crate) const SHA: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
 
-    fn convert_sequence(frames: usize, frame_rate: f64, start: f64) -> Vec<u8> {
+    pub(crate) fn convert_sequence(frames: usize, frame_rate: f64, start: f64) -> Vec<u8> {
         let shapes = ["/cloth/clothShape", "/flag/flagShape"];
         let mut bin: Vec<u8> = [0u32, 1, 2].iter().flat_map(|i| i.to_le_bytes()).collect();
         let mut views = vec![json!({"buffer": 0, "byteOffset": 0, "byteLength": 12})];
@@ -598,11 +607,21 @@ mod tests {
         out
     }
 
-    fn requiring(file: &[u8], extension: &str) -> Vec<u8> {
+    pub(crate) fn edited(file: &[u8], edit: impl Fn(&mut Value)) -> Vec<u8> {
         let len = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
         let mut doc: Value = serde_json::from_slice(&file[20..20 + len]).unwrap();
-        doc["extensionsRequired"] = json!([extension]);
+        edit(&mut doc);
         glb(&doc, &file[28 + len..])
+    }
+
+    fn requiring(file: &[u8], extension: &str) -> Vec<u8> {
+        edited(file, |doc| doc["extensionsRequired"] = json!([extension]))
+    }
+
+    pub(crate) fn third_frame_flag_renamed(frames: usize) -> Vec<u8> {
+        edited(&convert_sequence(frames, 30.0, 1.0), |doc| {
+            doc["nodes"][7]["name"] = json!("/pole/poleShape")
+        })
     }
 
     fn played_at(params: Value, seconds: f64, file: &[u8]) -> Result<Mesh, Refused> {
@@ -695,5 +714,34 @@ mod tests {
         assert_eq!(first_x(&null), [1.0, 11.0]);
         let listed = played_at(json!({"frames": [SHA], "frame_rate": null}), 0.0, &file);
         assert!(listed.is_ok(), "{listed:?}");
+    }
+
+    #[test]
+    fn a_frame_holding_other_object_paths_is_held_instead_of_mixed() {
+        let file = third_frame_flag_renamed(4);
+        let linear = json!({"asset": SHA, "interpolate": "linear"});
+        let held = played_at(linear.clone(), 1.0 + 1.25 / 30.0, &file).unwrap();
+        assert_eq!(first_x(&held), [1.0, 11.0]);
+        let [a, b] = first_x(&played_at(linear, 1.0 + 0.25 / 30.0, &file).unwrap());
+        assert!(
+            (a - 0.25).abs() < 1e-9 && (b - 10.25).abs() < 1e-9,
+            "{a} {b}"
+        );
+    }
+
+    #[test]
+    fn unnamed_parts_play_in_their_file_order_instead_of_being_refused() {
+        let file = edited(&convert_sequence(4, 30.0, 1.0), |doc| {
+            for node in doc["nodes"].as_array_mut().unwrap() {
+                node.as_object_mut().unwrap().remove("name");
+            }
+        });
+        let linear = json!({"asset": SHA, "interpolate": "linear"});
+        let mixed = played_at(linear, 1.0 + 1.25 / 30.0, &file);
+        let [a, b] = first_x(&mixed.unwrap());
+        assert!(
+            (a - 1.25).abs() < 1e-9 && (b - 11.25).abs() < 1e-9,
+            "{a} {b}"
+        );
     }
 }
