@@ -1,0 +1,49 @@
+#1186 AC2 blind redraft at the base 974eb6fc0: FAIL, both tests, for the expected reason (no camera.clip)
+
+Machine: Mac17,10 (a reference Mac in crates/deep-show/reference-macs.json), 18 cores, macOS, Node v26.14.0,
+ffmpeg 9.0.2.
+Worktree: ~/dev/claude-worktrees/<job worktree>, branch redraft-1186-ac2-ac5: the base 974eb6fc0 with the first draft
+37deb4ec72 cherry-picked, and this folder uncommitted.
+
+Command, from the checkout's root, one throttle grant for both redraft folders:
+
+  CARGO_TARGET_DIR=target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH \
+    node scripts/throttle.mjs test --wait 60 -- sh -c "\
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac2 --no-file-parallelism \
+        --testTimeout=600000 --hookTimeout=3600000; echo AC2_EXIT=\$?; \
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac5 --no-file-parallelism \
+        --testTimeout=600000 --hookTimeout=3600000; echo AC5_EXIT=\$?"
+
+Waited from 2026-12-12T04:24Z, load average 130.55 / 147.16 / 123.33; the grant came and this folder ran at 04:54Z;
+load 145.32 / 165.92 / 189.13 when it ended.
+
+Outcome: Test Files 1 failed (1), Tests 2 failed (2), 16.98 s; AC2_EXIT=1.
+
+  × AC2 #1186.28f81ca0 after a 60 s round of the fixture through camera.clip, a scan of the record, the evidence
+    store, the run's export and every screenshot and recording the check takes finds the pattern nowhere, and the
+    preview in each screenshot is the blank "camera" box (16610 ms)
+  × AC2 #1186.28f81ca0 a planted backend that hands frames to the evidence store, and one that writes a frame to the
+    temporary folder, each leave the pattern and fail, naming the file (13 ms)
+
+Both fail at the same line, in round(), when runShow asks for the test build:
+
+  AssertionError: deep-show (clip) builds on this host: cargo build --locked -p deep-show --bin deep-show --features
+  camera-clip: expected 'deep-show declares no cargo feature c…' to be ''
+  + deep-show declares no cargo feature camera-clip (README: Builds), so `cargo build --locked -p deep-show --bin
+    deep-show --features camera-clip` can't build
+   ❯ binOf ../1186/helpers.ts:129:79
+   ❯ runShow ../1186/helpers.ts:261:24
+   ❯ round ac02-no-pixel.test.ts:159:13
+   ❯ ac02-no-pixel.test.ts:179:10 (test 1) and :184:24 (test 2)
+
+This is the expected reason: the base has no test camera camera.clip (no cargo feature camera-clip), so no round can
+be played. Before it, in test 1, the scan's own control held on this Mac's ffmpeg 9.0.2: frames decoded with
+-fps_mode found the block in the clip's first frame and, mirrored, in its mirror image's, the scan found it in the clip's
+file and in the decoded frames of an MPEG-4 movie of the clip's first second; and #544's assembler built the fixture's
+logic program (into target/acceptance-1186-wat/). Nothing about the export, the screenshots or the plants could run at
+the base; the planted twins are not seen refused.
+
+Not run bare at any point. What ran outside the throttle: `npm ci --offline --ignore-scripts` (the worktree had no
+node_modules), the type-check, node scripts/alone-lint.mjs, node scripts/repo-rules.mjs, node scripts/public-text.mjs,
+and two ffmpeg probes outside the checkout (README: What was read).
