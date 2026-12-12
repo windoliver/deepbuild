@@ -23,7 +23,7 @@ export interface ClaimCheck {
 export interface StatePin { digests: string[]; files: Record<string, string>; pinned: Record<string, string> }
 export type DefinitionState = 'locked' | 'waiting' | 'pending' | { blocked: string };
 
-interface Bare { run: string; mine: Added[]; dir: string }
+export interface Bare { run: string; mine: Added[]; dir: string }
 export interface Entry {
   check: ClaimCheck; claim: string; commit: string; lane: 'fast' | 'slow'; runs: string[]; base: string | null; standIn?: StandIn; outcome: string | null; running: boolean; stale: boolean; ends?: number;
   group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string; audit?: Group & { digest: string };
