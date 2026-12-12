@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import {
-  PACKS, REPO, arr, isObject, obj, oneOfKind, paramOf, runShow, scenario, sceneDoc, show, shown,
+  PACKS, REPO, arr, isObject, obj, oneOfKind, packAt, paramOf, runShow, scenario, sceneDoc, show, shown,
   type Derived, type JsonObject, type JsonValue, type Pack,
 } from '../433/helpers.ts';
 import {
@@ -30,9 +30,10 @@ export const ZERO = 1e-5;
 export type Twin = 'range_word_dropped' | 'attenuation_radius_copied_as_metres' | 'attenuation_radius_in_source_radius';
 export const TWINS: readonly Twin[] = ['range_word_dropped', 'attenuation_radius_copied_as_metres', 'attenuation_radius_in_source_radius'];
 
-export const FIRST: Pack = PACKS.unreal;
+export const PACK_NAME = 'lights_cm';
+export const FIRST: Pack = PACKS.lights_cm;
 
-const FOLDER = /^unreal-(\d+)\.(\d+)\.(\d+)$/;
+const FOLDER = new RegExp(`^${PACK_NAME}-(\\d+)\\.(\\d+)\\.(\\d+)$`);
 const byVersion = (a: readonly number[], b: readonly number[]): number => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
 
 export function packUnderTest(): Pack {
@@ -41,9 +42,9 @@ export function packUnderTest(): Pack {
     return m ? [[Number(m[1]), Number(m[2]), Number(m[3])]] : [];
   }).sort(byVersion);
   const newest = versions[versions.length - 1];
-  expect(newest !== undefined && byVersion(newest, [1, 0, 0]) > 0, `packs/ holds a folder unreal-<version> newer than unreal-1.0.0, the next version of the PointLight and SpotLight recipes; it holds ${versions.map((v) => `unreal-${v.join('.')}`).join(', ') || 'none'}`).toBe(true);
+  expect(newest !== undefined && byVersion(newest, [1, 0, 0]) > 0, `packs/ holds a folder ${PACK_NAME}-<version> newer than ${PACK_NAME}-1.0.0, the next version of the PointLight and SpotLight recipes; it holds ${versions.map((v) => `${PACK_NAME}-${v.join('.')}`).join(', ') || 'none'}`).toBe(true);
   const version = newest!.join('.');
-  return { id: 'deepbuild/unreal', version, dir: join(REPO, 'packs', `unreal-${version}`) };
+  return { id: `deepbuild/${PACK_NAME}`, version, dir: join(REPO, 'packs', `${PACK_NAME}-${version}`) };
 }
 
 export type Alias = 'PointLight' | 'SpotLight';
@@ -53,14 +54,14 @@ const readJson = (path: string): JsonObject => obj(JSON.parse(readFileSync(path,
 const manifestOf = (p: Pack): JsonObject => readJson(join(p.dir, 'pack.json'));
 
 export function targetOf(p: Pack, alias: Alias): string {
-  const target = obj(obj(manifestOf(p)['aliases'], `unreal@${p.version}: aliases`)[alias], `unreal@${p.version}: aliases.${alias}`)['target'];
-  expect(typeof target, `unreal@${p.version} names ${alias}'s recipe in aliases.${alias}.target`).toBe('string');
+  const target = obj(obj(manifestOf(p)['aliases'], `${packAt(p)}: aliases`)[alias], `${packAt(p)}: aliases.${alias}`)['target'];
+  expect(typeof target, `${packAt(p)} names ${alias}'s recipe in aliases.${alias}.target`).toBe('string');
   return target as string;
 }
 
 export function recipeOf(p: Pack, alias: Alias): JsonObject {
-  const file = obj(manifestOf(p)['recipes'], `unreal@${p.version}: recipes`)[targetOf(p, alias)];
-  expect(typeof file, `unreal@${p.version} lists ${targetOf(p, alias)}'s file in recipes`).toBe('string');
+  const file = obj(manifestOf(p)['recipes'], `${packAt(p)}: recipes`)[targetOf(p, alias)];
+  expect(typeof file, `${packAt(p)} lists ${targetOf(p, alias)}'s file in recipes`).toBe('string');
   return readJson(join(p.dir, file as string));
 }
 
@@ -123,13 +124,13 @@ export function showDocs(bin: string, evidence: string, installed: readonly Pack
 }
 
 export function refusedAtInstall(bin: string, dir: string, next: Pack, row: PackRow | undefined, twin: Twin): boolean {
-  expect(row, `the packs reply holds a row for unreal@${next.version} under the planted ${twin}`).toBeDefined();
-  expect(['installed', 'refused'], `unreal@${next.version} under the planted ${twin} is installed or refused, not ${row!.state}`).toContain(row!.state);
+  expect(row, `the packs reply holds a row for ${packAt(next)} under the planted ${twin}`).toBeDefined();
+  expect(['installed', 'refused'], `${packAt(next)} under the planted ${twin} is installed or refused, not ${row!.state}`).toContain(row!.state);
   if (row!.state === 'installed') return false;
   const named = row!.issues.some((i) => isObject(i['actual']) && i['actual']['part'] === 'field.effect' && i['actual']['field'] === WORD);
   expect(named, `the planted ${twin} is refused at install by the pack check with a field.effect issue naming ${WORD}; its issues were ${shown(row!.issues)}`).toBe(true);
   const shipped = showDocs(bin, freshDir(dir, 'shipped'), [next], []);
-  expect(shipped.row?.state, `unreal@${next.version} as shipped installs, so the twin's refusal is the plant's: its issues were ${shown(shipped.row?.issues ?? [])}`).toBe('installed');
+  expect(shipped.row?.state, `${packAt(next)} as shipped installs, so the twin's refusal is the plant's: its issues were ${shown(shipped.row?.issues ?? [])}`).toBe('installed');
   return true;
 }
 
@@ -268,7 +269,7 @@ const NEGATED = /\bnot\b|n't\b|\bnever\b|\bno\b|\bdiffer/i;
 
 export function docProblems(p: Pack, alias: Alias): string[] {
   const recipe = recipeOf(p, alias);
-  const where = `${alias} (unreal@${p.version}'s ${targetOf(p, alias)})`;
+  const where = `${alias} (${packAt(p)}'s ${targetOf(p, alias)})`;
   const input = isObject(recipe['inputs']) ? recipe['inputs'][WORD] : undefined;
   if (!isObject(input)) return [`${where}: the recipe takes no ${WORD} input`];
   const text = `${String(recipe['description'] ?? '')} ${String(input['about'] ?? '')}`;

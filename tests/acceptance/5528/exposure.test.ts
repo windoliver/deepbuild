@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { failsNaming, none, useDir, useShow } from '../433/helpers.ts';
+import { failsNaming, none, packAt, useDir, useShow } from '../433/helpers.ts';
 import { useGpu } from '../1634/helpers.ts';
 import {
   AC, EXPLICIT, FAR, SLOW, TWINS, exposureProblems, freshDir, lampsOf, onReferenceMac, packUnderTest, readReceivers, recordRanges,
@@ -14,7 +14,7 @@ function drawExplicit(twin?: Twin): string[] | undefined {
   const next = packUnderTest();
   const r = showDocs(show(), freshDir(dir(), twin ? 'twin' : 'show'), [next], [{ title: 'The explicit 6 m PointLight and SpotLight', pack: next, words: EXPLICIT }], twin);
   if (twin && refusedAtInstall(show(), dir(), next, r.row, twin)) return undefined;
-  recordRanges(`${AC[2]} ${twin ?? `unreal@${next.version}`}`, r.replies[0]!, EXPLICIT);
+  recordRanges(`${AC[2]} ${twin ?? packAt(next)}`, r.replies[0]!, EXPLICIT);
   const lamps = lampsOf(r.replies[0]!, EXPLICIT);
   onReferenceMac();
   return exposureProblems(readReceivers(gpu(), dir(), lamps));

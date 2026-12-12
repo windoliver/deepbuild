@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failsNaming, none, oneOfKind, paramOf, useDir, useShow } from '../433/helpers.ts';
+import { failsNaming, none, oneOfKind, packAt, paramOf, useDir, useShow } from '../433/helpers.ts';
 import {
   AC, CASES, KIND, SLOW, TOLERANCE, TWINS, WORD, caseProblems, freshDir, packUnderTest, radiusOf, recordRanges, refusedAtInstall, showDocs,
   type Twin,
@@ -20,8 +20,8 @@ describe(`${AC[1]} AttenuationRadius in centimetres becomes our range in metres`
   it(`${AC[1]} PointLight and SpotLight with AttenuationRadius 600 cm expand to range 6 m and omitted to 10 m within 0.000001 m, keep the 0.05 m emitting radius, and keep 800 lm and 400 whole-sphere lm`, () => {
     const next = packUnderTest();
     const { replies } = showDocs(bin(), freshDir(dir(), 'show'), [next], [{ title: 'PointLight and SpotLight with and without AttenuationRadius', pack: next, words: WORDS }]);
-    recordRanges(`${AC[1]} unreal@${next.version}`, replies[0]!, WORDS);
-    none(CASES.flatMap((c) => caseProblems(replies[0]!, c)), `PointLight and SpotLight through unreal@${next.version}`);
+    recordRanges(`${AC[1]} ${packAt(next)}`, replies[0]!, WORDS);
+    none(CASES.flatMap((c) => caseProblems(replies[0]!, c)), `PointLight and SpotLight through ${packAt(next)}`);
   }, SLOW);
 
   for (const twin of TWINS) {

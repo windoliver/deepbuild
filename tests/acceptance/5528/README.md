@@ -1,19 +1,23 @@
 # Acceptance tests for #5528: PointLight and SpotLight keep their authored AttenuationRadius as our range
 
 Written first, from issue #5528 (its scope, three criteria and Proof, read live on 2026-12-12), the design sections it
-links and the base commit `b12478e071`, by a job that never saw an implementation; none existed. The implementing
-agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job.
+links and the base, by a job that never saw an implementation; none existed. The first draft was written at
+`b12478e071`. It was redrafted blind at main `03c1b063e0`, after #5539 renamed the pack these words live in to
+`lights_cm` and asked for neutral names in tests. The criteria, assertions, expected values and twin names didn't
+change; only the pack's name, the labels and this README did. The implementing agent doesn't edit these files
+(AGENTS.md, Proof); a dispute goes to a blind redraft of this job.
 
 ## What was read
 
 - Issue #5528, live, and `node scripts/design-section.mjs --issue 5528`: Pack (a published version never changes; a
   familiar-names recipe states its conversions, takes the reference's own defaults, and refuses by name an input it
-  can't honor), Recipe (`inputs` with `about`, `description`, `unmapped()`), Units and axes (3D in metres, +Y up) and
-  Light and the light policy (`range: m = auto`, √(power ÷ (4π × cut)) with the cut set by the exposure; "a range given
-  in metres is kept as given"; `radius: m = 0.05`; a spot's `power` counts the whole sphere; the window
-  `(1 − (d ÷ range)⁴)²` "reaches 0 at `range`").
-- At the base, for call shapes only: `packs/unreal-1.0.0` (its `pack.json` aliases and the two recipes),
-  `packs/godot-1.1.0` (how a next minor sits beside 1.0.0), `crates/deep-show/src/familiar.rs` (the manifest twins,
+  can't honor; "Migrating saved documents (#5539)": point and spot lights in centimetres with +Z up use `lights_cm`),
+  Recipe (`inputs` with `about`, `description`, `unmapped()`), Units and axes (3D in metres, +Y up) and Light and the
+  light policy (`range: m = auto`, √(power ÷ (4π × cut)) with the cut set by the exposure; "a range given in metres is
+  kept as given"; `radius: m = 0.05`; a spot's `power` counts the whole sphere; the window `(1 − (d ÷ range)⁴)²`
+  "reaches 0 at `range`").
+- At the base, for call shapes only: `packs/lights_cm-1.0.0` (its `pack.json` aliases and the two recipes),
+  `packs/scene_m-1.1.0` (how a next minor sits beside 1.0.0), `crates/deep-show/src/familiar.rs` (the manifest twins,
   `range_word_dropped`) and `packs.rs` (`install`, `rows_reply`), `crates/deep-canvas-scene3d/src/light.rs`
   (`range_cut`, `follow_exposure`, `auto_range`, the 0.05 m radius), `scripts/proof-change.mjs` (`criterionId`),
   `scripts/lanes.mjs` (a lane file's `why`), and the suites `tests/acceptance/433/`, `2054/`,
@@ -48,7 +52,7 @@ IDs are the first 8 hex digits of SHA-256 of each criterion's text, trimmed, whi
 |---|---|---|
 | AC1 `#5528.f0686038` (600 cm → 6 m, omitted → 10 m, within 0.000001 m; emitting radius unchanged; 800 lm kept; 100 lm spot at 60°/0° → 400 lm) | `range.test.ts` | 1 + 3 twins. The first expands `point_600`, `point_omitted`, `spot_600` and `spot_omitted` in one revision: each is one light of its kind with `params.range` 6 or 10 within 1e-6 m, an emitting radius of 0.05 m, and `params.power` 800 or 400 within 1e-9 relative. Then one test per planted twin |
 | AC2 `#5528.2606b167` (two exposures one stop apart: zero at 6 m, positive on axis at 3 m; documentation explains the cutoff and its default without promising an identical curve) | `exposure.test.ts`, `recipe-docs.test.ts` | `exposure`: 1 + 3 twins. The first draws the expanded `point_600` and `spot_600` over a white receiver at 3 m and one at 6 m, at EV100 5.7635 and 6.7635; each 6 m reading is zero and each 3 m reading positive. Then one test per planted twin. `recipe-docs`: 1, on both recipes' text |
-| AC3 `#5528.23a8cf6e` (a negative distance and inverse-square off each refused naming the input; 1.0.0 pins keep automatic range) | `refusals.test.ts` | 1. Four revisions, each one word alone: `AttenuationRadius: -600` and `bUseInverseSquaredFalloff: false` on PointLight and on SpotLight, each refused at `items/<id>/params/<input>` with nothing drawn (#433's `refusalProblems`). A fifth revision pins `deepbuild/unreal@1.0.0`, with both versions installed: its PointLight and SpotLight each expand to a light that names no `range` |
+| AC3 `#5528.23a8cf6e` (a negative distance and inverse-square off each refused naming the input; 1.0.0 pins keep automatic range) | `refusals.test.ts` | 1. Four revisions, each one word alone: `AttenuationRadius: -600` and `bUseInverseSquaredFalloff: false` on PointLight and on SpotLight, each refused at `items/<id>/params/<input>` with nothing drawn (#433's `refusalProblems`). A fifth revision pins `deepbuild/lights_cm@1.0.0`, with both versions installed: its PointLight and SpotLight each expand to a light that names no `range` |
 
 Proof line: the expanded items are AC1's first test and AC3's; the isolated direct contribution on a white receiver
 with no ambient light is AC2's draw; the three twins are AC1's and AC2's planted tests. "Record the expanded range for
@@ -60,12 +64,14 @@ power, and the draw prints each receiver's reading.
 The issue names the values and the wrong programs but no folder, input name, planted name or reading. These are this
 job's choices, each the plainest beside the base's surfaces. `helpers.ts` holds each name once.
 
-1. **The version under test is the newest `packs/unreal-<x.y.z>` folder** by semver, which must be newer than
-   `unreal-1.0.0`; no number is written in the tests, because #5527 and #5529 add versions of this pack too. Its
-   `pack.json` has `"name": "unreal"` and `"version": "<x.y.z>"`; it is installed as `{id: "deepbuild/unreal", dir}`
-   and a document names it `deepbuild/unreal@<x.y.z>`. The tests take each recipe's kind from its
-   `aliases.PointLight.target` and `aliases.SpotLight.target`, and each expands to one `light.point@1` or
-   `light.spot@1`. `packs/unreal-1.0.0` stays as it is; AC3 installs it beside the newest.
+1. **The version under test is the newest `packs/lights_cm-<x.y.z>` folder** by semver, which must be newer than
+   `lights_cm-1.0.0`; no number is written in the tests, because #5527 and #5529 add versions of this pack too. Its
+   `pack.json` has `"name": "lights_cm"` and `"version": "<x.y.z>"`; it is installed as
+   `{id: "deepbuild/lights_cm", dir}` and a document names it `deepbuild/lights_cm@<x.y.z>`. The tests take each
+   recipe's kind from its `aliases.PointLight.target` and `aliases.SpotLight.target` (in 1.0.0,
+   `lights_cm.point_light@1` and `lights_cm.spot_light@1`), and each expands to one `light.point@1` or
+   `light.spot@1`. `packs/lights_cm-1.0.0` stays as it is; AC3 installs it beside the newest. The pack's name is
+   `PACK_NAME` in `helpers.ts`.
 2. **`AttenuationRadius`**, the reference's own word, a number in cm on both recipes. It maps onto the light's
    `params.range` in metres (÷ 100). Omitted, it takes the reference's default of 1000 cm, a range of 10 m. A negative
    value is refused at `items/<id>/params/AttenuationRadius` (an issue or a notice there), and the instance is not
@@ -112,7 +118,7 @@ job's choices, each the plainest beside the base's surfaces. `helpers.ts` holds 
 
 - AC1: `range_word_dropped` leaves no `range` (automatic); `attenuation_radius_copied_as_metres` gives 600 m and
   1000 m; `attenuation_radius_in_source_radius` gives no range and a 6 m or 10 m emitting radius. Each fails on all
-  four lights. The base fails because no folder newer than `unreal-1.0.0` exists.
+  four lights. The base fails because no folder newer than `lights_cm-1.0.0` exists.
 - AC2: under each twin the receiver at 6 m is lit at both exposures (the automatic range or 600 m reaches past it).
   The documentation test has no planted twin in the Proof; the base and 1.0.0's recipes (no `AttenuationRadius`
   input, empty `about`) fail it.
@@ -135,11 +141,11 @@ job's choices, each the plainest beside the base's surfaces. `helpers.ts` holds 
 
 ## How the suite itself was checked
 
-`BASE-FAILURE.txt` holds the base run: all 10 tests fail because no version newer than 1.0.0 exists. Before the
-commit, the suite was also run against throwaway pack folders written into `packs/` and deleted afterwards (never
-committed):
+`BASE-FAILURE.txt` holds the base run: all 10 tests fail because no version newer than 1.0.0 exists. At the same base,
+the suite was also run against throwaway pack folders written into `packs/` and deleted afterwards (never committed).
+Each was a copy of `lights_cm-1.0.0` with these changes:
 
-- A conforming `unreal-1.9.0` (AttenuationRadius ÷ 100 onto `range`, `min: 0`, `bUseInverseSquaredFalloff` in the
+- A conforming `lights_cm-1.9.0` (AttenuationRadius ÷ 100 onto `range`, `min: 0`, `bUseInverseSquaredFalloff` in the
   recipe's `refuses`, the documentation text the surface asks for). 6 of 10 pass. The 4 that fail are the two new
   twins' tests, which fail as `bad_input` because deep-show doesn't know those planted names yet. The readings were
   1.978 (point) and 0.989 (spot) at 3 m and 0 at 6 m at both exposures. Under `range_word_dropped` they were 0.56 and
