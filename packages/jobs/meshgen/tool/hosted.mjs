@@ -88,8 +88,6 @@ function edited(sourceGlb, made, edit, plant) {
   return { mesh: withImage(sourceGlb, base.image, map), map, region: encodeRgba(before.width, before.height, region) };
 }
 
-const palettesOf = (inputs) => [inputs.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
-
 function outputsOf(kind, params, inputs, files, plant) {
   if (kind === 'mesh') {
     const delivered = files.glb;
@@ -105,13 +103,28 @@ function outputsOf(kind, params, inputs, files, plant) {
   if (kind === 'rig') return { mesh: files.glb };
   if (kind === 'animate') return { clip: files.glb };
   const frame = (i) => files[`frame_${i}`] ?? Buffer.alloc(0);
-  const onGrid = (i) => {
-    try { return snapped(frame(i), params.size, params.pixel.palette, palettesOf(inputs)); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
-  };
-  return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, params.pixel && plant !== 'drawing_unsnapped' ? onGrid(i) : frame(i)]));
+  return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, frame(i)]));
 }
 
-function madeBy(kind, params, tasks, signed, plant) {
+const palettesOf = (inputs) => [inputs.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
+
+function onGrid(params, outputs, plant, palettes) {
+  const snaps = Object.entries(outputs).map(([name, bytes], i) => {
+    let made;
+    try { made = snapped(bytes, params.size, params.pixel.palette, { frame: name, plant, palettes }); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
+    if (made.refused) throw new Stopped({ refused: made.refused });
+    outputs[name] = made.bytes;
+    return made;
+  });
+  const pixels = snaps.reduce((n, s) => n + s.pixels, 0);
+  return {
+    block: snaps[0].snap.block,
+    support: Math.min(...snaps.map((s) => s.snap.support)),
+    disagree: snaps.reduce((n, s) => n + s.snap.disagree * s.pixels, 0) / pixels,
+  };
+}
+
+function madeBy(kind, params, tasks, signed, plant, snap) {
   const credits = descriptor.credits[kind];
   return {
     model: descriptor.model,
@@ -121,6 +134,7 @@ function madeBy(kind, params, tasks, signed, plant) {
     ...(kind === 'rig' && { forward: { delivered: '+z', now: '+z' } }),
     ...(kind === 'animate' && { action: motionOf(params) }),
     ...(plant === 'gen-keeps-url' && { url: signed }),
+    ...(snap && { snap }),
   };
 }
 
@@ -152,8 +166,9 @@ export async function run(kind) {
     for (const [name, url] of Object.entries(signed)) files[name] = await download(base, submitted.task, name, url, plant);
     if (kind !== 'drawing' && !files.glb) throw new Stopped({ failed: `the provider's task ${submitted.task} delivered no glb` });
     const outputs = outputsOf(kind, params, inputs, files, plant);
+    const snap = kind === 'drawing' && params.pixel && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
     const tasks = [{ stage, task: submitted.task }];
-    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant) }) }) });
+    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, snap) }) }) });
   } catch (e) {
     if (e instanceof Stopped) return answer(e.reply);
     return answer({ failed: e instanceof Error ? e.message : String(e) });

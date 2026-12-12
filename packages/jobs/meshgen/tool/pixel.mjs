@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { decodePng, encodeRgba } from './png.mjs';
+import { oklab } from '../check/colour.mjs';
+import { decodePng, pinnedRgba } from './png.mjs';
 
 const PACK = JSON.parse(readFileSync(new URL('./pixel.json', import.meta.url), 'utf8'));
+const SUPPORT = 0.8;
+const TIE = 1e-12;
+const CLEAR = -1;
 const ID = /^[0-9a-f]{64}$/;
 
 function heldColors(id, palettes) {
@@ -31,22 +35,99 @@ export function offGrid({ size, pixel }, palettes) {
   return undefined;
 }
 
-export function snapped(bytes, [width, height], palette, palettes) {
-  const from = decodePng(bytes);
-  const rgbs = paletteOf(palette, palettes).map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
-  const out = new Uint8Array(width * height * 4);
+function nearestOf(rgbs) {
+  const labs = rgbs.map(([r, g, b]) => oklab(r, g, b));
+  return (r, g, b) => {
+    const lab = oklab(r, g, b);
+    let best = 0;
+    let far = Infinity;
+    for (let i = 0; i < labs.length; i++) {
+      const d = (labs[i][0] - lab[0]) ** 2 + (labs[i][1] - lab[1]) ** 2 + (labs[i][2] - lab[2]) ** 2;
+      if (d < far - TIE) { far = d; best = i; }
+    }
+    return best;
+  };
+}
+
+function colorsOf(from, rgbs) {
+  const nearest = nearestOf(rgbs);
+  const seen = new Uint8Array(1 << 24);
+  const index = new Int8Array(from.width * from.height);
+  const d = from.data;
+  for (let p = 0, at = 0; p < index.length; p++, at += 4) {
+    if (d[at + 3] < 128) { index[p] = CLEAR; continue; }
+    const key = (d[at] << 16) | (d[at + 1] << 8) | d[at + 2];
+    if (!seen[key]) seen[key] = nearest(d[at], d[at + 1], d[at + 2]) + 1;
+    index[p] = seen[key] - 1;
+  }
+  return index;
+}
+
+function nearLines(source, asked) {
+  const near = new Uint8Array(source);
+  for (let x = 1; x < source; x++) {
+    const r = (x * asked) % source;
+    near[x] = 4 * Math.min(r, source - r) < source ? 1 : 0;
+  }
+  return near;
+}
+
+function supportOf(index, width, height, asked) {
+  const [nearX, nearY] = [nearLines(width, asked[0]), nearLines(height, asked[1])];
+  let places = 0;
+  let near = 0;
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const at = (Math.floor((y * from.height) / height) * from.width + Math.floor((x * from.width) / width)) * 4;
-      if (from.data[at + 3] < 128) continue;
-      let best = rgbs[0];
-      let far = Infinity;
-      for (const rgb of rgbs) {
-        const d = (rgb[0] - from.data[at]) ** 2 + (rgb[1] - from.data[at + 1]) ** 2 + (rgb[2] - from.data[at + 2]) ** 2;
-        if (d < far) { far = d; best = rgb; }
+    const row = y * width;
+    for (let x = 1; x < width; x++) if (index[row + x] !== index[row + x - 1]) { places++; near += nearX[x]; }
+    if (y) for (let x = 0; x < width; x++) if (index[row + x] !== index[row - width + x]) { places++; near += nearY[y]; }
+  }
+  return { places, near, support: places ? near / places : 1 };
+}
+
+function pickOf(votes, clear, n) {
+  if (2 * clear > n) return CLEAR;
+  let pick = 0;
+  for (let i = 1; i < votes.length; i++) if (votes[i] > votes[pick]) pick = i;
+  return pick;
+}
+
+function blocksOf(index, from, [width, height], count, plant) {
+  const out = new Int8Array(width * height);
+  const votes = new Int32Array(count);
+  let disagree = 0;
+  for (let by = 0; by < height; by++) {
+    const [y0, y1] = [Math.floor((by * from.height) / height), Math.floor(((by + 1) * from.height) / height)];
+    for (let bx = 0; bx < width; bx++) {
+      const [x0, x1] = [Math.floor((bx * from.width) / width), Math.floor(((bx + 1) * from.width) / width)];
+      votes.fill(0);
+      let clear = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = index[y * from.width + x]; if (i === CLEAR) clear++; else votes[i]++; }
+      let pick = plant === 'snap_block_top_left' ? index[y0 * from.width + x0] : pickOf(votes, clear, (x1 - x0) * (y1 - y0));
+      if (plant === 'snap_ties_by_visit_order' && pick !== CLEAR) {
+        const most = votes[pick];
+        for (let y = y0, found = false; y < y1 && !found; y++) for (let x = x0; x < x1 && !found; x++) { const i = index[y * from.width + x]; if (i !== CLEAR && votes[i] === most) { pick = i; found = true; } }
       }
-      out.set([...best, 255], (y * width + x) * 4);
+      out[by * width + bx] = pick;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (index[y * from.width + x] !== pick) disagree++;
     }
   }
-  return encodeRgba(width, height, out);
+  return { out, disagree };
+}
+
+export function snapped(bytes, [width, height], palette, { frame = 'frame.0', plant, palettes = [] } = {}) {
+  const from = decodePng(bytes);
+  const rgbs = paletteOf(palette, palettes).map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+  if (from.width < width || from.height < height) return { refused: `pixel.no_grid: ${frame} is ${from.width} × ${from.height} px, smaller than the asked ${width} × ${height}, so it can't hold the asked grid` };
+  const index = colorsOf(from, rgbs);
+  const same = from.width === width && from.height === height;
+  const block = [from.width / width, from.height / height];
+  const { places, near, support } = same || plant === 'snap_without_support' ? { places: 0, near: 0, support: 1 } : supportOf(index, from.width, from.height, [width, height]);
+  if (support < SUPPORT) {
+    return { refused: `pixel.no_grid: ${frame} doesn't hold the asked ${width} × ${height} grid of ${block.join(' × ')} px blocks: its support is ${support.toFixed(3)}, under ${SUPPORT}, since only ${near} of the ${places} places where neighbouring pixels map to different colors lie within a quarter of a block of a grid line` };
+  }
+  const { out, disagree } = same ? { out: index, disagree: 0 } : blocksOf(index, from, [width, height], rgbs.length, plant);
+  const rgba = new Uint8Array(width * height * 4);
+  for (let p = 0; p < out.length; p++) if (out[p] !== CLEAR) rgba.set([...rgbs[out[p]], 255], p * 4);
+  const pixels = from.width * from.height;
+  return { bytes: pinnedRgba(width, height, rgba), pixels, snap: { block, support, disagree: disagree / pixels } };
 }
