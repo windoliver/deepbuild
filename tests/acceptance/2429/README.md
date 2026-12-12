@@ -82,7 +82,8 @@ the leaf green `(60, 180, 70)`, and AC3's areas `(220, 40, 220)`, `(40, 200, 40)
 ## Planted programs
 
 The hub's `DEEP_HUB_PLANT` reaches the tool as `call.plant` and checks as `spec.job.plant`; 125's `openWorld({plant})`
-sets it. AC4's plant reaches `check/key.mjs` as the environment variable `DEEP_2429_PLANT`, read when `leans` is called,
+sets it. The hub refuses to start on a name its plant list (`packages/hub/src/plant.ts`) doesn't hold, so each
+`key-*` hub plant below joins that list. AC4's plant reaches `check/key.mjs` as the environment variable `DEEP_2429_PLANT`, read when `leans` is called,
 as #125's checks read `DEEP_125_PLANT`.
 
 | Plant | What it must do |
@@ -106,6 +107,7 @@ as #125's checks read `DEEP_125_PLANT`.
 ```
 npm ci
 scripts/lease npm run build --workspaces
+scripts/lease cargo build -p deep-hook
 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2429 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
 ```
 
