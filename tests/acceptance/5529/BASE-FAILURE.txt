@@ -1,0 +1,169 @@
+Base run of tests/acceptance/5529 at ea8ab22739e20e4206f405a3893f3be277f9b5a0 (#5539 PR #5541 head), on a Mac17,10 under the test throttle:
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5529 --no-file-parallelism --testTimeout=600000
+Every test reports BLOCKED: the base has no packs/lights_cm-1.1.0, so no observation can be made. None passes.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5529-eee73d/agent-a69d8766eafa96048/tests/acceptance/5529
+
+ ❯ item.test.ts (3 tests | 3 failed) 3932ms
+   ❯ AC1 #5529.789692a6 the sun's illuminance and angular diameter (3)
+     × AC1 #5529.789692a6 at identity Intensity 12,000 and LightSourceAngle 0.8° expand to one light.sun@1 of 12,000 lx and a 0.8° diameter, and with both omitted to 10 lx and 0.5357°, each within 0.0001, with no power or range 5ms
+     × AC1 #5529.789692a6 the planted sun_lux_as_lumens fails the expanded illuminance, naming Intensity, and passes the diameter, the direction and the lit side 2ms
+     × AC1 #5529.789692a6 the planted sun_diameter_halved fails the expanded diameter, naming LightSourceAngle, and passes the illuminance, the direction and the lit side 6ms
+ ❯ discovery.test.ts (4 tests | 4 failed) 1250ms
+   ❯ AC3 #5529.48604e5e discovery, a control with no mapping, and old pins (4)
+     × AC3 #5529.48604e5e deep_kinds answers DirectionalLight with its recipe and its units, lux and degrees, and a word writing LightSourceSoftAngle is refused at its own path and not drawn 4ms
+     × AC3 #5529.48604e5e the planted sun_soft_angle_dropped accepts LightSourceSoftAngle and drops it, failing the refusal naming the word, while discovery still lists the mapping and units 4ms
+     × AC3 #5529.48604e5e with the next minor installed beside it, a document pinned to 1.0.0 expands its point and spot light exactly as at the base 1ms
+     × AC3 #5529.48604e5e the planted old_pin_rewritten changes the 1.0.0 point light's expansion and fails, naming old_point 1ms
+ ❯ direction.test.ts (2 tests | 2 failed) 3799ms
+   ❯ AC2 #5529.381e8eac the direction the light travels and the side of a plate it lights (2)
+     × AC2 #5529.381e8eac the light travels +Z at identity, −X at input yaw +90° and −Y at pitch −90° within 0.00001 per component, and a matte plate facing the source is lit at 2 m and 20 m while its back face receives none 4ms
+     × AC2 #5529.381e8eac the planted sun_axis_reversed travels toward the source and fails the direction and the lit side, naming each case and plate, and passes the expanded item 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  direction.test.ts > AC2 #5529.381e8eac the direction the light travels and the side of a plate it lights > AC2 #5529.381e8eac the light travels +Z at identity, −X at input yaw +90° and −Y at pitch −90° within 0.00001 per component, and a matte plate facing the source is lit at 2 m and 20 m while its back face receives none
+AssertionError: BLOCKED: the evaluated direction: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showDirections helpers.ts:147:3
+ ❯ direction.test.ts:12:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  direction.test.ts > AC2 #5529.381e8eac the direction the light travels and the side of a plate it lights > AC2 #5529.381e8eac the planted sun_axis_reversed travels toward the source and fails the direction and the lit side, naming each case and plate, and passes the expanded item
+AssertionError: BLOCKED: the expanded item: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showItems helpers.ts:83:3
+ ❯ observe helpers.ts:242:17
+ ❯ direction.test.ts:17:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  discovery.test.ts > AC3 #5529.48604e5e discovery, a control with no mapping, and old pins > AC3 #5529.48604e5e deep_kinds answers DirectionalLight with its recipe and its units, lux and degrees, and a word writing LightSourceSoftAngle is refused at its own path and not drawn
+AssertionError: BLOCKED: discovery and the refusal: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showWordAndRefusal helpers.ts:254:3
+ ❯ discovery.test.ts:10:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  discovery.test.ts > AC3 #5529.48604e5e discovery, a control with no mapping, and old pins > AC3 #5529.48604e5e the planted sun_soft_angle_dropped accepts LightSourceSoftAngle and drops it, failing the refusal naming the word, while discovery still lists the mapping and units
+AssertionError: BLOCKED: discovery and the refusal: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showWordAndRefusal helpers.ts:254:3
+ ❯ discovery.test.ts:16:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  discovery.test.ts > AC3 #5529.48604e5e discovery, a control with no mapping, and old pins > AC3 #5529.48604e5e with the next minor installed beside it, a document pinned to 1.0.0 expands its point and spot light exactly as at the base
+AssertionError: BLOCKED: the old pin: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showOldPins helpers.ts:275:3
+ ❯ discovery.test.ts:22:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  discovery.test.ts > AC3 #5529.48604e5e discovery, a control with no mapping, and old pins > AC3 #5529.48604e5e the planted old_pin_rewritten changes the 1.0.0 point light's expansion and fails, naming old_point
+AssertionError: BLOCKED: the old pin: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showOldPins helpers.ts:275:3
+ ❯ discovery.test.ts:26:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  item.test.ts > AC1 #5529.789692a6 the sun's illuminance and angular diameter > AC1 #5529.789692a6 at identity Intensity 12,000 and LightSourceAngle 0.8° expand to one light.sun@1 of 12,000 lx and a 0.8° diameter, and with both omitted to 10 lx and 0.5357°, each within 0.0001, with no power or range
+AssertionError: BLOCKED: the expanded item: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showItems helpers.ts:83:3
+ ❯ item.test.ts:12:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  item.test.ts > AC1 #5529.789692a6 the sun's illuminance and angular diameter > AC1 #5529.789692a6 the planted sun_lux_as_lumens fails the expanded illuminance, naming Intensity, and passes the diameter, the direction and the lit side
+AssertionError: BLOCKED: the expanded item: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showItems helpers.ts:83:3
+ ❯ observe helpers.ts:242:17
+ ❯ item.test.ts:19:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  item.test.ts > AC1 #5529.789692a6 the sun's illuminance and angular diameter > AC1 #5529.789692a6 the planted sun_diameter_halved fails the expanded diameter, naming LightSourceAngle, and passes the illuminance, the direction and the lit side
+AssertionError: BLOCKED: the expanded item: the observation is missing, which is never a pass:
+  deepbuild/lights_cm@1.1.0, the next minor of the centimetre light recipes, has no pack.json at packs/lights_cm-1.1.0
+ ❯ blocked helpers.ts:55:34
+     53|
+     54| export function blocked(missing: readonly string[], what: string): voi…
+     55|   if (missing.length > 0) expect.fail(`BLOCKED: ${what}: the observati…
+       |                                  ^
+     56| }
+     57| export function holds(j: Judged, what: string): void {
+ ❯ showItems helpers.ts:83:3
+ ❯ observe helpers.ts:242:17
+ ❯ item.test.ts:25:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  9 failed (9)
+   Start at  01:55:30
+   Duration  10.08s (tests 95%, transform 3%, import 2%)
+
