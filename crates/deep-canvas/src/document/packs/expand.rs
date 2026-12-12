@@ -237,7 +237,7 @@ pub(super) fn expand_one(
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
                 let reads = if what == UNMAPPED {
-                    expr.reads().0
+                    expr.names()
                 } else {
                     Default::default()
                 };
