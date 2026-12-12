@@ -1,6 +1,6 @@
 # How the packages fit together and where evidence costs memory
 
-The audit covers main through `046a7584e5` on 11 December 2026. A session, a checked change and a picture can all point to the same file. Follow its hash to see which process owns the bytes, which one decides what to keep and where a second copy costs memory.
+The audit covers main through `4079e867ac` on 11 December 2026. A session, a checked change and a picture can all point to the same file. Follow its hash to see which process owns the bytes, which one decides what to keep and where a second copy costs memory.
 
 ## Follow one run
 

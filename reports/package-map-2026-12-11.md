@@ -1,6 +1,6 @@
 # Local package dependencies on 11 December 2026
 
-[Follow a run from the hook to evidence retention](package-story-memory-2026-12-11.md). This directory lists the direct edges declared at `046a7584e5`, dependencies first. Select a name to open its manifest. A dash means no edge of that kind. Cross-process calls and installed extensions have separate entry points. Development dependencies are excluded.
+[Follow a run from the hook to evidence retention](package-story-memory-2026-12-11.md). This directory lists the direct edges declared at `4079e867ac`, dependencies first. Select a name to open its manifest. A dash means no edge of that kind. Cross-process calls and installed extensions have separate entry points. Development dependencies are excluded.
 
 ## npm workspaces
 
@@ -83,7 +83,7 @@ The host reads each manifest separately. Its [decision kinds fixture](../package
 | [checks/catalog](../packages/checks/catalog/deepbuild.json) | deepbuild/catalog | — | — | 7 | — |
 | [checks/lipsync](../packages/checks/lipsync/deepbuild.json) | deepbuild/lipsync | — | — | 1 | — |
 | [checks/playtest](../packages/checks/playtest/deepbuild.json) | deepbuild/playtest | — | — | 8 | 1 |
-| [jobs/asset-tools](../packages/jobs/asset-tools/deepbuild.json) | deepbuild/asset-tools | 21 | 14 | 27 | — |
+| [jobs/asset-tools](../packages/jobs/asset-tools/deepbuild.json) | deepbuild/asset-tools | 22 | 15 | 27 | — |
 | [jobs/bake](../packages/jobs/bake/deepbuild.json) | deepbuild/bake | 1 | 1 | 3 | — |
 | [jobs/bakes](../packages/jobs/bakes/deepbuild.json) | deepbuild/bakes | 3 | 3 | 3 | — |
 | [jobs/encode](../packages/jobs/encode/deepbuild.json) | deepbuild/encode | 1 | 2 | — | — |
