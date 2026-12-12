@@ -1,0 +1,59 @@
+use deep_gpu::encode::Job;
+
+use crate::{colored, cull, local, Renderer, CASCADE_PASS};
+
+pub(crate) const CASCADE_PASSES: [&str; 4] = [
+    "scene3d.cascade.0",
+    "scene3d.cascade.1",
+    "scene3d.cascade.2",
+    "scene3d.cascade.3",
+];
+
+impl Renderer {
+    pub(crate) fn cascade_jobs(&mut self) -> Vec<(String, Job)> {
+        let mut jobs: Vec<(String, Job)> = Vec::new();
+        if let Some(copy) = self.colored.copy_job(self.env.air.texture()) {
+            jobs.push((colored::PASS.to_string(), copy));
+        }
+        let c = &self.cascaded;
+        if let Some((_, layers)) = &c.texture {
+            for &i in &c.stale {
+                let job = self
+                    .depth_job(
+                        CASCADE_PASS.into(),
+                        layers[i].clone(),
+                        c.frames[i].1.clone(),
+                        c.casters.as_ref(),
+                        Some(cull::CASCADES + i),
+                        None,
+                    )
+                    .0;
+                jobs.push((CASCADE_PASSES[i].to_string(), job));
+                let draws = self.colored_draws(c.casters.as_ref());
+                if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
+                    jobs.push((colored::PASS.to_string(), job));
+                }
+            }
+        }
+        self.stale_local_face_jobs(&mut jobs);
+        jobs
+    }
+
+    fn stale_local_face_jobs(&self, jobs: &mut Vec<(String, Job)>) {
+        for &slot in &self.locals.stale {
+            let m = &self.locals.list[slot];
+            for &(offset, _) in &m.map.faces {
+                let Some((view, tile)) = self.locals.target(m, offset) else {
+                    continue;
+                };
+                let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
+                let tile = tile.zip(self.locals.clearing());
+                let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
+                let job = self
+                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .0;
+                jobs.push((local::PASS.to_string(), job));
+            }
+        }
+    }
+}

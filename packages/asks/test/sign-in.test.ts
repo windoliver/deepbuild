@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { askSources, openAsks, signInSignature, type Asks } from '../src/index.js';
+import { id as ulid, seq } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 type Reading = { signedIn: boolean | null; account: string | null; at: number };
@@ -19,17 +20,6 @@ const card: Connection = { writer: 'app', ...who };
 const core: Connection = { writer: 'core', ...who };
 const S1 = '0b1dba30-7d4e-4c66-83df-ce84df27db32';
 const S2 = '1c2eeb41-8e5f-4d77-94e0-df95e038ec43';
-
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const ulid = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
-const seq = (ms: number): string => String(BigInt(ms) * 1_000_000n + BigInt(++n));
 
 let dir: string;
 let now: number;

@@ -63,16 +63,36 @@ fn quaternion(q: &M3) -> [f64; 4] {
     let tr = q[0][0] + q[1][1] + q[2][2];
     let v = if tr > 0.0 {
         let s = (tr + 1.0).sqrt() * 2.0;
-        [(q[2][1] - q[1][2]) / s, (q[0][2] - q[2][0]) / s, (q[1][0] - q[0][1]) / s, 0.25 * s]
+        [
+            (q[2][1] - q[1][2]) / s,
+            (q[0][2] - q[2][0]) / s,
+            (q[1][0] - q[0][1]) / s,
+            0.25 * s,
+        ]
     } else if q[0][0] > q[1][1] && q[0][0] > q[2][2] {
         let s = (1.0 + q[0][0] - q[1][1] - q[2][2]).sqrt() * 2.0;
-        [0.25 * s, (q[0][1] + q[1][0]) / s, (q[0][2] + q[2][0]) / s, (q[2][1] - q[1][2]) / s]
+        [
+            0.25 * s,
+            (q[0][1] + q[1][0]) / s,
+            (q[0][2] + q[2][0]) / s,
+            (q[2][1] - q[1][2]) / s,
+        ]
     } else if q[1][1] > q[2][2] {
         let s = (1.0 + q[1][1] - q[0][0] - q[2][2]).sqrt() * 2.0;
-        [(q[0][1] + q[1][0]) / s, 0.25 * s, (q[1][2] + q[2][1]) / s, (q[0][2] - q[2][0]) / s]
+        [
+            (q[0][1] + q[1][0]) / s,
+            0.25 * s,
+            (q[1][2] + q[2][1]) / s,
+            (q[0][2] - q[2][0]) / s,
+        ]
     } else {
         let s = (1.0 + q[2][2] - q[0][0] - q[1][1]).sqrt() * 2.0;
-        [(q[0][2] + q[2][0]) / s, (q[1][2] + q[2][1]) / s, 0.25 * s, (q[1][0] - q[0][1]) / s]
+        [
+            (q[0][2] + q[2][0]) / s,
+            (q[1][2] + q[2][1]) / s,
+            0.25 * s,
+            (q[1][0] - q[0][1]) / s,
+        ]
     };
     let l = v.iter().map(|x| x * x).sum::<f64>().sqrt();
     let v = v.map(|x| x / l);
@@ -104,10 +124,18 @@ pub(super) fn decompose(m: &Rows) -> (Trs, M3) {
         q2 = scaled(q2, -1.0);
         r22 = -r22;
     }
-    let rot = [[q0[0], q1[0], q2[0]], [q0[1], q1[1], q2[1]], [q0[2], q1[2], q2[2]]];
+    let rot = [
+        [q0[0], q1[0], q2[0]],
+        [q0[1], q1[1], q2[1]],
+        [q0[2], q1[2], q2[2]],
+    ];
     let s = [r00, r11, r22];
     let k = [
-        [1.0, if r00 != 0.0 { r01 / r00 } else { 0.0 }, if r00 != 0.0 { r02 / r00 } else { 0.0 }],
+        [
+            1.0,
+            if r00 != 0.0 { r01 / r00 } else { 0.0 },
+            if r00 != 0.0 { r02 / r00 } else { 0.0 },
+        ],
         [0.0, 1.0, if r11 != 0.0 { r12 / r11 } else { 0.0 }],
         [0.0, 0.0, 1.0],
     ];
@@ -122,9 +150,21 @@ pub(super) fn decompose(m: &Rows) -> (Trs, M3) {
 pub(super) fn rotation(q: [f64; 4]) -> M3 {
     let [x, y, z, w] = q;
     [
-        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
-        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
-        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
     ]
 }
 
@@ -148,7 +188,8 @@ pub(super) fn times(a: &Rows, b: &Rows) -> Rows {
     let mut out = [[0.0; 4]; 3];
     for (i, row) in out.iter_mut().enumerate() {
         for (j, v) in row.iter_mut().enumerate() {
-            *v = (0..3).map(|k| a[i][k] * b[k][j]).sum::<f64>() + if j == 3 { a[i][3] } else { 0.0 };
+            *v =
+                (0..3).map(|k| a[i][k] * b[k][j]).sum::<f64>() + if j == 3 { a[i][3] } else { 0.0 };
         }
     }
     out
@@ -189,7 +230,11 @@ pub(super) fn node_local(node: &Value) -> Rows {
     let t = v("translation", &[0.0; 3]);
     let r = v("rotation", &[0.0, 0.0, 0.0, 1.0]);
     let s = v("scale", &[1.0; 3]);
-    compose([t[0], t[1], t[2]], [r[0], r[1], r[2], r[3]], [s[0], s[1], s[2]])
+    compose(
+        [t[0], t[1], t[2]],
+        [r[0], r[1], r[2], r[3]],
+        [s[0], s[1], s[2]],
+    )
 }
 
 #[cfg(test)]
@@ -202,7 +247,11 @@ mod tests {
 
     #[test]
     fn a_turned_scaled_and_sheared_matrix_decomposes_into_trs_and_a_residual_that_rebuild_it() {
-        let turn = compose([1.0, 2.0, 3.0], [0.0, 0.5f64.sqrt(), 0.0, 0.5f64.sqrt()], [2.0, 3.0, 0.5]);
+        let turn = compose(
+            [1.0, 2.0, 3.0],
+            [0.0, 0.5f64.sqrt(), 0.0, 0.5f64.sqrt()],
+            [2.0, 3.0, 0.5],
+        );
         let shear = [[1.0, 0.36, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         let m = with_residual(&turn, &shear);
         let (trs, k) = decompose(&m);
@@ -213,12 +262,18 @@ mod tests {
 
     #[test]
     fn a_mirrored_matrix_keeps_a_proper_rotation_and_a_negative_scale() {
-        let m = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, -2.0, 0.0]];
+        let m = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, -2.0, 0.0],
+        ];
         let (trs, k) = decompose(&m);
         assert!(is_identity(&k));
         assert!(close(&matrix(&trs), &m));
         let q = rotation(trs.r);
-        let det = q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0]);
+        let det = q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1])
+            - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0])
+            + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0]);
         assert!((det - 1.0).abs() < 1e-12);
     }
 }

@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "977bbaafed81b21abb515b5009f3477d15afcd7c944af5b730b5f9cc320af7fd",
+    "digest": "1d6c150641b9a46ce94d075beb0bcd6c5ee589625cf9bad82f63bba74c830d1e",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -19,7 +19,7 @@
   "building": {
     "version": "1.0.0",
     "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
-    "verdict": "FAIL",
+    "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
       "clean_rebuild": "PASS",
@@ -29,7 +29,7 @@
       "schedule": "PASS",
       "repair_loop": "PASS",
       "time_order": "PASS",
-      "catalog": "FAIL",
+      "catalog": "PASS",
       "references": "PASS"
     }
   },
@@ -119,7 +119,7 @@
   },
   "input": {
     "version": "1.0.0",
-    "digest": "ef43c9c6054966fec726db7eeaadaa7f5c7c14629f68e053969ee264f4753dc2",
+    "digest": "917e6c5c470b3dca4f0d14f40a86bcb165cfc0d0b88f52427f5cb3f096d34135",
     "verdict": "PASS",
     "parts": {
       "clean_rebuild": "PASS",
@@ -322,7 +322,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "f09431294227e4a2e480db7d5405f5d4be18c3ce76b7d3398e6eacb867da1ec6",
+    "digest": "be20db7235fa4c87f0184c8e4ff2a6f41f7eada5ed6bf7e2e3371b308ecd2e28",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -357,14 +357,14 @@
   "text": {
     "version": "1.0.0",
     "digest": "99d7fa9d2b19eb54c6aa6e5386c05bed652703ec2b08008dbad34248a1acf51e",
-    "verdict": "FAIL",
+    "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
       "clean_rebuild": "PASS",
       "patch_fuzz": "PASS",
       "read_set": "PASS",
       "order": "PASS",
-      "schedule": "FAIL",
+      "schedule": "PASS",
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS"

@@ -133,7 +133,10 @@ export function briefOf(answer: unknown, sources: ReadonlyMap<string, string>, p
     // A cite counts only where its words are at the source it names.
     const cites = (Array.isArray(l.cites) ? l.cites.filter(isObj) : [])
       .map((c) => ({ at: String(c.at ?? ''), quote: String(c.quote ?? '') }))
-      .filter((c) => norm(c.quote) !== '' && said.get(c.at)?.includes(norm(c.quote)));
+      .filter((c) => {
+        const quote = norm(c.quote);
+        return quote !== '' && said.get(c.at)?.includes(quote) && (field !== 'for' || quote.includes(norm(text)));
+      });
     if (l.default === true && field !== 'fact' && !(Array.isArray(l.cites) && l.cites.length)) {
       ids.add(id);
       lines.push({ id, field, text, cites: [], default: true });
@@ -147,7 +150,11 @@ export function briefOf(answer: unknown, sources: ReadonlyMap<string, string>, p
   }
   for (const f of FIELDS) {
     if (f === 'makes' || lines.some((l) => l.field === f)) continue;
-    lines.push({ id: `default:${f}`, field: f, text: DEFAULTS[f], cites: [], default: true });
+    const base = `default:${f}`;
+    let id = base;
+    for (let suffix = 2; ids.has(id); suffix++) id = `${base}:${suffix}`;
+    ids.add(id);
+    lines.push({ id, field: f, text: DEFAULTS[f], cites: [], default: true });
   }
   const required = new Map(lines.filter((l) => l.field !== 'fact').map((l) => [l.id, l] as const));
   // Every promise maps to a check of a named kind or a taste call, or the brief is refused naming it. A promise on a
@@ -166,26 +173,22 @@ export function briefOf(answer: unknown, sources: ReadonlyMap<string, string>, p
   }
   // Every task serves a line of the brief; one that doesn't is left out, by name.
   const left_out: Brief['left_out'] = [];
-  let tasks: Task[] = [];
+  const byTitle = new Map<string, TaskNode>();
   for (const t of Array.isArray(answer.tasks) ? answer.tasks.filter(isObj) : []) {
     const title = typeof t.title === 'string' ? t.title.trim() : '';
     if (!title) continue;
     const serves = strings(t.serves);
     const off = serves.filter((s) => !required.has(s));
-    const why = tasks.some((x) => norm(x.title) === norm(title)) ? 'another task has its title'
+    const key = norm(title);
+    const why = byTitle.has(key) ? 'another task has its title'
       : !serves.length ? 'it serves no line of the brief' : off.length ? `it serves no line of the brief (${off.join(', ')})` : undefined;
     if (why) { left_out.push({ title, why }); continue; }
     const criteria = strings(t.criteria);
-    tasks.push({ title, serves, criteria: criteria.length ? criteria : serves.map((s) => required.get(s)!.text), blocked_by: strings(t.blocked_by) });
+    const task = { title, serves, criteria: criteria.length ? criteria : serves.map((s) => required.get(s)!.text), blocked_by: strings(t.blocked_by) };
+    byTitle.set(key, { task, prerequisites: [], dependents: [], removedAt: Infinity });
   }
   // A task waits only on a task the brief holds, and none waits on itself through others.
-  for (let changed = true; changed;) {
-    const held = new Set(tasks.map((t) => norm(t.title)));
-    const out = tasks.filter((t) => t.blocked_by.some((b) => !held.has(norm(b))) || waitsOnItself(t, tasks));
-    for (const t of out) left_out.push({ title: t.title, why: waitsOnItself(t, tasks) ? 'it waits on itself through other tasks' : `it waits on a task the brief doesn't hold (${t.blocked_by.filter((b) => !held.has(norm(b))).join(', ')})` });
-    tasks = tasks.filter((t) => !out.includes(t));
-    changed = out.length > 0;
-  }
+  const tasks = pruneTasks(byTitle, left_out);
   const held: Held[] = (Array.isArray(answer.held) ? answer.held.filter(isObj) : []).flatMap((h) => {
     const does = typeof h.does === 'string' ? h.does.trim() : '';
     const usd = typeof h.usd === 'number' && Number.isFinite(h.usd) && h.usd >= 0 ? h.usd : 0;
@@ -206,18 +209,78 @@ function wakeOf(v: unknown): Wake | undefined {
   const twin = pair(v.twin);
   return planted && twin ? { test: v.test, planted, twin } : undefined;
 }
-function waitsOnItself(start: Task, tasks: readonly Task[]): boolean {
-  const by = new Map(tasks.map((t) => [norm(t.title), t] as const));
-  const seen = new Set<string>();
-  const walk = (t: Task): boolean => t.blocked_by.some((b) => {
-    const k = norm(b);
-    if (k === norm(start.title)) return true;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    const next = by.get(k);
-    return next ? walk(next) : false;
-  });
-  return walk(start);
+
+interface TaskNode {
+  task: Task;
+  prerequisites: (TaskNode | undefined)[];
+  dependents: TaskNode[];
+  removedAt: number;
+  why?: string;
+}
+
+function* componentsInDependencyOrder(nodes: TaskNode[]) {
+  const seen = new Set<TaskNode>();
+  const finished: TaskNode[] = [];
+  for (const root of nodes) {
+    if (seen.has(root)) continue;
+    seen.add(root);
+    const stack = [{ node: root, next: 0 }];
+    while (stack.length) {
+      const frame = stack.at(-1)!;
+      const child = frame.node.dependents[frame.next++];
+      if (!child) {
+        finished.push(frame.node);
+        stack.pop();
+      } else if (!seen.has(child)) {
+        seen.add(child);
+        stack.push({ node: child, next: 0 });
+      }
+    }
+  }
+  for (const root of finished.reverse()) {
+    if (!seen.delete(root)) continue;
+    const component = [root];
+    for (const node of component) {
+      for (const prior of node.prerequisites) {
+        if (prior && seen.delete(prior)) component.push(prior);
+      }
+    }
+    yield component;
+  }
+}
+
+function pruneTasks(byTitle: ReadonlyMap<string, TaskNode>, leftOut: Brief['left_out']): Task[] {
+  const nodes = [...byTitle.values()];
+  for (const node of nodes) {
+    for (const name of node.task.blocked_by) {
+      const prior = byTitle.get(norm(name));
+      node.prerequisites.push(prior);
+      prior?.dependents.push(node);
+    }
+  }
+  for (const component of componentsInDependencyOrder(nodes)) {
+    const node = component[0]!;
+    if (component.length > 1 || node.prerequisites.includes(node)) {
+      for (const member of component) {
+        member.removedAt = 1;
+        member.why = 'it waits on itself through other tasks';
+      }
+      continue;
+    }
+    for (const prior of node.prerequisites) node.removedAt = Math.min(node.removedAt, (prior?.removedAt ?? 0) + 1);
+    if (node.removedAt !== Infinity) {
+      const missing = node.task.blocked_by.filter((_, i) => (node.prerequisites[i]?.removedAt ?? 0) < node.removedAt);
+      node.why = `it waits on a task the brief doesn't hold (${missing.join(', ')})`;
+    }
+  }
+  const kept: Task[] = [];
+  const rounds: Brief['left_out'][] = [];
+  for (const { task, removedAt, why } of nodes) {
+    if (why) (rounds[removedAt - 1] ??= []).push({ title: task.title, why });
+    else kept.push(task);
+  }
+  for (const round of rounds) for (const entry of round) leftOut.push(entry);
+  return kept;
 }
 
 // ---- The page and the card.
