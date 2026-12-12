@@ -1,7 +1,7 @@
 {
  "commit": "83767385a3ea4a6855901092470f77b7517cccaf",
  "platform": "linux-arm64",
- "core": "331209c57a74eeb2e764b73f5bb48870284b7a38aaabbb3b79dbb9f6313f583f",
+ "core": "a98d63013fa11a198ea19d0f6e7a0d56059fa171e795abe674f5127cf8f49882",
  "command": "DEEP_BIN_DIR=<the merge base's build> node node_modules/vitest/vitest.mjs run --config tests/acceptance/4213-redraft-ac3b/vitest.record.config.ts",
  "runs": [
   {
@@ -418,7 +418,7 @@
   {
    "name": "#384 AC2 as #806 plays it (page: pointing inside an HTML deliverable: precision region with no handle)",
    "lines": [
-    "781f0f5f12194623",
+    "5849d734bfd14027",
     "7cc852e95eb8776f",
     "4fc9f09402363e60"
    ],
