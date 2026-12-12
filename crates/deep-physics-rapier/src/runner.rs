@@ -918,6 +918,7 @@ impl Run {
                         return Some(e);
                     }
                 }
+                l.freeze();
                 let results = crate::cast::query_sync(&l, &requests);
                 Some(json!({"ok": true, "results": b64.encode(results)}))
             }
@@ -1358,6 +1359,7 @@ pub struct Live {
     document: track::Document,
     /// Steps run.
     pub steps: u64,
+    slots: Option<Vec<Option<crate::nearest::Slot>>>,
 }
 
 impl Run {
@@ -1379,6 +1381,7 @@ impl Run {
                 ..track::Document::of(&call["scene"])
             },
             steps: 0,
+            slots: None,
         })
     }
 }
@@ -1404,6 +1407,7 @@ impl Live {
         &mut self,
         follows: &BTreeMap<String, [f64; 3]>,
     ) -> Result<Vec<Value>, Value> {
+        self.slots = None;
         let k = self.steps + 1;
         let mut targets = self
             .scene
@@ -1425,6 +1429,13 @@ impl Live {
         Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
     }
 
+    pub fn freeze(&mut self) {
+        if self.slots.is_none() {
+            let rank = |b: &str| self.rank.get(b).copied().unwrap_or(u32::MAX);
+            self.slots = Some(self.b.slots(rank));
+        }
+    }
+
     pub fn hash(&self) -> String {
         golden::step_hash(&self.b.canonical(), &self.b.joints(), self.document.planted)
     }
@@ -1433,6 +1444,30 @@ impl Live {
     /// interface's `query()`, each hit with its body's rank (the u32 ID occurrence rows name it by)
     /// and its shape use, sorted by distance, then ID, then shape use.
     pub fn cast(&self, q: &Query, groups: u32) -> Vec<(u32, u32, Hit)> {
+        if let (Some(slots), Query::Ray { from, dir, max }) = (&self.slots, q) {
+            let n = crate::cast::HITS;
+            if let Some(near) = self.b.nearest_ray((*from, *dir, *max), groups, n, slots) {
+                let f = |v: rapier3d::math::Vector| [v.x, v.y, v.z].map(f64::from);
+                return near
+                    .into_iter()
+                    .map(|m| {
+                        let shape = ShapeRef {
+                            body: self.b.body_of(&m).to_string(),
+                            index: m.index as usize,
+                        };
+                        let (point, normal) = (f(m.point), f(m.normal));
+                        let distance = f64::from(m.distance);
+                        let hit = Hit {
+                            shape,
+                            distance,
+                            point,
+                            normal,
+                        };
+                        (m.rank, m.index, hit)
+                    })
+                    .collect();
+            }
+        }
         let mut out: Vec<(u32, u32, Hit)> = self
             .b
             .query(q, groups)

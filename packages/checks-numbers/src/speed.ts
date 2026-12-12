@@ -75,6 +75,11 @@ export async function checkSpeed(claim: SpeedClaim, sides: { baseline: Side; cha
 
   const duration = target.kind === 'duration';
   const values = duration ? repeats.change : repeats.baseline.map((b, i) => b / repeats.change[i]!);
+  const overflow = values.findIndex((value) => !Number.isFinite(value));
+  if (overflow >= 0) {
+    const reason = `repeat ${overflow + 1} produced an infinite speedup (baseline ${repeats.baseline[overflow]} ms, change ${repeats.change[overflow]} ms)`;
+    return result('uncounted', { outcome: 'INVALID', reasons: [reason], warm });
+  }
   const timing: TimingReport = { outcome: 'counts', reasons: [], warm };
   const { limit } = target;
   if (values.every((v) => duration ? v <= limit : v >= limit)) return result('passed', timing);

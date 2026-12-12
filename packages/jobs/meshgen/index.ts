@@ -112,7 +112,7 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
       size: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 8192 }, minItems: 2, maxItems: 2 },
       alpha: { type: 'boolean', default: true }, key: { enum: ['auto', 'magenta', 'green', 'blue'], default: 'auto' }, reference: REFERENCE, pixel: PIXEL, ...PICTURE,
     }, ['prompt', 'frames', 'size']),
-    inputs: { reference: { ...PNG, many: true } },
+    inputs: { reference: { ...PNG, many: true }, palette: { ...JSON_FILE, many: true } },
     outputs: { 'frame.*': PNG, record: JSON_FILE },
     output_checks: ['generate.record', 'drawing.fringe', 'drawing.reference', 'pixel.grid'],
     checks_when: { 'pixel.grid': 'pixel' },

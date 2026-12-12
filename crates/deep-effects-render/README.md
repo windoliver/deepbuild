@@ -16,7 +16,7 @@ The effects module's render side on the GPU layer (#380): each shipped operator'
 
 ## What it may import
 
-A render crate on the GPU layer: deep-canvas-effects, deep-gpu and deep-scene3d-render through their crate roots, deep-canvas-motion for the motion program a document's composed operators are evaluated with (`src/docops.rs`), deep-canvas-drawn and deep-canvas-marks for a drawn look's fields and mediums (`src/drawn.rs`), plus naga, wgpu, wgpu-profiler, serde_json and image. No GPUI and no app crate.
+A render crate on the GPU layer: deep-canvas, deep-canvas-effects, deep-canvas-scene3d, deep-effects-source, deep-gpu and deep-scene3d-render through their crate roots, deep-canvas-motion for the motion program a document's composed operators are evaluated with (`src/docops.rs`), deep-canvas-drawn and deep-canvas-marks for a drawn look's fields and mediums (`src/drawn.rs`), plus naga, wgpu, wgpu-profiler, serde_json and deep-pixels (named `image`). No GPUI and no app crate.
 
 ## Deviations
 

@@ -37,6 +37,7 @@ pub(super) fn status_draws(
                     origin: point(px(origin[0] as f32), px(origin[1] as f32)),
                     color: hsla(color),
                     runs: Vec::new(),
+                    snap: false,
                 },
             },
             None,

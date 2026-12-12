@@ -1,4 +1,4 @@
-import { PACK, layoutOf, paletteOf } from '../pixel/common.mjs';
+import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf } from '../pixel/common.mjs';
 import { decodePng } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
@@ -29,8 +29,14 @@ function same(img, i, j) {
 }
 const stripOf = (img) => (img.width % img.height === 0 ? { count: img.width / img.height, side: img.height } : { count: 1, side: img.width });
 
-function offPixels(img, palette, count, side, label) {
-  const keys = new Set(paletteOf(palette).map(keyOf));
+function paletteKeys(palette, palettes) {
+  try { return new Set(paletteOf(palette, palettes).map(keyOf)); } catch (e) {
+    if (e instanceof Refused) return e.message;
+    throw e;
+  }
+}
+
+function offPixels(img, keys, count, side, label) {
   const opaque = 255 * img.scale;
   let soft;
   let off;
@@ -92,8 +98,9 @@ function sizeHolds(name, frames, plant) {
   return [`pixel.mixed_size: ${label}'s shortest run of equal pixels, from (${from.join(', ')}) to (${to.join(', ')}), has length ${length}; no frame that holds more than one color has a run under 2 px, not counting runs a frame's edge cuts, and the frames aren't whole blocks, so the art's own pixel is larger than a stored pixel and uneven`];
 }
 
-export function gridHolds(assets, palette, cell) {
-  paletteOf(palette);
+export function gridHolds(assets, palette, cell, palettes = []) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
   const plant = process.env.DEEP_2373_PLANT;
   const sized = (name, frames) => (plant === 'grid_colors_alpha_size_only' ? [] : sizeHolds(name, frames, plant));
   const found = [];
@@ -103,11 +110,12 @@ export function gridHolds(assets, palette, cell) {
     try { img = imageOf(bytes, name); } catch (e) { found.push(`pixel.off_grid: ${name} isn't an image the check reads: ${e.message}`); continue; }
     const { count, side } = frame === undefined ? stripOf(img) : { count: 1, side: img.width };
     const label = (f) => `${name} frame ${frame ?? f + 1}`;
-    if (side % cell || img.height % cell) {
-      const [x, y] = side % cell ? [side - (side % cell), 0] : [0, img.height - (img.height % cell)];
-      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cell} px cells, so its pixel (${x}, ${y}) lies off the grid`);
+    const [cw, ch] = Array.isArray(cell) ? cell : [cell, cell];
+    if (side % cw || img.height % ch) {
+      const [x, y] = side % cw ? [side - (side % cw), 0] : [0, img.height - (img.height % ch)];
+      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cw === ch ? cw : `${cw} × ${ch}`} px cells, so its pixel (${x}, ${y}) lies off the grid`);
     }
-    found.push(...offPixels(img, palette, count, side, label));
+    if (PALETTE_PLANT !== 'grid_id_skips_palette' || !/^[0-9a-f]{64}$/.test(palette)) found.push(...offPixels(img, keys, count, side, label));
     const frames = Array.from({ length: count }, (_, f) => ({ img, x0: f * side, side, label: label(f) }));
     if (frame === undefined) found.push(...sized(name, frames));
     else flipbook.push({ name, frames });
