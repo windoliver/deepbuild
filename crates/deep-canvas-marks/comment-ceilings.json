@@ -61,7 +61,7 @@
   "crates/deep-canvas-marks/src/select.rs": 57,
   "crates/deep-canvas-marks/src/shadow.rs": 112,
   "crates/deep-canvas-marks/src/story.rs": 61,
-  "crates/deep-canvas-marks/src/terrain.rs": 25,
+  "crates/deep-canvas-marks/src/terrain.rs": 16,
   "crates/deep-canvas-marks/src/ticks.rs": 20,
   "crates/deep-canvas-marks/src/turn.rs": 8,
   "crates/deep-canvas-marks/src/vector_field.rs": 121,

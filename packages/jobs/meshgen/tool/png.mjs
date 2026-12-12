@@ -147,14 +147,21 @@ const paeth = (a, b, c) => {
 };
 
 function unfilter(filter, row, prev, bpp, y) {
-  if (filter === 0) return;
-  if (filter > 4) throw Error(`its row ${y} has the filter ${filter}`);
-  for (let x = 0; x < row.length; x++) {
-    const a = x >= bpp ? row[x - bpp] : 0;
-    if (filter === 1) row[x] = (row[x] + a) & 0xff;
-    else if (filter === 2) row[x] = (row[x] + prev[x]) & 0xff;
-    else if (filter === 3) row[x] = (row[x] + ((a + prev[x]) >> 1)) & 0xff;
-    else row[x] = (row[x] + paeth(a, prev[x], x >= bpp ? prev[x - bpp] : 0)) & 0xff;
+  const n = row.length;
+  if (filter === 0 || n === 0) return;
+  if (filter === 1) for (let x = bpp; x < n; x++) row[x] = (row[x] + row[x - bpp]) & 0xff;
+  else if (filter === 2) for (let x = 0; x < n; x++) row[x] = (row[x] + prev[x]) & 0xff;
+  else if (filter === 3) for (let x = 0; x < n; x++) row[x] = (row[x] + (((x >= bpp ? row[x - bpp] : 0) + prev[x]) >> 1)) & 0xff;
+  else if (filter === 4) for (let x = 0; x < n; x++) row[x] = (row[x] + (x >= bpp ? paeth(row[x - bpp], prev[x], prev[x - bpp]) : prev[x])) & 0xff;
+  else throw Error(`its row ${y} has the filter ${filter}`);
+}
+
+function copyRgb(row, channels, out, at, step, w) {
+  for (let x = 0, s = 0; x < w; x++, s += channels, at += step) {
+    out[at] = row[s];
+    out[at + 1] = row[s + 1];
+    out[at + 2] = row[s + 2];
+    out[at + 3] = channels === 4 ? row[s + 3] : 255;
   }
 }
 
@@ -232,6 +239,7 @@ export function decodePng(bytes) {
       unfilter(png.data[at], row, prev, bpp, y);
       at += rowBytes + 1;
       if (colour === 6 && depth === 8 && dx === 1) out.set(row, (y0 + y * dy) * width * 4);
+      else if (depth === 8 && channels >= 3 && !key) copyRgb(row, channels, out, ((y0 + y * dy) * width + x0) * 4, dx * 4, w);
       else for (let x = 0; x < w; x++) put(row, x, ((y0 + y * dy) * width + x0 + x * dx) * 4);
       prev = row;
     }

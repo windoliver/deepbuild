@@ -3,23 +3,30 @@
     {
       "id": "tests/acceptance/195/sprites/ac4-frames.test.ts › AC4 #195.07f1a349 a 4-frame walk's drift and palette › AC4 #195.07f1a349 the 4-frame walk passes sprite.frames and pixel.grid, and the same walk whose third frame drops 3 px fails sprite.frames with sprite.drift naming frame 3",
       "note": "",
-      "reason": "retired by #2373: its walk is built of rectangles 2 px or wider (skin 4 × 3, shirt 6 × 5, boots 2 × 3 with a 2 px gap), so no frame holds a run of equal pixels shorter than 2 px; since #2373 pixel.grid fails such art with pixel.mixed_size, naming walk frame 1 and its run of length 2, and the test fails on that, not on sprite.frames or the palette; #5428 redrafts its criterion with a walk holding a 1 px run",
-      "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "reason": "retired by #2373, whose pixel.mixed_size fails this test's art (no run of equal pixels shorter than 2 px) before what it tests; 195-redraft-2373/ac4-frames.test.ts is AC4's test, redrafted blind in #5428 with art holding a 1 px run",
+      "approval": "#5428 Scope, which redrafts #195 AC4 blind for #2373; the merge of its PR approves it",
+      "redraft": "tests/acceptance/195-redraft-2373/ac4-frames.test.ts"
     },
     {
       "id": "tests/acceptance/195/sprites/ac4-frames.test.ts › AC4 #195.07f1a349 a 4-frame walk's drift and palette › AC4 #195.07f1a349 the walk whose fourth frame's shirt is a color outside the palette fails pixel.grid with pixel.off_palette naming frame 4 and its first pixel off",
       "note": "",
-      "reason": "retired by #2373: its walk is built of rectangles 2 px or wider, so no frame holds a run of equal pixels shorter than 2 px; since #2373 pixel.grid also fails it with pixel.mixed_size naming walk frame 1, and the test, which requires that no failure name frames 1 to 3, fails on that line, not on pixel.off_palette, which still names frame 4 and its first pixel off; #5428 redrafts its criterion with a walk holding a 1 px run",
-      "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "reason": "retired by #2373, whose pixel.mixed_size fails this test's art (no run of equal pixels shorter than 2 px) before what it tests; 195-redraft-2373/ac4-frames.test.ts is AC4's test, redrafted blind in #5428 with art holding a 1 px run",
+      "approval": "#5428 Scope, which redrafts #195 AC4 blind for #2373; the merge of its PR approves it",
+      "redraft": "tests/acceptance/195-redraft-2373/ac4-frames.test.ts"
     },
     {
       "id": "tests/acceptance/195/sprites/ac1-drawing.test.ts › AC1 #195.536be21b a drawing job with pixel snaps every frame to the palette and the grid › AC1 #195.536be21b a drawing with pixel {cell: 16, palette: 16 fixture colors} answers frames of palette colors with alpha 0 or 255 where the provider's third frame has anti-aliased edges, which fail pixel.grid with pixel.soft_alpha at its first soft pixel and are never kept",
       "note": "",
-      "reason": "retired by #2373: the provider's frames are filled discs on transparency, so no frame holds a run of equal pixels shorter than 2 px (the shortest is 3); since #2373 the drawing's pixel.grid output check fails them with pixel.mixed_size naming frame.0 frame 1, and the drawing isn't done, which the test fails on, not on the snap to the palette and alpha; #5428 redrafts its criterion with frames holding a 1 px run",
-      "approval": "#2373, whose scope adds pixel.mixed_size to pixel.grid, failing art with no run of equal pixels shorter than 2 px, and so contradicts this test's fixture; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "reason": "retired by #2373, whose pixel.mixed_size fails this test's art (no run of equal pixels shorter than 2 px) before what it tests; 195-redraft-2373/ac1-drawing.test.ts is AC1's test, redrafted blind in #5428 with art holding a 1 px run",
+      "approval": "#5428 Scope, which redrafts #195 AC1 blind for #2373; the merge of its PR approves it",
+      "redraft": "tests/acceptance/195-redraft-2373/ac1-drawing.test.ts"
+    },
+    {
+      "id": "tests/acceptance/195/jobs/ac3-transitions.test.ts › AC3 #195.7f0820ce tiles.transitions and tiles.coverage › AC3 #195.7f0820ce with corners_and_sides from floor, wall and water it makes the 47 masks for each of the three pairs, each cut from the pair's two bases, and tiles.coverage passes",
+      "note": "",
+      "reason": "The original #195 AC3 square case fixes mask 255 to terrain b and every pixel to base b. #5486 requires terrain a surrounded by b. Both blind redrafts failed on mask 255 at 0dbc7c840a and passed on the change. This case still runs as LISTED. The other three cases run as before.",
+      "approval": "Both independent redrafts agree under the Dogfooding rule. The maintainer reviews this entry at merge under #3850.",
+      "redraft": "tests/acceptance/195-redraft-5486-b/"
     }
   ]
 }

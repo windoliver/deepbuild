@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts its own deep hub run, which needs target's deep-hook, a paseo stand-in with the plugin loaded and deep mcp, runs the repo's done.yaml check through the done gate on the claim and on its merge base, and holds seconds-long windows in which no words may reach the agent", "timed": [], "slow": ["held-words.test.ts"] }

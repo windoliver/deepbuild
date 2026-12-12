@@ -4,7 +4,7 @@
   "profile": "scene",
   "title": "oracle-instanced-override",
   "description": "oracle-instanced-override: an oracle-lane fixture document.",
-  "size": [320,240],
+  "size": [512,512],
   "camera": "cam",
   "transport": {"span":"1s"},
   "requires": {"modules":{"scene3d":"^1"}},

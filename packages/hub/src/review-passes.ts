@@ -8,8 +8,8 @@
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { PostClosePass } from '@deepbuild/checks-review';
 import type { PassRan } from './checks-port.js';
+import type { PostClosePass } from './review-port.js';
 import { globMatches } from './rules.js';
 
 const PAGE = 'review-passes.md';

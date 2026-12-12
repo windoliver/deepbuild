@@ -22,7 +22,7 @@ export const AC = {
 
 export const SLOW = 3_600_000;
 
-export const PACK_NEXT: Pack = { id: 'deepbuild/godot', version: '1.1.0', dir: join(REPO, 'packs', 'godot-1.1.0') };
+export const PACK_NEXT: Pack = { id: 'deepbuild/scene_m', version: '1.1.0', dir: join(REPO, 'packs', 'scene_m-1.1.0') };
 
 export type ShowPlanted = 'range_word_dropped' | 'falloff_one_drawn';
 
@@ -45,7 +45,7 @@ export const writes = (w: Word): string => (w.params[w.word] === undefined ? `${
 export const automatic = (power: number): number => autoRange(power, EV_TODAY);
 
 export function packProblems(): string[] {
-  return existsSync(join(PACK_NEXT.dir, 'pack.json')) ? [] : [`the pack's next minor, ${PACK_NEXT.id}@${PACK_NEXT.version}, has no packs/godot-${PACK_NEXT.version}/pack.json`];
+  return existsSync(join(PACK_NEXT.dir, 'pack.json')) ? [] : [`the pack's next minor, ${PACK_NEXT.id}@${PACK_NEXT.version}, has no packs/scene_m-${PACK_NEXT.version}/pack.json`];
 }
 
 export function copyWithoutCensus(dest: string): string {
@@ -60,7 +60,7 @@ export function copyWithoutCensus(dest: string): string {
 export interface PackSource { source: string; dir: string; installs: boolean }
 
 export const withoutCensus = (dir: string): PackSource =>
-  ({ source: 'the pack without its census', dir: copyWithoutCensus(join(dir, 'godot-1.1.0-no-census')), installs: true });
+  ({ source: 'the pack without its census', dir: copyWithoutCensus(join(dir, 'scene_m-1.1.0-no-census')), installs: true });
 
 export const packSources = (dir: string): PackSource[] =>
   [{ source: 'the pack as shipped', dir: PACK_NEXT.dir, installs: false }, withoutCensus(dir)];

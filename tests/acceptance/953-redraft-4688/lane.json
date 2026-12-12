@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: the logic module's CPU time for one step of 2,000 mods.lib@1 total reads over a 500-node tree, in a release deep-logic built with cargo", "timed": ["step-ceiling.test.ts"] }

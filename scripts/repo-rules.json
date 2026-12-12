@@ -1727,6 +1727,26 @@
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #4454: the facade's `shell` feature, which hands its pictures to deep-shell as frames, only where the window is (#4382)."
+        },
+        "objc2-vision": {
+          "spec": "^0.3",
+          "why": "Issue #1186: hands@1's backend reads each frame with Vision's hand-pose request, 21 joints a hand, on the device; the frame never leaves the backend."
+        },
+        "objc2-av-foundation": {
+          "spec": "^0.3",
+          "why": "Issue #1186: camera.clip's frames through AVAssetReader, decoded to the pixel buffers Vision reads."
+        },
+        "objc2-core-media": {
+          "spec": "^0.3",
+          "why": "Issue #1186: a clip frame's sample buffer and capture time (CMSampleBuffer, CMTime); already in the lockfile."
+        },
+        "objc2-core-video": {
+          "spec": "^0.3",
+          "why": "Issue #1186: the camera frame's pixel buffer Vision reads; already in the lockfile."
+        },
+        "objc2-image-io": {
+          "spec": "^0.3",
+          "why": "Issue #1186: the orientation Vision is told a mirrored camera's frames come in, so it reads every hand as the camera sees it; already in the lockfile through objc2-vision."
         }
       }
     },
@@ -1859,6 +1879,10 @@
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
           "why": "Issue #377: the GPU layer the binary drives."
+        },
+        "deep-oracle": {
+          "spec": "* path=../deep-oracle",
+          "why": "Issue #460: the goldens compute FLIP through the one function the oracle lanes use."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -2028,6 +2052,30 @@
         }
       }
     },
+    "crates/deep-oracle/Cargo.toml": {
+      "dependencies": {
+        "deep-gpu": {
+          "spec": "* path=../deep-gpu",
+          "why": "Issue #460: the blank guard the oracle lane runs first, the same one the GPU layer runs."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #460: FLIP's reference pair read from PNGs and the ask's pictures written as PNGs, through the workspace's one picture facade."
+        },
+        "nv-flip": {
+          "spec": "^0.1.2",
+          "why": "Issue #460: FLIP, the one function the GPU goldens and the oracle lanes compute it through; it builds FLIP's own C++ at a pinned commit, so our mean is the one FLIP's own test expects."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #460: the CLI's requests and replies, and the oracle's frame files."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #460: FLIP's reference pair checked against its pinned SHA-256 before the oracle trusts it; the version the workspace pins."
+        }
+      }
+    },
     "crates/deep-canvas-scene3d/Cargo.toml": {
       "dependencies": {
         "deep-canvas-marks": {
@@ -2066,9 +2114,9 @@
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
         },
-        "png": {
-          "spec": "^0.18",
-          "why": "Issue #969: a terrain plate's 16-bit greyscale heightmap, decoded once per hash; already in the lockfile."
+        "zune-inflate": {
+          "spec": "=0.2.54",
+          "why": "Issue #969: inflates a terrain plate's 16-bit greyscale PNG heightmap; already in the workspace tree through exr, and listed in lint/canvas/crates.json."
         }
       },
       "dev-dependencies": {
@@ -2868,15 +2916,11 @@
         },
         "serde": {
           "spec": "^1",
-          "why": "Issue #4379: the Serialize and Deserialize bounds the checkpoint frame encodes and decodes through. Already in the workspace tree."
+          "why": "Issue #4039: a filtered rollback checkpoint walks the world through its own serde Serializer, writing bincode's bytes split per body, collider and contact, so it keeps only what a match step changed. Already in the workspace tree."
         },
         "deep-physics-vbd": {
           "spec": "* path=../deep-physics-vbd",
           "why": "Issue #4379: soft@1's solver, vertex block descent over flat particle arrays, behind this backend; Rapier keeps rigid bodies and joints."
-        },
-        "serde": {
-          "spec": "^1",
-          "why": "Issue #4039: a filtered rollback checkpoint walks the world through its own serde Serializer, writing bincode's bytes split per body, collider and contact, so it keeps only what a match step changed. Already in the workspace tree."
         },
         "serde_json": {
           "spec": "^1",
@@ -3089,6 +3133,10 @@
         "deep-canvas-physics": {
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -4070,6 +4118,18 @@
         }
       }
     },
+    "tests/acceptance/900-redraft-4688/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #900's #4688 redraft: the acceptance probe runs the marks crate's match through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #900's #4688 redraft: the probe prints what it saw as JSON with preserve_order and float_roundtrip; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2659/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas-motion": {
@@ -4587,6 +4647,22 @@
         "unicode-math-class": {
           "spec": "^0.1",
           "why": "Issue #4378: each character's Unicode math class, which sets the spacing and limits between atoms."
+        }
+      }
+    },
+    "tests/acceptance/3236-redraft-4688/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #3236 (blind redraft, #4688): the acceptance probe reads a mark set through the canvas core's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #3236 (blind redraft, #4688): the probe times the marks module's value and frame, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #3236 (blind redraft, #4688): the probe prints its report as one JSON line, with the canvas core's own serde_json and its features; already in the tree, test-only."
         }
       }
     },

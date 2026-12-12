@@ -3,6 +3,9 @@
 // with the token given; a forge that doesn't answer within the receipt's budget leaves the state unknown, never a guess.
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { forgeFetch } from '@deepbuild/github';
+import { closingIssues, type Pr } from './pr-links.js';
+
+export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 
 type Obj = Record<string, unknown>;
 /** How long one receipt may spend on the forge in all, in ms. */
@@ -12,93 +15,7 @@ const latestMerged = (merged: Obj[]): Obj[] => [...merged].sort((a, b) => Date.p
 const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typeof user.login === 'string' && user.login !== author && user.type !== 'Bot' && !user.login.endsWith('[bot]');
 
 type PrState = 'open' | 'checks running' | 'merged' | 'released';
-interface Pr { owner: string; repo: string; number: number }
-/** The parts of a pull request's web URL, or undefined when it isn't one. */
-export function parsePrUrl(url: string): Pr | undefined {
-  const m = /^https:\/\/[^/]+\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/.exec(url);
-  return m ? { owner: m[1]!, repo: m[2]!, number: Number(m[3]) } : undefined;
-}
-/** The first pull request URL in a text, such as `gh pr create`'s output. */
-export function prUrlIn(text: string): string | undefined {
-  return /https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+/.exec(text)?.[0];
-}
-/**
- * Whether a shell command is one `gh pr create` invocation and nothing else: its quoted strings and a heredoc
- * body (`--body "$(cat <<'TAG' … TAG)"`, or `--body-file - <<'TAG' … TAG`) may hold anything, bar an unescaped `$`,
- * backtick or line-end `\` in an unquoted one (`<<TAG`); outside them no `;`, `&`, `|`, backtick, newline,
- * parenthesis or `$(` joins a second command, so an echoed URL never passes for the one gh printed. Read left to right
- * as the shell does: a quote inside the other kind never hides an operator; a heredoc ends at its terminator line alone.
- */
-export const isPrCreate = (command: string): boolean => isPrCommand(command, 'create');
-/** Whether a shell command is one `gh pr edit` invocation and nothing else, read as `gh pr create` is (#87). */
-export const isPrEdit = (command: string): boolean => isPrCommand(command, 'edit');
-function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
-  const cmd = command.trimEnd();
-  if (!new RegExp(`^\\s*gh\\s+pr\\s+${verb}\\b`).test(cmd)) return false;
-  const HEREDOC = /^<<(-?)[ \t]*(["']?)(\w+)\2(?=[ \t\n;&|<>()]|$)/;
-  const EXPANDS = /(?:^|[^\\])(?:\\\\)*(?:[$`]|\\\n)/;
-  // The end of a heredoc body that starts after the newline at `from`: the index past its terminator line.
-  const bodyEnd = (from: number, tag: string, dash: boolean, quoted: boolean): number | undefined => {
-    for (let at = from + 1; at <= cmd.length;) {
-      const nl = cmd.indexOf('\n', at);
-      const line = cmd.slice(at, nl < 0 ? cmd.length : nl);
-      const bare = dash ? line.replace(/^\t+/, '') : line;
-      if (bare.startsWith(tag) && /^[ \t]*\)/.test(bare.slice(tag.length))) return undefined;
-      if (bare === tag) return quoted || !EXPANDS.test(cmd.slice(from + 1, at)) ? (nl < 0 ? cmd.length : nl + 1) : undefined;
-      if (nl < 0) return undefined;
-      at = nl + 1;
-    }
-    return undefined;
-  };
-  let quote: '"' | "'" | undefined;
-  let pending: { tag: string; dash: boolean; quoted: boolean } | undefined;
-  for (let i = 0; i < cmd.length; i++) {
-    const c = cmd[i]!;
-    if (quote === "'") { if (c === "'") quote = undefined; continue; }
-    if (c === '\\') { i++; continue; }
-    if (c === '`') return false;
-    if (c === '$' && cmd[i + 1] === '(') {
-      // Only `$(cat <<TAG … TAG)` may run inside the command: the body ends at its terminator, then `)` must follow.
-      const m = /^\$\([ \t]*cat[ \t]+<<(-?)[ \t]*(["']?)(\w+)\2[ \t]*\n/.exec(cmd.slice(i));
-      if (!m) return false;
-      const end = bodyEnd(i + m[0].length - 1, m[3]!, m[1] === '-', m[2] !== '');
-      if (end === undefined) return false;
-      const close = /^[ \t]*\)/.exec(cmd.slice(end));
-      if (!close) return false;
-      i = end + close[0].length - 1;
-      continue;
-    }
-    if (quote === '"') { if (c === '"') quote = undefined; continue; }
-    if (c === '"' || c === "'") quote = c;
-    else if (c === '#' && /\s/.test(cmd[i - 1]!)) return false;
-    else if (c === '$' && cmd[i + 1] === "'") return false;
-    else if (c === '<' && cmd[i + 1] === '<') {
-      const m = HEREDOC.exec(cmd.slice(i));
-      if (!m || pending) return false;
-      pending = { tag: m[3]!, dash: m[1] === '-', quoted: m[2] !== '' };
-      i += m[0].length - 1;
-    } else if (c === '\n') {
-      // A bare heredoc's body runs to its terminator, and the command ends there: a line after it is another command.
-      if (!pending) return false;
-      const end = bodyEnd(i, pending.tag, pending.dash, pending.quoted);
-      if (end === undefined || end < cmd.length) return false;
-      pending = undefined;
-      i = end - 1;
-    } else if (c === '&' && (cmd[i - 1] === '>' || cmd[i - 1] === '<' || cmd[i + 1] === '>')) continue; // a redirect (`2>&1`, `&>`)
-    else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') return false;
-  }
-  return quote === undefined && pending === undefined;
-}
-/** Each issue a body closes, bare or qualified by this repo, after GitHub's close, fix or resolve keywords. */
-export function closingIssues(body: string, repo?: string): number[] {
-  return [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)\b/gi)]
-    .filter((m) => !m[1] || m[1].toLowerCase() === repo?.toLowerCase()).map((m) => Number(m[2]));
-}
 const closes = (body: string): number | undefined => closingIssues(body)[0];
-/** The issue a `gh pr create` or `gh pr edit` command's body says it closes, by `Closes #n` in the command's text (#322); undefined when it says none. */
-export const closesIssue = (command: string): number | undefined => closes(command);
-/** The issue a `gh pr create` or `gh pr edit` command's body says it is part of, by `Part of #n` (#82); undefined when it says none. */
-export const partOfIssue = (command: string): number | undefined => { const m = /\bpart of:?\s+#(\d+)/i.exec(command); return m ? Number(m[1]) : undefined; };
 /** An issue's epic, `**Epic:** #n` in its body. */
 const epicOf = (body: string): number | undefined => { const m = /\*\*Epic:\*\*\s*#(\d+)/.exec(body); return m ? Number(m[1]) : undefined; };
 /** The issues an issue depends on: the `#n` items under its `### Depends on` heading. */

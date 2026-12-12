@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times sandboxed and unsandboxed checks through the supervisor against 300 ms per check, judged with each run's idle cores; another file's work on the machine would move both", "timed": ["budgets.test.ts"] }

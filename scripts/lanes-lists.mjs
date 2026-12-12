@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { map4688Opening, map4688RestKeepingRead, map4688Singles } from './lanes-4688.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -1258,6 +1259,7 @@ redrafted['tests/acceptance/3421/recorded.test.ts'] = 'tests/acceptance/3421-red
 byHand.push('tests/acceptance/3421/recorded.test.ts');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
+const before4688 = map4688Opening(redrafted, byHand);
 const redrafted4688 = [
   ['tests/acceptance/29/timing.test.ts', 'tests/acceptance/29-redraft-4688/'],
   ...['drain', 'grants', 'line', 'turns', 'wait'].map((name) => [`tests/acceptance/3934/${name}.test.mjs`, 'tests/acceptance/3934-redraft-4688/']),
@@ -1270,6 +1272,7 @@ byHand.push(...redrafted4688.map(([path]) => path));
 redrafted['tests/acceptance/238/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
 redrafted['tests/acceptance/238-redraft-4663-b/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
 byHand.push('tests/acceptance/238/budgets.test.ts', 'tests/acceptance/238-redraft-4663-b/budgets.test.ts');
+map4688Singles(redrafted, byHand);
 redrafted['tests/acceptance/1015-redraft-4644a/budgets.test.ts'] = 'tests/acceptance/1015-redraft-4609/';
 redrafted['tests/acceptance/1015-redraft-4644a/helpers.ts'] = 'tests/acceptance/1015-redraft-4609/';
 byHand.push('tests/acceptance/1015-redraft-4644a/budgets.test.ts');
@@ -1341,8 +1344,12 @@ redrafted['tests/acceptance/1434/ac7-budgets.live.test.ts'] = 'tests/acceptance/
 redrafted['tests/acceptance/1434/helpers.ts'] = 'tests/acceptance/1434-redraft-4688/';
 redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/acceptance/4395-redraft-4609/';
 byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
+redrafted['tests/acceptance/1434/ac6-idle.live.test.ts'] = 'tests/acceptance/1434-redraft-4688/';
+redrafted['tests/acceptance/1434/ac7-budgets.live.test.ts'] = 'tests/acceptance/1434-redraft-4688/';
+redrafted['tests/acceptance/1434/helpers.ts'] = 'tests/acceptance/1434-redraft-4688/';
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
+map4688RestKeepingRead(redrafted, byHand, before4688);
 redrafted['tests/acceptance/1578/card.test.ts'] = 'tests/acceptance/1578-redraft-card-1/';
 byHand.push('tests/acceptance/1578/card.test.ts');
 redrafted['tests/acceptance/4236/ac6-budgets.test.ts'] = 'tests/acceptance/4236-redraft-ac6/';
@@ -1390,6 +1397,8 @@ redrafted['tests/acceptance/4037/ac2-step-and-non-manifold.test.ts'] = 'tests/ac
 byHand.push('tests/acceptance/4037/ac2-step-and-non-manifold.test.ts');
 redrafted['tests/acceptance/1870/panel-placeholder.test.ts'] = 'tests/acceptance/1870-redraft-ac3a/';
 byHand.push('tests/acceptance/1870/panel-placeholder.test.ts');
+redrafted['tests/acceptance/1870/clean-hash.test.ts'] = 'tests/acceptance/1870-redraft-ac5a/';
+byHand.push('tests/acceptance/1870/clean-hash.test.ts');
 const redrafted3227 = [...['ask', 'findings', 'idview', 'review', 'session', 'shots', 'stable'].map((name) => [`tests/acceptance/456/${name}.test.ts`, 'tests/acceptance/456-redraft-3227/']), ['tests/acceptance/457/ac9-budgets.test.ts', 'tests/acceptance/457-redraft-3227/']];
 Object.assign(redrafted, Object.fromEntries(redrafted3227));
 byHand.push(...redrafted3227.map(([path]) => path));

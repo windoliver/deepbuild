@@ -1,6 +1,8 @@
 # Local package dependencies on 11 December 2026
 
-[Follow a run from the hook to evidence retention](package-story-memory-2026-12-11.md). This directory lists the direct edges declared at `4079e867ac`, dependencies first. Select a name to open its manifest. A dash means no edge of that kind. Cross-process calls and installed extensions have separate entry points. Development dependencies are excluded.
+Follow a run from the [hook to evidence retention](package-story-memory-2026-12-11.md), trace [CPU work across a session](package-story-cpu-2026-12-11.md), follow [a frame from the GPU to the encoder](package-story-gpu-2026-12-11.md) or see [how long it takes to find a message](package-story-latency-2026-12-11.md).
+
+This directory lists the direct edges declared at `654f38c25e`, dependencies first. Select a name to open its manifest. A dash means no edge of that kind. Cross-process calls and installed extensions have separate entry points. Development dependencies are excluded. The memory readings remain those taken at `4079e867ac`.
 
 ## npm workspaces
 
@@ -91,8 +93,9 @@ The host reads each manifest separately. Its [decision kinds fixture](../package
 | [jobs/face-track](../packages/jobs/face-track/deepbuild.json) | deepbuild/face-track | 1 | — | 1 | — |
 | [jobs/foley](../packages/jobs/foley/deepbuild.json) | deepbuild/foley-render | 1 | 1 | 1 | — |
 | [jobs/import](../packages/jobs/import/deepbuild.json) | deepbuild/import | 1 | 10 | 9 | — |
-| [jobs/meshgen](../packages/jobs/meshgen/deepbuild.json) | deepbuild/meshgen | 5 | 5 | 13 | — |
+| [jobs/meshgen](../packages/jobs/meshgen/deepbuild.json) | deepbuild/meshgen | 5 | 5 | 14 | — |
 | [jobs/score](../packages/jobs/score/deepbuild.json) | deepbuild/score | 1 | 1 | 1 | — |
+| [jobs/soundgen](../packages/jobs/soundgen/deepbuild.json) | deepbuild/soundgen | 2 | — | 3 | — |
 | [jobs/speech](../packages/jobs/speech/deepbuild.json) | deepbuild/speech | 2 | 5 | 2 | — |
 | [jobs/typeset](../packages/jobs/typeset/deepbuild.json) | deepbuild/typeset | 1 | 1 | 3 | — |
 | [jobs/unwrap](../packages/jobs/unwrap/deepbuild.json) | deepbuild/unwrap | 1 | 2 | 2 | — |
@@ -101,7 +104,7 @@ The host reads each manifest separately. Its [decision kinds fixture](../package
 
 ## Rust crates
 
-Names omit `deep-`. These are direct paths across all target and feature tables, including optional edges. For example, the player can link the GPU crates and pixels can link shell. A given build may omit those dependencies. The root workspace lists 75 crates. The other two are [fonts](../crates/deep-fonts/README.md), excluded from the workspace, and [typeset](../crates/deep-typeset/Cargo.toml), with its own workspace.
+Names omit `deep-`. These are direct paths across all target and feature tables, including optional edges. For example, the player can link the GPU crates and pixels can link shell. A given build may omit those dependencies. The root workspace lists 76 crates. The other two are [fonts](../crates/deep-fonts/README.md), excluded from the workspace, and [typeset](../crates/deep-typeset/Cargo.toml), with its own workspace.
 
 | Package | Direct dependencies | Used by |
 | --- | --- | --- |
@@ -136,7 +139,7 @@ Names omit `deep-`. These are direct paths across all target and feature tables,
 | [threads](../crates/deep-threads/Cargo.toml) | canvas | app, show |
 | [typeset](../crates/deep-typeset/Cargo.toml) | math-layout | — |
 | [canvas-test-modules](../crates/deep-canvas-test-modules/Cargo.toml) | canvas, canvas-sandbox | gpu-layer, show |
-| [gpu](../crates/deep-gpu/Cargo.toml) | canvas, canvas-seams | app, effects-render, gpu-layer, groups-render, marks-render, player, replica, scene3d-render, shell, show |
+| [gpu](../crates/deep-gpu/Cargo.toml) | canvas, canvas-seams | app, effects-render, gpu-layer, groups-render, marks-render, oracle, player, replica, scene3d-render, shell, show |
 | [graph](../crates/deep-graph/Cargo.toml) | canvas-graph | — |
 | [relay](../crates/deep-relay/Cargo.toml) | canvas-seams | net, player, show |
 | [sandbox-wasmtime](../crates/deep-sandbox-wasmtime/Cargo.toml) | canvas-sandbox | logic, show |
@@ -159,7 +162,7 @@ Names omit `deep-`. These are direct paths across all target and feature tables,
 | [canvas-scene3d](../crates/deep-canvas-scene3d/Cargo.toml) | canvas, canvas-drawn, canvas-marks, canvas-motion, hdr, text | app, canvas-effects, canvas-loop, effects-render, gpu-layer, groups-render, physics-rapier, play, player, replica, scene3d-render, shading-job, show |
 | [lottie](../crates/deep-lottie/Cargo.toml) | canvas, canvas-marks, canvas-motion, text | — |
 | [motion](../crates/deep-motion/Cargo.toml) | canvas, canvas-marks, canvas-motion, fonts, text | — |
-| [pixels](../crates/deep-pixels/Cargo.toml) | shell | app, codecs, effects-render, gpu-layer, groups-render, images, marks-render, replica, show |
+| [pixels](../crates/deep-pixels/Cargo.toml) | shell | app, codecs, effects-render, gpu-layer, groups-render, images, marks-render, oracle, replica, show |
 | [canvas-effects](../crates/deep-canvas-effects/Cargo.toml) | canvas, canvas-scene3d | app, bake, effects-render, effects-source, gpu-layer, groups-render, player, scene3d-render, show |
 | [canvas-loop](../crates/deep-canvas-loop/Cargo.toml) | canvas, canvas-motion, canvas-scene3d | player, shading-job, show |
 | [codecs](../crates/deep-codecs/Cargo.toml) | canvas, canvas-cells, catalog, hdr, pixels | gpu-layer, marks-render, player, player-sound, show |
@@ -169,6 +172,7 @@ Names omit `deep-`. These are direct paths across all target and feature tables,
 | [bake](../crates/deep-bake/Cargo.toml) | canvas-effects | — |
 | [effects-source](../crates/deep-effects-source/Cargo.toml) | canvas-effects | effects-render, gpu-layer, show |
 | [marks-raster](../crates/deep-marks-raster/Cargo.toml) | canvas-marks, canvas-motion, images, marks-vello, text | play, player, replica, show |
+| [oracle](../crates/deep-oracle/Cargo.toml) | gpu, pixels | gpu-layer |
 | [player-sound](../crates/deep-player-sound/Cargo.toml) | canvas-media, codecs | — |
 | [scene3d-render](../crates/deep-scene3d-render/Cargo.toml) | canvas, canvas-effects, canvas-marks, canvas-scene3d, fonts, gpu, hdr | app, effects-render, gpu-layer, groups-render, player, show |
 | [shading-job](../crates/deep-shading-job/Cargo.toml) | canvas, canvas-loop, canvas-scene3d | — |
@@ -180,5 +184,5 @@ Names omit `deep-`. These are direct paths across all target and feature tables,
 | [marks-render](../crates/deep-marks-render/Cargo.toml) | canvas, canvas-graph, canvas-marks, canvas-media, canvas-motion, canvas-seams, canvas-vector, codecs, fonts, gpu, images, marks-vello, pixels, replica, shell, text | gpu-layer, groups-render |
 | [text-render](../crates/deep-text-render/Cargo.toml) | fonts, replica, shell, text | — |
 | [groups-render](../crates/deep-groups-render/Cargo.toml) | canvas, canvas-drawn, canvas-effects, canvas-marks, canvas-scene3d, effects-render, gpu, marks-render, pixels, scene3d-render | gpu-layer, show |
-| [gpu-layer](../crates/deep-gpu-layer/Cargo.toml) | app, canvas, canvas-drawn, canvas-effects, canvas-graph, canvas-input, canvas-marks, canvas-media, canvas-motion, canvas-physics, canvas-record, canvas-scene3d, canvas-seams, canvas-sheet, canvas-test-modules, canvas-vector, codecs, effects-render, effects-source, fonts, gpu, groups-render, logic, marks-render, physics-rapier, pixels, scene3d-render, shell, text | — |
+| [gpu-layer](../crates/deep-gpu-layer/Cargo.toml) | app, canvas, canvas-drawn, canvas-effects, canvas-graph, canvas-input, canvas-marks, canvas-media, canvas-motion, canvas-physics, canvas-record, canvas-scene3d, canvas-seams, canvas-sheet, canvas-test-modules, canvas-vector, codecs, effects-render, effects-source, fonts, gpu, groups-render, logic, marks-render, oracle, physics-rapier, pixels, scene3d-render, shell, text | — |
 | [show](../crates/deep-show/Cargo.toml) | canvas, canvas-cells, canvas-effects, canvas-export, canvas-graph, canvas-input, canvas-loop, canvas-marks, canvas-media, canvas-motion, canvas-physics, canvas-popup, canvas-record, canvas-sandbox, canvas-scene3d, canvas-seams, canvas-sheet, canvas-test-modules, canvas-vector, codecs, cpu-time, dieline-reader, effects-render, effects-source, fonts, gpu, groups-render, images, local-socket, logic, lottie-reader, marks-raster, marks-vello, net, physics-rapier, pixels, play, pptx-reader, relay, replica, sandbox-wasmtime, scene3d-render, shell, text, threads | — |

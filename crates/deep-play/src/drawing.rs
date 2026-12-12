@@ -749,6 +749,7 @@ pub fn drawing_of(
         status,
         size: [side(0), side(1)],
         camera: camera_at(sched, session, program_of, doc),
+        evaluated: program_of(sched, session).map(|p| (p, session.t())),
     })
 }
 

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs builds the release deep-physics here and at the merge base (in its own export and target), times the 10 s audit of the 280-particle banner and of a 200-box world with no soft body as this build over the merge base, alternated, one warm-up and five runs, judged by judgeLimit on each run's idle cores", "timed": ["budget.test.mjs"] }
