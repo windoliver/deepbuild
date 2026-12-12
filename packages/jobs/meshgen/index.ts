@@ -64,6 +64,12 @@ const MOTION = {
   required: ['action', 'duration'],
   additionalProperties: false,
 };
+const SHOT = {
+  type: 'object',
+  properties: { action: { type: 'string', maxLength: 400 }, loop: { type: 'boolean', default: false }, duration: { type: 'number', exclusiveMinimum: 0, default: 6 } },
+  required: ['action'],
+  additionalProperties: false,
+};
 const REFERENCE = {
   type: 'object',
   properties: { area: { type: 'array', items: { type: 'number', exclusiveMinimum: 0 }, minItems: 2, maxItems: 2, default: [0.75, 1.33] }, colour: { type: 'number', exclusiveMinimum: 0, default: 0.08 } },
@@ -82,7 +88,7 @@ const GLB = { media: 'model/gltf-binary' };
 const PNG = { media: 'image/png' };
 const JSON_FILE = { media: 'application/json' };
 
-const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string }>; output_checks: string[]; checks_when?: Record<string, string>; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean }> = {
+const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string | string[] }>; output_checks: string[]; checks_when?: Record<string, string>; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean }> = {
   mesh: {
     params: object({ prompt: PROMPT, targets: TARGETS, candidates: { type: 'integer', minimum: 1, maximum: 1, default: 1 } }, ['prompt']),
     inputs: { image: { ...PNG, many: true } },
@@ -119,10 +125,10 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
     params: object({
       prompt: PROMPT, frames: { type: 'integer', minimum: 1, maximum: 65535 },
       size: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 8192 }, minItems: 2, maxItems: 2 },
-      alpha: { type: 'boolean', default: true }, key: { enum: ['auto', 'magenta', 'green', 'blue'], default: 'auto' }, reference: REFERENCE, pixel: PIXEL, edit: SPRITE_EDIT, ...PICTURE,
+      alpha: { type: 'boolean', default: true }, key: { enum: ['auto', 'magenta', 'green', 'blue'], default: 'auto' }, reference: REFERENCE, pixel: PIXEL, edit: SPRITE_EDIT, motion: SHOT, ...PICTURE,
     }, ['prompt', 'frames', 'size']),
     inputs: { reference: { ...PNG, many: true }, palette: { ...JSON_FILE, many: true } },
-    outputs: { 'frame.*': PNG, record: JSON_FILE, request: { ...PNG, when: 'edit' }, region: { ...PNG, when: 'edit' } },
+    outputs: { 'frame.*': PNG, record: JSON_FILE, request: { ...PNG, when: ['edit', 'motion'] }, region: { ...PNG, when: 'edit' }, clip: { media: 'video/mp4', when: 'motion' } },
     output_checks: ['generate.record', 'drawing.fringe', 'drawing.reference', 'pixel.grid'],
     checks_when: { 'pixel.grid': 'pixel' },
     input_checks: ['drawing.key', 'drawing.edit'],
@@ -228,7 +234,7 @@ export default async function (deep: any): Promise<void> {
     const [ref] = listOf(spec.job?.inputs?.reference);
     if (!ref || params.edit) return passed();
     const frames = Object.keys(spec.outputs ?? {}).filter((n) => n.startsWith('frame.')).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6))).map((n) => bytesOf(spec.outputs![n]));
-    return reference(frames, ref, params.reference ?? {});
+    return reference(frames, ref, params.motion ? { ...params.reference, area: [0, Infinity] } : params.reference ?? {});
   }));
   for (const [kind, k] of Object.entries(KINDS)) {
     await deep.registerJob(kind, {
@@ -248,7 +254,7 @@ export default async function (deep: any): Promise<void> {
     const terms = { ...(d.terms.regions && { regions: d.terms.regions }), ...(d.terms.use && { use: d.terms.use }) };
     await deep.registerJobTool(kind, {
       tool, params: KINDS[kind]!.params, run: { dir: '.', entry: `tool/${kind}.mjs` },
-      cost: { usd: Math.round(d.credits[kind]! * d.credit_usd * 1e6) / 1e6 }, license: d.license, timeout_s: 900,
+      cost: { usd: Math.round(d.credits[kind]! * d.credit_usd * 1e6) / 1e6 }, license: d.license, timeout_s: 900, ...(kind === 'drawing' && { decodes: true }),
       ...(Object.keys(terms).length && { terms }),
       qualification: { same_bytes: false },
     });
