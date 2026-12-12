@@ -461,11 +461,11 @@ fn a_pack_pin_patch_restarts_whole() {
     std::fs::create_dir_all(&state).expect("the state folder");
     let extra = json!({"state": state});
     let mut document = board();
-    document["packs"] = json!(["deepbuild/godot@1.0.0"]);
+    document["packs"] = json!(["deepbuild/scene_m@1.0.0"]);
     let pin = you(
         1,
         0,
-        json!([{"op": "set", "id": "godot", "path": "packs/godot", "value": "deepbuild/godot@1.1.0"}]),
+        json!([{"op": "set", "id": "scene_m", "path": "packs/scene_m", "value": "deepbuild/scene_m@1.1.0"}]),
     );
     let revisions = json!({"call": "revisions", "doc": DOC});
     let before = run_on(document.clone(), vec![pin, revisions], extra.clone());
@@ -478,7 +478,7 @@ fn a_pack_pin_patch_restarts_whole() {
     assert_eq!(after[0]["hash"], hash, "{}", after[0]);
     assert_eq!(
         after[0]["document"]["packs"],
-        json!(["deepbuild/godot@1.1.0"]),
+        json!(["deepbuild/scene_m@1.1.0"]),
         "{}",
         after[0]
     );
