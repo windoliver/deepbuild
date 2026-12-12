@@ -3,7 +3,7 @@
 //! manifest as the store reads it, and reachable only through the scenario's `planted`. #2054's
 //! twins rewrite the light recipes of a familiar-names pack that take a range and a falloff word.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// The pack the twins rewrite.
 const FAMILIAR: &str = "deepbuild/familiar";
@@ -21,6 +21,23 @@ pub const PLANTED: &[&str] = &[
     RANGE_AS_RADIUS,
     SPOT_INNER_SHRUNK,
     SPOT_POWER_RAW_OUTER,
+    "optics_fov_across_fitted_side",
+    "optics_shift_y_by_height",
+    "optics_shift_sign_reversed",
+    "optics_rolled_shift_drawn",
+    CAMERA_TWINS[0],
+    CAMERA_TWINS[1],
+    CAMERA_TWINS[2],
+    CAMERA_TWINS[3],
+];
+
+const SCENE_M: &str = "deepbuild/scene_m";
+const CAMERA: &str = "scene_m.camera_3d";
+const CAMERA_TWINS: [&str; 4] = [
+    "camera_fov_across_wider",
+    "camera_position_dropped",
+    "camera_planes_auto",
+    "camera_offset_dropped",
 ];
 
 const LIGHTS_CM: &str = "deepbuild/lights_cm";
@@ -37,7 +54,20 @@ const RANGE_AS_RADIUS: &str = "attenuation_radius_in_source_radius";
 /// `manifest` (pack `id`, its recipes inlined) rewritten as the twin `planted` names, when it is
 /// familiar@1's: each recipe's lets of those names given the wrong program's expressions.
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
-    if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
+    if CAMERA_TWINS.contains(&planted) {
+        if id == SCENE_M {
+            camera_twin(planted, manifest);
+        }
+        return;
+    }
+    if [
+        RANGE_DROPPED,
+        FALLOFF_DRAWN,
+        RANGE_AS_METRES,
+        RANGE_AS_RADIUS,
+    ]
+    .contains(&planted)
+    {
         return light_twin(planted, manifest);
     }
     if planted == SPOT_INNER_SHRUNK || planted == SPOT_POWER_RAW_OUTER {
@@ -45,6 +75,9 @@ pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
             spot_cone_twin(planted, manifest);
         }
         return;
+    }
+    if planted.starts_with("optics_") {
+        return optics_twin(planted, id, manifest);
     }
     if id != FAMILIAR {
         return;
@@ -172,6 +205,73 @@ fn spot_cone_twin(planted: &str, manifest: &mut Value) {
                 .unwrap_or("")
                 .replace("rad(outer)", "rad(OuterConeAngle)");
             *lm = Value::String(raw);
+        }
+    }
+}
+
+fn optics_twin(planted: &str, id: &str, manifest: &mut Value) {
+    if id != "deepbuild/optics" || manifest["version"] != "1.1.0" {
+        return;
+    }
+    let lets: &[(&str, &str)] = match planted {
+        "optics_fov_across_fitted_side" => &[("wide", "deg(across)")],
+        "optics_shift_y_by_height" => &[("shift_down", "shift_y")],
+        "optics_shift_sign_reversed" => &[
+            ("shift_right", "fits_width ? shift_x : shift_x / aspect"),
+            ("shift_down", "-(fits_width ? shift_y * aspect : shift_y)"),
+        ],
+        _ => &[("rotation_euler", "rotation_euler")],
+    };
+    let Some(map) = manifest
+        .pointer_mut("/recipes/optics.camera@1/let")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for (name, expr) in lets {
+        map.insert((*name).to_string(), Value::String((*expr).to_string()));
+    }
+}
+
+fn camera_twin(planted: &str, manifest: &mut Value) {
+    let opened: &[&str] = match planted {
+        "camera_fov_across_wider" => &["keep_aspect"],
+        "camera_position_dropped" => &["position"],
+        "camera_planes_auto" => &["near", "far"],
+        _ => &[],
+    };
+    let rows = manifest
+        .pointer_mut("/census/params")
+        .and_then(Value::as_array_mut);
+    for row in rows.into_iter().flatten() {
+        let param = row["param"].as_str().unwrap_or_default().to_string();
+        if row["name"] == "Camera3D" && opened.contains(&param.as_str()) {
+            *row = json!({"name": "Camera3D", "param": param, "state": "open"});
+        }
+    }
+    let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for recipe in recipes.values_mut().filter(|r| r["id"] == CAMERA) {
+        match planted {
+            "camera_fov_across_wider" => recipe["let"]["wide"] = json!("fov"),
+            "camera_position_dropped" => {
+                let params = &mut recipe["steps"]["camera"]["params"];
+                params["position"] = json!([0, 0, 0]);
+                params["target"] = json!([0, 0, -1]);
+            }
+            "camera_planes_auto" => {
+                if let Some(params) = recipe["steps"]["camera"]["params"].as_object_mut() {
+                    params.remove("near");
+                    params.remove("far");
+                }
+            }
+            _ => {
+                if let Some(input) = recipe["inputs"]["h_offset"].as_object_mut() {
+                    input.remove("min");
+                    input.remove("max");
+                }
+            }
         }
     }
 }
