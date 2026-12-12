@@ -78,6 +78,7 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
+    'tests/acceptance/5369-gaps/', 'tests/acceptance/55-redraft-gate-a/',
     'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
     'tests/acceptance/1425-redraft-4375/', 'tests/acceptance/337-redraft-4375/', 'tests/acceptance/338-redraft-4375/', 'tests/acceptance/2386/', 'tests/acceptance/2086-redraft-2047/', 'tests/acceptance/172-redraft-ac4/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/192/packs-redraft-2892/', 'tests/acceptance/2386-redraft-ac6-hashes/', 'tests/acceptance/1456-redraft-ac2-ac4/', 'tests/acceptance/323-redraft-2171/', 'tests/acceptance/2896/',
     'tests/acceptance/2700/heap.test.mjs', 'tests/acceptance/2700/equal.test.mjs', 'tests/acceptance/2700/data-row.test.mjs', 'tests/acceptance/2700/as-given.test.mjs', 'tests/acceptance/2700/reached.test.mjs',
