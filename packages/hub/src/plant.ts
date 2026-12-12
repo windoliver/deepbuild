@@ -403,7 +403,8 @@ export type Plant =
   | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
   | 'deep-show-rasterizes-each-drawn'
-  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs';
+  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs'
+  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -570,6 +571,7 @@ const PLANTS: readonly string[] = [
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
   'deep-show-rasterizes-each-drawn',
   'hub-process-open-to-runs', 'restart-token-open-to-runs',
+  'drawing_unsnapped', 'snap_block_top_left', 'snap_without_support', 'snap_ties_by_visit_order',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
