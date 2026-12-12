@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: timing.test.ts times two logic items' 1,000 synchronous physics queries in one step of a release deep-show, five runs judged by judgeLimit on the cores each run left idle, so another suite beside it would take the cores it times", "timed": ["timing.test.ts"], "slow": ["state.test.ts", "timing.test.ts"] }
