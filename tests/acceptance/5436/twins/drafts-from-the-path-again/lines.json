@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/intake.ts": [
+    {
+      "find": [
+        "      const drafted = briefOf(answer, new Map(sources.map((s) => [s.at, s.text] as const)), projects.map((p) => p.id), f.words);"
+      ],
+      "wrong": [
+        "      for (const s of sources) if (f.files.some((a) => a.path === s.at)) { s.text = textOf((await snapshot(s.at)).bytes); await this.o.keep(Buffer.from(s.text), s.at); }",
+        "      const drafted = briefOf(answer, new Map(sources.map((s) => [s.at, s.text] as const)), projects.map((p) => p.id), f.words);"
+      ]
+    }
+  ]
+}

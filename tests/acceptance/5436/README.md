@@ -33,4 +33,14 @@ record (`brief.made`, `brief.drafted`, `evidence.stored`, `ask.created`), `deep 
   the peak to grow by less than 64 MiB from the small inputs to each large one: a bound far below one copy of the
   input, which is what bounded working memory rules out. Load is best effort; a reading under load is recorded with it.
 
-The base's failures are in `BASE-FAILURE.txt`.
+The base's failures are in `BASE-FAILURE.txt`. Tests that pass on the merge base (the controls, identical
+resubmission, and the no-restart AC1 test, whose base re-read can win the race) fail instead on a planted wrong
+program in `twins.json`, each a one-line edit of `packages/hub/src/intake.ts` as the change holds it:
+
+| Twin | Criterion | Wrong program | Fails |
+| --- | --- | --- | --- |
+| `drafts-from-the-path-again` | AC1 | reads each attachment's path again once the research answers, before drafting | both AC1 replacement tests, deterministically: the gate holds the answer until after the replacement |
+| `attachment-read-as-empty` | AC1 | keeps an empty excerpt of every attachment | the AC1 control: its evidence and brief lack the file as submitted |
+| `every-submission-a-new-brief` | AC2 | adds the time to the brief's identity | identical resubmission: two briefs |
+| `identity-on-words-only` | AC2 | drops the files from the brief's identity | the AC2 control: one brief for two different files |
+| `every-source-said-cut` | AC3 | marks every attachment as cut to an excerpt | the AC3 control: the person is told a small file was cut |
