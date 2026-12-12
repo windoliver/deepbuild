@@ -201,54 +201,129 @@ pub fn skin(params: &Value, path: &str) -> Result<Mesh, Refused> {
     Ok(mesh(out, &triangles))
 }
 
-/// `mesh.sequence@1` at `t` flicks: frame ⌊(t − start) × frame_rate⌋ of its per-frame glTF
-/// meshes, clamped to the list, mixed with the next under `linear` when their topology matches.
+pub(crate) struct Played {
+    pub rate: f64,
+    pub start: i64,
+    pub hashes: Vec<String>,
+    file: Option<(Vec<u8>, Vec<Vec<usize>>)>,
+}
+
+impl Played {
+    pub(crate) fn len(&self) -> usize {
+        match &self.file {
+            Some((_, frames)) => frames.len(),
+            None => self.hashes.len(),
+        }
+    }
+
+    pub(crate) fn at(&self, k: usize) -> String {
+        match self.file {
+            Some(_) => "asset".into(),
+            None => format!("frames/{k}"),
+        }
+    }
+
+    pub(crate) fn load(
+        &self,
+        k: usize,
+        path: &str,
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<Mesh, Refused> {
+        let at = format!("{path}/{}", self.at(k));
+        if let Some((bytes, frames)) = &self.file {
+            return crate::gltf::frame(bytes, &frames[k]).map_err(|fault| unread(&fault, at));
+        }
+        let bytes = read(&self.hashes[k]).ok_or(Refused {
+            code: "asset_missing",
+            path: at.clone(),
+        })?;
+        crate::gltf::mesh(&bytes, &Value::from(0)).or_else(|_| bad(at))
+    }
+}
+
+fn unread(fault: &str, at: String) -> Refused {
+    Refused {
+        code: crate::gltf::code(fault),
+        path: at,
+    }
+}
+
+pub(crate) fn played(
+    params: &Value,
+    path: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Played, Refused> {
+    let listed: Vec<String> = params
+        .get("frames")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let (hashes, file, rate, start) = match params.get("asset").and_then(Value::as_str) {
+        Some(_) if !listed.is_empty() => return bad(format!("{path}/asset")),
+        Some(sha) => {
+            let bytes = read(sha).ok_or(Refused {
+                code: "asset_missing",
+                path: format!("{path}/asset"),
+            })?;
+            let seq = crate::gltf::sequence(&bytes)
+                .map_err(|fault| unread(&fault, format!("{path}/asset")))?;
+            let start = time(&Value::from(seq.start))
+                .ok_or(format!("{path}/asset"))
+                .or_else(bad)?;
+            (
+                vec![sha.to_string()],
+                Some((bytes, seq.frames)),
+                seq.frame_rate,
+                start,
+            )
+        }
+        None if listed.is_empty() => return bad(format!("{path}/frames")),
+        None => (listed, None, 24.0, 0),
+    };
+    let rate = match params.get("frame_rate").filter(|v| !v.is_null()) {
+        Some(v) => v
+            .as_f64()
+            .filter(|r| r.is_finite() && *r > 0.0)
+            .ok_or(format!("{path}/frame_rate"))
+            .or_else(bad)?,
+        None => rate,
+    };
+    let start = match params.get("start") {
+        Some(v) => time(v).ok_or(format!("{path}/start")).or_else(bad)?,
+        None => start,
+    };
+    Ok(Played {
+        rate,
+        start,
+        hashes,
+        file,
+    })
+}
+
 pub fn sequence(
     params: &Value,
     t: i64,
     path: &str,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Mesh, Refused> {
-    let frames: Vec<&str> = params
-        .get("frames")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    if frames.is_empty() {
-        return bad(format!("{path}/frames"));
-    }
-    let rate = params
-        .get("frame_rate")
-        .and_then(Value::as_f64)
-        .unwrap_or(24.0);
-    let start = match params.get("start") {
-        Some(v) => time(v).ok_or(format!("{path}/start")).or_else(bad)?,
-        None => 0,
-    };
-    // In whole flicks, so a frame boundary at an exact time is never lost to rounding.
-    let rate_milli = (rate * 1000.0).round() as i128;
-    let num = i128::from(t - start) * rate_milli;
-    let den = FLICKS * 1000;
-    let f = num.div_euclid(den).clamp(0, frames.len() as i128 - 1) as usize;
-    let frac = if (f as i128) < frames.len() as i128 - 1 && num >= 0 {
-        (num - f as i128 * den) as f64 / den as f64
+    let played = played(params, path, read)?;
+    let frames = played.len();
+    let at = (t - played.start) as f64 / FLICKS as f64 * played.rate;
+    let whole = (at + 1e-9).floor();
+    let f = whole.clamp(0.0, (frames - 1) as f64) as usize;
+    let frac = if whole >= 0.0 && f + 1 < frames && at - whole > 1e-9 {
+        at - whole
     } else {
         0.0
     };
-    let load = |k: usize| -> Result<Mesh, Refused> {
-        let at = format!("{path}/frames/{k}");
-        let bytes = read(frames[k]).ok_or(Refused {
-            code: "asset_missing",
-            path: at.clone(),
-        })?;
-        crate::gltf::mesh(&bytes, &Value::from(0)).map_err(|_| Refused {
-            code: "out_of_range",
-            path: at,
-        })
-    };
-    let a = load(f)?;
+    let a = played.load(f, path, read)?;
     if params.get("interpolate").and_then(Value::as_str) == Some("linear") && frac > 0.0 {
-        let b = load(f + 1)?;
+        let b = played.load(f + 1, path, read)?;
         if b.positions.len() == a.positions.len() && b.indices == a.indices {
             let mut m = a.clone();
             for (p, q) in m.positions.iter_mut().zip(&b.positions) {
@@ -457,4 +532,160 @@ pub fn bake(params: &Value, path: &str) -> Result<World, Refused> {
         w.states.push(next);
     }
     Ok(w)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const SHA: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+    fn convert_sequence(frames: usize, frame_rate: f64, start: f64) -> Vec<u8> {
+        let shapes = ["/cloth/clothShape", "/flag/flagShape"];
+        let mut bin: Vec<u8> = [0u32, 1, 2].iter().flat_map(|i| i.to_le_bytes()).collect();
+        let mut views = vec![json!({"buffer": 0, "byteOffset": 0, "byteLength": 12})];
+        let mut accessors =
+            vec![json!({"bufferView": 0, "componentType": 5125, "count": 3, "type": "SCALAR"})];
+        let (mut nodes, mut meshes, mut roots) = (Vec::new(), Vec::new(), Vec::new());
+        for f in 0..frames {
+            let mut children = Vec::new();
+            for (s, name) in shapes.iter().enumerate() {
+                let x = f as f32 + 10.0 * s as f32;
+                let points = [[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x, 1.0, 0.0]];
+                views.push(json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": 36}));
+                bin.extend(points.iter().flatten().flat_map(|v| v.to_le_bytes()));
+                accessors.push(json!({"bufferView": views.len() - 1, "componentType": 5126, "count": 3, "type": "VEC3",
+                    "min": [x, 0.0, 0.0], "max": [x + 1.0, 1.0, 0.0]}));
+                meshes.push(json!({"primitives": [{"attributes": {"POSITION": accessors.len() - 1}, "indices": 0}]}));
+                nodes.push(json!({"name": name, "mesh": meshes.len() - 1}));
+                children.push(nodes.len() - 1);
+            }
+            nodes.push(json!({"name": format!("frame {f}"), "children": children}));
+            roots.push(nodes.len() - 1);
+        }
+        let doc = json!({
+            "asset": {"version": "2.0"},
+            "extras": {"sequence": {"frame_rate": frame_rate, "start": start, "frames": frames}},
+            "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes,
+            "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": bin.len()}],
+        });
+        glb(&doc, &bin)
+    }
+
+    fn glb(doc: &Value, bin: &[u8]) -> Vec<u8> {
+        let mut text = serde_json::to_vec(doc).unwrap();
+        while !text.len().is_multiple_of(4) {
+            text.push(b' ');
+        }
+        let mut out = b"glTF".to_vec();
+        out.extend(2u32.to_le_bytes());
+        out.extend(((12 + 8 + text.len() + 8 + bin.len()) as u32).to_le_bytes());
+        out.extend((text.len() as u32).to_le_bytes());
+        out.extend(0x4E4F_534Au32.to_le_bytes());
+        out.extend(text);
+        out.extend((bin.len() as u32).to_le_bytes());
+        out.extend(0x004E_4942u32.to_le_bytes());
+        out.extend(bin);
+        out
+    }
+
+    fn requiring(file: &[u8], extension: &str) -> Vec<u8> {
+        let len = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
+        let mut doc: Value = serde_json::from_slice(&file[20..20 + len]).unwrap();
+        doc["extensionsRequired"] = json!([extension]);
+        glb(&doc, &file[28 + len..])
+    }
+
+    fn played_at(params: Value, seconds: f64, file: &[u8]) -> Result<Mesh, Refused> {
+        let read = |sha: &str| (sha == SHA).then(|| file.to_vec());
+        let t = (seconds * FLICKS as f64).round() as i64;
+        sequence(&params, t, "items/cloth/params", &read)
+    }
+
+    fn first_x(mesh: &Mesh) -> [f64; 2] {
+        [mesh.positions[0][0], mesh.positions[3][0]]
+    }
+
+    #[test]
+    fn a_converts_one_file_sequence_plays_the_floor_frame_of_its_own_rate_and_start() {
+        let file = convert_sequence(4, 24.0, 0.5);
+        let at = |s: f64| played_at(json!({"asset": SHA}), s, &file).unwrap();
+        let frame = at(0.5 + 1.0 / 24.0);
+        assert_eq!(frame.positions.len(), 6);
+        assert_eq!(frame.triangles(), 2);
+        assert_eq!(first_x(&frame), [1.0, 11.0]);
+        assert_eq!(first_x(&at(0.5 + 2.75 / 24.0)), [2.0, 12.0]);
+        assert_eq!(first_x(&at(0.5)), [0.0, 10.0]);
+        assert_eq!(first_x(&at(0.25)), [0.0, 10.0]);
+        assert_eq!(first_x(&at(9.0)), [3.0, 13.0]);
+    }
+
+    #[test]
+    fn a_converts_one_file_sequence_mixes_linearly_toward_the_next_frame() {
+        let file = convert_sequence(4, 30.0, 1.0);
+        let linear = json!({"asset": SHA, "interpolate": "linear"});
+        let mixed = played_at(linear, 1.0 + 1.25 / 30.0, &file).unwrap();
+        let [a, b] = first_x(&mixed);
+        assert!(
+            (a - 1.25).abs() < 1e-9 && (b - 11.25).abs() < 1e-9,
+            "{a} {b}"
+        );
+    }
+
+    #[test]
+    fn a_one_file_sequence_missing_unreadable_or_beside_frames_is_refused_at_its_asset() {
+        let refused = |params: Value, file: &[u8]| {
+            played_at(params, 0.0, file).err().map(|r| (r.code, r.path))
+        };
+        let at = |code| Some((code, "items/cloth/params/asset".to_string()));
+        let file = convert_sequence(2, 24.0, 0.0);
+        assert_eq!(
+            refused(json!({"asset": "0".repeat(64)}), &file),
+            at("asset_missing")
+        );
+        assert_eq!(
+            refused(json!({"asset": SHA}), b"not a glb"),
+            at("out_of_range")
+        );
+        assert_eq!(
+            refused(json!({"asset": SHA, "frames": [SHA]}), &file),
+            at("out_of_range")
+        );
+        assert_eq!(
+            refused(
+                json!({"asset": SHA}),
+                &requiring(&file, "KHR_draco_mesh_compression")
+            ),
+            at("extension_required")
+        );
+    }
+
+    #[test]
+    fn a_ntsc_rate_sequence_plays_the_checks_frame_at_each_frame_boundary() {
+        let rate = 24000.0 / 1001.0;
+        let file = convert_sequence(8, rate, 0.0);
+        for k in 1..8 {
+            for interpolate in ["none", "linear"] {
+                let params = json!({"asset": SHA, "interpolate": interpolate});
+                let mesh = played_at(params, k as f64 / rate, &file).unwrap();
+                assert_eq!(
+                    first_x(&mesh),
+                    [k as f64, k as f64 + 10.0],
+                    "{k} {interpolate}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_frame_rate_plays_the_last_frame_and_a_null_one_keeps_the_default() {
+        let file = convert_sequence(3, 24.0, 0.0);
+        let huge = played_at(json!({"asset": SHA, "frame_rate": 1e300}), 1.0, &file).unwrap();
+        assert_eq!(first_x(&huge), [2.0, 12.0]);
+        let null = played_at(json!({"asset": SHA, "frame_rate": null}), 1.5 / 24.0, &file).unwrap();
+        assert_eq!(first_x(&null), [1.0, 11.0]);
+        let listed = played_at(json!({"frames": [SHA], "frame_rate": null}), 0.0, &file);
+        assert!(listed.is_ok(), "{listed:?}");
+    }
 }
