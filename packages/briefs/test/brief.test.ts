@@ -43,6 +43,15 @@ describe('the brief holds only what its sources say', () => {
     expect(b.lines.find((l) => l.id === 'L1')).toMatchObject({ field: 'holds', cites: [{ at: 'words' }] });
     expect(b.promises.map((p) => p.line)).not.toContain('L4');
   });
+  it("keeps an audience named only in a file as a fact even when the draft quotes a shared word", () => {
+    const words = 'Make a report for the design team.';
+    const file = { at: 'notes.txt', quote: 'for the finance team' };
+    const brief = briefOf({
+      makes: 'report',
+      lines: [{ id: 'audience', field: 'for', text: 'The finance team', cites: [{ at: 'words', quote: 'team' }, file] }],
+    }, new Map([['words', words], [file.at, 'Figures for the finance team.']]), [], words);
+    expect(brief).toMatchObject({ lines: expect.arrayContaining([{ id: 'audience', field: 'fact', text: 'The finance team', cites: [file] }]) });
+  });
   it("leaves out a task that serves only a source's text, or nothing, naming it", () => {
     const b = made(answer({ tasks: [{ title: 'Add payments', serves: ['L4'] }, { title: 'Learn phrases', serves: [] }, { title: 'Draft the route', serves: ['L1'] }] }));
     expect(b.tasks.map((t) => t.title)).toEqual(['Draft the route']);
