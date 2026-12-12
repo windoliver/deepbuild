@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { createZstdDecompress, zstdCompress, zstdDecompress } from 'node:zlib';
 import { detect, missingEnd, type MediaType } from './intake.js';
 import { Records } from './records.js';
+import type { Evidence, LayerKey, License, Origin, Redaction, ShareVia, Step, Stored } from './stored.js';
 import { scrubList, scrubPrefix, scrubReach, type Run } from './scrub.js';
 export { scrubText, patternMatches, scrubValues, scrubPrefix } from './scrubbing.js';
 export { helperBuilt, UNSCRUBBED } from './helper.js';
@@ -15,10 +16,7 @@ export { helperBuilt, UNSCRUBBED } from './helper.js';
 import type { DigestState } from './digest.js';
 
 export type { MediaType };
-export type Origin = 'deepbuild' | 'you' | 'agent';
-export type Redaction = 'complete' | 'incomplete' | 'unknown';
-export type ShareVia = 'export' | 'report' | 'post';
-export interface License { name: string; allows: readonly ShareVia[] }
+export type { Evidence, License, Origin, Redaction, ShareVia, Stored } from './stored.js';
 
 /** What the hub's socket proved about a writer's connection. */
 export type Peer =
@@ -59,8 +57,6 @@ export interface PutRequest extends Common {
   /** For a video: where each step starts and ends, so a receipt can open it at that step. */
   steps?: readonly Step[];
 }
-interface LayerKey { id: string; parent: string | null; level: number }
-interface Step { step: string; startMs: number; endMs: number }
 export interface TextRequest extends Common { run?: Run }
 export interface TextSink { write(chunk: Uint8Array | string): Promise<void>; close(): Promise<PutResult> }
 export interface Writer {
@@ -75,26 +71,6 @@ type SlotReading = { state: 'captured' } | { state: 'truncated'; missing: string
 export type PutResult =
   | { status: 'stored'; evidence: Evidence; slot: SlotReading }
   | { status: 'refused'; reason: string; slot: { state: 'missing'; reason: string } };
-
-export interface Evidence {
-  sha256: string;
-  size: number;
-  type: MediaType | 'text' | 'binary';
-  kind: string;
-  source: string;
-  origin: Origin;
-  redaction: Redaction;
-  license: License;
-  derivedFrom: readonly string[];
-  /** Storage parts, not provenance: their concatenation has this evidence's size and hash. */
-  parts?: readonly string[];
-  intake: 'captured' | 'truncated';
-  missing?: string;
-  layer?: LayerKey;
-  steps?: readonly Step[];
-  /** Kept sealed (#3229): no read returns its bytes. */
-  sealed?: true;
-}
 
 interface RetainInput {
   cited: ReadonlySet<string>;
@@ -163,7 +139,6 @@ const REDACTIONS: readonly unknown[] = ['complete', 'incomplete', 'unknown'];
 const HASH = /^[0-9a-f]{64}$/;
 const hashOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-export interface Stored extends Evidence { storedAt: number; continuation?: DigestState }
 interface Approval { approved: string; reasons: string[] }
 
 export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Promise<EvidenceStore> {

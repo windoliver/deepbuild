@@ -49,7 +49,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 34] = [
+const PARAMS: [(&str, &str); 36] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -98,6 +98,11 @@ const PARAMS: [(&str, &str); 34] = [
         "{reads?: [control ID | path], writes?: {name → {type, count?: u32}}}",
     ),
     ("services", "{service@major → {max_per_step: u16}}"),
+    (
+        "live",
+        "{name → {template: text, slots: {name → [text] | {min: number, max: number}}, per_minute: u16, size: [integer, integer], fallback: asset ID}}",
+    ),
+    ("images", "{name → {live: name, request: path}}"),
     ("mirrors", "[{array: path, at: name}]"),
     // #552: courtesy fog beyond rows (Net: this copy's player).
     (
@@ -583,6 +588,7 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     // The document's controls, so an item that reads one reads its input entries (#544's Fire).
     let controls = doc.get("controls").cloned().unwrap_or(json!({}));
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
+    crate::play::image_slots(&mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
     }

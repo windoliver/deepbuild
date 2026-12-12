@@ -189,8 +189,10 @@ export class HubControl {
     plant: () => this.options.settings.plant,
     evidence: () => this.options.services.root.evidence,
     run: (args, caller) => this.options.services.jobKinds?.run(args, caller),
-    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string; license?: { name: string; allows: string[] } }[] }[],
+    tools: () => this.options.services.extensions?.jobs() ?? [],
     keep: (bytes, source) => this.keep(bytes, source),
+    canvas: (call) => this.options.services.canvasSide.canvasCall(call),
+    present: (doc) => this.options.services.canvasSide.presentAgain(doc),
     dir: () => join(this.options.services.root.dir, 'live'),
     now: () => this.options.services.now(),
     check: async (kind, spec) => this.options.services.extensions?.runCheck(kind, spec as never, { checkout: this.options.services.root.dir, deadline: 60_000 }),
@@ -261,6 +263,7 @@ export class HubControl {
       case 'handle.read': return this.evidence.handle(params);
       case 'live.play': return this.live.play(params);
       case 'live.replay': return this.live.replay(params);
+      case 'live.run': return this.live.run(params);
       case 'live.release': return this.live.release(params);
       case 'eval.report': {
         // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
@@ -461,7 +464,7 @@ export class HubControl {
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
       case 'canvas.revisions': return this.options.services.canvasSide.canvasCall({ call: 'revisions', doc: String(params.doc) });
       case 'canvas.messages': return this.options.services.canvasSide.canvasCall({ call: 'messages', session: String(params.session) });
-      case 'canvas.user': return this.options.services.canvasSide.canvasUser(params, context);
+      case 'canvas.user': return this.live.watched(params, await this.options.services.canvasSide.canvasUser(params, context));
       case 'canvas.drawn': return this.options.services.canvasSide.drawnBy(params, context);
       case 'work.fix': return await this.work.workspaceCall(() => this.work.fixItem(String(params.id ?? ''), typeof params.cwd === 'string' ? params.cwd : homedir()));
       case 'workspace.new': return await this.work.workspaceCall(() => this.options.services.spaces.make(String(params.topic ?? ''), typeof params.folder === 'string' ? params.folder : undefined));

@@ -5,7 +5,7 @@ import type { Runner } from '@deepbuild/runner';
 import type { Plant } from './plant.js';
 import type { Row } from './rows.js';
 import type { SignedIn } from './sign-in.js';
-import type { WorkspaceService } from './workspaces-port.js';
+import type { WorkspaceService } from './workspace-service.js';
 
 type Obj = Record<string, unknown>;
 export interface IntakeDeps {

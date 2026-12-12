@@ -1,0 +1,14 @@
+[
+  {
+    "name": "after.png",
+    "bytes": 1496206,
+    "sha256": "429641973869df9dc3ff3c38491d522e89834b5750ecc000a9fb73b0afd12af1",
+    "commit": "ecf2b15dd09b1cd2af3048fe47190991dfb6d275"
+  },
+  {
+    "name": "before.png",
+    "bytes": 960668,
+    "sha256": "eb19f229251a98d167483a73bec57091055673fd48890264d23780cc4636f3fd",
+    "commit": "ecf2b15dd09b1cd2af3048fe47190991dfb6d275"
+  }
+]

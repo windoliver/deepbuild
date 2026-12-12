@@ -343,7 +343,7 @@ export type Plant =
   | 'gen-rig-unchecked' | 'gen-rotates-vertices' | 'gen-forward-unchecked' | 'gen-whole-map' | 'gen-polls-fast'
   | 'gen-keeps-changed-prompt' | 'gen-asks-per-candidate'
   | 'images-placeholder-on-down' | 'images-stores-any' | 'images-unbounded'
-  | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing'
+  | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing' | 'live-app-ask-waits' | 'live-app-keeps-fallback'
   | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'
   | 'key-always-magenta' | 'key-magenta-or-green' | 'key-magenta-reads-red-only' | 'key-clash-asks-magenta' | 'key-named-recorded-auto' | 'key-read-slow'
   | 'clip-crops-to-bounds' | 'clip-keys-asked' | 'clip-readings-skipped' | 'clip-pixel-unread' | 'clip-keeps-sound' | 'clip-key-slow' | 'drawing-still-slow'
@@ -546,7 +546,7 @@ const PLANTS: readonly string[] = [
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
   'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
   'images-placeholder-on-down', 'images-stores-any', 'images-unbounded',
-  'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing',
+  'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing', 'live-app-ask-waits', 'live-app-keeps-fallback',
   'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',
   'key-always-magenta', 'key-magenta-or-green', 'key-magenta-reads-red-only', 'key-clash-asks-magenta', 'key-named-recorded-auto', 'key-read-slow',
   'clip-crops-to-bounds', 'clip-keys-asked', 'clip-readings-skipped', 'clip-pixel-unread', 'clip-keeps-sound', 'clip-key-slow', 'drawing-still-slow',

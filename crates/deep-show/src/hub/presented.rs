@@ -17,6 +17,7 @@ struct KeptPicture {
     size: [u16; 2],
     bound: Vec<BoundObject>,
     taps: Vec<Value>,
+    slots: Option<Value>,
     picture: String,
 }
 
@@ -103,6 +104,21 @@ pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
         items.retain(|_, i| i["layer"].as_str() == Some(layer));
     }
     Cow::Owned(own)
+}
+
+fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, Value> {
+    let Some(slots) = slots.and_then(Value::as_object) else {
+        return Cow::Borrowed(doc);
+    };
+    let mut doc = doc.clone();
+    for (id, slot) in slots {
+        let item =
+            (doc.get_mut("items").and_then(|i| i.get_mut(id))).filter(|i| i["kind"] == "image@1");
+        if let Some(params) = item.and_then(|i| i.get_mut("params")) {
+            params["asset"] = slot["sha256"].clone();
+        }
+    }
+    Cow::Owned(doc)
 }
 
 fn log_rasterized(doc: Option<&str>, rev: Option<u64>, layer: &str, scale: f64) {
@@ -204,13 +220,13 @@ impl Hub<'_> {
                         .filter_map(|e| e["t"].as_i64())
                         .max()
                         .unwrap_or(0);
-                    let doc = tapped.as_ref().unwrap_or(d).as_object()?;
                     let size = match three {
                         Some(_) => points.map(|side| side.saturating_mul(2)),
                         None => size,
                     };
                     let bound = bound_objects(d, &record);
                     let revision = current?;
+                    let slots = self.live_slots(b.doc.as_deref()?, revision.rev);
                     let key = (b.doc.clone()?, b.layer.clone());
                     let taps = entered.clone().unwrap_or_default();
                     let unchanged = |k: &&KeptPicture| {
@@ -219,6 +235,7 @@ impl Hub<'_> {
                             && k.hash == revision.hash
                             && k.size == size
                             && k.bound == bound
+                            && k.slots.as_ref() == slots
                             && k.named.as_ref() == named
                             && k.taps == taps
                     };
@@ -226,8 +243,9 @@ impl Hub<'_> {
                         return Some(kept.picture.clone());
                     }
                     let mut renderer = Renderer::new();
+                    let d = with_slots(tapped.as_ref().unwrap_or(d), slots);
                     let prepared = renderer
-                        .prepare(doc, at, look, &record, &self.scenario.evidence)
+                        .prepare(d.as_object()?, at, look, &record, &self.scenario.evidence)
                         .ok()?;
                     let png = snapshot::png(renderer.raster(&prepared, size, None), size);
                     log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
@@ -239,6 +257,7 @@ impl Hub<'_> {
                         size,
                         bound,
                         taps,
+                        slots: slots.cloned(),
                         picture: picture.clone(),
                     };
                     pictures.kept.insert(key, kept);
