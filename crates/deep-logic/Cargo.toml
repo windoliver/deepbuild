@@ -92,6 +92,10 @@ path = "../../tests/acceptance/3977/v128_global_save.rs"
 name = "acceptance_2662_check_allocations"
 path = "../../tests/acceptance/2662/check_allocations.rs"
 
+[[test]]
+name = "acceptance_2662_redraft_5485_check_allocations"
+path = "../../tests/acceptance/2662-redraft-5485/check_allocations.rs"
+
 # Issue #557: the acceptance tests, written blind in tests/acceptance/557.
 [[test]]
 name = "acceptance_557_keyboard_crawler"
