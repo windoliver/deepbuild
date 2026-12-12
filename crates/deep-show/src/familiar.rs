@@ -35,7 +35,14 @@ const RANGE_AS_RADIUS: &str = "attenuation_radius_in_source_radius";
 /// `manifest` (pack `id`, its recipes inlined) rewritten as the twin `planted` names, when it is
 /// familiar@1's: each recipe's lets of those names given the wrong program's expressions.
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
-    if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
+    if [
+        RANGE_DROPPED,
+        FALLOFF_DRAWN,
+        RANGE_AS_METRES,
+        RANGE_AS_RADIUS,
+    ]
+    .contains(&planted)
+    {
         return light_twin(planted, manifest);
     }
     if planted.starts_with("optics_") {
