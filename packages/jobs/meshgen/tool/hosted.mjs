@@ -5,6 +5,7 @@ import { baseColourImage, imageOf, readGlb, turnedToFaceZ, verticesTurned, withI
 import { decodePng, encodeRgba } from './png.mjs';
 import { composite, regionMask, regionTriangles } from './edit.mjs';
 import { offGrid, snapped } from './pixel.mjs';
+import { keyFor } from './key.mjs';
 
 const TOOL = 'gen-hosted@1.0.0';
 const STAGE = { mesh: 'text-to-3d', texture: 'texture', rig: 'rig', animate: 'animate', drawing: 'draw' };
@@ -28,13 +29,13 @@ function empty(kind, params, inputs) {
   return params.prompt === '';
 }
 
-function bodyOf(kind, params, inputs) {
+function bodyOf(kind, params, inputs, key) {
   const own = { model: descriptor.model, params: params.params ?? {} };
   if (kind === 'mesh') return { ...own, prompt: params.prompt, images: inputs.image ?? [], targets: params.targets ?? null };
   if (kind === 'texture') return { ...own, prompt: params.prompt, mesh: inputs.mesh, ...(params.edit && { edit: { region: params.edit.region, padding: params.edit.padding ?? 4 } }) };
   if (kind === 'rig') return { ...own, mesh: inputs.mesh, height: params.height ?? null };
   if (kind === 'animate') return { ...own, mesh: inputs.mesh, ...motionOf(params) };
-  return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: params.key, ...(inputs.reference?.[0] && { reference: inputs.reference[0] }) };
+  return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: key.color, ...(inputs.reference?.[0] && { reference: inputs.reference[0] }) };
 }
 
 async function reply(response, what) {
@@ -109,7 +110,7 @@ function outputsOf(kind, params, inputs, files, plant) {
   return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, params.pixel && plant !== 'drawing_unsnapped' ? onGrid(i) : frame(i)]));
 }
 
-function madeBy(kind, params, tasks, signed, plant) {
+function madeBy(kind, params, tasks, signed, plant, key) {
   const credits = descriptor.credits[kind];
   return {
     model: descriptor.model,
@@ -118,6 +119,7 @@ function madeBy(kind, params, tasks, signed, plant) {
     ...(kind === 'mesh' && { forward: { delivered: descriptor.forward, now: '+z' } }),
     ...(kind === 'rig' && { forward: { delivered: '+z', now: '+z' } }),
     ...(kind === 'animate' && { action: motionOf(params) }),
+    ...(key && { key }),
     ...(plant === 'gen-keeps-url' && { url: signed }),
   };
 }
@@ -135,12 +137,15 @@ export async function run(kind) {
     }
     const grid = kind === 'drawing' && params.pixel ? offGrid(params) : undefined;
     if (grid) throw new Stopped({ refused: grid });
+    const key = kind === 'drawing' ? keyFor(params.key, inputs.reference?.[0] && Buffer.from(inputs.reference[0], 'base64'), plant) : undefined;
+    if (key && !key.color) throw new Stopped({ blocked: { code: 'drawing.key', lean: key.lean, reason: 'every key clashes with the approved reference, so no ground is safe to ask on' } });
+    if (plant === 'key-read-slow' && inputs.reference?.length) await sleep(60);
     const base = `http://${call.via ?? call.provider}`;
     const stage = STAGE[kind];
     const journal = (line) => appendFileSync(call.journal, `${JSON.stringify({ key: call.key, provider: call.provider, stage, ...line })}\n`);
     journal({});
     const submitted = await reply(await fetch(`${base}/v1/${stage}`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': call.key }, body: JSON.stringify(bodyOf(kind, params, inputs)),
+      method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': call.key }, body: JSON.stringify(bodyOf(kind, params, inputs, key)),
     }), `POST /v1/${stage}`);
     if (typeof submitted.task !== 'string' || !submitted.task) throw new Stopped({ failed: `the provider answered POST /v1/${stage} with no task` });
     journal({ task: submitted.task });
@@ -151,7 +156,7 @@ export async function run(kind) {
     if (kind !== 'drawing' && !files.glb) throw new Stopped({ failed: `the provider's task ${submitted.task} delivered no glb` });
     const outputs = outputsOf(kind, params, inputs, files, plant);
     const tasks = [{ stage, task: submitted.task }];
-    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant) }) }) });
+    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key) }) }) });
   } catch (e) {
     if (e instanceof Stopped) return answer(e.reply);
     return answer({ failed: e instanceof Error ? e.message : String(e) });

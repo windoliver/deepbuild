@@ -407,7 +407,7 @@ export class Jobs {
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
       if (ran.outcome === 'passed') continue;
       const why = ran.failures.map((f) => f.message).join('; ');
-      if (ran.outcome === 'missing') return { status: 'BLOCKED', check, cause: `${kind}'s input check ${check} has nothing to read${why ? `: ${why}` : ''}; nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
+      if (ran.outcome === 'missing') return { status: 'BLOCKED', check, cause: `${kind}'s input check ${check} holds the run${why ? `: ${why}` : ''}; nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
       return { status: 'failed', check, outcome: ran.outcome, reason: `${kind}'s input check ${check} fails (${ran.outcome}${why ? `: ${why}` : ''}); nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
     }
     const generated = declared.filter((n) => held.descriptor.schema.inputs[n]?.reencode).flatMap((n) => [bytes[n]!].flat().map((b) => ({ name: n, sha: sha256Hex(b) })))
