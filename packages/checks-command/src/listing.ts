@@ -9,8 +9,8 @@ import { createRequire } from 'node:module';
 import type { Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONTROL } from '@deepbuild/gate';
 
-export const CONTROL = 'deepbuild control ';
 export const isControl = (test: string): boolean => test.includes(CONTROL);
 
 /** `names`: a node:test test's suites' names and its own, which its report gives it by, at its line. */

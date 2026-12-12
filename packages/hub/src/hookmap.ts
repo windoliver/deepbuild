@@ -11,7 +11,7 @@ import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js'
 import { prCommands } from './pr-commands.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
-import { isPrCreate, prUrlIn } from './forge.js';
+import { isPrCreate, prUrlIn } from './pr-links.js';
 import { countMcp } from './mcp-servers.js';
 import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
 
