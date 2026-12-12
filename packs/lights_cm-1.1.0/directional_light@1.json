@@ -1,0 +1,76 @@
+{
+  "id": "lights_cm.directional_light",
+  "version": "1.0",
+  "title": "Directional light",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "Make one sun. Keep Intensity in lux as its illuminance and LightSourceAngle in degrees as its whole apparent diameter. Turn Rotation, with +X forward, +Y right and +Z up, so the sun's light travels along the converted forward axis: +X to +Z, +Y to −X and +Z to +Y.",
+  "inputs": {
+    "Rotation": {
+      "type": "vec3",
+      "default": [
+        0,
+        0,
+        0
+      ],
+      "unit": "deg",
+      "about": "[Roll, Pitch, Yaw]: yaw turns forward from +X toward +Y, pitch from +X toward +Z, and roll turns about forward"
+    },
+    "Intensity": {
+      "type": "number",
+      "default": 10,
+      "unit": "lx",
+      "min": 0,
+      "about": "the illuminance on a surface facing the light, at any distance"
+    },
+    "LightSourceAngle": {
+      "type": "number",
+      "default": 0.5357,
+      "unit": "deg",
+      "min": 0,
+      "about": "the light disc's whole apparent diameter"
+    }
+  },
+  "refuses": {
+    "LightSourceSoftAngle": "Remove LightSourceSoftAngle: the sun's disc has one hard edge, so write its whole diameter as LightSourceAngle."
+  },
+  "let": {
+    "lx": "Intensity",
+    "diameter": "LightSourceAngle",
+    "cr": "cos(rad(Rotation[0]))",
+    "sr": "sin(rad(Rotation[0]))",
+    "cp": "cos(rad(Rotation[1]))",
+    "sp": "sin(rad(Rotation[1]))",
+    "cy": "cos(rad(Rotation[2]))",
+    "sy": "sin(rad(Rotation[2]))",
+    "f0": "-cp * sy",
+    "f1": "sp",
+    "f2": "cp * cy",
+    "u0": "cr * sp * sy - cy * sr",
+    "u1": "cr * cp",
+    "u2": "-cr * sp * cy - sr * sy",
+    "x0": "f1 * u2 - f2 * u1",
+    "x1": "f2 * u0 - f0 * u2",
+    "x2": "f0 * u1 - f1 * u0",
+    "rx": "abs(x2) < 0.9999999999 ? deg(atan2(u2, -f2)) : 0",
+    "ry": "deg(asin(max(-1, min(1, -x2))))",
+    "rz": "abs(x2) < 0.9999999999 ? deg(atan2(x1, x0)) : deg(atan2(-u0, u1))"
+  },
+  "steps": {
+    "light": {
+      "op": "item",
+      "kind": "light.sun@1",
+      "params": {
+        "illuminance": "lx",
+        "angle": "diameter"
+      },
+      "at": {
+        "rot": [
+          "rx",
+          "ry",
+          "rz"
+        ]
+      }
+    }
+  }
+}

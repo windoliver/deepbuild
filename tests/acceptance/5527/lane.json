@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo through #433's useShow and drives it" }

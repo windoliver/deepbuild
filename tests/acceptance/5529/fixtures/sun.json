@@ -1,0 +1,39 @@
+{
+  "about": "Issue #5529's values, as its acceptance criteria state them (the body as edited 2026-12-12T07:59Z). `params` are the control words as an instance writes them (README: The surface #5529 leaves open); every other number is the criterion's own, or test geometry that no criterion fixes.",
+  "item": {
+    "tolerance": 0.0001,
+    "cases": [
+      {"id": "sun_written", "params": {"Intensity": 12000, "LightSourceAngle": 0.8}, "illuminance": 12000, "angle": 0.8},
+      {"id": "sun_defaults", "params": {}, "illuminance": 10, "angle": 0.5357}
+    ]
+  },
+  "direction": {
+    "tolerance": 0.00001,
+    "cases": [
+      {"id": "sun_identity", "travels": [0, 0, 1]},
+      {"id": "sun_yaw_90", "yaw": 90, "travels": [-1, 0, 0]},
+      {"id": "sun_pitch_minus_90", "pitch": -90, "travels": [0, -1, 0]}
+    ]
+  },
+  "lit": {
+    "sun": "sun_written",
+    "albedo": 1,
+    "dark": 0.00001,
+    "plates": [
+      {"id": "plate_2m", "distance": 2, "x": -1.5, "side": 2},
+      {"id": "plate_20m", "distance": 20, "x": 6, "side": 6}
+    ],
+    "back": "plate_2m"
+  },
+  "refused": {"id": "sun_soft", "params": {"Intensity": 12000, "LightSourceSoftAngle": 1}, "word": "LightSourceSoftAngle"},
+  "old_pins": {
+    "cases": [
+      {"id": "old_point", "recipe": "point_light@1", "params": {"Location": [100, 200, 300], "Intensity": 800, "IntensityUnits": "Lumens"}},
+      {"id": "old_spot", "recipe": "spot_light@1", "params": {"Location": [-50, 0, 250], "Intensity": 8, "OuterConeAngle": 30, "InnerConeAngle": 10}}
+    ],
+    "expanded": {
+      "old_point": "[{\"at\":{\"pos\":[-2,3,1]},\"id\":\"<instance>.light\",\"kind\":\"light.point@1\",\"layer\":\"agent-cbdef1d2df05\",\"name\":\"<instance>.light\",\"order\":\"a001\",\"params\":{\"power\":800}}]",
+      "old_spot": "[{\"at\":{\"pos\":[0,2.5,-0.5],\"rot\":[0,180,0]},\"id\":\"<instance>.light\",\"kind\":\"light.spot@1\",\"layer\":\"agent-cbdef1d2df05\",\"name\":\"<instance>.light\",\"order\":\"a002\",\"params\":{\"inner\":10,\"outer\":30,\"power\":100.53096491487338}}]"
+    }
+  }
+}

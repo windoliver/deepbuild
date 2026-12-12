@@ -1,0 +1,31 @@
+{
+  "name": "lights_cm",
+  "version": "1.1.0",
+  "license": "Apache-2.0",
+  "description": "Point and spot lights with positions in centimetres and +Z up (#433, #5527), and a directional light that becomes one sun (#5529). Intensity is in lumens or candela for point and spot lights and in lux for the directional light. A spot light's beam and its lumens use one outer angle. Unsupported inputs are refused.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "scene3d": ">=0.0.0"
+    }
+  },
+  "recipes": {
+    "lights_cm.directional_light@1": "directional_light@1.json",
+    "lights_cm.point_light@1": "point_light@1.json",
+    "lights_cm.spot_light@1": "spot_light@1.json"
+  },
+  "aliases": {
+    "DirectionalLight": {
+      "target": "lights_cm.directional_light@1",
+      "conversion": "one light.sun@1: Intensity in lux kept as illuminance in lx, with no distance falloff and no lumens; LightSourceAngle in degrees, the disc's whole apparent diameter, kept as angle in degrees; Rotation [Roll, Pitch, Yaw] in degrees with +X forward, +Y right and +Z up, turned to the direction light travels, +X to +Z, +Y to −X and +Z to +Y"
+    },
+    "PointLight": {
+      "target": "lights_cm.point_light@1",
+      "conversion": "cm and +Z up to m and +Y up; lumens kept, candela × 4π"
+    },
+    "SpotLight": {
+      "target": "lights_cm.spot_light@1",
+      "conversion": "cone lumens × 2 ÷ (1 − cos θ), θ the outer half angle widened to at least the inner + 0.001 rad, which the beam uses too; inner kept; candela × 4π; cm and +Z up to m and +Y up"
+    }
+  }
+}
