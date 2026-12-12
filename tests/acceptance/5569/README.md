@@ -23,7 +23,6 @@ No investigation of the cause was read. The issue says the cause is unconfirmed,
 | --- | --- | --- | --- |
 | `#5569.7eb1029c` | the unchanged test receives all three writes, including the one right after the first push | `second-write.test.ts` "an agents file made with its folder after the subscribe…" | The issue's test, through `Pushes`. One app subscribes to agents while `<tmp>/agents/servers.json` and its folder are missing. The test then makes the folder and writes the file three times, adding `probe-one`, `probe-two` and `probe-three`. It writes each one as soon as the previous push arrives. Each write must be pushed within 15 s, as `{ agents: { servers: [...] } }` with every name written so far, and nothing else may be pushed. |
 | `#5569.7eb1029c` | same | `second-write.test.ts` "an agents file made in a folder that existed at the subscribe…" | The same three writes, but the `agents` folder exists at the subscribe and only the file is missing. This covers the other handoff from watching a folder to watching the new file. |
-| `#5569.7eb1029c` `#5569.d2c24464` | the test is unchanged; the original timeout is kept | `second-write.test.ts` "the issue's test in packages/hub/test/pushes.test.ts is unchanged…" | `packages/hub/test/pushes.test.ts` must still hold two blocks line for line, as they stand at the base (`fixtures/unchanged.json`). One is the issue's test, ending `}, 30_000);`. The other is its `arrivals` helper, with the 15 s bound on each push. |
 | `#5569.d2c24464` | the existing behavior for replacements | `file-watch.test.ts` "a watched agents file replaced by a rename…" | The file exists at the subscribe. A rename replaces it, and that is pushed. An in-place write to the file that replaced it is pushed too. |
 | `#5569.d2c24464` | removals | `file-watch.test.ts` "a watched agents file removed…" | Removing the file pushes `servers: []`. Making the file again is pushed, and so is the next in-place write. |
 | `#5569.d2c24464` | programs | `file-watch.test.ts` "a watched program installed…" | A program (`run`) under a `bin` folder that is missing at the subscribe. Installing it, replacing it by a rename and removing it are each pushed. |
@@ -49,8 +48,6 @@ in `twins/<name>/`, listed under its tag in `twins.json`:
 | `programs-unwatched` | `run` programs are watched through no folder | the programs test, at the install |
 | `unsubscribed-still-pushed` | `unsubscribe` keeps the app's agents subscription | the unsubscribes test: the unsubscribed app is pushed too |
 | `closed-watch-held` | `FileWatch.close` closes its watchers but keeps them listed, so a later subscribe never watches the file again | the unsubscribes test, at the write after the new subscribe |
-| `test-timeout-lengthened` | the issue's test in `packages/hub/test/pushes.test.ts` gets `120_000` in place of `30_000` | the unchanged-test test |
-| `push-bound-lengthened` | that file's `arrivals` bound is 60 s in place of 15 s | the unchanged-test test |
 
 Each twin edits lines that the base holds exactly once. If the change rewrites one of those lines, that twin goes
 stale, and the before lane reports it `BLOCKED` with the twin's name. The `FileWatch` and `Pushes` twins were laid on
@@ -67,9 +64,12 @@ are runs, not behaviour a test here can observe. They are checked by hand:
 - The same run for the adjacent file-watch tests (`packages/hub/test/file-watch.test.ts`) must report every test passed.
 - The reviewer reads both outputs, with the load the grant recorded. They don't count as a test of this suite.
 
-The first criterion's "the unchanged test" is held two ways. The first test in the table runs that test's steps here
-through the same public entry, and the unchanged-test test checks that the file holds it unedited. Running that file
-itself is the first by-hand item.
+No test here is tagged for two parts of the criteria: that the first criterion's test stays unchanged, and the second's "keep the original timeout". The
+first test in the table runs that test's steps here through the same public entry, with its 15 s bound per push and its
+30 s test timeout. Running the file itself is the first by-hand item. That the file stays unedited, with its `30_000`
+test timeout and its 15 s `arrivals` bound, is the edit guard's to refuse, and the reviewer's to read in the diff. An
+earlier draft checked the file's text in a tagged test. Its only wrong programs edited `packages/hub/test/pushes.test.ts`,
+and the before lane refuses a twin that replaces files under the test paths, so this draft drops that test.
 
 ## Not encoded
 
@@ -92,5 +92,4 @@ make are under the OS temporary folder (`deep-5569-*`) and are removed in a `fin
 
 ## Files
 
-`helpers.ts`, `second-write.test.ts` (`#5569.7eb1029c`, and the unchanged-test test for both IDs), `file-watch.test.ts`
-(`#5569.d2c24464`), `fixtures/unchanged.json`, `twins.json`, `twins/*/lines.json`, `tsconfig.json`.
+`helpers.ts`, `second-write.test.ts` (`#5569.7eb1029c`), `file-watch.test.ts` (`#5569.d2c24464`), `twins.json`, `twins/*/lines.json`, `tsconfig.json`.
