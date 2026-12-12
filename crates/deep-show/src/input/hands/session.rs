@@ -12,15 +12,22 @@ use crate::input::device::{planted, readers};
 use crate::shared::FLICKS;
 
 const STEP: i64 = FLICKS / 60;
+#[cfg(target_os = "macos")]
 pub(crate) const PICTURE: [usize; 2] = [160, 90];
 pub(crate) const READ_STEP_PLANT: &str = "input_hands_stamps_at_read_step";
 pub(crate) const TO_EVIDENCE_PLANT: &str = "input_hands_frames_to_evidence";
 pub(crate) const TO_TMP_PLANT: &str = "input_hands_frame_to_tmp";
 pub(crate) const ROUTER_PLANT: &str = "router_gives_camera_serial";
-pub(crate) const PLANTS: [&str; 4] = [READ_STEP_PLANT, TO_EVIDENCE_PLANT, TO_TMP_PLANT, ROUTER_PLANT];
+pub(crate) const PLANTS: [&str; 4] = [
+    READ_STEP_PLANT,
+    TO_EVIDENCE_PLANT,
+    TO_TMP_PLANT,
+    ROUTER_PLANT,
+];
 
 pub(crate) struct ClipFrame {
     frame: Frame,
+    #[cfg(target_os = "macos")]
     picture: Vec<u8>,
 }
 
@@ -135,9 +142,16 @@ fn bytes_of(class: &Class, value: &Value) -> Vec<u8> {
     class.encode(value).unwrap_or_default()
 }
 
-pub(crate) fn load(file: &str, mirrored: bool, mut first: impl FnMut(&[u8], usize, usize)) -> Result<Clip, String> {
+pub(crate) fn load(
+    file: &str,
+    mirrored: bool,
+    mut first: impl FnMut(&[u8], usize, usize),
+) -> Result<Clip, String> {
     if !CLIP_BUILT {
-        return Err(format!("{} is a test backend this build doesn't hold", classes::CLIP));
+        return Err(format!(
+            "{} is a test backend this build doesn't hold",
+            classes::CLIP
+        ));
     }
     #[cfg(target_os = "macos")]
     {
@@ -201,7 +215,10 @@ fn hands_part(class: &Class, captured: &[(i64, Vec<u8>)], at_read: bool) -> Valu
                 })
                 .collect();
             let track = classes::replay(class, &stamped, *fps, Replica::default());
-            (fps.to_string(), json!({"hash": track.hash(), "entries": track.len()}))
+            (
+                fps.to_string(),
+                json!({"hash": track.hash(), "entries": track.len()}),
+            )
         })
         .collect();
     let hashes: Vec<&Value> = tracks.values().map(|t| &t["hash"]).collect();
@@ -219,12 +236,20 @@ fn hands_part(class: &Class, captured: &[(i64, Vec<u8>)], at_read: bool) -> Valu
 
 impl Hub<'_> {
     fn hands_clip(&mut self, file: &str, mirrored: bool) -> Result<Rc<Clip>, Value> {
-        if let Some(c) = self.ports.hands.clip.as_ref().filter(|c| c.file == file && c.mirrored == mirrored) {
+        if let Some(c) = self
+            .ports
+            .hands
+            .clip
+            .as_ref()
+            .filter(|c| c.file == file && c.mirrored == mirrored)
+        {
             return Ok(c.clone());
         }
         let evidence = self.scenario.evidence.clone();
-        let clip = load(file, mirrored, |bgra, w, h| leak_first(&evidence, bgra, w, h))
-            .map_err(|why| json!({"code": "clip_unread", "class": HANDS, "why": why}))?;
+        let clip = load(file, mirrored, |bgra, w, h| {
+            leak_first(&evidence, bgra, w, h)
+        })
+        .map_err(|why| json!({"code": "clip_unread", "class": HANDS, "why": why}))?;
         let clip = Rc::new(clip);
         self.ports.hands.clip = Some(clip.clone());
         Ok(clip)
@@ -235,12 +260,22 @@ impl Hub<'_> {
         if c.get("class").and_then(Value::as_str) != Some(HANDS) {
             return None;
         }
-        let file = clip.get("file").and_then(Value::as_str).unwrap_or("").to_string();
+        let file = clip
+            .get("file")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let mirrored = clip.get("mirrored").and_then(Value::as_bool) == Some(true);
         if let Some(doc) = c.get("doc").and_then(Value::as_str) {
-            let reads = self.forms.get(doc).is_some_and(|f| !readers(f, HANDS, None).is_empty());
+            let reads = self
+                .forms
+                .get(doc)
+                .is_some_and(|f| !readers(f, HANDS, None).is_empty());
             if !reads {
-                return Some(refusal("not_presented", format!("{doc} shows no device control that reads {HANDS}")));
+                return Some(refusal(
+                    "not_presented",
+                    format!("{doc} shows no device control that reads {HANDS}"),
+                ));
             }
         }
         let clip = match self.hands_clip(&file, mirrored) {
@@ -259,7 +294,12 @@ impl Hub<'_> {
     fn hands_controls(&self, doc: &str) -> Vec<(String, bool)> {
         self.forms
             .get(doc)
-            .map(|f| readers(f, HANDS, None).into_iter().map(|(id, v)| (id.to_string(), v)).collect())
+            .map(|f| {
+                readers(f, HANDS, None)
+                    .into_iter()
+                    .map(|(id, v)| (id.to_string(), v))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -268,9 +308,14 @@ impl Hub<'_> {
         if !g.synthetic {
             return None;
         }
-        let caller = g.replica.clone().unwrap_or_else(|| "a synthetic event".into());
-        Some(json!({"serial": null, "camera": {"code": "synthetic_press", "caller": caller, "control": control,
-            "why": format!("{caller}'s synthetic click carries no gesture serial, so it starts no camera session; only your press on the camera control does")}}))
+        let caller = g
+            .replica
+            .clone()
+            .unwrap_or_else(|| "a synthetic event".into());
+        Some(
+            json!({"serial": null, "camera": {"code": "synthetic_press", "caller": caller, "control": control,
+            "why": format!("{caller}'s synthetic click carries no gesture serial, so it starts no camera session; only your press on the camera control does")}}),
+        )
     }
 
     pub(crate) fn camera_press(
@@ -285,10 +330,15 @@ impl Hub<'_> {
             return None;
         }
         let doc = self.panel_doc(panel)?;
-        let reads = self.hands_controls(&doc).iter().any(|(id, viewer)| *id == control && !viewer);
+        let reads = self
+            .hands_controls(&doc)
+            .iter()
+            .any(|(id, viewer)| *id == control && !viewer);
         if !reads {
-            return Some(json!({"serial": serial, "camera": refusal("no_camera_control",
-                format!("{doc} has no device control {control} that reads {HANDS}"))}));
+            return Some(
+                json!({"serial": serial, "camera": refusal("no_camera_control",
+                format!("{doc} has no device control {control} that reads {HANDS}"))}),
+            );
         }
         if self.ports.hands.live.is_some() {
             return Some(json!({"serial": serial, "camera": self.camera_json()}));
@@ -298,8 +348,10 @@ impl Hub<'_> {
                 format!("this run has no camera for {HANDS}"))}));
         };
         if !self.scenario.devices.granted(crate::capture::Kind::Camera) {
-            return Some(json!({"serial": serial, "camera": refusal("permission_denied",
-                "the OS permission for the camera isn't granted".into())}));
+            return Some(
+                json!({"serial": serial, "camera": refusal("permission_denied",
+                "the OS permission for the camera isn't granted".into())}),
+            );
         }
         let clip = match self.hands_clip(&device.file, device.mirrored) {
             Ok(c) => c,
@@ -316,7 +368,10 @@ impl Hub<'_> {
             pending: Vec::new(),
             shown: None,
         });
-        self.ports.hands.transcript.push(json!({"event": "start", "t": now, "serial": serial, "camera": device.uuid}));
+        self.ports
+            .hands
+            .transcript
+            .push(json!({"event": "start", "t": now, "serial": serial, "camera": device.uuid}));
         Some(json!({"serial": serial, "camera": self.camera_json()}))
     }
 
@@ -334,7 +389,12 @@ impl Hub<'_> {
         let card = self
             .card_at(to)
             .filter(|c| c.answer.is_none())
-            .and_then(|c| c.states.iter().find(|(s, _)| *s == "presented").map(|(_, t)| *t))
+            .and_then(|c| {
+                c.states
+                    .iter()
+                    .find(|(s, _)| *s == "presented")
+                    .map(|(_, t)| *t)
+            })
             .filter(|p| *p >= start && self.ports.hands.card_stopped != Some(*p));
         let until = card.filter(|p| *p <= to).unwrap_or(to);
         self.hands_frames(until);
@@ -360,7 +420,9 @@ impl Hub<'_> {
                 let stamped = classes::stamp(live.start + t, STEP);
                 live.pending.push((stamped, value, f.frame.detect_ns));
             }
-            hands.detected.push((live.doc.clone(), at, f.frame.detect_ns));
+            hands
+                .detected
+                .push((live.doc.clone(), at, f.frame.detect_ns));
             live.shown = Some(live.next);
             live.next += 1;
         }
@@ -391,7 +453,12 @@ impl Hub<'_> {
                 }
                 continue;
             }
-            let aim = self.ports.hands.aims.get(&(panel.to_string(), id.clone())).cloned();
+            let aim = self
+                .ports
+                .hands
+                .aims
+                .get(&(panel.to_string(), id.clone()))
+                .cloned();
             let serial = planted(ROUTER_PLANT).then(|| self.next_serial());
             let entry = Entry {
                 t,
@@ -409,13 +476,19 @@ impl Hub<'_> {
             };
             let track = self.tracks.entry(doc.to_string()).or_default();
             track.append(entry);
-            let seq = track.len().checked_sub(1).and_then(|i| track.get(i)).map(|e| e.seq);
+            let seq = track
+                .len()
+                .checked_sub(1)
+                .and_then(|i| track.get(i))
+                .map(|e| e.seq);
             let Some(target) = aim.filter(|a| !a.is_null()) else {
                 continue;
             };
             let handed = match serial {
-                None => json!({"entry": {"seq": seq, "serial": null, "t": t}, "target": target, "code": "no_serial",
-                    "why": format!("a {HANDS} entry carries no gesture serial, so it reaches no gesture-gated target")}),
+                None => {
+                    json!({"entry": {"seq": seq, "serial": null, "t": t}, "target": target, "code": "no_serial",
+                    "why": format!("a {HANDS} entry carries no gesture serial, so it reaches no gesture-gated target")})
+                }
                 Some(s) => {
                     if let Some(option) = target.get("answer").and_then(Value::as_str) {
                         self.card_answered_by(option, t);
@@ -423,7 +496,12 @@ impl Hub<'_> {
                     json!({"entry": {"seq": seq, "serial": s, "t": t}, "target": target, "reached": true})
                 }
             };
-            self.ports.hands.aimed.entry((panel.to_string(), id)).or_default().push(handed);
+            self.ports
+                .hands
+                .aimed
+                .entry((panel.to_string(), id))
+                .or_default()
+                .push(handed);
         }
     }
 
@@ -446,12 +524,21 @@ impl Hub<'_> {
         for (_, value) in lost {
             self.hands_append(&class, &live.doc, &live.panel, at, value);
         }
-        self.ports.hands.transcript.push(json!({"event": "stop", "t": t, "cause": cause}));
+        self.ports
+            .hands
+            .transcript
+            .push(json!({"event": "stop", "t": t, "cause": cause}));
         self.replay(&live.doc, t);
     }
 
     pub(crate) fn hands_panel_left(&mut self, panel: &str, t: i64, cause: &str) {
-        if self.ports.hands.live.as_ref().is_some_and(|l| l.panel == panel) {
+        if self
+            .ports
+            .hands
+            .live
+            .as_ref()
+            .is_some_and(|l| l.panel == panel)
+        {
             self.hands_stop(t, cause);
         }
     }
@@ -468,7 +555,10 @@ impl Hub<'_> {
             return json!({"code": "bad_input", "why": "a camera call names its caller: session, plugin or logic"});
         };
         match call {
-            HandsCall::Ask { control, caller: (kind, who) } => {
+            HandsCall::Ask {
+                control,
+                caller: (kind, who),
+            } => {
                 json!({"code": "not_your_press", "caller": who, "by": kind, "control": control,
                     "why": format!("the {kind} {who} asked for the camera; only your press on the piece's camera control in its view starts it, so nothing started")})
             }
@@ -482,12 +572,25 @@ impl Hub<'_> {
                 }
                 out
             }
-            HandsCall::Aim { panel, control, aim } => {
-                self.ports.hands.aims.insert((panel.clone(), control.clone()), aim.clone());
+            HandsCall::Aim {
+                panel,
+                control,
+                aim,
+            } => {
+                self.ports
+                    .hands
+                    .aims
+                    .insert((panel.clone(), control.clone()), aim.clone());
                 json!({"aim": aim, "panel": panel, "control": control})
             }
             HandsCall::Aimed { panel, control } => {
-                let list = self.ports.hands.aimed.get(&(panel.clone(), control.clone())).cloned().unwrap_or_default();
+                let list = self
+                    .ports
+                    .hands
+                    .aimed
+                    .get(&(panel.clone(), control.clone()))
+                    .cloned()
+                    .unwrap_or_default();
                 json!({"aimed": list})
             }
             HandsCall::Meter { panel, frames } => self.meter(panel, *frames),
@@ -497,7 +600,9 @@ impl Hub<'_> {
                 let mut snapshots = Vec::new();
                 for k in 0..count {
                     match self.view_at(panel, k * step) {
-                        Value::Object(o) if o.contains_key("snapshot") => snapshots.push(o["snapshot"].clone()),
+                        Value::Object(o) if o.contains_key("snapshot") => {
+                            snapshots.push(o["snapshot"].clone())
+                        }
                         other => return other,
                     }
                 }
@@ -548,9 +653,13 @@ impl Hub<'_> {
         let Some(form) = self.forms.get(doc) else {
             return;
         };
-        let size = [form["size"][0].as_f64().unwrap_or(0.0), form["size"][1].as_f64().unwrap_or(0.0)];
+        let size = [
+            form["size"][0].as_f64().unwrap_or(0.0),
+            form["size"][1].as_f64().unwrap_or(0.0),
+        ];
         for (id, viewer) in self.hands_controls(doc) {
-            let Some(rect) = preview_rect(&form["controls"][id.as_str()], size).filter(|_| viewer) else {
+            let Some(rect) = preview_rect(&form["controls"][id.as_str()], size).filter(|_| viewer)
+            else {
                 continue;
             };
             let Some(items) = played.get_mut("items").and_then(Value::as_object_mut) else {
@@ -564,15 +673,22 @@ impl Hub<'_> {
                 }
                 items.insert(key, item);
             };
-            put(frame.clone(), json!({"id": frame, "kind": "rect@1", "name": "Camera", "role": "decoration", "order": "zzz0",
-                "params": {"box": rect, "paint": {"fill": {"role": "ink"}}}}));
-            put(label.clone(), json!({"id": label, "kind": "text@1", "name": "Camera label", "role": "label", "order": "zzz1",
+            put(
+                frame.clone(),
+                json!({"id": frame, "kind": "rect@1", "name": "Camera", "role": "decoration", "order": "zzz0",
+                "params": {"box": rect, "paint": {"fill": {"role": "ink"}}}}),
+            );
+            put(
+                label.clone(),
+                json!({"id": label, "kind": "text@1", "name": "Camera label", "role": "label", "order": "zzz1",
                 "at": {"pos": [rect[0] + 8.0, rect[1] + 8.0, 0.0]},
                 "params": {"text": "camera", "font": "body", "size": 12, "box": {"w": rect[2] - 16.0, "h": 16.0},
-                    "paint": {"fill": {"role": "ground"}}}}));
+                    "paint": {"fill": {"role": "ground"}}}}),
+            );
         }
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn camera_over(&self, panel: &str, doc: &str, rgba: &mut [u8], size: [u16; 2]) {
         let Some(live) = self.ports.hands.live.as_ref().filter(|l| l.panel == panel) else {
             return;
@@ -580,18 +696,25 @@ impl Hub<'_> {
         let Some(form) = self.forms.get(doc) else {
             return;
         };
-        let page = [form["size"][0].as_f64().unwrap_or(1.0), form["size"][1].as_f64().unwrap_or(1.0)];
+        let page = [
+            form["size"][0].as_f64().unwrap_or(1.0),
+            form["size"][1].as_f64().unwrap_or(1.0),
+        ];
         let Some(shown) = live.shown.and_then(|k| live.clip.frames.get(k)) else {
             return;
         };
         let (w, h) = (usize::from(size[0]), usize::from(size[1]));
         let k = [w as f64 / page[0], h as f64 / page[1]];
         for (id, viewer) in self.hands_controls(doc) {
-            let Some(r) = preview_rect(&form["controls"][id.as_str()], page).filter(|_| viewer) else {
+            let Some(r) = preview_rect(&form["controls"][id.as_str()], page).filter(|_| viewer)
+            else {
                 continue;
             };
             let at = [(r[0] * k[0]) as usize, (r[1] * k[1]) as usize];
-            let to = [((r[2] * k[0]) as usize).max(1), ((r[3] * k[1]) as usize).max(1)];
+            let to = [
+                ((r[2] * k[0]) as usize).max(1),
+                ((r[3] * k[1]) as usize).max(1),
+            ];
             for y in 0..to[1] {
                 for x in 0..to[0] {
                     let (px, py) = (at[0] + x, at[1] + y);

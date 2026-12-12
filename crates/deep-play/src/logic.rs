@@ -99,6 +99,13 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                 .flatten()
                 .chain(links)
                 .chain(init)
+                .chain(
+                    i["params"]["live"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(_, t)| t["fallback"].clone()),
+                )
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))

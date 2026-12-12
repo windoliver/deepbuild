@@ -22,6 +22,8 @@ use crate::hub::{Hub, Planted};
 use crate::placement::Grid;
 use crate::shared::FLICKS;
 
+mod live;
+
 /// What a plug-in's registered port says it takes and gives (`deep.registerPort`).
 #[derive(Clone, Debug, Default)]
 pub struct PluginPort {
@@ -74,6 +76,7 @@ struct PortRt {
 
 /// A piece playing live in a panel.
 struct Play {
+    live: Option<Box<live::Live>>,
     doc: String,
     step: i64,
     t_ref: i64,
@@ -185,6 +188,11 @@ pub enum PortCall {
     },
     /// The shell's mute of a gate owner.
     Mute(String),
+    Live {
+        panel: String,
+        session: i64,
+        tick: Option<(i64, Vec<Value>)>,
+    },
     Seek {
         panel: String,
         to: i64,
@@ -211,6 +219,18 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<PortCall> {
             port: s("port")?,
         },
         "mute" => PortCall::Mute(s("owner")?),
+        "live_tick" | "live_run" => PortCall::Live {
+            panel: s("panel")?,
+            session: c.get("play")?.as_i64()?,
+            tick: if name == "live_tick" {
+                Some((
+                    c.get("from")?.as_i64()?,
+                    c.get("answers")?.as_array()?.clone(),
+                ))
+            } else {
+                None
+            },
+        },
         "seek" => PortCall::Seek {
             panel: s("panel")?,
             to: c.get("to")?.as_i64()?,
@@ -230,6 +250,26 @@ fn refusal(code: &str, port: &str, more: Value) -> Value {
 /// The item a list name `<item>.occurrences` belongs to.
 pub(crate) fn list_item(name: &str) -> Option<&str> {
     name.strip_suffix(".occurrences")
+}
+
+fn open_world(
+    piece: Rc<deep_logic::piece::Piece>,
+    track: &[Value],
+    rec: &mut Record,
+) -> Result<World, Value> {
+    let entries: Vec<Entry> = track
+        .iter()
+        .filter(|e| e.get("present").is_none())
+        .filter_map(Entry::parse)
+        .collect();
+    World::new(
+        piece,
+        track_of(&entries),
+        false,
+        Default::default(),
+        rec,
+        None,
+    )
 }
 
 impl Hub<'_> {
@@ -282,6 +322,18 @@ impl Hub<'_> {
                 }
                 json!({"muted": owner})
             }
+            PortCall::Live {
+                panel,
+                session,
+                tick,
+            } => self
+                .live_call(
+                    panel,
+                    *session,
+                    tick.as_ref()
+                        .map(|(from, answers)| (*from, answers.as_slice())),
+                )
+                .unwrap_or_else(|e| e),
             PortCall::Seek { panel, to } => {
                 self.advance_piece(panel);
                 let now = self.now;
@@ -480,9 +532,25 @@ impl Hub<'_> {
         let now = self.now;
         let first = (now - grid.next_vsync).max(0);
         let next_v = first / grid.period + i64::from(first % grid.period != 0);
+        let mut reply = json!({"playing": true});
+        let live = if piece.pictures.is_some() {
+            let world = match open_world(Rc::new(piece), &track, &mut Record::default()) {
+                Ok(w) => w,
+                Err(e) => return Some(e),
+            };
+            let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"));
+            let end = span.filter(|n| *n > 0).map(|n| (n - 1) / step + 1);
+            let rev = self.current(&id)?.rev;
+            reply["live"] =
+                json!({"play": now, "items": deep_play::logic::piece_json(form)?["items"]});
+            Some(Box::new(live::Live::new(world, rev, end)))
+        } else {
+            None
+        };
         self.ports.plays.insert(
             panel.to_string(),
             Play {
+                live,
                 doc: id,
                 step,
                 t_ref: 0,
@@ -497,7 +565,7 @@ impl Hub<'_> {
                 steps: Vec::new(),
             },
         );
-        Some(json!({"playing": true}))
+        Some(reply)
     }
 
     /// The piece baked on its track over `count` steps: its occurrence rows by item.
@@ -505,21 +573,8 @@ impl Hub<'_> {
         let form = self.forms.get(doc)?;
         let track = self.track_json(doc);
         let piece = Rc::new(self.logic_piece(form, &track).ok()??);
-        let entries: Vec<Entry> = track
-            .iter()
-            .filter(|e| e.get("present").is_none())
-            .filter_map(Entry::parse)
-            .collect();
         let mut rec = Record::default();
-        let mut world = World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            Default::default(),
-            &mut rec,
-            None,
-        )
-        .ok()?;
+        let mut world = open_world(piece.clone(), &track, &mut rec).ok()?;
         world.run(count, &mut rec, &mut |_, _| {});
         Some((piece, rec))
     }
@@ -553,6 +608,9 @@ impl Hub<'_> {
             due.push((k, host, k > play.high));
             play.high = play.high.max(k);
             play.next_step += 1;
+        }
+        if let Some(live) = &mut play.live {
+            live.advance(play.next_step.min(live.end.unwrap_or(i64::MAX)));
         }
         let decls = self
             .panel_document(panel)
@@ -671,8 +729,18 @@ impl Hub<'_> {
         let doc = play.doc.clone();
         Some(
             match self.enter_quiet(&doc, control, value.clone(), t, serial) {
-                Ok(entry) => json!({"serial": serial, "picks": 0, "commits": [{"gesture": serial}],
-                                "appended": entry.into_iter().collect::<Vec<_>>()}),
+                Ok(entry) => {
+                    if let (Some(live), Some(e)) = (
+                        self.ports.plays.get_mut(panel)?.live.as_mut(),
+                        entry.as_ref().and_then(Entry::parse),
+                    ) {
+                        if let Err(e) = live.world.append(e) {
+                            return Some(e);
+                        }
+                    }
+                    json!({"serial": serial, "picks": 0, "commits": [{"gesture": serial}],
+                                "appended": entry.into_iter().collect::<Vec<_>>()})
+                }
                 Err(e) => e,
             },
         )
@@ -712,7 +780,9 @@ impl Hub<'_> {
                     .count();
                 json!({"transport": {"frames": frames, "steps": steps, "port_work": work}})
             }
-            AudioCall::InputTrack(_) => json!({"input_track": self.track_json(&play.doc)}),
+            AudioCall::InputTrack(_) => {
+                json!({"input_track": play.live.as_ref().map_or_else(|| self.track_json(&play.doc), |live| live.world.track_entries())})
+            }
             _ => {
                 let (doc, count) = (play.doc.clone(), play.next_step);
                 let lists = self

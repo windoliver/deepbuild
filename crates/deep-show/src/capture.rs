@@ -182,12 +182,14 @@ impl Devices {
         let mut devices = Devices::default();
         if let Some(list) = input.get("devices") {
             for d in list.as_array()? {
-                if d.get("backend").and_then(Value::as_str) == Some(deep_canvas_input::device::CLIP) {
+                if d.get("backend").and_then(Value::as_str) == Some(deep_canvas_input::device::CLIP)
+                {
                     Kind::parse(d.get("kind")?.as_str()?).filter(|k| *k == Kind::Camera)?;
                     devices.clip = Some(ClipCamera {
                         uuid: d.get("uuid")?.as_str()?.to_string(),
                         file: d.get("file")?.as_str()?.to_string(),
-                        mirrored: crate::optional(d.get("mirrored"), Value::as_bool)?.unwrap_or(false),
+                        mirrored: crate::optional(d.get("mirrored"), Value::as_bool)?
+                            .unwrap_or(false),
                     });
                     continue;
                 }

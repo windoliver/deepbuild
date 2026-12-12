@@ -8,7 +8,7 @@ import type { ProvideRow, UseRow } from './compose.js';
 import type { Template } from './replies.js';
 import type { HeldJobs } from './job-kinds.js';
 import type { Declared } from './source-types.js';
-import type { Action } from './action-schema.js';
+import type { Action } from './action-types.js';
 type ChannelKind = 'device' | 'chat' | 'email' | 'text';
 export type ServiceAt = { socketPath: string } | { host: string; port: number };
 export interface ImageRow {

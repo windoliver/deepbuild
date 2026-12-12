@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { errorShape } from '@deepbuild/gate';
-import type { Made, RecordedCall } from './index.js';
+import type { Made, RecordedCall } from './replay-types.js';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

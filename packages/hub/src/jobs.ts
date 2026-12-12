@@ -715,7 +715,7 @@ export class Jobs {
     const { kind } = held;
     const { tool } = pinned;
     const of = candidate ? ` for its candidate ${candidate}` : '';
-    const declared = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true || isObj(params[when]); });
+    const declared = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || [when].flat().some((w) => params[w] === true || isObj(params[w])); });
     const named = declared.filter((n) => !n.endsWith('.*'));
     const absent = named.filter((n) => !wrote[n]);
     const each = declared.filter((n) => n.endsWith('.*')).flatMap((n) => Object.keys(wrote).filter((w) => w.startsWith(n.slice(0, -1))).sort());

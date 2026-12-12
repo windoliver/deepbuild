@@ -18,7 +18,10 @@ pub(crate) fn plant(twin: &str) -> Option<&'static str> {
     if twin == ROUTER_PLANT {
         return Some(ROUTER_PLANT);
     }
-    if let Some(p) = crate::input::hands::session::PLANTS.into_iter().find(|p| *p == twin) {
+    if let Some(p) = crate::input::hands::session::PLANTS
+        .into_iter()
+        .find(|p| *p == twin)
+    {
         return Some(p);
     }
     deep_canvas_input::module::started_as(twin)
