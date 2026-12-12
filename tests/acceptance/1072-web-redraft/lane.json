@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; web.test.ts plays each input example's web bundle in headless Chrome with WebGPU, and builds deep-show with cargo into this checkout's target/", "slow": ["web.test.ts"] }

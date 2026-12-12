@@ -21,9 +21,19 @@ pub fn core() -> Vec<RegistryDef> {
     out
 }
 
+pub fn extend(out: &mut Vec<Module>) {
+    #[cfg(feature = "test-input-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "input" {
+            *m = deep_canvas_input::module::with_unused_kind();
+        }
+    }
+    out.extend(modules());
+}
+
 /// The test canvas modules this build holds.
 #[allow(clippy::vec_init_then_push)]
-pub fn modules() -> Vec<Module> {
+fn modules() -> Vec<Module> {
     #[allow(unused_mut)]
     let mut out: Vec<Module> = Vec::new();
     #[cfg(feature = "test-mark")]

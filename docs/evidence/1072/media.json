@@ -1,0 +1,50 @@
+[
+  {
+    "name": "input_01_greenhouse-step600-gate.png",
+    "bytes": 7877,
+    "sha256": "c52dcb6835dad6ba6909b339c9ce4875a96c32926471be9b2a54446304e5c636",
+    "commit": "a0e7e9b6849f23055fded5f96786762b3a8407ee"
+  },
+  {
+    "name": "input_01_greenhouse-step600-spark.png",
+    "bytes": 1603,
+    "sha256": "ca6880d01595c76d10c6efe5cdf81be25f21c7edf0006b98cbc42f21de51b840",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  },
+  {
+    "name": "input_02_safe-step600-gate.png",
+    "bytes": 5685,
+    "sha256": "ad6e5080cc4b5094ff7b9ca5d1c16653436c955496e17dd192c1a07a6d408db1",
+    "commit": "a0e7e9b6849f23055fded5f96786762b3a8407ee"
+  },
+  {
+    "name": "input_02_safe-step600-spark.png",
+    "bytes": 5759,
+    "sha256": "3e8011f3a91f0ed8c5231b5d8f0d98415af4bfb80a56709ad8bde4ea470cb64d",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  },
+  {
+    "name": "input_03_rover-step600-gate.png",
+    "bytes": 6223,
+    "sha256": "0815b6b3657dffed98f1be90e1578f5c670ab173fc777d30c935655bf001f331",
+    "commit": "a0e7e9b6849f23055fded5f96786762b3a8407ee"
+  },
+  {
+    "name": "input_03_rover-step600-spark.png",
+    "bytes": 6178,
+    "sha256": "c9d01671971bbe26c85f4719b188395e38912aaade7c3d8e86fdd67ca1a4aa08",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  },
+  {
+    "name": "input_04_signal-step600-gate.png",
+    "bytes": 6915,
+    "sha256": "bf2af4fe0df00194df63caf0202c134271a289208f5ec0bd3405dc48a5464cc3",
+    "commit": "a0e7e9b6849f23055fded5f96786762b3a8407ee"
+  },
+  {
+    "name": "input_04_signal-step600-spark.png",
+    "bytes": 6750,
+    "sha256": "f0783884e3255dda5a35c0a2a6fdb669152ac93b3970e9cb9b9d167addc5409d",
+    "commit": "50bec836fab01fde85e6ac77d6c02d391f6e472c"
+  }
+]

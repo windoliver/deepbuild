@@ -150,6 +150,35 @@ fn a_take_apart_starts_in_order_stays_in_0_1_and_comes_back_reversed() {
     );
 }
 
+#[test]
+fn a_toggle_track_a_logic_bot_writes_as_1_and_0_moves_as_true_and_false_do() {
+    let words = compile(
+        &take_apart(
+            json!([{"t": S, "control": "apart", "value": true}, {"t": 3 * S, "control": "apart", "value": false}]),
+        ),
+        Planted::None,
+    );
+    let numbers = compile(
+        &take_apart(
+            json!([{"t": S, "control": "apart", "value": 1.0}, {"t": 3 * S, "control": "apart", "value": 0.0}]),
+        ),
+        Planted::None,
+    );
+    for ms in [0, 1100, 1300, 2000, 3100, 5000] {
+        let t = S * ms / 1000;
+        for id in ["lid", "body", "base"] {
+            assert_eq!(
+                share(&numbers, &at(&numbers, t), id),
+                share(&words, &at(&words, t), id),
+                "{id} at {ms} ms"
+            );
+        }
+    }
+    assert_eq!(share(&numbers, &at(&numbers, S * 2), "lid"), 1.0);
+    let half = take_apart(json!([{"t": S, "control": "apart", "value": 0.5}]));
+    assert!(Program::compile(&half).is_err(), "a toggle is 0 or 1");
+}
+
 /// #508: a follow on `assemblies/apart` with no stagger takes every assembly apart at once.
 #[test]
 fn an_unstaggered_take_apart_moves_every_assembly_together() {
