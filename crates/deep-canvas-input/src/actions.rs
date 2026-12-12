@@ -644,6 +644,7 @@ struct Held {
     control: usize,
     action: usize,
     by: Bound,
+    slot: u32,
     pressed: i64,
     next: u32,
     serial: u32,
@@ -655,6 +656,7 @@ struct Down {
     control: usize,
     action: usize,
     by: Bound,
+    slot: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -815,10 +817,10 @@ impl Live {
         Some(out)
     }
 
-    fn releases(&mut self, gone: impl Fn(&Bound) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
+    fn releases(&mut self, gone: impl Fn(&Bound, u32) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
         let (out, kept): (Vec<Down>, Vec<Down>) = std::mem::take(&mut self.downs)
             .into_iter()
-            .partition(|d| gone(&d.by));
+            .partition(|d| gone(&d.by, d.slot));
         self.downs = kept;
         if self.planted == Some(PLANTED[0]) {
             return Vec::new();
@@ -838,7 +840,7 @@ impl Live {
         self.down.remove(code);
         self.held.retain(|held| !holds(&held.by, code));
         let down = self.down.clone();
-        let gone = |by: &Bound| match by {
+        let gone = |by: &Bound, _| match by {
             Bound::Key(chord) => holds(by, code) && chord.split('+').all(|k| !down.contains(k)),
             Bound::Pad(_) => false,
         };
@@ -953,6 +955,7 @@ impl Live {
         &mut self,
         doc: &Value,
         pressed: Vec<(usize, usize, Bound)>,
+        slot: u32,
         t: i64,
         serial: u32,
     ) -> Vec<Wrote> {
@@ -994,6 +997,7 @@ impl Live {
                     control,
                     action,
                     by,
+                    slot,
                 });
             }
             if let Some(repeat) = each_step.or(spec.actions[action].repeat) {
@@ -1001,6 +1005,7 @@ impl Live {
                     control,
                     action,
                     by,
+                    slot,
                     pressed: t,
                     next: 1,
                     serial,
@@ -1049,7 +1054,7 @@ impl Live {
                 Some((control, action, by))
             })
             .collect();
-        out.extend(self.press(doc, pressed, t, serial));
+        out.extend(self.press(doc, pressed, 0, t, serial));
         out
     }
 
@@ -1072,6 +1077,17 @@ impl Live {
     }
 
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
+        self.pad_of(0, doc, reading, t, serial)
+    }
+
+    pub fn pad_of(
+        &mut self,
+        slot: u32,
+        doc: &Value,
+        reading: &Reading,
+        t: i64,
+        serial: u32,
+    ) -> Vec<Wrote> {
         let mut out = self.due(t);
         match *reading {
             Reading::Button {
@@ -1079,8 +1095,8 @@ impl Live {
                 down: false,
             } => {
                 let by = Bound::Pad(button.to_string());
-                self.held.retain(|held| held.by != by);
-                out.extend(self.releases(|held| *held == by, t, serial));
+                self.held.retain(|held| held.by != by || held.slot != slot);
+                out.extend(self.releases(|held, of| *held == by && of == slot, t, serial));
             }
             Reading::Button { button, down: true } => {
                 let by = Bound::Pad(button.to_string());
@@ -1096,7 +1112,7 @@ impl Live {
                         Some((control, action, by))
                     })
                     .collect();
-                out.extend(self.press(doc, pressed, t, serial));
+                out.extend(self.press(doc, pressed, slot, t, serial));
             }
             Reading::Stick { stick, raw } => {
                 for (c, spec) in self.specs.iter().enumerate() {
