@@ -7,7 +7,7 @@ use crate::world::Record;
 
 const FIELDS: [&str; 6] = ["grid", "rules", "precedence", "seed", "terrains", "tiles"];
 const MOST_TERRAINS: usize = 255;
-const HEADER_WORDS: usize = 13;
+const HEADER_WORDS: usize = 10;
 
 #[derive(Debug)]
 pub struct Table {
@@ -104,24 +104,21 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
             .filter(|n| *n <= i32::MAX as u64)
             .ok_or_else(|| no(format!("tiles.tiles[{i}].tile is an atlas cell, a whole number an i32 holds")))?;
         let terrain = t.get("terrain").and_then(Value::as_str).and_then(index);
-        let named: Option<Vec<usize>> = t
-            .get("edges")
-            .or_else(|| t.get("labels"))
-            .and_then(Value::as_array)
-            .filter(|l| l.len() == labels)
-            .and_then(|l| l.iter().map(|x| x.as_str().and_then(index)).collect());
+        let named: Option<Vec<usize>> = match t.get("edges").or_else(|| t.get("labels")) {
+            None if shape != "hex" => terrain.map(|own| vec![own; labels]),
+            listed => listed
+                .and_then(Value::as_array)
+                .filter(|l| l.len() == labels)
+                .and_then(|l| l.iter().map(|x| x.as_str().and_then(index)).collect()),
+        };
         tiles.push((tile as u32, terrain, named));
     }
     let n_terrains = terrains.len();
     let mut entries: Vec<Vec<(u64, u32)>> = vec![Vec::new(); n_terrains];
-    let mut all: Vec<Vec<u32>> = vec![Vec::new(); n_terrains];
     for (tile, terrain, named) in &tiles {
-        let Some(t) = terrain else { continue };
-        all[*t].push(*tile);
-        if let Some(l) = named {
-            let key = l.iter().enumerate().fold(0u64, |k, (j, x)| k | ((*x as u64) << (8 * j)));
-            entries[*t].push((key, *tile));
-        }
+        let (Some(t), Some(l)) = (terrain, named) else { continue };
+        let key = l.iter().enumerate().fold(0u64, |k, (j, x)| k | ((*x as u64) << (8 * j)));
+        entries[*t].push((key, *tile));
     }
     for e in &mut entries {
         e.sort_by_key(|(key, _)| *key);
@@ -131,11 +128,7 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
     let off_index = off_rank + words(n_terrains);
     let off_entries = off_index + words(2 * n_terrains);
     let n_entries: usize = entries.iter().map(Vec::len).sum();
-    let off_all = off_entries + words(3 * n_entries);
-    let off_list = off_all + words(2 * n_terrains);
-    let n_listed: usize = all.iter().map(Vec::len).sum();
-    let off_words = off_list + words(n_listed);
-    let off_masks = off_words + words(2 * cols * rows);
+    let off_words = off_entries + words(3 * n_entries);
     let mut out: Vec<u32> = vec![
         cols as u32,
         rows as u32,
@@ -145,11 +138,8 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
         off_rank,
         off_index,
         off_entries,
-        off_all,
-        off_list,
         off_words,
         labels as u32,
-        off_masks,
     ];
     out.extend(terrains.iter().map(|t| precedence.iter().position(|p| p == t).map_or(u32::MAX, |r| r as u32)));
     let mut at = 0u32;
@@ -162,20 +152,10 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
             out.extend([*key as u32, (*key >> 32) as u32, *tile]);
         }
     }
-    at = 0;
-    for a in &all {
-        out.extend([at, at + a.len() as u32]);
-        at += a.len() as u32;
-    }
-    out.extend(all.iter().flatten());
     for i in 0..cols * rows {
         let w = word(seed, i % cols, i / cols);
         out.extend([w as u32, (w >> 32) as u32]);
     }
-    let masks: Vec<u8> = (0..256u64)
-        .map(|raw| deep_canvas_marks::terrain::masked(rules, raw) as u8)
-        .collect();
-    out.extend(masks.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().expect("4 bytes"))));
     let mut recipe = decl.clone();
     recipe.remove("terrains");
     recipe.insert("rules".into(), json!(rules));
@@ -209,7 +189,7 @@ fn expanded(t: &Table, terrain: &[i64]) -> Result<Vec<(i64, i64)>, (usize, Strin
     let mut params = t.recipe.clone();
     params.insert("cells".into(), Value::Array(cells));
     let item = json!({"params": params});
-    let (_, set) = deep_canvas_marks::terrain::expand("tiles", &item, deep_canvas_marks::scene::Planted::None)
+    let (_, set) = deep_canvas_marks::terrain::expand("tiles", &item, deep_canvas_marks::terrain::Plant::None)
         .map_err(|r| {
             let cell = r.actual.pointer("/cell").and_then(Value::as_array).and_then(|c| {
                 Some(c.first()?.as_u64()? as usize + t.cols * c.get(1)?.as_u64()? as usize)

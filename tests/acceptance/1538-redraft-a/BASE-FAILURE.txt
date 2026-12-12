@@ -1,0 +1,62 @@
+#1538's blind redraft a on its base, 54f9654b2 (850a2d2bf, Merge pull request #5343, plus the first draft), 2026-12-11,
+on macOS 27.2 (Darwin 27.2), one display, "Built-in Retina Display", 1736 x 1133 pt, notch x 838.5-897.5. The workspaces,
+deep-hook and deep-app (plain and with env-plants) were built first under scripts/lease (17:26-18:01). The screen was
+locked at 18:01 and the run waited for the unlock (18:03). Run once, through the menu bar lock:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    <scratchpad>/menubar.sh node scripts/throttle.mjs test --wait 60 -- npx vitest run \
+    --root tests/acceptance/1538-redraft-a --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+  start 18:03:33
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3 19:03:34
+
+Result: INCONCLUSIVE for every test, not run. None passed. The machine's load was 85 to 99 with about twenty other
+test runs queued on the throttle. The hour for testing (AGENTS.md, Delivery) was spent on the wait.
+
+  seen.test.ts
+    AC1 #1538.05c1ddb0                                   INCONCLUSIVE: not run, no test grant
+  dragged.test.ts
+    AC2 #1538.73ffe484                                   INCONCLUSIVE: not run, no test grant
+    AC2 #1538.73ffe484 plant menu-bar-stores-position    INCONCLUSIVE: not run, no test grant
+  kept.test.ts
+    AC3 #1538.2d6f6a40                                   INCONCLUSIVE: not run, no test grant
+  unseen.test.ts
+    AC4 #1538.f78a29e5                                   INCONCLUSIVE: not run, no test grant
+  narrow.test.ts
+    AC5 #1538.2fd2305a (count beside the mark)           INCONCLUSIVE: not run, no test grant
+    AC5 #1538.2fd2305a (hub stopped)                     INCONCLUSIVE: not run, no test grant
+    AC5 #1538.2fd2305a plant menu-bar-draws-sentence     INCONCLUSIVE: not run, no test grant
+
+What was run, outside a grant, under the menu bar lock (17:39): this suite's probe.swift on a stand-in status item (a
+plain AppKit program drawing brand/png/trayTemplate@2x.png as a 16 pt template, image leading, under a fresh name,
+stopped by PID, its defaults domain deleted), on the bar as it was (12 items, none in the overflow):
+
+  title              frame (pt)   ink runs (pt into the frame)                        Vision
+  (none)             34           11.5-23.5                                           -
+  (none), dimmed     34           11.5-23.5                                           -
+  "0"                49           13.5-25.5, 30.5-37.5                                -
+  "0", dimmed        49           13.5-25.5, 30.5-37                                  -
+  "3"                49           13.5-25.5, 30.5-37.5                                -
+  "6"                49           13.5-25.5, 30.5-37.5                                "9"
+  "2"                48           13.5-25.5, 30-37                                    "2"
+  "99+"              65           13.5-25.5, 30-54                                    "99+"
+  "2 asks need you"  138          13.5-25.5, 30-37, 41-68, 72.5-101, 105.5-126.5      "2 asks need you"
+
+So the hub-stopped test sees a drawn "0" (ink ends 24 pt past the mark's first column, over the 20 pt it allows) where
+Vision reads nothing, and the count and sentence read as the AC5 tests expect.
+
+What the base is expected to give, from the source and the first draft's stand-in probes on this Mac (its
+BASE-FAILURE.txt), not from a run of this suite:
+
+1. AC1, AC2 (both), AC3 and AC4: the base's item starts with no title and then sets the sentence; on the bar crowded to
+   80 pt right of the notch MenuBarAgent moves such an item to the overflow behind the « chevron. AC1 and AC3 then fail
+   as "the item has no frame on the bar: MenuBarAgent put it in the overflow behind the « chevron (1 more item there
+   than before the launch), where no one sees the count; the notch covers x 838.5–897.5"; AC2 and its twin fail the
+   same way prefixed "before the drag:" (the twin wants the stored-position failure alone, so it fails); AC4 reads
+   INCONCLUSIVE, its real reading not passing.
+2. AC5 count: the base draws "2 asks need you" (12 characters) and sets no tooltip, so it fails on both; the sentence
+   plant is the base program and fails the same two ways, so its twin test, which wants the width failure alone,
+   fails. AC5 hub stopped: the base draws "The hub isn't answering since <moment>" or "No hub" as its title, so ink
+   lies beside the mark and the test fails.

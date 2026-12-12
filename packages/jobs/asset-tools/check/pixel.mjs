@@ -1,4 +1,4 @@
-import { PACK, layoutOf, paletteOf } from '../pixel/common.mjs';
+import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf } from '../pixel/common.mjs';
 import { decodePng } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
@@ -29,8 +29,14 @@ function same(img, i, j) {
 }
 const stripOf = (img) => (img.width % img.height === 0 ? { count: img.width / img.height, side: img.height } : { count: 1, side: img.width });
 
-function offPixels(img, palette, count, side, label) {
-  const keys = new Set(paletteOf(palette).map(keyOf));
+function paletteKeys(palette, palettes) {
+  try { return new Set(paletteOf(palette, palettes).map(keyOf)); } catch (e) {
+    if (e instanceof Refused) return e.message;
+    throw e;
+  }
+}
+
+function offPixels(img, keys, count, side, label) {
   const opaque = 255 * img.scale;
   let soft;
   let off;
@@ -47,20 +53,74 @@ function offPixels(img, palette, count, side, label) {
   return [soft, off].filter(Boolean);
 }
 
-export function gridHolds(assets, palette, cell) {
-  paletteOf(palette);
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+function runsOf({ img, x0, side }) {
+  const { data: d, width, height } = img;
+  const differs = (i, j) => !((d[i + 3] === 0 && d[j + 3] === 0) || (d[i] === d[j] && d[i + 1] === d[j + 1] && d[i + 2] === d[j + 2] && d[i + 3] === d[j + 3]));
+  let k = gcd(side, height);
+  let shortest;
+  let changed = false;
+  const settled = () => k === 1 && shortest?.length === 1;
+  for (let y = 0; y < height && !settled(); y++) {
+    for (let x = 1, start = 0, i = (y * width + x0 + 1) * 4; x < side; x++, i += 4) {
+      if (!differs(i, i - 4)) continue;
+      changed = true;
+      if (k > 1) k = gcd(k, x);
+      if (start > 0 && !(shortest?.length <= x - start)) shortest = { length: x - start, from: [start, y], to: [x - 1, y] };
+      start = x;
+    }
+  }
+  for (let x = 0; x < side && !settled(); x++) {
+    for (let y = 1, start = 0, i = (width + x0 + x) * 4; y < height; y++, i += width * 4) {
+      if (!differs(i, i - width * 4)) continue;
+      changed = true;
+      if (k > 1) k = gcd(k, y);
+      if (start > 0 && !(shortest?.length <= y - start)) shortest = { length: y - start, from: [x, start], to: [x, y - 1] };
+      start = y;
+    }
+  }
+  return { changed, k, shortest };
+}
+
+function sizeHolds(name, frames, plant) {
+  const read = [];
+  for (const f of frames) {
+    const runs = runsOf(f);
+    if (runs.k === 1 && runs.shortest?.length === 1) return [];
+    if (runs.changed) read.push({ ...f, ...runs });
+  }
+  if (!read.length) return [];
+  const k = read.reduce((g, f) => gcd(g, f.k), 0);
+  if (k >= 2) return [`pixel.upscaled: ${name} is made of whole ${k} × ${k} blocks of one color from the top left of every frame that holds more than one color, k = ${k}, so the same art stored at 1/${k} of its size draws the same picture`];
+  if (plant === 'grid_whole_blocks_only' || read.some((f) => !f.shortest || f.shortest.length < 2)) return [];
+  const { label, shortest: { length, from, to } } = read[0];
+  return [`pixel.mixed_size: ${label}'s shortest run of equal pixels, from (${from.join(', ')}) to (${to.join(', ')}), has length ${length}; no frame that holds more than one color has a run under 2 px, not counting runs a frame's edge cuts, and the frames aren't whole blocks, so the art's own pixel is larger than a stored pixel and uneven`];
+}
+
+export function gridHolds(assets, palette, cell, palettes = []) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
+  const plant = process.env.DEEP_2373_PLANT;
+  const sized = (name, frames) => (plant === 'grid_colors_alpha_size_only' ? [] : sizeHolds(name, frames, plant));
   const found = [];
+  const flipbook = [];
   for (const { name, bytes, frame } of assets) {
     let img;
     try { img = imageOf(bytes, name); } catch (e) { found.push(`pixel.off_grid: ${name} isn't an image the check reads: ${e.message}`); continue; }
     const { count, side } = frame === undefined ? stripOf(img) : { count: 1, side: img.width };
     const label = (f) => `${name} frame ${frame ?? f + 1}`;
-    if (side % cell || img.height % cell) {
-      const [x, y] = side % cell ? [side - (side % cell), 0] : [0, img.height - (img.height % cell)];
-      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cell} px cells, so its pixel (${x}, ${y}) lies off the grid`);
+    const [cw, ch] = Array.isArray(cell) ? cell : [cell, cell];
+    if (side % cw || img.height % ch) {
+      const [x, y] = side % cw ? [side - (side % cw), 0] : [0, img.height - (img.height % ch)];
+      found.push(`pixel.off_grid: ${label(0)} is ${side} × ${img.height} px, not a whole number of ${cw === ch ? cw : `${cw} × ${ch}`} px cells, so its pixel (${x}, ${y}) lies off the grid`);
     }
-    found.push(...offPixels(img, palette, count, side, label));
+    if (PALETTE_PLANT !== 'grid_id_skips_palette' || !/^[0-9a-f]{64}$/.test(palette)) found.push(...offPixels(img, keys, count, side, label));
+    const frames = Array.from({ length: count }, (_, f) => ({ img, x0: f * side, side, label: label(f) }));
+    if (frame === undefined) found.push(...sized(name, frames));
+    else flipbook.push({ name, frames });
   }
+  if (flipbook.length) found.push(...sized(flipbook.map((a) => a.name).join(', '), flipbook.flatMap((a) => a.frames)));
   return found;
 }
 
@@ -152,23 +212,37 @@ export function paddingHolds(atlas, index, { cell, padding = 1, size }) {
 }
 
 const MIDPOINTS = (w, h) => [[w, h / 2], [(3 * w) / 4, h / 8], [w / 4, h / 8], [0, h / 2], [w / 4, (7 * h) / 8], [(3 * w) / 4, (7 * h) / 8]];
+const SQUARE_POINTS = {
+  4: (w, h) => [[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]],
+  8: (w, h) => [[w / 2, 0], [w, 0], [w, h / 2], [w, h], [w / 2, h], [0, h], [0, h / 2], [0, 0]],
+};
+
+function squareRead(row) {
+  const n = row.labels.length;
+  const sideOf = (i) => n === 4 || i % 2 === 0;
+  const own = (i) => row.labels[(i + n) % n] === row.terrain;
+  return { what: 'label', labels: row.labels, points: SQUARE_POINTS[n], read: (i) => sideOf(i) || (own(i - 1) && own(i + 1)) };
+}
 
 export function edgesHold(bases, tiles, rows) {
   const read = Object.fromEntries(Object.entries(bases).map(([c, b]) => [c, imageOf(b)]));
   for (const row of rows) {
-    if (!Array.isArray(row.edges)) continue;
+    const square = Array.isArray(row.labels) && SQUARE_POINTS[row.labels.length];
+    if (!Array.isArray(row.edges) && !square) continue;
+    const { what, labels, points, read: reads } = square ? squareRead(row) : { what: 'edge', labels: row.edges, points: MIDPOINTS, read: () => true };
     if (!tiles[row.name]) return [`tiles.transitions.edges: tile ${row.name} is listed, and no file of it was written`];
     const img = imageOf(tiles[row.name]);
     const [w, h] = [img.width, img.height];
-    for (let i = 0; i < 6; i++) {
-      const [mx, my] = MIDPOINTS(w, h)[i];
+    for (let i = 0; i < labels.length; i++) {
+      if (!reads(i)) continue;
+      const [mx, my] = points(w, h)[i];
       const [x, y] = [Math.min(w - 1, Math.floor(mx + (w / 2 - mx) / 8)), Math.min(h - 1, Math.floor(my + (h / 2 - my) / 8))];
       const got = rgbaOf(img, offset(img, x, y));
       const far = (c) => rgbaOf(read[c], offset(read[c], x, y)).slice(0, 3).reduce((s, v, j) => s + (v - got[j]) ** 2, 0);
       const classes = got[3] === 0 ? [] : row.pair.filter((c) => read[c]);
       const near = Math.min(...classes.map(far));
       const fills = classes.filter((c) => far(c) === near);
-      if (!fills.includes(row.edges[i])) return [`tiles.transitions.edges: tile ${row.name}'s edge ${i} is labelled ${row.edges[i]}, and ${fills.length ? fills.join(' or ') : 'no class'} fills its midpoint (${x}, ${y})`];
+      if (!fills.includes(labels[i])) return [`tiles.transitions.edges: tile ${row.name}'s ${what} ${i} is labelled ${labels[i]}, and ${fills.length ? fills.join(' or ') : 'no class'} fills its midpoint (${x}, ${y})`];
     }
   }
   return [];

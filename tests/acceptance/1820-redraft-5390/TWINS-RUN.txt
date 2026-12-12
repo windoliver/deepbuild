@@ -1,0 +1,43 @@
+Base 850a2d2bf, built as in BASE-RUN.txt. Each twin was run once.
+
+== PLANT_5390=disk-one-times: FAILS for its reason (the asset's url is read before the fetch is refused)
+Asked 2026-12-11 14:36:57, load averages 96.94 62.75 53.29; granted and started 15:04:43.
+PLANT_5390=disk-one-times NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1820-redraft-5390 --testTimeout=600000 --hookTimeout=600000 --no-file-parallelism disk
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5390-da5f6e/agent-a8398922930d6b54c/tests/acceptance/1820-redraft-5390
+
+ ❯ disk.test.ts (1 test | 1 failed) 12877ms
+   ❯ #1820.bd8f8f74 With less than 2.2× the asset's size free on disk, the fetch is refused before any byte is read, naming both sizes (1)
+     × an asset listed at 0.6× the free bytes, over free/2.2 and under free, is refused with no GET of its url, naming its listed size and the free bytes 881ms
+
+ FAIL  disk.test.ts > #1820.bd8f8f74 With less than 2.2× the asset's size free on disk, the fetch is refused before any byte is read, naming both sizes > an asset listed at 0.6× the free bytes, over free/2.2 and under free, is refused with no GET of its url, naming its listed size and the free bytes
+AssertionError: stems/full-mix.bin listed at 325609788211 bytes with 542613831680 bytes free, under 2.2× its size, was read before it was refused: {"status":"refused","reason":"stems/full-mix.bin from pack:acme/stems@1.0.0: /acme/stems/stems/full-mix.bin: answered 200, not the requested range or 148004449186 bytes"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "GET /acme/stems/stems/full-mix.bin bytes=0-1048575",
++ ]
+
+ ❯ disk.test.ts:38:87
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:04:43
+   Duration  13.73s (tests 99%, import 1%)
+
+exit 1
+
+== PLANT_5390=license-file-unread: INCONCLUSIVE, not run (no test grant)
+Asked 2026-12-11 15:04:57, load averages 53.45 54.23 57.03.
+PLANT_5390=license-file-unread NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1820-redraft-5390 --testTimeout=600000 --hookTimeout=600000 --no-file-parallelism license
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Not run bare, and not run again: by 16:05 testing had passed AGENTS.md's one-hour cap. What it should show when it runs:
+both tests of license.test.ts fail at their first asset, foley/take-1.wav and ambience/take-5.wav, "was not refused",
+because each is fetched when its license file reads CC0.

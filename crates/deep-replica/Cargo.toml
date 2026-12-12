@@ -128,6 +128,16 @@ name = "acceptance_326_surfaces"
 path = "../../tests/acceptance/326/surfaces/surfaces.rs"
 harness = false
 
+[[test]]
+name = "acceptance_326_redraft_3149_surfaces"
+path = "../../tests/acceptance/326-redraft-3149/surfaces.rs"
+harness = false
+
+[[test]]
+name = "acceptance_326_redraft_3149_panels"
+path = "../../tests/acceptance/326-redraft-3149/panels.rs"
+harness = false
+
 # Issue #327, the question card in the replica: its kinds, arming, input provenance, OS confirmation,
 # notifications with the window hidden, usage rows and the answers it sends, written blind in
 # tests/acceptance/327. `acceptance_327_card` holds the criteria; `..._planted` runs the wrong
@@ -160,6 +170,11 @@ harness = false
 [[test]]
 name = "acceptance_327_redraft_ac13_b"
 path = "../../tests/acceptance/327-redraft-ac13-b/ac13.rs"
+harness = false
+
+[[test]]
+name = "acceptance_327_redraft_3149"
+path = "../../tests/acceptance/327-redraft-3149/kinds.rs"
 harness = false
 
 # Issue #883: notifications leave once their ask closes, give the default as a clock time and never

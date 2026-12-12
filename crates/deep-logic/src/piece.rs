@@ -232,6 +232,7 @@ pub enum Shape {
     },
     /// Up to `n` named values a call; a piece reads one, `reading:<source>#<series>`, as a scalar.
     Series(u32),
+    Asset,
 }
 
 impl Shape {
@@ -242,6 +243,7 @@ impl Shape {
             Shape::Scalar | Shape::Series(_) => 8,
             Shape::Vec(n) => 8 * n,
             Shape::Layout { bytes, .. } => align8(*bytes),
+            Shape::Asset => crate::pictures::ASSET_BYTES,
         }
     }
 }
@@ -847,6 +849,7 @@ pub struct Piece {
     pub document: String,
     /// #860: its rewind, when it declares one.
     pub rewind: Option<Rewind>,
+    pub pictures: Option<std::rc::Rc<crate::pictures::Pictures>>,
 }
 
 /// #860: a piece's `rewind: {stops, depth, seen?}`: the item whose stops array marks the steps a
@@ -886,6 +889,7 @@ pub fn fits(shape: &Shape, value: &crate::track::Given) -> bool {
         (Shape::Scalar | Shape::Series(_), Given::Number(_)) => true,
         (Shape::Vec(n), Given::Vector(v)) => v.len() == *n as usize,
         (Shape::Layout { bytes, .. }, Given::Record(b)) => b.len() == *bytes as usize,
+        (Shape::Asset, Given::Record(b)) => crate::pictures::fits_asset(b),
         _ => false,
     }
 }
@@ -1069,6 +1073,7 @@ fn source(name: &str, src: &Value) -> Result<Read, Refused> {
                 }
             }
         }
+        Some(Some(("asset", _))) => Shape::Asset,
         Some(Some(("series", f))) => match n(f, "n").filter(|n| (1..=SERIES_MAX).contains(n)) {
             Some(n) => Shape::Series(n as u32),
             None => {
@@ -1079,11 +1084,12 @@ fn source(name: &str, src: &Value) -> Result<Read, Refused> {
         },
         _ => {
             return Err(refused(format!(
-                "{name}: shape is scalar, vec, layout or series"
+                "{name}: shape is scalar, vec, layout, series or asset"
             )))
         }
     };
     let (delivery, fields) = match src.get("delivery").map(|v| tagged(v, src)) {
+        None if shape == Shape::Asset => ("each", src),
         None => ("latest", src),
         Some(Some(d)) => d,
         Some(None) => return Err(refused(format!("{name}: delivery is latest or each"))),
@@ -1095,6 +1101,9 @@ fn source(name: &str, src: &Value) -> Result<Read, Refused> {
         .filter(|n| (1..=PER_STEP as u64).contains(n))
         .ok_or_else(|| refused(format!("{name}: max_per_step is 1 to {PER_STEP}")))?;
     match delivery {
+        "latest" if shape == Shape::Asset => {
+            Err(refused(format!("{name}: an asset source delivers each")))
+        }
         "latest" => Ok(Read::Reading {
             each: false,
             max: 1,

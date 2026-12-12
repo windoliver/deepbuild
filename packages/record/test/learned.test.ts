@@ -11,16 +11,8 @@ import { transcriptReaders } from '@deepbuild/adapters';
 import { compareReplay, openRecord, planHash, RecordError, switchOffIn } from '../src/index.js';
 import { dependsOn } from '../src/learned.js';
 import type { Connection, RecordStore } from '../src/index.js';
+import { T0, ulidAt } from './events.js';
 
-const T0 = 1_760_013_451_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-let counter = 0n;
-function ulidAt(ms: number): string {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
 const you: Connection = { writer: 'app', actor: 'you', scope: 'you' };
 const core: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 const roots: string[] = [];

@@ -39,6 +39,7 @@ pub mod live;
 pub mod mirrors;
 pub mod module;
 pub mod pages;
+pub mod pictures;
 pub mod piece;
 mod planted;
 pub mod play;
@@ -616,7 +617,7 @@ impl Logic {
         let budgets = self.budgets(&piece, &entries, &rec)?;
         let keys = keys(&piece, &entries);
         Ok(json!({
-            "ok": true, "items": items(&piece), "keys": keys, "steps": rec.steps_json(&piece, only), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece, only), "ring": world.ring(),
+            "ok": true, "items": items(&piece), "keys": keys, "steps": pictures::drawn(&piece, rec.steps_json(&piece, only), &entries), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece, only), "ring": world.ring(),
             "traps": libraries_in(&piece, rec.traps), "issues": rec.issues, "budgets": budgets, "saves": saves, "carries": carries, "profiles": profiles, "frames": frames, "restores": restores_out, "probes": probes_out, "seeks": seeks_out, "peeks": peeks,
             "track": entries.iter().map(Entry::to_json).collect::<Vec<_>>(), "closed": world.branches.closed_json(),
             "meters": world.meters(), "host": host.json(),
@@ -1229,21 +1230,26 @@ impl Logic {
             .ok_or_else(|| bad("session"))?;
         let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
         let mut rec = Record::default();
+        pictures::asked(&w.piece);
         w.run(to + 1, &mut rec, &mut |_, _| {});
         let track: Vec<Value> = w.entries().iter().map(Entry::to_json).collect();
         let profiles = profile::reply(w);
         let saves = saves::written(w)?;
-        Ok(json!({
+        let mut out = json!({
             "profiles": profiles,
             "ok": true,
             "step": to,
             "failed": w.failed(),
-            "steps": rec.steps_json(&w.piece, None),
+            "steps": pictures::drawn(&w.piece, rec.steps_json(&w.piece, None), &w.entries()),
             "issues": rec.issues,
             "track": track,
             "deep_hash": w.deep_hashes(),
             "saves": saves,
-        }))
+        });
+        if let Some(asks) = pictures::asked(&w.piece) {
+            out["asks"] = asks;
+        }
+        Ok(out)
     }
 
     /// An entry joining a session's track as it arrives: a test writer's control entry as
@@ -1313,7 +1319,10 @@ impl Logic {
             (None, None) => return Err(bad("seek: no checkpoint or keyframe at or before it")),
         };
         w.run(to + 1, &mut Record::default(), &mut |_, _| {});
-        Ok(json!({"ok": true, "to": to, "from": from, "deep_hash": w.deep_hashes()}))
+        pictures::asked(&w.piece);
+        let mut out = json!({"ok": true, "to": to, "from": from, "deep_hash": w.deep_hashes()});
+        pictures::sought(w, to, &mut out);
+        Ok(out)
     }
 
     /// logic.layout (#189): the piece's fixture saves opened under its current program and the

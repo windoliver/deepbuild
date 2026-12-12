@@ -6,10 +6,6 @@ fn l32(a: u32) -> u32 {
     unsafe { (a as usize as *const u32).read_unaligned() }
 }
 #[inline(always)]
-fn l8(a: u32) -> u32 {
-    unsafe { u32::from(*(a as usize as *const u8)) }
-}
-#[inline(always)]
 fn s32(a: u32, v: u32) {
     unsafe { (a as usize as *mut u32).write_unaligned(v) }
 }
@@ -50,11 +46,8 @@ struct Grid {
     rank: u32,
     index: u32,
     entries: u32,
-    all: u32,
-    list: u32,
     #[cfg_attr(counter_variants, allow(dead_code))]
     words: u32,
-    masks: u32,
     #[cfg_attr(not(counter_variants), allow(dead_code))]
     state: u32,
 }
@@ -77,10 +70,7 @@ fn grid(t: u32) -> Grid {
         rank: table + h(5),
         index: table + h(6),
         entries: table + h(7),
-        all: table + h(8),
-        list: table + h(9),
-        words: table + h(10),
-        masks: table + h(12),
+        words: table + h(8),
         state: t + 16,
     }
 }
@@ -175,45 +165,37 @@ impl Grid {
             return -1;
         }
         let (x, y) = self.xy(i);
-        let mut key = 0u64;
-        let mut exact = true;
-        let (mut other, mut mixed, mut raw) = (NONE, false, 0u32);
+        let own_rank = self.rank_of(own);
+        let mut want = 0u64;
         for j in 0..self.count() {
             let (dx, dy) = self.step(j, x, y);
             let label = match self.at(x + dx, y + dy) {
-                None => own,
                 #[cfg(ignores_diagonals)]
                 Some(_) if self.rule == CORNERS_AND_SIDES && j % 2 == 1 => own,
-                Some(c) if self.rule == HEX => {
-                    let (v, a, b) = (self.terrain_of(c), self.rank_of(self.terrain_of(c)), self.rank_of(own));
-                    if a != NONE && b != NONE && a < b {
+                Some(c) => {
+                    let (v, rank) = (self.terrain_of(c), self.rank_of(self.terrain_of(c)));
+                    if rank != NONE && own_rank != NONE && rank < own_rank {
                         v
                     } else {
                         own
                     }
                 }
-                Some(c) => self.terrain_of(c),
+                None => own,
             };
-            exact &= label < self.terrains;
-            key |= u64::from(label & 0xff) << (8 * j);
-            if label != own {
-                if other == NONE {
-                    other = label;
-                }
-                mixed |= label != other;
-                raw |= u32::from(label == other) << j;
-            }
+            want |= u64::from(label & 0xff) << (8 * j);
         }
-        if exact && self.rule != HEX && other != NONE && !mixed {
-            let m = l8(self.masks + raw);
-            key = 0;
-            for j in 0..self.count() {
-                key |= u64::from(if m >> j & 1 == 1 { other } else { own }) << (8 * j);
+        let label = |j: u32| (want >> (8 * (j % 8))) & 0xff;
+        let mut key = want;
+        if self.rule == CORNERS_AND_SIDES {
+            for k in [1u32, 3, 5, 7] {
+                if label(k - 1) != u64::from(own) || label(k + 1) != u64::from(own) {
+                    key = (key & !(0xff << (8 * k))) | (u64::from(own) << (8 * k));
+                }
             }
         }
         let (lo, hi) = (l32(self.index + 8 * own), l32(self.index + 8 * own + 4));
         let (mut a, mut b) = (lo, hi);
-        while exact && a < b {
+        while a < b {
             let m = a + (b - a) / 2;
             if self.key_at(m) < key {
                 a = m + 1;
@@ -222,22 +204,14 @@ impl Grid {
             }
         }
         let mut end = a;
-        while exact && end < hi && self.key_at(end) == key {
+        while end < hi && self.key_at(end) == key {
             end += 1;
         }
-        if exact && end > a {
+        if end > a {
             let p = self.pick(i, end - a);
             return l32(self.entries + 12 * (a + p) + 8) as i32;
         }
-        if self.rule == HEX {
-            return -1;
-        }
-        let (lo, hi) = (l32(self.all + 8 * own), l32(self.all + 8 * own + 4));
-        if hi <= lo {
-            return -1;
-        }
-        let p = self.pick(i, hi - lo);
-        l32(self.list + 4 * (lo + p)) as i32
+        -1
     }
 
     #[inline(always)]

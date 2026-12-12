@@ -13,7 +13,7 @@ import { appendFile, mkdir, rm, stat, statfs, writeFile } from 'node:fs/promises
 import { dirname, join } from 'node:path';
 import { lookup } from 'node:dns';
 import { BlockList, createConnection, isIP, type AddressInfo, type LookupFunction } from 'node:net';
-import { Agent } from 'undici';
+import type { Agent } from 'undici';
 import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import { credentialManagerDelete, credentialManagerGet, credentialManagerSet, keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
@@ -539,7 +539,7 @@ function checkedLookup(loopback: boolean): LookupFunction {
 export function httpClient(options: { loopback?: boolean } = {}): HttpClient {
   const loopback = options.loopback === true;
   const checked = checkedLookup(loopback);
-  const dispatcher = new Agent({ connect: { lookup: checked } });
+  let dispatcher: Promise<Agent> | undefined;
   return async (request, signal) => {
     const url = new URL(request.url);
     const why = unreachableWhy(url.hostname, loopback);
@@ -551,7 +551,8 @@ export function httpClient(options: { loopback?: boolean } = {}): HttpClient {
       socket.once('connect', () => { socket.destroy(); resolve({ status: 200, headers: {}, body: '' }); });
       socket.once('error', reject);
     });
-    return fetchThrough(request, signal, dispatcher);
+    dispatcher ??= import('undici').then(({ Agent }) => new Agent({ connect: { lookup: checked } }));
+    return fetchThrough(request, signal, await dispatcher);
   };
 }
 /** Source transport, including the asset reachability probe. */

@@ -9,11 +9,16 @@
 //! refused, naming the rule, and a cell no tile matches is refused, naming the cell and the six
 //! labels it wanted. The cells are fixed at check, so cells that read a logic array are refused.
 
+use std::collections::HashMap;
+use std::time::Instant;
+
+use deep_canvas::document::Issue;
+
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::atlas::Grid;
-use crate::scene::{num, Planted, Refused};
+use crate::scene::{num, Refused};
 
 /// The recipe's kind.
 pub const KIND: &str = "tiles.terrain@1";
@@ -46,61 +51,154 @@ fn bad(path: String) -> Refusal {
     }
 }
 
-/// The square rules, which a hex grid refuses.
-const SQUARE_RULES: [&str; 3] = ["corners_and_sides", "corners", "sides"];
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Plant {
+    #[default]
+    None,
+    HexReadsSquareSides,
+    LabelsCounterclockwise,
+    NoPrecedence,
+    AnyTile,
+    EveryCorner,
+    KeepsUnreachableTile,
+}
 
-/// The neighbor offsets a square rule reads, in the order a tile lists its labels.
-fn square_neighbors(rules: &str) -> Vec<[i64; 2]> {
-    let sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-    let corners = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
-    match rules {
-        "sides" => sides.to_vec(),
-        "corners" => corners.to_vec(),
-        _ => vec![
-            sides[0], corners[0], sides[1], corners[1], sides[2], corners[2], sides[3], corners[3],
-        ],
+impl Plant {
+    pub fn named(name: Option<&str>) -> Option<Plant> {
+        Some(match name? {
+            "terrain_reads_square_sides" => Plant::HexReadsSquareSides,
+            "terrain_labels_counterclockwise" => Plant::LabelsCounterclockwise,
+            "terrain_square_no_precedence" => Plant::NoPrecedence,
+            "terrain_square_any_tile" => Plant::AnyTile,
+            "terrain_square_every_corner" => Plant::EveryCorner,
+            "terrain_square_keeps_unreachable_tile" => Plant::KeepsUnreachableTile,
+            _ => return None,
+        })
     }
 }
 
-/// The candidate a cell takes among `n`: hash(seed, cell key), the cell's own.
-fn pick(seed: &Value, cx: i64, cy: i64, n: usize) -> usize {
-    let digest = Sha256::digest(format!("{}:{cx},{cy}", seed).as_bytes());
+const SQUARE_RULES: [&str; 3] = ["corners_and_sides", "corners", "sides"];
+
+const SIDES: [[i64; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const CORNERS: [[i64; 2]; 4] = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
+const CORNERS_AND_SIDES: [[i64; 2]; 8] = [
+    [0, -1],
+    [1, -1],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+];
+
+fn square_neighbors(rules: &str) -> Option<&'static [[i64; 2]]> {
+    match rules {
+        "sides" => Some(&SIDES),
+        "corners" => Some(&CORNERS),
+        "corners_and_sides" => Some(&CORNERS_AND_SIDES),
+        _ => None,
+    }
+}
+
+fn read_counterclockwise(rules: &str) -> &'static [usize] {
+    match rules {
+        "sides" => &[1, 0, 3, 2],
+        "corners" => &[0, 3, 2, 1],
+        _ => &[2, 1, 0, 7, 6, 5, 4, 3],
+    }
+}
+
+fn pick(seed: &str, cx: i64, cy: i64, n: usize) -> usize {
+    if n == 1 {
+        return 0;
+    }
+    let digest = Sha256::new()
+        .chain_update(seed)
+        .chain_update(format!("{cx},{cy}"))
+        .finalize();
     let mut word = [0u8; 8];
     word.copy_from_slice(&digest[..8]);
     (u64::from_le_bytes(word) % n as u64) as usize
 }
 
-pub fn masked(rules: &str, raw: u64) -> u64 {
-    crate::pixel::table(rules)
-        .and_then(|t| {
-            t.iter()
-                .filter(|m| *m & raw == raw)
-                .min_by_key(|m| (m.count_ones(), **m))
-                .copied()
-        })
-        .unwrap_or(raw)
+struct Cells<'a> {
+    list: Vec<((i64, i64), &'a str)>,
+    origin: (i64, i64),
+    width: i64,
+    dense: Vec<u32>,
+    sparse: HashMap<(i64, i64), u32>,
 }
 
-fn tabled<'a>(rules: &str, own: &'a str, want: Vec<&'a str>) -> Vec<&'a str> {
-    let mut others = want.iter().filter(|l| **l != own);
-    let Some(&other) = others.next() else {
-        return want;
-    };
-    if others.any(|l| *l != other) {
-        return want;
+impl<'a> Cells<'a> {
+    fn new(mut list: Vec<((i64, i64), &'a str)>) -> Cells<'a> {
+        list.reverse();
+        list.sort_by_key(|&(key, _)| key);
+        list.dedup_by_key(|&mut (key, _)| key);
+        let xs = list.iter().map(|&((x, _), _)| x);
+        let ys = list.iter().map(|&((_, y), _)| y);
+        let (x0, x1) = (xs.clone().min().unwrap_or(0), xs.max().unwrap_or(0));
+        let (y0, y1) = (ys.clone().min().unwrap_or(0), ys.max().unwrap_or(0));
+        let (width, height) = (
+            x1.saturating_sub(x0).saturating_add(3),
+            y1.saturating_sub(y0).saturating_add(3),
+        );
+        let mut cells = Cells {
+            list,
+            origin: (x0.saturating_sub(1), y0.saturating_sub(1)),
+            width,
+            dense: Vec::new(),
+            sparse: HashMap::new(),
+        };
+        let area = width.saturating_mul(height);
+        if area <= 4 * cells.list.len() as i64 + 4096 {
+            cells.dense = vec![u32::MAX; area as usize];
+            for (i, &((x, y), _)) in cells.list.iter().enumerate() {
+                let at = cells.slot(x, y);
+                cells.dense[at] = i as u32;
+            }
+        } else {
+            cells.sparse = cells
+                .list
+                .iter()
+                .enumerate()
+                .map(|(i, &(key, _))| (key, i as u32))
+                .collect();
+        }
+        cells
     }
-    let raw = (want.iter().enumerate())
-        .filter(|(_, l)| **l == other)
-        .fold(0, |m, (j, _)| m | 1 << j);
-    let m = masked(rules, raw);
-    (0..want.len())
-        .map(|j| if m >> j & 1 == 1 { other } else { own })
-        .collect()
+
+    fn slot(&self, x: i64, y: i64) -> usize {
+        ((y - self.origin.1) * self.width + x - self.origin.0) as usize
+    }
+
+    fn at(&self, x: i64, y: i64) -> Option<usize> {
+        let i = if self.dense.is_empty() {
+            *self.sparse.get(&(x, y))?
+        } else {
+            let (dx, dy) = (x - self.origin.0, y - self.origin.1);
+            if dx < 0 || dy < 0 || dx >= self.width {
+                return None;
+            }
+            *self.dense.get(self.slot(x, y))?
+        };
+        (i != u32::MAX).then_some(i as usize)
+    }
+
+    fn terrain(&self, x: i64, y: i64) -> Option<&'a str> {
+        self.at(x, y).map(|i| self.list[i].1)
+    }
+}
+
+struct Tile<'a> {
+    tile: u64,
+    terrain: &'a str,
+    labels: Option<Vec<&'a str>>,
 }
 
 /// The `marks@1` set an instance `id` of the recipe expands into, as `<id>.tiles`.
-/// `planted` may read a square grid's four sides as a hex cell's neighbours (#536 AC2's twin).
-pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value), Refusal> {
+/// `plant` is the wrong program `check`'s `planted` field names, else `Plant::None`.
+pub fn expand(id: &str, item: &Value, plant: Plant) -> Result<(String, Value), Refusal> {
     let path = format!("items/{id}/params");
     let params = item
         .get("params")
@@ -111,7 +209,6 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
         .and_then(Value::as_object)
         .ok_or_else(|| bad(format!("{path}/grid")))?;
     let on_hex = grid.get("shape").and_then(Value::as_str) == Some("hex");
-    // #536: a hex grid's layout gives each cell's six neighbours (Mark set: hex grid).
     let hex = match on_hex {
         true => Some(Grid::read(params, &path).map_err(|r| Refusal {
             code: r.code,
@@ -139,8 +236,16 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
             },
         });
     }
-    // #536: the terrains in the order an edge takes its neighbor's, first wins; a terrain it
-    // doesn't list comes before none.
+    if !on_hex && !SQUARE_RULES.contains(&rules) {
+        return Err(Refusal {
+            code: "bad_doc",
+            path: format!("{path}/rules"),
+            actual: Box::new(json!(rules)),
+            message: format!(
+                "{rules} isn't a rule a square grid takes; it takes corners_and_sides, corners or sides"
+            ),
+        });
+    }
     let precedence: Vec<&str> = match params.get("precedence") {
         None => Vec::new(),
         Some(Value::Array(l)) if l.iter().all(Value::is_string) => {
@@ -148,12 +253,10 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
         }
         Some(_) => return Err(bad(format!("{path}/precedence"))),
     };
-    let seed = params.get("seed").cloned().unwrap_or(Value::Null);
-    if seed.is_null() {
-        // Only a seeded hash fixes a choice (Mark set: atlas tiles: never an unseeded generator).
-        return Err(bad(format!("{path}/seed")));
-    }
-    // Each tile: its index in the atlas, its terrain and its labels in the rule's order.
+    let seed = match params.get("seed") {
+        None | Some(Value::Null) => return Err(bad(format!("{path}/seed"))),
+        Some(seed) => format!("{seed}:"),
+    };
     let mut tiles = Vec::new();
     for (i, t) in params
         .get("tiles")
@@ -167,28 +270,21 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
             .get("tile")
             .and_then(Value::as_u64)
             .ok_or_else(|| bad(format!("{at}/tile")))?;
-        let terrain = t
-            .get("terrain")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let labels: Vec<String> = t
-            .get("edges")
-            .or_else(|| t.get("labels"))
-            .and_then(Value::as_array)
-            .map(|l| {
-                l.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-        tiles.push((tile, terrain, labels));
+        let terrain = t.get("terrain").and_then(Value::as_str).unwrap_or("");
+        let labels = match t.get("edges").or_else(|| t.get("labels")) {
+            None => None,
+            Some(Value::Array(l)) => Some(l.iter().filter_map(Value::as_str).collect()),
+            Some(_) => return Err(bad(format!("{at}/labels"))),
+        };
+        tiles.push(Tile {
+            tile,
+            terrain,
+            labels,
+        });
     }
     if tiles.is_empty() {
         return Err(bad(format!("{path}/tiles")));
     }
-    let mut cells = std::collections::BTreeMap::new();
     let cells_at = format!("{path}/cells");
     let Some(list) = params.get("cells").and_then(Value::as_array) else {
         return Err(Refusal {
@@ -198,6 +294,7 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
             ..bad(cells_at)
         });
     };
+    let mut cells = Vec::with_capacity(list.len());
     for (i, c) in list.iter().enumerate() {
         let at = format!("{cells_at}/{i}");
         let l = c
@@ -211,76 +308,14 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
         ) else {
             return Err(bad(at));
         };
-        cells.insert((cx, cy), terrain.to_string());
+        cells.push(((cx, cy), terrain));
     }
-    let rank = |t: &str| precedence.iter().position(|p| *p == t);
-    let (mut xs, mut ys, mut picked) = (Vec::new(), Vec::new(), Vec::new());
-    for (&(cx, cy), own) in &cells {
-        let around: Vec<[i64; 2]> = match hex.and_then(|g| g.neighbours([cx, cy])) {
-            Some(_) if planted == Planted::TerrainSquareSides => {
-                let [r, u, l, d] = [[cx + 1, cy], [cx, cy - 1], [cx - 1, cy], [cx, cy + 1]];
-                vec![r, u, u, l, d, d]
-            }
-            Some(six) => six.to_vec(),
-            None => square_neighbors(rules)
-                .iter()
-                .map(|[dx, dy]| [cx + dx, cy + dy])
-                .collect(),
-        };
-        let want: Vec<&str> = around
-            .iter()
-            .map(|[nx, ny]| match cells.get(&(*nx, *ny)) {
-                None => own.as_str(),
-                // #536: a neighbor's terrain only where it comes before the cell's own.
-                Some(n) if on_hex => match (rank(n), rank(own)) {
-                    (Some(a), Some(b)) if a < b => n.as_str(),
-                    _ => own.as_str(),
-                },
-                Some(n) => n.as_str(),
-            })
-            .collect();
-        let want = if on_hex {
-            want
-        } else {
-            tabled(rules, own.as_str(), want)
-        };
-        let mut candidates: Vec<u64> = tiles
-            .iter()
-            .filter(|(_, t, labels)| {
-                t == own && labels.iter().map(String::as_str).eq(want.iter().copied())
-            })
-            .map(|(tile, ..)| *tile)
-            .collect();
-        if candidates.is_empty() && on_hex {
-            return Err(Refusal {
-                code: "ref_unresolved",
-                path: cells_at,
-                actual: Box::new(json!({"cell": [cx, cy], "terrain": own, "labels": want})),
-                message: format!(
-                    "no tile matches cell ({cx}, {cy}): it wants terrain {own} with edges [{}]",
-                    want.join(", ")
-                ),
-            });
-        }
-        if candidates.is_empty() {
-            candidates = tiles
-                .iter()
-                .filter(|(_, t, _)| t == own)
-                .map(|(tile, ..)| *tile)
-                .collect();
-        }
-        if candidates.is_empty() {
-            return Err(Refusal {
-                code: "ref_unresolved",
-                actual: Box::new(json!({"cell": [cx, cy], "terrain": own})),
-                message: format!("no tile has cell ({cx}, {cy})'s terrain {own}"),
-                ..bad(cells_at)
-            });
-        }
-        xs.push(cx);
-        ys.push(cy);
-        picked.push(candidates[pick(&seed, cx, cy, candidates.len())]);
-    }
+    let cells = Cells::new(cells);
+    let picked = match hex {
+        Some(grid) => hex_tiles(&grid, &cells, &tiles, &precedence, &seed, &cells_at, plant)?,
+        None => Square::new(&path, rules, &precedence, &tiles, plant)?
+            .tiles(&cells, &seed, &cells_at)?,
+    };
     let mut set = Map::new();
     set.insert("mark".into(), json!("image"));
     for key in ["atlas", "grid"] {
@@ -288,7 +323,9 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
             set.insert(key.into(), v.clone());
         }
     }
-    set.insert("n".into(), json!(xs.len()));
+    set.insert("n".into(), json!(picked.len()));
+    let xs: Vec<i64> = cells.list.iter().map(|&((cx, _), _)| cx).collect();
+    let ys: Vec<i64> = cells.list.iter().map(|&((_, cy), _)| cy).collect();
     set.insert(
         "columns".into(),
         json!({"cx": xs, "cy": ys, "tile": picked}),
@@ -302,9 +339,260 @@ pub fn expand(id: &str, item: &Value, planted: Planted) -> Result<(String, Value
     Ok((format!("{id}.tiles"), derived))
 }
 
+fn unresolved(cells_at: &str, cx: i64, cy: i64, own: &str, want: &[&str], what: &str) -> Refusal {
+    Refusal {
+        code: "ref_unresolved",
+        path: cells_at.to_string(),
+        actual: Box::new(json!({"cell": [cx, cy], "terrain": own, "labels": want})),
+        message: format!(
+            "no tile matches cell ({cx}, {cy}): it wants terrain {own} with {what} [{}]",
+            want.join(", ")
+        ),
+    }
+}
+
+fn hex_tiles(
+    grid: &Grid,
+    cells: &Cells,
+    tiles: &[Tile],
+    precedence: &[&str],
+    seed: &str,
+    cells_at: &str,
+    plant: Plant,
+) -> Result<Vec<u64>, Refusal> {
+    let rank = |t: &str| precedence.iter().position(|p| *p == t);
+    let mut picked = Vec::with_capacity(cells.list.len());
+    for &((cx, cy), own) in &cells.list {
+        let around: Vec<[i64; 2]> = match grid.neighbours([cx, cy]) {
+            Some(_) if plant == Plant::HexReadsSquareSides => {
+                let [r, u, l, d] = [[cx + 1, cy], [cx, cy - 1], [cx - 1, cy], [cx, cy + 1]];
+                vec![r, u, u, l, d, d]
+            }
+            Some(six) => six.to_vec(),
+            None => Vec::new(),
+        };
+        let want: Vec<&str> = around
+            .iter()
+            .map(|&[nx, ny]| match cells.terrain(nx, ny) {
+                Some(n) => match (rank(n), rank(own)) {
+                    (Some(a), Some(b)) if a < b => n,
+                    _ => own,
+                },
+                None => own,
+            })
+            .collect();
+        let candidates: Vec<u64> = tiles
+            .iter()
+            .filter(|t| {
+                t.terrain == own && t.labels.as_deref().unwrap_or_default() == want.as_slice()
+            })
+            .map(|t| t.tile)
+            .collect();
+        if candidates.is_empty() {
+            return Err(unresolved(cells_at, cx, cy, own, &want, "edges"));
+        }
+        picked.push(candidates[pick(seed, cx, cy, candidates.len())]);
+    }
+    Ok(picked)
+}
+
+struct Square<'a> {
+    rules: &'a str,
+    offsets: &'static [[i64; 2]],
+    names: Vec<&'a str>,
+    ids: HashMap<&'a str, u16>,
+    rank: Vec<Option<usize>>,
+    choices: HashMap<(u16, [u16; 8]), Vec<u64>>,
+    listed: Vec<(u16, u64)>,
+    plant: Plant,
+}
+
+impl<'a> Square<'a> {
+    fn new(
+        path: &str,
+        rules: &'a str,
+        precedence: &[&'a str],
+        tiles: &[Tile<'a>],
+        plant: Plant,
+    ) -> Result<Square<'a>, Refusal> {
+        let offsets = square_neighbors(rules).unwrap_or(&CORNERS_AND_SIDES);
+        let mut square = Square {
+            rules,
+            offsets,
+            names: Vec::new(),
+            ids: HashMap::new(),
+            rank: Vec::new(),
+            choices: HashMap::new(),
+            listed: Vec::new(),
+            plant,
+        };
+        for (r, &name) in precedence.iter().enumerate() {
+            let id = square.id(name);
+            if square.rank[id as usize].is_none() {
+                square.rank[id as usize] = Some(r);
+            }
+        }
+        let n = offsets.len();
+        for (i, t) in tiles.iter().enumerate() {
+            let at = format!("{path}/tiles/{i}/labels");
+            let own = square.id(t.terrain);
+            let mut labels = [own; 8];
+            if let Some(listed) = &t.labels {
+                if listed.len() != n {
+                    return Err(Refusal {
+                        code: "bad_doc",
+                        path: at,
+                        actual: Box::new(json!({"tile": t.tile, "count": listed.len()})),
+                        message: format!(
+                            "tile {} lists {} labels, and {rules} takes {n}",
+                            t.tile,
+                            listed.len()
+                        ),
+                    });
+                }
+                let read: Vec<usize> = match plant {
+                    Plant::LabelsCounterclockwise => read_counterclockwise(rules).to_vec(),
+                    _ => (0..n).collect(),
+                };
+                for (k, &from) in read.iter().enumerate() {
+                    labels[k] = square.id(listed[from]);
+                }
+                if plant != Plant::KeepsUnreachableTile {
+                    if let Some(k) = square.never_wanted(own, &labels[..n]) {
+                        let other = square.names[labels[k] as usize];
+                        return Err(Refusal {
+                            code: "bad_doc",
+                            path: at,
+                            actual: Box::new(json!({"tile": t.tile, "terrain": other, "label": k})),
+                            message: format!(
+                                "no cell could take tile {}: its label {k} is {other}, which \
+                                 a {} cell never wants there under precedence [{}]",
+                                t.tile,
+                                t.terrain,
+                                precedence.join(", ")
+                            ),
+                        });
+                    }
+                }
+            }
+            square
+                .choices
+                .entry((own, labels))
+                .or_default()
+                .push(t.tile);
+            square.listed.push((own, t.tile));
+        }
+        Ok(square)
+    }
+
+    fn id(&mut self, name: &'a str) -> u16 {
+        if let Some(&id) = self.ids.get(name) {
+            return id;
+        }
+        let id = self.names.len() as u16;
+        self.names.push(name);
+        self.ids.insert(name, id);
+        self.rank.push(None);
+        id
+    }
+
+    fn before(&self, n: u16, own: u16) -> bool {
+        self.plant == Plant::NoPrecedence
+            || matches!(
+                (self.rank[n as usize], self.rank[own as usize]),
+                (Some(a), Some(b)) if a < b
+            )
+    }
+
+    fn corners_read_sides(&self) -> bool {
+        self.rules == "corners_and_sides" && self.plant != Plant::EveryCorner
+    }
+
+    fn never_wanted(&self, own: u16, labels: &[u16]) -> Option<usize> {
+        let other = |k: usize| labels[k] != own;
+        (0..labels.len()).find(|&k| {
+            other(k)
+                && (!self.before(labels[k], own)
+                    || (self.corners_read_sides()
+                        && k % 2 == 1
+                        && (other(k - 1) || other((k + 1) % 8))))
+        })
+    }
+
+    fn tiles(&self, cells: &Cells, seed: &str, cells_at: &str) -> Result<Vec<u64>, Refusal> {
+        let terrain: Vec<u16> = cells
+            .list
+            .iter()
+            .map(|(_, name)| self.ids.get(*name).copied().unwrap_or(u16::MAX))
+            .collect();
+        let n = self.offsets.len();
+        let mut picked = Vec::with_capacity(cells.list.len());
+        for (i, &((cx, cy), name)) in cells.list.iter().enumerate() {
+            let own = terrain[i];
+            let mut want = [own; 8];
+            for (k, [dx, dy]) in self.offsets.iter().enumerate() {
+                if let Some(j) = cells.at(cx + dx, cy + dy) {
+                    let t = terrain[j];
+                    if t != own && t != u16::MAX && own != u16::MAX && self.before(t, own) {
+                        want[k] = t;
+                    }
+                }
+            }
+            if self.corners_read_sides() {
+                for k in [1, 3, 5, 7] {
+                    if want[k - 1] != own || want[(k + 1) % 8] != own {
+                        want[k] = own;
+                    }
+                }
+            }
+            let any;
+            let candidates = match self.choices.get(&(own, want)) {
+                Some(c) => c.as_slice(),
+                None if self.plant == Plant::AnyTile => {
+                    any = self
+                        .listed
+                        .iter()
+                        .filter(|(t, _)| *t == own)
+                        .map(|&(_, tile)| tile)
+                        .collect::<Vec<u64>>();
+                    any.as_slice()
+                }
+                None => &[],
+            };
+            if candidates.is_empty() {
+                let labels: Vec<&str> = want[..n]
+                    .iter()
+                    .map(|&t| self.names.get(t as usize).copied().unwrap_or(name))
+                    .collect();
+                return Err(unresolved(cells_at, cx, cy, name, &labels, "labels"));
+            }
+            picked.push(candidates[pick(seed, cx, cy, candidates.len())]);
+        }
+        Ok(picked)
+    }
+}
+
+pub fn expand_all(doc: &Map<String, Value>, plant: Plant) -> (Vec<Value>, Vec<Issue>, Value) {
+    let (mut expansions, mut issues, mut expand_ms) = (Vec::new(), Vec::new(), Map::new());
+    let items = doc.get("items").and_then(Value::as_object);
+    for (id, item) in items.into_iter().flatten() {
+        if item.get("kind").and_then(Value::as_str) != Some(KIND) {
+            continue;
+        }
+        let start = Instant::now();
+        let expanded = expand(id, item, plant);
+        expand_ms.insert(id.clone(), json!(start.elapsed().as_secs_f64() * 1000.0));
+        match expanded {
+            Ok((name, set)) => expansions.push(json!({"instance": id, "derived": {name: set}})),
+            Err(r) => issues.push(Issue::error(r.code, id, r.path, *r.actual, &r.message)),
+        }
+    }
+    (expansions, issues, Value::Object(expand_ms))
+}
+
 /// The set [`expand`] gives, as a frame draws it (#1653): its columns as f64 data.
 pub fn drawn(id: &str, item: &Value) -> Result<(String, Value), Refused> {
-    let (name, mut set) = expand(id, item, Planted::None).map_err(Refused::from)?;
+    let (name, mut set) = expand(id, item, Plant::None).map_err(Refused::from)?;
     if let Some(Value::Object(columns)) = set.pointer_mut("/params/columns") {
         for column in columns.values_mut() {
             let values: Vec<f64> = column
@@ -334,39 +622,6 @@ mod tests {
     }
 
     #[test]
-    fn the_side_neighbours_of_a_lone_cell_take_the_smallest_mask_of_pixels_table_that_holds_theirs() {
-        let labels = |m: u64| -> Vec<&str> {
-            (0..8)
-                .map(|j| if m >> j & 1 == 1 { "water" } else { "grass" })
-                .collect()
-        };
-        let masks = [0, 56, 14, 224, 131, 8, 255];
-        let mut tiles: Vec<Value> = masks
-            .iter()
-            .enumerate()
-            .map(|(t, m)| json!({"tile": t, "terrain": "grass", "labels": labels(*m)}))
-            .collect();
-        tiles.push(json!({"tile": 7, "terrain": "water", "labels": labels(0)}));
-        let cells: Vec<Value> = (0..9)
-            .map(|i| json!([i % 3, i / 3, if i == 4 { "water" } else { "grass" }]))
-            .collect();
-        let item = json!({"kind": KIND, "params": {
-            "grid": {"shape": "square", "cell": [8, 8]}, "rules": "corners_and_sides", "seed": 934,
-            "tiles": tiles, "cells": cells,
-        }});
-        let (_, set) = expand("floor", &item, Planted::None).unwrap();
-        let c = &set["params"]["columns"];
-        let tile_at = |x: i64, y: i64| {
-            let i = (0..9).find(|i| c["cx"][i] == x && c["cy"][i] == y).unwrap();
-            c["tile"][i].as_u64().unwrap()
-        };
-        assert_eq!(
-            [tile_at(1, 0), tile_at(0, 1), tile_at(2, 1), tile_at(1, 2), tile_at(0, 0)],
-            [1, 2, 3, 4, 5]
-        );
-    }
-
-    #[test]
     fn a_cell_keeps_its_tile_when_another_is_added() {
         let tile_of = |v: &Value, x: i64, y: i64| {
             let c = &v["params"]["columns"];
@@ -375,12 +630,11 @@ mod tests {
                 .unwrap();
             c["tile"][i].clone()
         };
-        let (_, before) =
-            expand("floor", &floor(&[[0, 0], [1, 0], [0, 1]]), Planted::None).unwrap();
+        let (_, before) = expand("floor", &floor(&[[0, 0], [1, 0], [0, 1]]), Plant::None).unwrap();
         let (_, after) = expand(
             "floor",
             &floor(&[[5, 5], [0, 0], [1, 0], [0, 1]]),
-            Planted::None,
+            Plant::None,
         )
         .unwrap();
         for [x, y] in [[0, 0], [1, 0], [0, 1]] {
