@@ -18,6 +18,6 @@
   "packages/record/test/lifecycle.test.ts": 4,
   "packages/record/test/record.test.ts": 73,
   "packages/record/test/replay-hash.test.ts": 2,
-  "packages/record/test/sync-order.test.ts": 11,
-  "packages/record/test/until-sync.test.ts": 10
+  "packages/record/test/sync-order.test.ts": 9,
+  "packages/record/test/until-sync.test.ts": 7
 }
