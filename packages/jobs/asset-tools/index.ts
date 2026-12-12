@@ -459,7 +459,7 @@ async function pixelJobs(deep: any): Promise<void> {
     const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
     return gridHolds(pixelAssets(s), grid.palette, grid.cell, all(s.job?.inputs?.palette ?? []));
   }));
-  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []) })));
+  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []), blink_max: 1 })));
   await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
   await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {
     const rows = jsonOf(s.outputs?.tiles) as { name: string }[];

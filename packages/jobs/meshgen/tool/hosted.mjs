@@ -5,10 +5,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { baseColourImage, imageOf, readGlb, turnedToFaceZ, verticesTurned, withImage } from './glb.mjs';
 import { decodePng, encodeRgba } from './png.mjs';
 import { composite, regionMask, regionTriangles } from './edit.mjs';
-import { offGrid, paletteOf, snapped } from './pixel.mjs';
+import { offGrid, paletteOf, snapper } from './pixel.mjs';
+import { holdOf } from './hold.mjs';
 import { keyFor } from './key.mjs';
 import { editOf, requestOf } from './sprite-edit.mjs';
-import { CANVAS, keyed, placed, placementOf, readBack, readings, registered, videoOnly } from './flipbook.mjs';
+import { CANVAS, keyed, placed, placementOf, readerOf, readings, registered, videoOnly } from './flipbook.mjs';
 
 const TOOL = 'gen-hosted@1.0.0';
 const STAGE = { mesh: 'text-to-3d', texture: 'texture', rig: 'rig', animate: 'animate', drawing: 'draw' };
@@ -175,9 +176,15 @@ async function flipbookOf(params, inputs, staged, delivered, { decode, out }, ke
   try { clip = plant === 'clip-keeps-sound' ? delivered : videoOnly(delivered).bytes; } catch (e) { throw new Stopped({ failed: `the provider's clip can't be stored: ${e.message}` }); }
   const video = await decoded(decode, out, clip);
   const folder = join(out, 'clip.frames');
-  const palette = params.pixel && paletteOf(params.pixel.palette, palettesOf(inputs));
+  const loop = params.motion.loop ?? false;
+  const reader = params.pixel && plant !== 'clip-pixel-unread' ? readerOf(params.size, staged.placement, paletteOf(params.pixel.palette, palettesOf(inputs)), holdOf(params.pixel, plant), plant) : undefined;
+  const warms = reader?.holds && loop && plant !== 'hold_starts_cold';
   const read = readings(staged.mask);
   const files = [];
+  const write = (i, image) => {
+    writeFileSync(join(out, `frame.${i}`), encodeRgba(image.width, image.height, image.data));
+    files.push(`frame.${i}`);
+  };
   for (const [i, frame] of video.frames.entries()) {
     const at = join(folder, frame.file);
     const bgra = readFileSync(at);
@@ -185,38 +192,46 @@ async function flipbookOf(params, inputs, staged, delivered, { decode, out }, ke
     const canvas = keyed(bgra, CANVAS, CANVAS, key.color, plant);
     if (plant === 'clip-key-slow') await sleep(500);
     read.add(canvas);
-    const image = params.pixel && plant !== 'clip-pixel-unread'
-      ? readBack(canvas, params.size, staged.placement, palette)
-      : registered(canvas, params.size, staged.placement, plant);
-    writeFileSync(join(out, `frame.${i}`), encodeRgba(image.width, image.height, image.data));
-    files.push(`frame.${i}`);
+    if (!reader) write(i, registered(canvas, params.size, staged.placement, plant));
+    else if (!warms) write(i, reader.read(reader.crop(canvas)));
+    else {
+      const part = reader.crop(canvas);
+      reader.warm(part);
+      writeFileSync(join(folder, `held.${i}`), part);
+    }
   }
+  if (warms) video.frames.forEach((_, i) => write(i, reader.read(readFileSync(join(folder, `held.${i}`)))));
   rmSync(folder, { recursive: true, force: true });
   const verdict = read.verdict(params.motion.loop ?? false);
   if (verdict.refused && plant !== 'clip-readings-skipped') throw new Stopped({ refused: verdict.refused });
   return {
     files: [...files, 'clip'],
     clip: { asset: sha256(clip), transform: staged.placement, key: key.color, readings: verdict.readings },
+    hold: reader && video.frames.length > 1 ? reader.flips(loop) : undefined,
   };
 }
 
 function onGrid(params, outputs, plant, palettes) {
+  const { snap, flips } = snapper(params.size, params.pixel.palette, { plant, palettes, hold: holdOf(params.pixel, plant) });
   const snaps = Object.entries(outputs).map(([name, bytes], i) => {
     let made;
-    try { made = snapped(bytes, params.size, params.pixel.palette, { frame: name, plant, palettes }); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
+    try { made = snap(bytes, name); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
     if (made.refused) throw new Stopped({ refused: made.refused });
     outputs[name] = made.bytes;
     return made;
   });
   const pixels = snaps.reduce((n, s) => n + s.pixels, 0);
   return {
-    block: snaps[0].snap.block,
-    support: Math.min(...snaps.map((s) => s.snap.support)),
-    disagree: snaps.reduce((n, s) => n + s.snap.disagree * s.pixels, 0) / pixels,
+    snap: {
+      block: snaps[0].snap.block,
+      support: Math.min(...snaps.map((s) => s.snap.support)),
+      disagree: snaps.reduce((n, s) => n + s.snap.disagree * s.pixels, 0) / pixels,
+    },
+    hold: snaps.length > 1 ? flips : undefined,
   };
 }
 
-function madeBy(kind, params, tasks, signed, plant, key, snap, edit, clip) {
+function madeBy(kind, params, tasks, signed, plant, key, snap, edit, clip, hold) {
   const credits = descriptor.credits[kind];
   return {
     model: descriptor.model,
@@ -230,6 +245,7 @@ function madeBy(kind, params, tasks, signed, plant, key, snap, edit, clip) {
     ...(snap && { snap }),
     ...(edit && { edit }),
     ...(clip && { clip }),
+    ...(hold && { hold }),
   };
 }
 
@@ -271,13 +287,13 @@ export async function run(kind) {
     const tasks = [{ stage, task: submitted.task }];
     if (staged) {
       const flipbook = await flipbookOf(params, inputs, staged, files.clip, { decode, out }, key, plant);
-      const record = text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, undefined, undefined, flipbook.clip) });
+      const record = text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, undefined, undefined, flipbook.clip, flipbook.hold) });
       return answer({ outputs: encoded({ request: staged.request, record }), files: flipbook.files });
     }
     const edited = editing ? taken(params, inputs, editing, files.frame_0, plant) : undefined;
     const outputs = edited?.outputs ?? outputsOf(kind, params, inputs, files, plant);
-    const snap = kind === 'drawing' && params.pixel && !edited && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
-    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, snap, edited?.edit) }) }) });
+    const snapping = kind === 'drawing' && params.pixel && !edited && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
+    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, snapping?.snap, edited?.edit, undefined, snapping?.hold) }) }) });
   } catch (e) {
     if (e instanceof Stopped) return answer(e.reply);
     return answer({ failed: e instanceof Error ? e.message : String(e) });

@@ -151,12 +151,33 @@ function changed(img, side, f, g) {
   return n;
 }
 
+function blinksOf(img, side, n, loop) {
+  const per = new Int32Array(n);
+  const d = img.data;
+  let opaque = 0;
+  for (let f = loop ? 0 : 1; f < (loop ? n : n - 1); f++) {
+    const [b, a] = [((f + n - 1) % n) * side * 4, ((f + 1) % n) * side * 4];
+    const m = f * side * 4;
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0, row = y * img.width * 4; x < side * 4; x += 4) {
+        const [i, j, k] = [row + b + x, row + m + x, row + a + x];
+        if (d[i + 3] === 0 || d[j + 3] === 0 || d[k + 3] === 0) continue;
+        opaque++;
+        if (d[i] === d[k] && d[i + 1] === d[k + 1] && d[i + 2] === d[k + 2] && d[i + 3] === d[k + 3] && !same(img, i, j)) per[f]++;
+      }
+    }
+  }
+  const worst = per.reduce((w, c, f) => (c > per[w] ? f : w), 0);
+  const blinking = per.reduce((t, c) => t + c, 0);
+  return { worst, count: per[worst], share: opaque ? blinking / opaque : 0, blinking, opaque };
+}
+
 const medianOf = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-export function framesHold(sprite, palette, { drift = 1, loop = false, palettes = [] } = {}) {
+export function framesHold(sprite, palette, { drift = 1, loop = false, palettes = [], blink_max = 0.002 } = {}) {
   const keys = paletteKeys(palette, palettes);
   if (typeof keys === 'string') return [keys];
   let img;
@@ -175,10 +196,14 @@ export function framesHold(sprite, palette, { drift = 1, loop = false, palettes 
     const moved = Math.max(...now.map((v, i) => Math.abs(v - was[i])));
     if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from the frame before it`];
   }
-  if (!loop || n < 2) return [];
+  const found = [];
+  if (n >= 3 && process.env.DEEP_2425_PLANT !== 'frames_box_baseline_only') {
+    const { worst, count, share, blinking, opaque } = blinksOf(img, side, n, loop);
+    if (share > blink_max) found.push(`sprite.blink: frame ${worst + 1} has ${count} pixels that blink, opaque in it and the frames on either side, a color in it that differs from theirs, which agree; over the flipbook ${blinking} of ${opaque} pixels opaque in three frames running blink, a share of ${share.toFixed(4)}, past blink_max ${blink_max}`);
+  }
+  if (!loop || n < 2) return found;
   const steps = Array.from({ length: n - 1 }, (_, f) => changed(img, side, f, f + 1));
   const m = medianOf(steps);
-  const found = [];
   if (n >= 3) {
     const wrap = changed(img, side, n - 1, 0);
     if (wrap < m / 2 || wrap > 2 * m) found.push(`sprite.drift: the wrap from frame ${n} back to frame 1 changes ${wrap} pixels, outside half to twice the median change between neighbours (${m}), so the loop snaps`);
