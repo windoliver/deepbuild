@@ -1,0 +1,5 @@
+{
+  "alone": true,
+  "why": "timing: ac1-no-wait.test.ts counts the steps a real hub's app play runs on the wall clock while a loopback image model holds the answer to the play's own ask 2 s; each test starts a real hub (deep hub run) in a temp home from this checkout's packages/*/dist, with deep-show and deep-logic from its target/, deepbuild/meshgen and a test images@1 model installed",
+  "slow": ["ac1-no-wait.test.ts"]
+}

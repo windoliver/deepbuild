@@ -16,11 +16,13 @@ export interface LiveOptions {
   plant(): string | undefined;
   evidence(): string;
   run(args: Obj, caller: string): Promise<Ran> | undefined;
-  tools(): { kind: string; tools: { tool: string; license?: { name: string; allows: string[] } }[] }[];
+  tools(): { kind: string; tools: { tool: string; model?: string; license?: { name: string; allows: string[] } }[] }[];
   keep(bytes: Uint8Array, source: string): Promise<string>;
   dir(): string;
   now(): number;
   check(kind: string, spec: Obj): Promise<{ outcome: string; failures: { message: string }[] } | undefined>;
+  canvas(call: Obj): Promise<Obj>;
+  present(doc: string): Promise<void>;
 }
 interface Template { per_minute: number; size: [number, number]; fallback: string; rules: string[]; palette: unknown; safety: string; cap: Cap | null; text: string }
 interface Asked { request: number; template: string; prompt: string; state: State | null; sha256: string | null; step: number | null; rule: string | null; safety?: Obj }
@@ -28,6 +30,8 @@ interface Asked { request: number; template: string; prompt: string; state: Stat
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 export const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 const MINUTE_MS = 60_000;
+const TICK_MS = 1000 / 12;
+interface Playing { timer: NodeJS.Timeout; busy: boolean; from: number; asked: Map<number, Asked>; model: string; pending: number; images: string; spend: Spend; ledger: Obj[] }
 
 function logicBinary(): string | undefined {
   const name = process.platform === 'win32' ? 'deep-logic.exe' : 'deep-logic';
@@ -104,7 +108,88 @@ function gate(r: Ran | undefined): string | null {
 export class LivePlay {
   private readonly answers = new Map<string, Promise<Answer>>();
   private readonly called = new Map<string, number[]>();
+  private readonly playing = new Map<string, Playing>();
   constructor(private readonly o: LiveOptions) {}
+
+  watched(params: Obj, reply: Obj): Obj {
+    const call = obj(params.call);
+    if (call.call === 'play' && reply.playing === true) this.follow(String(call.panel));
+    return reply;
+  }
+
+  private follow(panel: string): void {
+    const held = this.playing.get(panel);
+    if (held) clearInterval(held.timer);
+    const p: Playing = { timer: setInterval(() => void this.tick(panel, p), TICK_MS), busy: false, from: 0, asked: new Map(), model: '', pending: 0, images: '', spend: new Spend(this.o.dir(), () => this.o.now(), this.o.plant() === 'live-cap-hosted-only'), ledger: [] };
+    p.timer.unref();
+    this.playing.set(panel, p);
+  }
+
+  private drawingModel(): { model: string; tool: string } | undefined {
+    const t = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((x) => typeof x.model === 'string');
+    return t && { model: t.model!, tool: t.tool };
+  }
+
+  private async tick(panel: string, p: Playing): Promise<void> {
+    if (p.busy || (p.pending > 0 && this.o.plant() === 'live-app-ask-waits')) return;
+    p.busy = true;
+    try {
+      const now = await this.o.canvas({ call: 'live_asks', panel, from: p.from });
+      if (typeof now.code === 'string') return this.stop(panel, p);
+      p.from = Number(now.step);
+      const templates = templatesOf({ items: { live: { live: now.live } } });
+      for (const a of (Array.isArray(now.asks) ? now.asks : []).map(obj)) {
+        const row: Asked = { request: Number(a.request), template: String(a.template), prompt: String(a.prompt), state: null, sha256: null, step: null, rule: null };
+        if (p.asked.has(row.request)) continue;
+        p.asked.set(row.request, row);
+        p.pending += 1;
+        const drawing = this.drawingModel();
+        p.model ||= drawing?.model ?? '';
+        const t = templates.get(row.template)!;
+        const settle = async (got: Answer): Promise<void> => {
+          const recorded = obj((await this.o.canvas({ call: 'live_answer', panel, template: row.template, value: { request: row.request, state: got.state, sha256: got.sha256 } })).recorded);
+          Object.assign(row, { state: got.state, sha256: got.sha256, step: typeof recorded.step === 'number' ? recorded.step : null });
+        };
+        const shown = (got: Answer): void => void settle(got).catch(() => this.stop(panel, p));
+        const answer = drawing ? this.ask(drawing.model, drawing.tool, row.template, t, row.prompt, row.request, p.spend, shown) : Promise.resolve(refused(null));
+        void answer.then(async (got) => {
+          const totals = got.cost && p.spend.add(row.template, t.text, got.cost);
+          if (totals) p.ledger.push({ request: row.request, template: row.template, cost: got.cost, ...totals });
+          Object.assign(row, { rule: got.rule }, got.safety && { safety: got.safety });
+          await settle(got);
+          p.pending -= 1;
+        }).catch(() => this.stop(panel, p));
+      }
+      const images = JSON.stringify(now.images ?? {});
+      if (images !== p.images && typeof now.doc === 'string') {
+        p.images = images;
+        if (this.o.plant() !== 'live-app-keeps-fallback') await this.o.present(now.doc);
+      }
+    } catch {
+      this.stop(panel, p);
+    } finally {
+      p.busy = false;
+    }
+  }
+
+  private stop(panel: string, p: Playing): void {
+    clearInterval(p.timer);
+    if (this.playing.get(panel) === p) this.playing.delete(panel);
+  }
+
+  async run(params: Obj): Promise<Obj> {
+    const panel = String(params.panel ?? 'main');
+    const p = this.playing.get(panel);
+    const now = await this.o.canvas({ call: 'live_run', panel });
+    if (typeof now.code === 'string' || !p) return { status: 'refused', reason: `the panel ${panel} plays no live piece`, ...(typeof now.code === 'string' ? { code: now.code } : {}) };
+    const templates = templatesOf(obj(now.piece));
+    const rows = [...p.asked.values()];
+    const used = rows.filter((a) => a.state === 'ready' && a.step !== null).map((a) => a.sha256!);
+    const hashes = [...new Set([...used, ...[...templates.values()].map((t) => t.fallback)])];
+    const file = { v: 1, kind: 'live.run', piece: now.piece, model: p.model, steps: now.steps, track: now.track, hashes, frames: now.frames };
+    const run = await this.o.keep(Buffer.from(JSON.stringify(file)), `live.run ${panel}`);
+    return { status: 'done', run, steps: now.steps, asks: rows, pending: rows.filter((a) => a.step === null).map((a) => a.request), ledger: p.ledger };
+  }
 
   private planted(): string[] {
     return this.o.plant() === 'live-slots-unchecked' ? ['gen_ask_unchecked'] : [];

@@ -153,7 +153,7 @@ export class Jobs {
 
   /** deep_job's list: each kind, the package that holds it, its params schema as the package installed it (#5086), and its tools, each with its package, build and price per run (#509), 0 when free. */
   list(): Obj {
-    return { kinds: this.kinds().map((k) => ({ kind: k.kind, plugin: k.plugin, params: k.descriptor.schema.params, tools: k.tools.map((t) => ({ tool: t.tool, plugin: t.plugin, build: t.build, cost: { usd: t.descriptor.cost?.usd ?? 0 }, license: t.descriptor.license, same_bytes: this.sameBytes(k.kind, t), triples: Object.keys(this.records(k.kind, t)).sort() })) })) };
+    return { kinds: this.kinds().map((k) => ({ kind: k.kind, plugin: k.plugin, params: k.descriptor.schema.params, tools: k.tools.map((t) => ({ tool: t.tool, plugin: t.plugin, build: t.build, ...(t.model ? { model: t.model } : {}), cost: { usd: t.descriptor.cost?.usd ?? 0 }, license: t.descriptor.license, same_bytes: this.sameBytes(k.kind, t), triples: Object.keys(this.records(k.kind, t)).sort() })) })) };
   }
   private records(kind: string, t: Tool): Record<string, Qualification> {
     const own = t.qualified?.triple === this.d.triple ? { [this.d.triple]: { build: t.build, fixtures: t.qualified.fixtures } } : {};

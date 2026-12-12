@@ -22,6 +22,8 @@ use crate::hub::{Hub, Planted};
 use crate::placement::Grid;
 use crate::shared::FLICKS;
 
+mod live;
+
 /// What a plug-in's registered port says it takes and gives (`deep.registerPort`).
 #[derive(Clone, Debug, Default)]
 pub struct PluginPort {
@@ -88,6 +90,7 @@ struct Play {
     /// The host time of each step an open port did work for.
     work: Vec<i64>,
     steps: Vec<(i64, i64)>,
+    readings: Vec<Value>,
 }
 
 impl Play {
@@ -189,6 +192,16 @@ pub enum PortCall {
         panel: String,
         to: i64,
     },
+    Asks {
+        panel: String,
+        from: i64,
+    },
+    Answer {
+        panel: String,
+        template: String,
+        value: Value,
+    },
+    Run(String),
 }
 
 pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<PortCall> {
@@ -215,6 +228,16 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<PortCall> {
             panel: s("panel")?,
             to: c.get("to")?.as_i64()?,
         },
+        "live_asks" => PortCall::Asks {
+            panel: s("panel")?,
+            from: c.get("from").map_or(Some(0), Value::as_i64)?,
+        },
+        "live_answer" => PortCall::Answer {
+            panel: s("panel")?,
+            template: s("template")?,
+            value: c.get("value")?.clone(),
+        },
+        "live_run" => PortCall::Run(s("panel")?),
         _ => return None,
     })
 }
@@ -293,6 +316,13 @@ impl Hub<'_> {
                 play.next_step = (*to + play.step - 1).div_euclid(play.step).max(0);
                 json!({"seek": {"t": to}})
             }
+            PortCall::Asks { panel, from } => self.live_asks(panel, *from),
+            PortCall::Answer {
+                panel,
+                template,
+                value,
+            } => self.live_answer(panel, template, value),
+            PortCall::Run(panel) => self.live_run(panel),
         }
     }
 
@@ -495,6 +525,7 @@ impl Hub<'_> {
                 frames: Vec::new(),
                 work: Vec::new(),
                 steps: Vec::new(),
+                readings: Vec::new(),
             },
         );
         Some(json!({"playing": true}))

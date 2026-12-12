@@ -7504,6 +7504,8 @@ For: a piece with rules: a game's score and rounds, a quiz that shuffles and sco
 - `pages: {max, slots, moves, lead, init, written_max, web_max}` (optional: Logic: world pages)
 - `parallel: {blocks, out, scratch, fuel}` (optional: Logic: step blocks)
 - `services: {name@major → {max_per_step}}` (optional: Logic: between-step services)
+- `live: {template → {template, slots, per_minute, size, fallback, rules?, safety?, cap?}}` (optional: the live templates `gen.ask@1` asks by name, each with its baked fallback: tech design, Pictures a game asks a model for while it plays)
+- `images: {image item ID → {live: template, request: <logic ID>.<i32 write>}}` (optional: each image slot, an `image@1` item that draws the template's fallback until a `ready` answer to the request its write holds is recorded, then the answer's picture: Logic: readings)
 - `mirrors: [{array, at}]` (optional: Logic: mirror reads)
 - `budget: {fuel: per step = 1,000,000, memory: MiB = 4, stack: KiB = 64}` (at most 10,000,000, 64 MiB and 256 KiB)
 - `checkpoint: {every: steps = 60, budget: bytes = 64 MiB}`

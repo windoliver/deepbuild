@@ -94,11 +94,16 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                     Some(a) => a.clone(),
                     None => v.clone(),
                 });
+            let fallbacks = (i.pointer("/params/live").and_then(Value::as_object))
+                .into_iter()
+                .flatten()
+                .map(|(_, t)| t["fallback"].clone());
             assets
                 .into_iter()
                 .flatten()
                 .chain(links)
                 .chain(init)
+                .chain(fallbacks)
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
