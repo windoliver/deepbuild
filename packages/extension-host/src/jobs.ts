@@ -251,7 +251,7 @@ function imageTool(kind: JobKind, image: ImageTool): JobListing['tools'][number]
   const tool = `${image.name}@${image.version}`;
   return {
     tool, plugin: image.owner, build: null, provider: image.provider, model: image.name, ...(image.row.secret && { secret: image.row.secret }),
-    descriptor: { tool, params: kind.schema.params, run: kind.images!, qualification: null, cost: { usd: image.row.usd ?? 0 }, license: { name: image.row.license, allows: IMAGE_ALLOWS }, timeout_s: IMAGE_RUN_S },
+    descriptor: { tool, params: kind.schema.params, run: kind.images!, qualification: null, cost: { usd: image.row.usd ?? 0 }, license: typeof image.row.license === 'string' ? { name: image.row.license, allows: IMAGE_ALLOWS } : image.row.license, timeout_s: IMAGE_RUN_S },
   };
 }
 

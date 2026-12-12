@@ -189,8 +189,11 @@ export class HubControl {
     plant: () => this.options.settings.plant,
     evidence: () => this.options.services.root.evidence,
     run: (args, caller) => this.options.services.jobKinds?.run(args, caller),
-    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string }[] }[],
+    tools: () => (this.options.services.jobKinds?.list().kinds ?? []) as { kind: string; tools: { tool: string; license?: { name: string; allows: string[] } }[] }[],
     keep: (bytes, source) => this.keep(bytes, source),
+    dir: () => join(this.options.services.root.dir, 'live'),
+    now: () => this.options.services.now(),
+    check: async (kind, spec) => this.options.services.extensions?.runCheck(kind, spec as never, { checkout: this.options.services.root.dir, deadline: 60_000 }),
   });
 
   private readonly pushes = new Pushes({
@@ -258,6 +261,7 @@ export class HubControl {
       case 'handle.read': return this.evidence.handle(params);
       case 'live.play': return this.live.play(params);
       case 'live.replay': return this.live.replay(params);
+      case 'live.release': return this.live.release(params);
       case 'eval.report': {
         // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
         let report: unknown;
