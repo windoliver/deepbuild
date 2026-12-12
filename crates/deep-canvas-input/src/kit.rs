@@ -489,6 +489,19 @@ fn rule_input(v: &Value) -> Result<(), String> {
             ));
         }
     }
+    for (name, h) in i.get("classes").and_then(Value::as_object).into_iter().flatten() {
+        let takes = crate::device::named(name).is_none_or(|c| c.takes_serial());
+        if takes && (h["writer"] != "you" || !h["serial"].is_u64()) {
+            return Err(format!(
+                "{name}'s hardware entry is stamped {h}, not yours with a gesture serial"
+            ));
+        }
+        if !takes && (h["writer"] != "you" || !h["serial"].is_null()) {
+            return Err(format!(
+                "{name}'s hardware entry is stamped {h}, not yours with no gesture serial, since anyone in front of the camera moves it"
+            ));
+        }
+    }
     if let Some(b) = i.get("bridge").filter(|b| !b.is_null()) {
         if b["writer"] != "plugin" || !b["serial"].is_null() {
             return Err(format!(
@@ -500,6 +513,19 @@ fn rule_input(v: &Value) -> Result<(), String> {
         return Err(format!("an agent's own input wrote {} entries", i["agent"]));
     }
     Ok(())
+}
+
+fn input_cases(v: &Value) -> Value {
+    let Some(i) = field(v, &["fixture", "input"]) else {
+        return json!({});
+    };
+    let mut cases: Vec<Value> = (i.get("classes").and_then(Value::as_object).into_iter().flatten())
+        .map(|(name, h)| json!({"class": name, "source": "hardware", "serial": h["serial"].is_u64()}))
+        .collect();
+    if let Some(b) = i.get("bridge").filter(|b| !b.is_null()) {
+        cases.push(json!({"class": b["class"], "source": "bridge", "serial": b["serial"].is_u64()}));
+    }
+    json!({"cases": cases})
 }
 
 /// #1048: the kind declares at least one edge value, each a name `logic.edges` knows.
@@ -569,6 +595,7 @@ pub fn registry_with(planted: Planted) -> RegistryDef {
             "no entry without your gesture serial but the parameter tool's, stamped as the agent",
             rule_input,
         )
+        .reported(input_cases)
         .planted(
             "planted.recomputed",
             with(&["fixture", "replay", "replayed"], json!(-1)),

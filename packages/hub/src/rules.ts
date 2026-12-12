@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import type { RubricRule } from '@deepbuild/checks-review';
+import type { RubricRule } from './review-port.js';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { callAsYou } from './client.js';
@@ -476,11 +476,10 @@ export async function sentBackOf(raw: Raw, since: number): Promise<Map<string, S
  * The rules a counted review's second model read since `since` (#1512), as each review run's output in the record
  * names them: the rules the page reads review as the enforcer of, one that can send back and can't pass.
  */
-export async function reviewedOf(raw: Raw, since: number): Promise<Set<string>> {
-  const { RULES_READ } = await import('@deepbuild/checks-review');
+export async function reviewedOf(raw: Raw, since: number, read: string): Promise<Set<string>> {
   const rows = (await raw(`SELECT f.value AS line FROM events e, json_each(e.data, '$.findings') f WHERE e.kind = 'run.finished' AND e.ts >= ?
-    AND json_extract(e.data, '$.outcome') IN ('passed', 'failed') AND substr(f.value, 1, ?) = ?`, [since, RULES_READ.length, RULES_READ])) as { line: string }[];
-  return new Set(rows.flatMap((r) => r.line.slice(RULES_READ.length).split(', ')));
+    AND json_extract(e.data, '$.outcome') IN ('passed', 'failed') AND substr(f.value, 1, ?) = ?`, [since, read.length, read])) as { line: string }[];
+  return new Set(rows.flatMap((r) => r.line.slice(read.length).split(', ')));
 }
 
 /** The sessions whose record names a rule's delivery: the ones a judgment of that rule credits. */

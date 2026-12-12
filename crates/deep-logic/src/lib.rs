@@ -55,6 +55,7 @@ pub mod separation;
 pub mod services;
 pub mod shell;
 mod sight;
+pub mod tiles;
 pub mod track;
 pub mod walker;
 pub mod world;
@@ -1229,7 +1230,7 @@ impl Logic {
             .ok_or_else(|| bad("session"))?;
         let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
         let mut rec = Record::default();
-        pictures::asked(&w.piece);
+        pictures::asked(w);
         w.run(to + 1, &mut rec, &mut |_, _| {});
         let track: Vec<Value> = w.entries().iter().map(Entry::to_json).collect();
         let profiles = profile::reply(w);
@@ -1245,7 +1246,7 @@ impl Logic {
             "deep_hash": w.deep_hashes(),
             "saves": saves,
         });
-        if let Some(asks) = pictures::asked(&w.piece) {
+        if let Some(asks) = pictures::asked(w) {
             out["asks"] = asks;
         }
         Ok(out)
@@ -1318,7 +1319,7 @@ impl Logic {
             (None, None) => return Err(bad("seek: no checkpoint or keyframe at or before it")),
         };
         w.run(to + 1, &mut Record::default(), &mut |_, _| {});
-        pictures::asked(&w.piece);
+        pictures::asked(w);
         let mut out = json!({"ok": true, "to": to, "from": from, "deep_hash": w.deep_hashes()});
         pictures::sought(w, to, &mut out);
         Ok(out)

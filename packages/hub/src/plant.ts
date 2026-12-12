@@ -344,6 +344,7 @@ export type Plant =
   | 'gen-keeps-changed-prompt' | 'gen-asks-per-candidate'
   | 'images-placeholder-on-down' | 'images-stores-any' | 'images-unbounded'
   | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing'
+  | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'
   | 'key-always-magenta' | 'key-magenta-or-green' | 'key-magenta-reads-red-only' | 'key-clash-asks-magenta' | 'key-named-recorded-auto' | 'key-read-slow'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
   | 'host-link-drops-every-connection' | 'host-link-resends-on-reconnect'
@@ -407,7 +408,8 @@ export type Plant =
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
   | 'deep-show-rasterizes-each-drawn'
   | 'hub-process-open-to-runs' | 'restart-token-open-to-runs'
-  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order';
+  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order'
+  | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -544,6 +546,7 @@ const PLANTS: readonly string[] = [
   'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
   'images-placeholder-on-down', 'images-stores-any', 'images-unbounded',
   'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing',
+  'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',
   'key-always-magenta', 'key-magenta-or-green', 'key-magenta-reads-red-only', 'key-clash-asks-magenta', 'key-named-recorded-auto', 'key-read-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
@@ -578,6 +581,7 @@ const PLANTS: readonly string[] = [
   'deep-show-rasterizes-each-drawn',
   'hub-process-open-to-runs', 'restart-token-open-to-runs',
   'drawing_unsnapped', 'snap_block_top_left', 'snap_without_support', 'snap_ties_by_visit_order',
+  'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
