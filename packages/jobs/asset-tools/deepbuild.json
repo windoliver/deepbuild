@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:131fde4146fd54a8aed9fe01715093521f04cc39a9afc564e7557c61605ac5de",
+  "digest": "d1:4bebca35bc936d13ca8124cf3535e2d1875bf89e5acca86a6c4dd5ba78ba9b43",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -52,7 +52,8 @@
     "erode",
     "atlas.pack",
     "tiles.transitions",
-    "sprite.procedural"
+    "sprite.procedural",
+    "sprite.rows"
   ],
   "job_tools": [
     {
@@ -110,6 +111,10 @@
     {
       "kind": "sprite.procedural",
       "tool": "deep-sprite@1.0.0"
+    },
+    {
+      "kind": "sprite.rows",
+      "tool": "deep-rows@1.0.0"
     }
   ],
   "requires": {
