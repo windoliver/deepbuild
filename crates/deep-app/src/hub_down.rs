@@ -271,7 +271,10 @@ fn update() {
         Ok(_) => copy::text("hub_down.updated").to_owned(),
         Err(stopped) => copy::fill(
             "hub_down.update_stopped",
-            &[&stopped.line.or_else(crate::setup::reason).unwrap_or_default()],
+            &[&stopped
+                .line
+                .or_else(crate::setup::reason)
+                .unwrap_or_default()],
         ),
     };
     if let Ok(mut state) = STATE.lock() {
@@ -362,8 +365,13 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             line("hub-down-steps", copy::text(steps).to_owned())
         }))
         .children((older == Some(Older::Hub)).then(|| {
-            control("hub-down-update", Control::Main, copy::text("hub_down.update"), chrome)
-                .on_click(|_, _, _| press_update())
+            control(
+                "hub-down-update",
+                Control::Main,
+                copy::text("hub_down.update"),
+                chrome,
+            )
+            .on_click(|_, _, _| press_update())
         }))
         .children((older != Some(Older::App)).then(|| {
             control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))

@@ -139,10 +139,13 @@ pub fn older(hello: &Value) -> Option<(Older, String)> {
             ),
         )),
         Some(have) if have >= need && missing.is_empty() => None,
-        Some(have) if have >= need => Some((Older::Hub, copy::fill(
-            "hub.hub_missing",
-            &[&missing.join(", "), &copy::text(HUB_FIX)],
-        ))),
+        Some(have) if have >= need => Some((
+            Older::Hub,
+            copy::fill(
+                "hub.hub_missing",
+                &[&missing.join(", "), &copy::text(HUB_FIX)],
+            ),
+        )),
         Some(_) => Some((
             Older::Hub,
             copy::fill(

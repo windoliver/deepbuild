@@ -852,11 +852,19 @@ pub fn deliver(event: Value, cx: &mut deep_shell::ui::App) {
 /// The one screen the window shows while the hub it reached is older than the app (#41): which side is older, and
 /// the one step that fixes it. `None` once a hub covers the app, or before any hub answered.
 pub fn older() -> Option<String> {
-    OLDER.lock().unwrap_or_else(|e| e.into_inner()).clone().map(|(_, screen)| screen)
+    OLDER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .map(|(_, screen)| screen)
 }
 
 pub fn older_side() -> Option<crate::hub::Older> {
-    OLDER.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(side, _)| *side)
+    OLDER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|(side, _)| *side)
 }
 
 // cache: entries 1, bytes one older-hub screen's words
