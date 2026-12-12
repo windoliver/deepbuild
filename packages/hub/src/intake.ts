@@ -76,6 +76,7 @@ const IDENTITY = ['-c', 'user.name=DeepBuild', '-c', 'user.email=workspace@deepb
 interface Source { at: string; text: string; cut?: string }
 interface Attached { path: string; sha256: string; size: number; excerpt?: string }
 interface Snapshot { path: string; sha256: string; size: number; bytes: Buffer }
+const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes, { stream: true });
 const cutOf = (size?: number): string => `only its first ${CAP >> 10} KiB${size === undefined ? '' : ` of ${size} bytes`} was read`;
 async function snapshot(path: string): Promise<Snapshot> {
   const whole = createHash('sha256');
@@ -128,10 +129,12 @@ export class Intake implements IntakeService {
 
   // ---- Send to card.
 
-  async say(words: string, files: readonly string[]): Promise<Obj> {
+  async say(words: string, files: readonly string[], sent?: string): Promise<Obj> {
     const text = words.trim();
     if (!text) return { unread: 'Say what you want done, in your own words.' };
     if (repoLink(text)) return { unread: 'That link is a code project on a forge. Starting from one is not built yet (#1341); add words that say what you want done.' };
+    const asked = sent === undefined ? undefined : (await this.folds()).get(sent);
+    if (asked) return this.again(asked);
     const read: Snapshot[] = [];
     for (const f of files) read.push(await snapshot(f));
     // The same input is the same brief: asked again, it says where that brief is and writes nothing new.
@@ -190,7 +193,7 @@ export class Intake implements IntakeService {
       const sources: Source[] = [{ at: WORDS, text: f.words }];
       for (const a of f.files) {
         const kept = a.excerpt ? { bytes: await this.o.evidence(a.excerpt), size: a.size } : await snapshot(a.path);
-        sources.push({ at: a.path, text: Buffer.from(kept.bytes).toString('utf8'), ...(kept.size > CAP ? { cut: cutOf(kept.size) } : {}) });
+        sources.push({ at: a.path, text: textOf(kept.bytes), ...(kept.size > CAP ? { cut: cutOf(kept.size) } : {}) });
       }
       for (const link of f.links) {
         const got = await this.get(link).catch(() => undefined);
@@ -335,7 +338,7 @@ export class Intake implements IntakeService {
       if (cut) break;
     }
     await reader.cancel().catch(() => undefined);
-    return { text: pageText(Buffer.concat(head).toString('utf8'), type), ...(cut ? { cut: cutOf() } : {}) };
+    return { text: pageText(textOf(Buffer.concat(head)), type), ...(cut ? { cut: cutOf() } : {}) };
   }
   /** Your projects: each workspace on the record, by its id and its name. */
   private async projects(): Promise<{ id: string; name: string; folder: string }[]> {
@@ -632,7 +635,7 @@ export class Intake implements IntakeService {
   }
   /** What a repeat job watches, as it is now: a link you typed, or a file you gave, capped as the research reads it. */
   private async input(watch: string): Promise<string> {
-    return /^https?:\/\//i.test(watch) ? (await this.get(watch)).text : (await snapshot(watch)).bytes.toString('utf8');
+    return /^https?:\/\//i.test(watch) ? (await this.get(watch)).text : textOf((await snapshot(watch)).bytes);
   }
   /** The job's input as the run going read it (`next`), or as its wake test compares against (`last`). */
   private keep(key: string, input: string, as: 'next' | 'last'): void {

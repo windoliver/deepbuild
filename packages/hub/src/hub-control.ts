@@ -287,7 +287,7 @@ export class HubControl {
         // project's brief, from you, never an agent.
         if (said.other !== true || params.repo !== undefined) return said;
         await this.options.state().notAnAgent(context, method);
-        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : []);
+        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : [], typeof params.key === 'string' ? params.key : undefined);
       }
       case 'agents.restart': await this.options.kernel.ready; return this.options.services.agents.restart(params);
       case 'agents.undo': return this.options.services.agents.undo(params);
