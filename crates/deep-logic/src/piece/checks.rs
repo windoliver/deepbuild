@@ -1009,9 +1009,14 @@ pub fn check_in(
                 })?)
             }
         };
-        let live =
-            crate::pictures::templates(d.live.as_ref(), &|sha| asset(sha).is_some(), &sources)
-                .map_err(|r| logic_refused(id, r))?;
+        let checking = crate::pictures::Checking {
+            holds: &|sha| asset(sha).is_some(),
+            text: &|c| controls.get(c).is_some_and(|(_, ty)| *ty == "text"),
+            sources: &sources,
+            typed_unchecked: planted.typed_slot_unchecked,
+        };
+        let live = crate::pictures::templates(d.live.as_ref(), &checking)
+            .map_err(|r| logic_refused(id, r))?;
         if let Some(r) = crate::pictures::refused_in(id, &live, d.seats, &d.services, planted) {
             return Err(logic_refused(id, vec![r]));
         }
