@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4215/ac1-presented.test.ts › AC1 #4215.cde4b4d2 a render-back and a deep_query build no presentation › AC1 #4215.cde4b4d2 the core's answer to a render-back carries no presented and rasterizes no writer layer's picture, with 4 documents on the panel",
+      "note": "",
+      "reason": "retired by #5225's blind redraft: #5225 makes the canvas core's answer to a presented revision name only the writer layers that changed (with 256 documents on the panel, at most twice the answer with one), and 256 picture hashes alone are about 16 KB, so this first draft's count of a picture for every document on the panel in one answer can't hold; tests/acceptance/4215-redraft-5225/ counts them over the list the answers fold into and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#5225, the owner's choice in the coordinator's session on 2026-12-10 (\"Blind redraft (Recommended)\") for #4215 AC1's panel() precondition and AC4's two picture counts only",
+      "redraft": "tests/acceptance/4215-redraft-5225/"
+    },
+    {
+      "id": "tests/acceptance/4215/ac1-presented.test.ts › AC1 #4215.cde4b4d2 a render-back and a deep_query build no presentation › AC1 #4215.cde4b4d2 the core's answer to a deep_query carries no presented and rasterizes no writer layer's picture, with 4 documents on the panel",
+      "note": "",
+      "reason": "retired by #5225's blind redraft: #5225 makes the canvas core's answer to a presented revision name only the writer layers that changed (with 256 documents on the panel, at most twice the answer with one), and 256 picture hashes alone are about 16 KB, so this first draft's count of a picture for every document on the panel in one answer can't hold; tests/acceptance/4215-redraft-5225/ counts them over the list the answers fold into and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#5225, the owner's choice in the coordinator's session on 2026-12-10 (\"Blind redraft (Recommended)\") for #4215 AC1's panel() precondition and AC4's two picture counts only",
+      "redraft": "tests/acceptance/4215-redraft-5225/"
+    },
+    {
+      "id": "tests/acceptance/4215/ac4-revision.test.ts › AC4 #4215.9d6dc037 a whole revision and a patch still answer with presented, and the hub records each › AC4 #4215.9d6dc037 the core's answers to a whole revision and to a patch carry presented, with a writer-layer picture for each of the 3 documents on the panel",
+      "note": "",
+      "reason": "retired by #5225's blind redraft: #5225 makes the canvas core's answer to a presented revision name only the writer layers that changed (with 256 documents on the panel, at most twice the answer with one), and 256 picture hashes alone are about 16 KB, so this first draft's count of a picture for every document on the panel in one answer can't hold; tests/acceptance/4215-redraft-5225/ counts them over the list the answers fold into and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#5225, the owner's choice in the coordinator's session on 2026-12-10 (\"Blind redraft (Recommended)\") for #4215 AC1's panel() precondition and AC4's two picture counts only",
+      "redraft": "tests/acceptance/4215-redraft-5225/"
+    }
+  ]
+}

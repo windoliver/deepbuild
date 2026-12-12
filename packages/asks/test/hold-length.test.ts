@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { askSources, draftAskSettings, openAsks, type Asks, type Delivery } from '../src/index.js';
+import { id } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -14,16 +15,6 @@ const sha = (text: string): string => createHash('sha256').update(text).digest('
 const you = { actor: 'you', scope: 'you' };
 const core = (session: string): Connection => ({ writer: 'core', ...you, session });
 const app: Connection = { writer: 'app', ...you };
-
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const id = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
 
 let dir: string;
 let home: string;

@@ -1,0 +1,15 @@
+Base run of tests/acceptance/5225 at b93f8a96fe0b83072532cee0379ea07c32b9ef69: INCONCLUSIVE (no grant).
+
+The blind job asked coord-test-runs on the Spark at 2026-12-10T21:53:10Z (queue line "ASK b5225a") for one build-grant
+unit: npm ci, cargo build --locked -j 1 --bin deep-show at the base, then this suite. No "GO b5225a" came within 60
+minutes; the unit was stopped at its gate at 2026-12-10T22:53:50Z with nothing run.
+
+Not run, so not proven:
+- AC1 #5225.2a90b513 (ac1-reply.test.ts): expected to fail on the base. By the issue's table the answer line with 256
+  documents on the panel is about 70 KB against about 1.2 KB with one, near 58 times, over the bound of 2.
+- AC2 #5225.8f6cf3b9 (ac2-drawn.test.ts): macOS only; on the Spark it skips INCONCLUSIVE. Expected to pass on the base
+  (the whole revision's presented layers list all 64 writer layers) and to fail on the twin core-presents-only-its-own-layer.
+- The twin was not built or run.
+
+Run it on a base build of deep-show:
+DEEP_BIN_DIR=<base build> node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/5225 --testTimeout=3600000

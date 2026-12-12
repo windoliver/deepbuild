@@ -5,7 +5,6 @@
 // full disk, so the jobs that write fail for real.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +12,7 @@ import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { askSources } from '@deepbuild/asks';
 import { openRecord, ulid } from '@deepbuild/record';
+import { client } from './hub.js';
 
 const MAIN = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 let dir = '';
@@ -27,25 +27,6 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-type Call = (method: string, params?: Record<string, unknown>) => Promise<Record<string, any>>;
-async function cli(socket: string, token: string): Promise<Call> {
-  const s = net.connect(socket);
-  let buf = '';
-  const lines: Record<string, any>[] = [];
-  s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw Error('no answer from the hub'); };
-  await until(() => lines[0]);
-  s.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`);
-  await until(() => lines.find((l) => l.role));
-  let n = 0;
-  return async (method, params = {}) => {
-    const id = `c${++n}`;
-    s.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-    const reply = await until(() => lines.find((l) => l.id === id));
-    if (reply.error) throw Error(JSON.stringify(reply.error));
-    return reply.result as Record<string, any>;
-  };
-}
 async function waitFor<T>(probe: () => Promise<T | undefined>, ms: number, what: string): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
@@ -83,14 +64,14 @@ it('a background job that fails is named in hub.health with its error, and clear
     stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home, DEEP_HUB_TEST_VFS: JSON.stringify({ refuse }), DEEP_HUB_TEST_CLOCK_STEPS: '1' },
   });
   const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
   // The disk fills once the hub is up: every write it tries is refused until the file goes. Then the ask comes due.
   writeFileSync(refuse, '');
   await call('test.clock', { advance_ms: due });
 
   type Jobs = Record<string, { failing: { at: number; error: string } | null }>;
   const asks = await waitFor(async () => {
-    const jobs = (await call('hub.health')).jobs as Jobs | undefined;
+    const jobs = (await call('hub.health', {})).jobs as Jobs | undefined;
     return jobs?.asks?.failing ? jobs.asks.failing : undefined;
   }, 15_000, 'the asks job to read failing while its default cannot be appended');
   expect(asks.error, 'its failure says why').toMatch(/\S/);
@@ -98,7 +79,7 @@ it('a background job that fails is named in hub.health with its error, and clear
 
   rmSync(refuse);
   await waitFor(async () => {
-    const jobs = (await call('hub.health')).jobs as Jobs;
+    const jobs = (await call('hub.health', {})).jobs as Jobs;
     return jobs.asks!.failing === null || undefined;
   }, 15_000, 'the asks job to clear once writes work again');
   const events = await call('events.read', { after: 0, limit: 1000 });

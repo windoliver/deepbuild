@@ -17,7 +17,9 @@ The canvas side behind deep_show (#393). `deep-show run` plays a scenario of dee
 
 ## What it may import
 
-The canvas's host binary at the top of the Rust stack: every canvas crate, deep-gpu and the render crates, deep-marks-vello and deep-text, deep-images (the one image service), deep-codecs (the decode worker and the encode tool), deep-relay (the network seam's backend and relay), deep-logic with deep-sandbox-wasmtime (the logic module and its sandbox), deep-physics-rapier (the physics backend), deep-cpu-time (a frame's and a patch's CPU time), deep-local-socket (the GPU lease's connection to the hub) and deep-lottie-reader (the Lottie export's fidelity reader, run as `deep-show lottie-reader`, #162), and on macOS deep-replica, deep-text-gpui and GPUI, each by crate name; libc for terminals' PTYs and processes. It draws canvas text (`canvas_text = true`), so scripts/text-lint.mjs holds it to the canvas's shaper, never GPUI's text system.
+The host links the canvas and render crates, deep-gpu, deep-effects-source, deep-marks-vello, deep-marks-raster, deep-text, deep-fonts, deep-images, deep-pixels and deep-codecs. It checks exports with deep-lottie-reader (`deep-show lottie-reader`, #162), deep-dieline-reader and deep-pptx-reader. On macOS deep-replica and deep-shell supply the headless window and labels.
+
+Playback uses deep-play, deep-logic, deep-sandbox-wasmtime and deep-physics-rapier. The network uses deep-net and deep-relay. The host uses deep-local-socket for the GPU lease, deep-threads for scheduling, deep-cpu-time for readings and libc for terminals and processes. The canvas text rules in `scripts/text-lint.mjs` apply here.
 
 ## Deviations
 

@@ -26,7 +26,7 @@ use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
 };
-use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
 use serde_json::{json, Map, Value};
 
@@ -699,6 +699,7 @@ mod revise;
 mod schedule_options;
 mod session;
 mod settle;
+mod shipped_look;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
@@ -711,6 +712,7 @@ pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
+pub use shipped_look::shipped_look;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -864,13 +866,6 @@ pub enum PressPhase {
     Down,
     Up,
     Repeat,
-}
-
-/// The look render-back draws in: the shipped clean look, light.
-pub fn shipped_look() -> Look {
-    let def = look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    look::resolve(&def, &bundled).expect("the clean look resolves")
 }
 
 impl<'a> Hub<'a> {
@@ -1593,6 +1588,7 @@ impl<'a> Hub<'a> {
             } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
+            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
