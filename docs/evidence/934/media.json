@@ -1,20 +1,20 @@
 [
   {
     "name": "grass-5-water.png",
-    "bytes": 722,
-    "sha256": "d2dddbd575fe06ea1ccc7cdf7dda1e0319725101ce01af0f5fa2184f875136ac",
-    "commit": "39a33476ca7027e09ab905f02f7185482bc58a9e"
+    "bytes": 742,
+    "sha256": "7aca55297d255fb8b10083f37bac642aafdc29870cd28f27bda2d33de36423e7",
+    "commit": "c5a30993a75ef4ec2a4df04853b310ee14e67cb7"
   },
   {
     "name": "grid-64-after-edits.png",
-    "bytes": 30580,
-    "sha256": "4cb05ff6c1b9d9a334b5b800e59033afc511b7189e3dcf6f20cdfea632062b7c",
-    "commit": "39a33476ca7027e09ab905f02f7185482bc58a9e"
+    "bytes": 18723,
+    "sha256": "3c48e4c5bba6b0bc785c81109f7feca3e849f6cff3a805be4f08d488ebc9d3a3",
+    "commit": "c5a30993a75ef4ec2a4df04853b310ee14e67cb7"
   },
   {
     "name": "grid-64-retiling.apng",
-    "bytes": 272666,
-    "sha256": "767e63bde79c13b161e07374f00eefdf138115d14ed5fac6fe7f8e9473796f9c",
-    "commit": "39a33476ca7027e09ab905f02f7185482bc58a9e"
+    "bytes": 217240,
+    "sha256": "6e6ccb3fa33c189cdaf4df9981490f42ff3cecbaa3141cac81d81778aae06fb3",
+    "commit": "c5a30993a75ef4ec2a4df04853b310ee14e67cb7"
   }
 ]
