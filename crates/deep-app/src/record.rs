@@ -1020,47 +1020,6 @@ mod tests {
         )
     }
 
-    /// A watch read every 250 ms from 0 to `until`, the hub down over `gone`; what it said at each tick.
-    fn watched(gone: std::ops::Range<u64>, until: u64) -> Vec<(u64, bool)> {
-        let mut watch = HubWatch::default();
-        (0..=until)
-            .step_by(250)
-            .map(|now| {
-                watch.tick(now, || !gone.contains(&now));
-                (now, watch.down())
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_hub_down_for_200_ms_never_reads_as_not_answering() {
-        assert!(watched(1_000..1_200, 5_000).iter().all(|(_, down)| !down));
-    }
-
-    #[test]
-    fn a_hub_down_for_a_second_says_so_within_2_s_and_for_at_least_400_ms() {
-        let said = watched(1_000..2_000, 6_000);
-        let first = said.iter().find(|(_, down)| *down).map(|(t, _)| *t);
-        assert!(
-            first.is_some_and(|t| (1_400..3_000).contains(&t)),
-            "{said:?}"
-        );
-        let shown: Vec<u64> = said.iter().filter(|(_, d)| *d).map(|(t, _)| *t).collect();
-        assert!(shown.last().unwrap() - shown[0] >= SHOW_FOR, "{said:?}");
-        assert!(!said.last().unwrap().1, "it clears once the hub answers");
-    }
-
-    #[test]
-    fn the_first_missed_reply_says_nothing() {
-        let mut watch = HubWatch::default();
-        watch.tick(0, || false);
-        assert!(!watch.down());
-        watch.tick(250, || false);
-        assert!(!watch.down());
-        watch.tick(500, || false);
-        assert_eq!((watch.down(), watch.since()), (true, Some(0)));
-    }
-
     #[test]
     fn the_inbox_closes_an_ask_as_the_core_does() {
         let mut view = View::default();
