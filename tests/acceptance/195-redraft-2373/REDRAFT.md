@@ -31,12 +31,22 @@ Expected values recomputed from the new art (all equal to the frozen ones): AC1'
 
 ## Twin per test
 
-| Test | Twin it fails on |
-|---|---|
-| AC1 drawing done | `drawing_unsnapped` through `DEEP_HUB_PLANT` (the second test): the provider's frames reach `pixel.grid` unsnapped, the run isn't done |
-| AC1 drawing_unsnapped | the twin itself; it must fail at `pixel.grid` with `pixel.soft_alpha`, `frame.2`/`frame 3` and (12, 5) |
-| AC4 walk passes | `walk-without-an-eye`: the same walk with no 1 px run must fail `pixel.grid` with `pixel.mixed_size` (a check that passes it reads nothing of size); `walk-third-frame-dropped-3px` must fail `sprite.frames` |
-| AC4 off palette | `walk-fourth-frame-off-palette` |
+Each twin is a folder `twins/<name>/` holding a `lines.json` that turns one line of the program wrong. `twins.json` maps
+each criterion to its folders. The walk fixtures (the eyeless, dropped and off-palette walks) and the `drawing_unsnapped`
+run are part of the tests, not twins.
+
+| Test | Twin folder: the wrong program | Where the test fails on it |
+|---|---|---|
+| AC1 drawing done | `drawing-keeps-provider-frames`: `meshgen/tool/hosted.mjs`'s `onGrid` snaps each frame and then keeps the provider's bytes (`outputs[name] = bytes`) | `pixel.grid` fails the frames with `pixel.soft_alpha`, so the drawing isn't `done` |
+| AC1 drawing_unsnapped | none of its own; it is the plant run, and it reads `pixel.grid`'s failure, which the twins above and below don't remove | — |
+| AC4 walk passes, eyeless fails, dropped fails | `frames-never-drift`: `framesHold` takes every frame's box from frame 1, so no box ever moves | the dropped walk gives no `sprite.drift` |
+| AC4 walk passes, eyeless fails, dropped fails | `grid-never-mixed-size`: `pixel.grid`'s size reading returns before `pixel.mixed_size` | the eyeless walk passes `pixel.grid` |
+| AC4 off palette | `grid-never-off-palette`: `offPixels` never sets the `pixel.off_palette` line | the off walk gives no `pixel.off_palette` |
+
+Every `find` line matches exactly once in the base file and, by a match test only (`grep -cxF`-style), in
+`976d69ab96`'s file. At `976d69ab96`, `meshgen/tool/hosted.mjs` is not byte-equal to the base: its drawing line
+`const snap = … plant !== 'drawing_unsnapped' ? onGrid(…) : undefined;` matches nowhere there, so the AC1 twin edits
+`outputs[name] = made.bytes;` inside `onGrid`, which matches once in both.
 
 ## Checked in-process at the base
 
@@ -46,7 +56,13 @@ walk gives `pixel.mixed_size: walk frame 1's shortest run … (5, 10) to (6, 10)
 `sprite.drift: frame 3's baseline moves from row 12 to row 15 …`; the off walk only `pixel.off_palette: walk frame 4's
 pixel (5, 5) is #3a4467 …`. The slime's four frames snapped at 32 × 32 pass `gridHolds` as the hub calls it (`[]`, each
 frame alone `[]`), where the frozen slime's give `pixel.mixed_size: frame.0 frame 1's shortest run … (12, 5) to (14, 5),
-has length 3 …`; the raw frames give `pixel.soft_alpha: frame.2 …'s pixel (12, 5) has alpha 64`. Vitest, the hub and
+has length 3 …`; the raw frames give `pixel.soft_alpha: frame.2 …'s pixel (12, 5) has alpha 64`. Each twin's
+`lines.json` was laid over a scratch copy of the base files. Under `frames-never-drift`, the dropped walk's
+`framesHold` is `[]`. Under `grid-never-mixed-size`, the eyeless walk's `gridHolds` is `[]`. Under
+`grid-never-off-palette`, the off walk's `gridHolds` is `[]`. Each one changes only its own reading. Under
+`drawing-keeps-provider-frames`, the base `onGrid` was run on the four delivered frames: all four came back as
+delivered, and `gridHolds` gave `pixel.soft_alpha: frame.2 frame 3's pixel (12, 5) …` and `pixel.off_palette: … (12, 6)`.
+The unmutated `onGrid` kept none and gave `[]`. Vitest, the hub and
 `tsc` were not run (no queue GO for this job).
 
 ## Run it
