@@ -663,6 +663,13 @@
       "reason": "retired by #5493's two blind redrafts of AC1: this first-draft twin lays its second wrong program in packages/hub/dist/numbers.js and stops BLOCKED unless that file is in the built core's closure. AC1 lets a right program supply Numbers from the outer composition, as #5493 does, so the twin has nowhere to be laid. tests/acceptance/5493-redraft-a/ (6 of 6) and tests/acceptance/5493-redraft-b/ (4 of 4) pass on #5493's change and fail on base 3e6297ec75 for the expected reason, each rejecting its twins. The suite's other tests, AC1's source, emitted and startup tests among them, pass on the change. It still runs and reads as LISTED.",
       "approval": "#5493, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/5493-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/2430/ac6-budgets.test.ts › AC6 #2430.45a194d1 budgets on the reference Mac, judged by scripts/benchmark.mjs judgeLimit: a 145-frame clip keyed under 60 s, and a drawing with no motion gains no work › AC6 #2430.45a194d1 planted clip-key-slow, which waits 0.5 s a frame while keying, reads FAIL against the 60 s budget",
+      "note": "",
+      "reason": "retired by #2430's two blind redrafts of AC6's clip half: this first-draft twin needs a reading over 60 s, so its deep_job call runs over 60 s, and deep mcp answers any call from a client other than Codex as unavailable after 55 s (packages/hub/src/mcp.ts ANSWER_MS, answerWaitMs), as it did on base b12478e071. Its warm-up take is told the hub did not answer in time, so no program can make it read FAIL. tests/acceptance/2430-redraft-a/ (3 of 3) and tests/acceptance/2430-redraft-b/ (3 of 3) read through a Codex-named client with a longer tool_timeout_sec, pass on #2430's change (8.1 to 8.3 s against 60 s) and reject clip-key-slow (81.4 to 81.7 s, FAIL), and fail on the base because it has no motion and no such plant. The suite's other AC6 tests, the 145-frame budget and the drawing with no motion with its twin among them, pass on the change. It still runs and reads as LISTED.",
+      "approval": "#2430, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/2430-redraft-a/"
     }
   ]
 }
