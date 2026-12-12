@@ -62,6 +62,12 @@ function labelsOf(mask, a, b) {
   return PLANT === 'edges_clockwise' ? [0, 1, 2, 3, 4, 5].map((i) => label((6 - i) % 6)) : [0, 1, 2, 3, 4, 5].map(label);
 }
 
+function squareLabelsOf(rules, mask, a, b) {
+  const on = (i) => (mask & (1 << i)) !== 0;
+  if (rules === 'sides') return [0, 1, 2, 3].map((i) => (on(i) ? b : a));
+  return [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (on(i) && (i % 2 === 0 || (!on(i - 1) && !on((i + 1) % 8))) ? b : a));
+}
+
 function masksOf(rules) {
   const masks = PACK.rules[rules];
   if (PLANT === 'rules_without_t_junction' && rules === 'corners_and_sides') return masks.filter((m) => m !== 234);
@@ -94,19 +100,21 @@ serve('tiles.transitions', async (params, inputs) => {
     for (const mask of masksOf(rules)) {
       const stream = streamOf('tiles.transitions', seed, a, b, mask);
       const inside = rules === 'edges_6' ? hexTile(mask, w, h, stream, ragged) : squareTile(rules, mask, w, h, stream, ragged);
+      const whole = mask === full && rules !== 'sides';
       const data = new Uint8Array(w * h * 4);
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          const which = mask === full && rules !== 'edges_6' ? true : inside(x, y);
+          const which = whole && rules !== 'edges_6' ? true : inside(x, y);
           if (which === null) continue;
-          const from = mask === full || which ? bases[b] : bases[a];
+          const from = whole || which ? bases[b] : bases[a];
           const i = (y * w + x) * 4;
           data.set(from.data.subarray(i, i + 4), i);
         }
       }
       const name = `${a}.${b}.${mask}`;
+      const terrain = whole ? b : a;
       out[`tile.${name}`] = encodeRgba(w, h, snapped(data, palette));
-      rows.push({ name, pair: [a, b], mask, terrain: mask === full ? b : a, ...(rules === 'edges_6' && { edges: labelsOf(mask, a, b) }) });
+      rows.push({ name, pair: [a, b], mask, terrain, ...(rules === 'edges_6' ? { edges: labelsOf(mask, a, b) } : { labels: whole ? squareLabelsOf(rules, 0, b, b) : squareLabelsOf(rules, mask, a, b) }) });
     }
   }
   return { ...out, tiles: Buffer.from(`${JSON.stringify(rows)}\n`) };

@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::{Palette, Planted, Record};
+use deep_canvas_marks::terrain::Plant;
 use deep_canvas_vector::svg::Twin;
 use serde_json::{json, Map, Value};
 
@@ -426,7 +427,7 @@ fn check(
     doc: &Map<String, Value>,
     look: Option<&Look>,
     store: Option<&Path>,
-    (twin, distance_0_03, twin_parallax, square_sides): (Twin, bool, bool, bool),
+    (twin, distance_0_03, twin_parallax, plant): (Twin, bool, bool, Plant),
     ctx: &formulas::Ctx,
 ) -> (Value, Vectors) {
     let result = deep_canvas::document::check(&Value::Object(doc.clone()));
@@ -441,29 +442,8 @@ fn check(
         })
         .collect();
     // #467: each terrain recipe expands here into its mark set, its choice fixed by its seed.
-    let mut expansions = Vec::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if item.get("kind").and_then(Value::as_str) != Some(deep_canvas_marks::terrain::KIND) {
-            continue;
-        }
-        let planted = match square_sides {
-            true => Planted::TerrainSquareSides,
-            false => Planted::None,
-        };
-        match deep_canvas_marks::terrain::expand(id, item, planted) {
-            Ok((name, derived)) => {
-                expansions.push(json!({"instance": id, "derived": {name: derived}}))
-            }
-            Err(r) => issues.push(deep_canvas::document::Issue::error(
-                r.code, id, r.path, *r.actual, &r.message,
-            )),
-        }
-    }
+    let (expansions, refused, expand_ms) = deep_canvas_marks::terrain::expand_all(doc, plant);
+    issues.extend(refused);
     // #536: a set that reads a logic array is checked as far as the document fixes it.
     let (logic_sets, found) = arrays::sets(doc);
     issues.extend(found);
@@ -608,6 +588,7 @@ fn check(
         "lowered": result.lowered,
         "expansions": expansions,
         "classes": deep_canvas_marks::check::recounts(items.unwrap_or(&Map::new())).1,
+        "expand_ms": expand_ms,
     });
     (answer, vectors)
 }
@@ -842,7 +823,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &doc,
             look.as_ref().map(|(l, _)| l),
             store_dir.as_deref(),
-            (skips, near, unwrapped, false),
+            (skips, near, unwrapped, Plant::None),
             &ctx,
         );
         if let Some(refused) = refused_by_check(&checked) {
@@ -866,7 +847,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     // #536's twins: a hex grid's other parity shifted (`geometry`), and the terrain recipe reading
     // a square grid's sides (`check`).
     let parity = input.get("planted").and_then(Value::as_str) == Some("hex_shifts_other_parity");
-    let sides = input.get("planted").and_then(Value::as_str) == Some("terrain_reads_square_sides");
+    let terrain_plant = Plant::named(input.get("planted").and_then(Value::as_str));
     // #2031 AC6's and #2032 AC6's wrong checks, each of which lets one refusal through.
     let through =
         let_through(input.get("planted").and_then(Value::as_str)).filter(|_| command == "check");
@@ -878,7 +859,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             && !(unwrapped && command == "check")
             && !(straight && command == "geometry")
             && !((square || parity) && command == "geometry")
-            && !(sides && command == "check")
+            && !(terrain_plant.is_some() && command == "check")
             && formula_plant.is_none()
             && !deep_canvas_marks::sources::planted(input)
         {
@@ -889,7 +870,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &doc,
             look.as_ref().map(|(l, _)| l),
             store_dir.as_deref(),
-            (skips, near, unwrapped, sides && command == "check"),
+            (skips, near, unwrapped, terrain_plant.unwrap_or_default()),
             &ctx,
         );
         let timing = input.get("timing") == Some(&Value::Bool(true));
@@ -898,11 +879,13 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             through.inspect(|through| accepts(&mut checked, *through));
             deep_canvas_marks::sources::judge(&mut checked, &doc, input);
             asset::unstored_atlases(&mut checked, &doc, input.get("evidence"));
+            let expand_ms = checked.as_object_mut().and_then(|c| c.remove("expand_ms"));
             if timing {
                 match raster::rank_ms(&doc) {
                     Ok(rank_ms) => checked["timing"] = json!({"rank_ms": rank_ms}),
                     Err(r) => return Some(Answer::Now(refused(r.code, &r.path))),
                 }
+                checked["timing"]["expand_ms"] = json!(expand_ms);
             }
             verdict(&mut checked, &accepted(input.get("accepted"))?);
             // #149: a look's `fw` and `fh` read the document it draws.
@@ -986,7 +969,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &doc,
             Some(&look),
             store_dir.as_deref(),
-            (Twin::Honest, false, false, false),
+            (Twin::Honest, false, false, Plant::None),
             &formulas::Ctx::default(),
         );
         if let Some(refusal) = refused_by_check(&checked) {
@@ -1175,7 +1158,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &request.doc,
             Some(&request.look),
             request.store.as_deref(),
-            (skips, near, unwrapped, false),
+            (skips, near, unwrapped, Plant::None),
             &request.formulas,
         );
         request.vectors = vectors;
