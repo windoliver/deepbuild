@@ -1,0 +1,12 @@
+{
+  "packages/hub/test/pushes.test.ts": [
+    {
+      "find": [
+        "}, 30_000);"
+      ],
+      "wrong": [
+        "}, 120_000);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "from": "packages/hub/test/pushes.test.ts at 5a2aa8ea13",
+  "blocks": {
+    "arrivals": [
+      "function arrivals() {",
+      "  const looks = new Set<() => void>();",
+      "  const until = <T>(found: () => T | undefined, what: string): Promise<T> => new Promise<T>((done, fail) => {",
+      "    const look = () => { const v = found(); if (v) { looks.delete(look); clearTimeout(bound); done(v); } };",
+      "    const bound = setTimeout(() => { looks.delete(look); fail(Error(what)); }, 15_000); // deadline: a push or a hub line arrives within a second; a program that sends none fails here instead of hanging",
+      "    looks.add(look);",
+      "    look();",
+      "  });",
+      "  return { until, arrived: () => { for (const look of [...looks]) look(); } };",
+      "}"
+    ],
+    "test": [
+      "it('an agents file made after the subscribe is pushed on every later write, not only the one that made it', async () => {",
+      "  const dir = mkdtempSync(join(tmpdir(), 'pushes-'));",
+      "  try {",
+      "    const file = join(dir, 'agents', 'servers.json');",
+      "    const pushed: Obj[] = [];",
+      "    const { until, arrived } = arrivals();",
+      "    const pushes = new Pushes({",
+      "      agents: () => ({ servers: existsSync(file) ? Object.keys(JSON.parse(readFileSync(file, 'utf8')) as Obj) : [] }),",
+      "      watched: () => ({ read: [file], run: [] }), cells: async () => ({}), played: () => undefined, feed: () => 0,",
+      "      push: (_sub, json) => { pushed.push(JSON.parse(json) as Obj); arrived(); },",
+      "    });",
+      "    pushes.subscribeAgents('app:4');",
+      "    const written: Obj = {};",
+      "    mkdirSync(join(dir, 'agents'));",
+      "    for (const [n, name] of ['probe-one', 'probe-two', 'probe-three'].entries()) {",
+      "      written[name] = {};",
+      "      writeFileSync(file, JSON.stringify(written));",
+      "      await until(() => pushed.length >= n + 1 || undefined, `${name} is pushed`);",
+      "      expect(pushed.at(-1), `${name} is pushed`).toEqual({ agents: { servers: Object.keys(written) } });",
+      "    }",
+      "    pushes.unsubscribe('app:4');",
+      "  } finally {",
+      "    rmSync(dir, { recursive: true, force: true });",
+      "  }",
+      "}, 30_000);"
+    ]
+  }
+}
