@@ -16,7 +16,9 @@ export interface LiveOptions {
   plant(): string | undefined;
   evidence(): string;
   run(args: Obj, caller: string): Promise<Ran> | undefined;
-  tools(): { kind: string; tools: { tool: string; license?: { name: string; allows: string[] } }[] }[];
+  tools(): { kind: string; tools: { tool: string; model?: string; descriptor: { license?: { name: string; allows: string[] } } }[] }[];
+  canvas(call: Obj): Promise<Obj>;
+  present(doc: string): Promise<void>;
   keep(bytes: Uint8Array, source: string): Promise<string>;
   dir(): string;
   now(): number;
@@ -86,6 +88,8 @@ export function stepMs(piece: Obj): number {
 export const framesOf = (steps: unknown): { step: number; frame: string }[] =>
   (Array.isArray(steps) ? steps : []).map(obj).filter((s) => typeof s.frame === 'string').map((s) => ({ step: Number(s.step), frame: String(s.frame) }));
 
+interface Playing { play: number; model: string; ledger: Obj[]; timer: NodeJS.Timeout; tick?: () => Promise<void>; error?: string }
+const CANVAS_SPACING_MS = 1000 / 12;
 interface Answer { state: State; sha256: string | null; rule: string | null; safety?: Obj; cost?: Obj }
 const GATES: [RegExp, string][] = [[/^(not_png|count|over_max_bytes):/, 'live.format'], [/^wrong_size:/, 'live.size'], [/^flat:/, 'live.blank']];
 const SHIPS = ['export', 'report', 'post'];
@@ -102,7 +106,75 @@ function gate(r: Ran | undefined): string | null {
 export class LivePlay {
   private readonly answers = new Map<string, Promise<Answer>>();
   private readonly called = new Map<string, number[]>();
+  private readonly playing = new Map<string, Playing>();
   constructor(private readonly o: LiveOptions) {}
+
+  async watched(params: Obj, reply: Obj): Promise<Obj> {
+    const call = obj(params.call);
+    if (call.call !== 'play' || reply.playing !== true) return reply;
+    const panel = String(call.panel);
+    const old = this.playing.get(panel);
+    if (old) clearInterval(old.timer);
+    this.playing.delete(panel);
+    const { live, ...result } = reply;
+    const play = obj(live).play;
+    if (typeof play === 'number') await this.follow(panel, play, templatesOf(obj(live)));
+    return result;
+  }
+
+  private async follow(panel: string, play: number, templates: Map<string, Template>): Promise<void> {
+    const drawing = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((t) => t.model);
+    const model = drawing?.model ?? '';
+    const { send, ledger } = this.drawings(model, drawing?.tool, templates);
+    const settled: Obj[] = [];
+    let from = 0, pending = 0, images = '', busy = false;
+    const tick = async (): Promise<void> => {
+      if (busy || (pending && this.o.plant() === 'live-app-ask-waits')) return;
+      busy = true;
+      try {
+        const reply = await this.o.canvas({ call: 'live_tick', panel, play, from, answers: settled.splice(0) });
+        if (this.playing.get(panel) !== playing) return;
+        if (typeof reply.steps !== 'number') throw Error(String(reply.code ?? 'no live steps'));
+        from = reply.steps;
+        for (const a of (Array.isArray(reply.asks) ? reply.asks : []).map(obj)) {
+          const template = String(a.template), request = Number(a.request);
+          pending++;
+          send(template, request, String(a.prompt), ({ state, sha256 }) => {
+            settled.push({ template, value: { request, state, sha256 }, as_of: Date.now() * 1000 });
+            pending--;
+          });
+        }
+        const shown = JSON.stringify(reply.images);
+        if (shown !== images && typeof reply.doc === 'string' && this.o.plant() !== 'live-app-keeps-fallback') {
+          await this.o.present(reply.doc);
+          images = shown;
+        }
+        if (reply.done) {
+          clearInterval(playing.timer);
+          delete playing.tick;
+        }
+      } catch (e) {
+        playing.error = String(e);
+        clearInterval(playing.timer);
+      } finally {
+        busy = false;
+      }
+    };
+    const playing: Playing = { play, model, ledger, tick, timer: setInterval(() => void tick(), CANVAS_SPACING_MS).unref() };
+    this.playing.set(panel, playing);
+    await tick();
+  }
+
+  async run(params: Obj): Promise<Obj> {
+    const panel = String(params.panel);
+    const p = this.playing.get(panel);
+    if (!p) return { status: 'refused', reason: `no live play on panel ${panel}` };
+    if (!p.error) await p.tick?.();
+    if (p.error) return { status: 'failed', reason: p.error };
+    const r = await this.o.canvas({ call: 'live_run', panel, play: p.play });
+    if (typeof r.steps !== 'number' || !Array.isArray(r.asks)) return { status: 'BLOCKED', reason: r };
+    return this.save(obj(r.piece), p.model, r.steps, r, r.asks as Asked[], p.ledger);
+  }
 
   private planted(): string[] {
     return this.o.plant() === 'live-slots-unchecked' ? ['gen_ask_unchecked'] : [];
@@ -164,6 +236,21 @@ export class LivePlay {
     return answer;
   }
 
+  private drawings(model: string, tool: string | undefined, templates: Map<string, Template>) {
+    const spend = new Spend(this.o.dir(), () => this.o.now(), this.o.plant() === 'live-cap-hosted-only');
+    const ledger: Obj[] = [];
+    const send = (template: string, request: number, prompt: string, settle: (answer: Answer) => void): void => {
+      const t = templates.get(template);
+      if (!tool || !t) return settle(refused(null));
+      void this.ask(model, tool, template, t, prompt, request, spend, settle).then((answer) => {
+        const totals = answer.cost && spend.add(template, t.text, answer.cost);
+        if (totals) ledger.push({ request, template, cost: answer.cost, ...totals });
+        settle(answer);
+      });
+    };
+    return { send, ledger };
+  }
+
   async play(params: Obj): Promise<Obj> {
     const piece = obj(params.piece);
     const model = String(params.model ?? '');
@@ -173,23 +260,17 @@ export class LivePlay {
     if (!model || !tool) return { status: 'BLOCKED', model, reason: `no image model ${model || '(none named)'} is registered through images@1 to draw for the drawing kind` };
     const bin = logicBinary();
     if (!bin) return { status: 'BLOCKED', model, reason: 'no deep-logic is built; run cargo build --bin deep-logic first' };
-    const templates = templatesOf(piece);
     const asked = new Map<number, Asked>();
-    const spend = new Spend(this.o.dir(), () => this.o.now(), this.o.plant() === 'live-cap-hosted-only');
-    const ledger: Obj[] = [];
+    const { send, ledger } = this.drawings(model, tool, templatesOf(piece));
     const worker = new Worker(new URL('./live-steps.js', import.meta.url), { workerData: { bin, planted: this.planted(), piece, steps, waits: this.o.plant() === 'live-ask-waits' } });
     const end = await new Promise<Obj>((resolve) => {
       worker.on('message', (m: Obj) => {
         for (const a of (Array.isArray(m.asks) ? m.asks : []).map(obj)) {
           const row: Asked = { request: Number(a.request), template: String(a.template), prompt: String(a.prompt), state: null, sha256: null, step: null, rule: null };
           asked.set(row.request, row);
-          const t = templates.get(row.template)!;
-          const settle = (answer: Answer): void => worker.postMessage({ request: row.request, template: row.template, state: answer.state, sha256: answer.sha256 });
-          void this.ask(model, tool, row.template, t, row.prompt, row.request, spend, settle).then((answer) => {
-            const totals = answer.cost && spend.add(row.template, t.text, answer.cost);
-            if (totals) ledger.push({ request: row.request, template: row.template, cost: answer.cost, ...totals });
+          send(row.template, row.request, row.prompt, (answer) => {
             Object.assign(row, { rule: answer.rule }, answer.safety && { safety: answer.safety });
-            settle(answer);
+            worker.postMessage({ request: row.request, template: row.template, state: answer.state, sha256: answer.sha256 });
           });
         }
         const recorded = obj(m.recorded);
@@ -202,12 +283,14 @@ export class LivePlay {
     });
     void worker.terminate();
     if (end.status !== 'done') return end;
-    const frames = Array.isArray(end.frames) ? end.frames : [];
-    const used = [...asked.values()].filter((a) => a.state === 'ready').map((a) => a.sha256!);
-    const hashes = [...new Set([...used, ...[...templates.values()].map((t) => t.fallback)])];
-    const file = { v: 1, kind: 'live.run', piece, model, steps, track: end.track, hashes, frames };
+    return this.save(piece, model, steps, end, [...asked.values()], ledger);
+  }
+
+  private async save(piece: Obj, model: string, steps: number, end: Obj, rows: Asked[], ledger: Obj[]): Promise<Obj> {
+    const used = rows.filter((a) => a.state === 'ready').map((a) => a.sha256!);
+    const hashes = [...new Set([...used, ...[...templatesOf(piece).values()].map((t) => t.fallback)])];
+    const file = { v: 1, kind: 'live.run', piece, model, steps, track: end.track, hashes, frames: end.frames };
     const run = await this.o.keep(Buffer.from(JSON.stringify(file)), `live.play ${model}`);
-    const rows = [...asked.values()];
     return { status: 'done', run, steps: end.steps, asks: rows, pending: rows.filter((a) => a.step === null).map((a) => a.request), ledger };
   }
 
@@ -222,7 +305,7 @@ export class LivePlay {
     }
     if (names.length && this.o.plant() !== 'live-license-unchecked') {
       const model = String(params.model ?? '');
-      const license = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((t) => t.tool.startsWith(`${model}@`))?.license;
+      const license = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((t) => t.tool.startsWith(`${model}@`))?.descriptor.license;
       if (!model || !license) return { status: 'BLOCKED', license: null, ships, reason: `no image model ${model || '(none named)'} is registered through images@1, so no license says what ${game} may ship of its pictures` };
       const forbidden = ships.filter((s) => !license.allows.includes(s));
       if (forbidden.length) return { status: 'BLOCKED', license: license.name, ships: forbidden, reason: `${model}'s license ${license.name} doesn't allow ${forbidden.join(', ')}, which ${game} ships` };

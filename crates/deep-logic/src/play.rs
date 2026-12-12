@@ -106,6 +106,21 @@ fn floor_line(params: &Value) -> Value {
     json!({"verbs": verbs, "pts": pts})
 }
 
+pub(crate) fn image_slots(piece: &mut Value) {
+    let mut images = Map::new();
+    for (_, item) in piece["items"].as_object_mut().into_iter().flatten() {
+        if let Some(params) = item["params"].as_object_mut() {
+            if let Some(Value::Object(slots)) = params.get_mut("images") {
+                images.append(slots);
+                params.remove("images");
+            }
+        }
+    }
+    if !images.is_empty() {
+        piece["images"] = Value::Object(images);
+    }
+}
+
 pub fn piece_of(form: &Value) -> Option<Value> {
     let items: Map<String, Value> = form
         .get("items")
@@ -145,6 +160,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     if let Some(sources) = form.get("sources") {
         piece["sources"] = sources.clone();
     }
+    image_slots(&mut piece);
     // #192: the libraries the document's pinned packs carry, a provider's library form among
     // them, which its items' `links` reach (#190).
     if let Some(libraries) = form.get("libraries") {
