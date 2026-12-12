@@ -363,6 +363,20 @@
       "sha256": "23d807e3f914f7a91b152a8a7b03638d4853f8e642b79f10ce85a43b44340bfd",
       "size": 6581513,
       "credit": "Godot Engine contributors (github.com/godotengine/godot-cpp), MIT License"
+    },
+    {
+      "path": "flip/330a18fa7a487c3de9b86abb960309fdf9e646b6/images/reference.png",
+      "url": "https://raw.githubusercontent.com/NVlabs/flip/330a18fa7a487c3de9b86abb960309fdf9e646b6/images/reference.png",
+      "sha256": "2ef97595be5d17ea33bddb272afcf67b76842d91c625611c249e455072d4d653",
+      "size": 4006079,
+      "credit": "NVIDIA CORPORATION & AFFILIATES (github.com/NVlabs/flip), BSD-3-Clause License"
+    },
+    {
+      "path": "flip/330a18fa7a487c3de9b86abb960309fdf9e646b6/images/test.png",
+      "url": "https://raw.githubusercontent.com/NVlabs/flip/330a18fa7a487c3de9b86abb960309fdf9e646b6/images/test.png",
+      "sha256": "554504b6c0183d66fb931a5f61b204ed805dfa81d3d5f28921cfcf38514243a3",
+      "size": 5512135,
+      "credit": "NVIDIA CORPORATION & AFFILIATES (github.com/NVlabs/flip), BSD-3-Clause License"
     }
   ]
 }

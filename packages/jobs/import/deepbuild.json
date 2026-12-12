@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:98ef2fa7359daaebf0397eeefb77e243a8c98398abafaec3f6cb61c8d1f011f4",
+  "digest": "d1:4fd2f60da24d79527616bbd451bafd89b29cb453666c764607db19de19cc839d",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -11,7 +11,9 @@
     "import.sprites",
     "import.midi",
     "import.palette",
-    "import.toolpath"
+    "import.toolpath",
+    "import.scene",
+    "import.molecule"
   ],
   "jobs": [
     "import"
@@ -48,6 +50,14 @@
     {
       "kind": "import",
       "tool": "vdb-convert@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "scene-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "molecule-import@1.0.0"
     },
     {
       "kind": "import",

@@ -1,0 +1,45 @@
+The suite run once at the base, 850a2d2bf1267211780180b489cc7612e5368b2b, on 2026-12-11.
+
+Built first: npm ci --ignore-scripts; npm run build --workspaces and the debug deep-hook and deep-evidence, each under
+scripts/lease with nice -n 10. deep-show was not built: the test builds it only after its three imports are done.
+
+Command (the throttle's test grant came late in its 60-minute wait):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/517-redraft-ac9 \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 1 test, 1 failed, 0 passed.
+
+AC9 #517.092ecc8d: FAIL, for the expected reason. The hub started, `deep install packages/jobs/import` loaded and
+deep_job answered, but the import kind at the base has no scene-import tool, so the first import (the three instanced
+chairs) is refused and nothing ran. The run stops there, before any picture: no molecule import, no deep-show build,
+no screenshot, no taste record read.
+
+The run's output, home folder written as ~:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-517-2824ed/agent-a0bbc524edf986f78/tests/acceptance/517-redraft-ac9
+
+ ❯ ac9-taste.test.ts (1 test | 1 failed) 27228ms
+   ❯ AC9 #517.092ecc8d screenshots of the chairs, water and benzene imports, judged only by the recorded taste call (1)
+     × AC9 #517.092ecc8d the check run imports the three instanced chairs, the XYZ water and the Kekulé benzene SDF on one hub, takes one picture of each from the renderer's own output, and the recorded call on exactly these says they look right; without it the run is INCONCLUSIVE 26459ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac9-taste.test.ts > AC9 #517.092ecc8d screenshots of the chairs, water and benzene imports, judged only by the recorded taste call > AC9 #517.092ecc8d the check run imports the three instanced chairs, the XYZ water and the Kekulé benzene SDF on one hub, takes one picture of each from the renderer's own output, and the recorded call on exactly these says they look right; without it the run is INCONCLUSIVE
+AssertionError: the three instanced chairs: deep_job runs scene-import@1.0.0 on chairs.usda to done: {"status":"refused","reason":"deep_job runs only a tool of import pinned by name@version as its list names one (lottie-import@1.0.0, urdf-import@1.3.0, table-import@1.0.0, tilemap-import@1.1.0, nrrd-import@1.0.0, vdb-convert@1.0.0); \"scene-import@1.0.0\" isn't one, and nothing ran"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ importDone ac9-taste.test.ts:32:110
+ ❯ ac9-taste.test.ts:92:20
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  18:40:44
+   Duration  35.21s (tests 78%, transform 15%, import 7%)
+
+exit 1

@@ -4,7 +4,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { baseColourImage, imageOf, readGlb, turnedToFaceZ, verticesTurned, withImage } from './glb.mjs';
 import { decodePng, encodeRgba } from './png.mjs';
 import { composite, regionMask, regionTriangles } from './edit.mjs';
-import { offGrid, snapped } from './pixel.mjs';
+import { offGrid, paletteOf, snapped } from './pixel.mjs';
+import { keyFor } from './key.mjs';
+import { editOf, requestOf } from './sprite-edit.mjs';
 
 const TOOL = 'gen-hosted@1.0.0';
 const STAGE = { mesh: 'text-to-3d', texture: 'texture', rig: 'rig', animate: 'animate', drawing: 'draw' };
@@ -28,13 +30,14 @@ function empty(kind, params, inputs) {
   return params.prompt === '';
 }
 
-function bodyOf(kind, params, inputs) {
+function bodyOf(kind, params, inputs, key, request) {
   const own = { model: descriptor.model, params: params.params ?? {} };
   if (kind === 'mesh') return { ...own, prompt: params.prompt, images: inputs.image ?? [], targets: params.targets ?? null };
   if (kind === 'texture') return { ...own, prompt: params.prompt, mesh: inputs.mesh, ...(params.edit && { edit: { region: params.edit.region, padding: params.edit.padding ?? 4 } }) };
   if (kind === 'rig') return { ...own, mesh: inputs.mesh, height: params.height ?? null };
   if (kind === 'animate') return { ...own, mesh: inputs.mesh, ...motionOf(params) };
-  return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: params.key, ...(inputs.reference?.[0] && { reference: inputs.reference[0] }) };
+  if (request) return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: key.color, edit: { change: params.edit.change, image: request.bytes.toString('base64') } };
+  return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: key.color, ...(inputs.reference?.[0] && { reference: inputs.reference[0] }) };
 }
 
 async function reply(response, what) {
@@ -108,6 +111,33 @@ function outputsOf(kind, params, inputs, files, plant) {
 
 const palettesOf = (inputs) => [inputs.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
 
+function requested(params, inputs, plant) {
+  const { edit, pixel } = params;
+  if (params.frames !== 1) throw new Stopped({ refused: `a drawing edit makes one frame, and frames is ${params.frames}` });
+  const source = [inputs.reference ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64')).find((b) => sha256(b) === edit.of);
+  if (!source) throw new Stopped({ refused: `edit.of names ${edit.of}, and no reference input has that hash` });
+  const room = edit.room ?? [0, 0, 0, 0];
+  let request;
+  try { request = requestOf(source, { frame: edit.frame ?? 0, room, plant }); } catch (e) { throw new Stopped({ refused: `the source ${edit.of} can't be edited: ${e.message}` }); }
+  const size = [Math.ceil(request.cols / pixel.cell) * pixel.cell, Math.ceil(request.rows / pixel.cell) * pixel.cell];
+  if (params.size[0] !== size[0] || params.size[1] !== size[1]) {
+    throw new Stopped({ refused: `a drawing edit stores its source with room [${room.join(', ')}], ${request.cols} × ${request.rows} cells grown to whole ${pixel.cell} px cells, so its size is [${size.join(', ')}], not [${params.size.join(', ')}]` });
+  }
+  return { source, request };
+}
+
+function taken({ edit, pixel }, inputs, { source, request }, result, plant) {
+  const palette = paletteOf(pixel.palette, palettesOf(inputs));
+  if (!result) throw new Stopped({ failed: 'the provider delivered no frame_0 for the drawing edit' });
+  let made;
+  try { made = editOf(source, result, { frame: edit.frame ?? 0, room: edit.room ?? [0, 0, 0, 0], region: edit.region, palette, cell: pixel.cell, plant }); } catch (e) { throw new Stopped({ failed: `the provider's frame_0 doesn't read as a PNG to edit on: ${e.message}` }); }
+  if (made.refused) throw new Stopped({ refused: made.refused });
+  return {
+    outputs: { 'frame.0': made.bytes, request: request.bytes, region: made.picture },
+    edit: { of: edit.of, request: sha256(request.bytes), found: made.found, kept: made.kept, region: made.region },
+  };
+}
+
 function onGrid(params, outputs, plant, palettes) {
   const snaps = Object.entries(outputs).map(([name, bytes], i) => {
     let made;
@@ -124,7 +154,7 @@ function onGrid(params, outputs, plant, palettes) {
   };
 }
 
-function madeBy(kind, params, tasks, signed, plant, snap) {
+function madeBy(kind, params, tasks, signed, plant, key, snap, edit) {
   const credits = descriptor.credits[kind];
   return {
     model: descriptor.model,
@@ -133,8 +163,10 @@ function madeBy(kind, params, tasks, signed, plant, snap) {
     ...(kind === 'mesh' && { forward: { delivered: descriptor.forward, now: '+z' } }),
     ...(kind === 'rig' && { forward: { delivered: '+z', now: '+z' } }),
     ...(kind === 'animate' && { action: motionOf(params) }),
+    ...(key && { key }),
     ...(plant === 'gen-keeps-url' && { url: signed }),
     ...(snap && { snap }),
+    ...(edit && { edit }),
   };
 }
 
@@ -151,12 +183,18 @@ export async function run(kind) {
     }
     const grid = kind === 'drawing' && params.pixel ? offGrid(params, palettesOf(inputs)) : undefined;
     if (grid) throw new Stopped({ refused: grid });
+    if (kind === 'drawing' && params.edit && !params.pixel) throw new Stopped({ refused: 'a drawing edit is read cell by cell on its source, so it needs pixel' });
+    if (kind === 'drawing' && params.edit && (params.key ?? 'auto') !== 'auto') throw new Stopped({ refused: `a drawing edit asks on the first key its source holds no pixel of, so its key stays auto, not ${params.key}` });
+    const editing = kind === 'drawing' && params.edit ? requested(params, inputs, plant) : undefined;
+    const key = editing ? { ...keyFor('auto', editing.source, plant), color: editing.request.key, chosen: 'auto' } : kind === 'drawing' ? keyFor(params.key, inputs.reference?.[0] && Buffer.from(inputs.reference[0], 'base64'), plant) : undefined;
+    if (key && !key.color) throw new Stopped({ blocked: { code: 'drawing.key', lean: key.lean, reason: 'every key clashes with the approved reference, so no ground is safe to ask on' } });
+    if (plant === 'key-read-slow' && inputs.reference?.length) await sleep(60);
     const base = `http://${call.via ?? call.provider}`;
     const stage = STAGE[kind];
     const journal = (line) => appendFileSync(call.journal, `${JSON.stringify({ key: call.key, provider: call.provider, stage, ...line })}\n`);
     journal({});
     const submitted = await reply(await fetch(`${base}/v1/${stage}`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': call.key }, body: JSON.stringify(bodyOf(kind, params, inputs)),
+      method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': call.key }, body: JSON.stringify(bodyOf(kind, params, inputs, key, editing?.request)),
     }), `POST /v1/${stage}`);
     if (typeof submitted.task !== 'string' || !submitted.task) throw new Stopped({ failed: `the provider answered POST /v1/${stage} with no task` });
     journal({ task: submitted.task });
@@ -165,10 +203,11 @@ export async function run(kind) {
     const files = {};
     for (const [name, url] of Object.entries(signed)) files[name] = await download(base, submitted.task, name, url, plant);
     if (kind !== 'drawing' && !files.glb) throw new Stopped({ failed: `the provider's task ${submitted.task} delivered no glb` });
-    const outputs = outputsOf(kind, params, inputs, files, plant);
-    const snap = kind === 'drawing' && params.pixel && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
+    const edited = editing ? taken(params, inputs, editing, files.frame_0, plant) : undefined;
+    const outputs = edited?.outputs ?? outputsOf(kind, params, inputs, files, plant);
+    const snap = kind === 'drawing' && params.pixel && !edited && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
     const tasks = [{ stage, task: submitted.task }];
-    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, snap) }) }) });
+    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, snap, edited?.edit) }) }) });
   } catch (e) {
     if (e instanceof Stopped) return answer(e.reply);
     return answer({ failed: e instanceof Error ? e.message : String(e) });

@@ -1,0 +1,37 @@
+The run at the base, 850a2d2bf1 (#460 part B, blind), before any implementation.
+
+Command (from the checkout root, after npm ci; CARGO_TARGET_DIR is this tree's own target/):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/460-oracle --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 11 tests, 11 failed, none passed, none skipped. No Rust was built and nothing was fetched.
+Every test fails at its first step: crates/deep-oracle, the perceptual oracle crate whose binary each test builds and
+runs (directly, through the lanes, or beside deep-gpu), is missing:
+  AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle crate: expected false to be true
+So deep-show and deep-gpu are never built, FLIP's images and Sharma's pairs are never fetched, and the planted names
+(there_drops_shadow, review_decides, test_shifted, flip_test_shifted, goldens_own_flip, delta_e76) are never reached;
+at the base parity-suite.mjs also knows no --planted review_decides or flip_test_shifted, scripts/oracle-lane.mjs no
+cross lane, and deep-gpu no goldens_own_flip.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-460-24a935/agent-ac041b0503eb0a700/tests/acceptance/460-oracle
+
+ ❯ one-flip.test.ts (2 tests | 2 failed) 12ms
+   × AC16 #460.1773cdfa the GPU goldens and the oracle lanes compute FLIP through one function: on FLIP's reference image pair both give the same per-pixel values bit for bit 10ms
+   × AC16 #460.1773cdfa planted goldens_own_flip: a goldens path that keeps its own FLIP gives different values and fails, naming the file 0ms
+ ❯ cross.test.ts (2 tests | 2 failed) 6ms
+   × AC6 #460.02f741eb in the cross lane a second machine's pixels report FLIP and its guards as readings and the fixture reads INCONCLUSIVE, never PASS, while its evaluated data compares exactly and one byte apart fails it 5ms
+   × AC6 #460.02f741eb planted second-machine run with the shadow pass removed: its subject drawn lit where ours lies in shadow goes past the 0.95 ceiling and the fixture FAILs, naming it 1ms
+ ❯ reading.test.ts (2 tests | 2 failed) 8ms
+   × AC7 #460.1bb70b65 a stub model's reading of "acceptable" attached to a failed comparison leaves it FAIL, and one of "too dark" attached to a passing comparison leaves it PASS 4ms
+   × AC7 #460.1bb70b65 planted review_decides: a lane whose model's "acceptable" turns a FAIL into a PASS fails, naming the fixture 0ms
+ ❯ flip-check.test.ts (3 tests | 3 failed) 6ms
+   × AC8 #460.6de900ca deep-oracle check reproduces the mean 0.159691 FLIP's own test expects for its reference and test images at 330a18fa, the FLIP nv-flip 0.1.2 builds 5ms
+   × AC8 #460.6de900ca planted test_shifted: with the test image moved one pixel to the right the check misses 0.159691 and FAILs naming both means 0ms
+   × AC8 #460.6de900ca planted flip_test_shifted on run cross: the lane runs the check before its first perceptual comparison, and with the check missing the perceptual result is BLOCKED flip_check 0ms
+ ❯ delta-e.test.ts (2 tests | 2 failed) 15ms
+   × AC17 #460.0c21f35b ΔE2000 reproduces Sharma's 34 published test pairs within 1e-3 and is symmetric 13ms
+   × AC17 #460.0c21f35b planted delta_e76: a ΔE76 misses the published pairs and fails, naming a pair 1ms
+
+ Test Files  5 failed (5)
+      Tests  11 failed (11)
