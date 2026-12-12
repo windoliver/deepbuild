@@ -237,8 +237,9 @@ class DeepPlayer extends HTMLElement {
     this.querySelector('[data-deep-unstarted]')?.remove();
     this.#hook();
     if (this.#started) {
+      if (this.#ending) [this.#t, this.#last] = [this.#clock(performance.now()), performance.now()];
       this.#away(true);
-      if (this.#undrawn) this.#draw();
+      if (this.#undrawn && this.#paused) this.#redraw();
       this.#undrawn = false;
       this.#run();
       return;
@@ -277,7 +278,16 @@ class DeepPlayer extends HTMLElement {
     this.#hooks?.abort();
     this.#hooks = null;
     this.#halt();
+    this.#undrawn = this.#ready && !this.#paused;
     this.#away(false);
+  }
+
+  #redraw() {
+    try {
+      this.#draw();
+    } catch (e) {
+      this.#stop(e);
+    }
   }
 
   #away(moved) {
@@ -295,7 +305,6 @@ class DeepPlayer extends HTMLElement {
     this.#t = this.#duration;
     this.#paused = true;
     this.#hush();
-    this.#undrawn = true;
     this.#staged();
     this.dispatchEvent(new Event('timeupdate'));
     this.dispatchEvent(new Event('ended'));
@@ -423,6 +432,7 @@ class DeepPlayer extends HTMLElement {
 
   play() {
     if (!this.#ready || this.#stopped) return;
+    if (this.#ending) this.#t = this.#clock(performance.now());
     if (this.#t >= this.#duration) this.#seek(0);
     this.#paused = false;
     this.#last = performance.now();
@@ -1375,8 +1385,11 @@ class DeepPlayer extends HTMLElement {
 
   #tick(now) {
     if (this.#paused) return;
-    this.#t = this.#clock(now);
+    const dt = (now - this.#last) / 1000;
     this.#last = now;
+    const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
+    const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + dt;
+    this.#t = Math.min(t, this.#duration);
     try {
       this.#draw();
       this.#pads();
@@ -1399,6 +1412,7 @@ class DeepPlayer extends HTMLElement {
    * the step the player held and the failure's first line, and probe() reads them as `stopped`. */
   #stop(e) {
     this.#paused = true;
+    this.#away(true);
     this.#hush();
     this.#stopped = { step: this.#held(), message: String(e?.message ?? e).split('\n')[0] };
     this.#notice(`The piece stopped at step ${this.#stopped.step}: ${this.#stopped.message}`, 'stopped');
