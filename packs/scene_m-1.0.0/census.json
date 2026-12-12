@@ -3,7 +3,7 @@
     "commit": "e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77",
     "version": "4.5-stable",
     "files": [
-      "godot/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/gdextension/extension_api.json"
+      "scene_m/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/gdextension/extension_api.json"
     ]
   },
   "scope": "every class the game engine's extension API lists at 4.5-stable, editor classes included; parameters are each mapped class's properties, its own and those it inherits",
@@ -1663,7 +1663,7 @@
     {
       "name": "MeshInstance3D",
       "state": "mapped",
-      "target": "godot.mesh_instance_3d@1"
+      "target": "scene_m.mesh_instance_3d@1"
     },
     {
       "name": "MeshLibrary",
@@ -1888,7 +1888,7 @@
     {
       "name": "OmniLight3D",
       "state": "mapped",
-      "target": "godot.omni_light_3d@1"
+      "target": "scene_m.omni_light_3d@1"
     },
     {
       "name": "OpenXRAPIExtension",
@@ -2857,7 +2857,7 @@
     {
       "name": "SpotLight3D",
       "state": "mapped",
-      "target": "godot.spot_light_3d@1"
+      "target": "scene_m.spot_light_3d@1"
     },
     {
       "name": "SpringArm3D",

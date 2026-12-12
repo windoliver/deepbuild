@@ -22,7 +22,7 @@ export const AC = {
 
 export const SLOW = 3_600_000;
 
-export const PACK_NEXT: Pack = { id: 'deepbuild/godot', version: '1.1.0', dir: join(REPO, 'packs', 'godot-1.1.0') };
+export const PACK_NEXT: Pack = { id: 'deepbuild/scene_m', version: '1.1.0', dir: join(REPO, 'packs', 'scene_m-1.1.0') };
 
 export type ShowPlanted = 'range_word_dropped' | 'falloff_one_drawn';
 
