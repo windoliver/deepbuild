@@ -31,6 +31,7 @@ import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './a
 import { repoOf } from './shared-runs.js';
 import { GateRecord, type GateAsk } from './gate-record.js';
 import { headOf, routeOf } from './session-facts.js';
+import { baseOf } from './dependencies.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
 import { partOfIssue, prUrlIn } from './forge.js';
 import { gatePrBodies } from './pr-commands.js';
@@ -858,14 +859,13 @@ export class StopJudging {
     return live;
   }
 
-  /** A deep_claim of a session paseo's plugin gates, judged on the repo's spec at the claim's commit (#55). */
+  /** A deep_claim of a session paseo's plugin gates (#55), judged against where the folder's HEAD left the default branch (#5369), never a commit the agent named (#1864). */
   private async paseoClaim(meta: HookMeta, claim: string): Promise<void> {
     const [row] = (await this.options.services.record.raw(`SELECT data FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { data: string }[];
     if (!row) return;
     const d = JSON.parse(row.data) as Obj;
     const commit = typeof d.commit === 'string' ? d.commit : '0'.repeat(40);
-    // The spec is read at the folder's HEAD (#1864), never at a commit the agent's deep_claim named.
-    const base = (await headOf(meta.cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
+    const base = (await baseOf(meta.cwd)) ?? '0'.repeat(40);
     await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition: 'pending' });
   }
 

@@ -614,6 +614,48 @@
       "reason": "retired by #429.776136eb's two blind redrafts: this first draft's object_id operator is refused by check_operator before any class is computed (\"ids (reads object_id) computes as null (refused), not same_machine\", Mac run p429i on PR 5124 merged with main 91d3f7daa), so the test can never pass. tests/acceptance/429-redraft-classes/ (4 of 4) and tests/acceptance/429-redraft2-classes/ (2 of 2) build their object_id operators to the check's rules and pass.",
       "approval": "#429, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session asked for the second redraft and this retirement on 2026-12-11 under the owner's standing words of 12-09 ~10:12Z (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
       "redraft": "tests/acceptance/429-redraft2-classes/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a CC BY-SA asset, naming CC BY-SA",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a CC BY-NC asset, naming NC",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a GPL asset, naming GPL",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › control: a CC0 asset is not refused for its license, so the refusals above are not refuse-everything",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/disk.test.ts › #1820.bd8f8f74 with less than 2.2× the asset's size free on disk, the fetch is refused before any byte is read, naming both sizes › refuses an asset listed at 0.6 of the free space (more than free/2.2, less than free), reading no byte, naming its size and the free space",
+      "note": "",
+      "reason": "retired by #5390's blind redraft, with its sibling license.test.ts: it counts asks the same way (`before` as every ask, `newAsks` from that index among the authority asks). The hub refuses on disk room before any ask, so it passes on main, but #5390 names it with license.test.ts. tests/acceptance/1820-redraft-5390/ is its test. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/26/tools.test.ts › #26.e335d28b every tool is one the design allowlists, an unlisted one is refused, and none takes free-form shell input",
+      "note": "",
+      "reason": "retired by #26.e335d28b's two blind redrafts (#5346): this first draft refuses any input field named script, and deep_root_plan (#1945) takes script, the absolute path of a script on a host that the person runs with deep host run after an authority ask, not shell input the hub runs, so the test can never pass while #1945 holds (main 850a2d2bf1). Renaming the field would break 1945, 1946, 1947 and 1947-redraft-a, which call deep_root_plan with script. tests/acceptance/26-redraft-tools-a/ (2 of 2) and tests/acceptance/26-redraft-tools-b/ (2 of 2) pass on the base and on #5346's change; a fails at an assertion with deep-run-runs-unnamed-check laid, b with run-takes-shell-line.",
+      "approval": "#5346, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. #5346 named a blind redraft as its second path and asked for the owner's approval of it; the PR's merge gives it (#3850).",
+      "redraft": "tests/acceptance/26-redraft-tools-a/"
     }
   ]
 }

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks } from '../src/index.js';
+import { id as ulid, seq } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 10, 17, 12, 0, 0);
@@ -19,16 +20,6 @@ const S1 = 'c41f0d2e-5b7a-4e63-9a18-2f6d3b9e7a51';
 const SUBJECT = `session:${S1.replace(/[^0-9A-Za-z]/g, '')}`;
 const hook: Connection = { writer: 'hook', ...who, session: S1, agent: 'claude-code' };
 
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const ulid = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
-const seq = (ms: number) => String(BigInt(ms) * 1_000_000n + BigInt(++n));
 const USAGE: Obj = { covers: 'turn', model: 'claude-haiku-5-5', input: { value: 2156, exact: true }, cached: { value: 0, exact: true }, output: { value: 118, exact: true }, context_fill: 0.08, cost: { usd: 0.01, basis: 'reported' } };
 
 let dir: string;
