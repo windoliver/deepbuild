@@ -377,6 +377,20 @@
       "sha256": "554504b6c0183d66fb931a5f61b204ed805dfa81d3d5f28921cfcf38514243a3",
       "size": 5512135,
       "credit": "NVIDIA CORPORATION & AFFILIATES (github.com/NVlabs/flip), BSD-3-Clause License"
+    },
+    {
+      "path": "godot/4.5-stable/Godot_v4.5-stable_macos.universal.zip",
+      "url": "https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_macos.universal.zip",
+      "sha256": "abb7cabe99fead0bd63ce03bd8c611734b2941f9b90051e8e3b5c6691527954d",
+      "size": 159601985,
+      "credit": "Godot Engine contributors (github.com/godotengine/godot), MIT License"
+    },
+    {
+      "path": "godot/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip",
+      "url": "https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip",
+      "sha256": "c7316e1fd782ad276a4d985a7673b5976eaaa8d90561a2bea5289210dc53e9ba",
+      "size": 69032926,
+      "credit": "Godot Engine contributors (github.com/godotengine/godot), MIT License"
     }
   ]
 }

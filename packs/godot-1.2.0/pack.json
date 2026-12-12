@@ -1,0 +1,41 @@
+{
+  "name": "godot",
+  "version": "1.2.0",
+  "license": "Apache-2.0",
+  "description": "The engine's words (#433, #2054, #5519): MeshInstance3D with a BoxMesh, OmniLight3D and SpotLight3D in physical units, each with its stated conversion, a light's range in metres onto ours, and Camera3D in perspective, its fov across the axis it keeps converted to ours across the wider side. A word with no mapping is refused.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "scene3d": ">=0.0.0"
+    }
+  },
+  "census": "census.json",
+  "recipes": {
+    "godot.mesh_instance_3d@1": "mesh_instance_3d@1.json",
+    "godot.omni_light_3d@1": "omni_light_3d@1.json",
+    "godot.spot_light_3d@1": "spot_light_3d@1.json",
+    "godot.camera_3d@1": "camera_3d@1.json"
+  },
+  "aliases": {
+    "MeshInstance3D": {
+      "target": "godot.mesh_instance_3d@1",
+      "conversion": "BoxMesh to slab@1; rotation YXZ radians through the matrix to ours",
+      "renamed_from": "MeshInstance"
+    },
+    "OmniLight3D": {
+      "target": "godot.omni_light_3d@1",
+      "conversion": "light_intensity_lumens kept; omni_range in m onto range, 5 m unwritten as the engine's; omni_attenuation 2 only (the inverse square), unwritten 2: the engine's default of 1 is not drawn",
+      "renamed_from": "OmniLight"
+    },
+    "SpotLight3D": {
+      "target": "godot.spot_light_3d@1",
+      "conversion": "light_intensity_lumens kept (the engine's spot counts the whole sphere, as ours); spot_angle the outer half angle; spot_range in m onto range, 5 m unwritten as the engine's; spot_attenuation 2 only (the inverse square), unwritten 2: the engine's default of 1 is not drawn",
+      "renamed_from": "SpotLight"
+    },
+    "Camera3D": {
+      "target": "godot.camera_3d@1",
+      "conversion": "fov across the axis keep_aspect fits (height under KEEP_HEIGHT, the engine's default, width under KEEP_WIDTH) to ours across the wider side of the document's size, 2·atan(tan(fov/2)·wider/fitted), kept when the fitted axis is the wider; near and far in m kept; looks down −Z with +Y up from position, no roll; PROJECTION_PERSPECTIVE only, h_offset and v_offset 0 only, and a turn of the camera refused by name",
+      "renamed_from": "Camera"
+    }
+  }
+}

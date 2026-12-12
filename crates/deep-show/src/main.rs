@@ -521,7 +521,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
         "export_plan" => return Some(Call::ExportPlan),
-        "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
+        "geometry" | "projected" => return geometry::projected::call(name, c),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
