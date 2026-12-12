@@ -2,7 +2,7 @@ use deep_shell::ui::prelude::FluentBuilder as _;
 use deep_shell::ui::*;
 
 use super::{look, Card, BOX_TALL, CARD_ID, LET_GO};
-use crate::chrome::{sizes, Chrome, Typed as _};
+use crate::chrome::{sizes, Chrome};
 use crate::question::{self, Controller};
 
 const CARD_HEADER_ID: &str = "card-header";
