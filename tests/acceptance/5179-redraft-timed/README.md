@@ -22,8 +22,9 @@ fuel and reads a `query_ns`, and the level's world hashes equal deep-physics' ba
 changed). Then, after a warm-up, five release runs each give the two items' summed `query_ns`, median over steps 1 to 29,
 and `judgeLimit` judges them against 1.0 ms with the machine's `fingerprint()`, each run's `{ start, end }` load and each
 run's idle cores: `idleMark()` taken just before the run and `idleSince()` just after it (`helpers.ts`, `measuredRun`).
-Before the release build a gate judges five 250 ms rests the same way (`idleAtRest`), so a machine off the reference
-Macs, or loaded, reads `INCONCLUSIVE` after the checks above without building release; it is never a pass.
+Before the release build `offReferenceMac` reads the fingerprint against `references`, mains power, Low Power Mode off,
+thermal state nominal and a macOS build, so a machine off the reference Macs reads `INCONCLUSIVE` after the checks above
+without building release; a loaded run reads `INCONCLUSIVE` at `judgeLimit`. Neither is ever a pass.
 
 Twin (`twins.json`): `sync_query_spins` spins 20 µs inside `crates/deep-logic/src/services.rs`' synchronous answer,
 before `frozen.query` and inside the time `query_ns` counts. Answers don't change; the two items' 1,000 queries take at

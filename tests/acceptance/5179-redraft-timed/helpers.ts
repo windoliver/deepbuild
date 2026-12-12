@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { DOC, arr, bench, median, obj, one, physics, show, type Bench } from '../213/helpers.ts';
+import { DOC, arr, bench, median, obj, one, physics, show, type Bench, type JsonObject } from '../213/helpers.ts';
 import { withoutLogic } from '../213/fixtures.ts';
 import { VOLLEY_WRITES, perItemNumber, runLogic, syncParams, volley } from '../3979/helpers.ts';
 import { ITEMS, LEVEL, QUERIES, levelRays, levelScene } from '../5179/helpers.ts';
@@ -7,7 +7,6 @@ import { ITEMS, LEVEL, QUERIES, levelRays, levelScene } from '../5179/helpers.ts
 export const STEPS = 30;
 export const RUNS = 5;
 export const LIMIT_MS = 1.0;
-const REST_MS = 250;
 
 export interface Reading { calls: number[][]; hits: number[][]; fuel: number[][]; ns: number[][]; worldHashes: string[] }
 export function twoVolleys(bin: string, evidence: string, what: string): Reading {
@@ -34,6 +33,7 @@ export function bakedLevelHashes(evidence: string): string[] {
 export interface IdleBench extends Bench {
   idleMark: () => unknown;
   idleSince: (mark: unknown) => number | null;
+  references: { name: string; model: string; chip: string; memoryBytes: number }[];
 }
 export const idleBench = async (): Promise<IdleBench> => (await bench()) as IdleBench;
 
@@ -46,9 +46,12 @@ export function measuredRun<T>(b: IdleBench, load: () => number, run: () => T): 
   return { value, load: { start, end: load() }, idle };
 }
 
-export async function idleAtRest(b: IdleBench, load: () => number): Promise<Measured<null>> {
-  const start = load();
-  const mark = b.idleMark();
-  await new Promise((done) => setTimeout(done, REST_MS));
-  return { value: null, load: { start, end: load() }, idle: b.idleSince(mark) };
+export function offReferenceMac(b: IdleBench, machine: JsonObject): string[] {
+  const off: string[] = [];
+  if (!b.references.some((r) => r.model === machine['model'] && r.chip === machine['chip'] && r.memoryBytes === machine['memoryBytes'])) off.push(`${show(machine['model'])} (${show(machine['chip'])}, ${show(machine['memoryBytes'])} bytes) is none of ${b.references.map((r) => r.name).join(', ')}`);
+  if (machine['power'] !== 'ac') off.push(`power is ${show(machine['power'])}, not mains`);
+  if (machine['lowPowerMode'] !== false) off.push(`Low Power Mode is ${show(machine['lowPowerMode'])}, not off`);
+  if (machine['thermalState'] !== 'nominal') off.push(`thermal state is ${show(machine['thermalState'])}, not nominal`);
+  if (!machine['macosBuild']) off.push('the macOS build is missing');
+  return off;
 }
