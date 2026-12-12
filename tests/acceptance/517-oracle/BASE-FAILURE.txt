@@ -1,0 +1,35 @@
+#517 Oracle lane, the run at the base e922b52486 (850a2d2bf1 plus the issue's two blind suites), Dec 11 2026
+
+Built first: npm ci --ignore-scripts; npm run build --workspaces and cargo build --locked -j 6 -p deep-hook -p deep-evidence
+(CARGO_TARGET_DIR=<worktree>/target), each under scripts/lease with nice -n 10, both exit 0.
+
+Command (from the worktree root):
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/517-oracle --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The test grant came within the wait. Result: 2 files failed, 5 tests failed, 0 passed, 0 skipped (57.02 s). Exit 1.
+
+ ❯ ac1-instancing.test.ts (3 tests | 3 failed)
+   × AC1 #517.4d63eb8b the upstream 3D suite's unit-scale case: usd_shapes_test.usda, at 0.01 metres per unit with Z up, imports with every Xform at its file position × 0.01, the whole stage scaled by 0.01 as upstream expects of its root
+   × AC1 #517.4d63eb8b the upstream 3D suite's native-instancing case, re-expressed as a stage of 6 nested instances of one prototype mesh, imports as 1 real mesh drawn by 6 instance nodes; a planted copies-mesh-per-instance importer is rejected, naming the 6 nodes
+   × AC1 #517.4d63eb8b the upstream asset generator's Instancing_06 and Instancing_07, two nodes using one mesh at different translations and with a mirrored scale, imported from a stage of their own values: a .glb with upstream's validator error count whose two nodes share one mesh and draw upstream's triangles front-facing where upstream's do; a planted copies-mesh-per-instance importer is rejected, naming the 2 nodes
+ ❯ ac7-animation.test.ts (2 tests | 2 failed)
+   × AC7 #517.7b2dab30 the upstream 3D suite's animation case, its second armature re-expressed as a skinned stage of 2 joints side_a and side_b: imports as a skin of the 2 joints and one clip, each side's plane at frames 1 and 5 with upstream's dimensions and turn about the up axis; a planted drops-animation importer is rejected, naming the clip
+   × AC7 #517.7b2dab30 the upstream 3D suite's animation case, its transform animation re-expressed as a stage: cube_anim_xform and its child cube_anim_child_mesh stand where upstream's frames 1 and 5 put them, the child turned 1.5708 about y at frame 5; a planted drops-animation importer is rejected, naming the clip
+
+Each of the 5 fails for the expected reason, the first missing piece at the base: the real hub starts, `deep install packages/jobs/import`
+loads, and `deep_job {op: list}` answers the kind without the scene tool:
+
+AssertionError: a hub with the import kind's scene tool: expected 'the kind import lists no scene-import…' to be '' // Object.is equality
++ the kind import lists no scene-import@1.0.0; its tools: lottie-import@1.0.0, urdf-import@1.3.0, table-import@1.0.0, tilemap-import@1.1.0, nrrd-import@1.0.0, vdb-convert@1.0.0
+
+Before that check, ac1's first and third tests fetched their upstream files from the public upstream at the pinned commits and each
+hashed to its pin (now cached at ~/.cache/deepbuild-acceptance/upstream/<sha256>): usd_shapes_test.usda 31672121…, Instancing_06.gltf
+98c7f227…, Instancing_07.gltf e27b981f…, Instancing_06.bin and Instancing_07.bin 37c1f25c…, ValidatorResults Instancing_06.json 9ab37c4e…
+and Instancing_07.json 2d2c678f…. No test reached an import or a planted hub, since no scene tool exists to run.
+
+Not run at the base, by its own reason: the upstream assertions on our output and each planted twin's rejection. Checked instead,
+outside the suite, on hand-built .glb files a right and a wrong importer would write (a scratch probe, not committed): the armature's
+planes and the transform case hold on the animated file and fail at frame 5 with the animation dropped; Instancing_07 holds with one
+shared mesh and fails with a mesh per node, and fails with the mirror baked into the vertices but the winding kept; a 0.01 scale
+reads back as the file position × 0.01. The typecheck `node node_modules/typescript/bin/tsc -p tests/acceptance/517-oracle/tsconfig.json`
+exits 0.
