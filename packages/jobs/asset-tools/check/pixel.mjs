@@ -156,13 +156,15 @@ const medianOf = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-export function framesHold(sprite, palette, { drift = 1, loop = false } = {}) {
+export function framesHold(sprite, palette, { drift = 1, loop = false, palettes = [] } = {}) {
+  const keys = paletteKeys(palette, palettes);
+  if (typeof keys === 'string') return [keys];
   let img;
   try { img = imageOf(sprite); } catch (e) { return [`sprite.drift: the sprite isn't an image the check reads: ${e.message}`]; }
   if (img.width % img.height) return [`sprite.drift: the sprite is ${img.width} × ${img.height} px, not a strip of square frames sharing one cell`];
   const n = img.width / img.height;
   const side = img.height;
-  const off = offPixels(img, palette, n, side, (f) => `frame ${f + 1}`);
+  const off = offPixels(img, keys, n, side, (f) => `frame ${f + 1}`);
   if (off.length) return off;
   const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));
   for (let k = 1; k < n; k++) {
