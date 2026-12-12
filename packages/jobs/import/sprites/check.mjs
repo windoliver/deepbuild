@@ -55,8 +55,20 @@ function clipFault(id, item, clip, frames, atlas) {
   return undefined;
 }
 
-function gridFault(frames, { palette, cell }) {
-  const colors = new Set(PIXEL.palettes[palette].map((c) => c.toLowerCase()));
+function colorsOf(palette, palettes) {
+  if (!/^[0-9a-f]{64}$/.test(palette)) return PIXEL.palettes[palette];
+  const file = palettes.find((b) => createHash('sha256').update(b).digest('hex') === palette);
+  if (!file) return `palette.unreadable: no palette asset given has the ID ${palette}`;
+  let colors;
+  try { ({ colors } = JSON.parse(file.toString('utf8'))); } catch { colors = undefined; }
+  if (!Array.isArray(colors) || !colors.length || colors.length > 256 || !colors.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c))) return `palette.unreadable: the palette asset ${palette} isn't {colors: [#rrggbb]} of 1 to 256 colors`;
+  return colors;
+}
+
+function gridFault(frames, { palette, cell }, palettes) {
+  const held = colorsOf(palette, palettes);
+  if (typeof held === 'string') return held;
+  const colors = new Set(held.map((c) => c.toLowerCase()));
   for (const [k, img] of frames.entries()) {
     if (img.width % cell || img.height % cell) return `frame.${k} is ${img.width} × ${img.height} px, not a whole number of ${cell} px cells`;
     for (let y = 0; y < img.height; y += 1) {
@@ -99,5 +111,5 @@ export function spritesHold(outputs, job) {
     const fault = clipFault(id, item, clip, frames, atlas);
     if (fault) return fault;
   }
-  return job?.params?.pixel ? gridFault(frames, job.params.pixel) : undefined;
+  return job?.params?.pixel ? gridFault(frames, job.params.pixel, [job?.inputs?.palette ?? []].flat().map(bytes)) : undefined;
 }

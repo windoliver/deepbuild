@@ -106,10 +106,12 @@ function outputsOf(kind, params, inputs, files, plant) {
   return Object.fromEntries(Array.from({ length: params.frames }, (_, i) => [`frame.${i}`, frame(i)]));
 }
 
-function onGrid(params, outputs, plant) {
+const palettesOf = (inputs) => [inputs.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
+
+function onGrid(params, outputs, plant, palettes) {
   const snaps = Object.entries(outputs).map(([name, bytes], i) => {
     let made;
-    try { made = snapped(bytes, params.size, params.pixel.palette, { frame: name, plant }); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
+    try { made = snapped(bytes, params.size, params.pixel.palette, { frame: name, plant, palettes }); } catch (e) { throw new Stopped({ failed: `the provider's frame_${i} doesn't read as a PNG to snap to the grid: ${e.message}` }); }
     if (made.refused) throw new Stopped({ refused: made.refused });
     outputs[name] = made.bytes;
     return made;
@@ -147,7 +149,7 @@ export async function run(kind) {
     if (kind === 'texture' && params.edit && params.edit.of !== sha256(Buffer.from(inputs.mesh, 'base64'))) {
       throw new Stopped({ refused: `edit.of names ${params.edit.of}, and the input mesh is ${sha256(Buffer.from(inputs.mesh, 'base64'))}` });
     }
-    const grid = kind === 'drawing' && params.pixel ? offGrid(params) : undefined;
+    const grid = kind === 'drawing' && params.pixel ? offGrid(params, palettesOf(inputs)) : undefined;
     if (grid) throw new Stopped({ refused: grid });
     const base = `http://${call.via ?? call.provider}`;
     const stage = STAGE[kind];
@@ -164,7 +166,7 @@ export async function run(kind) {
     for (const [name, url] of Object.entries(signed)) files[name] = await download(base, submitted.task, name, url, plant);
     if (kind !== 'drawing' && !files.glb) throw new Stopped({ failed: `the provider's task ${submitted.task} delivered no glb` });
     const outputs = outputsOf(kind, params, inputs, files, plant);
-    const snap = kind === 'drawing' && params.pixel && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant) : undefined;
+    const snap = kind === 'drawing' && params.pixel && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
     const tasks = [{ stage, task: submitted.task }];
     answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, snap) }) }) });
   } catch (e) {
