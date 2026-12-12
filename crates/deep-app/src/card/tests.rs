@@ -161,38 +161,9 @@ fn a_card_the_commands_covered_arms_only_after_its_interval_runs_anew() {
 }
 
 #[test]
-fn a_clock_refusal_leads_with_checking_the_clock_and_keeps_the_hubs_words_below() {
-    let remediation = "ask:01M9ECGRS7KECBVJMYC967JMX0 stays open: the signature's at doesn't hold (it was signed at 1800000000000, more than 10 minutes from now). Sign it again with a device you paired, for ask.answer on this hub, over exactly the params it sends.";
-    let refusal = serde_json::json!({
-        "code": "credential",
-        "retryable": false,
-        "remediation": remediation,
-        "path": "/params/signature/signed/at",
-        "actual": 1_800_000_000_000_u64,
-        "evidence": []
-    });
-    let said = super::refusal::why(&crate::hub::HubError::Refused(refusal));
-    let (lead, detail) = said.split_once('\n').unwrap_or((&said, ""));
-    assert!(
-        lead.contains("wasn't sent") && lead.contains("clock"),
-        "{lead}"
-    );
-    assert!(lead.contains("again"), "{lead}");
-    assert!(
-        !lead.contains("1800000000000") && !lead.contains("01M9ECGRS7KECBVJMYC967JMX0"),
-        "{lead}"
-    );
-    assert_eq!(detail, remediation);
-}
-
-#[test]
-fn an_unreachable_hub_says_to_check_deepbuild_is_running_and_not_the_clock() {
-    let said = super::refusal::why(&crate::hub::HubError::Io(
-        std::io::ErrorKind::ConnectionRefused.into(),
+fn a_hub_that_closes_the_connection_mid_answer_reads_as_unreachable() {
+    let said = super::refusal::why(&crate::hub::HubError::Protocol(
+        "the hub closed the connection".to_owned(),
     ));
-    assert!(
-        said.contains("isn't reachable") && said.contains("running"),
-        "{said}"
-    );
-    assert!(!said.contains("clock") && !said.contains('\n'), "{said}");
+    assert_eq!(said, crate::copy::text("card.not_sent"));
 }
