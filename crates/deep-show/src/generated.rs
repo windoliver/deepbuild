@@ -145,23 +145,25 @@ fn declared(s: &Value) -> Vec<&str> {
 /// The places in a document that name an asset to play: each strip, each `media.strip@1` item
 /// and each spawn template, as (the ID an issue names, the path of its `src`, the asset).
 fn named(d: &Value) -> Vec<(String, String, String)> {
+    let played = |x: &Value| -> Option<String> {
+        let job = x.pointer("/src/generator/job").and_then(Value::as_str);
+        doc::strip_asset(x).map(String::from).or_else(|| {
+            let entry = crate::generator::generated_entry(d, job?)?;
+            declared(entry).first().map(|a| a.to_string())
+        })
+    };
     let mut out = Vec::new();
     let empty = Map::new();
     let obj = |k: &str| d.get(k).and_then(Value::as_object).unwrap_or(&empty);
     for (sid, s) in obj("strips") {
-        out.extend(
-            doc::strip_asset(s).map(|a| (sid.clone(), format!("strips/{sid}/src"), a.to_string())),
-        );
+        out.extend(played(s).map(|a| (sid.clone(), format!("strips/{sid}/src"), a)));
     }
     for (iid, item) in obj("items") {
         if item["kind"] == "media.strip@1" {
-            out.extend(doc::strip_asset(&item["params"]).map(|a| {
-                (
-                    iid.clone(),
-                    format!("items/{iid}/params/src"),
-                    a.to_string(),
-                )
-            }));
+            out.extend(
+                played(&item["params"])
+                    .map(|a| (iid.clone(), format!("items/{iid}/params/src"), a)),
+            );
         }
     }
     for (pid, sp) in obj("spawns") {
@@ -180,7 +182,7 @@ fn named(d: &Value) -> Vec<(String, String, String)> {
             None => Vec::new(),
         };
         for (path, t) in templates {
-            out.extend(doc::strip_asset(t).map(|a| (pid.clone(), path, a.to_string())));
+            out.extend(played(t).map(|a| (pid.clone(), path, a)));
         }
     }
     out
