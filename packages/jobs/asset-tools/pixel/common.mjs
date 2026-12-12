@@ -5,8 +5,27 @@ export class Refused extends Error {}
 
 export const PACK = JSON.parse(readFileSync(new URL('./pixel.json', import.meta.url), 'utf8'));
 export const PLANT = process.env.DEEP_195_PLANT || undefined;
+export const PALETTE_PLANT = process.env.DEEP_2376_PLANT || undefined;
 
-export function paletteOf(palette) {
+const DRAWN = 32;
+
+function heldPalette(id, palettes) {
+  const file = palettes.find((b) => sha256(b) === id);
+  if (!file) throw new Refused(`palette.unreadable: no palette asset given has the ID ${id}`);
+  let colors;
+  try { ({ colors } = JSON.parse(Buffer.from(file).toString('utf8'))); } catch { colors = undefined; }
+  if (!Array.isArray(colors) || !colors.length || colors.length > 256 || !colors.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c))) throw new Refused(`palette.unreadable: the palette asset ${id} isn't {colors: [#rrggbb]} of 1 to 256 colors`);
+  const twice = colors.findIndex((c, i) => colors.indexOf(c) !== i);
+  if (twice >= 0) throw new Refused(`palette.unreadable: the palette asset ${id} lists ${colors[twice]} at index ${colors.indexOf(colors[twice])} and ${twice}, so one color has two indices`);
+  return colors;
+}
+
+export function paletteOf(palette, palettes = [], { draw = false } = {}) {
+  if (typeof palette === 'string' && /^[0-9a-f]{64}$/.test(palette)) {
+    const colors = heldPalette(palette, palettes);
+    if (draw && colors.length > DRAWN) throw new Refused(`palette.too_large_to_draw: the palette asset ${palette} holds ${colors.length} colors, and a job that draws takes at most ${DRAWN}`);
+    return colors;
+  }
   if (typeof palette === 'string') {
     const named = PACK.palettes[palette];
     if (!named) throw new Refused(`palette ${JSON.stringify(palette)} is no pixel@1 palette; it has ${Object.keys(PACK.palettes).join(', ')}`);
@@ -15,6 +34,8 @@ export function paletteOf(palette) {
   if (Array.isArray(palette) && palette.length >= 1 && palette.length <= 32 && palette.every((c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c))) return palette.map((c) => c.toLowerCase());
   throw new Refused(`palette ${JSON.stringify(palette)} is neither a pixel@1 palette's name nor a list of 1 to 32 #rrggbb colors`);
 }
+
+export const palettesOf = (inputs) => [inputs?.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
 
 export const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 export const hexOf = (r, g, b) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;

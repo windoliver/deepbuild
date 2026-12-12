@@ -1,13 +1,16 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:fec543aa5de0be3ca2da9782d41d24152deb380f2bbe3b9937aa577937b7b4af",
+  "digest": "d1:74adf8595f736ed89a9ca07797f0d5cbe96041e1e356e051fe8b1c5496ed8141",
   "checks": [
     "import.document",
     "import.colors_mapped",
     "import.no_expression",
     "import.table",
-    "import.tilemap"
+    "import.tilemap",
+    "import.sprites",
+    "import.midi",
+    "import.palette"
   ],
   "jobs": [
     "import"
@@ -35,7 +38,19 @@
     },
     {
       "kind": "import",
+      "tool": "sprites-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "midi-import@1.0.0"
+    },
+    {
+      "kind": "import",
       "tool": "vdb-convert@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "palette-import@1.0.0"
     }
   ],
   "requires": {
