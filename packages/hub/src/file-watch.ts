@@ -12,14 +12,15 @@ const entryStamp = (path: string): string | null => {
     return null;
   }
 };
-const folderStamp = (folder: string): string | null => {
+const statStamp = (path: string): string | null => {
   try {
-    return stamp(statSync(folder, { bigint: true }));
+    return stamp(statSync(path, { bigint: true }));
   } catch {
     return null;
   }
 };
 interface Folder { stamp: string; names: Map<string, string | null> }
+const afterKqueueHoldsNewWatches = (then: () => void): void => { setImmediate(() => setImmediate(then)); };
 const polled = new Set<() => void>();
 let pollTimer: NodeJS.Timeout | undefined;
 const nearest = (path: string): string => (dirname(path) !== path && entryStamp(dirname(path)) === null ? nearest(dirname(path)) : path);
@@ -75,10 +76,16 @@ export class FileWatch {
   /** Watches a file itself; the error's code when it can't, ENOENT when it doesn't exist. */
   private watchFile(file: string): string | undefined {
     try {
+      const was = statStamp(file);
+      let heard = false;
       const watcher = watch(file, { persistent: false }, (event) => {
+        heard = true;
         // Renamed, replaced or removed, the file the watch holds is no longer the one at its path: watch it again.
         if (event === 'rename') this.drop(file, watcher);
         this.changed();
+      });
+      afterKqueueHoldsNewWatches(() => {
+        if (!heard && this.files.get(file) === watcher && statStamp(file) !== was) this.changed();
       });
       watcher.on('error', () => {
         this.drop(file, watcher);
@@ -124,7 +131,7 @@ export class FileWatch {
   private readFolders(): void {
     let changed = false;
     for (const [folder, held] of this.folders) {
-      const now = folderStamp(folder);
+      const now = statStamp(folder);
       if (now === held.stamp) continue;
       if (now === null) {
         this.folders.delete(folder);
