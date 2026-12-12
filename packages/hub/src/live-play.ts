@@ -80,7 +80,7 @@ export const framesOf = (steps: unknown): { step: number; frame: string }[] =>
   (Array.isArray(steps) ? steps : []).map(obj).filter((s) => typeof s.frame === 'string').map((s) => ({ step: Number(s.step), frame: String(s.frame) }));
 
 interface Answer { state: State; sha256: string | null }
-interface Playing { play: number; model: string; timer: NodeJS.Timeout; error?: string }
+interface Playing { play: number; model: string; timer: NodeJS.Timeout; tick?: () => Promise<void>; error?: string }
 const CANVAS_SPACING_MS = 1000 / 12;
 
 export class LivePlay {
@@ -89,7 +89,7 @@ export class LivePlay {
   private readonly playing = new Map<string, Playing>();
   constructor(private readonly o: LiveOptions) {}
 
-  watched(params: Obj, reply: Obj): Obj {
+  async watched(params: Obj, reply: Obj): Promise<Obj> {
     const call = obj(params.call);
     if (call.call !== 'play' || reply.playing !== true) return reply;
     const panel = String(call.panel);
@@ -98,11 +98,11 @@ export class LivePlay {
     this.playing.delete(panel);
     const { live, ...result } = reply;
     const play = obj(live).play;
-    if (typeof play === 'number') this.follow(panel, play, templatesOf(obj(live)));
+    if (typeof play === 'number') await this.follow(panel, play, templatesOf(obj(live)));
     return result;
   }
 
-  private follow(panel: string, play: number, templates: Map<string, Template>): void {
+  private async follow(panel: string, play: number, templates: Map<string, Template>): Promise<void> {
     const drawing = this.o.tools().find((k) => k.kind === 'drawing')?.tools.find((t) => t.model);
     const model = drawing?.model ?? '';
     const settled: Obj[] = [];
@@ -130,7 +130,10 @@ export class LivePlay {
           await this.o.present(reply.doc);
           images = shown;
         }
-        if (reply.done) clearInterval(playing.timer);
+        if (reply.done) {
+          clearInterval(playing.timer);
+          delete playing.tick;
+        }
       } catch (e) {
         playing.error = String(e);
         clearInterval(playing.timer);
@@ -138,14 +141,16 @@ export class LivePlay {
         busy = false;
       }
     };
-    const playing: Playing = { play, model, timer: setInterval(() => void tick(), CANVAS_SPACING_MS).unref() };
+    const playing: Playing = { play, model, tick, timer: setInterval(() => void tick(), CANVAS_SPACING_MS).unref() };
     this.playing.set(panel, playing);
+    await tick();
   }
 
   async run(params: Obj): Promise<Obj> {
     const panel = String(params.panel);
     const p = this.playing.get(panel);
     if (!p) return { status: 'refused', reason: `no live play on panel ${panel}` };
+    if (!p.error) await p.tick?.();
     if (p.error) return { status: 'failed', reason: p.error };
     const r = await this.o.canvas({ call: 'live_run', panel, play: p.play });
     if (typeof r.steps !== 'number' || !Array.isArray(r.asks)) return { status: 'BLOCKED', reason: r };
