@@ -196,8 +196,8 @@ function weightMoves(read, stands, drift, sway) {
     if (!now) continue;
     if (standing.has(k)) {
       const before = last && read[last - 1];
-      if (before?.box && Math.max(...now.box.map((v, i) => Math.abs(v - before.box[i]))) > drift) return `sprite.drift: frame ${k}'s opaque pixels' bounding box moves from (${before.box.join(', ')}) in frame ${last} to (${now.box.join(', ')}), past the drift of ${drift} px`;
-      if (before && Math.abs(now.low - before.low) > drift) return `sprite.drift: frame ${k}'s ground row, its lowest opaque row, moves from row ${before.low} in frame ${last} to row ${now.low}, past the drift of ${drift} px between the frames the clip stands on`;
+      if (before?.box && Math.max(...now.box.map((v, i) => Math.abs(v - before.box[i]))) > drift) return `sprite.drift: frame ${k}'s opaque pixels' bounding box moves from (${before.box.join(', ')}) to (${now.box.join(', ')}), past the drift of ${drift} px from the standing frame before it`;
+      if (before && Math.abs(now.low - before.low) > drift) return `sprite.drift: frame ${k}'s ground row, its lowest opaque row, moves from row ${before.low} to row ${now.low}, past the drift of ${drift} px from the standing frame before it`;
       last = k;
     } else if (now.low > ground) return `sprite.sunk: frame ${k}'s lowest opaque row is row ${now.low}, below the clip's ground row ${ground}, where a frame the clip doesn't stand on lies at or above it`;
     if (was && Math.abs(now.body - was.body) > sway) return `sprite.sway: frame ${k}'s body, the median column of its opaque pixels, moves from column ${was.body} to column ${now.body}, ${Math.abs(now.body - was.body)} px, past the sway of ${sway} px from the frame before it`;
