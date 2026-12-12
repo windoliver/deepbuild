@@ -20,6 +20,7 @@ import { tilemapOutputs } from './tilemap/check.mjs';
 import { paletteProbe } from './palette/palette.mjs';
 import { PIXEL, spritesHold } from './sprites/check.mjs';
 import { onsetsHold } from './midi/check.mjs';
+import { toolpathOutputs } from './gcode/check.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
 const URDF_TOOL = 'urdf-import@1.3.0';
@@ -30,6 +31,7 @@ const VDB_TOOL = 'vdb-convert@1.0.0';
 const PALETTE_TOOL = 'palette-import@1.0.0';
 const SPRITES_TOOL = 'sprites-import@1.0.0';
 const MIDI_TOOL = 'midi-import@1.0.0';
+const GCODE_TOOL = 'gcode-import@1.0.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -69,7 +71,7 @@ const SPRITES_FIELDS = {
 const MIDI_FIELDS = {
   map: { type: 'object', propertyNames: { pattern: '^(0|[1-9][0-9]?|1[01][0-9]|12[0-7])$' }, additionalProperties: { 'x-opaque': 'the score.music@1 instrument this program plays: {source, stem, bass}' } },
 };
-const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb', 'sprites', 'midi', 'palette'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS, ...SPRITES_FIELDS, ...MIDI_FIELDS, ...PALETTE_FIELDS, layers: { oneOf: [LAYER_NAMES, LAYERS_MERGED] } }, additionalProperties: false };
+const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb', 'sprites', 'midi', 'palette', 'gcode'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS, ...SPRITES_FIELDS, ...MIDI_FIELDS, ...PALETTE_FIELDS, layers: { oneOf: [LAYER_NAMES, LAYERS_MERGED] } }, additionalProperties: false };
 const LOTTIE_PARAMS = { ...PARAMS, properties: { from: { enum: ['lottie'], default: 'lottie' }, look: LOOK } };
 const URDF_PARAMS = { ...PARAMS, properties: { from: { enum: ['urdf'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
 const TABLE_PARAMS = { ...PARAMS, properties: { from: { enum: ['table'] }, look: { enum: ['generated'], default: 'generated' }, ...TABLE_FIELDS }, required: ['from', 'columns'] };
@@ -79,6 +81,7 @@ const VDB_PARAMS = { ...PARAMS, properties: { from: { enum: ['vdb'] }, look: { e
 const PALETTE_PARAMS = { ...PARAMS, properties: { from: { enum: ['palette'] }, look: { enum: ['generated'], default: 'generated' }, ...PALETTE_FIELDS }, required: ['from'] };
 const SPRITES_PARAMS = { ...PARAMS, properties: { from: { enum: ['sprites'] }, look: { enum: ['generated'], default: 'generated' }, ...SPRITES_FIELDS }, required: ['from'] };
 const MIDI_PARAMS = { ...PARAMS, properties: { from: { enum: ['midi'] }, look: { enum: ['generated'], default: 'generated' }, ...MIDI_FIELDS }, required: ['from', 'map'] };
+const GCODE_PARAMS = { ...PARAMS, properties: { from: { enum: ['gcode'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
 const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true }, palette: { media: 'application/json', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
@@ -87,6 +90,7 @@ const GRID_OUTPUTS = ['grid', 'report'];
 const PALETTE_OUTPUTS = ['palette', 'report', 'record'];
 const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment'];
 const MIDI_OUTPUTS = ['fragment', 'report'];
+const GCODE_OUTPUTS = ['table', 'fragment', 'report'];
 
 /** The qualification: each fixture's file and the bytes its format's tool must write, kept beside this file. */
 const read = (file: string): string => readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8');
@@ -156,6 +160,10 @@ const song = {
   expect: { fragment: read('song.fragment.json'), report: read('song.report.json') },
   rows: { report: { note_on: JSON.parse(read('song.report.json')).note_on } },
 };
+const toolpath = (name: string) => ({
+  name, params: { from: 'gcode' }, inputs: { file: read(`${name}.gcode`) },
+  expect: { table: read(`${name}.table.csv`), fragment: read(`${name}.fragment.json`), report: read(`${name}.report.json`) },
+});
 const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
@@ -177,6 +185,7 @@ const FIXTURES = [
   palette('.gpl', 'four-gpl'), palette('.hex'), palette('.pal'), palette('.act'), palette('.png'),
   { name: 'four sprite', params: { from: 'palette', sprite: sha('palette/four.png') }, inputs: { file: base64('palette/four.png') }, expect: { palette: read('palette/four.palette.json'), report: read('palette/four.report.json') } },
   sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }), song,
+  toolpath('squares'), toolpath('arc'),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
 
@@ -222,11 +231,12 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.palette', async (spec: Spec) => (spec?.outputs?.palette === undefined ? result('import.palette') : result('import.palette', paletteProbe(Buffer.from(spec.outputs.palette, 'base64')))));
   await deep.registerCheck('import.sprites', async (spec: Spec) => (spec?.job?.params?.from !== 'sprites' ? result('import.sprites') : result('import.sprites', held(() => spritesHold(spec.outputs, spec.job)))));
   await deep.registerCheck('import.midi', async (spec: Spec) => (spec?.job?.params?.from !== 'midi' ? result('import.midi') : result('import.midi', held(() => onsetsHold(Buffer.from(String(spec.job?.inputs?.file ?? ''), 'base64'), Buffer.from(String(spec.outputs?.fragment ?? ''), 'base64'))))));
+  await deep.registerCheck('import.toolpath', async (spec: Spec) => (spec?.job?.params?.from !== 'gcode' ? result('import.toolpath') : result('import.toolpath', toolpathOutputs(spec.outputs))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
     outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' } },
     key: ['tool', 'params', 'inputs'],
-    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette'],
+    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath'],
     qualification: { fixtures: FIXTURES },
   });
   await deep.registerJobTool('import', {
@@ -291,5 +301,12 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'palette', entry: 'palette.mjs' },
     qualification: { same_bytes: true },
     outputs: PALETTE_OUTPUTS,
+  });
+  await deep.registerJobTool('import', {
+    tool: GCODE_TOOL,
+    params: GCODE_PARAMS,
+    run: { dir: 'gcode', entry: 'gcode.mjs' },
+    qualification: { same_bytes: true },
+    outputs: GCODE_OUTPUTS,
   });
 }
