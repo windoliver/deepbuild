@@ -341,6 +341,7 @@ export type Plant =
   | 'job-speech-tools-enum'
   | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
   | 'gen-rig-unchecked' | 'gen-rotates-vertices' | 'gen-forward-unchecked' | 'gen-whole-map' | 'gen-polls-fast'
+  | 'gen-keeps-changed-prompt' | 'gen-asks-per-candidate'
   | 'images-placeholder-on-down' | 'images-stores-any' | 'images-unbounded'
   | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
@@ -539,6 +540,7 @@ const PLANTS: readonly string[] = [
   'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
+  'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
   'images-placeholder-on-down', 'images-stores-any', 'images-unbounded',
   'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
