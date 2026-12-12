@@ -103,7 +103,6 @@ export async function readingsOf(hub: Hub): Promise<Reading[]> {
 
 export const savedSlotTime = (r: Reading): boolean => /slot time/i.test(r.source) && /carr/i.test(r.source) && !/audit/i.test(r.source) && r.unit === 'ms';
 export const auditSlotTime = (r: Reading): boolean => /slot time/i.test(r.source) && /audit/i.test(r.source) && r.unit === 'ms';
-export const runsSaved = (r: Reading): boolean => /^runs saved/i.test(r.source) && r.unit === 'runs';
 export const auditsRun = (r: Reading): boolean => /^audits run/i.test(r.source) && r.unit === 'runs';
 export const total = (rs: readonly Reading[], which: (r: Reading) => boolean): number => rs.filter(which).reduce((sum, r) => sum + r.value, 0);
 
@@ -114,8 +113,3 @@ interface Bench {
   idleSince: (mark: unknown) => number | null;
 }
 export const bench = async (): Promise<Bench> => (await import(pathToFileURL(join(REPO, 'scripts/benchmark.mjs')).href)) as Bench;
-
-export function p95(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)]!;
-}

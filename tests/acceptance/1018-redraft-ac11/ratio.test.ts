@@ -38,9 +38,10 @@ describe(`${ID} at rate 0.05 the slot time audits take in the five-session sampl
     const saved = samples.reduce((sum, x) => sum + x.saved, 0);
     const audited = samples.reduce((sum, x) => sum + x.audited, 0);
     const audits = samples.reduce((sum, x) => sum + x.audits, 0);
-    if (saved <= 0) blocked(`carrying saved no slot time in ${SEEDS.length} five-session samples: no read carried, so there is nothing to compare the audits with`);
+    if (saved <= 0 && audits === 0) blocked(`carrying saved no slot time and no audit ran in ${SEEDS.length} five-session samples: no read carried, so there is nothing to compare`);
     if (audits === 0) inconclusive(`no audit ran in ${SEEDS.length} five-session samples over ${KEYS} keys at audit.rate ${RATE}: the audits' share is measured on nothing`);
-    const share = audited / saved;
+    if (audited <= 0) blocked(`${audits} audit runs ran but no reading gives their slot time`);
+    const share = saved > 0 ? audited / saved : Number.POSITIVE_INFINITY;
     const reading = `audits took ${audited} ms of slot time in ${audits} runs against ${saved} ms carrying saved: ${(share * 100).toFixed(2)}%, against ${TARGET * 100}%, at loads ${samples.map((x) => `${x.load.start.toFixed(1)} to ${x.load.end.toFixed(1)}`).join(', ')}`;
     console.log(`${ID}: ${reading}`);
     expect(share, `FAIL: ${reading}`).toBeLessThan(TARGET);
