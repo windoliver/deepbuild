@@ -1171,7 +1171,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_input::point::PLANTED.contains(p)
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p)
-                || deep_canvas_input::scroll::PLANTED.contains(p)
+                || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX

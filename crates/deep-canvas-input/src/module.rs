@@ -126,6 +126,7 @@ fn register_with(r: &mut Registrar, planted: fn(&str) -> Planted) {
 }
 
 fn register_all(r: &mut Registrar, planted: fn(&str) -> Planted, fault: Fault) {
+    crate::ui::register(r);
     r.registry(kit::registry_with(planted(kit::DEVICE)));
     for (name, value) in kit::entries(planted) {
         r.entry(kit::REGISTRY, name, value, "R6");

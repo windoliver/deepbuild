@@ -1201,6 +1201,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-fonts",
  "serde_json",
+ "taffy",
 ]
 
 [[package]]

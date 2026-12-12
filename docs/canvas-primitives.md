@@ -6648,6 +6648,33 @@ For: a list longer than its frame, such as an inventory, a log, a shop or a scor
 
 **Lands:** R6, with the logic module
 
+`ui.scroll@1`, `ui.tree@1` and `ui.tabs@1` provide virtualized Taffy containers with O(visible) draw cost, `follow_focus`, hierarchical tree wrapping and bounds-checked tab switching (Control: game containers).
+
+#### Control: game containers
+
+For: a game's inventory, quest log or settings pages: a list of thousands of rows, a tree of rows that open and close, and panes behind tabs, played with keys, a pad or the pointer
+
+**Fields**
+
+- `ui.scroll@1 {box: [x, y, w, h], u, rows: {count: u32, height: u = 24, width: u = box w}, follow_focus: bool = true, h_mode: off | auto | show = auto, v_mode: off | auto | show = auto}` (row i's ID is i)
+- `ui.tree@1 {box, rows: [{id, parent?, label?, open?: bool = true}] ≤ 10,000, hide_root: bool = false, wrap: bool = true, row: u = 24, indent: u = 16}`
+- `ui.tabs@1 {box, tabs: [item ID] ≤ 64, active: i32 | <logic ID>.<array> = 0, bar: u = 32}` (an array's element 0 at the panel's step, as a mark set's logic column reads it)
+- Viewer state per container: a scroll's offset and focused row, a tree's open rows and focused row, the tab shown; and which container holds keyboard focus
+
+**Semantics:** The input module's kinds. Their rows, open rows, focus and the tab shown are session state of the panel showing them, never on the input track and never written to the document; the document's own frame draws each container's box. Taffy lays out each container's chrome: a scroll's bars over its viewport, a tree row's indent, disclosure and label, and a tabs' header bar above its pane area with one equal header per tab. A press in a container's box gives it keyboard focus and a press elsewhere takes it away; with no control focused, the first arrow, Home, End, Page key or d-pad press focuses the first container in item order at its start (a scroll's first row shown whole, a tree's first shown row, a tabs' shown pane), Tab moves to the next container, wrapping, and Escape leaves. The d-pad does what the arrows do.
+
+A scroll's content is `[width, count × height]` and its offset stays in `[0, content − box]` on each axis, 0 on an axis whose mode is `off`; the wheel over its box adds its delta and clamps, and never zooms the camera. Down, Up, Page Down, Page Up, Home and End move focus a row, a box of rows or to an end, stopping there; with `follow_focus`, each focus change scrolls the least that shows the focused row whole. A frame draws and hit-tests only the rows its viewport meets, `floor(offset / height)` to `ceil((offset + h) / height) − 1`, and a press outside the box meets no row. A bar shows with `show`, or with `auto` when the content passes the box on that axis. `h_mode` and `v_mode` are closed: determinism; they reopen if a scroll needs a bar other than never, when its content passes its box, or always, and nothing stands in.
+
+A tree shows its rows depth first, siblings in `rows` order, each under rows that are all open; `hide_root` hides the rows with no parent and shows their children at the top level, and a row whose parent names no row isn't shown. Down and Up move to the next and previous shown row, wrapping past either end with `wrap`; Right opens a closed row with children, or moves into an open one; Left closes an open row, or moves to its parent. A press focuses a row and, in its disclosure zone, opens or closes it. A row new to a revision takes its `open`; across revisions focus stays on its row's ID while the row shows, and otherwise moves to the row that took its place among the shown rows, or the last one.
+
+A tabs shows `tabs[clamp(active, 0, n − 1)]` first, then keeps that pane by ID until `active`'s value changes, a header is pressed, Left or Right moves it while it holds focus, or a revision removes it, when the pane at its old index, clamped, shows. Every other pane, with the items under it, doesn't draw in the live view and meets no press, pick or hit test.
+
+**Cost:** Per frame O(visible rows) for a scroll, in under 2 ms with its hit test at 10,000 rows on the reference Mac (measured as a reading); a tree O(rows) to order its shown rows; a press O(1) in a scroll, O(rows) in a tree
+
+**It can never:** Draw or hit-test the rows outside its viewport; let a scroll's offset pass `[0, max]`; let a scrolled-out row or an inactive pane take a press, a pick or focus; show no pane while a tab names an item; write its state to the document or the input track
+
+**Lands:** R6, with the input module
+
 #### Control: device
 
 For: a piece played with a device keys and the pointer don't cover: a pen's pressure in a drawing toy, two-finger turns on a tablet, a pad's tilt, notes from a MIDI keyboard
