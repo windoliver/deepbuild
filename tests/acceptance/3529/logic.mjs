@@ -7,9 +7,9 @@ import { bakeOfBothItems } from './items.mjs';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export const PACK_FOLDERS_THE_ISSUE_READ = [
-  'art-1.0.0', 'blender-1.0.0', 'chrome-fx-1.0.0', 'circuit-1.0.0', 'composites-1.0.0', 'explain-1.0.0', 'familiar-1.0.0',
-  'familiar-1.1.0', 'foley-1.0.0', 'fx-1.0.0', 'godot-1.0.0', 'godot-1.1.0', 'interfaces-1.0.0', 'lanes-1.0.0', 'math-1.0.0',
-  'modslib-1.0.0', 'process-1.0.0', 'sense-1.0.0', 'separation-1.0.0', 'unreal-1.0.0', 'verbs-1.0.0',
+  'art-1.0.0', 'optics-1.0.0', 'chrome-fx-1.0.0', 'circuit-1.0.0', 'composites-1.0.0', 'explain-1.0.0', 'familiar-1.0.0',
+  'familiar-1.1.0', 'foley-1.0.0', 'fx-1.0.0', 'scene_m-1.0.0', 'scene_m-1.1.0', 'interfaces-1.0.0', 'lanes-1.0.0', 'math-1.0.0',
+  'modslib-1.0.0', 'process-1.0.0', 'sense-1.0.0', 'separation-1.0.0', 'lights_cm-1.0.0', 'verbs-1.0.0',
 ];
 
 export function shippedPacks() {
