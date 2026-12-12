@@ -13,7 +13,7 @@ pub(super) struct Live {
 
 impl Live {
     pub fn new(world: World, rev: u64, end: Option<i64>) -> Self {
-        pictures::asked(&world.piece);
+        pictures::asked(&world);
         Self {
             world,
             rev,
@@ -50,7 +50,7 @@ impl Live {
                     .insert(s["step"].as_i64().unwrap_or_default(), s["images"].clone());
             }
         }
-        if let Some(Value::Array(asks)) = pictures::asked(piece) {
+        if let Some(Value::Array(asks)) = pictures::asked(&self.world) {
             self.asks.extend(asks.into_iter().map(|a| {
                 json!({
                     "request": a["request"], "template": a["template"], "prompt": a["prompt"],
