@@ -1,0 +1,34 @@
+{
+  "about": "The reference cameras: the previous recipe version's own expansions, recorded at the base commit b12478e071 by deep-show run with the previous version installed under its former name, #5539's migration applied (README: The reference cameras). Words are the recipe's inputs; landmarks are points in the recipe's +Z-up frame, drawn as mark.point@1 at the same point in ours; expanded is the derived camera@1's params; landmarks_px is where each landmark's row in the drawn frame's visible table is centred.",
+  "landmarks": {"lm_o":[0,0,0],"lm_a":[1,0,0.5],"lm_b":[-0.8,0.6,1.2],"lm_c":[0.4,-0.7,-0.3]},
+  "cameras": [
+    {
+      "id": "default_view",
+      "size": [1920,1080],
+      "words": {"lens":50,"sensor_width":36,"sensor_height":24,"sensor_fit":"AUTO","location":[7.3589,-6.9258,4.9583],"rotation_euler":[1.1093189,0,0.8149281]},
+      "expanded": {"projection":"perspective","fov":39.59775270904986,"roll":1.7760611142240075e-15,"position":[7.3589,4.9583,6.9258],"target":[6.707341844356092,4.513028526069259,6.311629596677393]},
+      "landmarks_px": {"lm_o":[958.1328031593953,525.7791570851165],"lm_a":[1134.1581534435163,492.81270872540176],"lm_b":[932.438479567723,177.84097735628234],"lm_c":[899.4629785348557,677.5782936388298]}
+    },
+    {
+      "id": "portrait_horizontal",
+      "size": [1080,1920],
+      "words": {"lens":35,"sensor_width":36,"sensor_height":24,"sensor_fit":"HORIZONTAL","location":[2.5,-10,2],"rotation_euler":[1.45,0,0.2]},
+      "expanded": {"projection":"perspective","fov":84.87245957706999,"roll":2.0024384629408253e-16,"position":[2.5,2,10],"target":[2.302778374398999,1.8794972306326334,9.027075176095247]},
+      "landmarks_px": {"lm_o":[493.4901580987881,1034.717911364081],"lm_a":[593.1483334978151,987.9996107224339],"lm_b":[432.88284951089895,909.048550097451],"lm_c":[517.304761540285,1082.3222195663218]}
+    },
+    {
+      "id": "landscape_vertical",
+      "size": [1920,1080],
+      "words": {"lens":85,"sensor_width":36,"sensor_height":24,"sensor_fit":"VERTICAL","location":[-3,-14,2.5],"rotation_euler":[1.4,0,-0.2]},
+      "expanded": {"projection":"perspective","fov":28.17819867618459,"roll":0,"position":[-3,2.5,14],"target":[-2.804221361611019,2.330032857099759,13.034193655495635]},
+      "landmarks_px": {"lm_o":[1001.801323570051,547.9520931696986],"lm_a":[1257.471697069318,410.3758181857513],"lm_b":[766.9859655679244,222.3161111988327],"lm_c":[1148.6753320379005,657.3055811814353]}
+    },
+    {
+      "id": "rolled",
+      "size": [1920,1080],
+      "words": {"lens":50,"sensor_width":36,"sensor_height":24,"sensor_fit":"AUTO","location":[0.4,-12,1],"rotation_euler":[1.5707963267948966,0.17453292519943295,0]},
+      "expanded": {"projection":"perspective","fov":39.59775270904986,"roll":-10,"position":[0.4,1,12],"target":[0.4,0.9999999999999999,11]},
+      "landmarks_px": {"lm_o":[911.050016991566,774.2815609064398],"lm_a":[1110.6019423646198,626.2699933124321],"lm_b":[702.5399070586166,542.4161402323542],"lm_c":[1013.2725972783503,842.1239124285237]}
+    }
+  ]
+}

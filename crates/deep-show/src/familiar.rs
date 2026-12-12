@@ -17,6 +17,10 @@ pub const PLANTED: &[&str] = &[
     "familiar_copies_spot_power",
     RANGE_DROPPED,
     FALLOFF_DRAWN,
+    "optics_fov_across_fitted_side",
+    "optics_shift_y_by_height",
+    "optics_shift_sign_reversed",
+    "optics_rolled_shift_drawn",
 ];
 
 /// #2054: the range word accepted and passed on to nothing, so the light takes the automatic range.
@@ -29,6 +33,9 @@ const FALLOFF_DRAWN: &str = "falloff_one_drawn";
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
     if planted == RANGE_DROPPED || planted == FALLOFF_DRAWN {
         return light_twin(planted, manifest);
+    }
+    if planted.starts_with("optics_") {
+        return optics_twin(planted, id, manifest);
     }
     if id != FAMILIAR {
         return;
@@ -115,5 +122,29 @@ fn light_twin(planted: &str, manifest: &mut Value) {
                 }
             }
         }
+    }
+}
+
+fn optics_twin(planted: &str, id: &str, manifest: &mut Value) {
+    if id != "deepbuild/optics" || manifest["version"] != "1.1.0" {
+        return;
+    }
+    let lets: &[(&str, &str)] = match planted {
+        "optics_fov_across_fitted_side" => &[("wide", "deg(across)")],
+        "optics_shift_y_by_height" => &[("shift_down", "shift_y")],
+        "optics_shift_sign_reversed" => &[
+            ("shift_right", "fits_width ? shift_x : shift_x / aspect"),
+            ("shift_down", "-(fits_width ? shift_y * aspect : shift_y)"),
+        ],
+        _ => &[("rotation_euler", "rotation_euler")],
+    };
+    let Some(map) = manifest
+        .pointer_mut("/recipes/optics.camera@1/let")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for (name, expr) in lets {
+        map.insert((*name).to_string(), Value::String((*expr).to_string()));
     }
 }

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "5512-after_shifted.png",
+    "bytes": 52064,
+    "sha256": "f482acc626e9649c1ea7bb752e68398749712bb67642131f3c5644e552951a3a",
+    "commit": "7284794668db1e8aae23aef5cf9e8a1624ed8052"
+  },
+  {
+    "name": "5512-before_level.png",
+    "bytes": 50254,
+    "sha256": "ad3be4ee8eafd8609215e62aa36c887e9d7f159782328af419bb42d3c0678b3d",
+    "commit": "7284794668db1e8aae23aef5cf9e8a1624ed8052"
+  },
+  {
+    "name": "5512-before_pitched.png",
+    "bytes": 52603,
+    "sha256": "8cfbac4d6e6428ed5ab9005bcede5e938105a2048d7c5691c0a7ece56e1e784c",
+    "commit": "7284794668db1e8aae23aef5cf9e8a1624ed8052"
+  }
+]

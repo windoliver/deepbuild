@@ -236,11 +236,15 @@ pub(super) fn expand_one(
         match expr.eval_in(&env, spent) {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
+                let (path, value) = match inputs.get(name) {
+                    Some(written) => (format!("params/{name}"), written.clone()),
+                    None => (format!("let/{name}"), expr.source().clone()),
+                };
                 issues.push(Issue::error(
                     "out_of_range",
                     id,
-                    at(&format!("let/{name}")),
-                    expr.source().clone(),
+                    at(&path),
+                    value,
                     &format!("let `{name}`: {what}"),
                 ));
                 return None;

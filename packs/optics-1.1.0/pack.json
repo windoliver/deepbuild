@@ -1,0 +1,35 @@
+{
+  "name": "optics",
+  "version": "1.1.0",
+  "license": "Apache-2.0",
+  "description": "Perspective cameras specified by lens, sensor and shift, and point and spot lights specified in radiant watts (#433, #5512). Positions use metres with +Z up. Unsupported inputs are refused.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "scene3d": ">=0.0.0"
+    }
+  },
+  "recipes": {
+    "optics.light@1": "light@1.json",
+    "optics.camera@1": "camera@1.json"
+  },
+  "aliases": {
+    "POINT": {
+      "target": "optics.light@1",
+      "conversion": "energy (W) × 683 lm/W; location Z-up to Y-up"
+    },
+    "SPOT": {
+      "target": "optics.light@1",
+      "conversion": "energy (W) × 683 lm/W over the whole sphere; spot_size ÷ 2 in degrees"
+    },
+    "Light": {
+      "target": "optics.light@1",
+      "conversion": "type POINT or SPOT",
+      "renamed_from": "Lamp"
+    },
+    "Camera": {
+      "target": "optics.camera@1",
+      "conversion": "lens and sensor to fov across the wider side; shift in the fitted side to ours in the frame's width and height; Z-up to Y-up"
+    }
+  }
+}

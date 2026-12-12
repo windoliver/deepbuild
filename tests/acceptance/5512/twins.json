@@ -1,0 +1,17 @@
+{
+  "#5512.067d36f4": [
+    "optics_fov_across_fitted_side"
+  ],
+  "#5512.abc5c043": [
+    "optics_shift_y_by_height",
+    "optics_shift_sign_reversed"
+  ],
+  "#5512.b0063cf7": [
+    "optics_shift_sign_reversed"
+  ],
+  "#5512.d921b2c0": [
+    "optics_shift_y_by_height",
+    "optics_shift_sign_reversed",
+    "optics_rolled_shift_drawn"
+  ]
+}
