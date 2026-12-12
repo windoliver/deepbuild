@@ -448,7 +448,7 @@ pub struct Camera {
 mod vec3;
 use vec3::{add, dot, mul, normalize, sub};
 mod adjusted;
-use adjusted::{pivoted, sheared};
+use adjusted::adjusted_local;
 
 impl Camera {
     /// A point in the view's frame: right, up, and depth along the forward axis from the eye,
@@ -1060,7 +1060,7 @@ impl<'a> Items<'a> {
     fn placed(&self, id: &str) -> Option<(&'a Value, Affine3)> {
         let &(item, _) = self.entries.get(id)?;
         let (pos, rot, sc) = self.at_of(id)?;
-        Some((item, pivoted(sheared(local_of(pos, rot, sc, [1.0; 3]), rot, sc, item), item)))
+        Some((item, adjusted_local(item, pos, rot, sc)))
     }
 
     /// The item's own position, rotation and scale as evaluated: from its slots, or from its

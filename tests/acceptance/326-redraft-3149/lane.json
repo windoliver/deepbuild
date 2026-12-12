@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: surfaces.rs and panels.rs are deep-replica test targets built with cargo, each running the app headless on the main thread for AppKit; panels.rs also serves a hub on a Unix socket and waits up to 10 s a frame for the app to draw it", "timed": [], "slow": [] }

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: every file starts real hubs that install deepbuild/soundgen and a stub plug-in whose tools run as supervised processes; play.test.ts and grid.test.ts build deep-show with cargo, play.test.ts assembles its logic program with 293's wat crate under target/, and grid.test.ts starts the model host on its fixed port 8719 for the beats records",
+  "timed": [],
+  "slow": ["play.test.ts", "prompt.test.ts", "pick.test.ts", "grid.test.ts"]
+}

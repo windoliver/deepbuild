@@ -92,7 +92,7 @@ interface JobDeps {
   triple: string;
   plant?: string | undefined;
 }
-interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number>; identifiers?: 'keep'; made?: Obj; pick?: string }
+interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number>; identifiers?: 'keep'; made?: Obj; pick?: string; candidates?: Record<string, { outputs: Record<string, string>; made: Obj; readings: Record<string, number> }>; picked?: string }
 interface Upstream { kind: string; tool: string; key: string | null; status: string; reason: string; check: string | null }
 interface Qualification { build: string | null; fixtures: Record<string, Record<string, string>> }
 interface BytesDiffer { code: 'bytes_differ'; kind: string; tool: string; key: string; held: { triple: string | null; build: string | null; outputs: Record<string, string> }; rerun: { triple: string | null; build: string | null; outputs: Record<string, string> } }
@@ -245,7 +245,17 @@ export class Jobs {
     return { folder, taken, records, differed: notices.length, refused, ...(notices.length ? { notices } : {}) };
   }
   /** Your answer to a paid call's authority ask: true when it was one. A yes lets that call run once. */
-  answered(ask: string, decision: string): boolean {
+  answered(ask: string, decision: string, option: string | null = null): boolean {
+    const picking = Object.values(this.saved.cache).find((c) => c.candidates && c.pick === ask);
+    if (picking) {
+      const outputs = option === null ? undefined : picking.candidates![option]?.outputs;
+      if (outputs) {
+        picking.picked = option!;
+        picking.outputs = outputs;
+        this.save();
+      }
+      return true;
+    }
     const reencode = this.reencodeHeld.get(ask);
     if (reencode !== undefined) {
       this.reencodeHeld.delete(ask);
@@ -407,7 +417,7 @@ export class Jobs {
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
       if (ran.outcome === 'passed') continue;
       const why = ran.failures.map((f) => f.message).join('; ');
-      if (ran.outcome === 'missing') return { status: 'BLOCKED', check, cause: `${kind}'s input check ${check} has nothing to read${why ? `: ${why}` : ''}; nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
+      if (ran.outcome === 'missing') return { status: 'BLOCKED', check, cause: `${kind}'s input check ${check} holds the run${why ? `: ${why}` : ''}; nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
       return { status: 'failed', check, outcome: ran.outcome, reason: `${kind}'s input check ${check} fails (${ran.outcome}${why ? `: ${why}` : ''}); nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
     }
     const generated = declared.filter((n) => held.descriptor.schema.inputs[n]?.reencode).flatMap((n) => [bytes[n]!].flat().map((b) => ({ name: n, sha: sha256Hex(b) })))
@@ -420,6 +430,7 @@ export class Jobs {
     const cached = this.saved.cache[key];
     const unpassed = chained.some((c) => c.passed === null);
     const again = this.d.plant === 'gen-downloads-again';
+    if (cached?.candidates && !unpassed && !again) return this.chosen(cached, done);
     if (cached && !unpassed && !again && (await Promise.all(Object.values(cached.outputs).map((sha) => this.d.has(sha)))).every(Boolean)) return done(cached.outputs, cached.build, 'hit', cached.readings, cached.made, cached.pick);
 
     // A running job with this key: this request joins it, passes no gate, sends nothing and starts nothing. The
@@ -657,31 +668,15 @@ export class Jobs {
     } finally {
       this.d.row(job, false);
     }
-    const declared = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true || isObj(params[when]); });
-    const named = declared.filter((n) => !n.endsWith('.*'));
-    const absent = named.filter((n) => !wrote[n]);
-    const each = declared.filter((n) => n.endsWith('.*')).flatMap((n) => Object.keys(wrote).filter((w) => w.startsWith(n.slice(0, -1))).sort());
-    const outputs = [...named, ...each];
-    if (absent.length) return { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') };
     for (const c of chained) {
       if (c.fed === c.passed) continue;
       return { status: 'failed', check: 'job.chain', reason: `the input ${c.name} is ${c.fed}, which no passing run of ${c.upstream.kind} on ${c.upstream.tool} wrote in this chain (it answered ${c.upstream.status}: ${c.upstream.reason}); nothing was kept`, receipt: receipt(pinned.build, 'miss') };
     }
-    // Its outputs are held here until every output check passes: before that, no store, no cache, nothing an item can name.
-    const encoded = Object.fromEntries(outputs.map((n) => [n, Buffer.from(wrote[n]!).toString('base64')]));
-    const read = base64Of(bytes);
-    const readings: Record<string, number> = {};
-    for (const check of held.descriptor.output_checks) {
-      const when = held.descriptor.checks_when?.[check];
-      if (when !== undefined && params[when] !== true && !isObj(params[when])) continue;
-      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant } } as CheckSpec;
-      const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
-      Object.assign(readings, ran.readings);
-      if (ran.outcome !== 'passed') {
-        const why = ran.failures.map((f) => f.message).join('; ');
-        return { status: 'failed', check, outcome: ran.outcome, reason: `${tool}'s output fails ${kind}'s output check ${check} (${ran.outcome}${why ? `: ${why}` : ''}); nothing was kept, so no item can name it`, receipt: { ...readings, ...receipt(pinned.build, 'miss') } };
-      }
-    }
+    const count = this.candidates(held, params);
+    if (count > 1) return this.choose(host, held, pinned, { key, base }, params, bytes, wrote, count, receipt, done, license);
+    const judged = await this.judged(host, held, pinned, params, bytes, wrote, receipt);
+    if ('reply' in judged) return judged.reply;
+    const { outputs, readings } = judged;
     const tables = held.descriptor.schema.tables;
     let record: unknown;
     if (tables !== undefined) {
@@ -709,6 +704,87 @@ export class Jobs {
     const answer = done(kept, pinned.build, 'miss', readings, made, pick);
     if (used && isObj(answer.receipt)) answer.receipt.used = used;
     return notices.length ? { ...answer, notices } : answer;
+  }
+  private async judged(host: Host, held: ReturnType<Host['jobs']>[number], pinned: Tool, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, wrote: Record<string, Uint8Array>, receipt: (build: string | null, cache: 'hit' | 'miss') => Obj, candidate?: string): Promise<{ reply: Obj } | { outputs: string[]; readings: Record<string, number> }> {
+    const { kind } = held;
+    const { tool } = pinned;
+    const of = candidate ? ` for its candidate ${candidate}` : '';
+    const declared = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true || isObj(params[when]); });
+    const named = declared.filter((n) => !n.endsWith('.*'));
+    const absent = named.filter((n) => !wrote[n]);
+    const each = declared.filter((n) => n.endsWith('.*')).flatMap((n) => Object.keys(wrote).filter((w) => w.startsWith(n.slice(0, -1))).sort());
+    const outputs = [...named, ...each];
+    if (absent.length) return { reply: { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}${of}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') } };
+    // Its outputs are held here until every output check passes: before that, no store, no cache, nothing an item can name.
+    const encoded = Object.fromEntries(outputs.map((n) => [n, Buffer.from(wrote[n]!).toString('base64')]));
+    const read = base64Of(bytes);
+    const readings: Record<string, number> = {};
+    for (const check of held.descriptor.output_checks) {
+      const when = held.descriptor.checks_when?.[check];
+      if (when !== undefined && params[when] !== true && !isObj(params[when])) continue;
+      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant } } as CheckSpec;
+      const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
+      Object.assign(readings, ran.readings);
+      if (ran.outcome !== 'passed') {
+        const why = ran.failures.map((f) => f.message).join('; ');
+        return { reply: { status: 'failed', check, outcome: ran.outcome, ...(candidate && { candidate }), reason: `${tool}'s output${of} fails ${kind}'s output check ${check} (${ran.outcome}${why ? `: ${why}` : ''}); nothing was kept, so no item can name it`, receipt: { ...readings, ...receipt(pinned.build, 'miss') } } };
+      }
+    }
+    return { outputs, readings };
+  }
+  private candidates(held: ReturnType<Host['jobs']>[number], params: Record<string, JsonValue>): number {
+    const field = held.descriptor.candidates;
+    const n = field === undefined ? 1 : params[field];
+    return typeof n === 'number' && Number.isSafeInteger(n) && n > 1 ? n : 1;
+  }
+  private async choose(host: Host, held: ReturnType<Host['jobs']>[number], pinned: Tool, { key, base }: { key: string; base: string }, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, wrote: Record<string, Uint8Array>, count: number, receipt: (build: string | null, cache: 'hit' | 'miss') => Obj, done: (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings?: Record<string, number>, made?: Obj) => Obj, license?: License): Promise<Obj> {
+    const { kind } = held;
+    const { tool } = pinned;
+    const groups = Array.from({ length: count }, (_, i) => `c${i + 1}`).map((c) => [c, Object.fromEntries(Object.entries(wrote).filter(([n]) => n.startsWith(`${c}/`)).map(([n, b]) => [n.slice(c.length + 1), b]))] as const);
+    const judged: Record<string, { outputs: string[]; readings: Record<string, number> }> = {};
+    for (const [c, group] of groups) {
+      const j = await this.judged(host, held, pinned, params, bytes, group, receipt, c);
+      if ('reply' in j) return j.reply;
+      judged[c] = j;
+    }
+    const candidates: NonNullable<Cached['candidates']> = {};
+    for (const [c, group] of groups) {
+      const made = this.recordedMadeBy(group.record);
+      const kept: Record<string, string> = {};
+      for (const n of judged[c]!.outputs) kept[n] = await this.d.keep(group[n]!, `job:${kind}/${tool}#${c}/${n}`, license);
+      const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+      for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
+      candidates[c] = { outputs: kept, made, readings: judged[c]!.readings };
+    }
+    const ask = await this.askPick(kind, tool, key, params, candidates);
+    this.saved.cache[key] = { outputs: {}, build: pinned.build, triple: this.d.triple, base, kind, tool, candidates, pick: ask };
+    this.save();
+    return this.chosen(this.saved.cache[key]!, done);
+  }
+  private chosen(cached: Cached, done: (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings?: Record<string, number>, made?: Obj) => Obj): Obj {
+    const all = cached.candidates!;
+    const picked = cached.picked !== undefined ? all[cached.picked] : undefined;
+    if (picked) {
+      const answer = done(picked.outputs, cached.build, 'hit', picked.readings, picked.made);
+      return { ...answer, receipt: { ...(answer.receipt as Obj), pick: { candidate: cached.picked, sha256: digest(picked.outputs) } } };
+    }
+    return { status: 'held', ask: cached.pick, candidates: Object.fromEntries(Object.entries(all).map(([c, x]) => [c, { sha256: digest(x.outputs), outputs: done(x.outputs, cached.build, 'miss', x.readings, x.made).outputs }])) };
+  }
+  private async askPick(kind: string, tool: string, key: string, params: Record<string, JsonValue>, candidates: NonNullable<Cached['candidates']>): Promise<string> {
+    const listed = Object.entries(candidates).map(([candidate, x]) => ({ candidate, sha256: digest(x.outputs), outputs: x.outputs }));
+    const manifest = await this.d.keep(new TextEncoder().encode(JSON.stringify({ candidates: listed })), `job:${kind}/${tool}#pick`);
+    const prompt = typeof params.prompt === 'string' ? ` for the prompt ${JSON.stringify(params.prompt)}` : '';
+    const option = (c: string) => ({ id: c, label: `Candidate ${c.slice(1)}`, decision: 'none' });
+    const raise = (options: Obj[], ref: string, question: string) => this.d.raise('job.pick', {
+      kind: 'taste', may_answer: 'verified_channel', question,
+      options, recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: options[0]!.id, provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(`pick ${key}${ref}`)), pinned_to: { kind: 'evidence', ref: manifest },
+    });
+    if (this.d.plant === 'gen-asks-per-candidate') {
+      const asks: string[] = [];
+      for (const l of listed) asks.push(await raise([option(l.candidate), { id: 'skip', label: 'Not this one', decision: 'none' }], ` ${l.candidate}`, `Do you keep candidate ${l.candidate} that ${tool} made for ${kind}${prompt}? Its outputs are listed by hash in the evidence store's ${manifest}.`));
+      return asks[0]!;
+    }
+    return raise(listed.map((l) => option(l.candidate)), '', `Which of the ${listed.length} candidates ${tool} made for ${kind}${prompt} do you keep? Each is listed by hash in the evidence store's ${manifest}; the one you pick is the result from now on.`);
   }
   /**
    * The key: the tool's name@version, the canonical params and each input's hash, and an open model's weight files by

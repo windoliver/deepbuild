@@ -7,6 +7,7 @@ import { quadRatio } from './check/quad.mjs';
 import { weights } from './check/rig.mjs';
 import { coverage, edit, seams } from './check/texture.mjs';
 import { fringe, reference } from './check/drawing.mjs';
+import { KEYS, clash, shares } from './check/key.mjs';
 import { facing } from './check/facing.mjs';
 import { profile } from './check/clip.mjs';
 import { textured } from './check/surface.mjs';
@@ -109,12 +110,13 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
     params: object({
       prompt: PROMPT, frames: { type: 'integer', minimum: 1, maximum: 65535 },
       size: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 8192 }, minItems: 2, maxItems: 2 },
-      alpha: { type: 'boolean', default: true }, key: { type: 'string', pattern: '^#[0-9a-f]{6}$', default: '#ff00ff' }, reference: REFERENCE, pixel: PIXEL, ...PICTURE,
+      alpha: { type: 'boolean', default: true }, key: { enum: ['auto', 'magenta', 'green', 'blue'], default: 'auto' }, reference: REFERENCE, pixel: PIXEL, ...PICTURE,
     }, ['prompt', 'frames', 'size']),
     inputs: { reference: { ...PNG, many: true }, palette: { ...JSON_FILE, many: true } },
     outputs: { 'frame.*': PNG, record: JSON_FILE },
     output_checks: ['generate.record', 'drawing.fringe', 'drawing.reference', 'pixel.grid'],
     checks_when: { 'pixel.grid': 'pixel' },
+    input_checks: ['drawing.key'],
     fixture: { params: { prompt: '', frames: 1, size: [1, 1] }, inputs: {} },
     images: true,
   },
@@ -193,7 +195,13 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('clip.profile', check('clip.profile', (spec) => profile(bytesOf(spec.outputs?.clip))));
   await deep.registerCheck('drawing.fringe', check('drawing.fringe', (spec, params) => {
     const frames = Object.keys(spec.outputs ?? {}).filter((n) => n.startsWith('frame.')).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6))).map((n) => bytesOf(spec.outputs![n]));
-    return params.alpha === false ? passed() : fringe(frames, { key: params.key });
+    const asked = (JSON.parse(bytesOf(spec.outputs?.record).toString('utf8') || '{}') as { made_by?: { key?: { color?: string } } }).made_by?.key?.color;
+    return params.alpha === false ? passed() : fringe(frames, { key: asked ?? KEYS[params.key as keyof typeof KEYS] ?? KEYS.magenta });
+  }));
+  await deep.registerCheck('drawing.key', check('drawing.key', (spec, params) => {
+    const [ref] = listOf(spec.job?.inputs?.reference);
+    const lean = params.key === 'auto' && ref && spec.job?.plant !== 'key-clash-asks-magenta' ? clash(ref) : undefined;
+    return lean ? { blocked: `every key clashes with the approved reference: ${shares(lean)} of its opaque pixels lean to each, 0.50% or more, so no ground is safe to ask on; name one in the job's key (magenta, green or blue) to ask on it anyway` } : passed();
   }));
   await deep.registerCheck('drawing.reference', check('drawing.reference', (spec, params) => {
     const [ref] = listOf(spec.job?.inputs?.reference);

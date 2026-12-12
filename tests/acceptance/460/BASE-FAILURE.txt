@@ -1,0 +1,53 @@
+The run at the base, 850a2d2bf1 (#460 part A, blind), before any implementation.
+
+Command (from the checkout root, after npm ci; CARGO_TARGET_DIR is this tree's own target/):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tree>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/460 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 12 tests, 12 failed, none passed, none skipped. No Rust was built.
+- 10 fail at their first missing surface, before any build: crates/deep-oracle (the perceptual oracle) is missing.
+- AC3's two tests fail one step earlier, on the shipped suite: parity/oracle/white-room.scene has no perceptual block
+  (its frame is 320 x 240, its comparisons still score the final frame by a max, and it carries no frame twin).
+The planted programs (asks_on_final_alone, review_decides), the baseline command and run's --base are never reached:
+parity-suite.mjs at the base knows none of them.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-460-24a935/agent-a5a0430f6ae8be42d/tests/acceptance/460
+
+ ❯ pooling.test.ts (2 tests | 2 failed) 22ms
+   × AC4 #460.fe21987e a full-scene fixture pools FLIP at the 95th percentile of its pixels and a studio fixture as the mean over its subject's pixels, and no gate reads RMS or scores the final frame 18ms
+   × AC4 #460.fe21987e a fixture whose frame isn't square is refused before any runner runs when its lane wrote no sensor fit, and runs with the lane's sensor fit in every request when it did 4ms
+ ❯ first-ask.test.ts (2 tests | 2 failed) 27ms
+   × AC9 #460.0c979c83 a first baseline is asked for once, keyed by the fixture's hash and showing the oracle's frame, ours and the FLIP map, only when every pass before the frame passes and its FLIP is under the ceiling; the shadow pass that differs is named and raises no ask 15ms
+   × AC9 #460.0c979c83 planted asks_on_final_alone: a lane that asks for a first baseline on the final frame alone raises one for the fixture whose shadow pass differs and fails this test 11ms
+ ❯ borderline.test.ts (3 tests | 3 failed) 532ms
+   × AC10 #460.31094da6 a frame whose FLIP sits between its baseline and its ceiling stays FAIL with a stub model's reading of "acceptable" attached 55ms
+   × AC10 #460.31094da6 planted review_decides: a lane that lets a reading of "acceptable" pass the borderline frame fails this test, naming the fixture 47ms
+   × AC10 #460.31094da6 a change that edits a fixture's document and also replaces its baseline is judged on the merge base's baseline, fails on it and raises one ask to move the baseline 430ms
+ ❯ guards.test.ts (2 tests | 2 failed) 520ms
+   × AC3 #460.3601ec2d the shipped white-room fixture is a studio fixture with a square frame, pooled over its subject, carrying a frame twin for each guard 166ms
+   × AC3 #460.3601ec2d each guard's planted twin on the white-room fixture fails on that guard, the twin naming every guard that fails, structure among them for the blurred edges, while the fixture itself passes against its baseline 353ms
+ ❯ baseline.test.ts (1 test | 1 failed) 32ms
+   × AC5 #460.18317793 a run that beats its baseline leaves the suite file as it was, an agent's attempt to move the baseline is refused, and only your decision writes the last run's numbers 32ms
+ ❯ blank.test.ts (1 test | 1 failed) 319ms
+   × AC1 #460.03768d76 a black final frame from a stub oracle runner makes its fixture BLOCKED by the blank guard with every other number voided, and the release report names the blank guard 317ms
+ ❯ passes.test.ts (1 test | 1 failed) 79ms
+   × AC2 #460.36cd1fe1 a planted twin with a wrong base color fails on the base-color pass, named as the first pass that differs though a later pass differs too and the fixture lists base color last 78ms
+
+ Test Files  7 failed (7)
+      Tests  12 failed (12)
+
+Each failure, first line (the ten that stop at the oracle all point at helpers.ts perceptualOracleBuilt):
+ baseline.test.ts:25    AC5   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ blank.test.ts:26       AC1   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ borderline.test.ts:37  AC10  AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ borderline.test.ts:43  AC10  AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ borderline.test.ts:76  AC10  AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ first-ask.test.ts:64   AC9   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ first-ask.test.ts:73   AC9   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ guards.test.ts:26      AC3   AssertionError: parity/oracle/white-room.scene's perceptual block ({"name":"parity/oracle/white-room.scene",…,"settings":{"samples":512,"resolution":[320,240]},"comparisons":[{"name":"final","pass":"final","max":0.05},…],"twins":[{"name":"lamp-doubled",…}]}) is an object, got undefined
+ guards.test.ts:40      AC3   AssertionError: parity/oracle/white-room.scene's perceptual block is an object, got undefined
+ passes.test.ts:21      AC2   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ pooling.test.ts:38     AC4   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+ pooling.test.ts:74     AC4   AssertionError: crates/deep-oracle is missing: the checkout has no perceptual oracle
+exit 1

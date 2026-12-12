@@ -704,7 +704,7 @@ export class AnswerDelivery {
     // Your answer to a brief's card (#1342), which no session raised: a yes makes the project and starts its run.
     if (this.options.control().briefAnswered(delivery)) return;
     // Your answer to a paid job call's authority ask (#1922): a yes lets that call run once.
-    if (this.options.services.jobKinds?.answered(delivery.ask, delivery.decision)) return;
+    if (this.options.services.jobKinds?.answered(delivery.ask, delivery.decision, delivery.option)) return;
     // Your answer to a host's ask for changes as you there (#1942): a yes lets its runs start, now and later.
     if (this.options.services.hosts.answered(delivery.ask, delivery.decision)) return;
     if (this.options.memory().permissionsAnswered(delivery.ask, delivery.decision)) return;
