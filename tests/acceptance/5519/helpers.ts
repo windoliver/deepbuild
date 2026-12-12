@@ -77,7 +77,7 @@ export function wordProblems(reply: JsonObject): string[] {
 export function landings(s: Seen): { points: (V2 | null)[]; problem?: string } {
   const r = s.projected;
   if (r['code'] !== undefined || !Array.isArray(r['points'])) {
-    return { points: [], problem: `${s.framing.title}: projected answered ${shown(r)}; the revision was ${shown({ outcome: s.shown['outcome'], issues: s.shown['issues'] })}` };
+    return { points: [], problem: `${s.framing.title}: projected answered ${shown(r)}; the revision was ${shown(s.shown['outcome'])} with issues ${shown(s.shown['issues'])}` };
   }
   const points = arr(r['points'], `${s.framing.title}: projected.points`).map((p, i) => {
     if (p === null) return null;
