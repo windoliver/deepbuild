@@ -1,0 +1,29 @@
+Base: 38a7d6954914aff2f895ab8d842bec7c6d6a45d8 with the first draft (c9d3c8421b1325e9d608c141e34894721b15e085), in this
+checkout's own packages/*/dist and target/. One run under node scripts/throttle.mjs test --wait 60:
+
+  npx vitest run --root tests/acceptance/5480-redraft-b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Builds before it:
+  scripts/lease npm ci --ignore-scripts: exit 0
+  scripts/lease npm run build --workspaces: exit 0
+  scripts/lease cargo build --locked --bin deep-show --bin deep-logic: exit 0 (31 min, into target/debug)
+  scripts/lease cargo build --locked -p deep-hook: NOT RUN, twice. Each attempt ended
+    INCONCLUSIVE no grant: no build grant came within 30 min
+  so target/ holds no deep-hook. It was never run bare.
+
+Tests 2 failed (2).
+
+#5480.1fe10cc1, the app play runs on while the model holds its own ask's answer: FAIL (2.5 s)
+  BLOCKED: the hub didn't start:  deep hub: the core stopped: Error: no deep-hook is built under <worktree>/target;
+    run cargo build -p deep-hook first
+      at deepHook (<worktree>/packages/hub/dist/paths.js:283:15)
+      at Object.guard (<worktree>/packages/hub/dist/core.js:451:75)
+  It fails before any world exists, one step earlier than expected: with no deep-hook the hub's core stops at start,
+  so the run never reached deep show's refusal of the live piece (the first draft's BASE-FAILURE.txt shows that
+  refusal at its base: logic@1.0 defines neither `live` nor `images`). That refusal is unproven by this run.
+
+#5480.1fe10cc1 twin live-app-ask-waits: FAIL (0.5 s)
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=live-app-ask-waits:
+    <worktree>/packages/hub/dist/plant.js:184
+      throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+  The base lists no such plant, so the world can't start, and the twin test fails, never passes.
