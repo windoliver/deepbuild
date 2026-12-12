@@ -413,6 +413,18 @@ describe('a check with many missing causes', () => {
 });
 
 describe('a timing report that cannot count', () => {
+  it.each([{ reasons: ['other machine'] }, { reasons: [] }])(
+    'names each rejected run without changing the open item for the same reading ($reasons)', ({ reasons }) => {
+      const c = check('speed');
+      const clean = run(c, 'passed');
+      const reading = () => run(c, 'uncounted', { timing: { outcome: 'reading', reasons, warm: false } });
+      const first = reading(), second = reading();
+      const one = verdict(claim({ checks: [c], runs: [clean, first] }));
+      const both = verdict(claim({ checks: [c], runs: [clean, first, second] }));
+      for (const r of [first, second]) expect(both.reasons.join(' ')).toContain(r.run);
+      expect(both.open_items[0]!.id).toBe(one.open_items[0]!.id);
+    },
+  );
   it.each([['INVALID', 'INVALID'], ['reading', 'INCONCLUSIVE']] as const)(
     'keeps a %s report visible beside a clean run even when it gives no reasons', (outcome, expected) => {
       const c = check('speed');
