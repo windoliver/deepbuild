@@ -133,7 +133,10 @@ export function briefOf(answer: unknown, sources: ReadonlyMap<string, string>, p
     // A cite counts only where its words are at the source it names.
     const cites = (Array.isArray(l.cites) ? l.cites.filter(isObj) : [])
       .map((c) => ({ at: String(c.at ?? ''), quote: String(c.quote ?? '') }))
-      .filter((c) => norm(c.quote) !== '' && said.get(c.at)?.includes(norm(c.quote)));
+      .filter((c) => {
+        const quote = norm(c.quote);
+        return quote !== '' && said.get(c.at)?.includes(quote) && (field !== 'for' || quote.includes(norm(text)));
+      });
     if (l.default === true && field !== 'fact' && !(Array.isArray(l.cites) && l.cites.length)) {
       ids.add(id);
       lines.push({ id, field, text, cites: [], default: true });
