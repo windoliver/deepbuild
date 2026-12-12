@@ -489,7 +489,12 @@ fn rule_input(v: &Value) -> Result<(), String> {
             ));
         }
     }
-    for (name, h) in i.get("classes").and_then(Value::as_object).into_iter().flatten() {
+    for (name, h) in i
+        .get("classes")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
         let takes = crate::device::named(name).is_none_or(|c| c.takes_serial());
         if takes && (h["writer"] != "you" || !h["serial"].is_u64()) {
             return Err(format!(
@@ -519,11 +524,16 @@ fn input_cases(v: &Value) -> Value {
     let Some(i) = field(v, &["fixture", "input"]) else {
         return json!({});
     };
-    let mut cases: Vec<Value> = (i.get("classes").and_then(Value::as_object).into_iter().flatten())
-        .map(|(name, h)| json!({"class": name, "source": "hardware", "serial": h["serial"].is_u64()}))
-        .collect();
+    let mut cases: Vec<Value> = (i
+        .get("classes")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten())
+    .map(|(name, h)| json!({"class": name, "source": "hardware", "serial": h["serial"].is_u64()}))
+    .collect();
     if let Some(b) = i.get("bridge").filter(|b| !b.is_null()) {
-        cases.push(json!({"class": b["class"], "source": "bridge", "serial": b["serial"].is_u64()}));
+        cases
+            .push(json!({"class": b["class"], "source": "bridge", "serial": b["serial"].is_u64()}));
     }
     json!({"cases": cases})
 }
