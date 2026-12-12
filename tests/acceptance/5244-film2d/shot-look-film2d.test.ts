@@ -17,6 +17,19 @@ function payloadOf(doc: JsonObject): JsonObject {
   return p;
 }
 
+function held(scene: Scene): Scene {
+  const doc = JSON.parse(JSON.stringify(scene.doc)) as JsonObject;
+  for (const shot of Object.values(obj(doc['shots'], 'shots'))) {
+    const s = obj(shot, 'a shot');
+    s['move'] = 'hold';
+    delete s['by'];
+  }
+  return { ...scene, doc };
+}
+
+const OWN = held(SHOT_LOOK);
+const TWIN = held(DOCUMENT_LOOK);
+
 function film2dFrames(scene: Scene, times: readonly number[], label: string): Map<number, Frame> {
   const out = join(dir(), label);
   mkdirSync(out, { recursive: true });
@@ -44,8 +57,8 @@ function film2dFrames(scene: Scene, times: readonly number[], label: string): Ma
 }
 
 function film2dTellingTwinApart(times: readonly number[]): Map<number, Frame> {
-  const own = film2dFrames(SHOT_LOOK, times, 'film2d');
-  const twin = film2dFrames(DOCUMENT_LOOK, times, 'film2d-twin');
+  const own = film2dFrames(OWN, times, 'film2d');
+  const twin = film2dFrames(TWIN, times, 'film2d-twin');
   for (const t of times) {
     if (own.get(t)!.hash === twin.get(t)!.hash) blocked(`film2d draws the shot at ${seconds(t)} the same under its own look as under the document's (${own.get(t)!.hash}), so no frame tells them apart`);
   }
@@ -53,15 +66,15 @@ function film2dTellingTwinApart(times: readonly number[]): Map<number, Frame> {
 }
 
 describe('#5244 a still, an export frame and seek against play pick the paper of a shot\'s own look as film2d does', () => {
-  it('a png still at 1 s and each png_seq export frame of [0.5 s, 1.5 s) at 4 fps of a film whose shot names its own parchment look equal film2d\'s frames, where film2d draws them otherwise under the document\'s look', () => {
+  it('a png still at 1 s and each png_seq export frame of [0.5 s, 1.5 s) at 4 fps of a film whose held shot names its own parchment look equal film2d\'s frames, where film2d draws them otherwise under the document\'s look', () => {
     requireMetal();
     const film = film2dTellingTwinApart(EXPORT_TIMES);
-    none(stillAndExportFailures(bin('deep-show'), dir(), SHOT_LOOK, film), 'the still and every export frame draw the paper of the shot\'s own look as film2d does');
+    none(stillAndExportFailures(bin('deep-show'), dir(), OWN, film), 'the still and every export frame draw the paper of the shot\'s own look as film2d does');
   });
 
-  it('at 0.5 s, 1 s and 1.5 s the play side\'s and the seek side\'s GPU pixel hashes of that film each equal film2d\'s frame\'s, where film2d draws it otherwise under the document\'s look', () => {
+  it('at 0.5 s, 1 s and 1.5 s the play side\'s and the seek side\'s GPU pixel hashes of that held film each equal film2d\'s frame\'s, where film2d draws it otherwise under the document\'s look', () => {
     requireMetal();
     const film = film2dTellingTwinApart(SEEK_TIMES);
-    none(seekPlayFailures(bin('deep-show'), dir(), SHOT_LOOK, film), 'each side of seek against play draws the paper of the shot\'s own look as film2d does');
+    none(seekPlayFailures(bin('deep-show'), dir(), OWN, film), 'each side of seek against play draws the paper of the shot\'s own look as film2d does');
   });
 });
