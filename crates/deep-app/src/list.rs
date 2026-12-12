@@ -1197,8 +1197,8 @@ mod tests {
         );
         assert_eq!(asked(&["Ship it?", "Ship it?"]), [None, None]);
         assert_eq!(
-            asked(&["Which store?", "Which store keeps it?"]),
-            [None, Some("keeps it?".to_owned())]
+            asked(&["Keep the cart", "Keep the cart on SQLite?"]),
+            [None, Some("on SQLite?".to_owned())]
         );
     }
 
