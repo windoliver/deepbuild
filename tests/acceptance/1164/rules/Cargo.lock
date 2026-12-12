@@ -7,10 +7,6 @@ name = "acceptance-1164-rules"
 version = "0.0.0"
 
 [[patch.unused]]
-name = "fontdb"
-version = "0.23.0"
-
-[[patch.unused]]
 name = "glamx"
 version = "0.3.1"
 
