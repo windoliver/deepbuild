@@ -699,7 +699,7 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
-    else if (meta.event === 'Stop' && !this.off) this.core.post({ op: 'unheld', meta });
+    else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop && !keepsCodexSettings(meta.agent)) this.core.post({ op: 'unheld', meta });
   }
 
   private versionHeard(meta: HookMeta): void {

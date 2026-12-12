@@ -2166,7 +2166,7 @@ export class Core {
       this.abandoned.delete(meta.id);
     }
   }
-  unheld(meta: HookMeta): Promise<void> { return this.judging.unheld(meta, () => this.stepped); }
+  async unheld(meta: HookMeta): Promise<void> { const hooked = this.promptItems.settling.get(meta.id) ?? this.promptItems.replying.get(meta.id); await new Promise((turned) => setImmediate(turned)); await hooked; await (this.replaying ?? Promise.resolve()); return this.judging.unheld(meta, () => this.stepped); }
   /**
    * A reply's context inside the cap the agent's facts set on injected output (#1296): under it, the parts joined as
    * ever; past it, the rules you typed and the requirement IDs inline first, the rest kept as evidence and named by its
