@@ -43,3 +43,7 @@ path = "../../tests/acceptance/4868/compiles.rs"
 [[test]]
 name = "acceptance_5143_plays"
 path = "../../tests/acceptance/5143/plays.rs"
+
+[[test]]
+name = "acceptance_5510_pairs"
+path = "../../tests/acceptance/5510/pairs.rs"
