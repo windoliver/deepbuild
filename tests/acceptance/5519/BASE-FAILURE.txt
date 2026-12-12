@@ -1,0 +1,43 @@
+#5519's suite at the base, b12478e071, on this Mac (macOS, Apple silicon), with deep-show built in the full set in
+debug under a build grant (scripts/lease cargo build --locked --bin deep-show --no-default-features --features full,
+13 min 6 s, after an hour with no grant), then run once under a test grant:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5519 --no-file-parallelism --testTimeout=3600000
+
+Test Files 3 failed (3); Tests 10 failed (10); 15.4 s. Each fails at a named assertion, for these reasons:
+
+framing.test.ts (AC1 #5519.e513954f)
+- the alias and the four positions: `runShow`'s `answer.ok`: deep-show refuses the scenario,
+  {"ok":false,"code":"bad_input"}, since the base has no `projected` call.
+- the planted camera_fov_across_wider: the same bad_input; the base has neither the call nor the planted name.
+
+defaults.test.ts (AC2 #5519.a8af1c52)
+- the landmark against the pinned engine: the same bad_input, before the engine is asked for. The engine's own path,
+  probed apart at the base with no network allowed, answers {"blocked":"scripts/fetch-lock.json lists no row for
+  https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_macos.universal.zip, so the
+  pinned engine can't be fetched"}: no engine was fetched or run, so this test reads BLOCKED once ours can be read.
+- the planes and the translated frame: the same bad_input.
+- the planted camera_position_dropped and camera_planes_auto: the same bad_input.
+
+refusals.test.ts (AC3 #5519.f6e75436)
+- the two refusals: `none` over refusalProblems: no issue at items/ortho/params/projection or at
+  items/offset/params/h_offset; each revision holds only the notice pack_missing for deepbuild/godot 1.2.0
+  ("pack `deepbuild/godot` at version 1.2.0 is not in this build").
+- the planted camera_offset_dropped: the same bad_input (no such planted name).
+- 1.1.0's examples beside 1.2.0: `none` over one problem only, "deepbuild/godot@1.2.0: install_pack answered
+  {"outcome":"refused", … "code":"ref_unresolved", … "can't read the pack file: No such file or directory"}". All
+  eleven examples expanded exactly as fixtures/previous.json records, so that half holds at the base.
+- the planted range_word_dropped: "deepbuild/godot@1.2.0 ships beside 1.1.0: expected false to be true".
+
+Why: the next minor, packs/godot-1.2.0, the `projected` call and the four new planted names are absent at the base.
+None fails for another reason.
+
+Probed apart at the base (scratch scripts, not committed):
+- fixtures/previous.json: the eleven examples in one revision under deepbuild/godot@1.1.0 alone, presented with no
+  issue or notice; a second run expanded them the same.
+- Under the planted range_word_dropped, install_pack refuses deepbuild/godot@1.1.0 at the pack check, with
+  out_of_range issues at kinds/godot.omni_light_3d@1 and kinds/godot.spot_light_3d@1 whose part is field.effect, naming
+  omni_range and spot_range. So that twin's test takes either outcome and judges only the expansions.
+
+The engine (the issue's oracle) was not fetched or run: no engine observation exists, and the oracle test is BLOCKED,
+never a pass, until scripts/fetch-lock.json holds its row and the zip is in ~/.deepbuild/fetched.
