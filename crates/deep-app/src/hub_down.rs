@@ -324,7 +324,14 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
         .map(|s| (s.first.clone(), s.note.clone()))
         .unwrap_or_default();
     let first = first.filter(|_| !planted("hub-down-restart-only"));
-    let older = crate::record::older_side();
+    let older = crate::record::older_side()
+        .filter(|side| {
+            !planted(match side {
+                Older::Hub => "older-hub-restart-only",
+                Older::App => "older-app-restart-hub",
+            })
+        })
+        .or_else(|| planted("stopped-hub-says-update").then_some(Older::Hub));
     let label = match first {
         Some(Failing::LoginItem) => copy::text("hub_down.login_items"),
         _ => copy::text("hub_down.restart"),
