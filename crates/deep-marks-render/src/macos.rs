@@ -86,6 +86,7 @@ enum Draw {
         color: Hsla,
         /// text@1 `runs`: grapheme spans in their own colors.
         runs: Vec<(std::ops::Range<usize>, Hsla)>,
+        snap: bool,
     },
     /// A picture mapped onto `image_bounds` and shown inside `bounds`: an image mark, or a cached
     /// writer layer with everything under it over the whole view.
@@ -163,8 +164,10 @@ fn paint(draw: &Draw, view: Bounds<Pixels>, window: &mut Window) {
             origin,
             color,
             runs,
+            snap,
         } => {
-            deep_shell::ui::label::paint_runs(view.origin + *origin, label, *color, runs, window);
+            let at = view.origin + *origin;
+            deep_shell::ui::label::paint_runs(at, label, *color, (runs, *snap), window);
         }
     }
 }
@@ -179,9 +182,16 @@ impl Render for Canvas {
                 // its paint draws them at (#140): a page goes up once.
                 move |bounds, window, _| {
                     for (draw, _) in prepared.borrow().iter() {
-                        if let Draw::Text { label, origin, .. } = draw {
+                        if let Draw::Text {
+                            label,
+                            origin,
+                            snap,
+                            ..
+                        } = draw
+                        {
                             let at = bounds.origin + *origin;
-                            deep_shell::ui::label::prepare_at(at, label, window.scale_factor());
+                            let scale = window.scale_factor();
+                            deep_shell::ui::label::prepare_at(at, label, scale, *snap);
                         }
                     }
                 },
@@ -292,10 +302,12 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 mod animated;
 mod held;
 mod lacks;
+mod look_key;
 mod placed_copy;
 mod usage;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
 use lacks::{gpui_draws, gpui_lacks};
+use look_key::look_key;
 use placed_copy::placed_copy;
 use usage::{usage, ENERGY_COUNTER};
 
@@ -334,6 +346,8 @@ struct Session {
     last_layers: BTreeMap<String, String>,
     /// The revision's program and the state its frames evaluate into.
     compiled: Option<(Program, State)>,
+    moving: BTreeSet<String>,
+    view_moving: bool,
     /// The dirty classes the frames since the last report stamped.
     stamped: BTreeSet<(String, Class)>,
     /// The content-addressed store images are read from, and the image service's view of it.
@@ -745,35 +759,6 @@ fn tessellation<'a>(
         })
 }
 
-/// The key of what a look gives a scene in a theme (#417): its roles, at an alpha too, its type
-/// and its status map.
-fn look_key(look: &Look, theme: Theme) -> ContentKey {
-    let (palette, alpha, ty) = match theme {
-        Theme::Light => (&look.light, &look.light_alpha, &look.light_type),
-        Theme::Dark => (&look.dark, &look.dark_alpha, &look.dark_type),
-    };
-    let mut k = KeyBuilder::new("look@marks2d.1");
-    for (role, rgb) in palette {
-        k.text(role).bytes(rgb);
-    }
-    for (role, rgba) in alpha {
-        k.text(role).bytes(rgba);
-    }
-    for (font, family) in &ty.fonts {
-        k.text(font).text(family);
-    }
-    k.int(ty.fallback.len() as i64);
-    for family in &ty.fallback {
-        k.text(family);
-    }
-    if let Some(status) = &look.status {
-        for (state, rgb) in status.in_theme(theme.name()) {
-            k.text(state).bytes(rgb);
-        }
-    }
-    k.finish()
-}
-
 fn shaped_bytes(shaped: &deep_text::Shaped) -> Vec<u8> {
     let mut out = Vec::new();
     for g in &shaped.glyphs {
@@ -1016,7 +1001,7 @@ impl Renderer {
         marks: &[&Drawn],
         size: [f64; 2],
         zoom: f64,
-        (store, plant): (Option<PathBuf>, crate::asset::Plant),
+        (store, plant, moving): (Option<PathBuf>, crate::asset::Plant, Arc<BTreeSet<String>>),
     ) -> Result<Arc<RenderImage>, Value> {
         if self.vello.is_none() {
             let gpu = deep_gpu::device::Gpu::open(deep_gpu::device::Backend::Gpu)
@@ -1027,6 +1012,7 @@ impl Renderer {
         }
         let (gpu, vello) = self.vello.as_mut().expect("opened above");
         vello.set_store(store);
+        vello.set_moving(moving);
         let device = gpu.device();
         let px = [
             (size[0] * zoom).round() as u32,
@@ -1203,6 +1189,7 @@ impl Renderer {
                             .texts
                             .insert(item.clone(), json!({"shown": spec.text, "glyphs": glyphs}));
                     }
+                    let base = item.split('#').next().unwrap_or(item);
                     push(Draw::Text {
                         label,
                         origin: point(px(origin[0] as f32), px(origin[1] as f32)),
@@ -1211,6 +1198,7 @@ impl Renderer {
                             .iter()
                             .map(|r| (r.from..r.to, hsla(r.color).opacity(r.opacity as f32)))
                             .collect(),
+                        snap: !session.moving.contains(base),
                     });
                 }
                 Mark::Shape {
@@ -1347,6 +1335,7 @@ impl Renderer {
         session.frame_levels.clear();
         session.started = crate::asset::images().frame_start();
         let view_rect = session.region.map_or_else(|| doc_rect(doc), |(r, _)| r);
+        let zooming = session.main.as_ref().is_some_and(|m| m.zoom != view.zoom);
         // The revision's program evaluates into its state with no allocation; only the items the
         // draw list reads are written out, and (#1486) none of the image items out of view.
         let (items, valid_until, near) = {
@@ -1355,6 +1344,10 @@ impl Renderer {
                 .as_mut()
                 .ok_or_else(|| refused("bad_doc", ""))?;
             program.evaluate(t, eval::Validity::Full, state);
+            session.moving = match session.view_moving || zooming {
+                true => program.items.iter().cloned().collect(),
+                false => crate::formulas::moving(program, state),
+            };
             let near = cull(&session.cull, &mut session.out, &state.slots, view_rect);
             let (out, culled) = (&session.out, &session.culled);
             let mut items = if session.cull.is_empty() {
@@ -1470,7 +1463,8 @@ impl Renderer {
             if let Some(r) = crate::gpu::live_refusal(marks.iter().copied()) {
                 return Err(r);
             }
-            let images = (session.store.clone(), session.plant);
+            let moving = Arc::new(session.moving.clone());
+            let images = (session.store.clone(), session.plant, moving);
             pictures.push(Some(
                 self.vello_picture(&marks, frame.size, view.zoom, images)?,
             ));
@@ -1527,7 +1521,7 @@ impl Renderer {
         session.stamped.extend(changes);
         session.last_items = items;
         session.last_texts = texts;
-        deep_shell::ui::label::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
+        deep_shell::ui::label::zooming(zooming);
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
@@ -1975,6 +1969,8 @@ impl Renderer {
             layout: Kept::default(),
             last_items: Map::new(),
             last_texts: BTreeMap::new(),
+            moving: BTreeSet::new(),
+            view_moving: false,
             stamped: BTreeSet::new(),
             store: None,
             image_store: None,
@@ -2217,6 +2213,7 @@ impl Renderer {
                 let at = Instant::now();
                 marks.push((thread_cpu_ms(), service_allocations()));
                 session.region = Some((rect, false));
+                session.view_moving = phase == 1 && !crate::formulas::always_snap();
                 let mut record = record.clone();
                 record.pinned = t;
                 let k = frames.len();
