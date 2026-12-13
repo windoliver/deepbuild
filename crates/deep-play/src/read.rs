@@ -62,6 +62,12 @@ pub fn values(
 ) -> Value {
     #[cfg(not(feature = "physics"))]
     let _ = planted;
+    let frame = std::cell::OnceCell::new();
+    let shown = || {
+        frame
+            .get_or_init(|| driven_values(sched, s, s.document()?))
+            .as_ref()
+    };
     let mut read = |p: &String| {
         #[cfg(feature = "physics")]
         if planted == Some("replay_reads_world_at_parent_time") {
@@ -70,10 +76,14 @@ pub fn values(
             }
         }
         if let Some(name) = p.strip_prefix("data/") {
-            let doc = s.document()?;
-            let driven = driven_values(sched, s, doc)?;
-            let entry = driven.get("data")?.get(name)?;
+            let entry = shown()?.get("data")?.get(name)?;
             return Some(entry.get("value").unwrap_or(entry).clone());
+        }
+        if let Some(id) = p
+            .strip_prefix("assemblies/")
+            .and_then(|a| a.strip_suffix("/value"))
+        {
+            return shown()?.get("assemblies")?.get(id)?.get("value").cloned();
         }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
@@ -86,11 +96,10 @@ pub fn values(
         };
         // #2248: a readout's text as the frame shows it: its template, each slot filled from the
         // frame's document, the value a world's output writes there included.
-        let shown = || {
+        let readout = || {
             let doc = s.document()?;
             let template = doc.get("items")?.get(id)?.pointer("/params/template")?;
-            let driven = driven_values(sched, s, doc);
-            let doc = driven.as_ref().unwrap_or(doc);
+            let doc = shown().unwrap_or(doc);
             let text = deep_canvas::template::expand_in(doc, id, template.as_str()?);
             text.ok().map(Value::String)
         };
@@ -119,7 +128,7 @@ pub fn values(
             .or_else(drawn)
             .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
-            .or_else(|| (field == "params/text").then(shown).flatten())
+            .or_else(|| (field == "params/text").then(readout).flatten())
     };
     Value::Object(
         paths
