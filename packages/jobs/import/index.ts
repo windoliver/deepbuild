@@ -98,7 +98,7 @@ const GRID_OUTPUTS = ['grid', 'report'];
 const SCENE_OUTPUTS = ['mesh', 'report'];
 const MOLECULE_OUTPUTS = ['atoms', 'bonds', 'fragment', 'look', 'report'];
 const PALETTE_OUTPUTS = ['palette', 'report', 'record'];
-const SPRITES_OUTPUTS = ['frame.*', 'clips', 'ground', 'atlas', 'fragment'];
+const SPRITES_OUTPUTS = ['frame.*', 'clips', 'plays', 'slices', 'anchors', 'ground', 'atlas', 'fragment'];
 const MIDI_OUTPUTS = ['fragment', 'report'];
 const GCODE_OUTPUTS = ['table', 'fragment', 'report'];
 
@@ -204,7 +204,8 @@ const FIXTURES = [
   molecule('water.xyz'), molecule('benzene.sdf'), molecule('alanine.pdb'),
   palette('.gpl', 'four-gpl'), palette('.hex'), palette('.pal'), palette('.act'), palette('.png'),
   { name: 'four sprite', params: { from: 'palette', sprite: sha('palette/four.png') }, inputs: { file: base64('palette/four.png') }, expect: { palette: read('palette/four.palette.json'), report: read('palette/four.report.json') } },
-  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }), song,
+  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }),
+  { name: 'walk tags and slices', params: { from: 'sprites' }, inputs: { file: base64('2377/walk.aseprite') }, expect: Object.fromEntries([['clips', 'json'], ['plays', 'json'], ['slices', 'csv'], ['anchors', 'json']].map(([o, ext]) => [o, read(`2377/walk.${o}.${ext}`)])) }, song,
   toolpath('squares'), toolpath('arc'),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];

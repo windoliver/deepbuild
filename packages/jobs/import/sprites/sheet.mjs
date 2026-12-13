@@ -3,6 +3,8 @@ import { refusal } from './ase.mjs';
 
 const DIRECTIONS = new Set(['forward', 'reverse', 'pingpong', 'pingpong_reverse']);
 const isRect = (r, keys) => r && keys.every((k) => Number.isInteger(r[k]) && r[k] >= 0);
+const isBox = (r) => r && Number.isInteger(r.x) && Number.isInteger(r.y) && isRect(r, ['w', 'h']);
+const PLANT = process.env.DEEP_2377_PLANT;
 
 export function readSheet(jsonBytes, pngBytes) {
   let doc;
@@ -36,7 +38,14 @@ export function readSheet(jsonBytes, pngBytes) {
   });
   const tags = (doc?.meta?.frameTags ?? []).map((t) => {
     if (typeof t?.name !== 'string' || !Number.isInteger(t.from) || !Number.isInteger(t.to) || t.from > t.to || t.to >= frames.length) throw refusal('sprite_unreadable', `the sheet's tag ${JSON.stringify(t?.name)} doesn't name frames 0 to ${frames.length - 1}`);
-    return { name: t.name, from: t.from, to: t.to, direction: DIRECTIONS.has(t.direction) ? t.direction : 'forward', data: typeof t.data === 'string' ? t.data : '' };
+    const repeat = t.repeat === undefined ? 0 : Number(t.repeat);
+    if (!Number.isInteger(repeat) || repeat < 0 || repeat > 0xffff) throw refusal('sprite_unreadable', `the sheet's tag ${JSON.stringify(t.name)} repeats ${JSON.stringify(t.repeat)} times, not a whole number 0 to 65535`, { tag: t.name });
+    return { name: t.name, from: t.from, to: t.to, direction: DIRECTIONS.has(t.direction) ? t.direction : 'forward', repeat, data: typeof t.data === 'string' ? t.data : '' };
   });
-  return { frames, tags };
+  const slices = (PLANT === 'sheet_reads_no_slices' ? [] : doc?.meta?.slices ?? []).map((s) => {
+    const keys = Array.isArray(s?.keys) ? s.keys : [];
+    if (typeof s?.name !== 'string' || !keys.length || !keys.every((k) => Number.isInteger(k?.frame) && k.frame >= 0 && isBox(k.bounds) && (k.center === undefined || isBox(k.center)) && (k.pivot === undefined || [k.pivot.x, k.pivot.y].every(Number.isInteger)))) throw refusal('sprite_unreadable', `the sheet's slice ${JSON.stringify(s?.name)} has no keys of {frame, bounds: {x, y, w, h}} with an optional center and pivot`, { slice: s?.name });
+    return { name: s.name, keys: keys.map((k) => ({ frame: k.frame, ...k.bounds, ...(k.center && { center: k.center }), ...(k.pivot && { pivot: { x: k.pivot.x, y: k.pivot.y } }) })) };
+  });
+  return { frames, tags, slices };
 }
