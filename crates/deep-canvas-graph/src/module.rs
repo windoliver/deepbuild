@@ -3,7 +3,6 @@
 //! kept by its layout memory, one node per item, for what draws or checks its positions.
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::fields::{Closure, NOTHING};
 use deep_canvas::registry::{Cost, Dependency, Manifest, Module, Range, Registrar, Semver};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits, Fields};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -154,23 +153,7 @@ fn register(
         "path@1",
     )
     .drawn(drawn)
-    .described("nodes and edges laid out in ranks, with positions kept in layout memory between edits")
-    .closes(
-        "graph.nodes.kind",
-        Closure::closed(
-            "draw_path",
-            "a node needs a mark of its own other than its item or a junction's dot",
-            NOTHING,
-        ),
-    )
-    .closes(
-        "route.crossing",
-        Closure::closed(
-            "draw_path",
-            "two crossing wires need a mark other than a hop",
-            NOTHING,
-        ),
-    );
+    .described("nodes and edges laid out in ranks, with positions kept in layout memory between edits");
     r.registry(layouts::registry());
     for (name, since, description) in layouts::OWN {
         r.entry(
