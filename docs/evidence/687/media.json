@@ -90,6 +90,12 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "lesson-web-before-after.png",
+    "bytes": 638568,
+    "sha256": "cd89ba21d601c5870a98cf2cc41998126730f2af0240998c0d9b9adaf6d98406",
+    "commit": "9b4c386cc50647a4a8c8b54da5acb2d40e27834b"
+  },
+  {
     "name": "player-flap.png",
     "bytes": 88047,
     "sha256": "5c15a1bed85e45c0ea9362181d835e4f717e2ae8430124f3ab39fa5beebe035b",
