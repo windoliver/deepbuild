@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DOC, framesCall, framesOf as framesIn, presented, runShow, scenario, showCall, type JsonObject } from '../2386/helpers.ts';
 import { CELL, PALETTE, WALK, WALK_LEGEND, bigJob, framePng } from './fixtures.ts';
 import {
-  AC, REPO, ROWS_TOOL, TIMEOUT, answered, answerOf, canvasCore, framesOf, inconclusive, pixelsScenario, putEvidence, readsOnCore, releaseCore, rowsInput, runRows, show, toolEnv, useTemp,
+  AC, REPO, ROWS_TOOL, TIMEOUT, answered, answerOf, canvasCore, frameNames, framesOf, inconclusive, pixelsScenario, putEvidence, readsOnCore, releaseCore, rowsInput, runRows, show, toolEnv, useTemp,
 } from './helpers.ts';
 
 const temp = useTemp();
@@ -48,7 +48,7 @@ async function judged(what: string, limit: number, run: () => number): Promise<v
 function msToWrite(input: string): number {
   const r = spawnSync(process.execPath, ['--import', CLOCK, ROWS_TOOL], { cwd: dirname(ROWS_TOOL), input, encoding: 'utf8', maxBuffer: 1 << 28, env: toolEnv(), timeout: 300_000, killSignal: 'SIGKILL' });
   expect(r.status, `sprite.rows exits 0: ${(r.stderr ?? '').slice(-1500)}`).toBe(0);
-  expect(Object.keys(answerOf(r.stdout, 'the 64-frame job').outputs).length, 'the job writes 64 frames').toBe(64);
+  expect(frameNames(answerOf(r.stdout, 'the 64-frame job').outputs).length, 'the job writes 64 frames').toBe(64);
   const ms = /rows-ms ([0-9.]+)/.exec(r.stderr ?? '')?.[1];
   expect(ms, `the tool's own clock printed its time: ${(r.stderr ?? '').slice(-600)}`).toBeDefined();
   return Number(ms);

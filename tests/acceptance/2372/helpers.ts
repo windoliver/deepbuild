@@ -57,10 +57,14 @@ export function runRows(params: Json, inputs: Json = {}, plant?: JobPlant): Ran 
   return answerOf(r.stdout ?? '', what);
 }
 
+export function frameNames(outputs: Record<string, unknown>): string[] {
+  return Object.keys(outputs).filter((k) => k.startsWith('frame.')).sort();
+}
+
 export function framesOf(ran: Ran, count: number, what: string): Buffer[] {
   expect(ran.refused, `${what} isn't refused`).toBeNull();
   const names = Array.from({ length: count }, (_, k) => `frame.${k}`);
-  expect(Object.keys(ran.outputs).sort(), `${what} writes ${names.join(', ')}`).toEqual(names.sort());
+  expect(frameNames(ran.outputs), `${what} writes ${names.join(', ')}`).toEqual(names.sort());
   return names.map((n) => ran.outputs[n]!);
 }
 

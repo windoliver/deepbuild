@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, HEART, HEART_LEGEND, PALETTE } from './fixtures.ts';
-import { AC, TIMEOUT, runRows, type Json } from './helpers.ts';
+import { AC, TIMEOUT, frameNames, runRows, type Json } from './helpers.ts';
 
 const SHORT_ROW = 6;
 const UNKNOWN_AT = { row: 9, column: 5 };
@@ -35,6 +35,6 @@ describe(`${AC[2]} rows that don't fit are refused`, () => {
   it(`${AC[2]} planted pads_short_row writes frame.0 and frame.1 where the 15-character row in frame 2 must be refused with rows.width`, () => {
     const ran = runRows(SHORT, {}, 'pads_short_row');
     expect(ran.refused, 'the planted job is not refused').toBeNull();
-    expect(Object.keys(ran.outputs).sort(), 'the planted job writes both frames of the short-row fixture').toEqual(['frame.0', 'frame.1']);
+    expect(frameNames(ran.outputs), 'the planted job writes both frames of the short-row fixture').toEqual(['frame.0', 'frame.1']);
   }, TIMEOUT);
 });

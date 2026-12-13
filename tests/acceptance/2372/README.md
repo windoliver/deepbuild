@@ -1,7 +1,7 @@
 # #2372 acceptance tests: sprites written as rows
 
 Blind acceptance tests for windoliver/deepbuild#2372 ("Sprites written as rows: an agent writes a sprite as rows of
-palette keys, the job makes its frames exact, and the same rows read back"). Written at base `2a831022ca` from the issue
+palette keys, the job makes its frames exact, and the same rows read back"). Written at base `2a831022ca`, moved to main `1691b933a7`, from the issue
 (body, Scope, Fields, the six criteria, Proof, and the owner's comment that `sprite.rows` already exists at the base), its
 design sections (`node scripts/design-section.mjs --issue 2372`: Scenes, physics and the canvas core; Extension API;
 Asset job: pixel kinds; Pack: pixel@1; Check input: pixel kinds, with their as-built notes), `AGENTS.md`, the owner's
@@ -58,7 +58,7 @@ The job's tests set `DEEP_2372_PLANT` only on the child they spawn and strip eve
 ## What each test holds
 
 - **AC1**: the job (`packages/jobs/asset-tools/pixel/run-rows.mjs`, run by Node from its folder with `{params,
-  inputs}` on stdin) writes only `frame.0`, 16 × 16, each pixel its character's palette color at alpha 255, or alpha 0
+  inputs}` on stdin) writes one frame, `frame.0`, 16 × 16, each pixel its character's palette color at alpha 255, or alpha 0
   for `.`; the job's registered `pixel.grid` check (as #195's `checkFailures` runs it) passes. The Linux leg runs the
   same tool in the `deep183-linux-hub:bwrap` image (linux/amd64, Node 24) through `docker --context colima-x64`, the
   tool folder mounted read-only and no network, and compares SHA-256; with no such image or docker it is INCONCLUSIVE,
@@ -119,17 +119,22 @@ helpers fail them on main.
   *(chosen)*. `colors` may list characters with count 0 *(chosen)*. With `against` and equal frames only `count` is
   checked *(chosen)*.
 - The read's call carries no `doc` on the canvas core; through the hub `doc` is null *(the brief)*.
+- #2426 (PR #5586), on main at `1691b933a7`, makes `sprite.rows` take an optional `ground` param (default `'all'`, read by
+  `standingOf` in `pixel/common.mjs`) and write a `clip` output, the JSON `{"ground": …}`, beside `frame.0` … `frame.n`;
+  the frames are drawn as before. These tests pass no `ground` and hold only the `frame.*` outputs: the job's frame
+  count, AC2's planted twin and AC6's 64 frames count `frame.*` names, not every output *(the owner's message)*.
 - "Naming the first row that differs" is this suite's own comparison of the planted frame with the rows *(chosen)*.
 - The per-frame work budget reads "a flipbook" as its frames drawn as `image@1` items side by side, since `image@1`
   names no field that plays frames in turn *(chosen)*.
 
 ## What could not run
 
-The base run (`BASE-FAILURE.txt`): 13 failed, 4 passed of 17. The four passes are AC1's pixels, Linux bytes and cache
-hit and AC2's refusals, which the base's `sprite.rows` already meets; every read test fails on `bad_input` (no `what:
-pixels`, no read plants) and both job twins fail since the base reads no `DEEP_2372_PLANT`. Two tests failed there for
-another reason and weren't rerun after their fix, since `deep-evidence` got no build grant within the hour: AC3's hub
-test (the hub had no `deep-evidence` built, so the schema's refusal of `what: pixels` was not reached), and AC6's
-per-frame work (both pieces were then drawn in one `deep-show run` and the first paid the warm-up; each now has its
-own run). AC6's write budget read INCONCLUSIVE at load 62 with no idle core; its read budget and the release build
-were not reached. The timed verdicts are the reference Mac's in the local preflight.
+The base run at main `1691b933a7` (`BASE-FAILURE.txt`): 13 failed, 4 passed of 17. The four passes are AC1's pixels,
+Linux bytes and cache hit and AC2's refusals, which main's `sprite.rows` already meets. Every read test fails since the
+read is missing: `bad_input` on the canvas core (no `what: pixels`, no read plants), and through the hub the schema refuses
+`of`. Both job twins fail since main reads no `DEEP_2372_PLANT`. AC6's write budget read INCONCLUSIVE (thermal state
+"fair", 61 to 67 ms against 50); its read budget and the release build were not reached. AC6's per-frame work fails at
+main for a reason other than the read: in frame 0 the piece from rows makes 4674 allocations and the piece from files
+4673, with the same 17 operators, and frames 1 to 59 do no more. Whether the job's PNG bytes or the piece's id make the
+one allocation wasn't probed; the move to `1691b933a7` changes only what the `clip` output touches. The timed verdicts
+are the reference Mac's in the local preflight.
