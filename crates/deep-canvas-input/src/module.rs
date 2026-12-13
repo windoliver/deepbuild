@@ -140,6 +140,7 @@ fn register_with(r: &mut Registrar, planted: fn(&str) -> Planted) {
 }
 
 fn register_all(r: &mut Registrar, planted: fn(&str) -> Planted, fault: Fault) {
+    crate::ui::register(r);
     r.registry(kit::registry_with(planted(kit::DEVICE)));
     for (name, value) in kit::entries(planted) {
         r.entry(kit::REGISTRY, name, value, "R6");
@@ -202,6 +203,21 @@ pub fn with_test_kind(planted: &str) -> Module {
     Module {
         manifest: manifest(),
         register,
+    }
+}
+
+pub fn with_unused_kind() -> Module {
+    Module {
+        manifest: manifest(),
+        register: |r| {
+            register(r);
+            let value = kit::entry(
+                "input.unused",
+                crate::session::Behavior::Number,
+                Planted::default(),
+            );
+            r.entry(kit::REGISTRY, "input.unused", value, "R6");
+        },
     }
 }
 

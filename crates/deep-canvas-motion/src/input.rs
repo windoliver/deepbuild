@@ -161,6 +161,8 @@ impl Inputs {
             let control = &motion.controls[c];
             let option = match (control.kind, &e.value) {
                 ("toggle", Value::Bool(on)) => usize::from(*on),
+                ("toggle", Value::Number(n)) if n.as_f64() == Some(1.0) => 1,
+                ("toggle", Value::Number(n)) if n.as_f64() == Some(0.0) => 0,
                 ("stages", Value::String(stage)) => {
                     control.options.iter().position(|o| o == stage)?
                 }

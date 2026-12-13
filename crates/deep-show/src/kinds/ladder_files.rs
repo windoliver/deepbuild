@@ -336,6 +336,54 @@ const FILES: &[(&str, &[u8])] = &[
         "marks2d_06_shutter.png",
         include_bytes!("../../gallery/marks2d_06_shutter.png"),
     ),
+    (
+        "input_01_greenhouse.json",
+        include_bytes!("../../gallery/input_01_greenhouse.json"),
+    ),
+    (
+        "input_01_greenhouse.wat",
+        include_bytes!("../../gallery/input_01_greenhouse.wat"),
+    ),
+    (
+        "input_01_greenhouse.wasm",
+        include_bytes!("../../gallery/input_01_greenhouse.wasm"),
+    ),
+    (
+        "input_02_safe.json",
+        include_bytes!("../../gallery/input_02_safe.json"),
+    ),
+    (
+        "input_02_safe.wat",
+        include_bytes!("../../gallery/input_02_safe.wat"),
+    ),
+    (
+        "input_02_safe.wasm",
+        include_bytes!("../../gallery/input_02_safe.wasm"),
+    ),
+    (
+        "input_03_rover.json",
+        include_bytes!("../../gallery/input_03_rover.json"),
+    ),
+    (
+        "input_03_rover.wat",
+        include_bytes!("../../gallery/input_03_rover.wat"),
+    ),
+    (
+        "input_03_rover.wasm",
+        include_bytes!("../../gallery/input_03_rover.wasm"),
+    ),
+    (
+        "input_04_signal.json",
+        include_bytes!("../../gallery/input_04_signal.json"),
+    ),
+    (
+        "input_04_signal.wat",
+        include_bytes!("../../gallery/input_04_signal.wat"),
+    ),
+    (
+        "input_04_signal.wasm",
+        include_bytes!("../../gallery/input_04_signal.wasm"),
+    ),
 ];
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
