@@ -3520,6 +3520,8 @@ For: the house's interiors in hero films and stills, where bounce light should h
 
 **Semantics:** A set of figure parts that move together: items join by naming the assembly as their parent, and its transform composes before theirs. `value` moves it along its motion, and a take-apart moves each assembly by `apart` in `order`, timed by the follow's stagger. A repeat copies its members as derived items `<id>.<index>`, and drivers read the index as `i`.
 
+**As built (#5604):** `assemblies/<id>/value` reads the same in the app's `eval` `paths` and in the web player's `probe().values`, through the one reader both share (`deep_play::read`): the value the frame at its time moves the assembly by, its driver's or channel's, else its authored one, held to its range, as its parts ride it. The probe lists the path when a driver or a world's output writes it. A path naming no assembly reads null, as an item path that reads nothing does, so a missing assembly never reads as a real 0.
+
 **Cost:** O(members) when value changes: each member's 64 B instance record re-uploads, never a mesh
 
 **It can never:** Have two parents or a cycle; move except through value, apart or a constraint; nest more than 4 deep
