@@ -80,6 +80,10 @@ const PIXEL = {
   properties: {
     cell: { type: 'integer', enum: pixel.cells },
     palette: { oneOf: [{ type: 'string', minLength: 1 }, { type: 'array', items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, minItems: 1, maxItems: 32 }] },
+    from: { enum: ['grid', 'flat'], default: 'grid' },
+    coverage: { type: 'number', exclusiveMinimum: 0, maximum: 1, default: 0.45 },
+    outline: { type: 'integer', minimum: 0, maximum: 31 },
+    hold: { type: 'number', minimum: 0, default: 0.02 },
   },
   required: ['cell', 'palette'],
   additionalProperties: false,

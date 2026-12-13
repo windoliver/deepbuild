@@ -1,0 +1,30 @@
+Base 2a831022ca, Dec 12 11:56, macOS arm64, load about 137: run under a test grant, after scripts/lease npm ci,
+scripts/lease npm run build --workspaces and CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build -p
+deep-hook in this worktree's own target/.
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 45 -- npx vitest run --root tests/acceptance/2423/flat --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+      Tests  13 failed (13)
+   Duration  105.08s
+
+Each fails because the feature is missing:
+
+- The six tests that ask from: flat or from: grid (AC1, AC2, AC3, AC4, AC5 twice, AC7) start a real hub, install
+  meshgen and asset-tools, and their drawing job is refused at its params, before any call:
+    {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /pixel/from unlisted_field"}
+  (AC4's also names /pixel/outline unlisted_field). AC3's lightness check passed first: in the pinned OKLab the eye is
+  0.758 from the skin and the speck 0.111.
+- AC5's first test asks the same recorded flat result twice. Asked with no from, as #2373 asks it, the base refuses it
+  as the test requires, and every check of that half passes:
+    the flat result asked with no from, as #2373 asks it: refused: pixel.no_grid: frame.0 doesn't hold the asked 64 × 64
+    grid of 16 × 16 px blocks: its support is 0.545, under 0.8, since only 3520 of the 6464 places where neighbouring
+    pixels map to different colors lie within a quarter of a block of a grid line
+  So a drawing job in this world gets past the runner's first plan-window reading and reaches the tool. Asked with
+  from: grid, the params refusal above fails the test: no pixel.no_grid, no frame, no support.
+- AC5's 200 px source is refused at its params, not with pixel.source_small, so that test fails at its assertion.
+- The six planted tests (reduce_cell_mean, reduce_cell_center, lone_changes_every_one, outline_across_corners,
+  grid_refusal_kept_as_flat, reduce_without_floor) can't start a hub:
+    Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=<plant>: packages/hub/dist/plant.js:187
+    Error: DEEP_HUB_PLANT=<plant> names no planted program
+- AC7 fails before it writes any picture, since its flat drawing is refused at its params; docs/evidence/2423/ wasn't
+  written.
