@@ -134,7 +134,7 @@ fn picture_of(bytes: &[u8]) -> Result<Picture, (&'static str, String)> {
 }
 
 fn strip(width: usize, height: usize) -> (usize, usize) {
-    if width % height == 0 {
+    if width.is_multiple_of(height) {
         (width / height, height)
     } else {
         (1, width)
@@ -295,8 +295,8 @@ fn changed(a: &Frame, b: &Frame, opaque_only: bool) -> Value {
 fn legend(colors: usize) -> Value {
     let mut out = Map::new();
     out.insert((CLEAR as char).to_string(), json!("none"));
-    for i in 0..colors {
-        out.insert((KEYS[i] as char).to_string(), json!(i));
+    for (i, key) in KEYS.iter().enumerate().take(colors) {
+        out.insert((*key as char).to_string(), json!(i));
     }
     Value::Object(out)
 }
