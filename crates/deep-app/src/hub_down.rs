@@ -286,7 +286,26 @@ fn update() {
     }
 }
 
-pub fn press_update() {
+fn drawn_again_after(work: fn(), cx: &mut App) {
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ended = done.clone();
+    std::thread::spawn(move || {
+        work();
+        ended.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    cx.spawn(async move |cx| {
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+        }
+        cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+    cx.refresh_windows();
+}
+
+fn press_update(cx: &mut App) {
     let Ok(mut state) = STATE.lock() else { return };
     if state.updating {
         return;
@@ -294,7 +313,7 @@ pub fn press_update() {
     state.updating = true;
     state.updated = Some(copy::text("hub_down.updating").to_owned());
     drop(state);
-    std::thread::spawn(update);
+    drawn_again_after(update, cx);
 }
 
 pub fn press(cx: &mut App) {
@@ -306,7 +325,7 @@ pub fn press(cx: &mut App) {
     if let Ok(mut state) = STATE.lock() {
         state.note = None;
     }
-    std::thread::spawn(restart);
+    drawn_again_after(restart, cx);
 }
 
 pub fn place(
@@ -384,10 +403,68 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
                 copy::text("hub_down.update"),
                 chrome,
             )
-            .on_click(|_, _, _| press_update())
+            .on_click(|_, _, cx| press_update(cx))
         }))
         .children((older != Some(Older::App) && !updating).then(|| {
             control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))
         }))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    use deep_shell::ui::{div, Context, IntoElement, Render, TestAppContext, Window};
+
+    use super::drawn_again_after;
+
+    static DRAWS: AtomicUsize = AtomicUsize::new(0);
+    static LET_GO: AtomicBool = AtomicBool::new(false);
+
+    struct Counted;
+
+    impl Render for Counted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            DRAWS.fetch_add(1, Ordering::SeqCst);
+            div()
+        }
+    }
+
+    fn held() {
+        while !LET_GO.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn draws_past(cx: &mut TestAppContext, seen: usize) -> usize {
+        let by = Instant::now() + Duration::from_secs(10);
+        loop {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            cx.run_until_parked();
+            let now = DRAWS.load(Ordering::SeqCst);
+            if now > seen || Instant::now() > by {
+                return now;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn the_window_is_drawn_again_when_the_update_or_restart_starts_and_when_it_ends() {
+        let cx = &mut TestAppContext::single();
+        cx.add_window(|_, _| Counted);
+        cx.run_until_parked();
+        let shown = DRAWS.load(Ordering::SeqCst);
+        cx.update(|cx| drawn_again_after(held, cx));
+        let started = draws_past(cx, shown);
+        assert!(
+            started > shown,
+            "pressing didn't draw the window again: {shown} draws before, {started} after"
+        );
+        LET_GO.store(true, Ordering::SeqCst);
+        let ended = draws_past(cx, started);
+        assert!(ended > started, "the work ended and the window wasn't drawn again: {started} draws before, {ended} after");
+    }
 }
