@@ -9373,6 +9373,8 @@ For: an atlas packed from loose sprites, the transition tiles between terrains, 
 
 **As built (#2385, #5486):** For a pair `[a, b]`, `sides` writes 16 tiles of terrain `a` and `corners_and_sides` writes 47. Both full masks draw `a` in the center and `b` along all four sides. A corner beside a side of `b` keeps label `a`, so mask 255 has labels `[b, a, b, a, b, a, b, a]`. With `precedence: [b, a]` the square recipe can use that tile for an isolated cell of `a` and the base tile of `b` for its neighbors. `tiles.transitions.edges` reads a square tile's labels against the class nearest its pixel an eighth of the way in from each side's midpoint, and from each corner whose two sides are labelled the tile's terrain.
 
+**As built (#5579):** An `item`'s glint sweeps its columns out and back once a loop and starts ⌊(frames + 3) ÷ 8⌋ frames past the sweep's end, where its columns are shortest, so the wrap from the last frame to the first changes about as many pixels as most neighbours do. An `item` whose drawn loop would still fail `sprite.frames`' loop reading, its wrap outside half to twice the median change between neighbours or its second half repeating its first, is refused, not drawn. Its planted program is read from `DEEP_5579_PLANT` (`glint_merge_base`, the glint starting at the sweep's end).
+
 **Cost:** O(pixels) once: 200 tiles of 16 px under a second (estimate); nothing per frame. Budget class: export, for the job.
 
 **It can never:** Run in the canvas core or per frame; call a provider or spend; read the clock; resample a pixel between colors
