@@ -1,0 +1,16 @@
+{
+  "id": "operator-inlined-cap",
+  "command": [
+    "node",
+    "benchmarks/operator-inlined-cap.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "compile_ms": 50
+  },
+  "initialReason": "Issue #264 first measurement (#264.9bab2e59): the merge base counts no step function's steps against a cap of their own and has no reading of a material's compile through to the device's pipeline. One deep-gpu process checks a material operator of the inlined cap's steps (a 127-step step function called as often as fits, and steps of its own) off the UI thread after a warm-up check, its constants salted so no shader cache answers, and the reading is check_operator's timing.compile_ms: the core's WGSL, naga's validation and Metal backend, and the Metal compiler's pipeline, against 50 ms; the inlined cap stays 2,048 only under it. First readings, on a Mac17,10 (M5 Max, 64 GB) on mains at load 27 on 18 cores, five runs after a warm-up each: 2,048 steps in 65 to 100 ms, 1,024 in 44 to 48 ms, 512 in 32 to 34 ms; loaded, so they decide nothing and the cap stays 2,048 until the release preflight reads it. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#264.9bab2e59"
+  ]
+}

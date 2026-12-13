@@ -1,0 +1,16 @@
+{
+  "id": "headless-export-1080p30",
+  "command": [
+    "node",
+    "benchmarks/headless-export.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "export_1080p30_seconds": 120
+  },
+  "initialReason": "Issue #230 first measurement (#230.3434e1a6): the merge base has no H.264 encoder off macOS, so it has no reading. The reading is a 12 s 1920 × 1080 film at 30 fps (a bar crossing the frame, a stereo tone) exported as H.264 with AAC in the headless Linux image for this machine's runtime, the container held to 4 CPUs and 8 GB: the receipt's timing.wall, from the command to the file, against the issue's 120 s on a 4-vCPU, 8 GB x86_64 runner. A reading off such a runner, or under emulation, is INCONCLUSIVE.",
+  "criteria": [
+    "#230.3434e1a6"
+  ]
+}

@@ -58,6 +58,12 @@ libc = "0.2"
 rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 rav1e = { version = "0.8.1", default-features = false }
 
+# Issue #230: H.264 off macOS through Cisco's OpenH264 library, loaded at run time from the file its ask
+# fetched (bzip2 as Cisco ships it), so no H.264 encoder is built into a binary.
+[target.'cfg(target_os = "linux")'.dependencies]
+openh264 = { version = "0.9.10", default-features = false, features = ["libloading"] }
+bzip2 = "0.6.1"
+
 [dev-dependencies]
 rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 rav1e = { version = "0.8.1", default-features = false }
