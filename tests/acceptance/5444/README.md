@@ -12,7 +12,15 @@ criterion's text, white space collapsed, as `scripts/proof-change.mjs` reads it;
 |---|---|---|---|---|
 | AC1 | `#5444.f74ba2f7` | `help-topic.test.ts` | `deep help inbox` against `deep inbox --help`; the same for `status` | fails: `deep help <command>` prints the global help, not the command's usage |
 | AC2 | `#5444.9ad83b80` | `help-typo.test.ts` | `deep help sttaus` | fails: exits 0 and prints the global help, which names `deep status` many times |
-| AC3 | `#5444.728bd7bc` | `help-setup.test.ts` | `deep help setup` and `deep setup --help` create nothing and exit 0 | passes: existing behaviour kept |
+| AC3 | `#5444.728bd7bc` | `help-setup.test.ts` | `deep help setup` and `deep setup --help` create nothing and exit 0 | passes: existing behaviour kept; the planted twin below fails it |
+
+## The plant
+
+AC3's tests pass at the base, so `twins.json` names one planted wrong program for `#5444.728bd7bc`:
+`twins/help-runs-setup/lines.json` rewrites the CLI's dispatch (`if (help) {` and the `printHelp();` after it in
+`packages/cli/src/main.ts`) so that a help request whose arguments hold `setup` runs `deep setup` instead. On it both
+`help-setup` tests fail at their assertions: setup writes under `~/.deepbuild` and calls the refusing installer stand-in,
+so the home is not empty, a stand-in was called, and the exit is not 0.
 
 AC3's other parts are already held and not repeated here: bare `deep help` and `deep -h` printing what `deep --help`
 prints is `tests/acceptance/1359/help-words.test.ts` (`#1359.16cd308c`); help acting on nothing for every listed command

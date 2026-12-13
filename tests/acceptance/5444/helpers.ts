@@ -76,18 +76,17 @@ export interface Ran { code: number | null; signal: NodeJS.Signals | null; stdou
 
 export function deep(h: Home, args: readonly string[], timeoutMs = 60 * SECOND): Promise<Ran> {
   return new Promise((resolve) => {
-    const child = spawn(NODE, [CLI, ...args], { cwd: h.work, env: childEnv(h), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+    const child = spawn(NODE, [CLI, ...args], { cwd: h.work, env: childEnv(h), stdio: ['pipe', 'pipe', 'pipe'], detached: true, timeout: timeoutMs, killSignal: 'SIGKILL' });
     let stdout = '';
     let stderr = '';
-    let timedOut = false;
     child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try { process.kill(-child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
-    }, timeoutMs);
     child.on('error', (error) => { stderr += `\n[spawn failed: ${error.message}]`; });
-    child.on('close', (code, signal) => { clearTimeout(timer); resolve({ code, signal, stdout, stderr, timedOut }); });
+    child.on('close', (code, signal) => {
+      const timedOut = signal === 'SIGKILL';
+      if (timedOut) try { process.kill(-child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+      resolve({ code, signal, stdout, stderr, timedOut });
+    });
     child.stdin.on('error', () => undefined);
     child.stdin.end('');
   });
