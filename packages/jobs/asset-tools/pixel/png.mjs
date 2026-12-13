@@ -81,6 +81,7 @@ function deflated(raw) {
       const most = Math.min(258, raw.length - i);
       let j = head[hash(i)];
       for (let tries = 0; j >= 0 && j < i && i - j <= WINDOW && tries < DEPTH; tries++, j = prev[j & (WINDOW - 1)]) {
+        if (raw[j + best] !== raw[i + best]) continue;
         let n = 0;
         while (n < most && raw[j + n] === raw[i + n]) n++;
         if (n > best) {
@@ -126,7 +127,7 @@ function deflated(raw) {
 export function encodeRgba(width, height, data) {
   const stride = width * 4;
   const raw = Buffer.alloc(height * (stride + 1));
-  for (let y = 0; y < height; y++) Buffer.from(data.buffer, data.byteOffset + y * stride, stride).copy(raw, y * (stride + 1) + 1);
+  for (let y = 0; y < height; y++) raw.set(data.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
