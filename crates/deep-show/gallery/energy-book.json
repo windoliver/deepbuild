@@ -285,14 +285,14 @@
     "p_magn": {"target":"items/glow_magn/params/power","expr":"0.7*max(s, v)","vars":{"s":"data/s_magn","v":"controls/t_magn/value"}},
     "flap_lift": {"target":"assemblies/flap/value","expr":"178*max(s, v)","vars":{"s":"data/s_flap","v":"controls/t_flap/value"},"range":[0,178]},
     "progress": {"target":"data/progress","expr":"max(v,max(a,d))","vars":{"v":"controls/t_grav/value","d":"controls/drop/value","a":"data/fall"},"range":[0,1]},
-    "distance": {"target":"data/distance","expr":"min(1,p*p/0.5184)","vars":{"p":"data/progress","e":"data/initial"},"range":[0,1]},
-    "height": {"target":"items/fbook/at/pos/1","expr":"max(0.034,0.087-0.053*y)","vars":{"y":"data/distance"},"range":[0.034,0.087]},
-    "slide": {"target":"items/fbook/at/pos/2","expr":"min(0.022,-0.005+0.027*min(1,3*p))","vars":{"p":"data/progress","e":"data/initial"},"range":[-0.005,0.022]},
-    "rock": {"target":"items/fbook/at/rot/0","expr":"32*max(0,1-abs(p-0.36)/0.36)","vars":{"p":"data/progress","e":"data/initial"},"range":[0,32]},
-    "potential": {"target":"data/potential","expr":"e*(1-y)","vars":{"y":"data/distance","e":"data/initial"},"range":[0,14.7]},
-    "heat": {"target":"data/heat","expr":"e*min(1,max(0,(p-0.72)/0.28))","vars":{"p":"data/progress","e":"data/initial"},"range":[0,14.7]},
-    "moving": {"target":"data/moving","expr":"max(0,e-u-h)","vars":{"u":"data/potential","h":"data/heat","e":"data/initial"},"range":[0,14.7]},
-    "initial": {"target":"data/initial","expr":"m*(g*10)*(h*10)/100","vars":{"m":"data/mass","g":"data/gravity","h":"data/rise"},"range":[0,14.7]}
+    "distance": {"target":"data/distance","expr":"clamp(min(1,p*p/0.5184),0,1)","vars":{"p":"data/progress","e":"data/initial"},"range":[0,1]},
+    "height": {"target":"items/fbook/at/pos/1","expr":"clamp(max(0.034,0.087-0.053*y),0.034,0.087)","vars":{"y":"data/distance"},"range":[0.034,0.087]},
+    "slide": {"target":"items/fbook/at/pos/2","expr":"clamp(min(0.022,-0.005+0.027*min(1,3*p)),-0.005,0.022)","vars":{"p":"data/progress","e":"data/initial"},"range":[-0.005,0.022]},
+    "rock": {"target":"items/fbook/at/rot/0","expr":"clamp(32*max(0,1-abs(p-0.36)/0.36),0,32)","vars":{"p":"data/progress","e":"data/initial"},"range":[0,32]},
+    "potential": {"target":"data/potential","expr":"clamp(e*(1-y),0,14.7)","vars":{"y":"data/distance","e":"data/initial"},"range":[0,14.7]},
+    "heat": {"target":"data/heat","expr":"clamp(e*min(1,max(0,(p-0.72)/0.28)),0,14.7)","vars":{"p":"data/progress","e":"data/initial"},"range":[0,14.7]},
+    "moving": {"target":"data/moving","expr":"clamp(max(0,e-u-h),0,14.7)","vars":{"u":"data/potential","h":"data/heat","e":"data/initial"},"range":[0,14.7]},
+    "initial": {"target":"data/initial","expr":"clamp(m*g*h,0,14.7)","vars":{"m":"data/mass","g":"data/gravity","h":"data/rise"},"range":[0,14.7]}
   },
   "channels": {
     "c_hinge": {"type":"f32","target":"assemblies/hinge/value","keys":{"k0":{"t":"0s","value":-179,"interp":{"ease":{"name":"in_out_sine"}}},"k1":{"t":"0.18s","value":-179,"interp":{"ease":{"name":"in_out_sine"}}},"k2":{"t":"2.08s","value":0},"back":{"t":"26.02s","value":0,"interp":{"ease":{"name":"in_out_sine"}}},"end":{"t":"27.9s","value":-179}}},
