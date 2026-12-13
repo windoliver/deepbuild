@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/run-procedural.mjs": [
+    {
+      "find": ["  const most = framesHeld(kind, c, mask);"],
+      "wrong": ["  const most = kind === 'item' ? Math.min(8, framesHeld(kind, c, mask)) : framesHeld(kind, c, mask);"]
+    }
+  ]
+}
