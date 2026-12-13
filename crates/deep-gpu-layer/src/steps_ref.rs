@@ -657,7 +657,7 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
         g.step("r", def.name, json!({"count": 8, "index": "k", "accumulate": {"s": {"type": t.wgsl(), "init": x}}, "body": body}));
         "r.s".to_string()
     } else {
-        for port in def.ports {
+        for port in def.ports.iter().filter(|p| **p != "layer") {
             let a = match *port {
                 "tex" => g.texture(plan.tex),
                 "buf" if plan.buf_out => "out".into(),

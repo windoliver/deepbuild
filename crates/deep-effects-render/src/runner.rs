@@ -164,10 +164,12 @@ impl Runner {
             };
             wgpu::BindingType::Texture {
                 sample_type,
-                view_dimension: if matches!(ty, Ty::Tex3(_)) {
-                    wgpu::TextureViewDimension::D3
-                } else {
-                    wgpu::TextureViewDimension::D2
+                view_dimension: match (ty, &c.op.inputs[name].from) {
+                    (Ty::Tex3(_), _) => wgpu::TextureViewDimension::D3,
+                    (_, deep_canvas_effects::graph::From::Layers(_)) => {
+                        wgpu::TextureViewDimension::D2Array
+                    }
+                    _ => wgpu::TextureViewDimension::D2,
                 },
                 multisampled: false,
             }
