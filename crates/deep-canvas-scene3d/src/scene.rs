@@ -175,6 +175,7 @@ pub struct SolidOp {
     /// The document's seed, which with the solid's ID keys its `seed@1`.
     pub doc_seed: u64,
     pub lobe_inputs: bool,
+    pub wide_fetches: bool,
 }
 
 /// An object's outline: its silhouette drawn `width` device px wide in `color`, which a status
@@ -615,57 +616,6 @@ pub struct Cascades {
     pub fade: bool,
 }
 
-impl Default for Cascades {
-    fn default() -> Self {
-        Cascades {
-            count: 3,
-            split: 0.5,
-            far: None,
-            fade: true,
-        }
-    }
-}
-
-/// A sun's `cascades`, `split`, `shadow_far` and `fade`; more than four cascades is refused.
-fn cascades(params: &Value, path: &str) -> Result<Cascades, Refused> {
-    let mut c = Cascades::default();
-    if let Some(v) = params.get("cascades") {
-        c.count = v
-            .as_u64()
-            .filter(|n| (1..=4).contains(n))
-            .ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/cascades"),
-            })? as u32;
-    }
-    if let Some(v) = params.get("split") {
-        c.split = num(Some(v))
-            .filter(|s| (0.0..=1.0).contains(s))
-            .ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/split"),
-            })?;
-    }
-    match params.get("shadow_far") {
-        None => {}
-        Some(Value::String(s)) if s == "auto" => {}
-        Some(v) => {
-            // #1381: 0 sets the cascades to zero range, so past them the horizon alone shades.
-            c.far = Some(num(Some(v)).filter(|f| *f >= 0.0).ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/shadow_far"),
-            })?)
-        }
-    }
-    if let Some(v) = params.get("fade") {
-        c.fade = v.as_bool().ok_or_else(|| Refused {
-            code: "out_of_range",
-            path: format!("{path}/fade"),
-        })?;
-    }
-    Ok(c)
-}
-
 /// An item of a kind another canvas module draws (particles@1 among them), as evaluated at t:
 /// its params and its world position.
 #[derive(Clone, Debug, PartialEq)]
@@ -697,6 +647,12 @@ pub struct MotionSolid {
     /// Its pre-skins at both times, vertex for vertex with its mesh at t; `None` reads its mesh at
     /// t at both times (a rigid item, or one whose topology changed inside the shutter).
     pub meshes: Option<(Arc<crate::geom::Mesh>, Arc<crate::geom::Mesh>)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OpArray {
+    pub words: Arc<Vec<u32>>,
+    pub ranges: Vec<[u32; 2]>,
 }
 
 /// A document at t, as the GPU layer draws it.
@@ -732,6 +688,7 @@ pub struct Scene {
     /// The texels of every map the solids sample, by the map's key, as the host had the decode
     /// worker make them (#423); a map whose texels aren't here draws without it.
     pub texels: BTreeMap<String, Arc<crate::light::Texels>>,
+    pub op_arrays: BTreeMap<String, OpArray>,
     /// The frame's sub-pixel offset, px right and down (#423: Look: samples).
     pub jitter: [f64; 2],
     /// The light cut to draw in place of the policy's at this view: only #425's planted session
@@ -1448,9 +1405,11 @@ pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 mod air;
+mod cascades;
 mod chunked;
 mod probes;
 mod puff;
+use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
@@ -2709,6 +2668,7 @@ fn evaluate_one(
         velocity: None,
         readouts,
         texels: BTreeMap::new(),
+        op_arrays: BTreeMap::new(),
         jitter: [0.0; 2],
         cutaway: None,
         crop: None,

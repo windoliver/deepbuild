@@ -5,18 +5,18 @@
 //! decoder's own 8-bit Y plane (and alpha plane) unconverted, or straight BGRA through the file's
 //! own tags. Samples are read where they lie, never the whole file.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, Write};
 use std::path::Path;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::pipe::Pipe;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::track_color;
 use crate::{backed, codec, mp4, over_caps, points_at, refused, Caps, Format, Job, Planted};
 
@@ -99,13 +99,13 @@ fn streamed<R: BufRead, W: Write>(
     let mut out = Out {
         pipe,
         head: Some((head, sound)),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         bgra,
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         matrix: String::new(),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         range: String::new(),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         blocked: Duration::ZERO,
     };
     match movie.tracks.iter().find(|t| t.kind == mp4::Kind::Video) {
@@ -180,15 +180,15 @@ fn read_at(file: &File, s: &mp4::Sample) -> std::io::Result<Vec<u8>> {
 struct Out<'p, R, W> {
     pipe: &'p mut Pipe<R, W>,
     head: Option<(Value, Vec<u8>)>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     bgra: bool,
     /// The file's tagged (or assumed) matrix and range, for BGRA.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     matrix: String,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     range: String,
     /// The time spent handing the head and frames to the pipe: a slow reader's, not decoding.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     blocked: Duration,
 }
 
@@ -206,7 +206,7 @@ impl<R: BufRead, W: Write> Out<'_, R, W> {
     }
 
     /// Frame k's bytes; false once the parent has gone.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn frame(&mut self, k: usize, bytes: &[u8], range: &str) -> bool {
         let handing = Instant::now();
         let sent = self.start(Some(range))
@@ -223,18 +223,14 @@ impl<R: BufRead, W: Write> Out<'_, R, W> {
     }
 }
 
-/// The video track's description in the head, then its frames (those in `range` when given) in
-/// presentation order.
-#[cfg(target_os = "macos")]
-fn video<R: BufRead, W: Write>(
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn wanted<R: BufRead, W: Write>(
     t: &mp4::Track,
     movie: u32,
-    file: &File,
     planted: &Planted,
     range: Option<(usize, usize)>,
     out: &mut Out<R, W>,
-) {
-    use crate::apple::{Decoder, Image};
+) -> (Vec<Option<usize>>, std::ops::Range<usize>, usize, usize) {
     let shown = t.presented(movie, true);
     let (w, h) = (t.entry.width as usize, t.entry.height as usize);
     let alpha = &t.entry.fourcc == b"ap4h";
@@ -279,6 +275,23 @@ fn video<R: BufRead, W: Write>(
         (Some(lo), Some(hi)) => (0..=lo).rev().find(|i| t.samples[*i].key).unwrap_or(0)..hi + 1,
         _ => 0..0,
     };
+    (order, feed, from, to)
+}
+
+/// The video track's description in the head, then its frames (those in `range` when given) in
+/// presentation order.
+#[cfg(target_os = "macos")]
+fn video<R: BufRead, W: Write>(
+    t: &mp4::Track,
+    movie: u32,
+    file: &File,
+    planted: &Planted,
+    range: Option<(usize, usize)>,
+    out: &mut Out<R, W>,
+) {
+    use crate::apple::{Decoder, Image};
+    let (w, h) = (t.entry.width as usize, t.entry.height as usize);
+    let (order, feed, from, to) = wanted(t, movie, planted, range, out);
     // The frame a failure at sample i names: its own, else the next to send.
     let frame_of = |i: usize, next: usize| order.get(i).copied().flatten().unwrap_or(next);
     let size = (w as u16, h as u16);
@@ -350,7 +363,80 @@ fn video<R: BufRead, W: Write>(
     );
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+fn video<R: BufRead, W: Write>(
+    t: &mp4::Track,
+    movie: u32,
+    file: &File,
+    planted: &Planted,
+    range: Option<(usize, usize)>,
+    out: &mut Out<R, W>,
+) {
+    if !matches!(&t.entry.fourcc, b"avc1" | b"avc3") {
+        let why = format!("no {} decoder on this platform", codec(&t.entry.fourcc));
+        return out.fail(0, &why);
+    }
+    let (w, h) = (t.entry.width as usize, t.entry.height as usize);
+    let (order, feed, from, to) = wanted(t, movie, planted, range, out);
+    let started = Instant::now();
+    let mut samples = Vec::with_capacity(feed.len());
+    for i in feed {
+        match read_at(file, &t.samples[i]) {
+            Ok(bytes) => samples.push((i, bytes)),
+            Err(e) => {
+                return out.fail(
+                    order[i].unwrap_or(from),
+                    &format!("sample {i} can't be read: {e}"),
+                )
+            }
+        }
+    }
+    let mut pictures = match crate::linux::Pictures::open(t, &samples) {
+        Ok(p) if p.size == (w, h) => p,
+        Ok(p) => {
+            return out.fail(
+                from,
+                &format!("the decoder gave {:?}, not {w} × {h}", p.size),
+            )
+        }
+        Err(e) => return out.fail(from, &e),
+    };
+    let mut fed: Vec<usize> = samples.iter().map(|(i, _)| *i).collect();
+    fed.sort_by_key(|i| t.samples[*i].cts);
+    let mut waiting = BTreeMap::new();
+    let mut next = from;
+    for i in fed {
+        match pictures.next() {
+            Ok(planes) => {
+                if let Some(k) = order[i] {
+                    waiting.insert(k, planes);
+                }
+            }
+            Err(e) => return out.fail(order[i].unwrap_or(next), &e),
+        }
+        while let Some(planes) = waiting.remove(&next) {
+            let bytes = match out.bgra {
+                true => crate::color::i420_to_bgra(&planes, w, h, &out.matrix, &out.range),
+                false => planes[..w * h].to_vec(),
+            };
+            if !out.frame(next, &bytes, pictures.range) {
+                return;
+            }
+            next += 1;
+        }
+    }
+    if next < to {
+        return out.fail(next, "it didn't decode");
+    }
+    let seconds = started.elapsed().saturating_sub(out.blocked).as_secs_f64();
+    out.start(None);
+    (out.pipe).reply(
+        &json!({"frames": to - from, "decode_seconds": seconds}),
+        None,
+    );
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn video<R: BufRead, W: Write>(
     _: &mp4::Track,
     _: u32,

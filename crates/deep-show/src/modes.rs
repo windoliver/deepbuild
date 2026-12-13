@@ -96,7 +96,7 @@ pub fn owner(mode: &str) -> Option<&'static str> {
 }
 
 /// An item's evaluated 2D box `[x, y, w, h]` in its own space, from its lowered params.
-fn local_box(fields: &Value) -> Option<[f64; 4]> {
+pub(crate) fn local_box(fields: &Value) -> Option<[f64; 4]> {
     let params = fields.get("params")?;
     let n = |v: &Value| v.as_f64();
     if let Some(Value::Array(b)) = params.get("box") {
@@ -112,7 +112,7 @@ fn local_box(fields: &Value) -> Option<[f64; 4]> {
 }
 
 /// The box's corners under the world transform: scaled, turned about z, moved; their bounds.
-fn world_bounds(b: [f64; 4], t: &Transform) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn world_bounds(b: [f64; 4], t: &Transform) -> ([f64; 3], [f64; 3]) {
     let a = deep_canvas::ops::rad(t.rot[2]);
     let (cos, sin) = if t.rot[2] == 0.0 {
         (1.0, 0.0)

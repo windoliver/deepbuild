@@ -1,0 +1,16 @@
+{
+  "id": "sheets-919",
+  "command": [
+    "node",
+    "tests/acceptance/919/budget-run.mjs",
+    "sheets"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 2000
+  },
+  "initialReason": "Issue #919 first measurement (#919.f956c323): the merge base has no sheet export. One deep-show run exporting twelve 1 s effects at 30 fps, each to its own sprite sheet in 96 x 96 cells; the issue caps the twelve together at 2 s on a reference Mac.",
+  "criteria": [
+    "#919.f956c323"
+  ]
+}

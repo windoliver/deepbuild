@@ -100,10 +100,7 @@ it('answers a web fetch of a recorded page whatever the agent asks of it', async
 });
 
 it("tunnels only to the agent's model endpoint", async () => {
-  // Failed on a tunnel that connected to whatever host the CONNECT named, and on one that let through the model's port
-  // at another host. Both servers listen on 127.0.0.1, the one loopback address every machine has (macOS has no
-  // 127.0.0.2 unless aliased, #5552), so the other endpoint differs from the model's by port; the other host is
-  // asked for at the model's port, where nothing listens.
+  // Failed on a tunnel to whatever host the CONNECT named, and on one that let the model's port through at another host.
   const listen = async (name: string) => {
     const server = http.createServer((_req, res) => res.end(`answered by ${name}`));
     await new Promise<void>((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });

@@ -106,7 +106,9 @@ pub fn check(graph: &Value, reads: &[String]) -> Result<Pass, Vec<Issue>> {
             From::Texture3d { .. }
             | From::Storage { .. }
             | From::Column { .. }
-            | From::Attribute { .. } => issues.push(Issue::at_path(
+            | From::Attribute { .. }
+            | From::Array { .. }
+            | From::Layers(_) => issues.push(Issue::at_path(
                 "operator_kind_rule",
                 &format!("inputs/{name}"),
                 format!("{name} reads data a transition's pass can't"),

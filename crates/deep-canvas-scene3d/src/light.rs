@@ -276,9 +276,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
                 .and_then(|o| o.item["params"]["inputs"].as_object());
         let lobes = s.op.as_ref().is_some_and(|o| o.lobe_inputs);
         for (name, i) in inputs.into_iter().flatten() {
-            if let Some(sha) = i["from"]["texture"].as_str() {
-                operator_use(&mut out, &sha.to_ascii_lowercase(), name, lobes);
-            }
+            operator_use(&mut out, &i["from"]["texture"], name, lobes);
         }
         let Some(m) = &s.maps else { continue };
         for (field, slot) in m.slots() {

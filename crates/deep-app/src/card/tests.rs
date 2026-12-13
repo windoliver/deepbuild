@@ -159,3 +159,11 @@ fn a_card_the_commands_covered_arms_only_after_its_interval_runs_anew() {
         "in a slot of {visible:?}"
     );
 }
+
+#[test]
+fn a_hub_that_closes_the_connection_mid_answer_reads_as_unreachable() {
+    let said = super::refusal::why(&crate::hub::HubError::Protocol(
+        "the hub closed the connection".to_owned(),
+    ));
+    assert_eq!(said, crate::copy::text("card.not_sent"));
+}

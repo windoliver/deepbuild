@@ -1058,14 +1058,12 @@ impl Card {
                     .enumerate()
                     .map(|(index, row)| self.row(index, row, chrome, cx))
                     .collect();
-                drawn.extend(self.failed.clone().map(|line| {
-                    crate::views::observed("card-failed")
-                        .role(Role::Label)
-                        .aria_label(line.clone())
-                        .typed(sizes().small)
-                        .child(line)
-                        .into_any_element()
-                }));
+                drawn.extend(
+                    self.failed
+                        .as_deref()
+                        .map(|failed| refusal::drawn(failed, chrome))
+                        .unwrap_or_default(),
+                );
                 drawn
             }
             None => vec![
@@ -1355,3 +1353,7 @@ pub const SIZE: [i64; 2] = question::CARD_SIZE;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/acceptance/5447/card.rs"]
+mod acceptance_5447;

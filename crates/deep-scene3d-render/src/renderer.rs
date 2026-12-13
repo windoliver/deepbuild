@@ -37,6 +37,7 @@ pub struct Renderer {
     /// The material operators that change nothing their parts shade with, by key: their parts
     /// draw as their materials' own (#485).
     pub(super) plain_ops: BTreeSet<u64>,
+    pub(super) op_arrays: BTreeMap<String, deep_canvas_scene3d::scene::OpArray>,
     /// The lights this frame's policy shades and the DFG table, for the solids' shading (#421).
     pub(super) lights_buffer: wgpu::Buffer,
     pub(super) lights_bind: wgpu::BindGroup,
