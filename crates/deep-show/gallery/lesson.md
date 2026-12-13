@@ -2,6 +2,13 @@
 
 A lesson is one document: 3D props built from builders, 2D text and cards over them, a look, timing, camera shots and controls. Build it from these parts, by hand, and present it with deep_show; every refusal names a path and its fix.
 
+## First pictures
+
+Before detailing the props, send the cover, both pages, the tallest prop and one label together. Ask for pictures of the actual opening frame, the middle of the turn and the settled spread. Check for a closed cover, a clear path over the spine and enough space to read the label. Keep these views for comparison when adding the other parts.
+
+- For a flat open book with the front board at negative X, the spine along Z and Y up, put the hinge on the upper edge of the page block. With axis `[0,0,1]` and range `[-180,0]`, start near −180° and end at 0°. At −90° the board should stand above the spine. A 150° start leaves a 30° gap and the positive turn takes the board through the desk.
+- Give the front board, left page, its printed inset and the flap hinge the same turning parent. Parent the flap and its lettering to the flap hinge. Keep the right page fixed. Check that nothing sticks through the cover at frame zero, including the tallest jar and any cards. A pop-up that rises from below the page needs enough travel to hide its highest point.
+
 ## Props
 
 - Build each prop from a builder, never from boxes standing in for it: `lathe@1` for a jar, mug, battery or balloon (an `outline` of `[radius, height]` points), `tube@1` for a frame, a handle or a string (`path`, `radius`), `coil@1` for a spring, `slab@1` for a shelf, a page or a card, `extrude@1` for a profile.
@@ -41,6 +48,8 @@ A lesson is one document: 3D props built from builders, 2D text and cards over t
 
 - Top-level `shots`: `{"start": "0s", "end": "6s", "camera": "cam", "move": "push", "frame": {"keep": ["<item>"]}}`, later ones with `"join": {"glide": {"span": "0.8s"}}`. Moves: hold, push, pull, pan, orbit. Where framing from items won't do, give the shot `target` and `orbit: {azimuth, elevation, distance}`.
 - deep_show with no document and `camera: "<camera id>"` draws through that camera even while shots pose another; `t` picks the moment, `sheet: {"views": [...]}` several at once.
+- For a falling object, inspect the last frame on the shelf, a frame halfway down and the landing with the timed shots active. Keep the landing point and the object visible together. If a shelf upright crosses the path, raise the camera, turn toward the open front and pull back. Hold the shot through contact so the viewer can follow the object and the jar readings together.
+- When a card covers printed text, check the frame where they overlap most. Place the card over a blank margin or give its text an opaque backing. Keep the card within the frame as the camera settles.
 
 ## Taps
 
