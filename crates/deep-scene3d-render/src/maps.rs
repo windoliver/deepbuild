@@ -475,8 +475,7 @@ impl Store {
             dimension: array.then_some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        self.textures
-            .insert(key.clone(), (texture, view), at as u64);
+        self.textures.insert(key.clone(), (texture, view), at);
         Some(key)
     }
 

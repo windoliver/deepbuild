@@ -43,7 +43,12 @@ fn covered(rgba: &[u8], size: [u32; 2]) -> Option<Rect> {
 
 fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
     match (a, b) {
-        (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]),
+        (Some(a), Some(b)) => Some([
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]),
         (a, b) => a.or(b),
     }
 }
@@ -137,11 +142,20 @@ fn alone(doc: &Value, item: Option<&str>) -> Result<Value, Value> {
 }
 
 fn per_unit(doc: &Value, size: [u32; 2]) -> [f64; 2] {
-    let side = |k: usize| doc.pointer(&format!("/size/{k}")).and_then(Value::as_f64).filter(|v| *v > 0.0);
+    let side = |k: usize| {
+        doc.pointer(&format!("/size/{k}"))
+            .and_then(Value::as_f64)
+            .filter(|v| *v > 0.0)
+    };
     [0, 1].map(|k| side(k).map_or(1.0, |d| f64::from(size[k]) / d))
 }
 
-fn evaluated(sched: &Scheduler<'_>, session: &DocSession, doc: &Value, k: [f64; 2]) -> Option<Rect> {
+fn evaluated(
+    sched: &Scheduler<'_>,
+    session: &DocSession,
+    doc: &Value,
+    k: [f64; 2],
+) -> Option<Rect> {
     let camera = doc.get("camera").and_then(Value::as_str);
     let items = doc.get("items")?.as_object()?;
     let mut out = None;
@@ -177,7 +191,11 @@ fn ms_of(flicks: i64) -> i64 {
     (flicks * 1_000 + FLICKS_PER_SECOND / 2).div_euclid(FLICKS_PER_SECOND)
 }
 
-fn rgba_of(cells: &deep_groups_render::indexed::Cells, ix: &Indexed, separate: bool) -> (Vec<u8>, Vec<u8>) {
+fn rgba_of(
+    cells: &deep_groups_render::indexed::Cells,
+    ix: &Indexed,
+    separate: bool,
+) -> (Vec<u8>, Vec<u8>) {
     let mut color = Vec::with_capacity(cells.colors.len() * 4);
     let mut light = Vec::with_capacity(cells.colors.len() * 4);
     for ((index, c), l) in cells.indices.iter().zip(&cells.colors).zip(&cells.light) {
@@ -219,12 +237,22 @@ fn stem(out: &Path) -> (PathBuf, String) {
         .or_else(|| name.strip_suffix(".json"))
         .unwrap_or(&name)
         .to_string();
-    (out.parent().map(Path::to_path_buf).unwrap_or_default(), name)
+    (
+        out.parent().map(Path::to_path_buf).unwrap_or_default(),
+        name,
+    )
 }
 
 fn write_all(files: &[(PathBuf, Vec<u8>)]) -> Result<(), Value> {
     let unwritable = |e: std::io::Error| json!({"code": "export_unwritable", "why": e.to_string()});
-    let part = |p: &Path| p.with_file_name(format!(".{}.part", p.file_name().map(|f| f.to_string_lossy()).unwrap_or_default()));
+    let part = |p: &Path| {
+        p.with_file_name(format!(
+            ".{}.part",
+            p.file_name()
+                .map(|f| f.to_string_lossy())
+                .unwrap_or_default()
+        ))
+    };
     for (p, bytes) in files {
         if let Some(dir) = p.parent() {
             std::fs::create_dir_all(dir).map_err(unwritable)?;
@@ -250,7 +278,10 @@ fn png_pixels(bytes: &[u8]) -> Result<(Vec<u8>, [u32; 2]), String> {
     let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
     buf.truncate(info.buffer_size());
     if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
-        return Err(format!("{:?} at {:?} bits, not 8-bit RGBA", info.color_type, info.bit_depth));
+        return Err(format!(
+            "{:?} at {:?} bits, not 8-bit RGBA",
+            info.color_type, info.bit_depth
+        ));
     }
     Ok((buf, [info.width, info.height]))
 }
@@ -350,7 +381,15 @@ impl Hub<'_> {
         })
     }
 
-    fn sheet_pivot(&mut self, doc: &Value, o: &Options, t: i64, origin: [i64; 2], cell: [u32; 2], k: [f64; 2]) -> Result<[i64; 2], Value> {
+    fn sheet_pivot(
+        &mut self,
+        doc: &Value,
+        o: &Options,
+        t: i64,
+        origin: [i64; 2],
+        cell: [u32; 2],
+        k: [f64; 2],
+    ) -> Result<[i64; 2], Value> {
         let Pivot::Anchor { item, anchor } = &o.pivot else {
             return Ok([i64::from(cell[0] / 2), i64::from(cell[1] / 2)]);
         };
@@ -361,7 +400,13 @@ impl Hub<'_> {
         Ok([0, 1].map(|i| ((at[i] * k[i] - origin[i] as f64) * s).round() as i64))
     }
 
-    fn anchor_at(&mut self, doc: &Value, item: &str, anchor: Option<&str>, t: i64) -> Option<[f64; 2]> {
+    fn anchor_at(
+        &mut self,
+        doc: &Value,
+        item: &str,
+        anchor: Option<&str>,
+        t: i64,
+    ) -> Option<[f64; 2]> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
         let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
@@ -385,7 +430,10 @@ impl Hub<'_> {
                 (deep_canvas::ops::cos(a), deep_canvas::ops::sin(a))
             }
         };
-        Some([world.pos[0] + x * cos - y * sin, world.pos[1] + x * sin + y * cos])
+        Some([
+            world.pos[0] + x * cos - y * sin,
+            world.pos[1] + x * sin + y * cos,
+        ])
     }
 
     fn sheet_beats(&self, doc: &Value, first: i64, end: i64, ends: &[i64]) -> Vec<Value> {
@@ -396,16 +444,26 @@ impl Hub<'_> {
         let mut out = Vec::new();
         let mut put = |kind: &str, at: i64, hold: i64| {
             let ms = ms_of(at - first);
-            out.push((at, json!({"kind": kind, "time": ms, "frame": frame_of(ms), "hold": hold})));
+            out.push((
+                at,
+                json!({"kind": kind, "time": ms, "frame": frame_of(ms), "hold": hold}),
+            ));
         };
         if let Ok(motion) = deep_canvas_motion::doc::read(map) {
-            for m in motion.markers.iter().filter(|m| m.kind == "beat" && (first..end).contains(&m.start)) {
+            for m in motion
+                .markers
+                .iter()
+                .filter(|m| m.kind == "beat" && (first..end).contains(&m.start))
+            {
                 put("beat", m.start, 0);
             }
         }
         if let Ok(program) = deep_canvas_motion::program::Program::compile(map) {
             for r in &program.motion.remaps {
-                if doc.pointer(&format!("/time_remaps/{}/map/hitstop", r.id)).is_none() {
+                if doc
+                    .pointer(&format!("/time_remaps/{}/map/hitstop", r.id))
+                    .is_none()
+                {
                     continue;
                 }
                 let mut seen = BTreeSet::new();
@@ -431,7 +489,11 @@ impl Hub<'_> {
             Some(a) => (*a, times.len() as i64),
             None => return Vec::new(),
         };
-        let mut sections: Vec<_> = motion.markers.iter().filter(|m| m.kind == "section").collect();
+        let mut sections: Vec<_> = motion
+            .markers
+            .iter()
+            .filter(|m| m.kind == "section")
+            .collect();
         sections.sort_by(|a, b| (a.start, &a.id).cmp(&(b.start, &b.id)));
         let mut out = Vec::new();
         for (i, m) in sections.iter().enumerate() {
@@ -474,8 +536,10 @@ impl Hub<'_> {
             Some(ix) => self.sheet_indexed(&shown, &times, &ix, &o)?,
             None => {
                 if o.separate {
-                    return Err(json!({"code": "sheet.light_needs_indexed", "path": "sheet/light",
-                        "why": "`light: separate` writes an indexed look's light target, and this document's look isn't indexed"}));
+                    return Err(
+                        json!({"code": "sheet.light_needs_indexed", "path": "sheet/light",
+                        "why": "`light: separate` writes an indexed look's light target, and this document's look isn't indexed"}),
+                    );
                 }
                 self.sheet_frames(&shown, &times)?
             }
@@ -483,17 +547,34 @@ impl Hub<'_> {
         let crops = self.guard_planted(Guard::SheetCropsEachFrame);
         let boxes: Vec<Option<Rect>> = (0..drawn.rgba.len())
             .map(|k| {
-                let lit = drawn.light.as_ref().and_then(|l| covered(&l[k], drawn.size));
-                union(union(covered(&drawn.rgba[k], drawn.size), lit), drawn.bounds[k])
+                let lit = drawn
+                    .light
+                    .as_ref()
+                    .and_then(|l| covered(&l[k], drawn.size));
+                union(
+                    union(covered(&drawn.rgba[k], drawn.size), lit),
+                    drawn.bounds[k],
+                )
             })
             .collect();
         let whole = [0, 0, i64::from(drawn.size[0]), i64::from(drawn.size[1])];
         let union_box = match o.item {
             None => whole,
-            Some(_) => boxes.iter().fold(None, |u, b| union(u, *b)).unwrap_or([0, 0, 1, 1]),
+            Some(_) => boxes
+                .iter()
+                .fold(None, |u, b| union(u, *b))
+                .unwrap_or([0, 0, 1, 1]),
         };
         let pad = i64::from(o.padding);
-        let framed = |b: Rect| ([b[0] - pad, b[1] - pad], [(b[2] - b[0] + 2 * pad) as u32, (b[3] - b[1] + 2 * pad) as u32]);
+        let framed = |b: Rect| {
+            (
+                [b[0] - pad, b[1] - pad],
+                [
+                    (b[2] - b[0] + 2 * pad) as u32,
+                    (b[3] - b[1] + 2 * pad) as u32,
+                ],
+            )
+        };
         let (origin, base) = framed(union_box);
         let cell = [base[0] * o.scale, base[1] * o.scale];
         let per_frame: Vec<([i64; 2], [u32; 2])> = boxes
@@ -504,14 +585,26 @@ impl Hub<'_> {
             })
             .collect();
         let shape = |rgba: &[u8], (from, size): ([i64; 2], [u32; 2])| -> Cell {
-            (upscale(&cut(rgba, drawn.size, from, size), size, o.scale), [size[0] * o.scale, size[1] * o.scale])
+            (
+                upscale(&cut(rgba, drawn.size, from, size), size, o.scale),
+                [size[0] * o.scale, size[1] * o.scale],
+            )
         };
-        let cells: Vec<Cell> = per_frame.iter().enumerate().map(|(k, f)| shape(&drawn.rgba[k], *f)).collect();
-        let light_cells: Option<Vec<Cell>> = drawn
-            .light
-            .as_ref()
-            .map(|l| per_frame.iter().enumerate().map(|(k, f)| shape(&l[k], *f)).collect());
-        let biggest = cells.iter().fold([0, 0], |m, (_, c)| [m[0].max(c[0]), m[1].max(c[1])]);
+        let cells: Vec<Cell> = per_frame
+            .iter()
+            .enumerate()
+            .map(|(k, f)| shape(&drawn.rgba[k], *f))
+            .collect();
+        let light_cells: Option<Vec<Cell>> = drawn.light.as_ref().map(|l| {
+            per_frame
+                .iter()
+                .enumerate()
+                .map(|(k, f)| shape(&l[k], *f))
+                .collect()
+        });
+        let biggest = cells
+            .iter()
+            .fold([0, 0], |m, (_, c)| [m[0].max(c[0]), m[1].max(c[1])]);
         let n = times.len() as u32;
         let grid = Grid::of(n, biggest, o.max)?;
         let pivot = self.sheet_pivot(&shown, &o, times[0], origin, cell, drawn.per_unit)?;
@@ -569,7 +662,10 @@ impl Hub<'_> {
                 .enumerate()
                 .map(|(pg, px)| {
                     let s = grid.page_size(pg as u32);
-                    (dir.join(named(stem, pg as u32)), crate::snapshot::png(px, [s[0] as u16, s[1] as u16]))
+                    (
+                        dir.join(named(stem, pg as u32)),
+                        crate::snapshot::png(px, [s[0] as u16, s[1] as u16]),
+                    )
                 })
                 .collect()
         };
@@ -598,7 +694,8 @@ impl Hub<'_> {
             "slices": [],
         });
         let sheet = json!({"frames": listed, "meta": meta});
-        let json_bytes = serde_json::to_vec_pretty(&sheet).map_err(|e| json!({"code": "export_unwritable", "why": e.to_string()}))?;
+        let json_bytes = serde_json::to_vec_pretty(&sheet)
+            .map_err(|e| json!({"code": "export_unwritable", "why": e.to_string()}))?;
         sheet_fidelity(&page_files, &cells, &grid)?;
         if let Some(l) = &light_cells {
             sheet_fidelity(&light_files, l, &grid)?;
@@ -640,7 +737,10 @@ fn sheet_fidelity(pages: &[(PathBuf, Vec<u8>)], cells: &[Cell], grid: &Grid) -> 
         let (page, at) = grid.place(k as u32);
         let (px, s) = &read[page as usize];
         if &cut(px, *s, [i64::from(at[0]), i64::from(at[1])], *size) != want {
-            return Err(failed(Some(k), format!("frame {k}'s cell on page {page} isn't the frame drawn")));
+            return Err(failed(
+                Some(k),
+                format!("frame {k}'s cell on page {page} isn't the frame drawn"),
+            ));
         }
     }
     Ok(())
