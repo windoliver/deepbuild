@@ -15,7 +15,9 @@ Here every plant is the clean document with one or two derived items broken out 
 their IDs in `broken_out`, and the document holds each under its ID as the expansion gave it, with `layer` taken out
 (`documents.ts`: `asWritten`, `rebound`, `withPortMoved`, `brokenOut`) and one edit. The connection stamps the layer as it stamps every item, so a
 right program presents each plant; every AC4 test asserts the canvas core's `deep_show` outcome is `presented` before
-it runs the check.
+it runs the check. A probe at the base through `deep-show run` with #411's door pack read the same: its derived item
+sent back with `layer` was refused `unknown_field` at `items/door.leaf/layer`, and sent without it, edited and listed
+in `broken_out`, was presented, the instance no longer deriving it.
 
 ## Criteria
 
