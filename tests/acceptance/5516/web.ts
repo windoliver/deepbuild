@@ -85,6 +85,7 @@ class Protocol {
   send(method: string, params: Params = {}, session = '', timeoutMs = 60_000): Promise<Params> {
     const id = ++this.n;
     return new Promise((done, fail) => {
+      // deadline: bounds the wait for a DevTools answer so a silent page fails instead of hanging
       const timer = setTimeout(() => { this.pending.delete(id); fail(Error(`${method}: no answer within ${timeoutMs} ms`)); }, timeoutMs);
       this.pending.set(id, { done: (r) => { clearTimeout(timer); done(r); }, fail: (e) => { clearTimeout(timer); fail(e); } });
       this.ws.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
@@ -208,6 +209,7 @@ class Browser {
     const chrome = spawn(CHROME, [...CHROME_ARGS, `--user-data-dir=${profile}`, 'about:blank'], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
     const listening = await new Promise<string | null>((done) => {
       let said = '';
+      // deadline: bounds the wait for Chrome to print its DevTools listening line; a cold start can take minutes
       const timer = setTimeout(() => done(null), 180_000);
       chrome.stderr!.on('data', (d: Buffer) => {
         said += String(d);
@@ -248,6 +250,7 @@ class Browser {
 function ended(child: ChildProcess, ms: number): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
   return new Promise((done) => {
+    // deadline: bounds the wait for the child to exit so a hung process fails the test
     const t = setTimeout(() => done(false), ms);
     child.once('exit', () => { clearTimeout(t); done(true); });
   });
