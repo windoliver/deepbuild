@@ -1496,4 +1496,5 @@ export class StopJudging {
   async stopReply(meta: HookMeta, until: number, r: Routes, stepped: () => number): Promise<{ context?: string; block?: string; message?: string }> {
     return this.reply.stopReply(meta, until, r, stepped);
   }
+  unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
 }

@@ -11,6 +11,8 @@ A lesson is one document: 3D props built from builders, 2D text and cards over t
 - Hinged or turning parts (a page, a lid, a crank): a top-level `assemblies` entry `{"motion": {"kind": "turn", "axis": [0, 0, 1], "pivot": [x, y, z], "range": [0, 90]}, "value": 0}`, the parts `parent: "<assembly>"`, and a channel on `assemblies/<id>/value` in degrees. Never key a part's `at/rot` for this.
 - Text on a face: `inset@1` with `face: "<item>#front|back|left|right|top|bottom"` (and `#side` on a slab). Text on the outside of a turned board: turn it `at.rot: [180, 0, 0]` and put the inset on `#bottom`. At most 8 projected insets show in one view.
 - For curved pages, draw the cross section in X and Y with a shallow dip by the spine. Use `extrude@1` along Z. Centre the inset over the block and replace `face` with `"project": {"onto": "block", "from": "axis", "fade": {"edge": 0.0007, "angle": 80}, "shading": "lit"}`. Give the block and inset the same hinge parent so local −Y keeps pointing into the page. Check the type at mid-turn.
+- Position each line in `inset@1` content with the item's `at.pos`, in inset pixels. For example, `{"kind":"text@1","order":"a1","at":{"pos":[24,72,0]},"params":{"text":"Ep = m g h","font":"math","size":24,"runs":[{"from":1,"to":2,"shift":"sub"}],"box":{"w":200,"h":40}}}`. The box sets the available width and height. Neither `box.x` nor `box.y` moves the text. Leading blank lines depend on the font's line height and can leave a caption on top of the equation.
+- Check the closed cover head-on for upside-down lettering. For labels on a shaded rack, project onto the front of each strip with `shading: "unlit"` and centre the projection halfway up the strip. Check that the bottom of each handwritten value clears the shelf.
 
 ## The look
 
@@ -33,7 +35,7 @@ A lesson is one document: 3D props built from builders, 2D text and cards over t
 - Fade a cluster with a `group@1` parent: a channel on `items/<group>/params/opacity` fades every child, 2D and 3D. A `frame@1`'s opacity does not.
 - Words that change: a `data` entry `{"source": "story", "value": "first"}`, an `enum` channel on `data/<name>` whose keys hold the strings, and a text `template: "{data/<name>}"`; it works inside `inset@1.content` too. For a number, use an `f32` channel. Choose the precision to fit the label, for example `"{data/joules:.0} J"` for whole joules and `"{data/joules:.2} J"` for hundredths. Check a frame between keys as well as the end values. Keep frequently changing labels on a separate small inset so the whole page does not need redrawing.
 - A driver reads time through a var: `"vars": {"tt": "time"}`, then `"expr": "min(1, max(0, (tt - 1.6) / 0.8))"`.
-- Loop the piece with `transport.loop: "wrap"`.
+- Put the span and frame rate together in `"transport":{"span":"28s","frame_rate":[60,1]}`. For a loop, add `"loop":"wrap"` there and plan the return shot. Fold the props away, close the cover, and bring the camera and captions back to their first state. Check the last frame beside the first. A jump there can fail `film.wrap` even when every camera glide looks smooth.
 
 ## Camera
 
@@ -45,6 +47,7 @@ A lesson is one document: 3D props built from builders, 2D text and cards over t
 - A toggle: a `controls` entry `{"kind": "toggle", "class": "document", "label": "Tap the battery", "role": "switch", "default": false, "targets": {"battery": "battery"}}` with `requires.modules.input: "^1"`; tapping the item flips `controls/<id>/value`.
 - Show the tap with a driver: `{"target": "items/<material>/params/emission_strength", "expr": "v*30", "vars": {"v": "controls/<id>/value"}, "range": [0, 30]}`. A number a story sets and a tap raises: an `f32` channel on `data/j`, and a driver `{"target": "data/jj", "expr": "max(j, 120*v)", "vars": {"j": "data/j", "v": "controls/<id>/value"}}` shown as `"{data/jj:.0} J"`. Words that change on a tap: one text per state, each faded by a driver on its `adjust.opacity`.
 - Check every tap separately. Pick a time when the shot is settled and the story has that jar empty. Render all toggles off, then only that toggle on at the same time and camera. Compare the intended jar and its joules label with the first picture and check the other jars stayed put. For a flap, check the answer it uncovers. Restore all defaults before presenting. These pictures check each state. Also send taps to the actual targets to check picking.
+- To inspect a switch without tapping, use a fresh document ID for a copy with only that control's `default` set to `true`. Supply the complete copy to `deep_show` with `t` and `include: ["issues","pixels"]`. The live value belongs to input. A document patch cannot set it.
 
 ## Reading a reply
 

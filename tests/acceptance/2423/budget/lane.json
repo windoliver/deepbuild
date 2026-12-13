@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac6-budget.test.ts takes one reading of the flat reduce and grid snap budget tasks with the machine's load, judged by judgeLimit", "timed": ["ac6-budget.test.ts"], "slow": ["ac6-budget.test.ts"] }
