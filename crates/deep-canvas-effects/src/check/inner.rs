@@ -312,7 +312,7 @@ fn check_inner(
         if matches!(input.ty, Ty::Tex(_))
             != matches!(
                 input.from,
-                From::Target { .. } | From::Previous { .. } | From::Asset(_)
+                From::Target { .. } | From::Previous { .. } | From::Asset(_) | From::Layers(_)
             )
             || matches!(input.ty, Ty::Tex3(_)) != matches!(input.from, From::Texture3d { .. })
         {
@@ -334,6 +334,21 @@ fn check_inner(
                 &path,
                 format!("{name} reads {from}.{output} from an earlier frame: a 3D texture is read only by later operators in the frame that wrote it, never kept to the next"),
             ));
+        }
+        match &input.from {
+            From::Array { count, .. } if *count == 0 || *count > MAX_ARRAY => {
+                issues.push(Issue::at_path(
+                    "operator_limit",
+                    &path,
+                    format!("{name} reads {count} elements of a logic array: 1 to {MAX_ARRAY}"),
+                ))
+            }
+            From::Layers(l) if l.len() > MAX_LAYERS => issues.push(Issue::at_path(
+                "operator_limit",
+                &path,
+                format!("{name} holds {} layers, past {MAX_LAYERS}", l.len()),
+            )),
+            _ => {}
         }
         match input.ty {
             Ty::Tex(_) | Ty::Tex3(_) => textures.push(name.clone()),
@@ -458,24 +473,31 @@ fn check_inner(
     let order = ctx
         .graph(&op.steps, &mut scope, 0, 1, answers)
         .map_err(|e| vec![e])?;
-    let total: usize = order.len() + ctx.body_order.values().map(Vec::len).sum::<usize>();
-    if total > 2048 {
+    let (own, total) = counted(&op.steps);
+    if own > MAX_STEPS {
         return Err(vec![Issue::at_path(
             "operator_limit",
             "steps",
-            format!("{total} steps inlined, past 2,048"),
+            format!("{}: {own} steps as written, past {MAX_STEPS}", op.id),
         )]);
     }
-    let cap = match (op.kind, options.wide_fetches) {
-        (Kind::Material, true) => max_fetches(Kind::Pass),
-        (kind, _) => max_fetches(kind),
-    };
+    if total > MAX_INLINED {
+        return Err(vec![Issue::at_path(
+            "operator_limit",
+            "steps",
+            format!("{total} steps once every use and call is inlined, past {MAX_INLINED}"),
+        )]);
+    }
+    let cap = limits(op.kind, options.wide_fetches)["fetches"]
+        .as_u64()
+        .unwrap_or(0) as u32;
     if ctx.fetches > cap {
         return Err(vec![Issue::at_path(
             "operator_limit",
             "steps",
             format!(
-                "{} fetches per invocation, past {cap} in a {} operator{}",
+                "{}: {} fetches per invocation, past {cap} in a {} operator{}",
+                op.id,
                 ctx.fetches,
                 op.kind.name(),
                 if op.kind == Kind::Material && !options.wide_fetches {
@@ -687,17 +709,20 @@ fn check_inner(
 }
 
 pub const MAX_INLINED: usize = 2048;
+pub const MAX_ARRAY: u32 = 256;
+pub const MAX_LAYERS: usize = 64;
 
-pub fn step_limit<'a>(ids: impl Iterator<Item = &'a String>) -> Option<String> {
-    let (mut own, mut all) = (0, 0);
-    for id in ids {
-        all += 1;
-        own += usize::from(!id.contains("__"));
-    }
-    if own > MAX_STEPS {
-        Some(format!("{own} steps, past {MAX_STEPS}"))
-    } else {
-        (all > MAX_INLINED)
-            .then(|| format!("{all} steps once every use and call is inlined, past {MAX_INLINED}"))
-    }
+pub fn counted(steps: &BTreeMap<String, Step>) -> (usize, usize) {
+    steps.iter().fold((0, 0), |(own, all), (id, s)| {
+        let (o, a) = s.body.as_ref().map_or((0, 0), |b| counted(&b.steps));
+        (own + usize::from(!id.contains("__")) + o, all + 1 + a)
+    })
+}
+
+pub fn limits(kind: Kind, wide_fetches: bool) -> serde_json::Value {
+    let fetches = match (kind, wide_fetches) {
+        (Kind::Material, true) => max_fetches(Kind::Pass),
+        (kind, _) => max_fetches(kind),
+    };
+    serde_json::json!({"steps": MAX_STEPS, "inlined_steps": MAX_INLINED, "fetches": fetches, "textures": MAX_TEXTURES})
 }

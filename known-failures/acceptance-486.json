@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/486/missing-lobe.test.ts › AC3 #486.d12f88ca an operator that writes a lobe its material lacks is refused at check › AC3 #486.d12f88ca sheen on a material of sheen weight 0 and coat_roughness on one of coat 0 are refused with operator_kind_rule naming the output, the operator and the material; on a velvet of sheen 0.6 the same operator checks and no pipeline is created after the first frame, on the noop lane; a planted check that turns the lobe on compiles a feature set where the operator first runs and fails, naming the material",
+      "note": "",
+      "reason": "retired by #264: since #264 a material operator's declared cost sums into its class's operator GPU time over the whole frame, and the first draft's operators declare 50 ns a pixel over a 320 × 320 view, 5.12 ms against the showpiece's 4 ms, so its velvet session is refused over_budget before the check this test reads and no program can pass it. tests/acceptance/486-redraft-264a/ and tests/acceptance/486-redraft-264b/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264a and 486-redraft-264b, both passing on #264's work, 2026-12-12)",
+      "redraft": "tests/acceptance/486-redraft-264a/missing-lobe.test.ts"
+    }
+  ]
+}
