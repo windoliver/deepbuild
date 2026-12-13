@@ -1,0 +1,59 @@
+#2425 acceptance suite on the merge base 2a831022ca (Merge pull request #5554), each file run once, macOS arm64, under
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2425 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism --reporter=verbose <files>
+Built first under scripts/lease: npm ci, npm run build --workspaces, and the debug deep-hook, deep-evidence, deep-show and deep-canvas-render.
+
+Run 1, ac4-blink ac6-budget (Dec 12 11:43, 6.1 s): 2 failed, 1 passed.
+Run 2, ac1-held ac2-late ac3-wrap ac5-drawn ac7-taste (Dec 12 12:04, 68 s): 7 failed, 1 passed.
+Run 3, ac3-wrap alone, after its clip got a one-cell hem: NOT RUN. It waited 73 minutes (12:10 to 13:23) with no test
+grant and was stopped by its PID. In run 2 the base failed drawing.fringe before the wrap was read (frame 0 and frame 11:
+26 of 392 edge pixels lean toward the key colour #ff00ff, over 2.00%), because the flashing outer bands sat within 2 px
+of clear. The hem keeps them inside. A probe sent the hemmed clip through this checkout's encode tool and decode worker,
+then voted and held the cells as the job does. drawing.fringe passed on the held, cold and alone frames, at 0.5% of
+edge pixels at most.
+
+AC1 #2425.ea6e4b2e
+  the held walk: FAILS for the expected reason. The base snaps each frame on its own and records no hold:
+    frame.1 differs from the expected frame first at (14, 13): it is #5a5ec4 alpha 255, the expected #3d6fb5 alpha 255
+    made_by.hold is undefined, not {"flips_alone":1034,"flips_held":740}
+  printed for the second machine (the base's frames, snapped alone):
+    frame.0 5a247332a457c2b89f2899668ff49fc1e92307d668af5816766ef2e85e61c0dc
+    frame.1 70cbb016d5722180c915a28aa414b93fabe4a49a9589676957d90d30589ae051
+    frame.23 5cc13028f58f98ee349ebb7ad5071e2c1d800493702fcd66a3dd3065bccda083; made_by.hold undefined
+  twin snap_each_frame_alone: FAILS, the hub refuses the plant it doesn't know yet:
+    BLOCKED: the hub didn't start with DEEP_HUB_PLANT=snap_each_frame_alone: ... Error: DEEP_HUB_PLANT=snap_each_frame_alone names no planted program
+
+AC2 #2425.8a5e2941
+  the buckle: FAILS for the expected reason. The kind refuses the hold:
+    the 24-frame walk isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /pixel/hold unlisted_field
+  twin hold_while_second_nearest: FAILS, BLOCKED: ... DEEP_HUB_PLANT=hold_while_second_nearest names no planted program
+
+AC3 #2425.afaa53e9
+  run 2, the clip before its hem: FAILS, not yet for the criterion's reason:
+    the looping clip isn't done: failed drawing.fringe: ... frame 0: 6.63% of its edge pixels (26 of 392) lean toward the key colour #ff00ff, over 2.00%; ... frame 11: 6.63% ...
+  run 3, the hemmed clip: NOT RUN (no test grant). Expected from the probe: the base snaps each frame on its own, so the
+    pairs change 92 to 112 cells and the wrap 72, and the test fails naming "the wrap from frame.11 to frame.0 changes 72
+    pixels, fewer than any other pair" and "made_by.hold is undefined".
+  twin hold_starts_cold: FAILS, BLOCKED: ... DEEP_HUB_PLANT=hold_starts_cold names no planted program
+
+AC4 #2425.1c5d3e58
+  sprite.frames: FAILS for the expected reason. The base reads no blinks:
+    the blinking walk gets [], not a sprite.blink failure naming frame 14 and its count 10
+    the torch at the default blink_max gets [], not sprite.blink
+  twin frames_box_baseline_only: PASSES on the base, which reads the box, the baseline and the loop and never sprite.blink,
+    as the plant does; DEEP_2425_PLANT is read by nothing at the base.
+
+AC5 #2425.a9ab5021
+  the flipbook drawn at 50 sampled times: PASSES on the base, as the issue allows. The base stores the walk's frames
+    snapped alone, and the canvas draws each one as stored, seeked and played:
+    AC5 #2425.a9ab5021: 50 times over three loops, seeked and played, each against frame.<slot mod 24> by hash: 0 differ
+
+AC6 #2425.8f451d71
+  budgets: FAILS for the expected reason. No budget task names the criterion yet:
+    one budget task naming #2425.8f451d71 for each of pixel-hold-24, sprite-blink-reading: []: expected [ +0, +0 ] to deeply equal [ 1, 1 ]
+  With the tasks in place it reads INCONCLUSIVE by design.
+
+AC7 #2425.2895c1da
+  the recording: FAILS. The kind refuses hold: 0 and hold: 0.02, so there are no frames to record:
+    the walk snapped frame by frame isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /pixel/hold unlisted_field
+    the walk held isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /pixel/hold unlisted_field
+  With the hold and no TASTE.json it reads INCONCLUSIVE by design.

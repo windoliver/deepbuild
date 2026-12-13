@@ -1,4 +1,4 @@
-import { Refused, paletteOf, palettesOf, rgbOf, serve } from './common.mjs';
+import { Refused, paletteOf, palettesOf, rgbOf, serve, standingOf } from './common.mjs';
 import { encodeRgba } from './png.mjs';
 
 const MOST_SIDE = 64;
@@ -54,6 +54,8 @@ serve('sprite.rows', async (params, inputs) => {
   if (frames.length > MOST_FRAMES) throw new Refused(`rows.limit: ${frames.length} frames, past the limit of ${MOST_FRAMES}`);
   const colors = paletteOf(params.palette, palettesOf(inputs), { draw: true });
   const inks = inksOf(params.legend, colors);
+  const ground = params.ground ?? 'all';
+  standingOf(ground, frames.length);
   const pictures = frames.map((rows, k) => drawn(rows, k + 1, cell, inks));
-  return Object.fromEntries(pictures.map((data, k) => [`frame.${k}`, encodeRgba(cell[0], cell[1], data)]));
+  return { ...Object.fromEntries(pictures.map((data, k) => [`frame.${k}`, encodeRgba(cell[0], cell[1], data)])), clip: Buffer.from(JSON.stringify({ ground })) };
 });
