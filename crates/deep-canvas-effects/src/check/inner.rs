@@ -714,8 +714,8 @@ pub const MAX_LAYERS: usize = 64;
 
 pub fn counted(steps: &BTreeMap<String, Step>) -> (usize, usize) {
     steps.iter().fold((0, 0), |(own, all), (id, s)| {
-        let (o, a) = s.body.as_ref().map_or((0, 0), |b| counted(&b.steps));
-        (own + usize::from(!id.contains("__")) + o, all + 1 + a)
+        let all_in_body = s.body.as_ref().map_or(0, |b| counted(&b.steps).1);
+        (own + usize::from(!id.contains("__")), all + 1 + all_in_body)
     })
 }
 

@@ -77,16 +77,8 @@ pub(super) fn function_kind_misses(
     walk(f["steps"].as_object()?, functions, shipped, kind, depth)
 }
 
-fn written_steps(steps: &Value) -> usize {
-    steps.as_object().map_or(0, |m| {
-        m.values()
-            .map(|s| 1 + written_steps(&s["args"]["body"]))
-            .sum()
-    })
-}
-
 pub(super) fn past_written(name: &str, steps: &Value) -> Option<String> {
-    let n = written_steps(steps);
+    let n = steps.as_object().map_or(0, |m| m.len());
     let cap = crate::check::MAX_STEPS;
     (n > cap).then(|| format!("{name}: {n} steps as written, past {cap}"))
 }
