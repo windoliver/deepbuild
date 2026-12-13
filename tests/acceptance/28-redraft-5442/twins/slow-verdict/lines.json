@@ -1,0 +1,8 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": ["export function verdict(claim: ClaimInput): Verdict {"],
+      "wrong": ["export function verdict(claim: ClaimInput): Verdict {", "  const until = performance.now() + 15;", "  while (performance.now() < until);"]
+    }
+  ]
+}
