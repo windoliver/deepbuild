@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show (the full set), deep-logic and #416's assembler with cargo and runs them from target/, installing packs/circuit-2.1.0 in each deep-show run" }

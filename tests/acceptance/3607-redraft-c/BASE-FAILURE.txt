@@ -1,0 +1,65 @@
+The suite at the base 2a831022ca (this branch's parent), run once through the throttle on 2026-12-13:
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3607-redraft-c --testTimeout=600000 --no-file-parallelism
+Both tests fail at their assertion: packs/circuit-2.1.0 does not exist at the base, so deep-show refuses deepbuild/circuit and no diagram is drawn.
+The vitest command exited 1.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3607-e8c54d/agent-a02cad37d4bc24554/tests/acceptance/3607-redraft-c
+
+ ❯ ac5-value-labels.test.ts (2 tests | 2 failed) 10984ms
+   ❯ AC5 #3607.811d1cd9 every value label is a bound value, and a typed one fails honest numbers (2)
+     × AC5 #3607.811d1cd9 every value label is a text@1 whose text is a bound value reading the frame's solve, and honest numbers raises nothing 9995ms
+     × AC5 #3607.811d1cd9 a planted label typed as "0.26 A" fails honest numbers, naming the item, where the same label broken out as the expansion gave it is presented 310ms
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  11:12:15
+   Duration  11.22s (tests 99%, transform 1%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-value-labels.test.ts > AC5 #3607.811d1cd9 every value label is a bound value, and a typed one fails honest numbers > AC5 #3607.811d1cd9 every value label is a text@1 whose text is a bound value reading the frame's solve, and honest numbers raises nothing
+AssertionError: the lamp diagram: deepbuild/circuit@2.1.0 installs from packs/circuit-2.1.0: {"packs":[{"pack":"deepbuild/circuit","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"5f27c1398b4b2548dbb19d99325dc5c54ae5ee56b6572e11c7b484ff9e2e90e4"}: expected undefined to be 'installed' // Object.is equality
+
+- Expected:
+"installed"
+
++ Received:
+undefined
+
+ ❯ runInstalled lamp.ts:83:97
+     81|   const [packs, ...replies] = runShow(binOf(), sc, what);
+     82|   const row = arr(packs!['packs'], `${what}: the packs reply`).filter(…
+     83|   expect(row?.['state'], `${what}: ${PACK_AT} installs from ${PACK.dir…
+       |                                                                                                 ^
+     84|   return replies;
+     85| }
+ ❯ ac5-value-labels.test.ts:19:33
+ ❯ ../535/helpers.ts:97:35
+ ❯ ac5-value-labels.test.ts:27:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac5-value-labels.test.ts > AC5 #3607.811d1cd9 every value label is a bound value, and a typed one fails honest numbers > AC5 #3607.811d1cd9 a planted label typed as "0.26 A" fails honest numbers, naming the item, where the same label broken out as the expansion gave it is presented
+AssertionError: the lamp diagram: deepbuild/circuit@2.1.0 installs from packs/circuit-2.1.0: {"packs":[{"pack":"deepbuild/circuit","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"5f27c1398b4b2548dbb19d99325dc5c54ae5ee56b6572e11c7b484ff9e2e90e4"}: expected undefined to be 'installed' // Object.is equality
+
+- Expected:
+"installed"
+
++ Received:
+undefined
+
+ ❯ runInstalled lamp.ts:83:97
+     81|   const [packs, ...replies] = runShow(binOf(), sc, what);
+     82|   const row = arr(packs!['packs'], `${what}: the packs reply`).filter(…
+     83|   expect(row?.['state'], `${what}: ${PACK_AT} installs from ${PACK.dir…
+       |                                                                                                 ^
+     84|   return replies;
+     85| }
+ ❯ ac5-value-labels.test.ts:19:33
+ ❯ ../535/helpers.ts:97:35
+ ❯ ac5-value-labels.test.ts:47:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
