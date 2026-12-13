@@ -40,6 +40,10 @@ try {
   assert.equal(state.values['controls/' + id + '/value'], spec.range[1]);
   assert.equal(state.stopped, null);
   assert.deepEqual(state.raised, []);
+  const readout = player.locator('output').filter({ visible: true });
+  assert.match(await readout.innerText({ timeout: 2500 }), /Heat\+sound 10 J/);
+  await slider.press('Home');
+  assert.match(await readout.innerText(), /Height 10 J/);
   assert.deepEqual(errors, []);
   console.log('Play, pause and slider input verified offline in Chrome.');
 } finally {
