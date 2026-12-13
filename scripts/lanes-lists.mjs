@@ -1421,5 +1421,4 @@ byHand.push('tests/acceptance/3226/budget.test.ts');
 for (const file of ['hub-down', 'not-set-up']) redrafted[`tests/acceptance/1812-redraft-1814/${file}.test.ts`] = 'tests/acceptance/1812-redraft-help/';
 byHand.push('tests/acceptance/1812-redraft-1814/hub-down.test.ts', 'tests/acceptance/1812-redraft-1814/not-set-up.test.ts');
 redrafted['tests/acceptance/3529/ac1-logic.test.mjs'] = 'tests/acceptance/3529-redraft-interfaces/';
-for (const path of ['tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs']) redrafted[path] = 'tests/acceptance/3529-redraft-core/';
-byHand.push('tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
+byHand.push('tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
