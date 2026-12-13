@@ -1418,3 +1418,5 @@ Object.assign(redrafted, Object.fromEntries(redrafted459));
 byHand.push(...redrafted459.map(([path]) => path));
 redrafted['tests/acceptance/3226/budget.test.ts'] = 'tests/acceptance/3226-redraft-budget-a/';
 byHand.push('tests/acceptance/3226/budget.test.ts');
+for (const file of ['hub-down', 'not-set-up']) redrafted[`tests/acceptance/1812-redraft-1814/${file}.test.ts`] = 'tests/acceptance/1812-redraft-help/';
+byHand.push('tests/acceptance/1812-redraft-1814/hub-down.test.ts', 'tests/acceptance/1812-redraft-1814/not-set-up.test.ts');
