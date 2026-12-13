@@ -23,6 +23,7 @@ mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
+mod bump_unbounded;
 mod calibrate;
 mod calls;
 mod columns;
@@ -555,6 +556,7 @@ pub enum Planted {
     BumpIgnoresHandedness,
     CoatNormalBendsBase,
     MissingLobeTurnedOn,
+    BumpUnbounded,
     // #485: core.light@1 without its Fresnel term; core.ambient@1 adding 0.01 × n.z; the light
     // loop handing `light` a shadow of 1, calling it for the lights the policy cut too, handing
     // `ambient` the world-space normal, and handing both `v` away from the eye.
@@ -1042,6 +1044,7 @@ impl Planted {
             "bump_ignores_handedness" => Planted::BumpIgnoresHandedness,
             "coat_normal_bends_base" => Planted::CoatNormalBendsBase,
             "missing_lobe_turned_on" => Planted::MissingLobeTurnedOn,
+            "bump_unbounded" => Planted::BumpUnbounded,
             "light_drops_fresnel" => Planted::LightDropsFresnel,
             "ambient_adds_nz" => Planted::AmbientAddsNz,
             "loop_shadow_one" => Planted::LoopShadowOne,
