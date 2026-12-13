@@ -1,7 +1,5 @@
 name: linux-x86-lane
 on:
-  push:
-    branches: [ci/linux-x86-lane]
   workflow_dispatch:
     inputs:
       ref:
@@ -30,7 +28,6 @@ permissions:
   contents: read
 jobs:
   suite:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
