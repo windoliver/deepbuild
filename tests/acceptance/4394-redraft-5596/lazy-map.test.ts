@@ -18,9 +18,10 @@ async function openCard(drive: Drive, fixture: string): Promise<void> {
   const replica = await launch(drive, { from: 'fixture', fixture, clock: 'virtual', size: [560, 760], scale: 2 });
   const seen = await must(drive, { call: 'see', replica, see: { scope: 'window', include: ['roles', 'names', 'bounds'] } });
   const nodes = nodesOf(seen.snapshot);
+  const cardOpen = nodes.some((n) => n.role === 'button' && n.name === option);
   const row = nodes.find((n) => n.role === 'button' && n.name?.includes(question.slice(0, 20)));
-  if (!row) blocked(`Needs you shows no row for the ask in ${fixture}; its buttons: ${JSON.stringify(nodes.filter((n) => n.role === 'button').map((n) => n.name)).slice(0, 1500)}`);
-  await must(drive, { call: 'act', replica, locator: { role: row.role, name: row.name }, act: { kind: 'click' } });
+  if (!cardOpen && !row) blocked(`Needs you shows no row for the ask in ${fixture}; its buttons: ${JSON.stringify(nodes.filter((n) => n.role === 'button').map((n) => n.name)).slice(0, 1500)}`);
+  if (!cardOpen && row) await must(drive, { call: 'act', replica, locator: { role: row.role, name: row.name }, act: { kind: 'click' } });
   await must(drive, { call: 'wait_for', replica, locator: { role: 'button', name: option }, wait_for: { state: 'visible' } });
   await must(drive, { call: 'screenshot', replica, screenshot: { target: 'window' } });
 }
