@@ -130,3 +130,38 @@ fn the_first_listing_page_names_every_installed_guide_and_read_answers_each() {
         assert!(!text.is_empty(), "read answers guide {name}: {reply}");
     }
 }
+
+#[test]
+fn a_rough_book_request_leads_to_a_readable_guide_without_inventing_a_hit() {
+    let evidence = std::env::temp_dir().join(format!("deep-show-search-{}", std::process::id()));
+    let calls = [
+        "interactive book",
+        "energy lesson",
+        "pop-up book",
+        "i need a little book to teach my class about energy",
+    ]
+    .map(|query| json!({"call": "deep_kinds", "op": "search", "query": query}));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = json!({"evidence": evidence, "calls": calls});
+    writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let _ = std::fs::remove_dir_all(evidence);
+    let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let replies = &answer["replies"];
+    for i in 0..3 {
+        assert_eq!(replies[i]["hits"][0]["name"], "lesson", "{}", calls[i]);
+    }
+    let miss = &replies[3];
+    assert_eq!(miss["code"], "no_match");
+    assert_eq!(miss["hits"], json!([]));
+    assert!(miss["guides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|g| g["name"] == "lesson"));
+}
