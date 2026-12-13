@@ -11,8 +11,7 @@ dispute goes to a blind redraft of this job.
 
 `deep-show run` as #945 left it, driven through `../945/helpers.ts` and `../945/judges.ts` (read only): the calls
 `deep_kinds` (`list`, `gallery`, `read`, `coverage`), `corpus_run`, `deep_show`, `logic` and `export`, the scenario's
-`gallery` folder, and `deep-logic`'s `first_party` call. `web.test.ts` also uses `../172/helpers.ts`'s `Chrome` and
-`Server`, as #945's `web.test.ts` does. Every name marked *(chosen)* is this job's; the implementer builds exactly
+`gallery` folder, and `deep-logic`'s `first_party` call. Every name marked *(chosen)* is this job's; the implementer builds exactly
 these, or a dispute goes to a blind redraft.
 
 ### The input examples
@@ -56,7 +55,6 @@ The implementer adds the feature to `crates/deep-show/Cargo.toml`. Nothing else 
 | `#1072.182d7b42` | `proof.test.ts` | #945's proof for each input example, from a corpus run of a gallery folder holding the input examples' own files: (1) it played its declared steps, exit 0, and its seeks to 150, 300 and 600 equal play, in its record and in this suite's own play of its recorded track. (2) its golden's deep hash is what play reaches at its golden step, and its run's deep hash and frame hash are its golden's. (3) its bot's track reaches its goal at the step the run says and no run without it does; `logic.determinism` (same machine) passes; `cross_machine` and `web` are listed as #945 lists them (PASS, or BLOCKED with one ask naming `#1090` / `#172`) and never FAIL |
 | `#1072.182d7b42` | `coverage.test.ts` | every available kind of input on the shipped build is used by an input example, by its stored document; the part's report is on this digest, names part `input` and issue 1072, agrees entry by entry, and passes with nothing uncovered; #945's ladder report still lists input as `part` of #1072 |
 | `#1072.182d7b42` | `coverage-kind.test.ts` | on the build with `test-input-ladder-kind`, `input.unused` is listed once, an available `control@1` kind of input, and the part's coverage FAILs with `uncovered` exactly `["input.unused"]`; on the build as shipped it passes |
-| `#1072.e01a1221` | `web.test.ts` (slow) | each input example, exported to the web player on its bot's recorded track (as a viewer's), opened from its link at step 300, played to its end, has the app's step hashes at steps 300 and 600 for each logic item; the app's hashes at steps 1 and 300 differ, so equal hashes show something |
 
 Each judge of this folder (`judges.ts`) is first shown failing planted values in the test that uses it.
 
@@ -65,7 +63,7 @@ Each judge of this folder (`judges.ts`) is first shown failing planted values in
 The base gallery holds `logic_01…20` and `marks2d_01…06` and no `input_NN` example; `deep_kinds coverage` takes no
 `part`; `deep-show` has no `test-input-ladder-kind` feature. Every tagged test first asks for the installed input
 examples and fails at its assertion that the ladder holds at least 4 of them, naming `fewer than 4` and each missing
-number, before any later step (the part's report, the plant's build, Chrome) runs.
+number, before any later step (the part's report, the plant's build) runs.
 
 ## Run them
 
@@ -82,13 +80,12 @@ What a file needs of its machine:
 |---|---|---|
 | `examples.test.ts`, `proof.test.ts`, `coverage.test.ts` | `deep-show` and `deep-logic` as `../945/helpers.ts` builds them (`cargo build --locked --bin …`, or `DEEP_BIN_DIR`) | `BLOCKED:` from #945's helpers, naming the build |
 | `coverage-kind.test.ts` | the above, and `cargo build --locked --bin deep-show --features test-input-ladder-kind`, copied out of `target/debug/` | the build's failure fails the test, naming the feature |
-| `web.test.ts` (slow) | Google Chrome at its usual place or `CHROME_BIN`, with a WebGPU adapter headless | `BLOCKED:` from #172's tools, naming Chrome or WebGPU; never a pass |
 
 Each file copies the shipped `deep-show` to a temporary folder at its first use and runs that copy, so the planted
 build in `coverage-kind.test.ts` can't swap the binary under another file. `lane.json` runs the folder alone (cargo
-into this checkout's `target/`, Chrome with WebGPU) and marks `web.test.ts` slow. Temporary folders are deleted after
-each file. The corpus runs play only the input examples (a gallery folder with their files and `gallery.json`
-entries), so the fast files start `deep-show` a few dozen times; `web.test.ts` plays four or more examples in real time.
+into this checkout's `target/`). Temporary folders are deleted after each file. The corpus runs play only the input
+examples (a gallery folder with their files and `gallery.json` entries), so the files start `deep-show` a few dozen
+times.
 
 ## Readings where the issue and the design leave a choice
 
@@ -103,7 +100,10 @@ entries), so the fast files start `deep-show` a few dozen times; `web.test.ts` p
   #945 judges. `cross_machine` and `web` are held as #945's Scope holds them: listed, BLOCKED with one ask naming
   their issue until they run, never FAIL; an example isn't required to read `verified`, since #945's rule keeps it
   unverified while those two are BLOCKED.
-- **"BLOCKED until the #172 core slice lands"**: #172 is closed and its tools are on the base, so `web.test.ts` runs
-  and is BLOCKED only where the machine lacks Chrome or WebGPU, as #945's `web.test.ts` is. The pull request says
-  `Part of #1072` until it has run.
 - **Numbers**: 01 to 04 once each is asserted; numbers past four are allowed, each once.
+
+## Retired
+
+`web.test.ts`, the first draft's test for `#1072.e01a1221`, was deleted after the owner amended that criterion on
+2026-12-11 to leave out examples with a device control (now `#1072.85bb15f7`) and asked for the first draft to be
+retired. The amended criterion's blind redraft is `../1072-web-redraft/`.
