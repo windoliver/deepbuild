@@ -169,3 +169,53 @@ impl Draw {
         ))
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "full")]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_shot_frames_the_printed_face_of_a_card() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"2s","frame_rate":[60,1]},
+            "shots":{"close":{"camera":"cam","start":"0s","end":"2s","move":"hold",
+                "target":[0,0,0],"orbit":{"azimuth":-25,"elevation":42,"distance":3}}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","order":"a1","params":{
+                    "size":[1.2,0.1,0.9],"paint":{"fill":{"role":"ground"}}}},
+                "art":{"id":"art","kind":"inset@1","order":"a2","params":{
+                    "face":"card#top","size":[1.2,0.9],"px_per_unit":100,
+                    "content":{"t":{"kind":"text@1","order":"a0","at":{"pos":[20,5,0]},
+                        "params":{"font":"serif","size":60,"box":{"w":110,"h":80},
+                        "text":"A","paint":{"fill":{"role":"ink"}}}}}}}
+            }
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        played.frame(crate::play::FLICKS);
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let Frame::Scene(scene, _, _, _) = draw.frame(&played, [160, 120], &Maps::new(), None)
+        else {
+            panic!("expected a 3D scene");
+        };
+        let distance = deep_canvas::camera::length(scene.camera.eye);
+        let printed = scene.pictures.iter().any(|p| {
+            scene
+                .texels
+                .get(&p.key)
+                .is_some_and(|t| t.data.chunks_exact(4).any(|rgba| rgba[3] > 0))
+        });
+        assert!(
+            (distance - 3.0).abs() < 1e-6 && printed,
+            "distance {distance}, printed {printed}"
+        );
+    }
+}

@@ -8,7 +8,7 @@ pub mod pads;
 pub mod play;
 pub mod seal;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", all(test, feature = "full")))]
 mod draw;
 #[cfg(target_arch = "wasm32")]
 mod gpu;
