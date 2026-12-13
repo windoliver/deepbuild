@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, the hardware encoder and the build slots, since every file builds deep-show with test-export-guards and test-encode-tools and exports a 1280 × 720 3D film through the GPU and, on two routes, a macOS encoder", "slow": ["direct-video.test.ts", "exr.test.ts", "hdr-video.test.ts"] }
