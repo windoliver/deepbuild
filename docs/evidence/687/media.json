@@ -42,6 +42,12 @@
     "commit": "0d9dd3a5156f63e7f35ce6354ddeb3bbbaa7966e"
   },
   {
+    "name": "lesson-desk-merged.png",
+    "bytes": 720249,
+    "sha256": "37b3157a24a1296a9b559f38861f0d0714fe1c62fe9b9a603958f391cad650eb",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
+  },
+  {
     "name": "lesson-desk.png",
     "bytes": 1342069,
     "sha256": "0945d3d842dd5bee5762233c97fb915119057ae76bbc14cc80461588be5ee3e3",
@@ -52,6 +58,12 @@
     "bytes": 187767,
     "sha256": "f15aefd8415aba80ac13ac6d1c1ff2ae6c9c21771edca0b34f408ef5feb03890",
     "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-frost-merged.png",
+    "bytes": 29671,
+    "sha256": "05681e9169cc4825b24c6a6ada83e5dd7cf668bb9b501a872afab4dacc392014",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
   },
   {
     "name": "lesson-frost.png",
@@ -70,6 +82,18 @@
     "bytes": 76183418,
     "sha256": "37dd81c712316aa1d5f7073f3d5c33f905b0b2f7ac95343cb0281108f85eef69",
     "commit": "50c473dee6da6ba8178ae2b536b40c8ac73c5598"
+  },
+  {
+    "name": "lesson-native-one-shot-jars.png",
+    "bytes": 836022,
+    "sha256": "c6c3534799769a0f389482d70ecd203fcf8054a1904510e1fc09019404f2c37d",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
+  },
+  {
+    "name": "lesson-one-shot-lens.png",
+    "bytes": 372879,
+    "sha256": "fe03e4b324595edd896fe9d338eb5fc4272a4cb026e147da095cfa23048d2494",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
   },
   {
     "name": "lesson-particles.png",
