@@ -12,10 +12,10 @@
   "packages/jobs/asset-tools/deepbuild.json": [
     {
       "find": [
-        "  \"digest\": \"d1:3c68bb7c7b89168f4d2cd54505ebef354dcaabfd595210cda09ae600d0a05c7a\","
+        "  \"digest\": \"d1:019cccfc3e3cc86e9f3af6bea81e85c78fdf0254ae522bf6eb2fb5f43c5d1c8d\","
       ],
       "wrong": [
-        "  \"digest\": \"d1:6489d8016dc6cbdd94ab105c43692ccfb8dc4ccfb4827695572552fa35e7f25e\","
+        "  \"digest\": \"d1:e5002c7bec674fc42237da36df5cb48ced9f2d887e64931b8051f69eb9211556\","
       ]
     }
   ]

@@ -1,4 +1,4 @@
-import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf } from '../pixel/common.mjs';
+import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf, standingOf } from '../pixel/common.mjs';
 import { decodePng } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
@@ -177,7 +177,56 @@ const medianOf = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-export function framesHold(sprite, palette, { drift = 1, loop = false, palettes = [], blink_max = 0.002 } = {}) {
+function weightOf(img, f, side, plant) {
+  const columns = new Uint32Array(side);
+  let [count, low, sum] = [0, -1, 0];
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < side; x++) {
+      if (img.data[offset(img, f * side + x, y) + 3] === 0) continue;
+      columns[x]++;
+      count++;
+      sum += x;
+      low = y;
+    }
+  }
+  if (!count) return null;
+  let body = 0;
+  for (let seen = columns[0]; seen * 2 < count; seen += columns[++body]);
+  return { low, body: plant === 'body_reads_mean_column' ? sum / count : body, box: plant === 'ground_reads_box' ? boxOf(img, f, side) : undefined };
+}
+
+function mergeBaseDrift(img, n, side, drift) {
+  const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));
+  for (let k = 1; k < n; k++) {
+    const [was, now] = [boxes[k - 1], boxes[k]];
+    if (!was !== !now) return `sprite.drift: frame ${k + 1} ${now ? 'shows opaque pixels where' : 'has no opaque pixels, where'} frame ${k} ${now ? 'has none' : 'has some'}`;
+    if (!now) continue;
+    const moved = Math.max(...now.map((v, i) => Math.abs(v - was[i])));
+    if (moved > drift) return `sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from the frame before it`;
+  }
+  return undefined;
+}
+
+function weightMoves(read, stands, drift, sway) {
+  const standing = new Set(stands.filter((k) => read[k - 1]));
+  const ground = standing.size ? Math.max(...[...standing].map((k) => read[k - 1].low)) : Infinity;
+  let last;
+  for (let k = 1; k <= read.length; k++) {
+    const [was, now] = [read[k - 2], read[k - 1]];
+    if (k > 1 && !was !== !now) return `sprite.drift: frame ${k} ${now ? 'shows opaque pixels where' : 'has no opaque pixels, where'} frame ${k - 1} ${now ? 'has none' : 'has some'}`;
+    if (!now) continue;
+    if (standing.has(k)) {
+      const before = last && read[last - 1];
+      if (before?.box && Math.max(...now.box.map((v, i) => Math.abs(v - before.box[i]))) > drift) return `sprite.drift: frame ${k}'s opaque pixels' bounding box moves from (${before.box.join(', ')}) to (${now.box.join(', ')}), past the drift of ${drift} px from the standing frame before it`;
+      if (before && Math.abs(now.low - before.low) > drift) return `sprite.drift: frame ${k}'s ground row, its lowest opaque row, moves from row ${before.low} to row ${now.low}, past the drift of ${drift} px from the standing frame before it`;
+      last = k;
+    } else if (now.low > ground) return `sprite.sunk: frame ${k}'s lowest opaque row is row ${now.low}, below the clip's ground row ${ground}, where a frame the clip doesn't stand on lies at or above it`;
+    if (was && Math.abs(now.body - was.body) > sway) return `sprite.sway: frame ${k}'s body, the median column of its opaque pixels, moves from column ${was.body} to column ${now.body}, ${Math.abs(now.body - was.body)} px, past the sway of ${sway} px from the frame before it`;
+  }
+  return undefined;
+}
+
+export function framesHold(sprite, palette, { drift = 1, sway = 2, ground = 'all', loop = false, palettes = [], blink_max = 0.002 } = {}) {
   const keys = paletteKeys(palette, palettes);
   if (typeof keys === 'string') return [keys];
   let img;
@@ -187,15 +236,11 @@ export function framesHold(sprite, palette, { drift = 1, loop = false, palettes 
   const side = img.height;
   const off = offPixels(img, keys, n, side, (f) => `frame ${f + 1}`);
   if (off.length) return off;
-  const boxes = Array.from({ length: n }, (_, f) => boxOf(img, f, side));
-  for (let k = 1; k < n; k++) {
-    const [was, now] = [boxes[k - 1], boxes[k]];
-    if (!was !== !now) return [`sprite.drift: frame ${k + 1} ${now ? 'shows opaque pixels where' : 'has no opaque pixels, where'} frame ${k} ${now ? 'has none' : 'has some'}`];
-    if (!now) continue;
-    if (Math.abs(now[3] - was[3]) > drift) return [`sprite.drift: frame ${k + 1}'s baseline moves from row ${was[3]} to row ${now[3]}, past the drift of ${drift} px from the frame before it`];
-    const moved = Math.max(...now.map((v, i) => Math.abs(v - was[i])));
-    if (moved > drift) return [`sprite.drift: frame ${k + 1}'s opaque pixels' bounding box (left, top, right, bottom) moves from (${was.join(', ')}) to (${now.join(', ')}), ${moved} px, past the drift of ${drift} px from the frame before it`];
-  }
+  let stands;
+  try { stands = standingOf(ground, n); } catch (e) { return [`sprite.drift: ${e.message}`]; }
+  const plant = process.env.DEEP_2426_PLANT;
+  const moved = plant === 'frames_merge_base_box' ? mergeBaseDrift(img, n, side, drift) : weightMoves(Array.from({ length: n }, (_, f) => weightOf(img, f, side, plant)), stands, drift, sway);
+  if (moved) return [moved];
   const found = [];
   if (n >= 3 && process.env.DEEP_2425_PLANT !== 'frames_box_baseline_only') {
     const { worst, count, share, blinking, opaque } = blinksOf(img, side, n, loop);

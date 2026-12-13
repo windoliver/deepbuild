@@ -65,6 +65,7 @@ function readFrames(r, frames, depth, header) {
   const tags = [];
   let palette = [];
   const out = [];
+  let tagged = -1;
   for (let f = 0; f < frames; f += 1) {
     const start = r.at;
     const size = r.u32();
@@ -79,6 +80,7 @@ function readFrames(r, frames, depth, header) {
       const length = r.u32();
       const type = r.u16();
       if (length < 6) throw refusal('sprite_unreadable', `frame ${f}'s chunk at byte ${at} is shorter than its header`);
+      if (type !== 0x2020) tagged = -1;
       if (type === 0x2004) {
         const flags = r.u16();
         const kind = r.u16();
@@ -106,6 +108,7 @@ function readFrames(r, frames, depth, header) {
           cels.push({ layer, x, y, opacity, w, h, raw });
         } else throw refusal('sprite_tilemap', `frame ${f} has a cel of type ${kind}, a tilemap cel, which the sprite import doesn't read`);
       } else if (type === 0x2018) {
+        tagged = tags.length;
         const n = r.u16();
         r.skip(8);
         for (let t = 0; t < n; t += 1) {
@@ -115,6 +118,9 @@ function readFrames(r, frames, depth, header) {
           r.skip(12);
           tags.push({ name: r.string(), from, to, direction });
         }
+      } else if (type === 0x2020 && tagged >= 0 && tagged < tags.length) {
+        if (r.u32() & 1) tags[tagged].data = r.string();
+        tagged += 1;
       } else if (type === 0x2019) {
         r.u32();
         const first = r.u32();
