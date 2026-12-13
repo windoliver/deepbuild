@@ -1,0 +1,19 @@
+Base 1dd40ad06a, Mac17,10 (not a reference Mac), deep-gpu built with cargo build --locked --bin deep-gpu, each file run once, one at a time:
+node scripts/throttle.mjs test --wait 20 -- npx vitest run --root . --testTimeout=600000 tests/acceptance/263/<file>
+
+Unplanted tests fail at view3d's first reply, refused because the base has no paint layer and won't read a logic item's baked rows without a program:
+  AssertionError: <what> was answered, not refused: {"code":"logic_refused","refusal":{"ok":false,"code":"logic_refused","item":"splats","refusals":[{"rule":"field","what":"a logic item names its program by asset ID","field":"program"}]}}
+Planted tests fail because the base doesn't know the planted name:
+  AssertionError: deep-gpu run --planted <name> exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+The reference-Mac tests read INCONCLUSIVE:
+  AssertionError: INCONCLUSIVE: not a reference Mac (Mac15,7 or Mac15,12): hw.model is Mac17,10; this is not a pass
+
+ac1-fold-equals-play.test.ts   3 failed (3): logic_refused (the 60 Hz play and its seeks); bad_input for paint_blends_growing_stamp and paint_stores_last_stamp
+ac2-newest-over-older.test.ts  2 failed (2): logic_refused (team A alone); bad_input for paint_coverage_before_order
+ac3-rollback.test.ts           2 failed (2): logic_refused (the match after the rollback); bad_input for paint_folds_unconfirmed
+ac4-refold.test.ts             3 failed (3): logic_refused (the straight play to the end); bad_input for paint_refold_marks_partial_final; INCONCLUSIVE, not a reference Mac
+ac5-seam.test.ts               2 failed (2): logic_refused (the stamp across the box's top edge); bad_input for paint_unwrap_padding_4
+ac6-check.test.ts              2 failed (2): logic_refused (the layer with a growing shape; the three layers under the showpiece's caps)
+ac7-machines.test.ts           2 failed (2): logic_refused (the layer at step 600); bad_input for paint_class_exact
+ac8-budgets.test.ts            1 failed (1): INCONCLUSIVE, not a reference Mac
+ac9-taste.test.ts              1 failed (1): logic_refused (ten-thousand: the screenshot)

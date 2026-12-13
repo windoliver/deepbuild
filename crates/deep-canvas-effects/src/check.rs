@@ -1287,7 +1287,7 @@ impl Ctx<'_> {
         let carries_bits = matches!(def.name, "bitcast@1" | "const@1");
         let inexact =
             !def.exact || (!planted && !carries_bits && (floats(out) || args.values().any(floats)));
-        if inexact && self.inexact.is_none() {
+        if inexact && self.inexact.is_none() && !self.op.blended.contains(id) {
             let why = if def.exact {
                 format!("{} on f32 values", def.name)
             } else {

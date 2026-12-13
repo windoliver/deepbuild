@@ -20,7 +20,7 @@ fn run(text: &str, weight: u16) -> Run {
 fn the_reader_apart_from_the_writer_reads_each_slide_as_written() {
     let face = deep_text::FACES
         .iter()
-        .find(|f| f.file == "Inter-Regular.ttf")
+        .find(|f| f.file == "InterVariable.ttf")
         .expect("Inter");
     let slide = SlideOut {
         ground: Some([250, 250, 250]),

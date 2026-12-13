@@ -1,0 +1,12 @@
+{
+  "packages/supervisor/src/supervisor.ts": [
+    {
+      "find": [
+        "const FILTERS: readonly string[] = [REPORTS_BY_SUBSYSTEM, REPORTS_BY_KERNEL, REPORTS];"
+      ],
+      "wrong": [
+        "const FILTERS: readonly string[] = [REPORTS, REPORTS_BY_SUBSYSTEM, REPORTS_BY_KERNEL];"
+      ]
+    }
+  ]
+}

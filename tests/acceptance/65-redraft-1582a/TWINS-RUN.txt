@@ -1,0 +1,98 @@
+AFTER "test(#1582): redraft a waits for events, not time": no twin was rerun. The runs below are of 1bc63b74b8. The fix changed the files holding every twin case named below. The changed files' own rerun got no test grant within the hour (see BASE-RUN.txt), so no twin was queued after it.
+
+65-redraft-1582a twins, each run once at base f982cff48a with DEEP_HUB_PLANT=<name> and a -t filter on its case.
+Command: DEEP_HUB_PLANT=<name> node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/65-redraft-1582a -t "<case>" <file>
+
+Run, and failed as they should:
+- trusts-channel-proof (AC5): both cases FAIL, which is what should happen. proofs.test.ts AC5 'timed out after 30000 ms waiting for the hub's channel.refused for the unlinked account'. redraft-1579/proofs.test.ts AC5 'timed out after 30000 ms waiting for the hub's channel.refused for the forged signature'. The planted hub takes the channel's word for its proof and refuses neither, so the case fails at the refusal it names.
+- buttons-for-authority (AC14): routes.test.ts AC14 FAILs, which is what should happen: 'chat got live buttons for the authority ask: answer, 2 buttons, "Push feature/channels to origin?"'.
+
+Not run (INCONCLUSIVE): closes-on-failed-send (sends.test.ts AC11), takes-turns-at-token (sends.test.ts AC12), reconnects-every-channel (sends.test.ts AC13), live-buttons-after-answer (redraft-1579-ac11/sends.test.ts AC11, in flight), last-writer-wins (redraft-1579/answers.test.ts AC10) and keeps-unpaired-key (redraft-1579/proofs.test.ts AC15). Their requests waited for a test grant from 01:01Z and got none. At 01:33Z this job's testing had passed AGENTS.md's one-hour cap, which counts the waits for grants, so I stopped the queued request by its own PID before vitest started. None of these six is proven here.
+
+Not run, not a hub plant: press-after-close-counts (redraft-1579-ac11/sends.test.ts AC11, a press on a closed card). It is a lines.json source twin under tests/acceptance/65/twins/. Applying it edits source outside this folder, which the redraft brief forbids.
+
+The shared scratchpad also held another job's log under the trusts-channel-proof log's name. Only this folder's section (its RUN line names 65-redraft-1582a) is kept below.
+
+---- twin-trusts-channel-proof.log ----
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/65-redraft-1582a
+
+ ❯ redraft-1579/proofs.test.ts (5 tests | 1 failed | 4 skipped) 32449ms
+   ❯ AC5 #65.bd21c26c A planted channel that returns an answer marked as signed by the paired device but carrying no valid signature, or naming an account link the hub doesn't hold, is refused, naming the device key or the link, and the answer counts as nothing; a hub that takes the channel's word for its proof accepts it and fails this test (1)
+     × AC5 #65.bd21c26c an answer marked as signed by the paired phone with another key's signature is refused naming the phone's device, and counts as nothing 32448ms
+ ❯ proofs.test.ts (2 tests | 1 failed | 1 skipped) 34515ms
+   ❯ AC5 #65.bd21c26c A planted channel that returns an answer marked as signed by the paired device but carrying no valid signature, or naming an account link the hub doesn't hold, is refused, naming the device key or the link, and the answer counts as nothing; a hub that takes the channel's word for its proof accepts it and fails this test (1)
+     × AC5 #65.bd21c26c a chat answer naming an account the hub holds no link for is refused naming that account, and counts as nothing 34514ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  proofs.test.ts > AC5 #65.bd21c26c A planted channel that returns an answer marked as signed by the paired device but carrying no valid signature, or naming an account link the hub doesn't hold, is refused, naming the device key or the link, and the answer counts as nothing; a hub that takes the channel's word for its proof accepts it and fails this test > AC5 #65.bd21c26c a chat answer naming an account the hub holds no link for is refused naming that account, and counts as nothing
+Error: timed out after 30000 ms waiting for the hub's channel.refused for the unlinked account
+ ❯ waitFor ../65/helpers.ts:48:33
+     46|     const got = await probe();
+     47|     if (got) return got;
+     48|     if (Date.now() > end) throw Error(`timed out after ${ms} ms waitin…
+       |                                 ^
+     49|     await sleep(every);
+     50|   }
+ ❯ proofs.test.ts:23:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  redraft-1579/proofs.test.ts > AC5 #65.bd21c26c A planted channel that returns an answer marked as signed by the paired device but carrying no valid signature, or naming an account link the hub doesn't hold, is refused, naming the device key or the link, and the answer counts as nothing; a hub that takes the channel's word for its proof accepts it and fails this test > AC5 #65.bd21c26c an answer marked as signed by the paired phone with another key's signature is refused naming the phone's device, and counts as nothing
+Error: timed out after 30000 ms waiting for the hub's channel.refused for the forged signature
+ ❯ waitFor ../65/helpers.ts:48:33
+     46|     const got = await probe();
+     47|     if (got) return got;
+     48|     if (Date.now() > end) throw Error(`timed out after ${ms} ms waitin…
+       |                                 ^
+     49|     await sleep(every);
+     50|   }
+ ❯ redraft-1579/proofs.test.ts:26:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 5 skipped (7)
+   Start at  16:43:12
+   Duration  67.48s (tests 100%)
+
+exit=1 ended 2026-12-10T00:44:20Z load: { 9.55 6.36 8.68 } cores: 18
+
+---- twin-buttons-for-authority.log ----
+started 2026-12-10T00:45:20Z DEEP_HUB_PLANT=buttons-for-authority -t "the authority ask raised first arrives view only" files: routes.test.ts
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/65-redraft-1582a
+
+ ❯ routes.test.ts (4 tests | 1 failed | 3 skipped) 3170ms
+   ❯ AC14 #65.08d3ff31 An authority ask sent to a chat channel arrives with no answer buttons and the words "answer in the app or on your paired phone", and a choice ask on the same channel arrives answerable and first; a hub that hands the chat channel live buttons for the authority ask fails this test, naming the ask (1)
+     × AC14 #65.08d3ff31 on chat, the authority ask raised first arrives view only with the words; the choice raised after it arrives answerable, and first 3169ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  routes.test.ts > AC14 #65.08d3ff31 An authority ask sent to a chat channel arrives with no answer buttons and the words "answer in the app or on your paired phone", and a choice ask on the same channel arrives answerable and first; a hub that hands the chat channel live buttons for the authority ask fails this test, naming the ask > AC14 #65.08d3ff31 on chat, the authority ask raised first arrives view only with the words; the choice raised after it arrives answerable, and first
+AssertionError: ask:01M9EQFVQFCNYV7ZK49ZCQ0B7N: chat got live buttons for the authority ask: answer, 2 buttons, "Push feature/channels to origin?": expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ routes.test.ts:81:113
+     79|     const authority = await waitFor(() => chat.latest(push), MINUTE, `…
+     80|     const pick = await waitFor(() => chat.latest(choice), MINUTE, `${c…
+     81|     expect(live(authority), `${push}: chat got live buttons for the au…
+       |                                                                                                                 ^
+     82|     expect({ answerable: authority.answerable, options: authority.opti…
+     83|     expect(authority.summary, `${push} says where it can be answered`)…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 skipped (4)
+   Start at  17:01:10
+   Duration  3.81s (tests 88%, import 7%, transform 5%)
+
+exit=1 ended 2026-12-10T01:01:13Z load: { 49.30 32.68 21.56 } cores: 18

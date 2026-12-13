@@ -1,0 +1,30 @@
+# The suite at the base, 850a2d2bf, with nothing but these files added: NOT RUN, INCONCLUSIVE.
+# macOS 27.2, node v26.14.0, 18 cores, load average 51 when this was written. Home folders are ~, temp folders <tmp>.
+#
+# What the base run needs and didn't get:
+#   nice -n 10 sh scripts/lease npm run build --workspaces
+#   PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 nice -n 10 sh scripts/lease cargo build --locked -j 6 -p deep-hook -p deep-evidence
+# Both waited their 30 minutes and ended without starting:
+#   INCONCLUSIVE no grant: no build grant came within 30 min
+#   Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+# One retry of each with DEEP_LEASE_WAIT=60 got no grant in its first 25 minutes either; at the hour AGENTS.md allows for testing,
+# waits included, both were stopped by this job (its own processes, by task). So packages/cli/dist/main.js, target/debug/deep-hook and
+# target/debug/deep-evidence were never built in this tree, and the suite itself was never started:
+#   PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/517/scene --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+# Nothing here passed; nothing here ran. Each of the 17 tests is INCONCLUSIVE at the base until one run is recorded.
+#
+# What each test is expected to do at the base, read from the base's tree, not from a run:
+#   git grep -i -E 'scene-import|DEEP_517_PLANT|import\.scene' HEAD -- packages crates   → no match
+# so the kind import registers no scene-import@1.0.0, no plant reads DEEP_517_PLANT, and no output check import.scene exists. With the
+# binaries built, every openWorld() returns "the kind import lists no scene-import@1.0.0; its tools: …" and each test fails at its
+# first must(): the 11 tests on the right hub and the 6 planted ones alike. Without them, each fails "BLOCKED: no deep-hook is built".
+#
+# What was checked while writing (not a run of the suite):
+# - node node_modules/typescript/bin/tsc -p tests/acceptance/517/scene/tsconfig.json: no error.
+# - node tests/acceptance/517/scene/fixtures.ts <folder>, twice: the same seven files and SHA-256s (README, Fixtures).
+# - The system USD tools in /usr/bin composed and flattened each .usda with no error; chairs.usda flattens to three instances of one
+#   prototype; variants.usda selects red; stool.usdz reads parts/leg.usda and warns that parts/seat.usda can't be opened.
+# - gltf.ts, against .glb files a scratch script wrote by hand to the brief's contract: a right skin.glb validates and its tip vertex
+#   at 0, 0.25, 0.5 and 1 s matches ac7's fileTipAt within 1e-4 m (at 0.5 s: [0, 1.70711, 0.70711]); the same .glb without its
+#   animation (drops-animation) gives [0, 2, 0] at 0.5 s, failing. A right chairs.glb gives each seat's bounds within 1e-5 m and one
+#   mesh; a copy per instance gives meshes [0, 1, 2], failing "one mesh".

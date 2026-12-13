@@ -87,6 +87,7 @@ impl Session {
 }
 
 fn held() -> Result<&'static Sealed, Reason> {
+    // fixed: the sealed module registry, built on first use
     static HELD: OnceLock<Result<Sealed, String>> = OnceLock::new();
     let sealed = HELD.get_or_init(|| {
         let modules = [
@@ -109,6 +110,7 @@ fn held() -> Result<&'static Sealed, Reason> {
 }
 
 /// The app's one device for its GPU-layer views (GPU surface: `device: one per app`), opened with the first 3D layer.
+// fixed: the app's one GPU device or why it failed to open, opened with the first 3D layer
 static GPU: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -178,13 +180,17 @@ pub struct SceneView {
 impl SceneView {
     /// A view whose documents and assets are read from `evidence`; its render thread ends with it.
     pub fn new(evidence: PathBuf) -> SceneView {
+        SceneView::on(evidence, None)
+    }
+
+    fn on(evidence: PathBuf, gpu: Option<Arc<Gpu>>) -> SceneView {
         let (asks, asked) = mpsc::channel();
         let told = Arc::new(Mutex::new(Told::default()));
         let theirs = told.clone();
         SceneView {
             asks,
             told,
-            render: std::thread::spawn(move || render(evidence, asked, theirs)),
+            render: std::thread::spawn(move || render(evidence, gpu, asked, theirs)),
             clock: (Instant::now(), 0),
             session: Session::default(),
             asked: Rc::default(),
@@ -373,8 +379,11 @@ type Opened = (
 );
 
 /// The view on the app's device: three slots handed off zero copy, drawn by scene3d's render module.
-fn open() -> Result<Opened, String> {
-    let gpu = GPU.get_or_init(deep_shell::ui::device::gpu).clone()?;
+fn open(gpu: Option<Arc<Gpu>>) -> Result<Opened, String> {
+    let gpu = match gpu {
+        Some(gpu) => gpu,
+        None => GPU.get_or_init(deep_shell::ui::device::gpu).clone()?,
+    };
     let (module, shared) = Module3::new(Default::default());
     // #1719: the post stage render-back draws its frame through.
     let fx = Arc::new(Mutex::new(Effects::new(
@@ -563,8 +572,13 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
 
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
 /// the view go.
-fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) {
-    let (mut view, shared, fx, over) = match open() {
+fn render(
+    evidence: PathBuf,
+    gpu: Option<Arc<Gpu>>,
+    asks: mpsc::Receiver<Ask>,
+    told: Arc<Mutex<Told>>,
+) {
+    let (mut view, shared, fx, over) = match open(gpu) {
         Ok(opened) => opened,
         Err(why) => {
             lock(&told).reason = Some(why.into());
@@ -671,6 +685,10 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
 #[cfg(test)]
 mod tests {
     use super::{fitted, held, lacks};
+    use deep_gpu::counted::Reading;
+    use deep_gpu::device::{Backend, Gpu};
+    use deep_shell::ui::{bounds, point, px, rgb, size, Hsla, Offscreen, Paint, Primitive};
+    use deep_shell::Band;
     use serde_json::{json, Value};
 
     /// A scene the view holds every module for, with `more` written over its fields.
@@ -772,6 +790,146 @@ mod tests {
         assert_eq!(plain, drawn(false, 0), "a still frame draws the same twice");
         assert_ne!(plain, drawn(true, 0), "the sun's shadow draws nothing");
         assert_ne!(plain, drawn(false, 400), "the particles draw nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() {
+        use image::ImageEncoder;
+        let dir = std::env::temp_dir().join(format!("deep-5328-app-{}", std::process::id()));
+        let keep = |sha: &str, bytes: &[u8]| {
+            let kept = dir.join(&sha[..2]);
+            std::fs::create_dir_all(&kept).expect("a folder");
+            std::fs::write(kept.join(&sha[2..]), bytes).expect("the file is kept");
+        };
+        let codes: Vec<u8> = (0..36_u16)
+            .flat_map(|i| (i % 6 * 13_107).to_ne_bytes())
+            .collect();
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&codes, 6, 6, image::ExtendedColorType::L16)
+            .expect("the heightmap is encoded");
+        let map = "d".repeat(64);
+        keep(&map, &png);
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a0", "params": params});
+        let terrain = json!({"height": {"heightmap": {"sha256": map, "range": [0, 10]}},
+                             "size": [20, 20], "spacing": 4});
+        let doc = json!({"size": [160, 120], "camera": "cam",
+            "assets": {"heightmap": {"sha256": map}},
+            "items": {
+                "cam": item("cam", "camera@1", json!({"position": [0, 30, 30], "target": [0, 5, 0], "fov": 40})),
+                "ground": item("ground", "plate@1", json!({"terrain": terrain})),
+            },
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1"}}});
+        let sha = "e".repeat(64);
+        keep(&sha, doc.to_string().as_bytes());
+        let _panel = crate::show::CanvasPanel::new(dir.clone());
+        let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+        let mut view = super::SceneView::on(dir.clone(), Some(gpu));
+        view.show(&sha);
+        let (room, offsets) = ([160, 120], Default::default());
+        let frame = super::Ask::Frame {
+            t: 0,
+            room,
+            offsets,
+        };
+        view.asks.send(frame).expect("the render thread runs");
+        let start = std::time::Instant::now();
+        while super::lock(&view.told).answered == 0 {
+            assert!(start.elapsed().as_secs() < 60, "the frame is answered");
+            std::thread::yield_now();
+        }
+        let told = super::lock(&view.told).clone();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(told.reason, None, "the heightmap plate is drawn");
+        assert_eq!(told.drawn, 1, "the frame has its slot");
+    }
+
+    #[test]
+    fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
+        let evidence: Value =
+            serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
+                .expect("the #1903 evidence");
+        let doc = &evidence["scene"];
+        let dir = std::env::temp_dir().join(format!("deep-4632-app-{}", std::process::id()));
+        let sha = "b".repeat(64);
+        let kept = dir.join(&sha[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+        let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+        let mut view = super::SceneView::on(dir.clone(), Some(gpu.clone()));
+        view.show(&sha);
+        let room = [0, 1].map(|i| doc["size"][i].as_u64().expect("its size") as u32);
+        let counted = || gpu.device().device.counts().read();
+        let device = gpu.device();
+        let mut shell = Offscreen::on(&device.device, &device.queue, room);
+        let atlas = deep_text::Atlas::new();
+        let whole = bounds(
+            point(px(0.), px(0.)),
+            size(px(room[0] as f32), px(room[1] as f32)),
+        );
+        let veil: Hsla = rgb(0x808080).into();
+        let veiled = Paint::Quad {
+            background: Hsla { a: 0.1, ..veil },
+            gradient: None,
+            border_color: veil,
+            border: Default::default(),
+            radii: Default::default(),
+        };
+        let mut frames: Vec<Reading> = Vec::new();
+        for k in 0..300u64 {
+            let began = counted();
+            let t = (k as u128 * super::FLICKS / 60) as i64;
+            let offsets = Default::default();
+            view.asks
+                .send(super::Ask::Frame { t, room, offsets })
+                .expect("the render thread runs");
+            let start = std::time::Instant::now();
+            while super::lock(&view.told).answered <= k {
+                assert!(start.elapsed().as_secs() < 60, "frame {k} answered");
+                std::thread::yield_now();
+            }
+            let told = super::lock(&view.told).clone();
+            assert_eq!(told.reason, None, "frame {k} is drawn");
+            assert_eq!(told.drawn, k + 1, "frame {k} has its own slot");
+            let (shown, _) = (told.ui.expect("the view's side").latch())
+                .unwrap_or_else(|| panic!("frame {k} is ready to show"));
+            let surface = Paint::Surface {
+                id: shown.id(),
+                view: shown.view().clone(),
+            };
+            let scene = [surface, veiled.clone()].map(|paint| Primitive {
+                band: Band::Canvas,
+                bounds: whole,
+                clip: whole,
+                paint,
+            });
+            shell.render(&scene, 1., &atlas, rgb(0xFFFFFF).into());
+            frames.push(counted().since(began));
+        }
+        let rows: Vec<Value> = (frames.iter().enumerate())
+            .map(|(k, m)| {
+                json!({"frame": k, "textures": m.textures, "samplers": m.samplers,
+                "texture_views": m.texture_views, "waits": m.waits, "ui_waits": m.ui_waits})
+            })
+            .collect();
+        let proof = std::env::temp_dir().join("deep-4632-proof");
+        std::fs::create_dir_all(&proof).expect("the proof folder");
+        let written = json!({"frames": rows}).to_string();
+        std::fs::write(proof.join("app-every-pass-300.json"), written).expect("the readings");
+        let made = (frames.iter().enumerate().skip(1))
+            .find(|(_, m)| m.textures + m.samplers > 0)
+            .map(|(k, m)| {
+                format!(
+                    "frame {k} makes {} textures, {} samplers",
+                    m.textures, m.samplers
+                )
+            });
+        assert_eq!(
+            made, None,
+            "every frame after the first makes 0 textures and 0 samplers"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

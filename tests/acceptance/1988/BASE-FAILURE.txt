@@ -1,0 +1,114 @@
+Base: 1dd40ad06a (worktree, branch at the base). Node 26.14.0. npm ci; scripts/lease npm run build --workspaces; scripts/lease cargo build --locked -p deep-hook -p deep-evidence (CARGO_TARGET_DIR the worktree's own target).
+Command: DEEP_PRIVATE_RUNNER=<worktree>/no-such-runner NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1988 --no-file-parallelism --testTimeout=3600000
+
+What it shows, per test:
+- AC1 test 1 (BVH spine along +Z) and test 2 (retarget): BLOCKED, no private runner at the folder named; never PASS. (At the base the runner holds no bvh-convert@1.0.0 either.)
+- AC1 twin: the hub sent walk.bvh once to the planted bvh-hips-xyz-order@1.0.0, whose .glb points the spine along -X in every frame (those assertions pass), and the run is "done" with outputs kept: convert.glb at the base reads no BVH source, so the planted convert isn't caught. Fails at "the planted convert is failed", as expected before #1988.
+- AC2 test 1 (joints, clip, world matrices) and test 2 (blend shape deltas): BLOCKED, no private runner; never PASS.
+- AC2 twin: the hub sent character.fbx once to the planted fbx-bake-24fps@1.0.0, whose .glb keys the 1 s clip with 25 keys at 24 fps (that assertion passes), and the run is "done" with outputs kept. Fails at "the planted convert is failed", as expected before #1988.
+
+The FBX writer's own SDK reads the fixture. Before the run, character.fbx (written by fbx.ts) was given to the private runner's pinned tool on this Mac (the runner folder is outside the repo and was already being changed; its tool answered --read):
+$ <runner>/fbx/fbx-convert --read character.fbx 0 0.5 1   (exit 0)
+{"tool":"fbx-convert@2020.3.7","frame_rate":30,"clips":[{"name":"Wave","duration":1}],"joints":[{"name":"Hips","world":[[1,0,0,0,0,1,0,0,0,0,1,0,0,1,0,1],[1,0,-1.2401310215141802e-16,0,0,1,0,0,1.2401310215141802e-16,0,1,0,0.25,1,0,1],[1,0,0,0,0,1,0,0,0,0,1,0,0.5,1,0,1]]},{"name":"Spine","world":[[1,0,0,0,0,1,0,0,0,0,1,0,0,1.5,0,1],[0.80212317950229761,0.59715860950431332,-9.9473783797638646e-17,0,-0.59715860950431332,0.80212317950229761,7.4055491641057148e-17,0,1.2401310215141802e-16,0,1,0,0.25,1.5,0,1],[0.98480775301220802,0.17364817766693033,0,0,-0.17364817766693033,0.98480775301220802,0,0,0,0,1,0,0.5,1.5,0,1]]},{"name":"Head","world":[[1,0,0,0,0,1,0,0,0,0,1,0,0,2,0,1],[0.80212317950229761,0.59715860950431332,-9.9473783797638621e-17,0,-0.59690598161569475,0.80178384137332392,0.029084718049873344,0,0.017368189788487452,-0.023329526517092213,0.9995769501023718,0,-0.04857930475215666,1.9010615897511487,3.7027745820528574e-17,1],[0.98480775301220824,0.17364817766693039,0,0,-0.17364817766693039,0.98480775301220824,0,0,0,0,1,0,0.41317591116653485,1.9924038765061041,0,1]]},{"name":"LeftArm","world":[[1,0,0,0,0,1,0,0,0,0,1,0,0.25,1.75,0,1],[-0.11609293616817795,0.99323835516549175,1.4397045152082324e-17,0,-0.99323835516549175,-0.11609293616817795,1.2317456959984452e-16,0,1.2401310215141802e-16,-2.734712770848352e-32,1,0,0.30124114249949607,1.8498204472516528,-6.3545730391453745e-18,1],[0.93969262078590865,-0.34202014332566871,0,0,0.34202014332566871,0.93969262078590865,0,0,0,0,1,0,0.7027898938363194,1.7896139826697846,0,1]]}],"blend_shapes":[{"name":"Smile","mesh":"Body","base":[[-0.125,1,-0.125],[0.125,1,-0.125],[0.125,1,0.125],[-0.125,1,0.125],[-0.125,1.5,-0.125],[0.125,1.5,-0.125],[0.125,1.5,0.125],[-0.125,1.5,0.125],[-0.125,2,-0.125],[0.125,2,-0.125],[0.125,2,0.125],[-0.125,2,0.125]],"deltas":[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0.125,0],[0.0625,0.125,0],[0.0625,0.25,0.0625],[0,0.25,0]]}]}
+
+$ <runner>/fbx/fbx-convert character.fbx character.glb   (exit 0)
+read	object	Body
+read	clip	Wave
+fbx-convert@2020.3.7: character.fbx -> 12804 bytes, metres, +Y up
+
+the .glb holds: {"nodes":["Hips","Spine","Head","LeftArm","Body"],"skins":1,"animations":["Wave"],"morph_targets":[1]}
+
+
+--- run output ---
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1988-7fed53/agent-a7e98558a4e708acb/tests/acceptance/1988
+
+ ❯ ac2-skinned-fbx.test.ts (3 tests | 3 failed) 12773ms
+   ❯ AC2 #1988.d5a8beb9 a skinned FBX character converts in with its joints, its clip and its blend shape, and a planted 24 fps bake fails (3)
+     × AC2 #1988.d5a8beb9 the character converts with the same joint count, its clip's duration within one frame, and each joint's world matrix at 10 seeded times within 1e-5 of the pinned tool's own reading 10794ms
+     × AC2 #1988.d5a8beb9 the character's blend shape converts with its deltas within f32 rounding of the source's 0ms
+     × AC2 #1988.d5a8beb9 a planted convert that bakes the 30 fps clip at 24 fps fails, naming the clip, keeping nothing 1584ms
+ ❯ ac1-bvh-motion.test.ts (3 tests | 3 failed) 11649ms
+   ❯ AC1 #1988.e6b479f7 a humanoid BVH whose hips list Zrotation Xrotation Yrotation converts with its spine along +Z, retargets onto a skin, and a planted X, Y, Z convert fails (3)
+     × AC1 #1988.e6b479f7 the BVH keyed Z 90° and X 90° on the hips converts to a .glb whose spine, offset along +Y, points along +Z within 1e-6 in every frame 9480ms
+     × AC1 #1988.e6b479f7 the converted clip, mapped by bone_map jobs, retargets onto a test skin with the same rest pose with its spine along +Z in every frame 1ms
+     × AC1 #1988.e6b479f7 a planted convert that multiplies the hips' rotations as Rx · Ry · Rz points the spine along −X and fails, naming the joint and the frame, keeping nothing 1758ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-bvh-motion.test.ts > AC1 #1988.e6b479f7 a humanoid BVH whose hips list Zrotation Xrotation Yrotation converts with its spine along +Z, retargets onto a skin, and a planted X, Y, Z convert fails > AC1 #1988.e6b479f7 the BVH keyed Z 90° and X 90° on the hips converts to a .glb whose spine, offset along +Y, points along +Z within 1e-6 in every frame
+ FAIL  ac1-bvh-motion.test.ts > AC1 #1988.e6b479f7 a humanoid BVH whose hips list Zrotation Xrotation Yrotation converts with its spine along +Z, retargets onto a skin, and a planted X, Y, Z convert fails > AC1 #1988.e6b479f7 the converted clip, mapped by bone_map jobs, retargets onto a test skin with the same rest pose with its spine along +Z in every frame
+Error: BLOCKED: no private runner at ~/dev/claude-worktrees/github-issue-1988-7fed53/agent-a7e98558a4e708acb/no-such-runner (serve.mjs and plugin.mjs); set DEEP_PRIVATE_RUNNER or install it there; this is not a pass
+ ❯ startPrivateRunner helpers.ts:224:11
+    222|   const where = PRIVATE_RUNNER.replace(homedir(), '~');
+    223|   if (!existsSync(join(PRIVATE_RUNNER, 'serve.mjs')) || !existsSync(jo…
+    224|     throw Error(`BLOCKED: no private runner at ${where} (serve.mjs and…
+       |           ^
+    225|   }
+    226|   const env = withoutGit();
+ ❯ ac1-bvh-motion.test.ts:50:26
+ ❯ ac1-bvh-motion.test.ts:73:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac1-bvh-motion.test.ts > AC1 #1988.e6b479f7 a humanoid BVH whose hips list Zrotation Xrotation Yrotation converts with its spine along +Z, retargets onto a skin, and a planted X, Y, Z convert fails > AC1 #1988.e6b479f7 a planted convert that multiplies the hips' rotations as Rx · Ry · Rz points the spine along −X and fails, naming the joint and the frame, keeping nothing
+AssertionError: the planted convert is failed: {"status":"done","outputs":{"mesh":{"sha256":"5f7366c53377302d8ba40d159c3c486e1b1776c2ecc7c578b348bda09e794aa2","made_by":{"tool":"bvh-hips-xyz-order","version":"1.0.0","input":{"side":[],"onto":[],"library":[],"file":"fe70d2af2958f3bbcd3c9b2762ac2231d0b8b9171c2747eaa218efbec9d37200"}},"license":{"name":"CC-BY-4.0","allows":["export","report"]}},"receipt":{"sha256":"6ce55565b4fe37a3db1a4de02a54710c4342546d055daea7f2c4a07081c57cf2","made_by":{"tool":"bvh-hips-xyz-order","version":"1.0.0","input":{"side":[],"onto":[],"library":[],"file":"fe70d2af2958f3bbcd3c9b2762ac2231d0b8b9171c2747eaa218efbec9d37200"}},"license":{"name":"CC-BY-4.0","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"bvh-hips-xyz-order@1.0.0","key":"06922aa30cfa2d44c75b27225cdbf8a2df10f2a31a957934edd89d25ab8c64d4","build":null,"cache":"miss","inputs":{"side":[],"onto":[],"library":[],"file":"fe70d2af2958f3bbcd3c9b2762ac2231d0b8b9171c2747eaa218efbec9d37200"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"fe70d2af2958f3bbcd3c9b2762ac2231d0b8b9171c2747eaa218efbec9d37200","host":"127.0.0.1:49475"}]}}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ ac1-bvh-motion.test.ts:101:91
+     99|     expect(pointsAlong(dirs, MINUS_X), `the planted .glb's spine point…
+    100|     const reason = String(ran.value.reason ?? '');
+    101|     expect(ran.value.status, `the planted convert is failed: ${ran.tex…
+       |                                                                                           ^
+    102|     const frame = /frame\D{0,3}(\d+)/i.exec(reason);
+    103|     expect(reason.includes('Hips') && frame !== null && Number(frame[1…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-skinned-fbx.test.ts > AC2 #1988.d5a8beb9 a skinned FBX character converts in with its joints, its clip and its blend shape, and a planted 24 fps bake fails > AC2 #1988.d5a8beb9 the character converts with the same joint count, its clip's duration within one frame, and each joint's world matrix at 10 seeded times within 1e-5 of the pinned tool's own reading
+ FAIL  ac2-skinned-fbx.test.ts > AC2 #1988.d5a8beb9 a skinned FBX character converts in with its joints, its clip and its blend shape, and a planted 24 fps bake fails > AC2 #1988.d5a8beb9 the character's blend shape converts with its deltas within f32 rounding of the source's
+Error: BLOCKED: no private runner at ~/dev/claude-worktrees/github-issue-1988-7fed53/agent-a7e98558a4e708acb/no-such-runner (serve.mjs and plugin.mjs); set DEEP_PRIVATE_RUNNER or install it there; this is not a pass
+ ❯ startPrivateRunner helpers.ts:224:11
+    222|   const where = PRIVATE_RUNNER.replace(homedir(), '~');
+    223|   if (!existsSync(join(PRIVATE_RUNNER, 'serve.mjs')) || !existsSync(jo…
+    224|     throw Error(`BLOCKED: no private runner at ${where} (serve.mjs and…
+       |           ^
+    225|   }
+    226|   const env = withoutGit();
+ ❯ ac2-skinned-fbx.test.ts:44:26
+ ❯ ac2-skinned-fbx.test.ts:59:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac2-skinned-fbx.test.ts > AC2 #1988.d5a8beb9 a skinned FBX character converts in with its joints, its clip and its blend shape, and a planted 24 fps bake fails > AC2 #1988.d5a8beb9 a planted convert that bakes the 30 fps clip at 24 fps fails, naming the clip, keeping nothing
+AssertionError: the planted convert is failed: {"status":"done","outputs":{"mesh":{"sha256":"d9b8441c931fca36e88a9d3e10679dde6ffe8bb0683042677d9c28f12873612e","made_by":{"tool":"fbx-bake-24fps","version":"1.0.0","input":{"side":[],"onto":[],"library":[],"file":"beabacf4f88b93232888b341a481f8b008c6f99c721a243b8d5ddb858553013e"}},"license":{"name":"CC-BY-4.0","allows":["export","report"]}},"receipt":{"sha256":"1cae8e957710e5ddb322c850b3cd65eaf6f2c451e8bedce14963f3cca04e45e9","made_by":{"tool":"fbx-bake-24fps","version":"1.0.0","input":{"side":[],"onto":[],"library":[],"file":"beabacf4f88b93232888b341a481f8b008c6f99c721a243b8d5ddb858553013e"}},"license":{"name":"CC-BY-4.0","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"fbx-bake-24fps@1.0.0","key":"e8e6c72c8a2dd48146f3aa7a2b958ec8d6d49366b5246aef3efbe942e2bfacd8","build":null,"cache":"miss","inputs":{"side":[],"onto":[],"library":[],"file":"beabacf4f88b93232888b341a481f8b008c6f99c721a243b8d5ddb858553013e"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"beabacf4f88b93232888b341a481f8b008c6f99c721a243b8d5ddb858553013e","host":"127.0.0.1:49441"}]}}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ ac2-skinned-fbx.test.ts:120:91
+    118|     expect(keys, `the planted .glb keys the ${CLIP_SECONDS} s clip at …
+    119|     const reason = String(ran.value.reason ?? '');
+    120|     expect(ran.value.status, `the planted convert is failed: ${ran.tex…
+       |                                                                                           ^
+    121|     expect(reason.includes(CLIP), `the failure names the clip ${CLIP}:…
+    122|     expect(ran.value.outputs, 'the failed convert keeps no output').to…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  6 failed (6)
+   Start at  23:47:21
+   Duration  28.65s (tests 87%, transform 10%, import 3%)
+
+exit 1
+
+--- a second run, for information: the same command with the live private runner (~/.deepbuild/private-runner, outside the repo and being changed for #1988; it already held bvh-convert@1.0.0 and fbx-convert --read) on the base hub ---
+
+Tests  2 failed | 4 passed (6)
+Passed: AC1 tests 1 and 2 (BVH spine along +Z; retarget onto the test skin), AC2 tests 1 and 2 (joints, clip, world matrices at the seeded times; blend shape deltas).
+Failed: both twins, at "the planted convert is failed": the base hub keeps each planted .glb ("status":"done"), since its convert.glb reads no BVH source and no FBX clip.

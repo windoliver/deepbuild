@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas_effects::graph::{Tex, Ty};
 use deep_canvas_effects::interp::{self, Env, Image};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::compile::Compiled;
@@ -247,12 +248,12 @@ pub fn depth_texture(device: &Device, img: &Image) -> wgpu::Texture {
         layout: &pipeline.get_bind_group_layout(0),
         entries: &[wgpu::BindGroupEntry {
             binding: 0,
-            resource: wgpu::BindingResource::TextureView(&src.create_view(&Default::default())),
+            resource: wgpu::BindingResource::TextureView(&src.counted_view(&Default::default())),
         }],
     });
     let mut enc = d.create_command_encoder(&Default::default());
     {
-        let view = dst.create_view(&Default::default());
+        let view = dst.counted_view(&Default::default());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("depth upload"),
             color_attachments: &[],
@@ -457,7 +458,7 @@ fn gpu_pass(
         .map(|n| {
             textures
                 .get(n)
-                .map(|t| t.create_view(&Default::default()))
+                .map(|t| t.counted_view(&Default::default()))
                 .ok_or_else(|| format!("no texture for {n}"))
         })
         .collect::<Result<_, _>>()?;
@@ -467,7 +468,7 @@ fn gpu_pass(
     let mut enc = device.device.create_command_encoder(&Default::default());
     runner.encode(
         &mut enc,
-        &out.create_view(&Default::default()),
+        &out.counted_view(&Default::default()),
         &(g0, g1),
         None,
     );

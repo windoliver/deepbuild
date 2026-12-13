@@ -1,0 +1,12 @@
+#2141 planted twins, from the same run as BASE-FAILURE.txt (i2141b2, base c6973c2d0, 2026-12-07T07:30Z)
+Each twin is a test in its criterion's file. It passes when the criterion's judge refuses the wrong program.
+
+AC1, twin as a report: the judge reads 'test structural::tests::scan_compact_sort_match_the_cpu ... ok' as ok and refuses it.
+AC1, twin as a program: the base itself returns early when no GPU opens. The real AC1 test fails on it at its assertion (BASE-FAILURE.txt).
+AC2: the probe's table-planted-byte-slice, the audit's line (hash.len() == 64, then &hash[..2]), on the same document. The process panics on the char boundary, so the answer is no asset_missing and the judge refuses it.
+AC3: the probe's atlas-planted-no-coords places M at weight 900 at the default instance both times. The widths are equal, so the judge refuses it.
+
+✔ #2141 AC1 planted twin: a test that returns early when no GPU opens, reported ok, is refused (0.287921ms)
+✔ #2141 AC2 planted twin: an inliner that tests the byte length and slices at byte 2 is refused (2209.522741ms)
+✔ #2141 AC3 planted twin: an atlas that rasters every glyph at the default instance is refused (2200.04665ms)
+✖ #2141 AC1 with no GPU device opening, scan_compact_sort_match_the_cpu is reported failed or ignored, never ok (2386.337804ms)

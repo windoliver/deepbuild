@@ -17,11 +17,12 @@ mod bare;
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;
+mod cycles;
 pub mod fields;
 mod implementation;
 mod known;
 pub mod lists;
-mod operators;
+pub(crate) mod operators;
 pub mod paths;
 mod priced;
 mod report;
@@ -29,6 +30,11 @@ mod rules;
 mod semver;
 mod shapes;
 
+mod kind_shape;
+use kind_shape::kind_shape_fault;
+
+mod access;
+use access::{may_depend, may_read};
 mod frames;
 pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
 
@@ -41,6 +47,7 @@ use serde_json::{json, Value};
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
+use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
 pub use report::{Report, ReportRun};
@@ -419,6 +426,7 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -427,6 +435,8 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
 
 /// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
 /// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
@@ -487,8 +497,8 @@ pub struct Operator {
     /// Its own arrays.
     pub writes: Vec<String>,
     pub per: Per,
-    /// The items (or the document) it has a node on; `None` is every item, or the document.
     pub applies: Option<Applies>,
+    pub applies_ids: Option<operators::AppliesIds>,
     /// Its body; an operator without one is a shape only and has no node.
     pub run: Option<Run>,
     /// A stepping operator's step length in flicks: it steps in simulate at every multiple of it.
@@ -508,64 +518,7 @@ pub struct Operator {
     /// Its CPU time on one item, in ms, from what the item gives it to work on, charged on top of
     /// its coefficients' terms: an operator whose work grows with its item's params (#1417).
     pub cost: Option<Cost>,
-}
-
-impl Operator {
-    /// Runs once per document.
-    pub fn document(&mut self) -> &mut Self {
-        self.per = Per::Document;
-        self
-    }
-
-    /// Has a node only where `applies` says.
-    pub fn applies(&mut self, applies: Applies) -> &mut Self {
-        self.applies = Some(applies);
-        self
-    }
-
-    /// Its body.
-    pub fn run(&mut self, run: Run) -> &mut Self {
-        self.run = Some(run);
-        self
-    }
-
-    /// Isn't thread-safe: runs only on the scheduler's own thread.
-    pub fn serial(&mut self) -> &mut Self {
-        self.serial = true;
-        self
-    }
-
-    /// Steps in simulate every `flicks`, once per document.
-    pub fn steps(&mut self, flicks: i64) -> &mut Self {
-        self.step = Some(flicks);
-        self.per = Per::Document;
-        self
-    }
-
-    /// Steps in simulate at the step `rate` reads from the document, every `flicks` where it
-    /// reads none, once per document.
-    pub fn steps_at(&mut self, flicks: i64, rate: StepRate) -> &mut Self {
-        self.rate = Some(rate);
-        self.steps(flicks)
-    }
-
-    /// Its determinism class, as its steps compute it: one of [`CLASSES`].
-    pub fn determinism(&mut self, class: &'static str) -> &mut Self {
-        self.determinism = class;
-        self
-    }
-
-    /// Keys its per-item nodes on `keyed`'s value in place of their item and document.
-    pub fn keyed(&mut self, keyed: Keyed) -> &mut Self {
-        self.keyed = Some(keyed);
-        self
-    }
-
-    /// Its CPU time on an item beyond its coefficients' terms (#1417).
-    pub fn cost(&mut self, cost: Cost) -> &mut Self {
-        self.cost = Some(cost);
-        self
-    }
+    pub by_place: bool,
 }
 
 /// The determinism classes, from the one that holds on every machine to the live view's own.
@@ -591,7 +544,11 @@ pub struct Pass {
     pub shader: &'static str,
     /// The `gpu.step@1` steps it compiles from, each resolved at the seal (#200).
     pub steps: Vec<String>,
+    pub declared: Option<crate::cost::Terms>,
+    pub on: Option<PassOn>,
 }
+
+pub type PassOn = fn(&Value, &Value) -> bool;
 
 /// A document check kind a canvas module registers, which joins the core's in the document
 /// check registry `check.kind.doc@1`: its run over a whole document, on request, and the codes
@@ -661,12 +618,13 @@ pub struct Registrar {
     pub fixtures: Vec<Fixture>,
     /// The codes its check can emit, in the check catalog.
     pub catalog: Vec<CatalogEntry>,
-    /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
+    pub issue_rules: Vec<(String, rules::IssueRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
@@ -825,6 +783,11 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
         self
     }
 
@@ -987,7 +950,23 @@ impl Registrar {
             kind: String::new(),
             shader: "",
             steps: Vec::new(),
+            declared: None,
+            on: None,
         });
+        self
+    }
+
+    pub fn pass_declares(&mut self, terms: Option<crate::cost::Terms>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.declared = terms;
+        }
+        self
+    }
+
+    pub fn pass_on(&mut self, on: Option<PassOn>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.on = on;
+        }
         self
     }
 
@@ -1135,6 +1114,7 @@ pub enum Fault {
     /// Registers `camera@1` in the scene3d module instead of the core (#493), so a build
     /// without scene3d has no camera.
     CameraInScene3d,
+    AssetImportInCanvas,
     /// Declares `export.target@1` in the media module instead of the core (#501): the core
     /// declares none, so a build without media refuses every other module's target.
     ExportTargetInMedia,
@@ -1535,6 +1515,15 @@ impl Sealed {
         Some(out)
     }
 
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.bytes.iter())
+            .filter(|(k, _)| k == full)
+            .map(|(_, c)| *c)
+            .collect()
+    }
+
     /// Every module's CPU cost for an item of the kind `family.name`.
     pub fn costs_for(&self, full: &str) -> Vec<Cost> {
         self.modules
@@ -1898,9 +1887,13 @@ impl Registry {
         let mut core_registrar = Registrar::default();
         crate::schedule::core_ops::register(&mut core_registrar);
         shapes.push((CORE.to_string(), core_registrar));
+        let mut asset_import = self.fault == Some(Fault::AssetImportInCanvas);
         for module in &self.modules {
             let mut registrar = Registrar::default();
             (module.register)(&mut registrar);
+            if std::mem::take(&mut asset_import) {
+                registrar.check("asset.import", "any", &[], |_, _| Vec::new());
+            }
             shapes.push((module.manifest.name.clone(), registrar));
         }
         // #2776: every kind a module draws in 3D answers each path.
@@ -3230,131 +3223,6 @@ fn declares(modules: &[Module], name: &str, dep: &str) -> bool {
             .any(|m| m.manifest.name == name && m.manifest.depends_on.contains_key(dep))
 }
 
-/// Refuses `who` (`operator `o` of `m` reads`, say) reading `read`, an array of `owner`, unless
-/// its module `name` may: a private array is read by its owner alone, a public one through a
-/// declared dependency.
-fn may_read(
-    modules: &[Module],
-    name: &str,
-    who: &str,
-    read: &str,
-    owner: &str,
-    private: bool,
-) -> Result<(), Box<SealError>> {
-    if private && owner != name {
-        let implementation = |n: &str| {
-            modules
-                .iter()
-                .find(|m| m.manifest.name == n)
-                .map(|m| m.manifest.implementation.name.as_str())
-        };
-        let (reader, owned_by) = (implementation(name), implementation(owner));
-        let mut err = SealError::new(
-            "private_read",
-            &[name, owner],
-            &[read],
-            format!(
-                "{who} `{read}`, a private array of `{owner}` ({})",
-                owned_by.unwrap_or(owner)
-            ),
-        );
-        err.implementations = [reader, owned_by]
-            .into_iter()
-            .flatten()
-            .map(str::to_string)
-            .collect();
-        err.implementations.sort();
-        return Err(err);
-    }
-    may_depend(modules, name, who, &format!("`{read}`"), read, owner)
-}
-
-/// Refuses `who` reading `what` of `owner` through `read` unless `name` is `owner` or declares it.
-fn may_depend(
-    modules: &[Module],
-    name: &str,
-    who: &str,
-    what: &str,
-    read: &str,
-    owner: &str,
-) -> Result<(), Box<SealError>> {
-    if owner != name && !declares(modules, name, owner) {
-        return Err(SealError::new(
-            "undeclared_dependency",
-            &[name, owner],
-            &[read],
-            format!("{who} {what} of `{owner}`, which `{name}` does not depend on"),
-        ));
-    }
-    Ok(())
-}
-
-/// What a module's kind entry breaks of the kind registry's contract beyond its majors, if
-/// anything: a param named twice in one version; a migration that is not one major up between
-/// two of its versions, is listed twice, or renames a param its source lacks or to one its
-/// target lacks; a first major the steps do not reach the build's major from; or a kind drawn
-/// as a rect without the `box` the core draws it from.
-fn kind_shape_fault(entry: &Entry, draws_as: &str) -> Option<String> {
-    for v in &entry.versions {
-        let mut seen = BTreeSet::new();
-        if let Some(p) = v.params.iter().find(|p| !seen.insert(p.name)) {
-            return Some(format!(
-                "names param `{}` twice at major {}",
-                p.name, v.major
-            ));
-        }
-    }
-    let mut steps = BTreeSet::new();
-    for m in &entry.migrations {
-        let (Some(from), Some(to)) = (entry.version(m.from), entry.version(m.to)) else {
-            return Some(format!(
-                "migrates {}→{}, majors it does not have",
-                m.from, m.to
-            ));
-        };
-        if m.to != m.from + 1 {
-            return Some(format!(
-                "migrates {}→{}; a migration is one major up",
-                m.from, m.to
-            ));
-        }
-        if !steps.insert((m.from, m.to)) {
-            return Some(format!("migrates {}→{} twice", m.from, m.to));
-        }
-        if let Some(r) = m.renames.iter().find(|r| from.param(r.from).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming `{}`, which major {} lacks",
-                m.from, m.to, r.from, m.from
-            ));
-        }
-        if let Some(r) = m.renames.iter().find(|r| to.param(r.to).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming to `{}`, which major {} lacks",
-                m.from, m.to, r.to, m.to
-            ));
-        }
-    }
-    let first = entry.versions[0].major;
-    if entry.steps_from(first).is_none() {
-        return Some(format!(
-            "has no migration path from major {first} to {}",
-            entry.current().major
-        ));
-    }
-    if draws_as == "rect@1" {
-        if let Some(v) = entry.versions.iter().find(|v| {
-            v.param("box")
-                .is_none_or(|p| !matches!(p.ty, crate::kinds::ParamType::Json(_)))
-        }) {
-            return Some(format!(
-                "draws as `rect@1` and has no `box` param of type Json at major {}",
-                v.major
-            ));
-        }
-    }
-    None
-}
-
 /// The missing optional dependency that owns `name` (an array or table named `<module>.<x>`),
 /// if one does: module names hold dots themselves, so the owner is the module whose name, with
 /// a dot, is the longest prefix of it among every module the seal knows (`known`: registered
@@ -3373,41 +3241,6 @@ fn missing_owner<'a>(
         .iter()
         .any(|k| k.len() > owner.len() && name.starts_with(&format!("{k}.")));
     (!longer_known).then_some(owner)
-}
-
-/// The nodes on one cycle among `stuck` (nodes Kahn's order left behind, which includes
-/// those merely downstream of a cycle), walking `edges` from the smallest name.
-fn cycle_among<'a>(stuck: &[&'a str], edges: &BTreeMap<&str, Vec<&'a str>>) -> Vec<&'a str> {
-    fn walk<'a>(
-        at: &'a str,
-        stuck: &[&'a str],
-        edges: &BTreeMap<&str, Vec<&'a str>>,
-        stack: &mut Vec<&'a str>,
-        done: &mut BTreeSet<&'a str>,
-    ) -> Option<Vec<&'a str>> {
-        if let Some(start) = stack.iter().position(|s| *s == at) {
-            return Some(stack[start..].to_vec());
-        }
-        if done.contains(at) {
-            return None;
-        }
-        stack.push(at);
-        for to in edges.get(at).into_iter().flatten() {
-            if stuck.contains(to) {
-                if let Some(found) = walk(to, stuck, edges, stack, done) {
-                    return Some(found);
-                }
-            }
-        }
-        stack.pop();
-        done.insert(at);
-        None
-    }
-    let mut done = BTreeSet::new();
-    stuck
-        .iter()
-        .find_map(|start| walk(start, stuck, edges, &mut Vec::new(), &mut done))
-        .expect("a node Kahn's order left behind lies on or behind a cycle")
 }
 
 /// The position of a phase across the closed lists, check phases first.

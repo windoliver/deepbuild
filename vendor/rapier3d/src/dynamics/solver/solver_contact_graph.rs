@@ -111,7 +111,7 @@ impl Default for GraphPos {
 #[derive(Clone, Default)]
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 pub(crate) struct SolverContactGraph {
-    buckets: Vec<Vec<ContactRef>>,
+    pub(crate) buckets: Vec<Vec<ContactRef>>, // DeepBuild patch (windoliver/deepbuild#5129)
 }
 
 impl SolverContactGraph {

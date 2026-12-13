@@ -176,7 +176,7 @@ impl Render for Regions {
                         .h_full()
                         .w(width)
                         .overflow_hidden()
-                        .child(list.view()),
+                        .child(list.view().cached(StyleRefinement::default().size_full())),
                 )
             })
             .child(

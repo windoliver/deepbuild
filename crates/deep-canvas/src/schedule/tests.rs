@@ -1,6 +1,7 @@
 //! The scheduler's own tests: a panic freezes only its session, and a revision stamps each dirty
 //! class its change falls in.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
@@ -23,10 +24,10 @@ fn register_boom(r: &mut Registrar) {
         });
 }
 
-fn boom() -> Module {
+fn module(name: &str, register: fn(&mut Registrar)) -> Module {
     Module {
         manifest: Manifest {
-            name: "boom".into(),
+            name: name.into(),
             version: Semver {
                 major: 1,
                 minor: 0,
@@ -34,16 +35,20 @@ fn boom() -> Module {
             },
             core: Range::parse("*").expect("a range"),
             depends_on: BTreeMap::new(),
-            feature: "boom".into(),
+            feature: name.into(),
             license: "Apache-2.0".into(),
-            implements: "boom@1".into(),
+            implements: format!("{name}@1"),
             implementation: crate::registry::Implementation::reference(
-                "boom",
+                name,
                 crate::registry::Semver::parse("1.0.0").expect("a version"),
             ),
         },
-        register: register_boom,
+        register,
     }
+}
+
+fn boom() -> Module {
+    module("boom", register_boom)
 }
 
 fn board(boom: bool) -> Value {
@@ -406,4 +411,179 @@ fn reached_as_whole(pooled: bool) {
         assert_eq!(ran.0, ran.1, "revision {k} runs as many nodes");
         assert_eq!(seen(&whole, &s), seen(&items, &s2), "revision {k}");
     }
+}
+
+static PARENTS_FOUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn is_a_parent(doc: &Value, id: &str, _: &Value) -> bool {
+    parents(doc).contains(id)
+}
+
+fn parents(doc: &Value) -> std::collections::BTreeSet<String> {
+    PARENTS_FOUND.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    parent_ids(doc)
+}
+
+fn parent_ids(doc: &Value) -> std::collections::BTreeSet<String> {
+    doc["items"]
+        .as_object()
+        .into_iter()
+        .flat_map(|items| items.values())
+        .filter_map(|item| item.get("parent").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect()
+}
+
+fn register_parent_marks(r: &mut Registrar) {
+    r.array("parents.mark", "f64", "item", "geometry", "items");
+    r.operator("mark", "items", &["self"], &["parents.mark"])
+        .applies(is_a_parent)
+        .applies_ids(parents)
+        .run(|v| v.write("parents.mark", Val::typed(1.0f64)));
+}
+
+#[test]
+fn a_compile_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("parents", register_parent_marks))
+        .seal()
+        .expect("seals");
+    let doc = family(300);
+    for pool in [false, true] {
+        let options = Options {
+            pool: pool.then(|| std::sync::Arc::new(Threads) as std::sync::Arc<dyn Pool>),
+            threads: pool.then_some(4),
+            ..Options::default()
+        };
+        let mut s = Scheduler::new(&sealed, options);
+        let mut session = Session::new(0, BTreeMap::new());
+        PARENTS_FOUND.store(0, std::sync::atomic::Ordering::SeqCst);
+        session.load(&mut s, &doc);
+        session.frame(&mut s, 0, &default_view(&doc));
+        let passes = PARENTS_FOUND.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(passes <= 4, "{passes} passes over 300 items");
+        let mut marked: Vec<String> = session
+            .nodes(&s)
+            .into_iter()
+            .filter(|n| n.operator == "parents.mark")
+            .filter_map(|n| n.item)
+            .collect();
+        marked.sort();
+        let expected: Vec<String> = (0..300)
+            .filter(|i| i % 3 == 1)
+            .map(|i| format!("i{i:03}"))
+            .collect();
+        assert_eq!(marked, expected);
+    }
+}
+
+thread_local! {
+    static PARENTS_COSTED: Cell<usize> = const { Cell::new(0) };
+}
+
+fn parents_costed(doc: &Value) -> std::collections::BTreeSet<String> {
+    PARENTS_COSTED.with(|n| n.set(n.get() + 1));
+    parent_ids(doc)
+}
+
+fn is_a_costed_parent(doc: &Value, id: &str, _: &Value) -> bool {
+    parents_costed(doc).contains(id)
+}
+
+fn register_costed_parent_marks(r: &mut Registrar) {
+    r.array("costed.mark", "f64", "item", "geometry", "items");
+    r.operator("mark", "items", &["self"], &["costed.mark"])
+        .applies(is_a_costed_parent)
+        .applies_ids(parents_costed)
+        .run(|v| v.write("costed.mark", Val::typed(1.0f64)));
+}
+
+#[test]
+fn a_cost_estimate_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("costed", register_costed_parent_marks))
+        .seal()
+        .expect("seals");
+    PARENTS_COSTED.with(|n| n.set(0));
+    crate::cost::estimate(&family(300), &sealed, &sealed.costs);
+    let passes = PARENTS_COSTED.with(Cell::get);
+    assert!(passes <= 1, "{passes} passes over 300 items");
+}
+
+fn register_id_only_marks(r: &mut Registrar) {
+    r.array("ids.mark", "f64", "item", "geometry", "items");
+    r.operator("mark", "items", &["self"], &["ids.mark"])
+        .applies_ids(parent_ids)
+        .run(|v| v.write("ids.mark", Val::typed(1.0f64)));
+}
+
+#[test]
+fn an_operator_with_only_applies_ids_has_nodes_on_those_items_alone() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("ids", register_id_only_marks))
+        .seal()
+        .expect("seals");
+    let doc = family(300);
+    let mut s = Scheduler::new(&sealed, Options::default());
+    let mut session = Session::new(0, BTreeMap::new());
+    session.load(&mut s, &doc);
+    session.frame(&mut s, 0, &default_view(&doc));
+    let mut marked: Vec<String> = session
+        .nodes(&s)
+        .into_iter()
+        .filter(|n| n.operator == "ids.mark")
+        .filter_map(|n| n.item)
+        .collect();
+    marked.sort();
+    let expected: Vec<String> = (0..300)
+        .filter(|i| i % 3 == 1)
+        .map(|i| format!("i{i:03}"))
+        .collect();
+    assert_eq!(marked, expected);
+}
+
+thread_local! {
+    static PLACES_READ: Cell<usize> = const { Cell::new(0) };
+}
+
+fn holds_a_child(doc: &Value, id: &str, _: &Value) -> bool {
+    doc["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, item)| {
+            PLACES_READ.with(|read| read.set(read.get() + 1));
+            item["parent"] == id
+        })
+}
+
+fn register_parents(r: &mut Registrar) {
+    r.array("parents.out", "f64", "item", "geometry", "items");
+    r.operator("out", "items", &["self"], &["parents.out"])
+        .applies_by_place(holds_a_child)
+        .run(|v| v.write("parents.out", Val::typed(1.0f64)));
+}
+
+fn places_read_revising_one_item(items: usize) -> usize {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("parents", register_parents))
+        .seal()
+        .expect("seals");
+    let mut s = Scheduler::new(&sealed, Options::default());
+    let mut doc = family(items);
+    let mut session = Session::new(0, BTreeMap::new());
+    session.load(&mut s, &doc);
+    session.frame(&mut s, 0, &default_view(&doc));
+    doc["items"]["i000"]["at"]["pos"] = json!([9, 9, 0]);
+    PLACES_READ.with(|read| read.set(0));
+    assert!(session.revise_items(&mut s, &doc, &["i000"], &[]).is_some());
+    PLACES_READ.with(Cell::get)
+}
+
+#[test]
+fn a_revision_of_one_item_reads_no_more_places_on_a_board_ten_times_larger() {
+    assert_eq!(
+        places_read_revising_one_item(100),
+        places_read_revising_one_item(1_000)
+    );
 }

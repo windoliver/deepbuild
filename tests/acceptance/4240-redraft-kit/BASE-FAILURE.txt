@@ -1,0 +1,26 @@
+The #4240 criterion 3 suite (#4240.30291390) run at base commit 1dd40ad06a66033116e361d65cf9477624fc6047 (main), which
+already holds #4240, on December 7, 2026, on macOS 27.2 arm64 (shared, one-minute load 40.91 before), rustc and cargo
+1.99.1, dev profile, through the machine's throttle. <tmp> is this machine's temporary folder; Compiling lines are
+dropped.
+
+The first run, with base-readings.json empty, failed the kit test only, as it must with nothing recorded; its panic
+message printed the 146 readings (144 kit fixtures, #2242's roll_hoop_inertia among them, and the two recorded
+goldens), which were written to base-readings.json as they stood. Every reading baked (no null step hashes); the issues
+the base's check gives are warnings only (physics.small_body, physics.inertia_scale), on seven fixtures. Both goldens
+check with no issues and bake to their recorded step_hashes, hash for hash. The second run, the files as they stand:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:~/.nvm/versions/node/v24.22.0/bin:$PATH \
+    CARGO_TARGET_DIR=<tmp>/tC CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-physics-rapier --test acceptance_4240_redraft_kit
+
+    Finished `test` profile [unoptimized] target(s) in 4.97s
+     Running tests/acceptance_4240_redraft_kit.rs (<tmp>/tC/debug/deps/acceptance_4240_redraft_kit-00a7c5a0e523d1c6)
+test acceptance_4240_redraft_kit::planted_runner_hashing_floats_rounded_to_1e6_fails_the_recorded_goldens ... ok
+test acceptance_4240_redraft_kit::every_recorded_golden_checks_clean_and_steps_to_its_recorded_hashes ... ok
+test acceptance_4240_redraft_kit::every_kit_world_and_recorded_golden_checks_and_steps_as_at_the_merge_base ... ok
+test acceptance_4240_redraft_kit::planted_reader_holding_moments_to_a_solid_ball_fails_the_kit_reading_on_the_hoop ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.02s
+
+Each twin test passing is its twin failing the criterion: the planted solid-ball reader refuses roll_hoop_inertia with
+out_of_range on bodies/ball/inertia, so its kit reading differs from the base's and it never steps; the planted
+hash_rounds_1e6 runner bakes both goldens to hashes other than their recorded ones.

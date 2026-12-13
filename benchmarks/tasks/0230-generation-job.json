@@ -1,0 +1,19 @@
+{
+  "id": "generation-job",
+  "command": [
+    "node",
+    "benchmarks/generation-job.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "peakBytes": 2000000000
+  },
+  "initialReason": "Issue #125 first measurement (criterion #125.19f0b411): the merge base has no generation job. meshgen's hosted tool runs as the hub runs it, its params and call on stdin, against a loopback provider whose task is done at the first poll and whose result is a 50 MB .glb; the result is then put in a temp evidence store. One warm-up, then five timed runs: overhead_ms is the tool's wall time less the provider's own (submit to done), held to 1 s, and store_ms runs from the provider's last byte to the store's put, held to 2 s, by the reference-Mac rule in generation-job.mjs judge. Polling at most once every 5 s or as Retry-After says is held by tests/acceptance/125/jobs. Peak memory is capped at 2 GB. Reading of record, Dec 11 on the M5 Max reference Mac at load 8.8 to 9.0 with 10.7 to 12.7 cores idle, thermal state nominal: PASS, overhead 221 to 227 ms and store 175 to 181 ms for a 50,000,372-byte result. An earlier reading at load 106 to 109 with no core idle read INCONCLUSIVE: overhead 778 to 1,314 ms, store 601 to 1,002 ms. The whole path through the hub, its output checks included, is AC17's timed acceptance test. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "overhead_ms": 1000,
+    "store_ms": 2000
+  },
+  "criteria": [
+    "#125.19f0b411"
+  ]
+}

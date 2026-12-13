@@ -65,6 +65,7 @@ fn baked(world: &World, rec: &Record) -> Value {
             if let Some(o) = row.as_object_mut() {
                 o.remove("mirror_ns");
                 o.remove("service_ns");
+                o.remove("query_ns");
             }
         }
     }

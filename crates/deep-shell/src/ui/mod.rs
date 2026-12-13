@@ -6,6 +6,7 @@ mod access_mac;
 mod animation;
 mod app;
 pub mod assets;
+mod banded;
 mod button;
 mod canvas;
 pub mod chrome_layers;
@@ -21,6 +22,7 @@ mod element;
 mod events;
 mod executor;
 pub mod frame_link;
+pub mod frame_log;
 mod geometry;
 mod global_state;
 pub mod glyph_tiles;
@@ -81,6 +83,7 @@ pub use app::{
     EntityId, EventEmitter, Global, Subscription, WeakEntity,
 };
 pub use assets::AssetSource;
+pub use banded::{banded, Banded};
 pub use button::Button;
 pub use canvas::{canvas, Canvas};
 pub use chrome_layers::{
@@ -169,6 +172,7 @@ pub mod prelude {
 pub(crate) fn planted(name: &str) -> bool {
     #[cfg(feature = "env-plants")]
     {
+        // fixed: the DEEP_SHELL_PLANT variable, read at first use
         static PLANT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         PLANT
             .get_or_init(|| std::env::var("DEEP_SHELL_PLANT").ok())

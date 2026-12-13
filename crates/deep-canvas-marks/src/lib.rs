@@ -54,6 +54,7 @@ pub mod outline_sources;
 pub mod paint;
 pub mod path;
 pub mod pathops;
+pub mod pixel;
 mod place;
 pub mod plural;
 pub mod print;

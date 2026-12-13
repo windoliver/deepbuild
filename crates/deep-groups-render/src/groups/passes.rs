@@ -143,7 +143,7 @@ impl Groups {
         let mut collections = BTreeMap::new();
         // The target's px per u: a pass's px are px at design size (Pack: fx@1 named operators).
         let zoom = x.options.zoom;
-        let device_bounds = bounds.map(|v| v * zoom);
+        let device_bounds = x.group_seen(bounds);
         for (i, p) in e.passes.iter().enumerate() {
             let at = format!("items/{group}/params/passes/{i}/op");
             let mut graph = pass_graph(&p.op, p.item.as_ref(), &p.params, x.packs)
@@ -169,7 +169,7 @@ impl Groups {
                 let own = placed(stage, &p.params, device_bounds, zoom, x.size, plant);
                 params.insert(id.clone(), own);
                 if x.planted != Some(Planted::GroupPassPastGrow) {
-                    within.insert(id.clone(), px(device_bounds, grow * zoom, x.size));
+                    within.insert(id.clone(), x.group_covers(bounds, grow));
                 }
                 items.insert(id, json!({"kind": "gpu.pass@1", "params": stage}));
             }
@@ -181,7 +181,7 @@ impl Groups {
             ..Mix::over(color, x.size)
         };
         self.composite(x.device, &input, mix, x.size);
-        let color = &input.create_view(&Default::default());
+        let color = &input.counted_view(&Default::default());
         let doc = json!({"seed": x.clock.seed, "items": items});
         let key = doc.to_string();
         let device = x.device;
@@ -236,7 +236,7 @@ impl Groups {
         let encoded = |this: &mut Groups, from: &wgpu::TextureView| {
             let t = target(d, size, ACC);
             let mut encoder = d.create_command_encoder(&Default::default());
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             this.resolve(d, &mut encoder, from, &v, ACC, Space::Linear);
             device.queue.submit([encoder.finish()]);
             v
@@ -248,7 +248,7 @@ impl Groups {
                 ..Mix::over(from, size)
             };
             this.composite(device, &t, mix, size);
-            t.create_view(&Default::default())
+            t.counted_view(&Default::default())
         };
         let linear_in_2d = x.space == Space::Encoded;
         let there = if linear_in_2d {

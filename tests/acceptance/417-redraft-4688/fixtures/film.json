@@ -1,0 +1,219 @@
+{
+  "format": 1,
+  "id": "look-budgets-417",
+  "profile": "figure",
+  "title": "Bars, a circle and a formula",
+  "description": "The #417 redraft fixture film: one figure scene with bars, two circles, a title and a formula in the math face, a dot moving across it, played in every shipped look.",
+  "size": [
+    1920,
+    1080
+  ],
+  "seed": 417,
+  "transport": {
+    "span": "6s"
+  },
+  "budget": {
+    "class": "figure"
+  },
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a1"
+    }
+  },
+  "channels": {
+    "glide": {
+      "target": "items/dot/at/pos/0",
+      "type": "f32",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": 0,
+          "interp": "linear"
+        },
+        "k1": {
+          "t": "6s",
+          "value": 480,
+          "interp": "linear"
+        }
+      }
+    }
+  },
+  "items": {
+    "board": {
+      "id": "board",
+      "kind": "rect@1",
+      "layer": "main",
+      "name": "board",
+      "order": "a0",
+      "params": {
+        "box": [
+          160,
+          140,
+          1600,
+          800
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      }
+    },
+    "bar1": {
+      "id": "bar1",
+      "kind": "rect@1",
+      "layer": "main",
+      "name": "bar1",
+      "order": "a1",
+      "params": {
+        "box": [
+          260,
+          620,
+          160,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "bar2": {
+      "id": "bar2",
+      "kind": "rect@1",
+      "layer": "main",
+      "name": "bar2",
+      "order": "a2",
+      "params": {
+        "box": [
+          480,
+          520,
+          160,
+          300
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "bar3": {
+      "id": "bar3",
+      "kind": "rect@1",
+      "layer": "main",
+      "name": "bar3",
+      "order": "a3",
+      "params": {
+        "box": [
+          700,
+          420,
+          160,
+          400
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "dot": {
+      "id": "dot",
+      "kind": "circle@1",
+      "layer": "main",
+      "name": "dot",
+      "order": "a4",
+      "params": {
+        "center": [
+          1100,
+          500
+        ],
+        "r": 48,
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "ring": {
+      "id": "ring",
+      "kind": "circle@1",
+      "layer": "main",
+      "name": "ring",
+      "order": "a5",
+      "params": {
+        "center": [
+          1400,
+          360
+        ],
+        "r": 90,
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "title": {
+      "id": "title",
+      "kind": "text@1",
+      "layer": "main",
+      "name": "title",
+      "order": "a6",
+      "params": {
+        "text": "Area of a circle",
+        "font": "body",
+        "size": 44,
+        "box": {
+          "w": 900,
+          "h": 60
+        },
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          260,
+          200,
+          0
+        ]
+      }
+    },
+    "formula": {
+      "id": "formula",
+      "kind": "text@1",
+      "layer": "main",
+      "name": "formula",
+      "order": "a7",
+      "params": {
+        "text": "A = pi r r",
+        "font": "math",
+        "size": 36,
+        "box": {
+          "w": 600,
+          "h": 50
+        },
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          1000,
+          700,
+          0
+        ]
+      }
+    }
+  }
+}

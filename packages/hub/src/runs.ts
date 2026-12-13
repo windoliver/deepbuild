@@ -389,6 +389,7 @@ export class Runs {
     };
     let stop: () => void;
     let ended: Promise<{ code: number | null; failed?: string; missing?: string; record?: CommandRun }>;
+    let readout: string[] | undefined;
     if (run.host) {
       // On a host your SSH config names (#1942): a user service there named by its token, followed to its end.
       const remote = this.o.hosts().run({ host: run.host, run: run.run, token, argv: run.argv, ...(run.changes ? { changes: run.changes } : {}), ...(run.cwd ? { cwd: run.cwd } : {}), env: run.env, output, ...(adopt ? { adopt } : {}) });
@@ -409,7 +410,7 @@ export class Runs {
       // is check.kind@1's, with no exit, output, attempts or stand-ins, as a replacing package's is.
       if (run.spec) {
         ended = this.o.kind(run, run.cwd, deadline, controller.signal)
-          .then(({ stdout = '', ...result }) => ({ code: null, record: { run: run.run, ...result, exit: null, output: { ...empty, stdout }, env: [], attempts: [], retries: null, seeded: [], contract: null, timing: null, clock: 0 } as CommandRun }))
+          .then(({ stdout = '', readout: lines, ...result }) => { readout = lines; return { code: null, record: { run: run.run, ...result, exit: null, output: { ...empty, stdout }, env: [], attempts: [], retries: null, seeded: [], contract: null, timing: null, clock: 0 } as CommandRun }; })
           .catch((error: Error) => ({ code: null, failed: error.message }));
       } else ended = replaced().then(async (byPackage): Promise<{ code: number | null; record: CommandRun } | { code: null; missing: string }> => {
         if (!byPackage) {
@@ -510,6 +511,12 @@ export class Runs {
         // evidence names what run.finished names.
         const [stdout, stderr] = evidence;
         if (stdout !== undefined && stderr !== undefined) record = { ...record, output: { ...record.output, sha256: { stdout, stderr } } };
+        if (readout?.length && !held) {
+          const sink = writer.text({ kind: 'check.readout', ...label });
+          await sink.write(`${readout.join('\n')}\n`);
+          const put = await sink.close();
+          if (put.status === 'stored') evidence.push((await this.o.stored(put, `${run.run}'s readout`)).sha256);
+        }
         if (record.reading?.text) {
           const sink = writer.text({ kind: held ? HELD_OUT : 'run.reading', ...label, ...(held ? { sealed: true as const } : {}) });
           await sink.write(record.reading.text);

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "area-light-ambient-orthographic.png",
+    "bytes": 350653,
+    "sha256": "9c6aad34aa4075a5489731707a80681e8b37bb6a08879dc20e8bac4fddefc19f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fog-exp2.png",
+    "bytes": 97089,
+    "sha256": "857b33c3282ffef8b31de71e8a515e322367ddf23083ad93a5b228cbc8aadb01",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "sun-hemisphere-materials.png",
+    "bytes": 105624,
+    "sha256": "66917fdfdd6f4e753ee7fca3641f6ec6d9e6a3ab2f9a67ed9f950f1f262b491b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

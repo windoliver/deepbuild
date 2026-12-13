@@ -6,6 +6,7 @@
 //! at the step's own time.
 
 use deep_canvas::document::Issue;
+use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::particles::rule;
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_effects::particles::stepped::{self as model, Collider, Plane, Reading};
@@ -146,7 +147,12 @@ fn readings(doc: &Value) -> Vec<(String, Vec<Reading>, u64)> {
 /// Publishes what the document's logic items read of its stepped particles: the items' steps
 /// run now on the view's device over the transport's span, each reading read back after its
 /// step and kept in `doc` for the logic bake, which runs before any frame draws.
-pub(crate) fn publish(app: &App, call: &Value, doc: &mut Value, operators: &Value) {
+pub(crate) fn publish(
+    app: &App,
+    doc: &mut Value,
+    operators: &Value,
+    images: &BTreeMap<String, Image>,
+) {
     let logic = doc["items"].as_object().into_iter().flatten();
     let reads: Vec<&str> = logic
         .filter(|(_, l)| l["kind"] == "logic@1")
@@ -170,7 +176,7 @@ pub(crate) fn publish(app: &App, call: &Value, doc: &mut Value, operators: &Valu
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let ops_doc = operators.clone();
-    let images = crate::effects::held_images(operators, &crate::effects::authored::assets_of(call));
+    let images = images.clone();
     let published = app.worker.run(move |state| {
         let device = state.gpu.device();
         let none = BTreeMap::new();
@@ -264,6 +270,7 @@ pub(crate) fn bake(
     call: &Value,
     doc: &mut Value,
     operators: &Value,
+    images: &BTreeMap<String, Image>,
 ) -> Result<(), Value> {
     let rates: Vec<(String, u64)> = model::items(doc)
         .into_iter()
@@ -305,7 +312,7 @@ pub(crate) fn bake(
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let (ops_doc, items, files) = (operators.clone(), rates.clone(), dir.clone());
-    let images = crate::effects::held_images(operators, &crate::effects::authored::assets_of(call));
+    let images = images.clone();
     let steps = app.worker.run(
         move |state| -> Result<BTreeMap<String, Map<String, Value>>, String> {
             let device = state.gpu.device();

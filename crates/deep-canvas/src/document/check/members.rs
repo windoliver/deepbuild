@@ -191,3 +191,29 @@ pub(super) fn check_seed(envelope: &Map<String, Value>, issues: &mut Vec<Issue>)
         ));
     }
 }
+
+pub(super) fn held_tables(key: &str, held: &Value, issues: &mut Vec<Issue>) -> bool {
+    if key != crate::table::HELD_BY_ITEMS {
+        return false;
+    }
+    let Some(tables) = held.as_object() else {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            key.into(),
+            held.clone(),
+            "the function tables an instance's inputs hold, by <item>.<input>",
+        ));
+        return true;
+    };
+    for (name, table) in tables {
+        if let Err(refusal) = crate::table::Table::parse(table) {
+            issues.push(Issue::envelope(
+                "out_of_range",
+                format!("{key}/{name}"),
+                table.clone(),
+                &refusal.to_string(),
+            ));
+        }
+    }
+    true
+}

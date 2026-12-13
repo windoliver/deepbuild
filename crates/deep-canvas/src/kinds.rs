@@ -308,6 +308,38 @@ fn score() -> Entry {
     }
 }
 
+fn anim_layer() -> Entry {
+    let params = [
+        ("target", "item ID"),
+        ("order", "text"),
+        ("blend", "replace | add | multiply | mix"),
+        (
+            "influence",
+            "0..1 | {keys: {ID → {t: time, value: 0..1}}} | text",
+        ),
+        ("mute", "bool"),
+        ("solo", "bool"),
+        ("mask", "[text]"),
+        (
+            "placements",
+            "[{clip: ID, slots: {name → ID}, start: time}]",
+        ),
+    ];
+    Entry {
+        family: "anim",
+        name: "layer",
+        versions: vec![Version {
+            major: 1,
+            minor: 0,
+            params: params
+                .into_iter()
+                .map(|(name, form)| module_param(name, "motion", form, Value::Null))
+                .collect(),
+        }],
+        migrations: vec![],
+    }
+}
+
 /// A camera's point, as `Spec::read` reads `target` and `position` (m; u in a 2D document).
 const POINT: &str = "[x: m, y: m, z: m]";
 
@@ -576,6 +608,7 @@ fn build() -> Registry {
             rect,
             dot,
             score(),
+            anim_layer(),
             test_defaults(),
         ],
     }

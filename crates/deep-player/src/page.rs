@@ -66,6 +66,10 @@ pub struct Player {
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
     #[cfg(feature = "full")]
     view: Option<deep_canvas::scope::Scope>,
+    #[cfg(feature = "full")]
+    disclosing: Option<crate::gpu::Disclosing>,
+    #[cfg(feature = "full")]
+    line: Option<String>,
     pads: crate::pads::Pads,
     looks: u32,
 }
@@ -80,6 +84,7 @@ impl Player {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&JsValue::from_str(&format!("the player stopped: {info}")));
         }));
+        // fixed: the sealed module set, made once when the page's player starts
         let sealed: &'static Sealed = Box::leak(Box::new(crate::seal::sealed().map_err(fail)?));
         Ok(Player {
             sealed,
@@ -104,6 +109,10 @@ impl Player {
             clicked: None,
             #[cfg(feature = "full")]
             view: None,
+            #[cfg(feature = "full")]
+            disclosing: None,
+            #[cfg(feature = "full")]
+            line: None,
         })
     }
 
@@ -314,9 +323,25 @@ impl Player {
             crate::draw::Frame::Scene(scene, look, light, over) => {
                 let drew = gpu.show3d(&scene, &look, &light, &over, size);
                 self.measured = self.measure.on.then_some(scene);
+                self.disclosing = drew.then(|| gpu.disclosing(&p.shown())).flatten();
+                if drew && self.disclosing.is_none() {
+                    self.line = None;
+                }
                 drew
             }
         }
+    }
+
+    #[cfg(feature = "full")]
+    pub fn disclosure(&mut self) -> String {
+        if let Some(d) = self.disclosing.as_ref() {
+            let Some(line) = d.line() else {
+                return json!({"pending": true}).to_string();
+            };
+            self.line = line;
+            self.disclosing = None;
+        }
+        json!({"line": self.line}).to_string()
     }
 
     /// An entry of the page's own pointer or keys on control `control` at the shown time, its
@@ -340,7 +365,7 @@ impl Player {
         controls.iter().find(look).map(|(id, _)| id.clone())
     }
 
-    pub fn look(&mut self, dx: f64, dy: f64) -> Result<(), JsValue> {
+    pub fn look(&mut self, dx: f64, dy: f64, raw: bool) -> Result<(), JsValue> {
         let Some(control) = self.look_control() else {
             return Ok(());
         };
@@ -350,7 +375,7 @@ impl Player {
         if let Some(p) = self.played.as_mut() {
             self.looks += 1;
             let t = p.step_at() * p.step;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy)},
+            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
                 "writer": "you", "serial": self.looks, "player": 1});
             p.written(self.sealed, vec![entry], &read).map_err(fail)?;
         }

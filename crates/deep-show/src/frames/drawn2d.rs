@@ -3,21 +3,166 @@
 //! fill or line, paper, light and the 2D camera draw in `frames` as they do there. A look that
 //! draws a document in its roles alone stays Vello CPU's, as every still does (Render-back).
 
+use std::collections::BTreeMap;
+
+use deep_canvas_marks::drawn::{self, View};
+use deep_canvas_marks::scene::Palette;
+#[cfg(target_os = "macos")]
 use deep_canvas_marks::scene::Type;
 use deep_canvas_motion::eval;
+#[cfg(target_os = "macos")]
 use deep_canvas_motion::program::Program;
+use deep_groups_render::drawn::Page;
 use deep_groups_render::frame2::{self, Frames2};
-use serde_json::json;
+use serde_json::{json, Map, Value};
 
+use crate::film::Side;
 use crate::frames::Painted;
 use crate::hub::Hub;
-use crate::snapshot::{self, Unfit};
+use crate::snapshot::{self, Drawn, Renderer, Unfit};
+
+pub(crate) enum Ground {
+    Flat(Option<[u8; 3]>),
+    Sheet(Vec<u8>),
+}
+
+impl Ground {
+    pub(crate) fn raster(self, renderer: &mut Renderer, part: &Drawn, size: [u16; 2]) -> Vec<u8> {
+        match self {
+            Ground::Flat(color) => renderer.raster(part, size, color),
+            Ground::Sheet(mut rgba) => {
+                snapshot::over(&mut rgba, &renderer.raster(part, size, None));
+                rgba
+            }
+        }
+    }
+}
+
+fn seen_at(page: &Page, camera: Option<View>, scale: f64) -> Page {
+    let v = camera.unwrap_or(View::NONE);
+    let view = View {
+        target: v.target,
+        k: v.k * scale,
+        center: v.center.map(|c| c * scale),
+    };
+    let mut page = page.seen_through(Some(&view), Vec::new());
+    if !page.scale_follows {
+        (page.scale, page.zoom) = (1.0 / scale, scale);
+    }
+    page
+}
+
+fn items_at(doc: &Map<String, Value>, drawing: &Painted, ids: &[String]) -> Map<String, Value> {
+    let keep = |id: &str| ids.iter().any(|l| l == id);
+    match &drawing.evaluated {
+        Some((program, t)) => {
+            let mut state = program.state();
+            program.evaluate(*t, eval::Validity::Full, &mut state);
+            eval::items_where(doc, program, &state, keep)
+        }
+        None => (doc.get("items").and_then(Value::as_object).into_iter())
+            .flatten()
+            .filter(|(id, _)| keep(id))
+            .map(|(id, item)| (id.clone(), item.clone()))
+            .collect(),
+    }
+}
+
+pub(crate) fn pose_view(pose: &deep_canvas_motion::shots::Pose, frame: [f64; 2]) -> View {
+    View {
+        target: [pose.target[0], pose.target[1]],
+        k: frame[0] / pose.width(),
+        center: frame.map(|side| side / 2.0),
+    }
+}
+
+fn unit_roles(light: &Palette) -> BTreeMap<String, [f64; 3]> {
+    (light.iter())
+        .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
+        .collect()
+}
 
 impl Hub<'_> {
+    /// A paper's tooth read from an image is the evidence store's file of that hash.
+    fn tooth_files(&self, from: Option<&str>) -> Map<String, Value> {
+        let mut assets = Map::new();
+        if let Some(sha) = from.filter(|sha| sha.len() == 64 && sha.is_ascii()) {
+            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
+            assets.insert(sha.to_string(), json!(file.to_string_lossy()));
+        }
+        assets
+    }
+
+    fn drawing_look(&self, doc: &Value, side: Option<&Side>) -> Option<(Value, Palette)> {
+        let (def, light) = match side.and_then(|s| s.look.as_deref()) {
+            Some(name) => {
+                let def = self.look_named(doc, name)?;
+                let light = crate::scene3d::look::resolved(doc, &def).ok()?.light;
+                (def, light)
+            }
+            None => {
+                doc.pointer("/look/asset")?;
+                (self.look_def.clone()?, self.look.light.clone())
+            }
+        };
+        (def["basis"] == "drawing").then_some((def, light))
+    }
+
+    pub(crate) fn ground_of(
+        &mut self,
+        doc: &Value,
+        drawing: &Painted,
+        drawn: &Drawn,
+        side: Option<&Side>,
+        size: [u16; 2],
+        opaque: bool,
+    ) -> Result<Ground, Unfit> {
+        let flat = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let looked = opaque.then(|| self.drawing_look(doc, side)).flatten();
+        let (Some((def, light)), Some(map)) = (looked, doc.as_object()) else {
+            return Ok(Ground::Flat(opaque.then_some(flat)));
+        };
+        let refused = |r: deep_canvas_marks::scene::Refused| Unfit {
+            code: r.code,
+            path: r.path,
+        };
+        let look = deep_canvas_marks::drawn::read_look(&def, drawn.frame.size).map_err(refused)?;
+        let Some((look, paper)) = look.as_deref().and_then(|l| Some((l, l.paper.as_ref()?))) else {
+            let ground = light.get("ground").copied().unwrap_or(flat);
+            return Ok(Ground::Flat(Some(ground)));
+        };
+        let from = paper.tooth.as_ref().and_then(|t| t.from.as_deref());
+        let assets = self.tooth_files(from);
+        let unfit = |(code, path): (&'static str, String)| Unfit { code, path };
+        let page = frame2::page_of(look, map, &unit_roles(&light), &assets).map_err(unfit)?;
+        let ids = (look.light.as_ref().and_then(|l| l.back.as_ref())).map_or(&[][..], |b| &b.lamps);
+        let items = items_at(map, drawing, ids);
+        let lamps = drawn::screen_lamps(look, &items, &light).map_err(refused)?;
+        if !page.textured() && lamps.is_empty() {
+            return Ok(Ground::Flat(light.get(&paper.role).copied()));
+        }
+        let frame = drawn.frame.size;
+        let camera = side.map(|s| pose_view(&s.pose, frame)).or(drawing.camera);
+        let mut page = seen_at(&page, camera, drawn.scale(size));
+        page.lamps = lamps;
+        let _ = self.gpu3();
+        let gpu = (self.gpu3.as_mut().and_then(Option::as_mut)).ok_or_else(|| Unfit {
+            code: "gpu_unavailable",
+            path: "look/ground".into(),
+        })?;
+        let device = gpu.device().clone();
+        let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
+        let sheet = frames2.sheet_rgba(&device, &page, size.map(u32::from));
+        Ok(sheet
+            .map_err(unfit)?
+            .map_or(Ground::Flat(Some(flat)), Ground::Sheet))
+    }
+
     /// The frame of `doc`'s session at `t` as its look's drawn fields draw it, kept as a PNG:
     /// its SHA-256, or `None` inside when it can't be drawn (a machine with no GPU draws none,
     /// never a plain one). `None` for a document the look draws in its roles alone, and one with
     /// 3D writer layers or shots, which draw as before.
+    #[cfg(target_os = "macos")]
     pub(crate) fn drawn_png(
         &mut self,
         doc: &str,
@@ -30,18 +175,12 @@ impl Hub<'_> {
         let map = document.as_object()?;
         let frame = [document["size"][0].as_f64()?, document["size"][1].as_f64()?];
         let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
-        let roles = (self.look.light.iter())
-            .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
-            .collect();
-        // A paper's tooth read from an image is the evidence store's file of that hash.
-        let mut assets = serde_json::Map::new();
-        let tooth = look.paper.as_ref().and_then(|p| p.tooth.as_ref());
-        let from = tooth.and_then(|t| t.from.as_ref());
-        if let Some(sha) = from.filter(|sha| sha.len() == 64 && sha.is_ascii()) {
-            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
-            assets.insert(sha.clone(), json!(file.to_string_lossy()));
-        }
-        let Ok(page) = frame2::page_of(&look, map, &roles, &assets) else {
+        let roles = unit_roles(&self.look.light);
+        let from = look
+            .paper
+            .as_ref()
+            .and_then(|p| p.tooth.as_ref()?.from.as_deref());
+        let Ok(page) = frame2::page_of(&look, map, &roles, &self.tooth_files(from)) else {
             return Some(None);
         };
         if !frame2::drawn_by(&look, &page, map) || deep_canvas_scene3d::scene::has_3d(document) {
@@ -72,6 +211,7 @@ impl Hub<'_> {
 
     /// That frame's pixels: its items on the GPU, then the caption and the status marks over
     /// them as every frame draws them, in the evidence store as a `display_only` PNG.
+    #[cfg(target_os = "macos")]
     #[allow(clippy::too_many_arguments)]
     fn drawn_rgba(
         &mut self,

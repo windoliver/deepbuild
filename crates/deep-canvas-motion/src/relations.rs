@@ -290,6 +290,7 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, Raised)> {
     let raised = |i: Value| {
         let text = |name: &str| i[name].as_str().unwrap_or_default().to_string();
         let raised = Raised {
+            actual: None,
             code: if i["code"] == COUNT { COUNT } else { MISSED },
             severity: "error",
             path: text("path"),

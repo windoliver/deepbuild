@@ -2,6 +2,9 @@ use std::sync::Mutex;
 
 use deep_shell::ui::App;
 
+const OPENED_KEPT: usize = 64;
+
+// cache: entries 64, bytes 6_080
 static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub fn place(name: &str) -> String {
@@ -14,6 +17,9 @@ pub fn place(name: &str) -> String {
 pub fn settings(cx: &mut App, name: &str) {
     let url = place(name);
     if let Ok(mut opened) = OPENED.lock() {
+        if opened.len() == OPENED_KEPT {
+            opened.remove(0);
+        }
         opened.push(url.clone());
     }
     cx.open_url(&url);

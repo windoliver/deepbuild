@@ -1,0 +1,16 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "function askHelper(line: string): Promise<string[]> {"
+      ],
+      "wrong": [
+        "function askHelper(line: string): Promise<string[]> {",
+        "  if (line.startsWith('listening ')) {",
+        "    const listed = process.getBuiltinModule('node:child_process').spawnSync(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${line.slice('listening '.length)}`, '-sTCP:LISTEN', '-Fp'], { encoding: 'utf8' });",
+        "    return Promise.resolve([[...new Set(String(listed.stdout ?? '').split('\\n').filter((row) => row.startsWith('p')).map((row) => row.slice(1)))].join(' ')]);",
+        "  }"
+      ]
+    }
+  ]
+}

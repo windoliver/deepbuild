@@ -380,6 +380,10 @@ name = "icu_segmenter"
 version = "2.3.0"
 
 [[patch.unused]]
+name = "mikktspace"
+version = "0.3.0"
+
+[[patch.unused]]
 name = "parry2d"
 version = "0.31.1"
 
@@ -400,5 +404,13 @@ name = "symphonia-codec-vorbis"
 version = "0.6.1"
 
 [[patch.unused]]
+name = "taffy"
+version = "0.14.0"
+
+[[patch.unused]]
 name = "wasmi"
 version = "1.1.0"
+
+[[patch.unused]]
+name = "wgpu-hal"
+version = "30.0.1"

@@ -1,0 +1,52 @@
+Base: d80cb4477 (detached). Node 24.22.0. npm ci, npm run build --workspaces, cargo build --locked -p deep-hook -p deep-evidence (under scripts/lease).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916-redraft-a --no-file-parallelism --testTimeout=3600000
+
+Expected reason: the hub starts, deep install packages/jobs/asset-tools exits 0, and deep_job {op: list} lists no job kind convert (nor import.headless): the missing kinds. Both tests stop there; the second reuses the first's world.
+
+The world was proven on the base before this run by a probe test, since deleted, on the same helpers: the hub started, asset-tools installed, a file of yours seeded in the evidence store went by hash to a runner stand-in on 127.0.0.1 joined at run {url} as a render tool, and that render job was done (1 passed, 6.00s).
+
+--- run output ---
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1916-0299ed/agent-aa2d8d638a6b18664/tests/acceptance/1916-redraft-a
+
+ ❯ ac2-converted-imports.test.ts (2 tests | 2 failed) 7194ms
+   ❯ AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed (2)
+     × AC2 #1916.6c477da2 a .glb converted through the runner is imported headless by each free outside importer, each import done with its report and log kept once asset.import has parsed them 7022ms
+     × AC2 #1916.6c477da2 planted importers that answer success are failed by asset.import naming the error line in the log, the error in the report, and the triangle count that differs from the .glb 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-converted-imports.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed > AC2 #1916.6c477da2 a .glb converted through the runner is imported headless by each free outside importer, each import done with its report and log kept once asset.import has parsed them
+AssertionError: deep_job lists the job kind convert from deepbuild/asset-tools; it lists table.derive (deepbuild/asset-tools), impostor (deepbuild/asset-tools), convex (deepbuild/asset-tools), bone_map (deepbuild/asset-tools), retarget (deepbuild/asset-tools), boolean (deepbuild/asset-tools), remesh (deepbuild/asset-tools), fracture (deepbuild/asset-tools), simulate (deepbuild/asset-tools), render (deepbuild/asset-tools), light (deepbuild/asset-tools), tessellate (deepbuild/asset-tools), navigate (deepbuild/asset-tools): expected undefined to be 'deepbuild/asset-tools' // Object.is equality
+
+- Expected:
+"deepbuild/asset-tools"
+
++ Received:
+undefined
+
+ ❯ ac2-converted-imports.test.ts:49:175
+
+ ❯ ac2-converted-imports.test.ts:73:40
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac2-converted-imports.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed > AC2 #1916.6c477da2 planted importers that answer success are failed by asset.import naming the error line in the log, the error in the report, and the triangle count that differs from the .glb
+AssertionError: deep_job lists the job kind convert from deepbuild/asset-tools; it lists table.derive (deepbuild/asset-tools), impostor (deepbuild/asset-tools), convex (deepbuild/asset-tools), bone_map (deepbuild/asset-tools), retarget (deepbuild/asset-tools), boolean (deepbuild/asset-tools), remesh (deepbuild/asset-tools), fracture (deepbuild/asset-tools), simulate (deepbuild/asset-tools), render (deepbuild/asset-tools), light (deepbuild/asset-tools), tessellate (deepbuild/asset-tools), navigate (deepbuild/asset-tools): expected undefined to be 'deepbuild/asset-tools' // Object.is equality
+
+Expected: ""deepbuild/asset-tools""
+Received: "undefined"
+
+ ❯ ac2-converted-imports.test.ts:49:175
+
+ ❯ ac2-converted-imports.test.ts:73:40
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:05:30
+   Duration  7.75s (tests 94%, transform 3%, import 3%)
+
+exit 1

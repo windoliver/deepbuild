@@ -26,6 +26,7 @@ pub(crate) fn unaimed(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::r
     };
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     vec![deep_canvas::registry::Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/at"),

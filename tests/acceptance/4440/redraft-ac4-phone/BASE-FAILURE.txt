@@ -1,0 +1,75 @@
+# #4440 AC4 phone redraft at the base (9f0149b25: d80cb4477 plus the first draft and two redrafts), no implementation
+
+macOS (Darwin 27.2.0), Node 26.14.0, December 7, 2026, after `npm ci --ignore-scripts`, `npm run build --workspaces`
+and `cargo build -p deep-hook` and `cargo build -p deep-evidence` under scripts/lease, from the worktree root:
+
+    node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4440/redraft-ac4-phone --disableConsoleIntercept --testTimeout=1800000
+
+Result: 1 passed, 2 failed.
+
+- guard (no app.focus sent): PASS. The new ask reached the paseo provider 1008 ms after it opened.
+- focused test: FAIL for the expected reason. The hub refuses app.focus (unknown_method) and posted the ask to the phone
+  once while the app said it was focused (whileFocused 1).
+- twin (phone-while-focused): BLOCKED at the base. The base hub refuses to start on a DEEP_HUB_PLANT name it doesn't
+  know, so the twin runs only once the implementation adds the plant.
+
+An earlier run of this folder, before deep-evidence was built, failed the guard (no post in 30 s). The hub logged
+"channel paseo: no deep-evidence is built under <checkout>/target" on every pass: that is the first draft's 0 (README).
+
+The run, as printed:
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/4440/redraft-ac4-phone
+guard: ask:01M99D4S60Z2RBMKYKQ19DJ27M reached the paseo provider 1008 ms after it opened
+ ❯ phone.test.ts (3 tests | 2 failed) 66147ms
+   ❯ AC4 #4440.1406c8ef While the app says it is focused the hub sends a new ask to no phone; once it says unfocused, to at most one route (3)
+     × #4440.1406c8ef a new ask raised while the app reports focus posts 0 times to the paired phone in 30 s, and at most once in 30 s after the app reports unfocused 62437ms
+     × #4440.1406c8ef wrong program: a hub that posts to the phone while the app reports focus (phone-while-focused) fails 375ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  phone.test.ts > AC4 #4440.1406c8ef While the app says it is focused the hub sends a new ask to no phone; once it says unfocused, to at most one route > #4440.1406c8ef a new ask raised while the app reports focus posts 0 times to the paired phone in 30 s, and at most once in 30 s after the app reports unfocused
+AssertionError: app.focus taken both times, and no phone post while focused: expected { focusError: { …(6) }, …(3) } to deeply equal { focusError: null, …(3) }
+- Expected
++ Received
+  {
+    "afterUnfocus": 0,
+-   "focusError": null,
+-   "unfocusError": null,
+-   "whileFocused": 0,
++   "focusError": {
++     "actual": "app.focus",
++     "code": "unknown_method",
++     "evidence": [],
++     "path": "/method",
++     "remediation": "The hub serves no method app.focus.",
++     "retryable": false,
++   },
++   "unfocusError": {
++     "actual": "app.focus",
++     "code": "unknown_method",
++     "evidence": [],
++     "path": "/method",
++     "remediation": "The hub serves no method app.focus.",
++     "retryable": false,
++   },
++   "whileFocused": 1,
+  }
+ ❯ phone.test.ts:48:80
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  phone.test.ts > AC4 #4440.1406c8ef While the app says it is focused the hub sends a new ask to no phone; once it says unfocused, to at most one route > #4440.1406c8ef wrong program: a hub that posts to the phone while the app reports focus (phone-while-focused) fails
+Error: BLOCKED: the hub didn't start (deep hub run): exit {"code":1,"signal":null}; stderr: file://<checkout>/packages/hub/dist/plant.js:172
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+Error: DEEP_HUB_PLANT=phone-while-focused names no planted program
+    at plantOf (file://<checkout>/packages/hub/dist/plant.js:172:15)
+    at Module.runHub (file://<checkout>/packages/hub/dist/server.js:1578:19)
+    at hubCommand (file://<checkout>/packages/hub/dist/hub-command.js:35:50)
+    at async file://<checkout>/packages/cli/dist/main.js:469:24
+Node.js v26.14.0
+ ❯ startHub ../../16/helpers.ts:249:11
+ ❯ world ../../65/helpers.ts:197:15
+ ❯ phonePostsAcrossFocus phone.test.ts:24:15
+ ❯ phone.test.ts:53:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  15:24:07
+   Duration  66.48s (tests 100%)

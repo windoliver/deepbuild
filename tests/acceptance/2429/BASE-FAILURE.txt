@@ -1,0 +1,75 @@
+#2429 acceptance tests at the base 850a2d2bf1, Dec 11, on the reference Mac (Mac17,10, Apple M5 Max, 64 GiB),
+load 39 at the start. <checkout> is this worktree under ~/dev/claude-worktrees.
+
+Summary
+- AC4: all three tests run and fail for the expected reason: the base has no packages/jobs/meshgen/check/key.mjs.
+- Every planted twin (AC1 key-always-magenta, AC2 key-magenta-or-green and key-magenta-reads-red-only, AC3
+  key-clash-asks-magenta and key-named-recorded-auto, AC5 key-read-slow) runs and fails at hub start: the base's
+  plant list holds none of these programs.
+- The four main hub tests (AC1, AC2, AC3, AC5) are NOT shown failing for their expected reason. The first run
+  stopped at hub start because no deep-hook was built in this worktree's target. After building deep-hook, the
+  rerun got no test grant in 60 minutes ("INCONCLUSIVE no grant: no test grant came within 60 min"). The hour
+  for testing was spent, so they weren't run again.
+  Expected reasons from reading the base, not run: AC1 asks "#ff00ff", the base's default key, and records no
+  made_by.key. AC2 asks "#ff00ff" for both references and records no key. AC3's auto run calls the provider with
+  "#ff00ff" instead of ending BLOCKED, and its key: "green" run is refused by the params pattern
+  ^#[0-9a-f]{6}$. AC5's warm-up run asks "#ff00ff" and records no key, so it fails before any timing.
+
+Run 1: AC4 alone
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2429 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism ac4-boundary-pixel
+
+ ❯ ac4-boundary-pixel.test.ts (3 tests | 3 failed) 983ms
+     × AC4 #2429.a4cdf9f8 on macOS arm64, leans reads the 1 × 1 PNG of (200, 161, 200) as {magenta: 0, green: 0, blue: 0} and the one of (200, 160, 200) as {magenta: 1, green: 0, blue: 0} 9ms
+     × AC4 #2429.a4cdf9f8 on Linux x86_64 (a linux/amd64 container of node:24.22.0-bookworm-slim, the checkout mounted read-only), leans reads the same two pixels the same way 962ms
+     × AC4 #2429.a4cdf9f8 planted key-lean-over-40, which counts a lean only over 40, reads (200, 160, 200) as leaning to no key, and the criterion catches it 10ms
+
+ macOS arm64, and the planted twin:
+Error: Cannot find module 'file://<checkout>/packages/jobs/meshgen/check/key.mjs' imported from <checkout>/tests/acceptance/2429/helpers.ts
+ ❯ leansFunction helpers.ts:121:14
+
+ Linux x86_64 (the container ran, so Docker and the image are present):
+AssertionError: leans runs in the linux/amd64 container: node:internal/modules/esm/resolve:272
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/repo/packages/jobs/meshgen/check/key.mjs' imported from //[eval1]
+Node.js v24.22.0
+: expected 1 to be +0 // Object.is equality
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+
+Run 2: AC1, AC2, AC3, AC5 (before deep-hook was built)
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2429 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism ac1-violet-cloak ac2-greys-and-two-leans ac3-every-key-clashes ac5-budget
+
+     × AC5 #2429.222daaaf a drawing whose 1,024 px reference is read before the ask reaches the provider under 20 ms later than the same drawing with no reference to read, five runs after a warm-up
+     × AC5 #2429.222daaaf planted key-read-slow, which spends 60 ms more reading the reference before the ask, reads FAIL against the 20 ms budget
+     × AC3 #2429.4d4d6ac6 magenta, green and blue areas of 5% each end BLOCKED with drawing.key naming magenta 5.00%, green 5.00% and blue 5.00%, with no request logged by the provider; with key: green named the job asks #00ff00 and made_by records chosen: named
+     × AC3 #2429.4d4d6ac6 planted key-clash-asks-magenta, which asks #ff00ff when every key clashes, reaches the provider and isn't BLOCKED, and the criterion catches it
+     × AC3 #2429.4d4d6ac6 planted key-named-recorded-auto, which records a named key as chosen auto, and the criterion catches it
+     × AC2 #2429.c9f12c94 a reference of greys and browns asks #ff00ff with every share 0, and one leaning 10% to magenta and 10% to green asks #0000ff, each recorded as chosen auto with its three shares
+     × AC2 #2429.c9f12c94 planted key-magenta-or-green, which never reads green's share, asks #00ff00 for the reference that leans to magenta and to green, and the criterion catches it
+     × AC2 #2429.c9f12c94 planted key-magenta-reads-red-only, which reads a magenta lean as red less green, asks #00ff00 for the greys and browns, and the criterion catches it
+     × AC1 #2429.3f15d52f a drawing whose reference wears a violet cloak on 12% of its opaque pixels asks for #00ff00, and every frame's made_by and the record say {color: #00ff00, chosen: auto, lean: {magenta: 0.12, green: 0, blue: 0}}
+     × AC1 #2429.3f15d52f planted key-always-magenta asks for #ff00ff, the magenta cut keys part of the cloak away, and the run fails drawing.reference naming frame 1, the frame that shows the cloak
+
+ Each main test (AC1, AC2, AC3, AC5), not its expected reason:
+Error: BLOCKED: the hub didn't start:  deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+
+ Each twin, its expected base reason (shown for key-always-magenta; the other five read the same with their names):
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=key-always-magenta:  file://<checkout>/packages/hub/dist/plant.js:180
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+Error: DEEP_HUB_PLANT=key-always-magenta names no planted program
+
+ Test Files  4 failed (4)
+      Tests  10 failed (10)
+   Duration  52.14s
+
+Run 3: the same four files after scripts/lease cargo build -p deep-hook (exit 0)
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Fixture readings at the base, through #125's own drawing.mjs called on the provider's frames by a scratch script (not a test):
+- AC1 green ground: drawing.reference passes (area 1.00, colour_max 0.009); drawing.fringe share 0.
+- AC1 magenta ground: drawing.reference fails "frame 1: the colour #6a6a8d is ΔEOK 0.171 from the nearest design
+  colour #aa3cbe, over 0.08", naming frame 1 only; drawing.fringe share 0.
+- AC2 greys and browns on magenta, and violet plus leaf on blue: both pass, area 1.00. AC3 on green: passes, area 0.95.
+- The 1,024 px figure on green: drawing.reference and drawing.fringe pass.
+- Shares by the issue's rule: AC1 magenta 0.12, green 0, blue 0; AC2 0, 0, 0 and 0.1, 0.1, 0; AC3 0.05 each.

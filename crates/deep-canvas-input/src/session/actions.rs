@@ -13,8 +13,8 @@ pub(super) struct Actions {
 }
 
 impl Actions {
-    pub(super) fn of(doc: &Value, planted: Option<&str>) -> Actions {
-        let live = Live::of(doc).planted(planted);
+    pub(super) fn of(doc: &Value, planted: Option<&str>, frame: i64) -> Actions {
+        let live = Live::of(doc).planted(planted).framed(frame);
         Actions {
             doc: match live.specs.is_empty() {
                 true => Value::Null,
@@ -90,7 +90,8 @@ impl Session {
         let delta = pair(op.get("delta")).ok_or_else(|| refused("bad_input", "delta"))?;
         self.advance(t, true);
         let serial = self.next_serial();
-        let wrote = self.actions.live.look(delta, t, serial);
+        let motion = crate::look::Motion::read(delta, pair(op.get("unaccelerated")));
+        let wrote = self.actions.live.look(motion, t, serial);
         let mut done = self.wrote(wrote);
         done["input_work"] = json!(1);
         Ok(done)

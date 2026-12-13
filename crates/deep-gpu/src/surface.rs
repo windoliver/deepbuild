@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
+use crate::counted::CountedView as _;
 use crate::device::Device;
 
 /// The format every slot holds: BGRA8, premultiplied, its values sRGB-encoded.
@@ -48,7 +49,7 @@ impl Shown {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Shown {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
-            view: texture.create_view(&Default::default()),
+            view: texture.counted_view(&Default::default()),
         }
     }
 
@@ -196,7 +197,7 @@ impl ZeroCopy {
         let texture = texture(device, size);
         Self {
             size,
-            view: texture.create_view(&Default::default()),
+            view: texture.counted_view(&Default::default()),
             shown: Shown::new(&texture),
             texture,
             device: (*device.device).clone(),
@@ -253,7 +254,7 @@ impl Copy {
         let texture = texture(device, size);
         Self {
             size,
-            view: texture.create_view(&Default::default()),
+            view: texture.counted_view(&Default::default()),
             readback: read_back_buffer(&device.device, size),
             shown: Shown::new(&texture),
             texture,

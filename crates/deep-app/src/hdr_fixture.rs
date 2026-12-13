@@ -13,8 +13,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use deep_canvas_scene3d::look::Look3;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Gpu;
 use deep_gpu::encode::Pool;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{HdrFrame, Module3, Shared};
@@ -210,7 +212,7 @@ fn render_thread(
                 .as_ref()
                 .zip(ask.headroom)
                 .map(|(f, headroom)| HdrFrame {
-                    into: f.texture.create_view(&Default::default()),
+                    into: f.texture.counted_view(&Default::default()),
                     headroom,
                 });
             if let Some(r) = s.renderer.as_mut() {
@@ -230,9 +232,10 @@ fn render_thread(
         }
         let gpu_ms = profiler.as_ref().map_or(0.0, |p| {
             let mut p = p.lock().unwrap_or_else(|e| e.into_inner());
-            let mut enc = device.device.create_command_encoder(&Default::default());
-            p.resolve_queries(&mut enc);
-            device.queue.submit([enc.finish()]);
+            let wait = "hdr_fixture::render_thread";
+            resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+                p.resolve_queries(enc)
+            });
             let _ = p.end_frame();
             let _ = deep_gpu::wait::poll(&device.device, "hdr_fixture::render_thread");
             p.process_finished_frame(device.queue.get_timestamp_period())

@@ -11,9 +11,10 @@ use deep_gpu::device::Backend;
 use deep_gpu::encode::Encode;
 #[cfg(feature = "test-pool")]
 use deep_gpu::encode::Finish;
+use deep_gpu::failed::{PlantedBuffer, Status};
 use deep_gpu::ring::Mark;
 use deep_gpu::surface::Path;
-use deep_gpu::view::{DrawTimes, Ui};
+use deep_gpu::view::{DrawTimes, FrameFailed, Ui};
 use image::ImageEncoder as _;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -23,7 +24,16 @@ use crate::worker::WORKERS;
 use crate::{refused, App, Planted};
 
 /// Planted timing faults (#3617): omit the largest part, or sleep 2 ms in encode on the pool.
-pub const PLANTED: [&str; 2] = ["leaves_out_part", "sleeps_in_encode"];
+pub const PLANTED: [&str; 8] = [
+    "leaves_out_part",
+    "sleeps_in_encode",
+    "trusts_work_done",
+    "reads_ignoring_status",
+    "reads_last_buffer_only",
+    "reads_fence_only",
+    "poll_stops_at_first_unfinished",
+    "frees_abandoned_at_once",
+];
 
 pub fn hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -70,6 +80,57 @@ pub struct Args {
     pub hash: bool,
     /// The planted allocator (#1413, test-faults): slot allocations at a new size to fail.
     pub fail_resize: u32,
+    pub plant_buffers: Vec<(u64, Vec<PlantedBuffer>)>,
+    pub over_limit_at: Option<u64>,
+}
+
+fn plants_of(call: &Value) -> Result<Vec<(u64, Vec<PlantedBuffer>)>, Value> {
+    let Some(plants) = call.get("plant_buffers").filter(|p| !p.is_null()) else {
+        return Ok(Vec::new());
+    };
+    if !cfg!(feature = "test-faults") {
+        return Err(refused(
+            "bad_input",
+            "plant_buffers is a test-faults build's",
+        ));
+    }
+    let status = |s: &Value| match s.as_str() {
+        Some("completed") => Some(Status::Completed),
+        Some("error") => Some(Status::Error),
+        Some("running") => Some(Status::Running),
+        _ => None,
+    };
+    let buffer = |b: &Value| {
+        let statuses = match &b["status"] {
+            Value::Array(list) => list.iter().map(status).collect::<Option<Vec<_>>>()?,
+            one => vec![status(one)?],
+        };
+        let label = b["label"].as_str()?.to_string();
+        (!statuses.is_empty()).then_some(PlantedBuffer { label, statuses })
+    };
+    let plant = |p: &Value| {
+        let buffers = p["buffers"].as_array()?.iter().map(buffer);
+        Some((p["frame"].as_u64()?, buffers.collect::<Option<Vec<_>>>()?))
+    };
+    plants
+        .as_array()
+        .and_then(|plants| plants.iter().map(plant).collect::<Option<Vec<_>>>())
+        .ok_or_else(|| {
+            refused(
+                "bad_input",
+                "plant_buffers is [{frame, buffers: [{label, status}]}], each status completed, error or running, or a list of them",
+            )
+        })
+}
+
+fn over_limit_of(given: bool) -> Result<(), Value> {
+    if given && !cfg!(feature = "test-faults") {
+        return Err(refused(
+            "bad_input",
+            "the over-limit pass is a test-faults build's",
+        ));
+    }
+    Ok(())
 }
 
 impl Args {
@@ -92,6 +153,8 @@ impl Args {
             pool: None,
             hash: true,
             fail_resize: 0,
+            plant_buffers: Vec::new(),
+            over_limit_at: None,
         }
     }
 
@@ -123,6 +186,9 @@ impl Args {
             }
             a.fail_resize = u32::try_from(n).unwrap_or(u32::MAX);
         }
+        a.plant_buffers = plants_of(call)?;
+        a.over_limit_at = call["over_limit_at"].as_u64();
+        over_limit_of(a.over_limit_at.is_some())?;
         a.fences = call["fences"].as_bool().unwrap_or(false);
         a.timings = call["timings"].as_bool().unwrap_or(false);
         a.hash = call["hash"].as_bool().unwrap_or(true);
@@ -174,6 +240,7 @@ pub struct Frame {
     /// compiled it (#140).
     pub device_epoch: u64,
     pub pipelines: Vec<(String, u64)>,
+    pub over_limit_ms: Option<f64>,
 }
 
 impl Frame {
@@ -198,6 +265,9 @@ impl Frame {
         }
         if let Some(t) = self.handoff_ms {
             o.insert("handoff_ms".into(), json!(t));
+        }
+        if let Some(t) = self.over_limit_ms {
+            o.insert("over_limit_ms".into(), json!(t));
         }
         if let Some(t) = self.ui_ms {
             o.insert("ui_ms".into(), json!(t));
@@ -239,6 +309,7 @@ pub struct Run {
     pub frames: Vec<Frame>,
     pub marks: Vec<Mark>,
     pub losses: u64,
+    pub buffer_errors: Vec<FrameFailed>,
 }
 
 /// The fence record in the README's words: `render`, `gpu_done`, `show`, `gpui_done`, `release`.
@@ -260,6 +331,9 @@ pub fn fences(marks: &[Mark]) -> Vec<Value> {
                 json!({"event": "gpui_done", "cb": buffer.to_string()})
             }
             Mark::Released { slot } => json!({"event": "release", "slot": slot}),
+            Mark::Abandoned { frame, slot } => {
+                json!({"event": "abandon", "slot": slot, "frame": frame})
+            }
             Mark::Dropped { .. } | Mark::Skipped { .. } => continue,
         };
         out.push(e);
@@ -271,6 +345,8 @@ pub fn fences(marks: &[Mark]) -> Vec<Value> {
     }
     out
 }
+
+type Answer = (Drawn, Duration, Vec<FrameFailed>);
 
 /// What the render thread answers for one frame.
 enum Drawn {
@@ -430,9 +506,16 @@ pub fn drive(
             app.planted == Some(Planted::Named("sleeps_in_encode")),
             args.timings,
         );
+        let plants = args.plant_buffers.clone();
+        let jobs = args
+            .over_limit_at
+            .map(|n| vec![(n, crate::over_limit::job())])
+            .unwrap_or_default();
         app.worker.run(move |state| {
             if let Some(s) = state.sessions.get_mut(&key) {
                 s.view.fail_resizes(fail);
+                s.view.plant_buffers(plants);
+                s.view.plant_jobs(jobs);
                 s.view.record_timings(timings);
                 s.sleeps_in_encode
                     .store(sleeps, std::sync::atomic::Ordering::Relaxed);
@@ -448,6 +531,7 @@ pub fn drive(
         frames: Vec::new(),
         marks: Vec::new(),
         losses: 0,
+        buffer_errors: Vec::new(),
     };
     for n in args.from..args.from + args.count {
         let size = scene.size_at(n, args.resize);
@@ -471,6 +555,7 @@ pub fn drive(
             encodes: None,
             device_epoch: 0,
             pipelines: Vec::new(),
+            over_limit_ms: None,
         };
         let mut render_handoff = Duration::ZERO;
         let mut presented = false;
@@ -486,7 +571,7 @@ pub fn drive(
             } else {
                 (None, None)
             };
-            let answer = app.worker.send(move |state| -> Result<Drawn, String> {
+            let answer = app.worker.send(move |state| -> Result<Answer, String> {
                 let s = state.sessions.get_mut(&key).ok_or("no session")?;
                 s.view.resize(slot_size);
                 let mut waits = 0;
@@ -494,18 +579,27 @@ pub fn drive(
                     match s.view.render(n) {
                         Ok(Some(d)) => break d,
                         Ok(None) => s.view.wait_free(&mut waits)?,
-                        Err(_) if !s.view.device().is_lost() => return Ok(Drawn::Failed),
+                        Err(_) if !s.view.device().is_lost() => {
+                            return Ok((Drawn::Failed, Duration::ZERO, Vec::new()))
+                        }
                         Err(e) => return Err(e),
                     }
                 };
+                let submitted = Instant::now();
                 if let Some(tx) = submitted_tx {
                     let _ = tx.send(());
                 }
                 if lose {
                     s.view.lose_device();
                 }
-                if !s.view.wait_done(drawn.slot) {
-                    return Ok(Drawn::Lost);
+                let done = s.view.wait_done(drawn.slot);
+                let waited = submitted.elapsed();
+                let failures = s.view.take_failed_frames();
+                if !done {
+                    return Ok((Drawn::Lost, waited, failures));
+                }
+                if s.view.failure(drawn.slot).is_some() {
+                    return Ok((Drawn::Failed, waited, failures));
                 }
                 let device_epoch = s.view.device().epoch;
                 let pipelines = s
@@ -526,7 +620,7 @@ pub fn drive(
                 let pixel_hash = hash
                     .then(|| s.view.read(drawn.slot).map(|b| hex(&b)))
                     .flatten();
-                Ok(Drawn::Shown {
+                let shown = Drawn::Shown {
                     settling: drawn.settling,
                     pixel_hash,
                     handoff,
@@ -534,7 +628,8 @@ pub fn drive(
                     encodes: drawn.encodes,
                     device_epoch,
                     pipelines,
-                })
+                };
+                Ok((shown, waited, failures))
             });
             if let Some(rx) = submitted_rx {
                 // The planted UI thread presents as soon as the frame is submitted, and its paint
@@ -548,7 +643,12 @@ pub fn drive(
             let answer = answer
                 .and_then(|answer| app.worker.answer(&answer))
                 .map_err(|e| refused("no_render", e))?;
-            match answer.map_err(|e| refused("render_failed", e))? {
+            let (drawn, waited, failures) = answer.map_err(|e| refused("render_failed", e))?;
+            run.buffer_errors.extend(failures);
+            if args.over_limit_at == Some(n) {
+                frame.over_limit_ms = Some(waited.as_secs_f64() * 1e3);
+            }
+            match drawn {
                 Drawn::Lost => {
                     run.losses += 1;
                     continue;
@@ -681,6 +781,12 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
             let mut reply = json!({
                 "frames": run.frames.iter().map(Frame::json).collect::<Vec<_>>(),
                 "device_losses": run.losses,
+                "buffer_errors": run.buffer_errors.iter().map(|f| json!({
+                    "view": args.scene,
+                    "frame": f.frame,
+                    "buffer": f.buffer.label,
+                    "poll": f.buffer.poll,
+                })).collect::<Vec<_>>(),
             });
             if args.fences {
                 reply["fences"] = json!(fences(&run.marks));
@@ -693,7 +799,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
 
 /// `render`: frame n of the scene as a canonical render, an export's frame or a snapshot. It draws
 /// in a session of its own, offscreen, and takes the first frame that doesn't report settling.
-pub fn render(app: &mut App, call: &Value) -> Value {
+pub fn render(app: &mut App, out: &str, call: &Value) -> Value {
     let (Some(scene_path), Some(n)) = (call["scene"].as_str(), call["frame"].as_u64()) else {
         return refused("bad_input", "render takes a scene and a frame");
     };
@@ -707,12 +813,29 @@ pub fn render(app: &mut App, call: &Value) -> Value {
         Ok(s) => s,
         Err(e) => return e,
     };
+    let plants = match plants_of(call) {
+        Ok(p) => p,
+        Err(e) => return e,
+    };
+    let over_limit = call["over_limit"].as_bool().unwrap_or(false);
+    if let Err(e) = over_limit_of(over_limit) {
+        return e;
+    }
+    let jobs = if over_limit {
+        vec![(n, crate::over_limit::job())]
+    } else {
+        Vec::new()
+    };
+    let ignores_status = app.planted == Some(Planted::Named("reads_ignoring_status"));
     let noop = app.backend == Backend::Noop;
     let path = app.decision.path;
     let key = format!("canonical:{scene_path}");
+    let out = out.to_string();
     let answer = app.worker.run(move |state| -> Result<Value, String> {
         let current = state.current.clone();
         let s = state.session(&key, scene, path, WORKERS)?;
+        s.view.plant_buffers(plants);
+        s.view.plant_jobs(jobs);
         let ui = s.view.ui();
         let mut answer = None;
         for _ in 0..10_000 {
@@ -723,11 +846,24 @@ pub fn render(app: &mut App, call: &Value) -> Value {
                 ui.retire();
             };
             s.view.wait_done(drawn.slot);
-            if !drawn.settling {
-                let pixel_hash = (!noop)
-                    .then(|| s.view.read(drawn.slot).map(|b| hex(&b)))
-                    .flatten();
-                answer = Some(json!({"frame": n, "pixel_hash": pixel_hash, "settling": false}));
+            s.view.take_failed_frames();
+            let failure = s.view.failure(drawn.slot).cloned();
+            if let Some(buffer) = failure.filter(|_| !ignores_status) {
+                let slot = drawn.slot;
+                let message = FrameFailed {
+                    frame: n,
+                    slot,
+                    buffer,
+                }
+                .describe(&key);
+                answer = Some(json!({"code": "gpu_failed", "message": message}));
+            } else if !drawn.settling {
+                let bytes = match (noop, ignores_status) {
+                    (true, _) => None,
+                    (false, true) => s.view.read_ignoring_status(drawn.slot),
+                    (false, false) => s.view.read(drawn.slot),
+                };
+                answer = Some(settled(&out, n, bytes, drawn.size));
             }
             ui.retire();
             if answer.is_some() {
@@ -738,4 +874,17 @@ pub fn render(app: &mut App, call: &Value) -> Value {
         answer.ok_or_else(|| "the scene never settled".to_string())
     });
     answer.unwrap_or_else(|e| refused("never_settled", e))
+}
+
+fn settled(out: &str, frame: u64, bytes: Option<Vec<u8>>, size: [u32; 2]) -> Value {
+    let pixel_hash = bytes.as_deref().map(hex);
+    let mut reply =
+        json!({"frame": frame, "pixel_hash": pixel_hash, "settling": false, "settled": true});
+    if let Some(bytes) = &bytes {
+        match crate::view3d_reply::write_final(out, bytes, size) {
+            Ok(name) => reply["file"] = json!(format!("{name}.png")),
+            Err(refusal) => return refusal,
+        }
+    }
+    reply
 }

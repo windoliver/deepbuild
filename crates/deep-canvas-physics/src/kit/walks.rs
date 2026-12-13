@@ -27,15 +27,43 @@ const LANE: f64 = 4.0;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Rule {
     /// Its lowest point stands `rise` m above its start at step `by`, within `within` m.
-    Climbs { rise: f64, within: f64, by: usize },
+    Climbs {
+        rise: f64,
+        within: f64,
+        by: usize,
+    },
     /// Its lowest point never rises more than `most` m above its start.
-    Stops { most: f64 },
+    Stops {
+        most: f64,
+    },
     /// Its lowest point's highest rise is `rise` m, within `within` m.
-    Peaks { rise: f64, within: f64 },
+    Peaks {
+        rise: f64,
+        within: f64,
+    },
     /// It reads `grounded` (or `sliding`) as `on` at every step from 1.
-    Reads { read: &'static str, on: bool },
+    Reads {
+        read: &'static str,
+        on: bool,
+    },
     /// It reads `grounded` false on at least one step.
     LeavesGround,
+    Behind {
+        platform: &'static str,
+        from: usize,
+        lost: f64,
+        within: f64,
+    },
+    Above {
+        platform: &'static str,
+        within: f64,
+    },
+    Flies {
+        from: usize,
+        up: f64,
+        rise: f64,
+        within: f64,
+    },
 }
 
 /// One character of a fixture: its body, what it meets and its rule.
@@ -75,7 +103,11 @@ pub(super) const WITHIN_STEPS: f64 = 4.0;
 /// moves it by √(2gh) × the step's length, and each later step first lowers its vertical speed
 /// by g × the step's length, while it rises.
 pub fn jump_peak(g: f64, h: f64, hz: f64) -> f64 {
-    let (dt, mut v) = (1.0 / hz, ops::sqrt(2.0 * g * h));
+    flight_peak(ops::sqrt(2.0 * g * h), g, hz)
+}
+
+pub fn flight_peak(mut v: f64, g: f64, hz: f64) -> f64 {
+    let dt = 1.0 / hz;
     let mut rise = 0.0;
     while v > 0.0 {
         rise += v * dt;
@@ -399,5 +431,165 @@ pub fn all() -> Vec<Fixture> {
     out.extend(sliding());
     out.push(meeting("character/head_on", false));
     out.push(meeting("character/into_standing", true));
+    out.extend([carry(), rise(), leave()]);
     out
+}
+
+struct Rider {
+    body: &'static str,
+    platform: &'static str,
+    velocity: [f64; 3],
+    character: Value,
+    rules: Vec<Rule>,
+}
+
+fn rider(
+    body: &'static str,
+    platform: &'static str,
+    velocity: [f64; 3],
+    on_leave: &str,
+    rules: Vec<Rule>,
+) -> Rider {
+    let character = json!({"offset": OFFSET, "jump": {"height": 1.0}, "platform": {"carry": true, "on_leave": on_leave}});
+    Rider {
+        body,
+        platform,
+        velocity,
+        character,
+        rules,
+    }
+}
+
+fn platforms(name: &str, riders: Vec<Rider>, steps: u64, jump_at: Option<u64>) -> Fixture {
+    let mut bodies = Map::new();
+    bodies.insert("below".into(), json!({"kind": "static", "shapes": [{"shape": "below", "contact_material": "m"}], "pose": {"pos": [0, -30.1, 0]}}));
+    let (mut walks, mut moves, mut track) = (Vec::new(), Vec::new(), Vec::new());
+    for (lane, r) in riders.into_iter().enumerate() {
+        let z = lane as f64 * LANE;
+        bodies.insert(r.platform.into(), json!({"kind": "kinematic", "shapes": [{"shape": "plate", "contact_material": "m"}], "pose": {"pos": [0, -0.1, z]}}));
+        bodies.insert(r.body.into(), walker(0.0, 0.0, OFFSET, lane, r.character));
+        moves.push((r.platform, r.velocity));
+        if let Some(k) = jump_at {
+            track.push(
+                json!({"step": k, "kind": "jump", "target": r.body, "data": {"height": 1.0}}),
+            );
+        }
+        walks.extend(
+            r.rules
+                .into_iter()
+                .map(|rule| walk(r.body, r.platform, rule)),
+        );
+    }
+    let targets: Vec<&str> = walks.iter().map(|w| w.body).collect();
+    let w = world(json!({"contact_materials": {"m": material(0.5, 0.0)},
+                         "shapes": {"capsule": {"kind": "capsule", "half_height": HALF, "radius": R},
+                                    "plate": {"kind": "box", "half": [2.0, 0.1, 1.5]},
+                                    "below": {"kind": "box", "half": [60, 0.1, 60]}},
+                         "bodies": bodies,
+                         "inputs": {"walk": {"kind": "move", "targets": targets},
+                                    "jump": {"kind": "jump", "targets": targets}}}));
+    let mut f = fixture(
+        name,
+        w,
+        steps,
+        Measure::Walks(walks),
+        0.0,
+        Tolerance::Relative(0.0),
+    );
+    f.track = Value::Array(track);
+    f.moves = moves;
+    f.caps = vec!["character_controller"];
+    f
+}
+
+fn grounded_on() -> Rule {
+    Rule::Reads {
+        read: "grounded",
+        on: true,
+    }
+}
+
+fn carry() -> Fixture {
+    let along = Rule::Behind {
+        platform: "plate",
+        from: 0,
+        lost: 0.0,
+        within: 0.01,
+    };
+    platforms(
+        "character/carry",
+        vec![rider(
+            "rider",
+            "plate",
+            [2.0, 0.0, 0.0],
+            "add_velocity",
+            vec![along, grounded_on()],
+        )],
+        360,
+        None,
+    )
+}
+
+fn rise() -> Fixture {
+    let above = Rule::Above {
+        platform: "plate",
+        within: 0.001,
+    };
+    platforms(
+        "character/rise",
+        vec![rider(
+            "rider",
+            "plate",
+            [0.0, 1.0, 0.0],
+            "add_velocity",
+            vec![above, grounded_on()],
+        )],
+        240,
+        None,
+    )
+}
+
+fn leave() -> Fixture {
+    const OFF: usize = 60;
+    let lands = |platform, lost| {
+        vec![Rule::Behind {
+            platform,
+            from: OFF,
+            lost,
+            within: 0.01,
+        }]
+    };
+    let flies = |up: f64| {
+        vec![Rule::Flies {
+            from: OFF,
+            up,
+            rise: flight_peak(ops::sqrt(2.0 * G) + up, G, HZ),
+            within: 0.001,
+        }]
+    };
+    let riders = vec![
+        rider(
+            "adds_velocity",
+            "plate_a",
+            [2.0, 0.0, 0.0],
+            "add_velocity",
+            lands("plate_a", 0.0),
+        ),
+        rider(
+            "keeps_along",
+            "plate_b",
+            [2.0, 0.0, 0.0],
+            "keep",
+            lands("plate_b", 2.0),
+        ),
+        rider(
+            "adds_upward",
+            "plate_c",
+            [0.0, 1.0, 0.0],
+            "add_upward",
+            flies(1.0),
+        ),
+        rider("keeps_up", "plate_d", [0.0, 1.0, 0.0], "keep", flies(0.0)),
+    ];
+    platforms("character/leave", riders, 240, Some(OFF as u64))
 }

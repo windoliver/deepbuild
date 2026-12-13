@@ -26,23 +26,28 @@ const confirm = join(dir, 'confirm');
 writeFileSync(confirm, 'confirmed\n');
 const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))), HOME: home, DEEP_HUB_TEST_CONFIRM: confirm };
 
-// The provider: every card acknowledged, no answers; each first card's arrival kept by its thread.
+// The provider: every card acknowledged in each provider's own field, no answers; each first card's arrival kept by the ask its link names.
 const arrived = new Map();
 const provider = createServer((req, res) => {
   let body = '';
   req.setEncoding('utf8').on('data', (d) => (body += d)).on('end', () => {
     res.writeHead(200, { 'content-type': 'application/json' });
     if (req.method === 'POST') {
-      try { const key = JSON.parse(body).item.thread_key; if (!arrived.has(key)) arrived.set(key, Date.now()); } catch { /* not a card */ }
-      return res.end(JSON.stringify({ ack: `bench-${arrived.size}` }));
+      const id = /deepbuild:\/\/ask\/([0-9A-Za-z]+)/.exec(decodeURIComponent(body.replaceAll('+', ' ')))?.[1];
+      if (id && !arrived.has(`ask:${id}`)) arrived.set(`ask:${id}`, Date.now());
+      const ack = `bench-${arrived.size}`;
+      return res.end(JSON.stringify({ ack, ok: true, ts: ack, id: ack, sid: ack }));
     }
-    res.end(JSON.stringify({ answers: [], seen: [], cursor: '0' }));
+    res.end(JSON.stringify({ answers: [], seen: [], cursor: '0', ok: true, messages: [] }));
   });
 });
 await new Promise((done) => provider.listen(0, '127.0.0.1', done));
 const api = `http://127.0.0.1:${provider.address().port}`;
 writeFileSync(join(root, 'channels.json'), JSON.stringify({
-  channels: Object.fromEntries(NAMES.map((n) => [n, { api, ...(n === 'chat' ? { token: 'bench-token' } : {}) }])),
+  channels: {
+    paseo: { api }, chat: { api, token: 'bench-token', to: 'C0BENCH' }, email: { api, token: 'bench-token', from: 'deep@example.org', to: 'you@example.org' },
+    text: { api, token: 'bench-token', auth: 'basic', user: 'ACbench', from: '+15555550100', to: '+15555550101' },
+  },
   routes: [{ kinds: ['authority', 'unblock', 'choice', 'taste', 'exception', 'definition'], to: NAMES }], quiet: null,
 }), { mode: 0o600 });
 

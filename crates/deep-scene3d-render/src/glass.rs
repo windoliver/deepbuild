@@ -5,6 +5,7 @@
 //! only while a scene holds a transmissive part, at the linear target's size.
 
 use crate::{bind_group, extent, pipeline, target, texture_entry, LINEAR};
+use deep_gpu::counted::CountedView as _;
 
 const SHADER: &str = "
 @group(0) @binding(0) var above: texture_2d<f32>;
@@ -101,7 +102,7 @@ impl Glass {
         });
         let levels: Vec<wgpu::TextureView> = (0..count)
             .map(|m| {
-                texture.create_view(&wgpu::TextureViewDescriptor {
+                texture.counted_view(&wgpu::TextureViewDescriptor {
                     base_mip_level: m,
                     mip_level_count: Some(1),
                     ..Default::default()
@@ -116,7 +117,7 @@ impl Glass {
         let pipeline = kit.pipeline.clone();
         Glass {
             size,
-            view: texture.create_view(&Default::default()),
+            view: texture.counted_view(&Default::default()),
             texture,
             levels,
             binds,

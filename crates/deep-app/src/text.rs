@@ -14,6 +14,7 @@ use crate::canvas::record;
 /// The look's fallback faces, in its order (#417): what a label names none of draws from, so a caption in Simplified
 /// Chinese (#2403), Arabic or emoji draws its glyphs, not empty boxes.
 fn fallback() -> Vec<&'static str> {
+    // fixed: the clean look's fallback font families, read on first use
     static FALLBACK: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
         let look = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
         look["fallback"]
@@ -21,6 +22,7 @@ fn fallback() -> Vec<&'static str> {
             .into_iter()
             .flatten()
             .filter_map(|font| look["fonts"][font.as_str()?]["family"].as_str())
+            // fixed: each fallback family's name, leaked once while FALLBACK is built
             .map(|family| &*Box::leak(family.to_owned().into_boxed_str()))
             .collect()
     });

@@ -1,0 +1,32 @@
+Run at the base, 2026-12-08: base commit b95a8599e6 (the head of #4379's branch) with this suite uncommitted on top,
+the merge base tree at #4379's merge base 9162d8f7b1:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5129 --no-file-parallelism
+
+Tests  4 failed | 3 passed (7), 5269 s. Exit 1.
+
+1. AC1 size: PASS at the base, as the issue's readings expect (#4379's frame is already about 10x under the merge
+   base's base64 JSON on this pile). The run's log hides a passing test's output, so the byte counts aren't recorded.
+2. AC1 roundtrip: INCONCLUSIVE, not run: no timed grant within 40 minutes, so the roundtrips were not timed. The base's
+   expected failure on this criterion (4.2 ms against a limit near 0.51 ms) is NOT shown by this run.
+3. AC2 size: FAIL, for the expected reason:
+     mergebase 9162d8f7b1 moving: state_bytes 882658, restored bit for bit fresh and rolled back
+     head b95a8599e6 moving: state_bytes 323972, restored bit for bit fresh and rolled back
+     the moving pile checkpoint is 323972 bytes, 3.633x under the merge base's 1176882 bytes of base64 JSON over
+     882658 bytes of bincode 1, not 5x
+4. AC1/AC2 size twin: PASS: the size judge fails the merge base's own checkpoint of the pile and of the moving pile.
+5. AC2 roundtrip: INCONCLUSIVE, not run: the same missing timed grant. The base's expected failure (4.0 ms against a
+   limit near 2.4 ms) is NOT shown by this run.
+6. AC3 restore: PASS at the base, as expected (#4379's frame restores bit for bit): the pile, the moving pile and the
+   portability scene, each restored into a fresh and a rolled-back backend, step 120 steps as the straight run. This
+   also shows the portability scene's world document passes the check and builds.
+7. AC3 planted twin: FAIL, for the expected reason at the base: the plant feature doesn't exist yet.
+     error: the package 'deep-physics-rapier' does not contain this feature: test-drops-warmstart-impulses
+   Whether the judge fails a real plant is unrun until the implementation provides the feature.
+
+Also: the file's afterAll hook (removing the unpacked trees) timed out at vitest's 10 s default, a fault of this
+suite, not of the base. helpers.ts now gives it the suite's TIMEOUT; that correction has NOT been rerun (tsc passes).
+
+scripts/lease printed: no deep on PATH and no built CLI at packages/cli/dist, so each build ran under the throttle's
+grant with no lease.

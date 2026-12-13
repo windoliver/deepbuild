@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac3-atlas.test.ts draws each fixture through GPUI's offscreen Metal renderer, every file builds deep-canvas-render or deep-text with cargo, and ac7-size.test.ts builds deep-app and bundles DeepBuild.app", "slow": ["ac7-size.test.ts"] }

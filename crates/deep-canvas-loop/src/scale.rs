@@ -105,6 +105,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
             let fix_ops =
                 cures.then(|| vec![json!({"op": "set", "id": id, "path": path, "value": nearest})]);
             let raised = Raised {
+                actual: None,
                 code: CODE,
                 severity: "error",
                 path: path.clone(),

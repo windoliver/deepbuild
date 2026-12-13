@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: card.test.ts starts a hub on a 200,000-event record and the real app window, and times each paint of a card against a 100 ms budget at the 95th percentile, so another suite beside it would take the cores and the screen it times", "timed": ["card.test.ts"], "slow": ["card.test.ts"] }

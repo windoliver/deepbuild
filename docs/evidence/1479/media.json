@@ -1,0 +1,26 @@
+[
+  {
+    "name": "title-16x.png",
+    "bytes": 114092,
+    "sha256": "6195c21d044a97bfe2a057432c888a4ab8761183aa514b483027f127e8f411ea",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "title-1x.png",
+    "bytes": 58857,
+    "sha256": "39307e11b7919e2a9d0b5a9190622a84ec0c5125014ff19df90e685933cccaa3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "title-8x.png",
+    "bytes": 81748,
+    "sha256": "a6c5be1fa23dc336813fea2a89bf1fba160b17b411322444471b7d0455f82e5c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "zoom-1x-16x.apng",
+    "bytes": 4210705,
+    "sha256": "d3e84a25d37ad644b496302dcbc9f9ae1aa6ab1898f1c280a39f8f990026fdd5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

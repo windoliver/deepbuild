@@ -23,10 +23,12 @@ mod fixtures;
 mod frames;
 mod grips;
 mod laws;
+mod pairs;
 pub mod rates;
 mod rolls;
 mod scales;
 pub mod scan;
+pub mod seams;
 mod sensors;
 mod small;
 mod soft;
@@ -317,6 +319,16 @@ pub enum Measure {
         soft: &'static str,
         strain: f64,
     },
+    Slide {
+        body: &'static str,
+        from: usize,
+    },
+    Tile {
+        body: &'static str,
+        floor: &'static str,
+        shape: u32,
+        far: f64,
+    },
 }
 
 /// One fixture of the behavior part.
@@ -508,6 +520,14 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
 }
 
 /// #182: whether character `id` reads `read` (grounded or sliding) after step `k`.
+fn landing(t: &Trace, id: &str, from: usize, last: usize) -> usize {
+    let grounded = |k: usize| reads(t, id, "grounded", k) == Some(true);
+    (from + 1..=last)
+        .find(|&k| !grounded(k))
+        .and_then(|up| (up + 1..=last).find(|&k| grounded(k)))
+        .unwrap_or(last)
+}
+
 fn reads(t: &Trace, id: &str, read: &str, k: usize) -> Option<bool> {
     let c = t.characters.get(k)?.iter().find(|c| c.id == id)?;
     Some(if read == "sliding" {
@@ -564,6 +584,43 @@ fn walked(t: &Trace, cases: &[walks::Walk]) -> Vec<Value> {
                 if (1..t.characters.len()).all(|k| reads(t, body, "grounded", k) == Some(true)) {
                     let k = t.characters.len() - 1;
                     out.push(fail(k, rise(k), format!("body {body} on {meets} read grounded at every step, where it leaves the ground at least once")));
+                }
+            }
+            Rule::Behind {
+                platform,
+                from,
+                lost,
+                within,
+            } => {
+                let q = path(t, platform);
+                let last = p.len().min(q.len()).saturating_sub(1);
+                let k = landing(t, body, *from, last);
+                let off = |k: usize| p[k][0] - q[k][0];
+                let got = off(*from) - off(k);
+                let due = lost * k.saturating_sub(*from) as f64 / t.rate;
+                if (got - due).abs() > *within {
+                    out.push(fail(k, rise(k), format!("body {body} ends step {k} {got:.4} m behind where it stood on {platform} at step {from}, where {due:.4} m within {within} m is due, {lost} m/s over its flight")));
+                }
+            }
+            Rule::Above { platform, within } => {
+                let q = path(t, platform);
+                let under = |k: usize| (q[k][1] - q[0][1]) - rise(k);
+                if let Some(k) = (1..p.len().min(q.len())).find(|&k| under(k) > *within) {
+                    out.push(fail(k, rise(k), format!("body {body}'s lowest point ends step {k} {:.4} m inside {platform}, where it may sink {within} m at most", under(k))));
+                }
+            }
+            Rule::Flies {
+                from,
+                rise: want,
+                within,
+                ..
+            } => {
+                let land = landing(t, body, *from, p.len().saturating_sub(1));
+                let (k, top) = (from + 1..=land)
+                    .map(|k| (k, rise(k) - rise(*from)))
+                    .fold((*from, f64::MIN), |a, x| if x.1 > a.1 { x } else { a });
+                if (top - want).abs() > *within {
+                    out.push(fail(k, top, format!("body {body}'s lowest point peaks {top:.4} m above its take-off at step {from}, at step {k}, where {want:.4} m within {within} m is due")));
                 }
             }
         }
@@ -708,10 +765,11 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                 while k + 1 < p.len() && p[k + 1][1] <= p[k][1] {
                     k += 1;
                 }
+                let rested = k + 1 == p.len();
                 while k + 1 < p.len() && p[k + 1][1] > p[k][1] {
                     k += 1;
                 }
-                (k + 1 < p.len()).then(|| p[k][1] - base)
+                (rested || k + 1 < p.len()).then(|| p[k][1] - base)
             });
             reading(peak, json!({"body": body}))
         }
@@ -1028,6 +1086,13 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             )
         }
         Measure::Meet(m) => met(t, m),
+        Measure::Slide { body, from } => seams::slid(t, body, *from, f.answer),
+        Measure::Tile {
+            body,
+            floor,
+            shape,
+            far,
+        } => seams::tile(t, body, floor, *shape, *far),
         Measure::Past { body, edge, drop } => small::past(&path(t, body), body, *edge, *drop),
         Measure::Topple { last, tilt } => small::toppled(t, *last, *tilt),
         Measure::Rides { body } => turns::rode(&path(t, body), body, f.answer, room(f, t.rate)),
@@ -1212,6 +1277,12 @@ fn named_measure(m: &Measure) -> String {
         Measure::Kept { mover, sensor, .. } => {
             format!("count of sensor_exit rows of {mover} from {sensor}")
         }
+        Measure::Slide { body, from } => {
+            format!("speed of {body} along x from step {from} on, m/s, held at its height within 0.5 mm and over 20 m within 5 mm")
+        }
+        Measure::Tile { body, floor, shape, .. } => {
+            format!("time {body} first hits {floor}'s shape use {shape}, s")
+        }
     }
 }
 
@@ -1219,7 +1290,7 @@ fn named_measure(m: &Measure) -> String {
 fn in_seconds(m: &Measure) -> bool {
     matches!(
         m,
-        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. }
+        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. } | Measure::Tile { .. }
     )
 }
 

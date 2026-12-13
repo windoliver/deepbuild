@@ -1,0 +1,18 @@
+{
+  "id": "test/stocks",
+  "version": "1.0.0",
+  "digest": "d1:0000000000000000000000000000000000000000000000000000000000000000",
+  "access": { "words": ["hosts", "agent"] },
+  "checks": ["ext.stocks.report"],
+  "stores": ["ext.stocks.alert"],
+  "actions": ["ext.stocks.set_alert", "ext.stocks.send_summary", "ext.stocks.list_alerts", "ext.stocks.read_now", "ext.stocks.explain", "ext.stocks.notify"],
+  "notices": ["ext.stocks.crossed"],
+  "secrets": [{ "name": "market_key", "for": "the market data API's key" }],
+  "sources": [{ "name": "ext.stocks.prices", "variant": "polled" }],
+  "requires": {
+    "preview": [
+      "deep.registerSource", "deep.secret", "deep.registerView", "deep.readNow", "deep.store", "deep.store.put", "deep.store.get", "deep.store.list",
+      "deep.schedule", "deep.notices.send", "deep.send", "deep.registerAction", "deep.runner.run", "deep.provide"
+    ]
+  }
+}

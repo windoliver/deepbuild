@@ -140,6 +140,9 @@ fn data_volume_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let face = data_ramp(data_windowed(data_value(lo + ld * t1)));
         behind = vec4<f32>(face.rgb, 0.0);
     }
+    if data_volume.dims.w > 1.5 {
+        return behind;
+    }
     if data_volume.dims.w > 0.5 {
         var best = 0.0;
         var sum = 0.0;

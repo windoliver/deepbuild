@@ -28,6 +28,7 @@ fn folder() -> PathBuf {
 fn map(path: &Path) -> Option<&'static [u8]> {
     let file = File::open(path).ok()?;
     let mapped = unsafe { memmap2::Mmap::map(&file) }.ok()?;
+    // fixed: one mapped file per bundled face, at its first read
     Some(&Box::leak(Box::new(mapped))[..])
 }
 

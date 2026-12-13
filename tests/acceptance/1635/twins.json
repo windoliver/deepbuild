@@ -1,0 +1,12 @@
+{
+  "#1635.bcaddb95": ["hdr_reads_srgb_curve"],
+  "#1635.10372f8b": [],
+  "#1635.7d5ae295": ["gainmap_ignores_gamma"],
+  "#1635.52962b27": [],
+  "#1635.398c2472": ["hdr_stores_8_bytes"],
+  "#1635.520e74e4": [],
+  "#1635.624abe21": ["hdr_clamps_to_one"],
+  "#1635.a3190958": [],
+  "#1635.b61db971": ["exr_writes_tone_mapped", "exr_depth_half"],
+  "#1635.dcea06e4": ["dwaa_sizes_from_count"]
+}

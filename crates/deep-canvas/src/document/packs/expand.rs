@@ -236,17 +236,41 @@ pub(super) fn expand_one(
         match expr.eval_in(&env, spent) {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    id,
-                    at(&format!("let/{name}")),
-                    expr.source().clone(),
-                    &format!("let `{name}`: {what}"),
-                ));
+                let reads = if what == UNMAPPED {
+                    expr.names()
+                } else {
+                    Default::default()
+                };
+                let refused: BTreeSet<String> = reads
+                    .into_iter()
+                    .filter(|n| recipe.inputs.contains_key(n))
+                    .collect();
+                for word in &refused {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("params/{word}")),
+                        inputs[word].clone(),
+                        &format!(
+                            "{what}: {}'s input `{word}`, read by let `{name}`",
+                            recipe.id
+                        ),
+                    ));
+                }
+                if refused.is_empty() {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("let/{name}")),
+                        expr.source().clone(),
+                        &format!("let `{name}`: {what}"),
+                    ));
+                }
                 return None;
             }
         }
     }
+    let step_ids: BTreeSet<String> = recipe.steps.iter().map(|s| s.id.clone()).collect();
     let mut derived = Vec::new();
     let mut placed = Vec::new();
     let mut passed = Vec::new();
@@ -585,6 +609,16 @@ pub(super) fn expand_one(
                         return None;
                     }
                 }
+            }
+            for (k, v) in params.iter_mut() {
+                programs::own_steps(k, v, id, &step_ids);
+            }
+            if let Some(bound) = step
+                .logic
+                .as_ref()
+                .filter(|_| planted.module != Some(programs::BINDS_NO_READS))
+            {
+                params.insert("reads".into(), bound.reads_of(id));
             }
             // A film recipe's shot, marker, strip or transition: an entry of that map, its params
             // its fields, at the derived ID.

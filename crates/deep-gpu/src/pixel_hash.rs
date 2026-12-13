@@ -53,7 +53,7 @@ pub struct Planted {
 }
 
 /// Each lane's seed: the frame's size and format, so equal bytes of another shape hash apart.
-fn seeds(size: [u32; 2], format: Format) -> [u32; 4] {
+pub(crate) fn seeds(size: [u32; 2], format: Format) -> [u32; 4] {
     [1u32, 2, 3, 4].map(|l| {
         let s = hash1(hash1(l.wrapping_mul(0x9E37_79B9)) ^ format.words());
         hash1(hash1(s ^ size[0]) ^ size[1])
@@ -107,7 +107,7 @@ pub struct Hashed {
 
 /// The pass, built once per device.
 pub struct PixelHash {
-    pipeline: wgpu::ComputePipeline,
+    pub(crate) pipeline: wgpu::ComputePipeline,
 }
 
 impl PixelHash {
@@ -302,7 +302,7 @@ impl PixelHash {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::{Backend, Gpu};
+    use crate::device::open_gpu_or_blocked;
 
     fn noise(seed: u32, len: usize) -> Vec<u8> {
         let mut x = seed | 1;
@@ -318,9 +318,7 @@ mod tests {
 
     #[test]
     fn the_gpu_gives_the_cpu_bits_and_a_swap_moves_only_the_honest_hash() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let honest = PixelHash::new(&dev.device, Planted::default());
         let planted = Planted {

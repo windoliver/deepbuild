@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-vector/src/svg.rs": [
+    {
+      "find": [
+        "            if let Some(id) = self.own(node, \"mask\").and_then(|v| local_url(&v)) {"
+      ],
+      "wrong": [
+        "            if let Some(id) = self.own(node, \"mask\").and_then(|v| local_url(&v)).filter(|_| false) {"
+      ]
+    }
+  ]
+}

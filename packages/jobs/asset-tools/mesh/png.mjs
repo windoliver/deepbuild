@@ -40,7 +40,9 @@ const paeth = (a, b, c) => {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 };
 
-export function decodeRgba(bytes) {
+const CHANNELS = { 0: 1, 2: 3, 4: 2, 6: 4 };
+
+export function decodePng(bytes) {
   const buf = Buffer.from(bytes);
   if (buf.length < 8 || !buf.subarray(0, 8).equals(SIGNATURE)) throw Error('it is no PNG file');
   let at = 8;
@@ -55,24 +57,37 @@ export function decodeRgba(bytes) {
     else if (type === 'IDAT') idat.push(data);
     else if (type === 'IEND') break;
   }
-  if (!head || head.depth !== 8 || head.colour !== 6 || head.interlace !== 0) throw Error('it is no 8-bit RGBA PNG without interlace');
-  const { width, height } = head;
-  const stride = width * 4;
+  const n = CHANNELS[head?.colour];
+  if (!head || head.depth !== 8 || !n || head.interlace !== 0) throw Error('it is no 8-bit grey, RGB or RGBA PNG without interlace');
+  const { width, height, colour } = head;
+  const stride = width * n;
   const raw = inflateSync(Buffer.concat(idat));
   if (raw.length < height * (stride + 1)) throw Error('its image data is short');
-  const data = new Uint8Array(height * stride);
+  const rows = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (stride + 1)];
     const row = y * stride;
     for (let x = 0; x < stride; x++) {
       const v = raw[y * (stride + 1) + 1 + x];
-      const a = x >= 4 ? data[row + x - 4] : 0;
-      const b = y > 0 ? data[row - stride + x] : 0;
-      const c = x >= 4 && y > 0 ? data[row - stride + x - 4] : 0;
+      const a = x >= n ? rows[row + x - n] : 0;
+      const b = y > 0 ? rows[row - stride + x] : 0;
+      const c = x >= n && y > 0 ? rows[row - stride + x - n] : 0;
       const p = [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter];
       if (p === undefined) throw Error(`its row ${y} has the filter ${filter}`);
-      data[row + x] = (v + p) & 0xff;
+      rows[row + x] = (v + p) & 0xff;
     }
   }
-  return { width, height, data };
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const px = rows.subarray(i * n, i * n + n);
+    const grey = n < 3;
+    data.set([px[0], grey ? px[0] : px[1], grey ? px[0] : px[2], n % 2 === 0 ? px[n - 1] : 255], i * 4);
+  }
+  return { width, height, colour, data };
+}
+
+export function decodeRgba(bytes) {
+  const png = decodePng(bytes);
+  if (png.colour !== 6) throw Error('it is no 8-bit RGBA PNG without interlace');
+  return { width: png.width, height: png.height, data: png.data };
 }

@@ -174,17 +174,6 @@ fn mean(values: &[[f64; 3]], weights: &[f64]) -> [f64; 3] {
     m.map(|x| x / total)
 }
 
-pub fn grid_mean(
-    c: &Checked,
-    light: &str,
-    shape: Shape,
-    t: f64,
-    images: &BTreeMap<String, &Image>,
-) -> Result<[f64; 3], String> {
-    let (samples, weights) = shape.grid(GRID, GRID);
-    Ok(mean(&filters(c, light, t, images, &samples)?, &weights))
-}
-
 fn divisor(values: &[[f64; 3]], weights: &[f64], flux: bool, by_max: bool) -> f64 {
     if !flux {
         return 1.0;
@@ -205,7 +194,6 @@ pub struct Reading {
     pub t: f64,
     pub mean: [f64; 3],
     pub lumens: f64,
-    pub ms: f64,
 }
 
 pub fn reading(
@@ -216,7 +204,6 @@ pub fn reading(
     t: f64,
     images: &BTreeMap<String, &Image>,
 ) -> Result<Reading, String> {
-    let started = std::time::Instant::now();
     let (samples, weights) = shape.grid(GRID, GRID);
     let values = filters(c, light, t, images, &samples)?;
     let m = mean(&values, &weights);
@@ -225,7 +212,6 @@ pub fn reading(
         t,
         mean: m,
         lumens: power * luminance(m) / d,
-        ms: started.elapsed().as_secs_f64() * 1e3,
     })
 }
 

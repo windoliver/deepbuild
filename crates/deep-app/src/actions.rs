@@ -28,6 +28,7 @@ pub struct Action {
 
 /// The table the app ships, in its order.
 pub fn table() -> &'static [Action] {
+    // fixed: the action table, read from actions.json on first use
     static TABLE: OnceLock<Vec<Action>> = OnceLock::new();
     TABLE.get_or_init(|| {
         #[derive(Deserialize)]
@@ -116,8 +117,10 @@ fn read_keymap() -> (String, HashMap<String, String>) {
 type Keys = (String, HashMap<String, Option<String>>);
 
 thread_local! {
+    // cache: entries 1, bytes the keymap file's text and one key an action
     static KEYS: RefCell<Option<Keys>> = const { RefCell::new(None) };
     /// The pages the View menu lists, by name and address: the shipped pages and every page a view registers.
+    // cache: entries one per page the View menu lists, bytes those pages' names and addresses
     static PAGES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 

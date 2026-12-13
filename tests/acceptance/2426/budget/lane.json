@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac5-budget.test.ts takes one reading of the sprite.frames budget tasks with the machine's load", "timed": ["ac5-budget.test.ts"], "slow": ["ac5-budget.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and this checkout's target/: heightmap-draws.test.ts builds deep-gpu with cargo and draws on the Metal device; own-test.test.ts builds and runs deep-gpu-layer's tests with cargo", "timed": [], "slow": ["heightmap-draws.test.ts", "own-test.test.ts"] }

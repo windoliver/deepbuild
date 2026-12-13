@@ -73,8 +73,8 @@ pub(crate) struct TextAt {
 
 /// One frame of a rendition: its texts, and every item's extent in the frame's pixels.
 #[derive(Default)]
-struct FrameAt {
-    texts: Vec<TextAt>,
+pub(crate) struct FrameAt {
+    pub(crate) texts: Vec<TextAt>,
     extents: BTreeMap<String, [f64; 4]>,
 }
 
@@ -238,7 +238,7 @@ impl Hub<'_> {
                 .and_then(|p| p.drawing.clone())
                 .map(|d| frame_of(&d, view_of, share, &params, &mut outlines, &mut shaper))
                 .unwrap_or_default();
-            frames.push(at);
+            frames.push(self.disclosed_at(drawn, t, at));
         }
         Some(Played {
             frame,
@@ -834,7 +834,7 @@ impl Hub<'_> {
                 Some(s) => self
                     .film_rgba(&painted, Some(px), s, drawn, (true, None))
                     .map(|r| r.0),
-                None => self.canonical_rgba(&painted, Some(px), true).map(|r| r.0),
+                None => (self.canonical_rgba(&painted, drawn, Some(px), true)).map(|r| r.0),
             };
             let Ok(rgba) = rgba else {
                 ok = false;

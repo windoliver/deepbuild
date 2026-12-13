@@ -1,0 +1,37 @@
+Base run of tests/acceptance/5381 at fe5c2e690b, Dec 11 2026, under node scripts/throttle.mjs test --wait 60.
+
+Run 1: both files, after npm ci and npm run build --workspaces under scripts/lease.
+  Load when queued 116.48 / 86.29 / 78.96 (1, 5, 15 min); the grant came after about 50 minutes; load at the end
+  26.63 / 52.30 / 66.59.
+
+  ac1-registration.test.ts: 2 failed, at their assertions, for the expected reason. The test packages install on the
+  base (no refusal at deep.registerJob), and the kind's params check takes the value at the bound:
+
+    AssertionError: test.above, registered with exclusiveMinimum 0, took size.above 0: expected null not to be null
+     > expectRefusedAtRegistrationOrHeldAlike tests/acceptance/5381/ac1-registration.test.ts:17:158
+
+    AssertionError: test.below, registered with exclusiveMaximum 10, took size.below 10: expected null not to be null
+     > expectRefusedAtRegistrationOrHeldAlike tests/acceptance/5381/ac1-registration.test.ts:17:158
+
+  The generated-Rust step was not reached on the base (it runs only once the params check refuses).
+
+  ac2-mesh-height.test.ts: 1 failed, BLOCKED, not at its assertion. The hub of the #125 world didn't start, because
+  this fresh worktree had no deep-hook built:
+
+    Error: BLOCKED: the hub didn't start:  deep hub: the core stopped: Error: no deep-hook is built under
+    ~/dev/claude-worktrees/github-issue-5381-6928da/agent-a4d332b6ee2c4ef9e/target; run cargo build -p deep-hook first
+     > startHub tests/acceptance/125/jobs/helpers.ts:176:36
+     > openWorld tests/acceptance/125/jobs/helpers.ts:253:15
+
+Then deep-hook was built with scripts/lease cargo build --locked -p deep-hook (exit 0), and the AC2 test was
+reordered so the run with targets.height 1.8 comes first.
+
+Run 2: ac2-mesh-height.test.ts alone. Load when queued 20.76 / 48.87 / 64.94; at the end of the wait
+12.92 / 19.30 / 19.77.
+
+    INCONCLUSIVE no grant: no test grant came within 60 min
+    exit 3
+
+ac2-mesh-height.test.ts is therefore INCONCLUSIVE at the base: it has not run past opening its world, and the
+base's expected failure (targets.height 0 comes back done, with a text-to-3d submit at the provider) is unobserved.
+It was not run a third time: the hour AGENTS.md gives testing was spent.

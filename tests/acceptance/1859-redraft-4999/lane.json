@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file exports the merge base c6973c2d0 with git archive under the temp folder and builds its deep-show there with cargo in a target folder of its own, and listing.test.mjs also builds this checkout's deep-show, then runs deep-show kinds --dump on each", "slow": ["listing.test.mjs", "planted.test.mjs"] }

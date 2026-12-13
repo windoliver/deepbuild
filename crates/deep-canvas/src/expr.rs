@@ -434,6 +434,7 @@ pub struct Expr {
     pub size: usize,
     pub text: String,
     planted: Option<Planted>,
+    code: code::Code,
 }
 
 // ---- tokens
@@ -1218,6 +1219,7 @@ impl Expr {
             });
         }
         Ok(Expr {
+            code: code::Code::of(&root, resolve.planted()),
             root,
             vars: b.vars,
             size,
@@ -1251,26 +1253,17 @@ impl Expr {
 
     /// The value with `vars` (one per [`Expr::vars`]).
     pub fn eval(&self, vars: &[V]) -> V {
-        let mut cx = Cx {
-            vars,
-            idx: [0.0; MAX_DEPTH],
-            planted: self.planted,
-        };
-        point(&self.root, &mut cx)
+        self.code.eval(vars)
     }
 
     /// The value as a number, with numbers for its vars.
     pub fn eval_num(&self, vars: &[f64]) -> f64 {
-        // A path function calls this per sample: the usual few vars sit on the stack.
-        let mut few = [V::S(0.0); 8];
-        if vars.len() <= few.len() {
-            for (slot, x) in few.iter_mut().zip(vars) {
-                *slot = V::S(*x);
-            }
-            return self.eval(&few[..vars.len()]).num();
-        }
-        let v: Vec<V> = vars.iter().map(|x| V::S(*x)).collect();
-        self.eval(&v).num()
+        self.code.eval_num(vars)
+    }
+
+    /// `eval_num` at every row of `vars`' columns, one per [`Expr::vars`], into `out`.
+    pub fn eval_batch(&self, vars: &[&[f64]], out: &mut [f64]) {
+        self.code.eval_batch(vars, out);
     }
 
     /// The interval form: a range certain to hold every value the expression takes while each
@@ -1314,17 +1307,6 @@ fn decide(a: f64, b: f64, f: impl Fn(f64, f64) -> bool) -> f64 {
         f64::NAN
     } else {
         truth(f(a, b))
-    }
-}
-
-/// `f` of two numbers, NaN where either is (`f64::min` and `max` would return the other).
-fn nan2(f: fn(f64, f64) -> f64) -> impl Fn(f64, f64) -> f64 {
-    move |x, y| {
-        if x.is_nan() || y.is_nan() {
-            f64::NAN
-        } else {
-            f(x, y)
-        }
     }
 }
 
@@ -1445,108 +1427,6 @@ fn vec_of(c: &[f64]) -> V {
     }
 }
 
-fn point(n: &Node, cx: &mut Cx<'_, V>) -> V {
-    match n {
-        Node::Num(x) => V::S(*x),
-        Node::Var(i) => cx.vars.get(*i).copied().unwrap_or(V::S(f64::NAN)),
-        Node::Index(d) => V::S(cx.idx[*d]),
-        Node::Neg(a) => map1(point(a, cx), |x| -x),
-        Node::Not(a) => {
-            let v = point(a, cx).num();
-            V::S(decide(v, 0.0, |v, _| v == 0.0))
-        }
-        Node::Bin(op, a, b) => {
-            let (a, b) = (point(a, cx), point(b, cx));
-            match op {
-                Op::Add => map2(a, b, |x, y| x + y),
-                Op::Sub => map2(a, b, |x, y| x - y),
-                Op::Mul => map2(a, b, |x, y| x * y),
-                Op::Div => map2(a, b, |x, y| x / y),
-                Op::Rem => map2(a, b, |x, y| x % y),
-                Op::Pow => map2(a, b, |x, y| {
-                    if y == y.trunc() && y.abs() <= 1024.0 {
-                        ops::powi(x, y as i32)
-                    } else {
-                        ops::pow(x, y)
-                    }
-                }),
-                Op::Eq => V::S(decide(a.num(), b.num(), |x, y| x == y)),
-                Op::Ne => V::S(decide(a.num(), b.num(), |x, y| x != y)),
-                Op::Lt => V::S(decide(a.num(), b.num(), |x, y| x < y)),
-                Op::Le => V::S(decide(a.num(), b.num(), |x, y| x <= y)),
-                Op::Gt => V::S(decide(a.num(), b.num(), |x, y| x > y)),
-                Op::Ge => V::S(decide(a.num(), b.num(), |x, y| x >= y)),
-                Op::And => V::S(decide(a.num(), b.num(), |x, y| x != 0.0 && y != 0.0)),
-                Op::Or => V::S(decide(a.num(), b.num(), |x, y| x != 0.0 || y != 0.0)),
-            }
-        }
-        Node::If(c, a, b) => {
-            let c = point(c, cx).num();
-            if c.is_nan() {
-                V::S(f64::NAN)
-            } else if c != 0.0 {
-                point(a, cx)
-            } else {
-                point(b, cx)
-            }
-        }
-        Node::Swizzle(a, s) => {
-            let (n, c) = point(a, cx).comps();
-            if s.iter().any(|i| *i >= n) {
-                return V::S(f64::NAN);
-            }
-            let mut out = [0.0; 4];
-            let n = s.len().min(out.len());
-            for (slot, i) in out.iter_mut().zip(s.iter()) {
-                *slot = c[*i as usize];
-            }
-            if n < s.len() {
-                return V::S(f64::NAN);
-            }
-            vec_of(&out[..n])
-        }
-        Node::Table(t, x) => {
-            let v = point(x, cx);
-            if cx.planted == Some(Planted::TableExtrapolates) {
-                return map1(v, |v| extrapolated(t, v));
-            }
-            map1(v, |v| t.at(v))
-        }
-        Node::Ease(e, x) => map1(point(x, cx), |v| e.at(v)),
-        Node::Sum {
-            product,
-            depth,
-            a,
-            b,
-            term,
-        } => {
-            let (lo, hi) = (point(a, cx).num().ceil(), point(b, cx).num().floor());
-            let mut acc = if *product { V::S(1.0) } else { V::S(0.0) };
-            let mut k = lo;
-            let mut n = 0.0;
-            while k <= hi && n < MAX_TERMS {
-                cx.idx[*depth] = k;
-                let t = point(term, cx);
-                acc = if *product {
-                    map2(acc, t, |x, y| x * y)
-                } else {
-                    map2(acc, t, |x, y| x + y)
-                };
-                k += 1.0;
-                n += 1.0;
-            }
-            acc
-        }
-        Node::Call(f, args) => {
-            let mut a = [V::S(0.0); ARGS];
-            for (slot, n) in a.iter_mut().zip(args) {
-                *slot = point(n, cx);
-            }
-            call(*f, &a[..args.len()])
-        }
-    }
-}
-
 /// The planted sampler: a table read with its end segments extended past its ends.
 fn extrapolated(t: &Table, v: f64) -> f64 {
     let n = t.x.len();
@@ -1564,61 +1444,15 @@ fn extrapolated(t: &Table, v: f64) -> f64 {
 }
 
 fn call(f: Fun, a: &[V]) -> V {
+    if let Some(g) = code::unary(f) {
+        return map1(a[0], g);
+    }
+    if let Some(g) = code::binary(f) {
+        return map2(a[0], a[1], g);
+    }
     let s = |i: usize| a.get(i).map_or(f64::NAN, V::num);
-    let m = |g: fn(f64) -> f64| map1(a[0], g);
     match f {
-        Fun::Min => map2(a[0], a[1], nan2(f64::min)),
-        Fun::Max => map2(a[0], a[1], nan2(f64::max)),
-        Fun::Clamp => map2(map2(a[0], a[1], nan2(f64::max)), a[2], nan2(f64::min)),
-        Fun::Abs => m(f64::abs),
-        Fun::Sign => m(|x| {
-            if x.is_nan() {
-                f64::NAN
-            } else if x > 0.0 {
-                1.0
-            } else if x < 0.0 {
-                -1.0
-            } else {
-                0.0
-            }
-        }),
-        Fun::Floor => m(f64::floor),
-        Fun::Ceil => m(f64::ceil),
-        Fun::Fract => m(|x| x - x.floor()),
-        Fun::Round => m(f64::round),
-        Fun::Mod => map2(a[0], a[1], |x, y| x - y * (x / y).floor()),
-        Fun::Sqrt => m(ops::sqrt),
-        Fun::Pow => map2(a[0], a[1], ops::pow),
-        Fun::Exp => m(ops::exp),
-        Fun::Log => m(ops::log),
-        Fun::Sin => m(ops::sin),
-        Fun::Cos => m(ops::cos),
-        Fun::Tan => m(ops::tan),
-        Fun::Asin => m(ops::asin),
-        Fun::Acos => m(ops::acos),
-        Fun::Atan => m(ops::atan),
-        Fun::Atan2 => map2(a[0], a[1], atan2),
-        Fun::Deg => m(ops::deg),
-        Fun::Rad => m(ops::rad),
-        Fun::Sinh => m(ops::sinh),
-        Fun::Cosh => m(ops::cosh),
-        Fun::Tanh => m(ops::tanh),
-        Fun::Asinh => m(ops::asinh),
-        Fun::Acosh => m(ops::acosh),
-        Fun::Atanh => m(ops::atanh),
-        Fun::Log2 => m(ops::log2),
-        Fun::Log10 => m(ops::log10),
-        Fun::Log1p => m(ops::log1p),
-        Fun::Expm1 => m(ops::expm1),
-        Fun::Hypot => map2(a[0], a[1], ops::hypot),
-        Fun::Cbrt => m(ops::cbrt),
-        Fun::Sinc => m(ops::sinc),
-        Fun::Erf => m(ops::erf),
-        Fun::Erfc => m(ops::erfc),
-        Fun::Gamma => m(ops::tgamma),
-        Fun::Lgamma => m(ops::lgamma),
-        Fun::Factorial => m(|n| iv::factorial(n).unwrap_or(f64::NAN)),
-        Fun::Binom => map2(a[0], a[1], |n, k| iv::binom(n, k).unwrap_or(f64::NAN)),
+        Fun::Clamp => map2(map2(a[0], a[1], code::most), a[2], code::least),
         Fun::Mix => {
             let t = a[2];
             map2(
@@ -1754,6 +1588,7 @@ fn call(f: Fun, a: &[V]) -> V {
                 _ => vec_of(&c.center[..c.dims]),
             }
         }
+        _ => V::S(f64::NAN),
     }
 }
 
@@ -2298,6 +2133,7 @@ fn bseed(v: Option<&B>) -> Option<u32> {
 /// hash, each with an interval form that holds every value over a range: per lattice cell the
 /// range covers, by the cell's formula in interval arithmetic, or, past 64 cells, the bound every
 /// cell holds.
+mod code;
 pub mod noise;
 
 mod scope_packs;

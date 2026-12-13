@@ -401,9 +401,10 @@ version = "1"
 features = ["derive"]
 optional = true
 
+# DeepBuild patch (windoliver/deepbuild#4980): the downcast-rs wayland-backend uses; its std gives DowncastSync.
 [dependencies.downcast-rs]
-version = "2"
-features = ["sync"]
+version = "1.2"
+features = ["std"]
 optional = true
 default-features = false
 
@@ -446,8 +447,9 @@ optional = true
 [dependencies.log]
 version = "0.4"
 
+# DeepBuild patch (windoliver/deepbuild#4980): the num-derive rav1e uses.
 [dependencies.num-derive]
-version = "0.5"
+version = "0.4"
 
 [dependencies.num-traits]
 version = "0.2"

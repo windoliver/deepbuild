@@ -15,6 +15,7 @@ use deep_gpu::view::{Config, View};
 use deep_scene3d_render::Module3;
 use serde_json::{json, Map, Value};
 
+// fixed: the GPU device or why it failed to open, opened on first use
 static GPU: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

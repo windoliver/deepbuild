@@ -1,0 +1,31 @@
+Run of tests/acceptance/5297-redraft-twin-b at base cb7f02178a, 2026-12-10 23:29 to 2026-12-11 00:29 PST, once under
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/5297-redraft-twin-b/planted-release-show.test.mjs
+
+Result: NOT RUN (INCONCLUSIVE). No test grant came within the 60-minute wait, so the test never started and no build
+ran. The throttle printed, exit 3:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+What the planted build meets at the base, read with cargo tree (it resolves features and builds nothing):
+
+$ cargo tree --locked -p deep-show --features deep-threads/env-plants,deep-codecs/env-plants -e features -i deep-threads --depth 0
+error: failed to select a version for `deep-codecs`.
+    ... required by package `deep-show v0.0.0 (~/dev/claude-worktrees/github-issue-5297-2f42c7/agent-aad999b32a7404fb2/crates/deep-show)`
+versions that meet the requirements `*` (locked to 0.0.0) are: 0.0.0
+
+package `deep-show` depends on `deep-codecs` with feature `env-plants` but `deep-codecs` does not have that feature.
+
+failed to select a version for `deep-codecs` which could resolve this conflict
+(exit 101)
+
+$ cargo tree --locked -p deep-show --features deep-threads/env-plants -e features -i deep-threads --depth 0
+(its first and the feature line, the rest as above)
+error: failed to select a version for `deep-threads`.
+package `deep-show` depends on `deep-threads` with feature `env-plants` but `deep-threads` does not have that feature.
+(exit 101)
+
+So at the base the test's `cargo build --release --locked -p deep-show --bin deep-show --features
+deep-threads/env-plants,deep-codecs/env-plants` stops at feature resolution with no deep-show in
+target/acceptance-5297-planted, and the test throws `BLOCKED: ... built no deep-show (exit 101)` with these lines.
+It cannot pass at the base.

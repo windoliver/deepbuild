@@ -1,0 +1,15 @@
+mac-gpu: undid 3 changes as you
+  undone: dev.deepbuild.dh1947-vllm, a launchd agent that serves Qwen/Qwen3-0.6B at http://127.0.0.1:18947/v1
+  undone: vLLM 0.34.0 and vllm-metal 0.34.0 in a Python 3.12 venv
+  undone: The proof's folder, with the scripts that set vLLM up
+mac-gpu: 1 change made as root come as one root plan, ask:01M9C5W6BGM05TBB4X7XZDNT7E: read it, answer it (deep inbox answer ask:01M9C5W6BGM05TBB4X7XZDNT7E approve), then run deep host run ask:01M9C5W6BGM05TBB4X7XZDNT7E in your own terminal
+
+mac-gpu: 4 changes recorded
+  2026-12-09T01:11:41.342Z  as root (ask:01M9C5NT629SGFW800JFFN2RMV)  Let Metal wire up to 40960 MB of memory, for vLLM's model and KV cache
+      undo: sysctl iogpu.wired_limit_mb=0
+  2026-12-09T01:13:54.880Z  as you  The proof's folder, with the scripts that set vLLM up
+      undo: rm -rf ~/dh1947-proof
+  2026-12-09T01:13:54.884Z  as you  vLLM 0.34.0 and vllm-metal 0.34.0 in a Python 3.12 venv
+      undo: rm -rf ~/dh1947-proof/venv
+  2026-12-09T01:13:54.886Z  as you  dev.deepbuild.dh1947-vllm, a launchd agent that serves Qwen/Qwen3-0.6B at http://127.0.0.1:18947/v1
+      undo: launchctl bootout "user/$(id -u)/dev.deepbuild.dh1947-vllm" 2>/dev/null; rm -f ~/Library/LaunchAgents/dev.deepbuild.dh1947-vllm.plist

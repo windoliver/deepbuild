@@ -1,0 +1,38 @@
+[
+  {
+    "name": "cloth-5f831deaf4138a5cda21a3913137ffbfeb3cf8fa58284ee8d88fefeb006d436f.png",
+    "bytes": 37317,
+    "sha256": "5f831deaf4138a5cda21a3913137ffbfeb3cf8fa58284ee8d88fefeb006d436f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "cloth-stepping-cf4f176649a29da7386981ae2d4f71b4c08abe01604888a2123c76b847067d20.apng",
+    "bytes": 918492,
+    "sha256": "cf4f176649a29da7386981ae2d4f71b4c08abe01604888a2123c76b847067d20",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pattern-82902a5e898865b5579308f0329244c1b5b17a448ab80a8ecd843b33adf4349c.png",
+    "bytes": 872065,
+    "sha256": "82902a5e898865b5579308f0329244c1b5b17a448ab80a8ecd843b33adf4349c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pattern-stepping-0f8f4007764fa35c7d30be6c0b6947f56de803795814a7752a112b42c75e467c.apng",
+    "bytes": 15091909,
+    "sha256": "0f8f4007764fa35c7d30be6c0b6947f56de803795814a7752a112b42c75e467c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ring-4086ee7254a1741d0a7f5e43124de086c2aa14e23cdd0526c04a464d4c2f043a.png",
+    "bytes": 91798,
+    "sha256": "4086ee7254a1741d0a7f5e43124de086c2aa14e23cdd0526c04a464d4c2f043a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ring-stepping-27a75bcc50b37378c85bc1cd8036cb039407f3a99446bf1b7ffa8765b29f81cd.apng",
+    "bytes": 2297803,
+    "sha256": "27a75bcc50b37378c85bc1cd8036cb039407f3a99446bf1b7ffa8765b29f81cd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -23,6 +23,7 @@ pub mod light_function;
 pub mod lit;
 pub mod look_finish;
 pub mod module;
+pub mod paint;
 pub mod particles;
 pub mod shipped;
 pub mod source;

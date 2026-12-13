@@ -1,0 +1,282 @@
+The suite at the base commit 1c55869618feab0f3be243530e77e1e0ed6185f5, run once under the throttle:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/125/probe-redraft-a --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Both tests fail, none passes, each for the expected reason:
+- the probe of each sample: the base's probe.mesh has no uv_sets, so 105 of the 111 models fail on it alone; no model
+  fails on triangles, vertices, materials or animations, and the six models samples.json pins a refusal for answer
+  that refusal (KHR_node_visibility twice, EXT_texture_webp, KHR_materials_pbrSpecularGlossiness, mode_unread twice).
+- the planted twin: deep-gpu refuses --planted probe-counts-instances with bad_input (exit 2), since the base has no
+  such planted program.
+
+deep-gpu was built first with scripts/lease cargo build --locked --bin deep-gpu into the worktree's own target folder.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-125-578845/agent-a1b7f4733d3de218d/tests/acceptance/125/probe-redraft-a
+
+ ❯ ac5-probe-counts.test.ts (2 tests | 2 failed) 36407ms
+   ❯ AC5 #125.71e60e06 the mesh probe gives the Khronos glTF Validator's counts (2)
+     × AC5 #125.71e60e06 the probe of each CC0 or CC BY Khronos sample at the pinned commit gives the validator's triangles, vertices, UV sets, materials and animations 33724ms
+     × AC5 #125.71e60e06 a planted probe that counts a mesh once per node that places it fails on SimpleMeshes, whose two nodes place one mesh 985ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-probe-counts.test.ts > AC5 #125.71e60e06 the mesh probe gives the Khronos glTF Validator's counts > AC5 #125.71e60e06 the probe of each CC0 or CC BY Khronos sample at the pinned commit gives the validator's triangles, vertices, UV sets, materials and animations
+AssertionError: each of the 111 pinned samples' probe counts equal the validator's info:
+  ABeautifulGame: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AlphaBlendModeTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AnimatedColorsCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  AnimatedCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AnimatedMorphCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  AnimatedTriangle: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  AnimationPointerUVs: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AnisotropyBarnLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AnisotropyDiscTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AnisotropyRotationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AnisotropyStrengthTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  AttenuationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Avocado: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  BarramundiFish: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  BoomBox: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  BoomBoxWithAxes: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Box: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  BoxAnimated: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  BoxInterleaved: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  BoxVertexColors: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  Cameras: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  CarbonFibre: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  ChairDamaskPurplegold: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2
+  ClearCoatCarPaint: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  ClearCoatTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  ClearcoatWicker: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  CommercialRefrigerator: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Corset: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Cube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  DiffuseTransmissionPlant: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  DiffuseTransmissionTeacup: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  DirectionalLight: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  DispersionTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  EmissiveStrengthTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  FlightHelmet: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Fox: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  GlamVelvetSofa: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  GlassBrokenWindow: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  GlassVaseFlowers: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IORTestGrid: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  InterpolationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IridescenceAbalone: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IridescenceDielectricSpheres: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IridescenceLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IridescenceMetallicSpheres: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IridescenceSuzanne: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  IridescentDishWithOlives: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Lantern: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  LightsPunctualLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  MandarinOrange: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  MaterialsVariantsShoe: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  MeshoptCubeTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  MetalRoughSpheres: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  MetalRoughSpheresNoTextures: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  MorphPrimitivesTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  MorphStressTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2
+  MosquitoInAmber: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 3
+  MultipleScenes: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  NegativeScaleTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  NodePerformanceTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  NodeVisibilityTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  NormalTangentMirrorTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  NormalTangentTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  OrientationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  PointLightIntensityTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  RecursiveSkeletons: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  RiggedFigure: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  RiggedSimple: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  ScatteringSkull: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  SciFiHelmet: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  SheenChair: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2
+  SheenCloth: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  SheenTestGrid: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  SimpleInstancing: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  SimpleMaterial: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  SimpleMeshes: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  SimpleMorph: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  SimpleSkin: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  SimpleSparseAccessor: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  SimpleTexture: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  SpecularSilkPouf: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  SpecularTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  StainedGlassLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Suzanne: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TextureCoordinateTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TextureEncodingTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TextureLinearInterpolationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TextureSettingsTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TextureTransformMultiTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2
+  TextureTransformTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  ToyCar: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TrafficCone: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TransmissionOrderTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TransmissionRoughnessTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TransmissionTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  TransmissionThinwallTestGrid: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Triangle: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  TriangleWithoutIndices: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  TwoSidedPlane: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  USDShaderBallForGltf: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  Unicode❤♻Test: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  UnlitTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0
+  VertexColorTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  WaterBottle: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1
+  XmpMetadataRoundedCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0: expected [ …(105) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "ABeautifulGame: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AlphaBlendModeTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AnimatedColorsCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "AnimatedCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AnimatedMorphCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "AnimatedTriangle: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "AnimationPointerUVs: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AnisotropyBarnLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AnisotropyDiscTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AnisotropyRotationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AnisotropyStrengthTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "AttenuationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Avocado: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "BarramundiFish: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "BoomBox: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "BoomBoxWithAxes: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Box: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "BoxAnimated: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "BoxInterleaved: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "BoxVertexColors: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "Cameras: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "CarbonFibre: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "ChairDamaskPurplegold: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2",
++   "ClearCoatCarPaint: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "ClearCoatTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "ClearcoatWicker: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "CommercialRefrigerator: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Corset: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Cube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "DiffuseTransmissionPlant: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "DiffuseTransmissionTeacup: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "DirectionalLight: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "DispersionTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "EmissiveStrengthTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "FlightHelmet: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Fox: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "GlamVelvetSofa: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "GlassBrokenWindow: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "GlassVaseFlowers: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IORTestGrid: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "InterpolationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IridescenceAbalone: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IridescenceDielectricSpheres: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IridescenceLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IridescenceMetallicSpheres: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IridescenceSuzanne: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "IridescentDishWithOlives: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Lantern: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "LightsPunctualLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "MandarinOrange: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "MaterialsVariantsShoe: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "MeshoptCubeTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "MetalRoughSpheres: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "MetalRoughSpheresNoTextures: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "MorphPrimitivesTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "MorphStressTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2",
++   "MosquitoInAmber: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 3",
++   "MultipleScenes: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "NegativeScaleTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "NodePerformanceTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "NodeVisibilityTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "NormalTangentMirrorTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "NormalTangentTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "OrientationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "PointLightIntensityTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "RecursiveSkeletons: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "RiggedFigure: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "RiggedSimple: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "ScatteringSkull: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "SciFiHelmet: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "SheenChair: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2",
++   "SheenCloth: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "SheenTestGrid: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "SimpleInstancing: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "SimpleMaterial: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "SimpleMeshes: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "SimpleMorph: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "SimpleSkin: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "SimpleSparseAccessor: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "SimpleTexture: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "SpecularSilkPouf: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "SpecularTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "StainedGlassLamp: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Suzanne: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TextureCoordinateTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TextureEncodingTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TextureLinearInterpolationTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TextureSettingsTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TextureTransformMultiTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 2",
++   "TextureTransformTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "ToyCar: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TrafficCone: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TransmissionOrderTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TransmissionRoughnessTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TransmissionTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "TransmissionThinwallTestGrid: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Triangle: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "TriangleWithoutIndices: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "TwoSidedPlane: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "USDShaderBallForGltf: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "Unicode❤♻Test: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "UnlitTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++   "VertexColorTest: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "WaterBottle: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 1",
++   "XmpMetadataRoundedCube: probe.mesh.uv_sets is undefined, where the validator's maxUVs is 0",
++ ]
+
+ ❯ none ../../423/helpers.ts:64:60
+     62| /** No failures; the message lists them. */
+     63| export function none(failures: readonly string[], what: string): void {
+     64|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     65| }
+     66| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac5-probe-counts.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac5-probe-counts.test.ts > AC5 #125.71e60e06 the mesh probe gives the Khronos glTF Validator's counts > AC5 #125.71e60e06 a planted probe that counts a mesh once per node that places it fails on SimpleMeshes, whose two nodes place one mesh
+AssertionError: deep-gpu run --backend noop --planted probe-counts-instances exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ probeEach helpers.ts:117:151
+    115|   const stdout = run.stdout ?? '';
+    116|   expect(run.error, `${name} finished within its timeout`).toBeUndefin…
+    117|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    118|   const lines = stdout.split('\n').filter((line) => line !== '');
+    119|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ sampleCountFailures ac5-probe-counts.test.ts:12:19
+ ❯ ac5-probe-counts.test.ts:24:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  19:12:21
+   Duration  36.72s (tests 100%)
+

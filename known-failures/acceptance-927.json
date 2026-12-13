@@ -1,0 +1,32 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/927/ac03-agree.test.ts › #927.659b562f physics.agree casts ray grids against a glTF level's floor and a crate's hull, and catches a floor built from the second level of detail › #927.659b562f a planted floor built from the asset's second level of detail (part_from_lod1) fails physics.agree, naming the ray and the gap",
+      "note": "",
+      "reason": "retired by #5297: deep-physics-rapier reads DEEP_927_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable. This twin sets the variable on a deep-physics built without the feature, so it runs a right program and fails. tests/acceptance/927-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's criterion 1 (the release deep-show names no DEEP_<X>_PLANT) and its Scope: a suite that sets a plant on a plain build builds its planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/927-redraft-5297/"
+    },
+    {
+      "id": "tests/acceptance/927/ac04-decompose.test.ts › #927.6a12698f decompose {max_hulls: 4} over an L-shaped block gives the same hulls everywhere, and a sphere rests on them › #927.6a12698f a planted decomposer following thread order (decompose_thread_order) gives different bytes at 1 and 8 worker threads and fails physics.determinism naming the shape",
+      "note": "",
+      "reason": "retired by #5297: deep-physics-rapier reads DEEP_927_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable. This twin sets the variable on a deep-physics built without the feature, so it runs a right program and fails. tests/acceptance/927-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's criterion 1 (the release deep-show names no DEEP_<X>_PLANT) and its Scope: a suite that sets a plant on a plain build builds its planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/927-redraft-5297/"
+    },
+    {
+      "id": "tests/acceptance/927/ac06-fits.test.ts › #927.e0f0b5de box {from} fits the oriented bounds of a crate and each part of a chair › #927.e0f0b5de a planted fit taking the axis-aligned bounds of the turned crate (box_axis_aligned) gives over 1.3 times the oriented box's volume and fails physics.agree, naming the shape",
+      "note": "",
+      "reason": "retired by #5297: deep-physics-rapier reads DEEP_927_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable. This twin sets the variable on a deep-physics built without the feature, so it runs a right program and fails. tests/acceptance/927-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's criterion 1 (the release deep-show names no DEEP_<X>_PLANT) and its Scope: a suite that sets a plant on a plain build builds its planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/927-redraft-5297/"
+    },
+    {
+      "id": "tests/acceptance/927/ac07-inset.test.ts › #927.4e31d4c8 inset shrinks a built shape and physics.agree accepts a hit up to the inset after the drawn one › #927.4e31d4c8 the same shrunk box declared with inset 0 (inset_declared_zero) fails physics.agree, naming the ray and the gap",
+      "note": "",
+      "reason": "retired by #5297: deep-physics-rapier reads DEEP_927_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable. This twin sets the variable on a deep-physics built without the feature, so it runs a right program and fails. tests/acceptance/927-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's criterion 1 (the release deep-show names no DEEP_<X>_PLANT) and its Scope: a suite that sets a plant on a plain build builds its planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/927-redraft-5297/"
+    }
+  ]
+}

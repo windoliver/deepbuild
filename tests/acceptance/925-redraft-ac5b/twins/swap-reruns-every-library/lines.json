@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/fixtures.rs": [
+    {
+      "find": ["    pub(crate) fn fixtures(&mut self, piece_v: &Value, piece: &mut Piece) -> Result<(), Value> {"],
+      "wrong": ["    pub(crate) fn fixtures(&mut self, piece_v: &Value, piece: &mut Piece) -> Result<(), Value> {", "        self.verified.clear();"]
+    }
+  ]
+}

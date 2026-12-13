@@ -1,0 +1,58 @@
+{
+  "name": "clamp",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "b6039dcb5ee45a6aef4168b4a539d11280806e6cd5df7b41815bae7d0983e0a0",
+      "writes": {
+        "cut": {
+          "type": "i32",
+          "count": 3
+        },
+        "point": {
+          "type": "f64",
+          "count": 9
+        }
+      },
+      "assets": [
+        "35283735ff9b819808da23ff6d320ff63007b841fd66b869d3dd8fbadbef97aa"
+      ],
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "cut": [
+          1,
+          0,
+          1
+        ],
+        "point": [
+          1.2,
+          0,
+          5.375,
+          1,
+          0,
+          5.8,
+          0.6,
+          0,
+          6
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    },
+    "names": {
+      "cut": "call"
+    }
+  },
+  "answer": "A strip of 0.2 m cells, 6 wide and 50 long, with row 30 (z 6.0 to 6.2) left out: a move from (0.6, 0, 5) toward (2.2, 0, 6) is cut where it meets the long edge x = 1.2, at (1.2, 0, 5.375); a move that stays inside reaches its end; a move across the missing row stops at its near edge, (0.6, 0, 6.0). Each call's cut is named."
+}

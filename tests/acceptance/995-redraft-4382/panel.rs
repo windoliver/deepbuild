@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use deep_app::show::{CanvasPanel, Presented};
 use deep_shell::ui::{
-    px, size, AnyWindowHandle, AppContext as _, Bounds, Entity, HeadlessAppContext, Point, WindowBounds,
+    px, size, AnyWindowHandle, Bounds, Entity, HeadlessAppContext, Point, WindowBounds,
     WindowOptions,
 };
 use serde_json::json;

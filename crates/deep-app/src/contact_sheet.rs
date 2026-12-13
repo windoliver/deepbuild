@@ -4,7 +4,7 @@
 //! has. A mark's tile shows it in its slot beside the state words that share its entry, as a row draws it, with the
 //! entry under them; an icon's tile shows it at both its sizes beside its name and size. Each tile leads with its
 //! drawing four times larger, for a close look. A tile's identifier names what it holds: `contact-sheet:mark:<entry>`,
-//! `contact-sheet:icon:<icon>`.
+//! `contact-sheet:icon:<icon>`, and #1593's `contact-sheet:focused-row`, a list row showing its keyboard focus ring.
 //!
 //! Given a PNG, the window is above every other one, so the platform hands it drawables. Once it has drawn the sheet it
 //! reads back the frame it presented, as #1434's chrome fixture does, with no screen permission, writes it there,
@@ -179,7 +179,7 @@ impl Render for Sheet {
         };
         let marks = look::STATES.into_iter().map(|entry| {
             let placed = self.placed.clone();
-            let mark = kept(icons::mark(entry, 0), move |at| {
+            let mark = kept(icons::mark(entry, 0, chrome.dark), move |at| {
                 placed.borrow_mut().marks.push((entry, at));
             });
             let words: Vec<&str> = states::TABLE
@@ -187,7 +187,7 @@ impl Render for Sheet {
                 .filter(|row| row.1 == entry)
                 .map(|row| row.0)
                 .collect();
-            let larger = icons::mark_at(entry, s.mark * LARGER, 0).into_any_element();
+            let larger = icons::mark_at(entry, s.mark * LARGER, 0, chrome.dark).into_any_element();
             tile(
                 format!("contact-sheet:mark:{entry}"),
                 look::word(entry).unwrap_or(entry),
@@ -227,6 +227,35 @@ impl Render for Sheet {
                     .child(at(Place::Page)),
             )
         });
+        let words = look::word("needs_you").unwrap_or("needs_you");
+        let row = crate::list::Row {
+            id: "session:contact-sheet".to_owned(),
+            address: crate::address::Address::session("contact-sheet"),
+            title: words.to_owned(),
+            word: words.to_owned(),
+            value: "needs_you".to_owned(),
+            entry: "needs_you",
+            time: None,
+            loud: true,
+            left: false,
+            why: String::new(),
+            doing: None,
+            hooks: (0, None),
+            flag: None,
+        };
+        let shape = crate::views::Shape {
+            still: true,
+            width: Some(s.list_min),
+        };
+        let focused_row = crate::views::RowDrawn::of(&row, false, true, shape, 0, window);
+        let focused_row = tile(
+            "contact-sheet:focused-row".to_owned(),
+            "focused row",
+            div()
+                .w(s.list_min)
+                .child(crate::rows::row_element(&focused_row, chrome))
+                .into_any_element(),
+        );
         div()
             .size_full()
             .bg(chrome.ground)
@@ -239,6 +268,7 @@ impl Render for Sheet {
             .items_start()
             .gap(s.space(4))
             .children(marks)
+            .child(focused_row)
             .children(drawn)
     }
 }

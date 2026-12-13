@@ -29,7 +29,7 @@ const askNode = (r: Row, kind: string, value = 'needs_you'): SNode => node(r.id,
 const sesNode = (r: Row, word = r.word, value: unknown = r.entry): SNode => node(r.id, 'button', `● ${r.title} · ${word}`, value, slots(r.id, r.title, word));
 const heading = (project: string): SNode => node(`heading:${project}`, 'label', project, null);
 const needsYou = (n: number): SNode => node('heading:needs-you', 'label', 'Needs you', String(n), [node('sidebar-count', 'label', `${n} asks need you`, String(n))]);
-const quietRow = (project: string, n: number): SNode => node(`quiet:${project}`, 'button', `○ ${n} quiet session${n === 1 ? '' : 's'} · quiet`, 'idle', slots(`quiet:${project}`, `${n} quiet session${n === 1 ? '' : 's'}`, 'quiet'));
+const quietRow = (project: string, n: number): SNode => node(`quiet:${project}`, 'button', `○ ${n} quiet agent${n === 1 ? '' : 's'} · quiet`, 'idle', slots(`quiet:${project}`, `${n} quiet agent${n === 1 ? '' : 's'}`, 'quiet'));
 /** The window as current main draws the list over ROWS (#1461): Needs you and its asks, then each project by name. */
 const RIGHT = (): SNode[] => [needsYou(2), askNode(A1, 'How it looks'), askNode(A2, 'Pick one'), heading('docs'), sesNode(NOTES), sesNode(REFRESH), quietRow('docs', 1), heading('shop'), sesNode(CART), sesNode(WORK)];
 

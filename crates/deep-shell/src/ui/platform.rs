@@ -8,7 +8,8 @@ use winit::application::ApplicationHandler;
 use winit::cursor::CursorIcon;
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{
-    ElementState, MouseButton as NativeButton, MouseScrollDelta, StartCause, WindowEvent,
+    ElementState, MouseButton as NativeButton, MouseScrollDelta, StartCause, SurfaceSizeWriter,
+    WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -17,6 +18,8 @@ use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{
     Theme, Window as NativeWindow, WindowAttributes, WindowId as NativeId, WindowLevel,
 };
+
+use deep_gpu::counted::CountedView as _;
 
 use super::access;
 use super::access_adapter::{AccessEvent, AccessRequest, Adapter};
@@ -29,6 +32,7 @@ use super::events::{
 };
 use super::executor::Dispatcher;
 use super::geometry::{point, px, size, size as size_of, Bounds, Pixels, Point};
+use super::gpu_ledger::Submission;
 use super::held::{texture_bytes, Held, Holder};
 use super::keys::{Keystroke, Modifiers};
 use super::observe::WindowAppearance;
@@ -184,7 +188,10 @@ struct Shell {
     wakes: Vec<Wake>,
 }
 
-fn retained(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
+fn retained(
+    device: &deep_gpu::counted::Wgpu,
+    config: &wgpu::SurfaceConfiguration,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("deep-shell retained frame"),
         size: wgpu::Extent3d {
@@ -255,10 +262,10 @@ fn read_back(
         },
         texture.size(),
     );
-    queue.submit([encoder.finish()]);
+    super::gpu_ledger::submit(queue, Submission::ReadBack, encoder.finish(), |_| {});
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    deep_gpu::wait::poll(device, "deep-shell window read-back").ok()?;
     let mut bgra: Vec<u8> = {
         let data = slice.get_mapped_range().ok()?;
         data.chunks_exact(row as usize)
@@ -436,7 +443,7 @@ impl Shell {
                 Renderer::new(&gpu.device.device, &gpu.device.queue, native.config.format);
             configure(&native.surface, &gpu.device.device, &native.config);
             native.retained = retained(&gpu.device.device, &native.config);
-            native.retained_view = native.retained.create_view(&Default::default());
+            native.retained_view = native.retained.counted_view(&Default::default());
             native.filled = false;
         }
     }
@@ -511,7 +518,7 @@ impl Shell {
             });
             let kept = retained(&gpu.device.device, &config);
             let native = Native {
-                retained_view: kept.create_view(&Default::default()),
+                retained_view: kept.counted_view(&Default::default()),
                 retained: kept,
                 held: held(&config),
                 see_through,
@@ -584,6 +591,9 @@ impl Shell {
         let mut restarted = Vec::new();
         for &id in &ids {
             let needs = self.app.borrow_mut().window_needs_draw(id);
+            if needs {
+                super::frame_log::arm(id);
+            }
             if !needs && !super::frame_link::wants_present(id) {
                 continue;
             }
@@ -599,7 +609,7 @@ impl Shell {
                 let waker = self
                     .app
                     .borrow_mut()
-                    .update_window(id, |w, _| w.wants_next_frame())
+                    .update_window(id, |w, _| !w.next_frame.is_empty())
                     .unwrap_or(false);
                 if (waker || !super::frame_link::ignores_schedule_frame()) && link.resume() {
                     restarted.push(id);
@@ -673,8 +683,10 @@ impl Shell {
             let Some(native) = self.natives.get(&id) else {
                 continue;
             };
+            let mut scales = Vec::new();
             for request in requests {
                 match request {
+                    WindowRequest::DisplayScale(scale) => scales.push(scale),
                     WindowRequest::Activate => native.window.focus_window(),
                     WindowRequest::Minimize => native.window.set_minimized(true),
                     WindowRequest::StartMove => {
@@ -684,6 +696,16 @@ impl Shell {
                         native.window.set_maximized(!native.window.is_maximized())
                     }
                 }
+            }
+            for scale_factor in scales {
+                let surface_size_writer = SurfaceSizeWriter::new(std::sync::Weak::new());
+                self.window_event(
+                    id,
+                    WindowEvent::ScaleFactorChanged {
+                        scale_factor,
+                        surface_size_writer,
+                    },
+                );
             }
         }
         self.window_ids = ids;
@@ -758,6 +780,7 @@ impl Shell {
         }
         native.filled = true;
         native.unshown = true;
+        super::frame_log::drawing(id, native.display, native.renderer.device());
         if cursor != native.cursor {
             native.cursor = cursor;
             native.window.set_cursor(cursor_icon(cursor).into());
@@ -791,6 +814,9 @@ impl Shell {
         let Some((dirty, interval)) = asked else {
             return;
         };
+        if dirty {
+            super::frame_log::arm(id);
+        }
         let presents = super::frame_link::take_present(id);
         let due = dirty && last.is_none_or(|last| Instant::now() + display / 2 >= last + interval);
         if due {
@@ -812,6 +838,7 @@ impl Shell {
     fn frame(&mut self, _: WindowId) {}
 
     fn input(&mut self, id: WindowId, input: PlatformInput) {
+        super::frame_log::heard();
         let mut app = self.app.borrow_mut();
         app.update_window(id, |window, cx| window.dispatch_event(input, cx));
         app.flush();
@@ -864,12 +891,14 @@ impl Shell {
                     .update_window(id, |w, cx| w.set_appearance(appearance(theme), cx));
             }
             WindowEvent::SurfaceResized(new) => {
-                if let Some(gpu) = &self.gpu {
+                let resized = [new.width.max(1), new.height.max(1)]
+                    != [native.config.width, native.config.height];
+                if let (true, Some(gpu)) = (resized, &self.gpu) {
                     native.config.width = new.width.max(1);
                     native.config.height = new.height.max(1);
                     configure(&native.surface, &gpu.device.device, &native.config);
                     native.retained = retained(&gpu.device.device, &native.config);
-                    native.retained_view = native.retained.create_view(&Default::default());
+                    native.retained_view = native.retained.counted_view(&Default::default());
                     native.held = held(&native.config);
                     native.filled = false;
                 }
@@ -1097,10 +1126,10 @@ impl Shell {
                     else {
                         return;
                     };
-                    let center = node.bounds.center();
                     match request.action {
                         accesskit::Action::Click => {
-                            window.simulate_click(center, Modifiers::none(), cx)
+                            let node = node.clone();
+                            window.press_access_node(&node, cx)
                         }
                         accesskit::Action::Focus => {
                             if let Some(focus) = node.focus {
@@ -1142,12 +1171,7 @@ fn present(gpu: &Gpu, native: &mut Native, surface: Option<wgpu::SurfaceTexture>
     #[cfg(target_os = "macos")]
     if super::presentation::reporting() {
         native.window.pre_present_notify();
-        if super::presentation::present(
-            &gpu.device.device,
-            &gpu.device.queue,
-            &native.surface,
-            &native.retained,
-        ) {
+        if super::presentation::present(&native.renderer, &native.surface, &native.retained) {
             native.unshown = false;
         }
         return;
@@ -1176,7 +1200,9 @@ fn present_again(gpu: &Gpu, native: &mut Native) {
                 depth_or_array_layers: 1,
             },
         );
-        gpu.device.queue.submit([encoder.finish()]);
+        native
+            .renderer
+            .commit(Submission::PresentAgain, encoder.finish());
     }
     present(gpu, native, surface);
 }
@@ -1369,6 +1395,7 @@ mod open_urls {
     type Opened = Box<dyn FnMut(Vec<String>)>;
 
     thread_local! {
+        // fixed: the app's open-URLs handler, set once at its start
         static OPENED: RefCell<Option<Opened>> = const { RefCell::new(None) };
     }
 

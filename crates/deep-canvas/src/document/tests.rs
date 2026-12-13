@@ -1096,3 +1096,19 @@ fn issues_and_notices_sort_the_same_whatever_order_they_were_found_in() {
     let paths = |v: &[Notice]| v.iter().map(|n| n.path.clone()).collect::<Vec<_>>();
     assert_eq!(paths(&forward), paths(&backward));
 }
+
+#[test]
+fn a_drawn_forms_function_tables_are_checked_as_tables_and_never_an_unknown_field() {
+    let mut doc = base();
+    doc[crate::table::HELD_BY_ITEMS] = json!({"m.plane": {"x": [-4, 4], "y": [-3, 3]}});
+    let held = check(&doc);
+    assert!(held.ok, "{:?}", held.issues);
+    doc[crate::table::HELD_BY_ITEMS]["m.flat"] = json!({"x": [1, 1], "y": [0, 2]});
+    let bad = check(&doc);
+    assert!(
+        found(&bad, "out_of_range", "function_tables/m.flat"),
+        "{:?}",
+        bad.issues
+    );
+    assert!(!found(&bad, "unknown_field", "function_tables"));
+}

@@ -183,6 +183,11 @@ class DeepPlayer extends HTMLElement {
   #inflateMs = null;
   #decoded = {};
   #last = 0;
+  #frame = null;
+  #ending = null;
+  #undrawn = false;
+  #hooks = null;
+  #wake = null;
   #canvas = null;
   #backend = 'none';
   #adapter = null;
@@ -199,6 +204,7 @@ class DeepPlayer extends HTMLElement {
   #asked = false;
   #live = null;
   #said = new Map();
+  #disclosing = 0;
   #join = null;
   #start = null;
   #socket = null;
@@ -212,9 +218,16 @@ class DeepPlayer extends HTMLElement {
   #sources = [];
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
+  #lockUnadjusted() {
+    this.#unadjusted = false;
+    const plain = () => Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+    const asked = this.#canvas.requestPointerLock({ unadjustedMovement: true });
+    if (asked && typeof asked.then === 'function') asked.then(() => { this.#unadjusted = true; }, plain);
+  }
   #down = null;
   #pressed = null;
   #lock = null;
+  #unadjusted = false;
   #sound = null;
   #heard = null;
 
@@ -222,7 +235,15 @@ class DeepPlayer extends HTMLElement {
     // #2856: the index page's line saying the player hasn't started goes first, so only a page whose script never ran
     // shows it.
     this.querySelector('[data-deep-unstarted]')?.remove();
-    if (this.#started) return;
+    this.#hook();
+    if (this.#started) {
+      if (this.#ending) [this.#t, this.#last] = [this.#clock(performance.now()), performance.now()];
+      this.#away(true);
+      if (this.#undrawn && this.#paused && !this.#stopped) this.#redraw();
+      this.#undrawn = false;
+      this.#run();
+      return;
+    }
     this.#started = true;
     this.#canvas = document.createElement('canvas');
     this.#canvas.width = bundle.size[0];
@@ -232,14 +253,7 @@ class DeepPlayer extends HTMLElement {
       this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null;
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
-      if (look && typeof this.#canvas.requestPointerLock === 'function') Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
-    });
-    document.addEventListener('pointerlockchange', () => {
-      this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
-    });
-    document.addEventListener('mousemove', (e) => {
-      if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
-      this.#player.look(e.movementX, e.movementY);
+      if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
     });
     this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
@@ -258,6 +272,72 @@ class DeepPlayer extends HTMLElement {
       this.#draw();
     });
     this.#load().catch((e) => this.#notice(String((e && e.message) || e)));
+  }
+
+  disconnectedCallback() {
+    this.#hooks?.abort();
+    this.#hooks = null;
+    this.#halt();
+    this.#undrawn = this.#ready && !this.#paused;
+    this.#away(false);
+  }
+
+  #redraw() {
+    try {
+      this.#draw();
+    } catch (e) {
+      this.#stop(e);
+    }
+  }
+
+  #away(moved) {
+    clearTimeout(this.#ending);
+    this.#ending = null;
+    if (this.#paused || this.isConnected || !this.#ready) return;
+    const now = performance.now();
+    if (!moved) this.#t = this.#clock(now);
+    this.#last = now;
+    this.#ending = setTimeout(() => this.#end(), (this.#duration - this.#clock(now)) * 1000);
+  }
+
+  #end() {
+    this.#ending = null;
+    this.#t = this.#duration;
+    this.#paused = true;
+    this.#hush();
+    this.#staged();
+    this.dispatchEvent(new Event('timeupdate'));
+    this.dispatchEvent(new Event('ended'));
+  }
+
+  #hook() {
+    this.#hooks?.abort();
+    this.#hooks = new AbortController();
+    const signal = this.#hooks.signal;
+    document.addEventListener('pointerlockchange', () => {
+      this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
+    }, { signal });
+    document.addEventListener('mousemove', (e) => {
+      if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
+      this.#player.look(e.movementX, e.movementY, this.#unadjusted);
+    }, { signal });
+    if (this.#wake) for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, this.#wake, { capture: true, signal });
+  }
+
+  #run() {
+    if (this.#paused || this.#frame || !this.isConnected) return;
+    const frame = {};
+    this.#frame = frame;
+    frame.id = requestAnimationFrame((now) => {
+      if (this.#frame !== frame) return;
+      this.#frame = null;
+      this.#tick(now);
+    });
+  }
+
+  #halt() {
+    if (this.#frame) cancelAnimationFrame(this.#frame.id);
+    this.#frame = null;
   }
 
   async follow(id, distance = 'mid') {
@@ -342,7 +422,7 @@ class DeepPlayer extends HTMLElement {
   get ready() { return this.#ready; }
   get paused() { return this.#paused; }
   get duration() { return this.#duration; }
-  get currentTime() { return this.#t; }
+  get currentTime() { return this.#ending ? this.#clock(performance.now()) : this.#t; }
   set currentTime(s) { if (this.#ready) this.#seek(Number(s)); }
   get stage() { return this.#stage; }
   set stage(id) {
@@ -352,14 +432,19 @@ class DeepPlayer extends HTMLElement {
 
   play() {
     if (!this.#ready || this.#stopped) return;
+    if (this.#ending) this.#t = this.#clock(performance.now());
     if (this.#t >= this.#duration) this.#seek(0);
     this.#paused = false;
     this.#last = performance.now();
     this.#hear();
-    requestAnimationFrame((now) => this.#tick(now));
+    this.#run();
+    this.#away(true);
   }
   pause() {
+    if (this.#ending) this.#t = this.#clock(performance.now());
     this.#paused = true;
+    this.#away(true);
+    this.#halt();
     this.#hush();
   }
   next() {
@@ -426,8 +511,8 @@ class DeepPlayer extends HTMLElement {
     const decoder = (await WebAssembly.instantiate(module, {})).instance.exports;
     node.port.postMessage({ module });
     this.#sound = { ctx, node, asks, plan, decoder, rate: sound.rate, files: {}, asked: 0 };
-    const wake = () => { if (!this.#paused && ctx.state !== 'running') this.#hear(); };
-    for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, wake, true);
+    this.#wake = () => { if (!this.#paused && ctx.state !== 'running') this.#hear(); };
+    if (this.#hooks) for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, this.#wake, { capture: true, signal: this.#hooks.signal });
   }
 
   #heldSound(file) {
@@ -936,6 +1021,30 @@ class DeepPlayer extends HTMLElement {
     if (said.length) this.#live.textContent = said.join('. ');
   }
 
+  async #disclose() {
+    if (!this.#player.disclosure) return;
+    const seq = ++this.#disclosing;
+    for (;;) {
+      const got = JSON.parse(this.#player.disclosure());
+      if (seq !== this.#disclosing) return;
+      if (!got.pending) return this.#line(got.line);
+      await new Promise((next) => setTimeout(next, 4));
+    }
+  }
+
+  #line(text) {
+    const doc = this.querySelector('section[role="document"]');
+    let node = doc?.querySelector('[data-deep-id="disclosure"]');
+    if (!doc || text === null) return node?.remove();
+    if (!node) {
+      node = document.createElement('div');
+      node.setAttribute('data-deep-id', 'disclosure');
+      node.setAttribute('role', 'img');
+      doc.append(node);
+    }
+    node.setAttribute('aria-label', text);
+  }
+
   async #fetch(path, sha256) {
     const r = await fetch(path, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw Error(`the file ${path} (${sha256}) didn't arrive (${r.status}); the player doesn't start`);
@@ -1229,6 +1338,7 @@ class DeepPlayer extends HTMLElement {
     this.#t = t;
     if (!this.#paused) this.#hear();
     this.#draw();
+    this.#away(true);
     this.dispatchEvent(new Event('timeupdate'));
   }
 
@@ -1240,7 +1350,12 @@ class DeepPlayer extends HTMLElement {
       if (this.#firstFrameMs === null) this.#firstFrameMs = performance.now();
     }
     this.#announce();
+    this.#disclose();
     this.#overlay();
+    this.#staged();
+  }
+
+  #staged() {
     const now = this.#stages.filter((s) => s.t <= this.#t).pop()?.id ?? null;
     if (now !== this.#stage) {
       this.#stage = now;
@@ -1260,6 +1375,12 @@ class DeepPlayer extends HTMLElement {
       const axes = pad.axes.slice(0, 4);
       this.#player.pad(pad.index, Float64Array.from(buttons), Float64Array.from(axes));
     }
+  }
+
+  #clock(now) {
+    const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
+    const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + (now - this.#last) / 1000;
+    return Math.min(t, this.#duration);
   }
 
   #tick(now) {
@@ -1283,7 +1404,7 @@ class DeepPlayer extends HTMLElement {
       this.dispatchEvent(new Event('ended'));
       return;
     }
-    requestAnimationFrame((n) => this.#tick(n));
+    this.#run();
   }
 
   /** A throw from the core while the piece plays (#2856), which the player can't recover from: the play stops there,
@@ -1291,6 +1412,7 @@ class DeepPlayer extends HTMLElement {
    * the step the player held and the failure's first line, and probe() reads them as `stopped`. */
   #stop(e) {
     this.#paused = true;
+    this.#away(true);
     this.#hush();
     this.#stopped = { step: this.#held(), message: String(e?.message ?? e).split('\n')[0] };
     this.#notice(`The piece stopped at step ${this.#stopped.step}: ${this.#stopped.message}`, 'stopped');

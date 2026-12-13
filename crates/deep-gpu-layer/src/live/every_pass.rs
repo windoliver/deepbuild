@@ -28,8 +28,10 @@ fn the_check_refuses_the_full_screen_every_pass_scene_naming_what_the_device_hel
     ))
     .expect("the #1903 look");
     let look = crate::flat::CallLook::of(Look3::read(&look).expect("a look"), &Value::Null);
+    let mut scene = evidence["scene"].clone();
+    scene["size"] = readings[0]["pixels"].clone();
     let issues = admit(
-        evidence["scene"].clone(),
+        scene,
         "agent:alpha",
         "01jb3790000000000000000000",
         Some([3456, 2234]),

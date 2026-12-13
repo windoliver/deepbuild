@@ -7,6 +7,7 @@
 //! on how the view got there, and nothing here reads a clock.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The anchors a node label may take, in the order they are tried.
 pub const NODE_ANCHORS: [Anchor; 9] = [
@@ -320,6 +321,129 @@ pub fn place(
         b += step;
     }
     chain.unwrap_or_default()
+}
+
+#[derive(Clone, Debug)]
+pub struct BucketCache {
+    labels: Vec<Label>,
+    avoid: Avoid,
+    placement: Placement,
+    placed: BTreeMap<i32, Arc<BTreeMap<String, Spot>>>,
+    grid: Grid,
+    chains: u64,
+}
+
+#[derive(Clone, Debug)]
+struct Grid {
+    size: f64,
+    cells: BTreeMap<(i64, i64), Vec<usize>>,
+}
+
+impl Grid {
+    fn new(labels: &[Label]) -> Grid {
+        let size = labels
+            .iter()
+            .map(|l| l.target[2].max(l.target[3]))
+            .fold(64.0, f64::max);
+        let mut grid = Grid {
+            size,
+            cells: BTreeMap::new(),
+        };
+        for (i, l) in labels.iter().enumerate() {
+            let ((c0, r0), (c1, r1)) = grid.span(l.target);
+            for c in c0..=c1 {
+                for r in r0..=r1 {
+                    grid.cells.entry((c, r)).or_default().push(i);
+                }
+            }
+        }
+        grid
+    }
+
+    fn span(&self, r: [f64; 4]) -> ((i64, i64), (i64, i64)) {
+        let cell = |v: f64| (v / self.size).floor() as i64;
+        (
+            (cell(r[0]), cell(r[1])),
+            (cell(r[0] + r[2]), cell(r[1] + r[3])),
+        )
+    }
+
+    fn within(&self, window: [f64; 4], labels: &[Label]) -> Vec<usize> {
+        let ((c0, r0), (c1, r1)) = self.span(window);
+        let mut out: Vec<usize> = Vec::new();
+        if (c1 - c0 + 1).saturating_mul(r1 - r0 + 1) > self.cells.len() as i64 {
+            out.extend(0..labels.len());
+        } else {
+            for c in c0..=c1 {
+                for r in r0..=r1 {
+                    out.extend(self.cells.get(&(c, r)).into_iter().flatten());
+                }
+            }
+            out.sort_unstable();
+            out.dedup();
+        }
+        let [x, y, w, h] = window;
+        out.retain(|&i| {
+            let t = labels[i].target;
+            t[0] < x + w && x < t[0] + t[2] && t[1] < y + h && y < t[1] + t[3]
+        });
+        out
+    }
+}
+
+impl BucketCache {
+    pub fn new(labels: Vec<Label>, avoid: Avoid, placement: Placement) -> BucketCache {
+        BucketCache {
+            grid: Grid::new(&labels),
+            labels,
+            avoid,
+            placement,
+            placed: BTreeMap::new(),
+            chains: 0,
+        }
+    }
+
+    pub fn chains(&self) -> u64 {
+        self.chains
+    }
+
+    pub fn bucket(&mut self, bucket: i32) -> Arc<BTreeMap<String, Spot>> {
+        if let Some(hit) = self.placed.get(&bucket) {
+            return hit.clone();
+        }
+        let step = if bucket >= 0 { 1 } else { -1 };
+        let mut b = bucket;
+        while b != 0 && !self.placed.contains_key(&(b - step)) {
+            b -= step;
+        }
+        let mut chain = (b != 0).then(|| self.placed[&(b - step)].clone());
+        loop {
+            let zoom = bucket_zoom(b, self.placement.base);
+            let next = Arc::new(place_at(
+                &self.labels,
+                &self.avoid,
+                &self.placement,
+                zoom,
+                chain.as_deref(),
+            ));
+            self.chains += 1;
+            self.placed.insert(b, next.clone());
+            if b == bucket {
+                return next;
+            }
+            chain = Some(next);
+            b += step;
+        }
+    }
+
+    pub fn view(&mut self, zoom: f64, window: [f64; 4]) -> Vec<(usize, Spot)> {
+        let spots = self.bucket(bucket(zoom, self.placement.base));
+        self.grid
+            .within(window, &self.labels)
+            .into_iter()
+            .map(|i| (i, spots[&self.labels[i].id]))
+            .collect()
+    }
 }
 
 /// How far into a bucket labels start fading toward the next one: the last eighth of its span.

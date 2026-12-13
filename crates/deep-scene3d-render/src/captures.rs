@@ -6,6 +6,7 @@ use deep_canvas_scene3d::light::LightKind;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{self, Probe, ProbeKind, ProbeShape, Reflection};
 use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
@@ -113,7 +114,7 @@ fn cube_array(d: &deep_gpu::counted::Wgpu, side: u32, mips: u32, layers: u32) ->
 }
 
 fn array_view(t: &wgpu::Texture) -> wgpu::TextureView {
-    t.create_view(&wgpu::TextureViewDescriptor {
+    t.counted_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::CubeArray),
         ..Default::default()
     })
@@ -296,7 +297,7 @@ impl Capturer {
             wgpu::TextureFormat::Bgra8UnormSrgb,
             wgpu::TextureUsages::RENDER_ATTACHMENT,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         Capturer {
             view: Renderer::view_of(device, planted),
             prefilter: env::Prefilter::new(&device.device),

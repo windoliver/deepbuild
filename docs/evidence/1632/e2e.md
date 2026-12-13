@@ -49,8 +49,8 @@ bytes were not hashed at run time, so that the committed fix is exactly what ran
 outlived `/clear`: at 01:03:50, after the clear (36, 09:03:45Z) and before B's prompt (43, 09:03:51Z), Claude Code
 (PID 3311182) still had the node child it started at 01:03:06 (PID 3311397). `ps` cuts that child's command line; the
 `deepbuild` entry in the throwaway home's `.claude.json` is the only node server Claude Code starts, `node
-~/deepbuild/…/packages/cli/dist/main.js mcp` ([records/run5-procs.txt](records/run5-procs.txt)). Turn A: [screens/run5-turn-a.png](screens/run5-turn-a.png)
-([text](screens/run5-turn-a.txt)). Turn B: [screens/run5-turn-b.png](screens/run5-turn-b.png)
+~/deepbuild/…/packages/cli/dist/main.js mcp` ([records/run5-procs.txt](records/run5-procs.txt)). Turn A: [screens/run5-turn-a.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1632/screens/run5-turn-a.png?raw=true)
+([text](screens/run5-turn-a.txt)). Turn B: [screens/run5-turn-b.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1632/screens/run5-turn-b.png?raw=true)
 ([text](screens/run5-turn-b.txt)). In the record (full IDs):
 
 - 9: `session.start a861b175-deb7-4f7f-84e7-f97f0bd152b8` (A). 25: A's `ask.created`, id `01M6ZRRQWAMDCCDVQH7DHZ5703`,

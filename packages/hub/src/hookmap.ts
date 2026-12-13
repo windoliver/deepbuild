@@ -11,7 +11,7 @@ import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js'
 import { prCommands } from './pr-commands.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
-import { isPrCreate, prUrlIn } from './forge.js';
+import { isPrCreate, prUrlIn } from './pr-links.js';
 import { countMcp } from './mcp-servers.js';
 import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
 
@@ -623,7 +623,7 @@ const slashCommand = (facts: JsonObject, prompt: string): string | undefined => 
 
 export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
   if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;
-  const name = ADAPTERS[meta.agent] ?? 'claude';
+  const name = adapterName(meta.agent) ?? 'claude';
   const adapter = registry().get(name);
   const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;
   const line = { v: 1 as const, agent: name, event: meta.event, seq: draft.seq ?? '0', id: draft.id, pid: meta.pid, ppid: meta.ppid, matched: [], payload: { session_id: meta.session, hook_event_name: meta.event, ...payload } as JsonValue };

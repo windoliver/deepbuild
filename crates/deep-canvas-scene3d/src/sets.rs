@@ -159,13 +159,7 @@ pub(crate) fn read_light_in(
 
 /// `bytes` parsed once per hash in `memo`, however many frames read them.
 fn parsed(sha: &str, bytes: &[u8], memo: &Memo) -> Result<Arc<Distribution>, &'static str> {
-    let mut seen = memo.ies.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(t) = seen.get(sha) {
-        return Ok(t.clone());
-    }
-    let table = Arc::new(ies::parse(sha, &String::from_utf8_lossy(bytes))?);
-    seen.insert(sha.to_string(), table.clone());
-    Ok(table)
+    memo.table(sha, || ies::parse(sha, &String::from_utf8_lossy(bytes)))
 }
 
 /// The ids a list of collections holds; an unknown name is `ref_unresolved` at `path`.

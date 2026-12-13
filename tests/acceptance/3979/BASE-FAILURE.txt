@@ -1,0 +1,153 @@
+The first suite run once at its base: commit 6a6e7ea52 (base ec3024330e, "Merge pull request #5111 …", no implementation of #3979, with this suite on top), on macOS 27.2 arm64, by the blind oracle job's worktree, the checkout's path redacted to <checkout>. Every criterion fails on the refused import ("the program imports the function physics.query_sync@1.query"); the planted run fails because the base knows no planted query_sync_reads_live (bad_input).
+
+Command (at <checkout>, detached at 6a6e7ea52457bcfa21c3d1aff871e7e7a3d84681):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/3979 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Start: 2026-12-09 08:33:29 PST
+uname: Darwin <host> 27.2.0 Darwin Kernel Version 27.2.0: Thu Oct 15 00:22:36 PDT 2026; root:xnu-13432.41.4~27/RELEASE_ARM64_T6050 arm64
+rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+node: v26.14.0
+----
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3979
+
+ ❯ ac3-two-items-level.test.ts (1 test | 1 failed) 680403ms
+   ❯ #3979.3b1d1d7a two concurrent logic items asking 500 synchronous queries each in a step on a 2,000-shape level finish within 1.0 ms and change no physics state (1)
+     × #3979.3b1d1d7a the two items' 500 queries each are answered every step with the level's state hashes equal to deep-physics' bake of the same world; the step's query time of both under 1.0 ms, judged on the reference Mac 14521ms
+ ❯ ac1-same-step-hits.test.ts (2 tests | 2 failed) 6631ms
+   ❯ #3979.3bff3d80 physics.query_sync@1 answers inside step(k) with physics.cast@1's bytes for the same state, identical on arm64, x86_64 and wasm32 (2)
+     × #3979.3bff3d80 a ray, a sphere, capsule and box sweep and an overlap asked synchronously in step 30 hold the bytes physics.cast@1 answers the same requests of step 30 with, against the world as world step 60 left it 3921ms
+     × #3979.3bff3d80 the same requests against the gallery as world step 60 left it give the in-step bytes on this arm64 Mac, on x86_64 in the lane's linux/amd64 image and on wasm32 469ms
+ ❯ ac2-trap-past-max.test.ts (1 test | 1 failed) 5121ms
+   ❯ #3979.80feba23 a call past max_per_step traps services naming physics.query_sync@1 and the count, keeping the last good step (1)
+     × #3979.80feba23 items calling physics.query_sync@1 max_per_step times a step, 3 and 1024, trap at step 20's (max_per_step + 1)-th call with service physics.query_sync@1 and counts 4 and 1025, their arrays holding step 19's from step 20 on 4003ms
+ ❯ ac4-planted-live-read.test.ts (2 tests | 2 failed) 5188ms
+   ❯ #3979.8acbe17d two logic items asking the same synchronous queries in one step read the same bytes; a service reading live physics memory fails that (2)
+     × #3979.8acbe17d with the real service the two concurrent items read identical bytes at every step 3367ms
+     × #3979.8acbe17d (planted query_sync_reads_live) a service answering from the live world, which steps on while the step's items run, gives the two concurrent items different bytes and fails, naming the step 379ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-same-step-hits.test.ts > #3979.3bff3d80 physics.query_sync@1 answers inside step(k) with physics.cast@1's bytes for the same state, identical on arm64, x86_64 and wasm32 > #3979.3bff3d80 a ray, a sphere, capsule and box sweep and an overlap asked synchronously in step 30 hold the bytes physics.cast@1 answers the same requests of step 30 with, against the world as world step 60 left it
+AssertionError: the gallery asker is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["asker"],"path":"items/asker/params","actual":{"ok":false,"code":"subset_refused","item":"asker","refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic item","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../213/helpers.ts:405:91
+    403| export const showCall = (doc: string, document: JsonObject): JsonObjec…
+    404| export function presented(reply: JsonObject | undefined, what: string)…
+    405|   expect(reply?.['outcome'], `${what} is presented: ${show(reply?.['is…
+       |                                                                                           ^
+    406|   const errors = arr(reply!['issues'] ?? [], `${what}: issues`).filter…
+    407|   expect(errors, `${what} is presented with no error`).toEqual([]);
+ ❯ runLogic helpers.ts:171:3
+ ❯ inStep ac1-same-step-hits.test.ts:29:28
+ ❯ ac1-same-step-hits.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac1-same-step-hits.test.ts > #3979.3bff3d80 physics.query_sync@1 answers inside step(k) with physics.cast@1's bytes for the same state, identical on arm64, x86_64 and wasm32 > #3979.3bff3d80 the same requests against the gallery as world step 60 left it give the in-step bytes on this arm64 Mac, on x86_64 in the lane's linux/amd64 image and on wasm32
+AssertionError: the gallery asker is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["asker"],"path":"items/asker/params","actual":{"ok":false,"code":"subset_refused","item":"asker","refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic item","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../213/helpers.ts:405:91
+    403| export const showCall = (doc: string, document: JsonObject): JsonObjec…
+    404| export function presented(reply: JsonObject | undefined, what: string)…
+    405|   expect(reply?.['outcome'], `${what} is presented: ${show(reply?.['is…
+       |                                                                                           ^
+    406|   const errors = arr(reply!['issues'] ?? [], `${what}: issues`).filter…
+    407|   expect(errors, `${what} is presented with no error`).toEqual([]);
+ ❯ runLogic helpers.ts:171:3
+ ❯ inStep ac1-same-step-hits.test.ts:29:28
+ ❯ ac1-same-step-hits.test.ts:60:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-trap-past-max.test.ts > #3979.80feba23 a call past max_per_step traps services naming physics.query_sync@1 and the count, keeping the last good step > #3979.80feba23 items calling physics.query_sync@1 max_per_step times a step, 3 and 1024, trap at step 20's (max_per_step + 1)-th call with service physics.query_sync@1 and counts 4 and 1025, their arrays holding step 19's from step 20 on
+AssertionError: the flooders is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["small"],"path":"items/small/params","actual":{"ok":false,"code":"subset_refused","item":"small","refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic item","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../213/helpers.ts:405:91
+    403| export const showCall = (doc: string, document: JsonObject): JsonObjec…
+    404| export function presented(reply: JsonObject | undefined, what: string)…
+    405|   expect(reply?.['outcome'], `${what} is presented: ${show(reply?.['is…
+       |                                                                                           ^
+    406|   const errors = arr(reply!['issues'] ?? [], `${what}: issues`).filter…
+    407|   expect(errors, `${what} is presented with no error`).toEqual([]);
+ ❯ runLogic helpers.ts:171:3
+ ❯ ac2-trap-past-max.test.ts:20:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac3-two-items-level.test.ts > #3979.3b1d1d7a two concurrent logic items asking 500 synchronous queries each in a step on a 2,000-shape level finish within 1.0 ms and change no physics state > #3979.3b1d1d7a the two items' 500 queries each are answered every step with the level's state hashes equal to deep-physics' bake of the same world; the step's query time of both under 1.0 ms, judged on the reference Mac
+AssertionError: the two volleys is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["first"],"path":"items/first/params","actual":{"ok":false,"code":"subset_refused","item":"first","refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic item","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../213/helpers.ts:405:91
+    403| export const showCall = (doc: string, document: JsonObject): JsonObjec…
+    404| export function presented(reply: JsonObject | undefined, what: string)…
+    405|   expect(reply?.['outcome'], `${what} is presented: ${show(reply?.['is…
+       |                                                                                           ^
+    406|   const errors = arr(reply!['issues'] ?? [], `${what}: issues`).filter…
+    407|   expect(errors, `${what} is presented with no error`).toEqual([]);
+ ❯ runLogic helpers.ts:171:3
+ ❯ twoItems ac3-two-items-level.test.ts:66:28
+ ❯ ac3-two-items-level.test.ts:80:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac4-planted-live-read.test.ts > #3979.8acbe17d two logic items asking the same synchronous queries in one step read the same bytes; a service reading live physics memory fails that > #3979.8acbe17d with the real service the two concurrent items read identical bytes at every step
+AssertionError: the real service is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["left"],"path":"items/left/params","actual":{"ok":false,"code":"subset_refused","item":"left","refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic item","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../213/helpers.ts:405:91
+    403| export const showCall = (doc: string, document: JsonObject): JsonObjec…
+    404| export function presented(reply: JsonObject | undefined, what: string)…
+    405|   expect(reply?.['outcome'], `${what} is presented: ${show(reply?.['is…
+       |                                                                                           ^
+    406|   const errors = arr(reply!['issues'] ?? [], `${what}: issues`).filter…
+    407|   expect(errors, `${what} is presented with no error`).toEqual([]);
+ ❯ runLogic helpers.ts:171:3
+ ❯ determinismFailures ac4-planted-live-read.test.ts:23:21
+ ❯ ac4-planted-live-read.test.ts:34:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac4-planted-live-read.test.ts > #3979.8acbe17d two logic items asking the same synchronous queries in one step read the same bytes; a service reading live physics memory fails that > #3979.8acbe17d (planted query_sync_reads_live) a service answering from the live world, which steps on while the step's items run, gives the two concurrent items different bytes and fails, naming the step
+AssertionError: the planted query_sync_reads_live (planted query_sync_reads_live): deep-show run answers the scenario ok (it takes the planted query_sync_reads_live); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../213/helpers.ts:379:174
+    377|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    378|   const out = obj(parsed, `${tag}: the answer`);
+    379|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    380|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    381|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ runLogic helpers.ts:170:24
+ ❯ determinismFailures ac4-planted-live-read.test.ts:23:21
+ ❯ ac4-planted-live-read.test.ts:38:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+   Start at  08:33:44
+   Duration  698.84s (tests 100%)
+
+----
+Exit: 1 at 2026-12-09 08:45:23 PST

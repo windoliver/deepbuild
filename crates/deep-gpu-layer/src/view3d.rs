@@ -7,11 +7,12 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
+mod budget_notices;
 mod history;
 mod pixels;
 mod views;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::contributed::Fills;
@@ -28,7 +29,6 @@ use crate::session3::{self, lock};
 use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
 use crate::view3d_reply::{self, Counted, Edges, Notice, Played, Row};
-use crate::window::{OverlayPicture, RenderImage};
 use crate::{blur, effects, App, Planted};
 use deep_scene3d_render::surface;
 
@@ -52,6 +52,7 @@ pub(crate) fn play(
         text_floor,
         packs,
         operators,
+        images,
         shown,
         mut bakes,
         breakables,
@@ -83,12 +84,32 @@ pub(crate) fn play(
     // The frames the call draws and how each is reached (#173), the ones logic runs at first.
     let reached = history::order(args.from, args.frames, &args.seeks, &args.history, args.fps);
     let order: Vec<u64> = reached.iter().map(|(n, _)| *n).collect();
-    let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
     let packed = view3d_args::packed(&args.doc);
     let mut lowered_doc = if packed {
         Some(view3d_args::lowered(&args.doc, &packs)?)
     } else {
+        if crate::paint::painted(&args.doc) {
+            view3d_args::paint_checked(&args.doc, &packs)?;
+        }
         None
+    };
+    let mut paint = match app.backend {
+        Backend::Noop => None,
+        _ => crate::paint::Paint::open(&args.doc, &args.paint, app.planted)?,
+    };
+    let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
+    if let Some(p) = &paint {
+        p.release(&mut args.doc);
+    }
+    let reached: Vec<(u64, history::Reach)> = match &paint {
+        Some(p) => reached
+            .into_iter()
+            .flat_map(|(n, r)| {
+                let fresh = matches!(r, history::Reach::Open | history::Reach::Seek);
+                std::iter::repeat_n((n, r), if fresh { p.chunks_at(n, args.fps) } else { 1 })
+            })
+            .collect(),
+        None => reached,
     };
     let noop = app.backend == Backend::Noop;
     if noop && !args.clicks.is_empty() {
@@ -130,8 +151,8 @@ pub(crate) fn play(
     let opening = std::time::Instant::now();
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
-    let samples = (upscales && !args.export).then_some(1);
-    let images = effects::operator_images(&operators, &args.assets)?;
+    let resamples = args.trail && app.planted == Some(Planted::TrailReadbackResamples);
+    let samples = ((upscales && !args.export) || resamples).then_some(1);
     let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
@@ -242,7 +263,7 @@ pub(crate) fn play(
         app.planted == Some(Planted::InsetPremultipliedAsStraight),
     );
     // Level of detail and the light cut, chosen from each frame's view (#425).
-    let mut selection = crate::lod::Selection::new(app.planted);
+    let mut selection = crate::lod::Selection::of(app.planted, &args.doc, &args.assets)?;
     // #1381: the compute passes drawing began before this frame, and every horizon table a frame
     // has drawn, held so a table baked anew is never one seen before.
     let mut passes_before = deep_gpu::counted::compute_passes();
@@ -292,12 +313,8 @@ pub(crate) fn play(
     let mut device_losses = 0u64;
     let mut look_key: Key = None;
     let result = (|| -> Result<(), Refusal> {
-        // The lights the policy last left out: a change is reported once, by ID (#421).
-        let mut left_out: Vec<String> = Vec::new();
-        let mut dropped: Vec<String> = Vec::new();
+        let mut budgets = budget_notices::BudgetNotices::default();
         let mut touched = crate::touches::Started::default();
-        // The clusters last reported past their cap (#1634).
-        let mut clusters_over: Vec<deep_scene3d_render::fill::Over> = Vec::new();
         // #1640's wrong programs for mesh-edge lines, by their planted names.
         let edge_plant = match app.planted {
             Some(Planted::CreaseBelowAngle) => Some("crease_below_angle"),
@@ -446,6 +463,21 @@ pub(crate) fn play(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
+            if let Some(p) = paint.as_mut() {
+                let wants = args.capture.wants(n);
+                let at = crate::paint::At {
+                    n,
+                    t,
+                    fresh: matches!(reach, history::Reach::Open | history::Reach::Seek),
+                    jump: matches!(reach, history::Reach::Scrub | history::Reach::Release),
+                    read: wants,
+                    keys: args.read.clone(),
+                    pictures: wants && ["final", "scene"].iter().any(|k| args.targets.contains(*k)),
+                    window: app.window.is_some(),
+                    timings: args.timings,
+                };
+                p.frame(app, &at, &args.look, &mut scene, &mut row, out)?;
+            }
             let pointer = (args.viewer.iter())
                 .filter(|v| v.frame <= n && v.pointer.is_some())
                 .max_by_key(|v| v.frame)
@@ -546,7 +578,7 @@ pub(crate) fn play(
             let edge_rows = Edges::of(&scene, &composed, &mut kept_spans);
             // A stroke binding draws its outline around the object, exact (#386).
             if let Some(status) = status.as_ref().filter(|_| bound) {
-                status::strokes(&mut scene, status, &bindings, &args.states)?;
+                status::strokes(&mut scene, (status, args.drawn_in), &bindings, &args.states)?;
             }
             // #166: each mirror part's lookup, read back as the `reflection` target.
             scene.read_reflection = args.targets.contains("reflection");
@@ -683,47 +715,7 @@ pub(crate) fn play(
                 None
             };
             if let Some(win) = app.window.as_ref().filter(|_| args.window.is_some()) {
-                // #506: each overlay frame drawn whole (its text and images too) for GPUI to
-                // paint over the view, straight BGRA on a whole pixel.
-                let mut shown = Vec::new();
-                for (_, at, picture) in pictures.frames(&composed, &scene.overlays)? {
-                    let (w, h) = picture.dimensions();
-                    let mut bgra = picture.as_raw().clone();
-                    crate::insets::straight(&mut bgra);
-                    for px in bgra.as_chunks_mut::<4>().0 {
-                        px.swap(0, 2);
-                    }
-                    let Some(frame) = image::RgbaImage::from_raw(w, h, bgra) else {
-                        continue;
-                    };
-                    shown.push(OverlayPicture {
-                        at,
-                        size: [
-                            w.min(u32::from(u16::MAX)) as u16,
-                            h.min(u32::from(u16::MAX)) as u16,
-                        ],
-                        image: Arc::new(RenderImage::new([crate::window::frame(frame)])),
-                    });
-                }
-                // #468: each overlay's leader over it.
-                for l in scene.overlays.iter().filter_map(|o| o.leader.as_ref()) {
-                    shown.extend(
-                        deep_canvas_scene3d::overlay::leader_picture(l).and_then(|p| {
-                            let mut bgra = p.rgba;
-                            for px in bgra.as_chunks_mut::<4>().0 {
-                                px.swap(0, 2);
-                            }
-                            let (w, h) = (u32::from(p.size[0]), u32::from(p.size[1]));
-                            let image = image::RgbaImage::from_raw(w, h, bgra)?;
-                            Some(OverlayPicture {
-                                at: p.at,
-                                size: p.size,
-                                image: Arc::new(RenderImage::new([crate::window::frame(image)])),
-                            })
-                        }),
-                    );
-                }
-                let pictures = shown;
+                let pictures = crate::insets::overlay_pictures(&pictures, &composed, &scene)?;
                 let mut p = win.paint.borrow_mut();
                 p.overlays.insert(n, pictures);
                 p.current = n;
@@ -767,7 +759,7 @@ pub(crate) fn play(
                     &scene,
                     &doc_look,
                     doc_look.role("ink").unwrap_or([0, 0, 0]),
-                    own.as_ref().unwrap_or(status),
+                    (own.as_ref().unwrap_or(status), args.drawn_in),
                     &bindings,
                     &args.states,
                     &mut text,
@@ -781,7 +773,7 @@ pub(crate) fn play(
                     _ => Mode::Line,
                 };
                 let mut st = lock(stage);
-                st.guard = Some(status::guard_of(status, distance, mode));
+                st.guard = Some(status::guard_of(status, args.drawn_in, distance, mode));
                 st.layer = Some(layer);
                 if n == args.from {
                     report = Some((marks, legend));
@@ -824,7 +816,7 @@ pub(crate) fn play(
                 sc.set_cutaway(scene.cutaway.clone());
                 sc.plant_edges(edges.0, edges.1, (edges.2, labels.memo()));
                 if let Some(status) = status.as_ref().filter(|_| bound) {
-                    status::strokes(&mut sc, status, &bindings, &args.states)?;
+                    status::strokes(&mut sc, (status, args.drawn_in), &bindings, &args.states)?;
                 }
                 Ok(sc)
             };
@@ -1134,6 +1126,7 @@ pub(crate) fn play(
                 )?;
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
+            session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
                     // Each window frame is the evaluation at its own grid step, drawn as any
@@ -1184,6 +1177,8 @@ pub(crate) fn play(
                     shows && n == args.from,
                 )?,
             };
+            session3::trail(app, false);
+            let submitted = capture.then(|| session3::passes(app, drawn.slot));
             // The frame's wall time, from its start (before a seek's restore) until its pixels
             // are read back (#252).
             let wall_ms = frame_started.elapsed().as_secs_f64() * 1e3;
@@ -1308,7 +1303,7 @@ pub(crate) fn play(
                     sc.set_cutaway(scene.cutaway.clone());
                     sc.crop = crop;
                     if let Some(status) = status.as_ref().filter(|_| bound) {
-                        status::strokes(&mut sc, status, &bindings, &args.states)?;
+                        status::strokes(&mut sc, (status, args.drawn_in), &bindings, &args.states)?;
                     }
                     let mut settings = effects::settings(
                         &sc,
@@ -1342,7 +1337,7 @@ pub(crate) fn play(
                             &sc,
                             &doc_look,
                             doc_look.role("ink").unwrap_or([0, 0, 0]),
-                            &own,
+                            (&own, args.drawn_in),
                             &bindings,
                             &args.states,
                             &mut text,
@@ -1626,6 +1621,7 @@ pub(crate) fn play(
             }
             row.put("frame_seq", frame_seq.unwrap_or(n));
             row.put("pixel_hash", drawn.bytes.as_ref().map(|b| hex(b)));
+            crate::pass_trail::put(&mut row, submitted, drawn.trail.take(), app.planted);
             if capture {
                 view3d_reply::captured(
                     &mut row,
@@ -1653,22 +1649,7 @@ pub(crate) fn play(
                 row.notice(Notice::FragmentsCapped(drawn.counts.fragments));
             }
             row.operator_notices(&drawn.counts, fn_rows.as_ref());
-            let c = &drawn.counts;
-            if c.lights_left_out != left_out || c.shadows_dropped != dropped {
-                left_out.clone_from(&c.lights_left_out);
-                dropped.clone_from(&c.shadows_dropped);
-                row.notice(Notice::LightsOverBudget(left_out.clone(), dropped.clone()));
-            }
-            if c.clusters_over != clusters_over {
-                clusters_over.clone_from(&c.clusters_over);
-                let dropped: BTreeSet<&String> =
-                    clusters_over.iter().flat_map(|o| &o.dropped).collect();
-                if !clusters_over.is_empty() {
-                    let clusters: Vec<[u32; 3]> = clusters_over.iter().map(|o| o.cluster).collect();
-                    let dropped = dropped.into_iter().cloned().collect();
-                    row.notice(Notice::ClusterOverBudget(clusters, dropped));
-                }
-            }
+            budgets.report_changes(&mut row, &drawn.counts);
             if args.counts {
                 row.counts(Counted {
                     counts: &drawn.counts,
@@ -1682,7 +1663,7 @@ pub(crate) fn play(
                 });
             }
             if args.lod {
-                row.put("lod", crate::lod::rows(&choices));
+                row.put("lod", selection.rows(&choices));
             }
             passes_before = deep_gpu::counted::compute_passes();
             view3d_reply::ground_reports(

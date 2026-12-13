@@ -1,0 +1,56 @@
+{
+  "name": "funnel",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "5956736140852ca5a980b66b533c82cab1cc2a9590759098f40fbb7eaee31a12",
+      "writes": {
+        "ways": {
+          "type": "f64",
+          "count": 12
+        },
+        "wcount": {
+          "type": "i32",
+          "count": 1
+        }
+      },
+      "assets": [
+        "425df0f67c796f9146e36b814f885be88e0eb2b5f9be7a67bfcd12cf5b0043c5"
+      ],
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "ways": [
+          0.55,
+          0,
+          0.55,
+          2.282842712474619,
+          0,
+          0.7171572875253809,
+          2.55,
+          0,
+          2.55,
+          0,
+          0,
+          0
+        ],
+        "wcount": [
+          3
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    }
+  },
+  "answer": "An L corridor of 0.1 m cells, 1 m wide, with a capsule of radius 0.4 m, from (0.55, 0.55) to (2.55, 2.55): the funnel turns once, 0.4 m from the inner corner (2, 1) on the diagonal into the leg it leaves, since the upper leg ends at that corner and the lower one runs on, so its waypoints are the start, (2 + 0.4/√2, 0, 1 − 0.4/√2) and the goal."
+}

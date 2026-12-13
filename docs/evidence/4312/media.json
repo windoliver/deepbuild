@@ -1,0 +1,26 @@
+[
+  {
+    "name": "glide-before-after.mp4",
+    "bytes": 49444,
+    "sha256": "b6a32bbf2c703961e4baaa88905b27f4d68409d425ea41e4d299467ff41d04cf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "glide-frames.png",
+    "bytes": 106179,
+    "sha256": "3496d7a580fb0757f376ecbb8309a3b68d207c345edf44bee144f4fcec560f50",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lamp-before-after.png",
+    "bytes": 15732,
+    "sha256": "4b8b4fe5e0c1d6447042ab7f45937d7da3caa0dc68b7d997fae319ca4e3784c4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pan-before-after.png",
+    "bytes": 13125,
+    "sha256": "0b78a73673a5a081e3e096b0eaa80501145e5684223ab11c605027be43a25205",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

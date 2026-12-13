@@ -819,6 +819,7 @@ fn record(out: &mut Report, found: paths::Found, sweep: Option<&(String, Value)>
             _ => {}
         }
         let raised = Raised {
+            actual: None,
             code: CODE,
             severity: "error",
             path,
@@ -924,6 +925,7 @@ fn judged(
         let actual = json!({"t": r.t, "keep": keep, "cut": r.cut, "fill": r.fill,
                             "range": o.fill, "camera": cam_id});
         let raised = Raised {
+            actual: None,
             code: CODE,
             severity: "error",
             path: format!("items/{cam_id}/params"),
@@ -939,6 +941,7 @@ fn judged(
         let cures =
             read_all(&fixed).is_ok_and(|rs| rs.iter().all(|(r, _)| r.horizon <= o.horizon_max));
         let raised = Raised {
+            actual: None,
             code: CODE,
             severity: "error",
             path: path.clone(),
@@ -987,6 +990,7 @@ fn judged(
                 None => String::new(),
             };
             let raised = Raised {
+                actual: None,
                 code: CODE,
                 severity: "error",
                 path: format!("items/{cam_id}/params"),
@@ -1033,6 +1037,7 @@ fn judged(
             None => String::new(),
         };
         let raised = Raised {
+            actual: None,
             code: CODE,
             severity: "error",
             path: format!("items/{cam_id}/params"),
@@ -1053,6 +1058,7 @@ fn judged(
     // An overlay over the subject: no camera move clears it in closed form, so its fix is text.
     if let Some((r, _)) = readings.iter().find(|(r, _)| !r.under.is_empty()) {
         let raised = Raised {
+            actual: None,
             code: CODE,
             severity: "error",
             path: format!("items/{}", r.under[0]),

@@ -14,6 +14,10 @@ impl Run {
             Ok(x) => x,
             Err(e) => return Some(e),
         };
+        let Some(threads) = super::threads(call) else {
+            return Some(json!({"ok": false, "code": "bad_input"}));
+        };
+        b.threads = threads;
         let track = match self.track(&w, call) {
             Ok(t) => t,
             Err(e) => return Some(e),
@@ -33,7 +37,7 @@ impl Run {
             top.push(most_tested(&w, &b));
         }
         Some(
-            json!({"ok": true, "target": self.build.target, "ms": ms, "solver_ms": solver_ms, "top": top}),
+            json!({"ok": true, "target": self.build.target, "ms": ms, "solver_ms": solver_ms, "top": top, "threads": b.threads}),
         )
     }
 }

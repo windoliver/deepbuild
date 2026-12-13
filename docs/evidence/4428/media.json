@@ -1,0 +1,26 @@
+[
+  {
+    "name": "settled-before-after.png",
+    "bytes": 64164,
+    "sha256": "48ae9de8d3de7d3136088bb51dec45924415ac40b84ca188dee6c8c47db27ae6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "zoom-base-vs-branch.mp4",
+    "bytes": 150698,
+    "sha256": "d0662eb9a83bce55b271617296a08ca6ddb137966a2f2c789a93056f5c2fd7fa",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "zoom-magnified.png",
+    "bytes": 29447,
+    "sha256": "306267a76f78a79c893196f7c1bb523e2e921a950607a05bc96efa87c9740c87",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "zoom-steps.png",
+    "bytes": 112156,
+    "sha256": "abd732524a398cea27373ff2fd4bd468b2605e543d82ad9fdad6d27d565b2ac9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

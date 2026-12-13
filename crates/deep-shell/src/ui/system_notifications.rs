@@ -68,7 +68,11 @@ mod center {
         Dismiss(SharedString),
     }
 
-    pub fn send(_: Command) -> Option<oneshot::Receiver<()>> {
+    pub fn send(command: Command) -> Option<oneshot::Receiver<()>> {
+        match command {
+            Command::Show(notification) => drop(notification),
+            Command::Dismiss(tag) => drop(tag),
+        }
         None
     }
 

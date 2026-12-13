@@ -176,6 +176,10 @@ export class Showing {
     return this.options.open().filter((a) => !a.shown && !a.consulting && !this.inFold(a) && a.later === undefined && !a.theirs && !this.rides(a) && a.pending.superseded === undefined);
   }
 
+  batchAt(now: number): number {
+    return Math.min(...[null, ...this.options.open().map((a) => this.personOf(a))].map((person) => this.nextBatch(person, now)));
+  }
+
   private nextBatch(person: string | null, now: number): number {
     const batches = this.batches(person);
     return batches ? Math.floor(now / batches.every) * batches.every + batches.every : Infinity;

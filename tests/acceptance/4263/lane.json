@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both tests build deep-physics with cargo into this checkout's target\\debug, the second with a planted feature and the plain build put back after it, and node scripts/repo-rules.mjs reads that binary", "slow": ["physics-build.test.ts"] }

@@ -136,3 +136,34 @@ pub(super) fn lights_check(lowered: &Value, issues: &mut Vec<Issue>) {
         issues.push(issue);
     }
 }
+
+pub(super) fn fill_check(lowered: &Value, issues: &mut Vec<Issue>) {
+    let Some((class, _)) = crate::budget::of(lowered) else {
+        return;
+    };
+    let fill: Vec<String> = member(lowered, "items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, item)| {
+            kind_text(item).is_some_and(|k| k.starts_with("light."))
+                && item.pointer("/params/fill") == Some(&Value::Bool(true))
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    let cap = class.fill_shaded();
+    if fill.len() > cap {
+        let mut issue = Issue::envelope(
+            "over_budget",
+            "budget/fill_shaded".into(),
+            json!({"fill_lights": fill.len(), "fill_shaded": cap, "class": class.name()}),
+            &format!(
+                "{} fill lights, past the {} class's fill_shaded of {cap}",
+                fill.len(),
+                class.name()
+            ),
+        );
+        issue.ids = fill;
+        issues.push(issue);
+    }
+}

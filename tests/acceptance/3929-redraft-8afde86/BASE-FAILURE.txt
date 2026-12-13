@@ -1,0 +1,30 @@
+Base commit: 21ab21aad (main 8afde86fe with this folder only), run in unit i3929d on December 9, 2026: Linux aarch64,
+Node 24.22.0, deep-show built with cargo -j 1 --locked, target/debug/deep-hook and packages/cli/dist built. Each
+file ran alone.
+
+Type check: npx tsc -p tests/acceptance/3929-redraft-8afde86 reports no errors.
+
+hub-lease.test.ts (npx vitest run tests/acceptance/3929-redraft-8afde86/hub-lease.test.ts): 3 failed, 544 s
+  "a kit whose hub call fails, the hub killed while another process holds its exclusive GPU lease, does not take the
+  lease file" fails at its assertion, for the bug:
+    AssertionError: no file lease beside the held table lease when the hub call fails: expected 'the kit (PID
+    4023853) took the lease …' to be null
+  "a kit whose hub call times out, the hub stopped while another process holds its exclusive GPU lease, does not take
+  the lease file" fails at its assertion, for the bug:
+    AssertionError: no file lease beside the held table lease when the hub call times out: expected 'the kit (PID
+    4053376) took the lease …' to be null
+  "planted twin: in a home where no hub ever ran, a kit takes the lease file and says its lease was the file"
+    AssertionError: the kit's reply lease; stdout undefined; stderr undefined: expected undefined to deeply equal
+    { gpu: true, from: 'file' } (no reply within 300 s; environment, see below)
+
+file-lease.test.ts: 1 failed, 1 passed, 602 s
+  "planted twin: one kit waiting on a lease file that names a killed holder takes it, names itself in it, and says
+  its lease was the file" fails the same way: no kit reply within 300 s (environment).
+  "a second kit that read the killed holder's PID before the first took the file does not take it while the first,
+  named in it, still runs" passes at the base, so it does not tell the base from the fix. Under the design's rule it
+  is dropped as proof of AC1; AC1 is proven by tests/acceptance/3929/flock.test.ts and the unit test
+  kit::lease::tests::waiters_after_a_killed_holder_never_both_hold_the_file.
+
+The planted twins cannot pass at the base here: a deep-show gpu kit on this Linux machine gives no reply within the
+tests' windows, so they are dropped as environment. The two hub-lease criterion tests fail at their assertions, for
+the bug.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a hub with a fake adapter in DEEP_HUB_TEST_FACTS and a deep mcp child whose peer the hub reads through target/debug/deep-hook; a wrong program's run waits out 15 s and 10 s bounds on the record" }

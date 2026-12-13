@@ -17,6 +17,7 @@ mod occluded;
 mod paths;
 mod pixels;
 pub mod review;
+pub mod review_kit;
 pub mod scale;
 mod scene;
 pub mod uv;
@@ -113,6 +114,7 @@ fn register(r: &mut Registrar) {
         let unread = out.blocked.into_iter().map(|b| {
             let id = b["item"].as_str().unwrap_or_default().to_string();
             let raised = Raised {
+                actual: None,
                 code: "loop.unreadable",
                 severity: "error",
                 path: format!("items/{id}/params/sha256"),
@@ -253,6 +255,7 @@ fn issues(out: Report) -> Vec<(String, Raised)> {
     let unread = out.blocked.into_iter().map(|b| {
         let id = b["ids"][0].as_str().unwrap_or_default().to_string();
         let raised = Raised {
+            actual: None,
             code: "loop.unreadable",
             severity: "error",
             path: b["path"].as_str().unwrap_or_default().to_string(),
@@ -580,6 +583,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
         // counted; `manifold: for_boolean` holds them to a boolean job's input, not here.
         let mut raise = |code: &'static str, what: String, actual: Value| {
             let raised = Raised {
+                actual: None,
                 code,
                 severity: "error",
                 path: path.clone(),

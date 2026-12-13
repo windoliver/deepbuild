@@ -17,6 +17,8 @@ use deep_canvas_effects::graph::{Arg, Body, Count, From, Sc, Step, Ty};
 use deep_canvas_effects::interp::{hash1, typed_literal, Env, Image, Val};
 use serde_json::{Map, Value};
 
+mod fx;
+
 /// One f32 ulp at 1.
 const U: f64 = 1.0 / 8_388_608.0;
 /// What a flush of subnormals to zero can move a value by, twice over.
@@ -1122,6 +1124,8 @@ pub fn apply(
             }
             one(Sc::U32, h.map_or(full(Sc::U32), |h| R::x(f64::from(h))))
         }
+        "noise" | "noise3" | "cells" | "spline" | "to_hsl" | "from_hsl" | "homography"
+        | "luminance" => return fx::step(name, fields, &g),
         "rand" => {
             let k = as_l(g("key"), Sc::U32, 1).v[0];
             one(
@@ -1134,21 +1138,6 @@ pub fn apply(
                     }
                     None => R::new(0.0, 1.0),
                 },
-            )
-        }
-        "luminance" => {
-            let c = as_l(g("rgb"), Sc::F32, 3).v;
-            one(
-                Sc::F32,
-                dot_r(
-                    [
-                        (c[0], R::x(0.2126)),
-                        (c[1], R::x(0.7152)),
-                        (c[2], R::x(0.0722)),
-                    ]
-                    .into_iter(),
-                )
-                .widen(4.0 * U * (c[0].mag() + c[1].mag() + c[2].mag())),
             )
         }
         "bitcast" => {
@@ -1465,6 +1454,9 @@ impl<'a> Prog<'a> {
             }
             let o = slot(&mut self.slots, id);
             let ty = c.types.get(id).cloned().unwrap_or(Ty::F32);
+            for (port, w) in fx::ports(name, &args) {
+                base.insert(slot(&mut self.slots, &key(id, Some(port))), w);
+            }
             if name == "const" {
                 let v = s.fields.get("value").cloned().unwrap_or(Value::Null);
                 base.insert(o, exact_val(&typed_literal(&v, &ty), &mut self.arrays));

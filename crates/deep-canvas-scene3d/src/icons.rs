@@ -308,7 +308,11 @@ pub(crate) fn draw(
                 tint: role.and_then(|r| look.role(r)).unwrap_or([255; 3]),
                 offset: [0.0; 2],
                 pick: ImagePick::Whole,
-                mask: c.blend.map(|level| Mask { level, lower: true }),
+                mask: c.blend.map(|level| Mask {
+                    level,
+                    lower: true,
+                    pair: false,
+                }),
             });
         }
         icons.sort_by(|a, b| a.asset.cmp(&b.asset));
@@ -321,6 +325,7 @@ pub(crate) fn draw(
                 s.mask = Some(Mask {
                     level,
                     lower: false,
+                    pair: false,
                 });
             }
         }
@@ -442,7 +447,8 @@ mod tests {
             images[0].mask,
             Some(Mask {
                 level: 32,
-                lower: true
+                lower: true,
+                pair: false
             })
         );
         assert!(!masks.is_empty(), "the mesh still draws inside the margin");
@@ -450,7 +456,8 @@ mod tests {
             masks.iter().all(|m| *m
                 == Some(Mask {
                     level: 32,
-                    lower: false
+                    lower: false,
+                    pair: false
                 })),
             "the mesh keeps the pixels its icon leaves: {masks:?}"
         );

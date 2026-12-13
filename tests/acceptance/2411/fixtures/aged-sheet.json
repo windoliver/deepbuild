@@ -1,0 +1,71 @@
+{
+ "format": 1,
+ "id": "aged-sheet-2411",
+ "profile": "figure",
+ "title": "An aged sheet under a moving camera",
+ "description": "The #2411 fixture: nothing on the page but the look's paper, seen through a 2D camera that dollies across it for 2 s.",
+ "size": [
+  480,
+  270
+ ],
+ "seed": 2411,
+ "camera": "cam",
+ "transport": {
+  "span": "2s",
+  "frame_rate": [
+   4,
+   1
+  ]
+ },
+ "requires": {
+  "modules": {
+   "effects": "^1"
+  }
+ },
+ "budget": {
+  "class": "figure"
+ },
+ "layers": {
+  "main": {
+   "writer": "agent-a",
+   "title": "Main",
+   "order": "a1"
+  }
+ },
+ "channels": {
+  "dolly": {
+   "target": "items/cam/params/target/0",
+   "type": "f32",
+   "keys": {
+    "k0": {
+     "t": "0s",
+     "value": 240,
+     "interp": "linear"
+    },
+    "k1": {
+     "t": "2s",
+     "value": 320,
+     "interp": "linear"
+    }
+   }
+  }
+ },
+ "items": {
+  "cam": {
+   "id": "cam",
+   "kind": "camera@1",
+   "layer": "main",
+   "name": "cam",
+   "order": "a0",
+   "params": {
+    "projection": "orthographic",
+    "target": [
+     240,
+     135,
+     0
+    ],
+    "view_width": 480
+   }
+  }
+ }
+}

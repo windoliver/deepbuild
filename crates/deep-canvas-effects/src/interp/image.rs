@@ -94,8 +94,7 @@ impl Image {
         out
     }
 
-    pub fn sample_level(&self, uv: [f64; 2], lod: f64) -> [f64; 4] {
-        let mips = self.mips();
+    pub fn sample_level(mips: &[Image], uv: [f64; 2], lod: f64) -> [f64; 4] {
         let lod = lod.clamp(0.0, (mips.len() - 1) as f64);
         let (l0, f) = (lod.floor() as usize, lod - lod.floor());
         let a = mips[l0].sample(uv);
@@ -106,11 +105,11 @@ impl Image {
         std::array::from_fn(|i| a[i] + (b[i] - a[i]) * f)
     }
 
-    pub fn sample_grad(&self, uv: [f64; 2], dx: [f64; 2], dy: [f64; 2]) -> [f64; 4] {
-        let (w, h) = (f64::from(self.w), f64::from(self.h));
+    pub fn sample_grad(mips: &[Image], uv: [f64; 2], dx: [f64; 2], dy: [f64; 2]) -> [f64; 4] {
+        let (w, h) = (f64::from(mips[0].w), f64::from(mips[0].h));
         let len2 = |d: [f64; 2]| ops::powi(d[0] * w, 2) + ops::powi(d[1] * h, 2);
         let rho2 = len2(dx).max(len2(dy));
         let lod = 0.5 * if rho2 > 0.0 { ops::log2(rho2) } else { 0.0 };
-        self.sample_level(uv, lod)
+        Image::sample_level(mips, uv, lod)
     }
 }

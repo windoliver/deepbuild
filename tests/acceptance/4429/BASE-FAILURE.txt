@@ -1,0 +1,79 @@
+Runs at the base d80cb4477 (origin/main), Dec 7, on the reference Mac, with the two [[test]] entries the README names in
+crates/deep-scene3d-render/Cargo.toml. Every cargo command ran under node scripts/throttle.mjs test with
+PATH=/opt/homebrew/opt/rustup/bin:$PATH, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0 and this tree's own
+CARGO_TARGET_DIR. Home folders are written as ~ and temp folders as <tmp>.
+
+== light_clip.rs  #4429.a86b9a87
+cargo test --locked --no-fail-fast -p deep-scene3d-render --test acceptance_4429_light_clip
+exit 101: 3 passed, 1 failed.
+
+test ac2_light_clip_over_10000_solids_makes_no_heap_allocation ... FAILED
+  AC2 #4429.a86b9a87: shadow::light_clip over 10,000 solids:
+    toward [0.35, 0.8, 0.5]: 17 heap allocations, not 0
+    toward [-0.6, 0.45, 0.2]: 17 heap allocations, not 0
+    toward [0.05, 0.999, 0.02]: 17 heap allocations, not 0
+    toward [0.7, 0.0005, -0.3]: 17 heap allocations, not 0
+    toward [0.2, -0.4, 0.9]: 16 heap allocations, not 0
+  Right at the base: the base's Vec of points grows as it collects every corner and ground point.
+test ac2_light_clip_over_10000_solids_is_bit_identical_to_the_merge_base ... ok
+  Passes at the base by definition: the reference is the base's function, copied.
+test ac2_planted_the_merge_base_light_clip_that_collects_points_in_a_vec_fails_the_allocation_check ... ok
+test ac2_planted_light_clip_that_leaves_out_where_shadows_land_fails_the_bit_check ... ok
+  Both twins are caught.
+
+== static_orbit.rs  #4429.a86b9a87
+cargo test --locked --no-fail-fast -p deep-scene3d-render --test acceptance_4429_static_orbit
+exit 101. It doesn't compile: the base has no Counts::key_shadow_draws and no Planted::key_shadow_keeps_stale.
+
+error[E0609]: no field `key_shadow_draws` on type `&deep_scene3d_render::Counts`
+  --> tests/acceptance/4429/static_orbit.rs:29:32
+error[E0560]: struct `deep_scene3d_render::Planted` has no field named `key_shadow_keeps_stale`
+  --> tests/acceptance/4429/static_orbit.rs:99:53
+
+Checked on two throwaway stubs of the missing names in the base renderer (never committed, reverted after):
+  The base's behavior (key_shadow_draws = 1 whenever the key light's clip is set, as shadow_job draws then): the
+  orbit test fails naming orbit frames 1 to 12 and the frames after the sun's turn and the caster's move, each
+  "1 shadow-pass draws"; the twin test fails (nothing is caught, since every frame draws).
+  A cache keyed by the sun's direction, the clip and every solid's ID and model (draws 1 when the key changes),
+  with the plant keying by the solid count alone: both tests pass (0.61 s), so the orbit draws 0 after frame 0,
+  the sun's turn and the caster's move draw at once, and the planted stale cache is caught on both.
+
+== tla.test.mjs  #4429.9ce8c62e
+node --test tests/acceptance/4429/tla.test.mjs, with tla2tools.jar and the JRE under /private/tmp/tla/
+
+✖ RenderShadowAndFusionCost.tla and its cfg check ZeroShadowClipHeapAllocs == 0, StaticShadowCachedOnCameraOnly == 0 and FusedPostChain <= 2
+  'RenderShadowAndFusionCost.tla and RenderShadowAndFusionCost.cfg are not both in formal/tla-perf'
+✖ TLC checks RenderShadowAndFusionCost.tla with its cfg and finds 0 violations over more than one state
+  'RenderShadowAndFusionCost.tla and RenderShadowAndFusionCost.cfg are not both in formal/tla-perf'
+✖ each of the three invariants is violated by a planted wrong-program cfg beside the model
+  formal/tla-perf/RenderShadowAndFusionCost.tla exists: actual false
+✔ planted model of the base's ledger, 3,840,000 B of light-clip heap, 10,000 static shadow draws and 5 post passes per orbit frame, fails the TLC check (1,212 ms)
+
+== ac4-suites.test.mjs  #4429.83590bb0
+node --test --test-name-pattern="planted base" tests/acceptance/4429/ac4-suites.test.mjs
+✔ planted base before the last edit of tests/acceptance/4392 fails the unchanged check (103 ms)
+The four suite cases were not run here: they run the #380, #432, #4392 and #2888 suites whole (deep-gpu builds and
+Metal draws), they hold at the base by definition, and they did not fit this job's time.
+
+== fusion-cpu.test.ts, fusion-gpu.test.ts, fusion-timing.test.ts  #4429.9ed70f0e
+NOT RUN. node scripts/throttle.mjs test --wait 60 -- env NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root
+tests/acceptance/4429 --no-file-parallelism waited over 45 minutes for its test grant with none given and was
+stopped by its own task. Nothing was built for them, so fusion.rs has not been compiled against the base's libraries
+and no document was drawn. The type-check passed: node node_modules/typescript/bin/tsc -p
+tests/acceptance/4429/tsconfig.json exited 0.
+
+Expected at the base, read from its code (not observed):
+
+- fusion-cpu.test.ts → fusion.rs: each of the five graphs alone passes read_and_check and compiles; then the runs
+  assert fails: "fusion::runs gives 4 full-screen passes, more than 2: [["grade"], ["film_grain"], ["vignette",
+  "bloom_composite"], ["depth_ink_outline"]]". pixel_wise refuses film_grain for its noise@1 step and
+  depth_ink_outline for its depth input; vignette and bloom_composite (add) join since #4392.
+- fusion-gpu.test.ts: fails, naming "the fused chain runs 4 full-screen passes, not 1 or 2" and the same four
+  passes. The unfused chain runs five passes of one, and the fused pre_tone should equal the unfused one within 1/255
+  (only vignette and bloom_composite fuse, as #4392 proved), so parity is not expected to be named.
+- fusion-timing.test.ts: on the reference Mac, four passes against five: a cut near 20% at p50, under the 40% line;
+  a FAIL with the load below half the cores, else INCONCLUSIVE.
+
+The first run of these files, at the base or on the change, owes this file its readings; if fusion.rs or a document
+is refused at the base for a reason other than the fusion the criterion names (a fixture step the check refuses, a
+depth input the renderer can't bind), that is this job's error and goes to a redraft.

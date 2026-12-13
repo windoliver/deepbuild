@@ -1,8 +1,10 @@
 set -e
 W=$(cd "$(dirname "$0")/../../.." && pwd)
-X=$W/target/linux-x64-183
+N=${1:-183}
+X=$W/target/linux-x64-$N
 mkdir -p "$X/out"
-cp -R "${TMPDIR:-/tmp}/deep-183-proof" "$X/proof"
+rm -rf "$X/proof"
+cp -R "${TMPDIR:-/tmp}/deep-$N-proof" "$X/proof"
 cat > "$X/run-in-vm.sh" <<RUN
 sudo docker run --rm --pull never --privileged --network none \
  -v "$W/packages:/opt/deepbuild/packages:ro" -v "$W/crates:/opt/deepbuild/crates:ro" \

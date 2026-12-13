@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: git objects and temporary tree copies; each test copies the tree, unpacks the issue base's crates/ from git and runs the lint lane's node check there; node only, nothing builds, and no criterion names a time, so nothing is timed" }

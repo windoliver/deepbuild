@@ -75,7 +75,6 @@ fn runs(text: &str) -> Vec<TextRun> {
     vec![TextRun {
         len: text.len(),
         font: font(FAMILY),
-        ..Default::default()
     }]
 }
 

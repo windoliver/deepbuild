@@ -20,6 +20,8 @@ pub(super) fn schedule_options(scenario: &Scenario, startup: &Startup) -> Option
         admits_frame_json: startup.admits_frame_json,
         runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
         forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
+        items_changed_with: (scenario.planted == Some(Planted::SharedEvaluationMarksEveryItem))
+            .then(|| "motion.evaluate".to_string()),
         module: crate::logic::planted_module(scenario.module_planted.clone()),
         scope: 0,
     };
@@ -29,7 +31,7 @@ pub(super) fn schedule_options(scenario: &Scenario, startup: &Startup) -> Option
         planted,
         timing: None,
         pool: Some(Arc::new(Workers::at(Priority::Frame))),
-        threads: scenario.threads,
+        threads: scenario.threads.or_else(deep_threads::cap),
         hash: scenario.hash,
     }
 }

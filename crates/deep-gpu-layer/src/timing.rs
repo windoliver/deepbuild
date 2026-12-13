@@ -4,7 +4,9 @@
 
 use std::time::Instant;
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device};
+use deep_gpu::stamps::Stamps;
 use serde_json::{json, Value};
 
 use crate::{refused, App};
@@ -41,9 +43,7 @@ struct Spin {
     bind: wgpu::BindGroup,
     uniform: wgpu::Buffer,
     target: wgpu::TextureView,
-    query: wgpu::QuerySet,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
+    stamps: Stamps,
 }
 
 impl Spin {
@@ -122,34 +122,19 @@ impl Spin {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
-        let query = d.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("tick"),
-            ty: wgpu::QueryType::Timestamp,
-            count: 2,
-        });
-        let buffer = |usage| {
-            d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("tick times"),
-                size: 16,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
+            .counted_view(&Default::default());
         Spin {
             pipeline,
             bind,
             uniform,
             target,
-            query,
-            resolve: buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC),
-            read: buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST),
+            stamps: Stamps::new(d, "tick", 2),
         }
     }
 
     /// One submission of `loops`, waited for: its ticks, and the wall time from submit to the
     /// wait's return in ns.
-    fn run(&self, device: &Device, loops: u32) -> Option<(u64, u64)> {
+    fn run(&self, device: &Device, loops: u32) -> Option<(Option<u64>, u64)> {
         device
             .queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&[loops, 0, 0, 0]));
@@ -167,7 +152,7 @@ impl Spin {
                     },
                 })],
                 timestamp_writes: Some(wgpu::RenderPassTimestampWrites {
-                    query_set: &self.query,
+                    query_set: &self.stamps.set,
                     beginning_of_pass_write_index: Some(0),
                     end_of_pass_write_index: Some(1),
                 }),
@@ -182,24 +167,8 @@ impl Spin {
         device.queue.submit([buffer]);
         let _ = deep_gpu::wait::poll(&device.device, "timing::run");
         let wall = started.elapsed().as_nanos() as u64;
-        // The samples are resolved in a submission of their own, once the pass's has completed:
-        // resolved in the pass's command buffer, the end-of-pass sample can land after the
-        // resolve on Apple GPUs, so a trial reads the last trial's end, or nothing.
-        let mut encoder = device.device.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(&self.query, 0..2, &self.resolve, 0);
-        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, 16);
-        device.queue.submit([encoder.finish()]);
-        let _ = deep_gpu::wait::poll(&device.device, "timing::run");
-        let slice = self.read.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = deep_gpu::wait::poll(&device.device, "timing::run");
-        let ticks = {
-            let data = slice.get_mapped_range().ok()?;
-            let begin = u64::from_le_bytes(data[..8].try_into().ok()?);
-            let end = u64::from_le_bytes(data[8..16].try_into().ok()?);
-            end.saturating_sub(begin)
-        };
-        self.read.unmap();
+        let spans = (self.stamps).spans(&device.device, &device.queue, 1, "timing::run")?;
+        let ticks = spans[0].map(|[begin, end]| end - begin);
         Some((ticks, wall))
     }
 }
@@ -261,27 +230,32 @@ pub fn tick(app: &mut App, call: &Value) -> Value {
         let target = gpu_ms * 1e6;
         let mut loops = 64u32;
         // The last trial: its loop count and the ticks it read.
-        let mut tried = (loops, 0u64);
+        let mut tried = (loops, None);
         for _ in 0..8 {
             let Some((ticks, wall)) = spin.run(&device, loops) else {
                 return refused("no_read_back", "the timestamps didn't map");
             };
             tried = (loops, ticks);
-            match judge(loops, ticks as f64 * period, wall as f64, target) {
+            let ns = ticks.map_or(0.0, |t| t as f64 * period);
+            match judge(loops, ns, wall as f64, target) {
                 Trial::Grow(next) => loops = next,
                 Trial::Sized | Trial::ZeroTicks => break,
             }
         }
         // Timestamps that still read zero at the last trial can't size a submission; the call
         // says so, naming that trial, rather than reporting a zero interval.
-        if tried.1 == 0 {
+        if tried.1.is_none() {
             return refused(
                 "no_timestamps",
                 format!("the pass timestamps read zero at {} loops", tried.0),
             );
         }
         match spin.run(&device, loops) {
-            Some((ticks, wall)) => json!({
+            Some((None, _)) => refused(
+                "no_timestamps",
+                format!("the pass's end read at or before its begin at {loops} loops"),
+            ),
+            Some((Some(ticks), wall)) => json!({
                 "ticks": ticks, "period_ns": period, "gpu_ns": ticks as f64 * period, "wall_ns": wall, "loops": loops,
             }),
             None => refused("no_read_back", "the timestamps didn't map"),

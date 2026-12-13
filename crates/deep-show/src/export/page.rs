@@ -441,7 +441,7 @@ impl Hub<'_> {
             return Ok(rows);
         }
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session();
+        let mut session = self.new_session(form);
         session.load(&mut sched, form);
         let (rgba, size) = self
             .export_frame(&mut sched, &mut session, form, t, size, true)
@@ -477,7 +477,7 @@ impl Hub<'_> {
     /// in a fresh session: seeking equals playing, so this is what any play to `t` carries.
     pub(crate) fn carried_at(&self, form: &Value, t: i64) -> Vec<CarriedState> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session();
+        let mut session = self.new_session(form);
         session.load(&mut sched, form);
         crate::played::load_at(&mut sched, &mut session, form, t);
         session.frame(&mut sched, t, &default_view(form));
@@ -778,14 +778,14 @@ impl Hub<'_> {
         let form = &baked;
         let shown = &crate::played::at(form, t).into_owned();
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session();
+        let mut session = self.new_session(form);
         session.load(&mut sched, form);
         crate::played::load_at(&mut sched, &mut session, form, t);
         session.frame(&mut sched, t, &default_view(shown));
         let drawing = crate::frames::drawing_of(&sched, &session)
             .ok_or_else(|| json!({"code": "no_drawing"}))?;
         let (_, drawn, size) = self
-            .canonical_rgba(&drawing, size, true)
+            .canonical_rgba(&drawing, form, size, true)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let scale = drawn.scale(size);
         let [w, h] = [usize::from(size[0]), usize::from(size[1])];

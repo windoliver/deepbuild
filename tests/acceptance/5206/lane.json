@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu with cargo and copies it out of target/, then draws and reads back frames on macOS's Metal device through its live call, through the group compositor", "timed": [], "slow": [] }

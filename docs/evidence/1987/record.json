@@ -1,0 +1,525 @@
+{
+  "record": [
+    {
+      "id": "dae",
+      "title": "Collada, centimetres, Z up",
+      "source": "cube-cm-zup.dae",
+      "tool": "dae-convert@1.0.0",
+      "params": {
+        "from": "dae",
+        "to": "glb"
+      },
+      "frame": "source: a cube 100 units, <unit meter=\"0.01\">, Z_UP",
+      "status": "done",
+      "source_sha256": "bfc94bf901a73c89da9c8e1b66713557795658923959c963b2543ee1a95f44a7",
+      "mesh_sha256": "03105f1d2f6cd94e5fb84ef174d5473fae3e62a36f7a9f325d90a6d70f112b79",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.5,
+          0,
+          -0.5
+        ],
+        "max": [
+          0.5,
+          1,
+          0.5
+        ]
+      },
+      "materials": [
+        {
+          "name": "default",
+          "base": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 36
+    },
+    {
+      "id": "kmz",
+      "title": "KMZ (the same Collada, zipped)",
+      "source": "cube-cm-zup.kmz",
+      "tool": "dae-convert@1.0.0",
+      "params": {
+        "from": "kmz",
+        "to": "glb"
+      },
+      "frame": "source: doc.kml naming models/cube.dae",
+      "status": "done",
+      "source_sha256": "46b45fe6509f694aa58e73973c5c2489beebab0cd958cb98c92f801ddf78a451",
+      "mesh_sha256": "03105f1d2f6cd94e5fb84ef174d5473fae3e62a36f7a9f325d90a6d70f112b79",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.5,
+          0,
+          -0.5
+        ],
+        "max": [
+          0.5,
+          1,
+          0.5
+        ]
+      },
+      "materials": [
+        {
+          "name": "default",
+          "base": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 36
+    },
+    {
+      "id": "3mf",
+      "title": "3MF cube, 20 mm, two base colours",
+      "source": "cube-20mm.3mf",
+      "tool": "3mf-convert@1.0.0",
+      "params": {
+        "from": "3mf",
+        "to": "glb"
+      },
+      "frame": "source: millimetres, Z up, #808080 and #FF0000",
+      "status": "done",
+      "source_sha256": "a8bef962aedb9a2b2687ae2e06a39e23d7aecb21573ae467385657be51bc40e3",
+      "mesh_sha256": "c357e059d485d5b86f117dee2fd60bf79e9a0116a58f1e17ec5a4790063e77f3",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          0,
+          0,
+          -0.019999999552965164
+        ],
+        "max": [
+          0.019999999552965164,
+          0.019999999552965164,
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "Grey",
+          "base": [
+            0.2159,
+            0.2159,
+            0.2159
+          ]
+        },
+        {
+          "name": "Red",
+          "base": [
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "dropped": [
+        "metadata Title"
+      ],
+      "vertices": 36
+    },
+    {
+      "id": "ldr",
+      "title": "LDraw box, parts library pinned",
+      "source": "box.ldr",
+      "tool": "ldraw-convert@1.0.0",
+      "params": {
+        "from": "ldr",
+        "to": "glb",
+        "parts": "3d51b5835245c047c0d37eca3588ee32d35701bfb79ece1879df95c7a3657d72"
+      },
+      "more": {
+        "library": [
+          "ldraw-library.zip"
+        ]
+      },
+      "frame": "source: x 0..50, y -20..0, z -10..10 LDU, -Y up",
+      "status": "done",
+      "source_sha256": "9e47ad55d4a04ebb11dccff3703c74161bbe42797717d7a3e3619d3ff48927e1",
+      "mesh_sha256": "20354c757ed70f6e8b1f22ac47584c54e45a4f261d7ab3fcbafd94a96e85730e",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          0,
+          0,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.019999999552965164,
+          0.00800000037997961,
+          0.004000000189989805
+        ]
+      },
+      "materials": [
+        {
+          "name": "Colour_16",
+          "base": [
+            0.2542,
+            0.2874,
+            0.2664
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 36
+    },
+    {
+      "id": "arm",
+      "title": "Collada robot arm with kinematics",
+      "source": "robot-arm.dae",
+      "tool": "dae-convert@1.0.0",
+      "params": {
+        "from": "dae",
+        "to": "glb"
+      },
+      "frame": "source: <library_kinematics_models>, joints",
+      "status": "done",
+      "source_sha256": "81ec797c360bbabddfb0b696a26ef7aec3ca2533270382c7e8b39cc1d87592b0",
+      "mesh_sha256": "cdd6d4f3cccf7d05193b0f7e0e7aeb79a559b1ac8214c7b3a35dca5e14ffd514",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.10000000149011612,
+          0,
+          -0.10000000149011612
+        ],
+        "max": [
+          0.10000000149011612,
+          0.5,
+          0.10000000149011612
+        ]
+      },
+      "materials": [
+        {
+          "name": "default",
+          "base": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        }
+      ],
+      "dropped": [
+        "kinematics_model arm-kinematics",
+        "kinematics_scene arm-kinematics-scene",
+        "joint shoulder-joint",
+        "joint elbow-joint"
+      ],
+      "vertices": 72
+    },
+    {
+      "id": "3ds",
+      "title": "3DS bracket",
+      "source": "bracket.3ds",
+      "tool": "3ds-convert@1.0.0",
+      "params": {
+        "from": "3ds",
+        "to": "glb"
+      },
+      "frame": "source: metres, Z up",
+      "status": "done",
+      "source_sha256": "6b3f3977b2f0034f8b54702e8b1117866f2639df6c3b0896a0b7cd00d32713fe",
+      "mesh_sha256": "c9114eff6a9daa09008f02738906901f5d945c8d2b463b5947c757d7ff0eddbf",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          0,
+          0,
+          -0.30000001192092896
+        ],
+        "max": [
+          0.5,
+          0.20000000298023224,
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "Paint",
+          "base": [
+            0.5776,
+            0.0212,
+            0.0212
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 36
+    },
+    {
+      "id": "amf",
+      "title": "AMF block",
+      "source": "block.amf",
+      "tool": "amf-convert@1.0.0",
+      "params": {
+        "from": "amf",
+        "to": "glb"
+      },
+      "frame": "source: millimetres, Z up",
+      "status": "done",
+      "source_sha256": "8e1337fdc2d97597b0d219ba47c5d2a6f56ebcf18fde0d5284b82d30ee57f260",
+      "mesh_sha256": "7912176ba82480b17ac6eb171a5e9905633d49245abbd09b569c68078b713bff",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          0,
+          0,
+          -0.019999999552965164
+        ],
+        "max": [
+          0.029999999329447746,
+          0.009999999776482582,
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "Blue",
+          "base": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 36
+    },
+    {
+      "id": "wrl",
+      "title": "VRML panel",
+      "source": "panel.wrl",
+      "tool": "wrl-convert@1.0.0",
+      "params": {
+        "from": "wrl",
+        "to": "glb"
+      },
+      "frame": "source: metres, Y up, a Transform",
+      "status": "done",
+      "source_sha256": "95c87c09581b5b5793c6d83bbeefe728beac989432c8b89af2282d6d42780d81",
+      "mesh_sha256": "d46a9a5de074475a5e1a86eb27fcff55d4d6715783bbc2948162917c6c9f94c2",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.20000000298023224,
+          0.4000000059604645,
+          0
+        ],
+        "max": [
+          0.20000000298023224,
+          0.6000000238418579,
+          0.05000000074505806
+        ]
+      },
+      "materials": [
+        {
+          "name": "material 0",
+          "base": [
+            0.0331,
+            0.3185,
+            0.0331
+          ]
+        }
+      ],
+      "dropped": [
+        "WorldInfo"
+      ],
+      "vertices": 36
+    },
+    {
+      "id": "md2",
+      "title": "MD2 box, Z up",
+      "source": "box.md2",
+      "tool": "md2-convert@1.0.0",
+      "params": {
+        "from": "md2",
+        "to": "glb"
+      },
+      "frame": "source: 1 × 0.6 × 0.4 m (x, y, z up), frame 0",
+      "status": "done",
+      "source_sha256": "ee09c21e2129b54ef907edd543e1e9a20a11d0a14c992b0612325d5cbfde8eb5",
+      "mesh_sha256": "481e4f9a7c4126da3de4c90af488b9e0b98ade79c4600105c5ec4015c947086f",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          0,
+          0,
+          -0.5999999642372131
+        ],
+        "max": [
+          1,
+          0.3999999761581421,
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "skin",
+          "base": [
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 36
+    },
+    {
+      "id": "lwo3",
+      "title": "LWO3 panel",
+      "source": "panel-lwo3.lwo",
+      "tool": "lwo-convert@1.1.0",
+      "params": {
+        "from": "lwo",
+        "to": "glb"
+      },
+      "frame": "source: LWO3 FORM, 4-byte sub-chunks",
+      "status": "done",
+      "source_sha256": "382d560909adf88663107ae6641d37e7f10fe497612e0b87d94640318a6516a3",
+      "mesh_sha256": "affd6a4d8ec14de028c1b3086bf83937a1e04e160e7c1b9e3c60557686fd0075",
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          0.5,
+          0.25,
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "Orange",
+          "base": [
+            0.8,
+            0.5,
+            0.1
+          ]
+        }
+      ],
+      "dropped": [],
+      "vertices": 4
+    }
+  ],
+  "failures": [
+    {
+      "id": "missing-part",
+      "source": "parts.ldr",
+      "status": "failed",
+      "reason": "ldraw-convert@1.0.0 failed: ldraw-convert@1.0.0's host answered POST /ldraw-convert with 500: can't read the file: it names the part 90002.dat, which neither the file nor the pinned parts library holds (sha256 b97842835c6315c5a5095612bcebd883930ce72f6fc58c60d88d69d28fa77f4f, 136 bytes); nothing was kept",
+      "mesh": null
+    },
+    {
+      "id": "missing-image",
+      "source": "brick-missing.kmz",
+      "status": "failed",
+      "reason": "dae-convert@1.0.0 failed: dae-convert@1.0.0's host answered POST /dae-convert with 500: can't read the file: it names the image ../images/brick.png, which the KMZ's zip doesn't hold (sha256 319c8587aee7cf3c5b00b701a6542a86f91eabf8572f0ee433b0dfec69711db4, 3318 bytes); nothing was kept",
+      "mesh": null
+    }
+  ],
+  "refused": [
+    {
+      "id": "dae",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "kmz",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "3mf",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "ldr",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "arm",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "3ds",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "amf",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "wrl",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "md2",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "lwo3",
+      "codes": [
+        "out_of_range"
+      ]
+    }
+  ]
+}

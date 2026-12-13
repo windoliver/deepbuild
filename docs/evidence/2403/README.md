@@ -10,9 +10,9 @@ clock, in `locale: en-US` and `locale: zh-Hans`.
 
 | State | en-US | zh-Hans |
 |---|---|---|
-| Needs you with a question card | [needs-you-card-en-US.png](needs-you-card-en-US.png) | [needs-you-card-zh-Hans.png](needs-you-card-zh-Hans.png) |
-| A session's page | [session-page-en-US.png](session-page-en-US.png) | [session-page-zh-Hans.png](session-page-zh-Hans.png) |
-| The empty state | [empty-state-en-US.png](empty-state-en-US.png) | [empty-state-zh-Hans.png](empty-state-zh-Hans.png) |
+| Needs you with a question card | [needs-you-card-en-US.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2403/needs-you-card-en-US.png?raw=true) | [needs-you-card-zh-Hans.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2403/needs-you-card-zh-Hans.png?raw=true) |
+| A session's page | [session-page-en-US.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2403/session-page-en-US.png?raw=true) | [session-page-zh-Hans.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2403/session-page-zh-Hans.png?raw=true) |
+| The empty state | [empty-state-en-US.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2403/empty-state-en-US.png?raw=true) | [empty-state-zh-Hans.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2403/empty-state-zh-Hans.png?raw=true) |
 
 SHA-256:
 

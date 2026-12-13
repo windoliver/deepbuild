@@ -131,7 +131,7 @@ impl Played {
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         look: deep_canvas_marks::look::Look,
     ) -> Result<Played, String> {
-        let tokens = deep_canvas_marks::modules::look_tokens(&look);
+        let tokens = deep_canvas_marks::modules::look_tokens(&look, "light");
         let form = deep_play::form::played(sealed, doc, track, read)
             .map_err(|i| refusal(format!("{}: {}", i.code, i.to_json())))?;
         let span = deep_canvas_media::doc::time(&form, form.pointer("/transport/span"))
@@ -321,6 +321,17 @@ impl Played {
     /// The played form the session holds.
     pub fn document(&self) -> &Value {
         &self.doc
+    }
+
+    pub fn shown(&self) -> std::borrow::Cow<'_, Value> {
+        use deep_canvas::document::variants;
+        if self.doc.get("variants").is_none() {
+            return std::borrow::Cow::Borrowed(&self.doc);
+        }
+        std::borrow::Cow::Owned(variants::applied(
+            &self.doc,
+            &variants::picks_at(&self.doc, self.t()),
+        ))
     }
 
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
@@ -1078,6 +1089,7 @@ mod tests {
     #[test]
     fn back_on_a_piece_that_declares_rewind_plays_on_as_the_current_branch() {
         let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let bytes: Vec<u8> = (0..COUNTER.len())
             .step_by(2)

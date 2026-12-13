@@ -9,12 +9,13 @@ use super::element::ElementId;
 use super::keys::{KeyContext, Keystroke};
 use super::window::{AnyWindowHandle, Window, WindowId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WindowRequest {
     Activate,
     Minimize,
     StartMove,
     TitlebarDoubleClick,
+    DisplayScale(f64),
 }
 
 pub struct KeystrokeEvent {
@@ -118,6 +119,10 @@ impl Window {
 
     pub fn titlebar_double_click(&self) {
         self.request(WindowRequest::TitlebarDoubleClick);
+    }
+
+    pub fn simulate_move_to_display_of_scale(&self, scale: f64) {
+        self.request(WindowRequest::DisplayScale(scale));
     }
 
     pub fn remove_window(&mut self) {

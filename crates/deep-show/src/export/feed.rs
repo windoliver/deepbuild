@@ -105,7 +105,9 @@ impl Part {
         ask["frames"] = json!(n);
         ask["first"] = json!(first);
         ask["out"] = json!(path);
-        ask["format"] = json!(if nv12 { "nv12" } else { "bgra" });
+        if ask.get("format").is_none() {
+            ask["format"] = json!(if nv12 { "nv12" } else { "bgra" });
+        }
         let size = [0, 1].map(|i| ask["size"][i].as_u64().unwrap_or(0) as u16);
         if !tool.send(&ask) {
             return Err(stalled(first));

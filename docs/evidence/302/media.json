@@ -1,0 +1,56 @@
+[
+  {
+    "name": "base-a-after-fine.png",
+    "bytes": 3363,
+    "sha256": "0823afde57ca5f08b73ef93ee1ed691eaa01648897334a3912f1eb25a2eb62a5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "base-a-before-coarse.png",
+    "bytes": 3363,
+    "sha256": "0823afde57ca5f08b73ef93ee1ed691eaa01648897334a3912f1eb25a2eb62a5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "base-b-after-radial.png",
+    "bytes": 7901,
+    "sha256": "b87adb8c7f674ae32224e3c95afce57903e2b50263f86f982a62082152069478",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "base-b-before-axis.png",
+    "bytes": 7901,
+    "sha256": "b87adb8c7f674ae32224e3c95afce57903e2b50263f86f982a62082152069478",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "sticks-main-vs-302.png",
+    "bytes": 45658,
+    "sha256": "bda7565bfdb064b91c754b6332d0073b1c9a1a5373379dbf1a5684300310a016",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-a-after-fine.png",
+    "bytes": 6665,
+    "sha256": "6c51c91d1416821056075db77c3f00b914533e4b7957fbdb964429cba1d8e2f7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-a-before-coarse.png",
+    "bytes": 3363,
+    "sha256": "0823afde57ca5f08b73ef93ee1ed691eaa01648897334a3912f1eb25a2eb62a5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-b-after-radial.png",
+    "bytes": 13470,
+    "sha256": "92b63835b93869c6bd2059499fb4f3aa53e8b4412250722118b57aca90e18be0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-b-before-axis.png",
+    "bytes": 7686,
+    "sha256": "c6093922b5c42eef40a6616bb9676345180f535bed336a2bc3f5328430722ca7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

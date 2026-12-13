@@ -415,7 +415,7 @@ pub fn pow(x: Iv, y: Iv) -> Iv {
                 r = r.hull(neg.powi(k as i32).widen(ULPS));
                 k += 1.0;
             }
-        } else if k0 <= k1 {
+        } else if k0 <= k1 && neg.lo < 0.0 {
             let m = pow(neg.abs(), y);
             r = r.hull(m).hull(m.neg());
         }
@@ -961,6 +961,12 @@ mod tests {
     fn sinc_near_zero_is_one_within_a_hair() {
         let r = sinc(Iv::new(-1e-9, 1e-9));
         assert!(r.lo >= 0.999_999_99 && r.hi <= 1.0, "{r:?}");
+    }
+
+    #[test]
+    fn pow_of_a_base_reaching_zero_from_below_over_many_whole_powers_bounds_them() {
+        let r = pow(Iv::new(-0.5, 0.0), Iv::new(-200.0, -100.0));
+        assert!(r.contains(ops::pow(-0.5, -101.0)) && r.contains(ops::pow(-0.5, -100.0)));
     }
 
     #[test]

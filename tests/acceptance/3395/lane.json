@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the drawn files draw on the Metal device through deep-gpu, ac1, ac3, ac4, ac6, ac7 and ac8 also build the pinned merge base's deep-gpu, ac4 runs #3257's suite, which builds its own pinned base, and ac7 times release builds of both", "timed": ["ac7-budget.test.ts"], "slow": ["ac4-near.test.ts"] }

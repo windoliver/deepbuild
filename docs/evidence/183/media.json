@@ -1,0 +1,50 @@
+[
+  {
+    "name": "pictures/ac01-level.png",
+    "bytes": 135658,
+    "sha256": "a4e4930d0679161e780f748c50aac7e619d024ca0f7166a80e55fda23b1d55e5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac01-walled.png",
+    "bytes": 141921,
+    "sha256": "f1a59883658328eefcad3915a5c2edd51017b21afe623e217ab3ca246a4817bc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac03-cut.png",
+    "bytes": 127055,
+    "sha256": "f375306a57a49559991dd0a23dfd4d9e64e4a5582d7174b2e1f1e7b581e34d95",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac03-paths.png",
+    "bytes": 110726,
+    "sha256": "cbc603a312055fca02fbfdd302fc8089921611dc3bf0940a49e55bb81d0507e6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac04-gap.png",
+    "bytes": 144163,
+    "sha256": "159a73ae22f9cd06dcbc1704683df3eee9ef7fe643c7efe99e72b8393a037d11",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac08-step599.png",
+    "bytes": 115120,
+    "sha256": "42e8af896e3096613fd845e1fb774aa91720bb1092fc60560b09e0b3e7d32153",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac08-step600.png",
+    "bytes": 152855,
+    "sha256": "e3772933c03766740af7a26dd45fc6248adcf72e6b32aeb352ce6e9f1d637398",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/ac13-classes.png",
+    "bytes": 181761,
+    "sha256": "4d7d78c44938300035e6287e2b8f872335a0491507d391c16ca799a82d22917b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

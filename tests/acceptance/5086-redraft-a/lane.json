@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream on this machine; the test starts two real hubs in temp homes under /tmp/dh5086a-* that each install asset-tools, qualifying its tools in the sandbox", "timed": [], "slow": ["ac1-kind-params.test.ts"] }

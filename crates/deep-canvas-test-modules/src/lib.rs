@@ -707,8 +707,10 @@ fn register_test_gpu(r: &mut Registrar) {
         &[],
         "",
     );
-    r.pass(TEST_GPU_DRAW, "geometry");
-    r.pass(TEST_BURN, "effects");
+    for (name, place) in [(TEST_GPU_DRAW, "geometry"), (TEST_BURN, "effects")] {
+        r.pass(name, place)
+            .pass_declares(Some(deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0)));
+    }
 }
 
 /// `test.gpu` (issue #379, tests/acceptance/379/README.md: The test canvas module): a texture
@@ -734,6 +736,7 @@ fn title_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "title_too_long",
         severity: "error",
         path: format!("items/{id}/params/text"),
@@ -787,6 +790,7 @@ fn named_check(doc: &Value, _input: &Value) -> Vec<(String, Raised)> {
             out.push((
                 id.clone(),
                 Raised {
+                    actual: None,
                     code: "test.checks.todo",
                     severity: "error",
                     path: format!("items/{id}/name"),
@@ -798,6 +802,7 @@ fn named_check(doc: &Value, _input: &Value) -> Vec<(String, Raised)> {
             out.push((
                 id.clone(),
                 Raised {
+                    actual: None,
                     code: "test.checks.shout",
                     severity: "warning",
                     path: format!("items/{id}/name"),

@@ -1,0 +1,41 @@
+The criterion-2 redraft run once at commit 6a6e7ea52 (base ec3024330e, "Merge pull request #5111 …", no
+implementation of #3979, with the first blind suite tests/acceptance/3979/ on top), on macOS 27.2 arm64 (rustc 1.99.1,
+Node 26.14.0, vitest 5.0.5), the checkout's path redacted to <checkout>. The run held a test grant and built deep-show
+cold in its own target folder (the 428 s below are mostly that build):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- \
+    npx vitest run --root tests/acceptance/3979-redraft-ac2 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run: 1 of 1 test fails, at an assertion, none in a harness and none BLOCKED or INCONCLUSIVE, for the expected reason:
+the handle probe (a ticker beside the gallery) is presented and gives the world's handle, then the gallery whose
+flooders import "physics.query_sync@1" "query" is refused at check, logic_refused naming item small, "the program
+imports the function physics.query_sync@1.query; a program imports nothing". The test doesn't reach deep_query's
+logic read, the trap or the arrays. None passes.
+
+The run's output:
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3979-redraft-ac2
+
+ ❯ ac2-trap-past-max.test.ts (1 test | 1 failed) 427612ms
+   ❯ #3979.80feba23 the (max_per_step + 1)-th physics.query_sync@1 call in a step traps services naming the service and the count, keeping the last good step (1)
+     × #3979.80feba23 items at max_per_step 3 and 1024 calling physics.query_sync@1 max_per_step times a step trap at step 20's (max_per_step + 1)-th call, naming physics.query_sync@1 and counts 4 and 1025, and the bake keeps step 19's arrays from step 20 on 10513ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-trap-past-max.test.ts > #3979.80feba23 the (max_per_step + 1)-th physics.query_sync@1 call in a step traps services naming the service and the count, keeping the last good step > #3979.80feba23 items at max_per_step 3 and 1024 calling physics.query_sync@1 max_per_step times a step trap at step 20's (max_per_step + 1)-th call, naming physics.query_sync@1 and counts 4 and 1025, and the bake keeps step 19's arrays from step 20 on
+AssertionError: the gallery with the flooders is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["small"],"path":"items/small/params","actual":{"ok":false,"code":"subset_refused","item":"small","refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic item","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../213/helpers.ts:405:91
+ ❯ bakedFlooders ac2-trap-past-max.test.ts:23:3
+ ❯ ac2-trap-past-max.test.ts:39:19
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:39:18
+   Duration  427.85s (tests 100%)
+
+exit 1

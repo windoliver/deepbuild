@@ -1,0 +1,13 @@
+[package]
+name = "deep-shading-job"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+deep-canvas = { path = "../deep-canvas" }
+deep-canvas-loop = { path = "../deep-canvas-loop" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

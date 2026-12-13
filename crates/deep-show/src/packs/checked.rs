@@ -30,6 +30,7 @@ pub struct Store {
 const FEATURES: &str = env!("DEEP_FEATURES");
 
 thread_local! {
+    // fixed: the planted name the start arguments give, set at start
     static STARTED: RefCell<String> = const { RefCell::new(String::new()) };
     static RAN: Cell<[u64; 5]> = const { Cell::new([0; 5]) };
 }

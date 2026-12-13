@@ -1,0 +1,147 @@
+{
+  "levels": [
+    {
+      "level": "pier",
+      "world": "390dedc122a31865d76ef2b9cbabd0abeec5dcf380d3349b61bb7232fb94a237",
+      "graph": "2904d16e38013481ed4830434b920363046863f11ed43cdb6ca2f3e6a9cc3c75",
+      "shapes": "8e6413eafdfde7760d969b47b1155c486a4f649ef6d37306a7a9868128c7a32b",
+      "linux_x64": {
+        "graph": "2904d16e38013481ed4830434b920363046863f11ed43cdb6ca2f3e6a9cc3c75",
+        "shapes": "8e6413eafdfde7760d969b47b1155c486a4f649ef6d37306a7a9868128c7a32b"
+      }
+    },
+    {
+      "level": "patch",
+      "world": "b7a87a341687246d857dc2a4fda4208adc1e579574cbb0cb188884848684d1ce",
+      "graph": "86da425bcd01b793f2be9e45dd87d32835bea5c5b3eee40559a1fb26d99c78aa",
+      "shapes": "6c27d46538f49075481385bea97d1ba7c6f2eca5fe26405de3fc7bd35cba6733",
+      "linux_x64": {
+        "graph": "86da425bcd01b793f2be9e45dd87d32835bea5c5b3eee40559a1fb26d99c78aa",
+        "shapes": "6c27d46538f49075481385bea97d1ba7c6f2eca5fe26405de3fc7bd35cba6733"
+      }
+    },
+    {
+      "level": "box",
+      "world": "c271ed17db77569ccb7309b55422b2e0193bd68f9d0b362790c13ff23f1ef534",
+      "graph": "90452a24d95a9de735125ac51570038921017626186947bb5c29c959fe93be44",
+      "shapes": "64291692f9e7d168c183e405775c5142780da12d1bc02f474443633cc3fc1d2b",
+      "linux_x64": {
+        "graph": "90452a24d95a9de735125ac51570038921017626186947bb5c29c959fe93be44",
+        "shapes": "64291692f9e7d168c183e405775c5142780da12d1bc02f474443633cc3fc1d2b"
+      }
+    },
+    {
+      "level": "kinds",
+      "world": "b8c39651aa9517148ad112cc46fd3c55be57a1bbf18d7f19e0309ea3a74c2176",
+      "graph": "7948615161c026217902e72d30a7e7be912201199f31f672e33d1170ca6c3428",
+      "shapes": "39a603ef94560b39fae355f403b6a51568c05195161acfb1f43e4e2963518f3e",
+      "linux_x64": {
+        "graph": "7948615161c026217902e72d30a7e7be912201199f31f672e33d1170ca6c3428",
+        "shapes": "39a603ef94560b39fae355f403b6a51568c05195161acfb1f43e4e2963518f3e"
+      }
+    }
+  ],
+  "pier_tags": 240,
+  "pier_nodes": 960,
+  "plants": {
+    "near_drop_any_distance": [
+      {
+        "node": 554,
+        "floor": 0,
+        "x": 10.625,
+        "z": 4.125,
+        "tags": 1
+      }
+    ],
+    "near_drop_ignores_floor_below": [
+      {
+        "node": 554,
+        "floor": 0,
+        "x": 10.625,
+        "z": 4.125,
+        "tags": 1
+      }
+    ],
+    "inside_plan_only": [
+      {
+        "node": 921,
+        "floor": 2,
+        "x": 6.625,
+        "z": 4.125,
+        "tags": 1
+      }
+    ]
+  },
+  "level": {
+    "asset": "64291692f9e7d168c183e405775c5142780da12d1bc02f474443633cc3fc1d2b",
+    "copy": "c1f4204ead099966eb7ae8d6ed3709be2269bad919e2b43faeee2d8780a0b36a",
+    "names": {
+      "ok": true,
+      "kind": "nav.reach",
+      "verdict": "PASS",
+      "failures": [],
+      "inconclusive": [],
+      "result": {
+        "pairs": [
+          {
+            "start": [
+              1.125,
+              0,
+              1.125
+            ],
+            "goal": [
+              10.875,
+              0,
+              10.875
+            ],
+            "reachable": true,
+            "nearest": 1725
+          }
+        ]
+      }
+    },
+    "copied": {
+      "ok": true,
+      "kind": "nav.reach",
+      "verdict": "FAIL",
+      "failures": [
+        {
+          "code": "nav.level",
+          "logic": "level_bot",
+          "asset": "64291692f9e7d168c183e405775c5142780da12d1bc02f474443633cc3fc1d2b",
+          "names": [
+            "c1f4204ead099966eb7ae8d6ed3709be2269bad919e2b43faeee2d8780a0b36a"
+          ],
+          "what": "the logic item level_bot names [c1f4204ead099966eb7ae8d6ed3709be2269bad919e2b43faeee2d8780a0b36a] among its assets, not the level asset 64291692f9e7d168c183e405775c5142780da12d1bc02f474443633cc3fc1d2b, so the level its logic collides against isn't the world nav.reach reads"
+        }
+      ],
+      "inconclusive": [],
+      "result": {
+        "pairs": [
+          {
+            "start": [
+              1.125,
+              0,
+              1.125
+            ],
+            "goal": [
+              10.875,
+              0,
+              10.875
+            ],
+            "reachable": true,
+            "nearest": 1725
+          }
+        ]
+      }
+    },
+    "stale": {
+      "ok": false,
+      "code": "nav.stale",
+      "path": "level.asset",
+      "asset_source": "ab12d4a8e9de6de337376a6c65be5622e2cc71c27d44c76dfc882a8c7091f3de",
+      "source": "0b439ea7175edbe0c3e4529973bc9f3c6bca881c1ed4c7c44595525260c7b85b",
+      "what": "the level asset is stale: its source is ab12d4a8e9de6de337376a6c65be5622e2cc71c27d44c76dfc882a8c7091f3de, and the world's static shapes hash to 0b439ea7175edbe0c3e4529973bc9f3c6bca881c1ed4c7c44595525260c7b85b now; bake it again"
+    }
+  }
+}

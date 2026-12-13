@@ -1,0 +1,32 @@
+[
+  {
+    "name": "export-1920x1080.png",
+    "bytes": 12549,
+    "sha256": "34b47c65688b5c535faf2f1945292ff4f91302d2eeae27c8dbb0763b3fc92919",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pointer-press.png",
+    "bytes": 34574,
+    "sha256": "2c4167e1ccee0a91dea62ca315e801b014d410fbed6e99880bbe60344f06d66f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pointer-slider.png",
+    "bytes": 32822,
+    "sha256": "270509097d55a00d6fea629a3b1f81689327bed68c2de72f081fd18728e7c1ba",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pointer-toggle.png",
+    "bytes": 34625,
+    "sha256": "414fb501bdf813794f8ef1211b829711e9d4824312ee97f74449b7e4c0cba25f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "tour-pointer.apng",
+    "bytes": 787774,
+    "sha256": "9ea25ad38e04dbf4010b83d1faa4475fd5ecc0fe9e252c5213b975526015e1c8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

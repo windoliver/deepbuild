@@ -110,7 +110,6 @@ fn written(params: &Map<String, Value>, name: &str) -> Result<Vec<Element>, Vec<
 
 /// #2288: the elements instancer `name` of `scene` scatters (`from: distribute(…)`), in element-ID
 /// order, as the scene module lays them out at t = 0.
-#[cfg(not(target_arch = "wasm32"))]
 fn scattered(scene: &Value, name: &str) -> Result<Vec<Element>, Vec<Refusal>> {
     let rows = deep_canvas_scene3d::scene::elements_at(scene, 0, name, None).map_err(|r| {
         let what = format!("{name}'s scatter is refused: {} at {}", r.code, r.path);
@@ -124,20 +123,6 @@ fn scattered(scene: &Value, name: &str) -> Result<Vec<Element>, Vec<Refusal>> {
         (u64::from(r.id), r.pos.to_vec(), rot, vec![r.scale; 3])
     };
     Ok(rows.iter().flatten().map(element).collect())
-}
-
-/// The wasm32 build doesn't link the scene module's scatter (source.rs), so a scattered
-/// instancer's elements are refused, naming the issue that brings the scene module to it.
-#[cfg(target_arch = "wasm32")]
-fn scattered(_: &Value, name: &str) -> Result<Vec<Element>, Vec<Refusal>> {
-    let what = format!("{name} is scattered, and the wasm32 runner doesn't link the scene module that lays out its elements; #2466 brings it");
-    let path = format!("items/{name}/params/from");
-    Err(vec![refusal(
-        "physics.unsupported",
-        path,
-        &json!(name),
-        what,
-    )])
 }
 
 /// `doc`, a world document, with each body bound to `scene`'s items expanded: an `item:` body

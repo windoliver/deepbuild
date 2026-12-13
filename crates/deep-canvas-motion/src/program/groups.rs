@@ -1311,10 +1311,16 @@ impl Program {
                 out
             }
         };
+        if self.options.planted == Planted::ConstraintBuildsVectorPerFrame {
+            std::hint::black_box(vec![k]);
+        }
         let w = spec.influence;
-        let (_, writes) = self.constraint_slots(k);
-        let after = [solved.pos, solved.rot, solved.scale].concat();
-        for s in writes
+        let mut after = [0.0; TRANSFORM];
+        after[..3].copy_from_slice(&solved.pos);
+        after[3..6].copy_from_slice(&solved.rot);
+        after[6..].copy_from_slice(&solved.scale);
+        for s in c
+            .writes
             .iter()
             .filter(|s| (own_at..own_at + TRANSFORM).contains(s))
         {

@@ -7,8 +7,8 @@ use deep_shell::ui::platform::{current_headless_renderer, current_platform};
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::test::TestWindowExt as _;
 use deep_shell::ui::{
-    black, div, px, size, white, AnyView, AnyWindowHandle, Context, Entity, HeadlessAppContext,
-    Style, TestAppContext, TestDispatcher, TestSupportExt as _, Window,
+    black, div, point, px, size, white, AnyView, AnyWindowHandle, Context, Entity,
+    HeadlessAppContext, Style, TestAppContext, TestDispatcher, TestSupportExt as _, Window,
 };
 
 struct Word;
@@ -189,4 +189,48 @@ fn take_notified_and_view_of_report_the_notified_view_and_where_it_rendered() {
         view_of(b.entity_id()),
         Some((std::any::type_name::<Leaf>(), Some(root.entity_id())))
     );
+}
+
+struct Inner {
+    leaf: Entity<Leaf>,
+}
+
+impl Render for Inner {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            div()
+                .w(px(100.))
+                .h(px(40.))
+                .child(AnyView::from(self.leaf.clone()).cached(Style::default().size_full())),
+        )
+    }
+}
+
+struct Banded {
+    inner: Entity<Inner>,
+}
+
+impl Render for Banded {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .pt(px(30.))
+            .pl(px(20.))
+            .child(AnyView::from(self.inner.clone()).cached(Style::default().size_full()))
+    }
+}
+
+#[test]
+fn a_cached_view_inside_a_cached_view_draws_where_it_is_laid_out() {
+    let mut cx = TestAppContext::build(TestDispatcher::new(0), None);
+    let window = cx.add_window(move |_, cx| {
+        let leaf = cx.new(|_| Leaf { name: "a" });
+        let inner = cx.new(|_| Inner { leaf });
+        Banded { inner }
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("a").bounds().origin, point(px(20.), px(30.)));
+    })
+    .unwrap();
 }

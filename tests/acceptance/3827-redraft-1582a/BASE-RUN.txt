@@ -1,0 +1,15 @@
+3827-redraft-1582a at base f982cff48a: PASS, 5 of 5 cases in idle.test.ts. The cases are C1 x2, C5's footprint fall and its budgets.json row, and C4 C6 over an hour, on the 14 packages with the four channels from ../65-redraft-1582a/fixtures/channels. Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/3827-redraft-1582a
+
+---- run-3827.log ----
+started 2026-12-10T00:28:17Z
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/3827-redraft-1582a
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  16:55:16
+   Duration  27.12s (tests 95%, transform 4%, import 1%)
+
+exit=0 ended 2026-12-10T00:55:43Z load: { 19.17 16.85 13.78 } cores: 18
+

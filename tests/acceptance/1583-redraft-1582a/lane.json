@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: channel.test.ts starts a hub, which won't start without target/debug/deep-hook, and installs the paseo channel in the platform sandbox" }

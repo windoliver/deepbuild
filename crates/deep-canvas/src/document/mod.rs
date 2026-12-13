@@ -133,6 +133,9 @@ pub const ENVELOPE_KEYS: &[&str] = &[
     "sources",
     // #1217: the tools the document offers its viewer (Selection: `viewer_tools.measure`).
     "viewer_tools",
+    "shapes",
+    "depicts",
+    "disclosure",
 ];
 
 /// An item's keys (Item and kind), in this slice.
@@ -187,6 +190,7 @@ pub const ITEM_KEYS: &[&str] = &[
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
     "anchors",
+    "certainty",
 ];
 
 /// Whether `<group>/<name>` is one of an item's own channels: a field of its `adjust`, or its

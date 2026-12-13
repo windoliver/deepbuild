@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-ask-wait.test.mjs starts a real hub (deep hub run), runs deep setup against it, and runs deep-hook from target/ for every hook and as each session's deep mcp; it binds the OTLP port and holds three deep_asks for up to 40 s", "slow": ["ac2-ask-wait.test.mjs"] }

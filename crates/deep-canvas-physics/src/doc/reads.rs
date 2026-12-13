@@ -39,10 +39,11 @@ pub enum Read {
     Expr,
     ContactForce,
     ContactFriction,
+    Yaw,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 21] = [
+pub const READS: [(&str, Read, bool); 23] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -64,6 +65,8 @@ pub const READS: [(&str, Read, bool); 21] = [
     ("contact_friction", Read::ContactFriction, false),
     ("angular_velocity", Read::AngularVelocity, false),
     ("joint_velocity", Read::JointVelocity, true),
+    ("pos", Read::Position, false),
+    ("yaw", Read::Yaw, false),
 ];
 
 impl Read {
@@ -170,6 +173,7 @@ impl Output {
                 Read::Expr
                     | Read::Speed
                     | Read::Mass
+                    | Read::Yaw
                     | Read::Angle
                     | Read::Energy
                     | Read::ContactForce

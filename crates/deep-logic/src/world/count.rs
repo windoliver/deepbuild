@@ -16,6 +16,9 @@ pub(super) fn fill(last: Option<&Given>, read: &Read, bytes: &mut [u8]) {
         (Some(Given::Number(n)), Read::Count) => {
             bytes[..4].copy_from_slice(&(*n as i32).to_le_bytes());
         }
+        (Some(Given::Number(n)), Read::Number) => {
+            bytes[..8].copy_from_slice(&n.to_le_bytes());
+        }
         (Some(Given::Number(n)), Read::World) => {
             bytes[..4].copy_from_slice(&i32::from(*n != 0.0).to_le_bytes());
         }

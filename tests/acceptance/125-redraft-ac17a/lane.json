@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac17-budgets.test.ts starts a hub that runs the sandboxed deepbuild/meshgen plug-in against a loopback provider and times five mesh runs after a warm-up for each of two limits, judged on each run's idle cores", "timed": ["ac17-budgets.test.ts"] }

@@ -152,6 +152,7 @@ export function writePlaced(json, items, primitives, groups) {
         }
         attributes[name] = add(raw, meta, 34962, stride === a.size ? undefined : stride);
       }
+      if (!primitives[q].attributes.TEXCOORD_0) attributes.TEXCOORD_0 = add(Buffer.alloc(8 * count), { componentType: 5126, count, type: 'VEC2' }, 34962);
       attributes.TEXCOORD_1 = add(floats(g.uv1.flat()), { componentType: 5126, count, type: 'VEC2' }, 34962);
       attributes._SOURCE = add(floats(g.source), { componentType: 5126, count, type: 'SCALAR' }, 34962);
       const indices = add(Buffer.from(Uint32Array.from(g.faces.flat()).buffer), { componentType: 5125, count: g.faces.length * 3, type: 'SCALAR' }, 34963);

@@ -85,6 +85,8 @@ impl Player {
             ),
             end_spec: LimiterSpec::default(),
             own: Ring::new(RING_BUDGET, planted.ring_drops_oldest),
+            trusted: 0,
+            loudest: std::sync::OnceLock::new(),
             edges,
             mix,
             units,
@@ -224,6 +226,8 @@ impl Player {
                     .map(|(_, l)| l.ring.at_or_before(target * BLOCK).map(|(slot, _)| slot)),
             )
             .collect();
+        let rate = self.mix.rate;
+        let quick = self.quiet_start(sample);
         let second = best.and_then(|b| b.into_iter().min()).filter(|s| {
             self.own.get(*s).is_some()
                 && self
@@ -232,10 +236,11 @@ impl Player {
                     .zip(&self.units)
                     .all(|(r, u)| s % u.2 == 0 && r.get(s / u.2).is_some())
                 && self.synths.iter().all(|(_, l)| l.ring.get(*s).is_some())
+                && quick.is_none_or(|(from, _)| (s * rate).div_euclid(BLOCK) >= from)
         });
-        let rate = self.mix.rate;
         let from_block = match second {
             Some(s) => {
+                self.trusted = 0;
                 for ((_, _, every, unit), ring) in self.units.iter_mut().zip(&self.rings) {
                     if let Some(st) = ring.get(s / *every) {
                         unit.set(st, &self.planted);
@@ -271,7 +276,8 @@ impl Player {
                         live.reset(sp, rate);
                     }
                 }
-                0
+                self.trusted = quick.map_or(0, |(_, filled)| filled);
+                quick.map_or(0, |(from, _)| from)
             }
         };
         self.block = from_block;
@@ -395,7 +401,7 @@ impl Player {
                     ring.put(s / every, k * BLOCK, st, bytes);
                 }
             }
-            if self.own.wants(s) {
+            if self.own.wants(s) && k >= self.trusted {
                 let st = Own {
                     lines: self.lines.clone(),
                     end: self.end.state.clone(),

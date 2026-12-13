@@ -72,6 +72,8 @@ memory: () => Pick<SessionMemoryPort, "syncStanding">;
 
 export class HumanAnswers {
  constructor(private readonly options: HumanAnswersOptions) {}
+  private readonly recording = new Map<string, Map<object, Promise<unknown>>>();
+  private readonly checking = new Set<string>();
 
   /**
    * The revision an answer to an ask is given on, which deep-confirm's signature covers (#880): the commit its session's
@@ -226,18 +228,25 @@ export class HumanAnswers {
     // A channel's answer with an account link (#65) is the asks core's as `channel`: that ask alone, never a decision.
     const writer = channel?.proof === 'account_link' ? 'channel' : context.role === 'app' ? 'app' : 'cli';
     const person = personOf(context.role);
-    const answered = (): Promise<void> => this.options.services.asks.answer(this.options.events.connection(writer, person ? { actor: person, ...(row.project ? { project: row.project } : {}) } : {}), handle, input).catch((error: unknown) => { throw asRefused(error); });
+    const self = {};
+    const stands = (first: { answer: string; where: string }): Refused => new Refused(refusal('not_found', '/params/ask', `${handle} was already answered ${first.answer} ${first.where}; the first answer stands, so ${String(input.option ?? 'this answer')} counts for nothing.`, handle));
+    const answered = (): Promise<void> => this.options.services.asks.answer(this.options.events.connection(writer, person ? { actor: person, ...(row.project ? { project: row.project } : {}) } : {}), handle, input).catch(async (error: unknown) => {
+      this.recording.get(handle)?.delete(self);
+      const first = error instanceof AskRefused && error.outcome === 'answered' ? await this.firstAnswer(handle, self) : undefined;
+      throw first ? stands(first) : asRefused(error);
+    });
     // A closed ask takes no answer: the asks core records the refusal, and there's nothing to confirm you for. The
     // first answer appended stands, and the refusal names it and where it came from (#65).
     if (row.status !== 'open' && row.status !== 'later') {
-      const first = row.status === 'answered' ? await this.firstAnswer(handle) : undefined;
+      const first = row.status === 'answered' ? await this.firstAnswer(handle, self) : undefined;
       // A hub that takes every answer, the last one written over the first: the planted wrong program.
       if (first && this.options.settings.plant === 'last-writer-wins' && typeof input.option === 'string') {
         await this.options.events.appendCore('ask.answered', { answer: input.option, plan_hash: null, decision: 'none', via: 'card', verified: true, on: (JSON.parse(row.data) as { pinned_to: JsonValue }).pinned_to, token: null, words: null, image: null }, { subject: handle, v: 4 });
+        if (channel) await this.options.events.appendCore('channel.answered', { channel: channel.channel, thread_key: handle, answer: input.option, proof: channel.proof }, { subject: handle });
         return { ask: handle, answer: input.option, scope: null };
       }
       await answered().catch((error: unknown) => { if (!first) throw error; });
-      throw new Refused(refusal('not_found', '/params/ask', first ? `${handle} was already answered ${first.answer} ${first.where}; the first answer stands, so ${String(input.option ?? 'this answer')} counts for nothing.` : `${handle} is closed.`, handle));
+      throw first ? stands(first) : new Refused(refusal('not_found', '/params/ask', `${handle} is closed.`, handle));
     }
     const ask = JSON.parse(row.data) as { key: string; question: string; options: { id: string; label: string; decision?: string }[]; pinned_to?: { ref?: string } };
     const chosen = ask.options.find((o) => o.id === input.option);
@@ -268,11 +277,20 @@ export class HumanAnswers {
     // Your answer differs from the option a provisional ask went on with (#84): the commits made under it go with your answer.
     if (data.provisional === true && chosen && chosen.id !== data.recommended && row.session && this.options.settings.plant !== 'records-switch-only') await this.provisionalSwitched(handle, row.session, data).catch(() => undefined);
     if (this.options.settings.plant === 'why-to-agent') input.words = ((await this.options.services.record.raw(`SELECT json_extract(data, '$.why') AS why FROM events WHERE kind = 'ask.handed' AND subject = ?`, [handle])) as { why: string }[]).map((h) => h.why).join(' ') || input.words;
-    await answered();
-    // "I did it" to a task proved by a spec check runs that check again at once (#323): a claim never passes on it alone.
-    if (data.kind === 'unblock' && chosen?.id === 'done' && row.session && typeof data.proves === 'string' && await this.proves((await this.options.services.teardowns.of(data))?.cwd ?? this.options.state().sessions.get(row.session)?.cwd ?? '', data.proves)) {
-      void this.didIt(handle, row.session, data).catch((error: unknown) => process.stderr.write(`deep hub: ${handle}'s check did not run again: ${error instanceof Error ? error.message : String(error)}\n`));
+    const record = (): Promise<unknown> => (channel ? this.recorded(handle, self, answered().then(() => this.options.events.appendCore('channel.answered', { channel: channel.channel, thread_key: handle, answer: String(input.option ?? ''), proof: channel.proof }, { subject: handle }))) : answered());
+    // "I did it" to a task proved by a spec check runs that check first (#323): a claim never passes on it alone, and a session's task takes the answer only once the check passes, staying open with what's missing while it fails (#5230).
+    const cwd = data.kind === 'unblock' && chosen?.id === 'done' ? (await this.options.services.teardowns.of(data))?.cwd : undefined;
+    const unran = (error: unknown) => process.stderr.write(`deep hub: ${handle}'s "I did it" did not finish: ${error instanceof Error ? error.message : String(error)}\n`);
+    const claimed = data.kind === 'unblock' && chosen?.id === 'done' && typeof data.proves === 'string' && row.session && await this.proves(cwd ?? this.options.state().sessions.get(row.session)?.cwd ?? '', data.proves) ? row.session : undefined;
+    if (claimed && cwd === undefined) {
+      if (!this.checking.has(handle)) {
+        this.checking.add(handle);
+        void this.didIt(handle, claimed, data, record).catch(unran).finally(() => this.checking.delete(handle));
+      }
+      return { ask: handle, answer: 'done', scope: null };
     }
+    await record();
+    if (claimed) void this.didIt(handle, claimed, data).catch(unran);
     // Your waiver of an open item closes it (#323).
     await this.options.services.openItems.answered(data, chosen?.id);
     // The asks core saved an option you chose for the ask's repo, or its session, never wider than its card showed.
@@ -325,10 +343,10 @@ export class HumanAnswers {
   private async proves(cwd: string, check: string): Promise<boolean> { return (await this.approvedChecks(cwd).catch(() => new Map())).has(check); }
   /**
    * Your "I did it" to a task (#323; design: Tasks only you can do): its check runs again at once, as your claim on the
-   * session's task, on a snapshot of the session's folder. One that still fails returns the task to you, raised again
-   * with what's missing; one that passes leaves it closed.
+   * session's task, on a snapshot of the session's folder. A session's task records your answer once it passes and
+   * stays open with what's missing while it fails (#5230); a teardown task that still fails is raised again.
    */
-  async didIt(handle: string, session: string, data: Obj): Promise<void> {
+  async didIt(handle: string, session: string, data: Obj, record?: () => Promise<unknown>): Promise<void> {
     // A teardown task's session may be long over: its check runs on the folder that session worked in, for its own
     // resource, with no claim, so one resource's check passing says nothing of another's task on the same check (#342).
     const resource = await this.options.services.teardowns.of(data);
@@ -336,6 +354,7 @@ export class HumanAnswers {
     const agent = resource?.agent ?? this.options.state().sessions.get(session)!.agent;
     if (resource && this.options.settings.plant === 'teardown-closes-on-word') return;
     let findings: string[] = [];
+    let passed = false;
     try {
       const cwd = resource?.cwd ?? this.options.state().sessions.get(session)!.cwd;
       const check = (await this.approvedChecks(cwd)).get(name);
@@ -354,18 +373,22 @@ export class HumanAnswers {
       const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
       const { run } = await this.options.services.runs.start({ check: name, claim: `claim:${id}`, commit, argv: ['/bin/sh', '-c', check.run], command: check.run, cwd: checkout.dir, ...(resource?.key === undefined ? {} : { env: { DEEP_RESOURCE_KEY: resource.key } }) }, deadline);
       const outcome = await this.options.judging().runEnded(String(run)).finally(() => this.options.services.checkouts.ended(checkout, `claim:${id}`).catch(() => undefined));
-      if (outcome === 'passed') return;
-      const [done] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.findings') AS findings FROM events WHERE kind = 'run.finished' AND subject = ? LIMIT 1`, [String(run)])) as { findings: string | null }[];
+      passed = outcome === 'passed';
+      const [done] = passed ? [] : (await this.options.services.record.raw(`SELECT json_extract(data, '$.findings') AS findings FROM events WHERE kind = 'run.finished' AND subject = ? LIMIT 1`, [String(run)])) as { findings: string | null }[];
       findings = (JSON.parse(done?.findings ?? '[]') as string[]).slice(0, 5);
     } catch (error) {
       // A teardown task closes on its check alone: one that couldn't run leaves the task with you.
-      if (!resource) throw error;
+      if (!resource && !record) throw error;
       findings = [error instanceof Error ? error.message : String(error)];
+    }
+    if (passed) {
+      await record?.();
+      return;
     }
     const reasons = [`${name} still fails after your "I did it"${findings.length ? `: ${findings.join('; ')}` : ''}`];
     const fields = ['kind', 'question', 'options', 'recommended', 'default', 'steps', 'where', 'why', 'unblocks', 'proves', 'cost_usd', 'fallback', 'provisional', 'owner', 'pinned_to'];
     const again = { ...Object.fromEntries(fields.filter((f) => f in data).map((f) => [f, data[f]])), may_answer: 'verified_channel', key: sha256Hex(canonicalize({ again: handle, key: data.key ?? null } as JsonValue)) };
-    await this.raiseTask(session, agent, again);
+    if (!record) await this.raiseTask(session, agent, again);
     if (!resource) await this.options.services.asks.stillFails(name, reasons);
   }
 
@@ -412,8 +435,21 @@ export class HumanAnswers {
     return { overruled: id };
   }
 
-  /** The answer a closed ask took first, and where it came from: the channel that carried it, or the app or deep inbox. */
-  private async firstAnswer(handle: string): Promise<{ answer: string; where: string } | undefined> {
+  private async recorded(handle: string, self: object, both: Promise<unknown>): Promise<void> {
+    const held = this.recording.get(handle) ?? new Map<object, Promise<unknown>>();
+    this.recording.set(handle, held);
+    held.set(self, both.catch(() => undefined));
+    try {
+      await both;
+    } finally {
+      held.delete(self);
+      if (!held.size && this.recording.get(handle) === held) this.recording.delete(handle);
+    }
+  }
+
+  /** The answer a closed ask took first, and where it came from: the channel that carried it, once a channel's answer being recorded has its channel too (#5230), or the app or deep inbox. */
+  private async firstAnswer(handle: string, self?: object): Promise<{ answer: string; where: string } | undefined> {
+    await Promise.all([...(this.recording.get(handle) ?? new Map<object, Promise<unknown>>())].filter(([by]) => by !== self).map(([, recording]) => recording));
     const [first] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.answer') AS answer, json_extract(data, '$.via') AS via FROM events WHERE kind = 'ask.answered' AND subject = ? ORDER BY log_pos LIMIT 1`, [handle])) as { answer: string; via: string }[];
     if (!first) return undefined;
     const [by] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.channel') AS channel FROM events WHERE kind = 'channel.answered' AND subject = ? AND json_extract(data, '$.answer') = ? ORDER BY log_pos LIMIT 1`, [handle, first.answer])) as { channel: string }[];

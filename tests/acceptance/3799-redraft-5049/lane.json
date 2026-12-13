@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the cargo test target acceptance_3799_redraft_pixels builds deep-effects-render and runs every fx@1 operator on the CPU reference, so it runs alone rather than beside another cargo build" }

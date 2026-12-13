@@ -1,0 +1,241 @@
+Base commit: 3d03a6d8da96bfebd5f6789b6b22226960da428b ("Merge pull request #5397 …")
+Command, once, from the checkout's root (exit status 1):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/459-redraft-names --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Run in this job's worktree at the base, holding only these test files (untracked), with node_modules installed (npm ci)
+and no cargo build: every test stops before the step that builds deep-show. The checkout's path is written <checkout>;
+nothing else in the output is changed.
+All 13 tests fail, each on an assertion in helpers.ts's `shippedFixture`, none passing, none BLOCKED, none on a crash in
+the test's own code: `node scripts/parity-suite.mjs list` runs at the base and prints the shipped suite, which lists no
+fixture of #459.
+- formulas (AC4, both tests): the shipped suite lists no parity/formula/exposure.formula.
+- lights (AC13, both tests): no parity/oracle/light-point-sun.scene. (AC14, both): no parity/oracle/light-spot.scene.
+  (AC15, both): no parity/oracle/light-rect.scene.
+- qualification (AC16, both tests) and reference (AC7, both tests): no parity/oracle/light-point-sun.scene.
+- twins (AC5): no parity/oracle/white-room.scene.
+Date: 2026-12-11 (UTC)  Node v26.14.0  vitest 5.0.5  darwin-arm64
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/459-redraft-names
+
+ ❯ lights.test.ts (6 tests | 6 failed) 581ms
+   ❯ AC13 #459.d3e9d2f0 a point light of 4π lm reads 1 lx at 1 m and 0.25 lx at 2 m, a 100 lx sun 100 lx at both (2)
+     × AC13 #459.d3e9d2f0 against a matching stub the shipped point-and-sun fixture reads 1, 0.25, 100 and 100 lx on both sides, each within 1%, and passes 104ms
+     × AC13 #459.d3e9d2f0 a stub with inverse-distance falloff reads 0.5 lx at 2 m and fails, naming the light and the distance 95ms
+   ❯ AC14 #459.39a66bf6 a 12.566 lm spot with a 30° cone reads 1 lx at 1 m and 0.25 lx at 2 m (2)
+     × AC14 #459.39a66bf6 against a stub that counts cone flux the shipped spot fixture reads 1 and 0.25 lx on its axis on both sides, each within 1%, and passes 98ms
+     × AC14 #459.39a66bf6 a stub translation that hands a cone-flux tool 12.566 lm reads 14.93 lx at 1 m and fails, naming the light and the convention 95ms
+   ❯ AC15 #459.0d5d1595 an 800 lm rect light reads 235.1 lx at 0.5 × 0.5 m and 191.6 lx at 1 × 1 m (2)
+     × AC15 #459.0d5d1595 against a stub that keeps the emitter's power the shipped rect fixture reads 235.1 and 191.6 lx 1 m under its centre on both sides, each within 2%, and passes 94ms
+     × AC15 #459.0d5d1595 a stub translation that keeps the emitter's radiance as it grows reads 766.3 lx at 1 × 1 m and fails, naming the light and the convention 95ms
+ ❯ formulas.test.ts (2 tests | 2 failed) 187ms
+   ❯ AC4 #459.0b42435a each reference formula matches our implementation within the tolerance its file states, and only your decision loosens it (2)
+     × AC4 #459.0b42435a in the quick lane with no outside tool installed, each formula matches ours on 1,000 seeded inputs within its file's tolerance, pinned at its first run, and its shifted twin fails 94ms
+     × AC4 #459.0b42435a a planted run that widens each formula's tolerance tenfold is INVALID tolerance_widened, naming the formula and both tolerances, unless the suite's decisions name that formula and tolerance 92ms
+ ❯ qualification.test.ts (2 tests | 2 failed) 198ms
+   ❯ AC16 #459.3ee74a7a a runner's comparisons count only once it has reproduced the three light fixtures (2)
+     × AC16 #459.3ee74a7a a stub that fails the spot fixture and matches ours on the white room has that comparison reported as a reading naming the spot fixture, the report keeps it open, and the same stub with all three light fixtures reproduced compares as before 97ms
+     × AC16 #459.3ee74a7a a planted lane that scores the white room without the light fixtures passes it, and this test's check fails it, naming the white room 100ms
+ ❯ reference.test.ts (2 tests | 2 failed) 190ms
+   ❯ AC7 #459.c07210fc a CPU reference counts as an oracle only once it reproduces a stated fixture and its own twin fails (2)
+     × AC7 #459.c07210fc a CPU reference that reproduces the point-and-sun fixture, whose twins fail, counts: its white-room comparisons compare and pass 95ms
+     × AC7 #459.c07210fc a planted reference that copies our output matches every comparison and is reported as a reading naming the fixture it hasn't reproduced, never PASS 94ms
+ ❯ twins.test.ts (1 test | 1 failed) 94ms
+   ❯ AC5 #459.fe53bb18 each of the seven oracle-lane fixtures has a planted twin that fails (1)
+     × AC5 #459.fe53bb18 the shipped suite lists the seven by name, each over its own document with a planted twin, and against a stub that matches ours each one's own run passes while every twin fails 94ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  formulas.test.ts > AC4 #459.0b42435a each reference formula matches our implementation within the tolerance its file states, and only your decision loosens it > AC4 #459.0b42435a in the quick lane with no outside tool installed, each formula matches ours on 1,000 seeded inputs within its file's tolerance, pinned at its first run, and its shifted twin fails
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/formula/exposure.formula: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ formulas.test.ts:26:21
+ ❯ shippedFormulas formulas.test.ts:25:19
+ ❯ formulas.test.ts:54:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  formulas.test.ts > AC4 #459.0b42435a each reference formula matches our implementation within the tolerance its file states, and only your decision loosens it > AC4 #459.0b42435a a planted run that widens each formula's tolerance tenfold is INVALID tolerance_widened, naming the formula and both tolerances, unless the suite's decisions name that formula and tolerance
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/formula/exposure.formula: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ formulas.test.ts:26:21
+ ❯ shippedFormulas formulas.test.ts:25:19
+ ❯ formulas.test.ts:83:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  lights.test.ts > AC13 #459.d3e9d2f0 a point light of 4π lm reads 1 lx at 1 m and 0.25 lx at 2 m, a 100 lx sun 100 lx at both > AC13 #459.d3e9d2f0 against a matching stub the shipped point-and-sun fixture reads 1, 0.25, 100 and 100 lx on both sides, each within 1%, and passes
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-point-sun.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ lights.test.ts:43:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  lights.test.ts > AC13 #459.d3e9d2f0 a point light of 4π lm reads 1 lx at 1 m and 0.25 lx at 2 m, a 100 lx sun 100 lx at both > AC13 #459.d3e9d2f0 a stub with inverse-distance falloff reads 0.5 lx at 2 m and fails, naming the light and the distance
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-point-sun.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ lightRun lights.test.ts:25:19
+ ❯ lights.test.ts:63:36
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  lights.test.ts > AC14 #459.39a66bf6 a 12.566 lm spot with a 30° cone reads 1 lx at 1 m and 0.25 lx at 2 m > AC14 #459.39a66bf6 against a stub that counts cone flux the shipped spot fixture reads 1 and 0.25 lx on its axis on both sides, each within 1%, and passes
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-spot.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ lights.test.ts:78:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  lights.test.ts > AC14 #459.39a66bf6 a 12.566 lm spot with a 30° cone reads 1 lx at 1 m and 0.25 lx at 2 m > AC14 #459.39a66bf6 a stub translation that hands a cone-flux tool 12.566 lm reads 14.93 lx at 1 m and fails, naming the light and the convention
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-spot.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ lightRun lights.test.ts:25:19
+ ❯ lights.test.ts:94:36
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  lights.test.ts > AC15 #459.0d5d1595 an 800 lm rect light reads 235.1 lx at 0.5 × 0.5 m and 191.6 lx at 1 × 1 m > AC15 #459.0d5d1595 against a stub that keeps the emitter's power the shipped rect fixture reads 235.1 and 191.6 lx 1 m under its centre on both sides, each within 2%, and passes
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-rect.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ lights.test.ts:109:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  lights.test.ts > AC15 #459.0d5d1595 an 800 lm rect light reads 235.1 lx at 0.5 × 0.5 m and 191.6 lx at 1 × 1 m > AC15 #459.0d5d1595 a stub translation that keeps the emitter's radiance as it grows reads 766.3 lx at 1 × 1 m and fails, naming the light and the convention
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-rect.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ lightRun lights.test.ts:25:19
+ ❯ lights.test.ts:125:36
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  qualification.test.ts > AC16 #459.3ee74a7a a runner's comparisons count only once it has reproduced the three light fixtures > AC16 #459.3ee74a7a a stub that fails the spot fixture and matches ours on the white room has that comparison reported as a reading naming the spot fixture, the report keeps it open, and the same stub with all three light fixtures reproduced compares as before
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-point-sun.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ qualification.test.ts:13:74
+ ❯ lightsAndWhiteRoom qualification.test.ts:13:52
+ ❯ qualification.test.ts:34:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  qualification.test.ts > AC16 #459.3ee74a7a a runner's comparisons count only once it has reproduced the three light fixtures > AC16 #459.3ee74a7a a planted lane that scores the white room without the light fixtures passes it, and this test's check fails it, naming the white room
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-point-sun.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ qualification.test.ts:13:74
+ ❯ lightsAndWhiteRoom qualification.test.ts:13:52
+ ❯ qualification.test.ts:55:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  reference.test.ts > AC7 #459.c07210fc a CPU reference counts as an oracle only once it reproduces a stated fixture and its own twin fails > AC7 #459.c07210fc a CPU reference that reproduces the point-and-sun fixture, whose twins fail, counts: its white-room comparisons compare and pass
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-point-sun.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ reference.test.ts:11:66
+ ❯ referenceRun reference.test.ts:11:44
+ ❯ reference.test.ts:21:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  reference.test.ts > AC7 #459.c07210fc a CPU reference counts as an oracle only once it reproduces a stated fixture and its own twin fails > AC7 #459.c07210fc a planted reference that copies our output matches every comparison and is reported as a reading naming the fixture it hasn't reproduced, never PASS
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/light-point-sun.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ reference.test.ts:11:66
+ ❯ referenceRun reference.test.ts:11:44
+ ❯ reference.test.ts:33:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  twins.test.ts > AC5 #459.fe53bb18 each of the seven oracle-lane fixtures has a planted twin that fails > AC5 #459.fe53bb18 the shipped suite lists the seven by name, each over its own document with a planted twin, and against a stub that matches ours each one's own run passes while every twin fails
+AssertionError: the shipped suite (parity-suite.mjs list) lists the fixture parity/oracle/white-room.scene: expected undefined to be defined
+ ❯ shippedFixture helpers.ts:68:88
+     66| export function shippedFixture(shipped: JsonObject, name: string): Jso…
+     67|   const found = arr(shipped['fixtures'], 'the shipped suite\'s fixture…
+     68|   expect(found, `the shipped suite (parity-suite.mjs list) lists the f…
+       |                                                                                        ^
+     69|   return found as JsonObject;
+     70| }
+ ❯ twins.test.ts:12:39
+ ❯ twins.test.ts:12:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  13 failed (13)
+   Start at  12:22:25
+   Duration  1.86s (tests 95%, transform 2%, import 2%, worker 1%)
+
+    Isolate  5 workers spawned · ~103ms startup each (spawn + environment, per file)
+             at least ~413ms faster with isolate: false — reuses workers across files instead of one per file
+

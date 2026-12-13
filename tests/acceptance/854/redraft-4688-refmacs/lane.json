@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each measured test builds a release deep-show or deep-gpu with cargo through benchmarks/canvas.mjs and times its runs on a reference Mac's GPU and real clock, as #854's files are timed", "timed": ["idle.test.ts", "patch.test.ts", "replica.test.ts", "scene-read.test.ts"] }

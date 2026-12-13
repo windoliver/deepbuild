@@ -1,0 +1,38 @@
+[
+  {
+    "name": "castle-before-after.png",
+    "bytes": 169776,
+    "sha256": "8b5021749b1f409652b4338a033d36882f8644a12577a0963d4215d9bb4ccdfa",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hall-before-after.png",
+    "bytes": 44604,
+    "sha256": "dc910a0bd2e60500a3dd0fe7c8836a2bf5ac7853818f469289dc22fa5d410b7d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lamps-before-after.png",
+    "bytes": 476193,
+    "sha256": "31b8b4e53d5585abc0caab0d2f96a358168582638df276335fe9220d060d7aa4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lamps-moving-light-frames.png",
+    "bytes": 653010,
+    "sha256": "885e06601c913b56d2418ae26020c2a8d93387fac6a95377cefcdc0fecf9f174",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lamps-moving-light.mp4",
+    "bytes": 519098,
+    "sha256": "3a387fdbe6d4232b22a8d652ea760513376c9f04677eaea3d9c01ce8df0e6ba0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lamps-shadow-edges-4x.png",
+    "bytes": 70819,
+    "sha256": "375723e64465ce3d3a0e7617510c5f61c8a4143754fe86b951df49a159da5f0e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

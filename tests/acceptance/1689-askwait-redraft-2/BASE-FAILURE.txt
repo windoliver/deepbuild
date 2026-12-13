@@ -1,0 +1,40 @@
+Base: 45f1c109b (Merge pull request #4664). Run once on 2026-12-08, macOS, Node 24.22.0, load average about 28, after
+npm ci, npm run build --workspaces and cargo build -p deep-hook -p deep-evidence, as:
+
+node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 'tests/acceptance/1689-askwait-redraft-2/*.test.mjs'
+
+Result: 1 test, 0 pass, 1 fail. Both controls pass (codex said still waiting at 15.5 s, under its 20 s
+tool_timeout_sec; claude-code at 40.5 s). It fails at the fake's wait assertion, the expected reason: askWait reads
+the session's agent name, so corvanthe, with Codex's facts and parts, waits Claude Code's 40 s.
+
+Output (paths redacted):
+
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has an unanswered deep_ask say it is still waiting 5 s before the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does, while Claude Code's waits past it (45419.154917ms)
+ℹ codex: 15.5 s, {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"ask\":\"ask:01M9BZXV5NQJHQ42VE0M2KEEK0\",\"status\":\"waiting\",\"note\":\"Still waiting for the person's answer; wait again with deep_wait.\",\"answer\":null,\"deadline\":1796945454261,\"default\":\"blue\"}"}],"isError":false,"structuredContent":{"ask":"ask:01M9BZXV5NQJHQ42VE0M2KEEK0","status":"waiting","note":"Still waiting for the person's answer; wait again with deep_wait.","answer":null,"deadline":1796945454261,"default":"blue"}}}
+ℹ claude-code: 40.5 s, {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"ask\":\"ask:01M9BZXTXE4YPR3NSJ1BPNV3E9\",\"status\":\"waiting\",\"answer\":null,\"deadline\":1796945453998,\"default\":\"blue\"}"}],"isError":false,"structuredContent":{"ask":"ask:01M9BZXTXE4YPR3NSJ1BPNV3E9","status":"waiting","answer":null,"deadline":1796945453998,"default":"blue"}}}
+ℹ corvanthe: 40.5 s, {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"ask\":\"ask:01M9BZXTW2EJS96M5XAP9BSTCM\",\"status\":\"waiting\",\"note\":\"Still waiting for the person's answer; wait again with deep_wait.\",\"answer\":null,\"deadline\":1796945453954,\"default\":\"blue\"}"}],"isError":false,"structuredContent":{"ask":"ask:01M9BZXTW2EJS96M5XAP9BSTCM","status":"waiting","note":"Still waiting for the person's answer; wait again with deep_wait.","answer":null,"deadline":1796945453954,"default":"blue"}}}
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45626.0625
+
+✖ failing tests:
+
+test at tests/acceptance/1689-askwait-redraft-2/ac2-ask-wait.test.mjs:7:1
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has an unanswered deep_ask say it is still waiting 5 s before the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does, while Claude Code's waits past it (45419.154917ms)
+  AssertionError [ERR_ASSERTION]: corvanthe's unanswered deep_ask returned after 40.5 s; with Codex's facts and parts it must say still waiting at 15 s, before Codex's tool_timeout_sec of 20 s, as codex's did after 15.5 s
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1689-askwait-redraft-2/ac2-ask-wait.test.mjs:19:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

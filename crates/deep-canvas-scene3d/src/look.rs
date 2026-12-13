@@ -92,7 +92,7 @@ impl Local {
     }
 
     /// A look's `local`: `none`, or an object whose fields default to the identity.
-    fn read(v: Option<&Value>) -> Result<Option<Local>, String> {
+    pub(crate) fn read(v: Option<&Value>) -> Result<Option<Local>, String> {
         let o = match v {
             None | Some(Value::Null) => return Ok(None),
             Some(Value::String(s)) if s == "none" => return Ok(None),

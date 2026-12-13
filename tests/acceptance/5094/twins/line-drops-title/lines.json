@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": ["                    .child(reads(\"line-status\", &task))"],
+      "wrong": ["                    .child(reads(\"line-status\", \"\"))"]
+    }
+  ]
+}

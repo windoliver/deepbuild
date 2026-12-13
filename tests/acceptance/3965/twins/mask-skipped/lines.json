@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-motion/src/doc/channel_of/layer_of.rs": [
+    {
+      "find": ["            .any(|m| full == *m || full.starts_with(&format!(\"{m}/\")))"],
+      "wrong": ["            .any(|m| full == *m || full.starts_with(&format!(\"{m}/\")) || m.starts_with(\"items/\"))"]
+    }
+  ]
+}

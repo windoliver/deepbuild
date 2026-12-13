@@ -135,6 +135,7 @@ pub struct Media {
     /// #1729: each 3D map the decode worker made ready, by `<sha256>:<role>`.
     pub(crate) maps:
         std::collections::BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
+    pub(crate) imports: crate::maps::imports::Imports,
     /// #1801: each asset's size as its file gave it, by SHA-256; `None` for one with none.
     pub(crate) sizes: std::collections::BTreeMap<String, Option<deep_canvas::cost::AssetSize>>,
     /// #231: each asset the decode worker decoded for this process, in order: the asset and the

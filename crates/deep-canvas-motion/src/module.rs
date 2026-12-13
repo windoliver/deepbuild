@@ -1,7 +1,7 @@
 //! The motion canvas module (technical design: Canvas modules, the module table's `motion` row;
 //! issue #387 lays R1's canvas out as canvas modules). A revision's motion compiles once, at
-//! check, into a program; each item a channel or a placement writes then has one node per frame
-//! that evaluates the program at t and contributes its own transform to the core's
+//! check, into a program, evaluated once a frame at t; each item a channel or a placement writes
+//! then has one node that reads that evaluation and contributes its own transform to the core's
 //! `core.transform` and every other field it writes to `core.fields`. The core composes a
 //! child's transform with its parent's, so motion's values stay the item's own.
 
@@ -11,10 +11,10 @@ use deep_canvas::canon::{canonical_value, NoShape};
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
-use deep_canvas::schedule::{OpError, Val, View};
+use deep_canvas::schedule::{OpError, Reused, Val, View};
 use serde_json::{json, Value};
 
-use crate::kept::{at_edits, at_into, Channeled, Clocked};
+use crate::kept::{at_edits, at_into, Channeled, Clocked, Evaluation};
 use crate::program::Program;
 
 /// The motion module: its manifest and its one register call.
@@ -211,10 +211,25 @@ fn register_compiling(
         .document()
         .applies(has_clock)
         .run(clock);
+    r.array("motion.state", "state", "document", "time", "items");
+    r.operator(
+        "evaluate",
+        "items",
+        &["motion.program", "t", "view(reduced_motion)"],
+        &["motion.state"],
+    )
+    .document()
+    .applies(has_motion)
+    .run(evaluate);
     r.operator(
         "channels",
         "items",
-        &["motion.program", "t", "view(reduced_motion)", "self"],
+        &[
+            "motion.program",
+            "motion.state",
+            "view(reduced_motion)",
+            "self",
+        ],
         &["motion.at", "motion.fields"],
     )
     .applies(is_target)
@@ -449,7 +464,7 @@ fn reads_moving(doc: &Value, item: &Value) -> bool {
         .unwrap_or_default()
         .into_iter()
         .any(|p| match p {
-            deep_canvas::template::Part::Slot(s) => {
+            deep_canvas::template::Part::Slot(s, _) => {
                 s.starts_with("controls/")
                     || s.starts_with("assemblies/")
                     || (s.starts_with("data/") && written(s))
@@ -469,7 +484,7 @@ fn counter_data<'a>(doc: &'a Value, item: &Value) -> Option<&'a str> {
 fn data_slots(template: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for part in deep_canvas::template::parts(template).unwrap_or_default() {
-        if let deep_canvas::template::Part::Slot(slot) = part {
+        if let deep_canvas::template::Part::Slot(slot, _) = part {
             if let Some(name) = slot
                 .strip_prefix("data/")
                 .filter(|n| !out.iter().any(|o| o == n))
@@ -493,7 +508,7 @@ fn keyed_data(doc: &Value, item: &Value) -> Vec<(String, String)> {
     let channels = doc.get("channels").and_then(Value::as_object);
     let mut out = Vec::new();
     for part in parts {
-        let deep_canvas::template::Part::Slot(slot) = part else {
+        let deep_canvas::template::Part::Slot(slot, _) = part else {
             continue;
         };
         let Some(name) = slot.strip_prefix("data/") else {
@@ -568,24 +583,38 @@ fn clock(v: &mut View<'_>) -> Result<(), OpError> {
         return Err(OpError::new("input_missing", ""));
     };
     let mut kept: Clocked = v.retained();
-    let next = kept.next.put(kept.evaluated.at(&program, t).valid_until);
+    let next = kept.next.put(program.valid_until_at(t));
     v.retain(kept);
     v.write("motion.next", next)
 }
 
-/// The item's own transform and fields at t, as the core's contributions.
-fn channels(v: &mut View<'_>) -> Result<(), OpError> {
+fn evaluate(v: &mut View<'_>) -> Result<(), OpError> {
     let mut t = v.t()?;
-    let id = v.id().unwrap_or_default();
     let Some(program) = v.typed::<Arc<Program>>("motion.program")? else {
-        return Err(OpError::new("input_missing", format!("items/{id}")));
+        return Err(OpError::new("input_missing", ""));
     };
     let transport = program.motion.transport;
     if transport.holds && v.reduced_motion()? {
         t = transport.start;
     }
+    let mut kept: Reused<Evaluation> = v.retained();
+    let state = kept.edit(|| Evaluation::of(&program, t), |e| e.again(&program, t));
+    v.retain(kept);
+    v.write("motion.state", state)
+}
+
+/// The item's own transform and fields at t, as the core's contributions.
+fn channels(v: &mut View<'_>) -> Result<(), OpError> {
+    let id = v.id().unwrap_or_default();
+    let Some(program) = v.typed::<Arc<Program>>("motion.program")? else {
+        return Err(OpError::new("input_missing", format!("items/{id}")));
+    };
+    let Some(evaluation) = v.typed::<Evaluation>("motion.state")? else {
+        return Err(OpError::new("input_missing", format!("items/{id}")));
+    };
+    let state = evaluation.state();
+    let t = state.t;
     let mut kept: Channeled = v.retained();
-    let state = kept.evaluated.at(&program, t);
     let Some((mut transform, mut fields)) = program.item_values(state, id) else {
         v.retain(kept);
         return Ok(());
@@ -627,7 +656,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         .iter()
         .flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default())
     {
-        let deep_canvas::template::Part::Slot(slot) = slot else {
+        let deep_canvas::template::Part::Slot(slot, _) = slot else {
             continue;
         };
         if let Some(name) = slot.strip_prefix("data/") {

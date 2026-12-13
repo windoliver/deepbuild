@@ -107,6 +107,7 @@ fn needs(input: &Value, array: &str) -> Vec<(String, Raised)> {
         .filter(|id| read.and_then(|r| r.get(id)).is_none_or(Value::is_null))
         .map(|id| {
             let raised = Raised {
+                actual: None,
                 code: "test.machines.unread",
                 severity: "error",
                 path: format!("items/{id}"),
@@ -193,6 +194,7 @@ fn register(r: &mut Registrar) {
                 })
                 .map(|id| {
                     let raised = Raised {
+                        actual: None,
                         code: "test.machines.unread",
                         severity: "error",
                         path: format!("items/{id}/params/box"),

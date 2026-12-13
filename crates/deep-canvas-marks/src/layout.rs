@@ -1,12 +1,14 @@
 //! Issue #375: a frame's auto layout (canvas primitives: Auto layout). Rows and columns are Taffy's
 //! flexbox and grids its CSS grid, with text leaves measured by the canvas's one shaper
 //! (deep-text). A text bound to a live number is measured by its `widest`, so a reading never
-//! resizes anything. Each solve builds a fresh tree from the document alone: no result is kept
-//! between solves, so a layout never depends on its own result.
+//! resizes anything. A fresh solve builds its tree from the document alone; a kept one (#4426) sets
+//! only what was stamped and gives the same boxes, so a layout never depends on its own result.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_text::{Role, Shaper, Spec};
+
+use crate::dirty::{Class, Dirty};
 use serde_json::{Map, Value};
 use taffy::compute_leaf_layout;
 use taffy::prelude::*;
@@ -38,6 +40,7 @@ fn failed(item: &str) -> Refusal {
 
 /// A text leaf as the shaper measured it, once: it wraps only at its own `box.w`, never at the
 /// space its frame offers, so its size doesn't depend on the layout around it.
+#[derive(Clone, Copy)]
 struct Leaf {
     size: Size<f32>,
     /// The first line's baseline, for `baseline` alignment.
@@ -150,18 +153,27 @@ fn aligns(value: Option<&Value>, id: &str) -> Result<Vec<Option<AlignItems>>, Re
     }
 }
 
-/// The document's items, their children in order-key order, and its bound text targets.
-struct Doc<'a> {
+/// The document's items, their children in order-key order on a whole build, and its bound texts.
+struct Doc<'a, 'b> {
     items: &'a Map<String, Value>,
     children: BTreeMap<&'a str, Vec<&'a str>>,
-    bound: BTreeSet<String>,
+    bound: &'b BTreeSet<String>,
     empty: Map<String, Value>,
 }
 
-impl<'a> Doc<'a> {
-    fn new(items: &'a Map<String, Value>, bound_values: Option<&'a Value>) -> Self {
+fn bound_texts(bound_values: Option<&Value>) -> impl Iterator<Item = &str> {
+    bound_values
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|b| b.values())
+        .filter_map(|b| b.get("target")?.as_str())
+        .filter_map(|t| t.strip_prefix("items/")?.strip_suffix("/params/text"))
+}
+
+impl<'a, 'b> Doc<'a, 'b> {
+    fn new(items: &'a Map<String, Value>, bound: &'b BTreeSet<String>, whole: bool) -> Self {
         let mut children: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
-        for (id, item) in items {
+        for (id, item) in items.iter().filter(|_| whole) {
             if let Some(parent) = item.get("parent").and_then(Value::as_str) {
                 let order = item.get("order").and_then(Value::as_str).unwrap_or("");
                 children.entry(parent).or_default().push((order, id));
@@ -177,14 +189,6 @@ impl<'a> Doc<'a> {
                 });
                 (parent, kids.into_iter().map(|(_, id)| id).collect())
             })
-            .collect();
-        let bound = bound_values
-            .and_then(Value::as_object)
-            .into_iter()
-            .flat_map(|b| b.values())
-            .filter_map(|b| b.get("target")?.as_str())
-            .filter_map(|t| t.strip_prefix("items/")?.strip_suffix("/params/text"))
-            .map(str::to_string)
             .collect();
         Doc {
             items,
@@ -218,28 +222,67 @@ impl<'a> Doc<'a> {
                 .get("layout")
                 .is_some_and(|l| l.as_str() != Some("none"))
     }
+
+    fn laid_by(&self, id: &str) -> Option<&str> {
+        let parent = self.items.get(id)?.get("parent")?.as_str()?;
+        self.lays_out(parent).then_some(parent)
+    }
+
+    fn placed(&self, id: &str) -> bool {
+        self.items.contains_key(id) && (self.kind(id) == "frame@1" || self.laid_by(id).is_some())
+    }
+
+    fn shape(&self, id: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        let parent = self.laid_by(id);
+        (self.kind(id), parent, self.lays_out(id)).hash(&mut h);
+        if parent.is_some() {
+            let item = self.items.get(id);
+            let field = |k: &str| item.and_then(|i| i.get(k)).and_then(Value::as_str);
+            let params = self.params(id);
+            (
+                field("order"),
+                params.get("position").and_then(Value::as_str),
+            )
+                .hash(&mut h);
+        }
+        h.finish()
+    }
 }
 
-/// A node built for one item, and what's needed to read its box back.
-struct Built {
+struct Held {
     node: NodeId,
-    id: String,
+    parent: Option<String>,
+    shape: u64,
     /// Per axis, whether a `center` resize shifts the child by half its frame's growth past
     /// `reference`, the frame's own box size.
     center: [bool; 2],
     reference: [f32; 2],
-    kids: Vec<Built>,
+    cell: Option<[usize; 2]>,
+    kids: Vec<String>,
 }
 
-struct Tree<'a, 'd, 's> {
-    doc: &'d Doc<'a>,
-    taffy: TaffyTree<Leaf>,
+struct Styled<'p> {
+    style: Style,
+    center: [bool; 2],
+    reference: [f32; 2],
+    own_box: Option<[f32; 4]>,
+    params: &'p Map<String, Value>,
+}
+
+struct Tree<'a, 'b, 'd, 's, 'r> {
+    doc: &'d Doc<'a, 'b>,
+    taffy: &'r mut TaffyTree<Leaf>,
+    kept: &'r mut BTreeMap<String, Held>,
     shaper: &'s mut Shaper,
+    built: &'r mut u64,
+    measured: &'r mut Measured,
 }
 
-impl Tree<'_, '_, '_> {
-    /// The node for `id` as a child of `parent` (its layout fields), or as a root when `None`.
-    fn node(&mut self, id: &str, parent: Option<&str>) -> Result<Built, Refusal> {
+impl<'d> Tree<'_, '_, 'd, '_, '_> {
+    /// `id`'s style as a child of `parent` (its layout fields), or as a root when `None`.
+    fn style(&self, id: &str, parent: Option<&str>) -> Result<Styled<'d>, Refusal> {
         let doc = self.doc;
         let params = doc.params(id);
         let kind = doc.kind(id);
@@ -377,36 +420,123 @@ impl Tree<'_, '_, '_> {
             style.inset = inset;
         }
 
+        if kind == "frame@1" && doc.lays_out(id) {
+            Self::frame_style(id, params, &mut style)?;
+        }
+        Ok(Styled {
+            style,
+            center,
+            reference,
+            own_box,
+            params,
+        })
+    }
+
+    fn node(&mut self, id: &str, parent: Option<&str>) -> Result<NodeId, Refusal> {
+        let doc = self.doc;
+        let Styled {
+            style,
+            center,
+            reference,
+            own_box,
+            params,
+        } = self.style(id, parent)?;
         let mut kids = Vec::new();
-        let node = match kind {
+        let node = match doc.kind(id) {
             "text@1" => {
                 let leaf = self.leaf(id, params)?;
                 self.taffy.new_leaf_with_context(style, leaf)
             }
             "frame@1" => {
+                let mut nodes = Vec::new();
                 if doc.lays_out(id) {
-                    Self::frame_style(id, params, &mut style)?;
                     for kid in doc.children.get(id).into_iter().flatten() {
-                        kids.push(self.node(kid, Some(id))?);
+                        nodes.push(self.node(kid, Some(id))?);
+                        kids.push((*kid).to_string());
                     }
                     if params.get("layout").and_then(Value::as_str) == Some("grid") {
                         self.place(id, params, &kids)?;
                     }
                 }
-                let nodes: Vec<NodeId> = kids.iter().map(|k| k.node).collect();
                 self.taffy.new_with_children(style, &nodes)
             }
             // Any other mark lays out by its box's size; one with no box can't be placed.
             _ if own_box.is_none() => return refuse("no_box", id),
             _ => self.taffy.new_leaf(style),
         };
-        Ok(Built {
-            node: node.map_err(|_| failed(id))?,
-            id: id.to_string(),
+        let node = node.map_err(|_| failed(id))?;
+        *self.built += 1;
+        self.kept.insert(
+            id.to_string(),
+            Held {
+                node,
+                parent: parent.map(str::to_string),
+                shape: doc.shape(id),
+                center,
+                reference,
+                cell: None,
+                kids,
+            },
+        );
+        Ok(node)
+    }
+
+    fn restyle(&mut self, id: &str, edited: bool) -> Result<(), Refusal> {
+        let doc = self.doc;
+        let kept = self.kept.get(id).ok_or_else(|| failed(id))?;
+        let (node, cell) = (kept.node, kept.cell);
+        let parent = doc.laid_by(id);
+        let Styled {
+            mut style,
             center,
             reference,
-            kids,
-        })
+            params,
+            ..
+        } = self.style(id, parent)?;
+        if let (true, Some(cell), Some(p)) = (edited, cell, parent) {
+            let grid = doc.params(p).get("grid");
+            let field = |key: &str| grid.and_then(|g| g.get(key));
+            let rows = aligns(field("align_rows"), p)?;
+            let cols = aligns(field("align_cols"), p)?;
+            in_cell(&mut style, cell, &rows, &cols);
+        }
+        self.taffy.set_style(node, style).map_err(|_| failed(id))?;
+        if edited && doc.kind(id) == "text@1" {
+            let bound = doc.bound.contains(id);
+            let leaf = match self.measured.get(params, bound) {
+                Some(leaf) => leaf,
+                None => {
+                    let leaf = self.leaf(id, params)?;
+                    self.measured.put(params, bound, leaf);
+                    leaf
+                }
+            };
+            self.taffy
+                .set_node_context(node, Some(leaf))
+                .map_err(|_| failed(id))?;
+        }
+        *self.built += 1;
+        let kept = self.kept.get_mut(id).ok_or_else(|| failed(id))?;
+        (kept.center, kept.reference) = (center, reference);
+        if !edited {
+            kept.cell = None;
+        }
+        if edited && doc.lays_out(id) {
+            let kids = std::mem::take(&mut kept.kids);
+            let restyled = kids.iter().try_for_each(|kid| self.restyle(kid, false));
+            let placed = restyled.and_then(|()| {
+                if params.get("layout").and_then(Value::as_str) == Some("grid") {
+                    self.place(id, params, &kids)
+                } else {
+                    Ok(())
+                }
+            });
+            if let Some(kept) = self.kept.get_mut(id) {
+                kept.kids = kids;
+            }
+            placed?;
+        }
+        Ok(())
     }
 
     fn leaf(&mut self, id: &str, params: &Map<String, Value>) -> Result<Leaf, Refusal> {
@@ -546,7 +676,7 @@ impl Tree<'_, '_, '_> {
         &mut self,
         id: &str,
         params: &Map<String, Value>,
-        kids: &[Built],
+        kids: &[String],
     ) -> Result<(), Refusal> {
         let grid = params.get("grid");
         let field = |key: &str| grid.and_then(|g| g.get(key));
@@ -564,11 +694,13 @@ impl Tree<'_, '_, '_> {
         };
         let align_rows = aligns(field("align_rows"), id)?;
         let align_cols = aligns(field("align_cols"), id)?;
-        let flow: Vec<&Built> = kids
+        let node = |kid: &String| self.kept.get(kid.as_str()).map(|k| k.node);
+        let flow: Vec<(&String, NodeId)> = kids
             .iter()
-            .filter(|k| {
+            .filter_map(|kid| Some((kid, node(kid)?)))
+            .filter(|(_, n)| {
                 self.taffy
-                    .style(k.node)
+                    .style(*n)
                     .is_ok_and(|s| s.position != Position::Absolute)
             })
             .collect();
@@ -580,7 +712,7 @@ impl Tree<'_, '_, '_> {
             let cols = len("cols").max(1);
             (len("rows").max(n.div_ceil(cols)), cols)
         };
-        for (i, kid) in flow.into_iter().enumerate() {
+        for (i, (kid, node)) in flow.into_iter().enumerate() {
             let (mut row, mut col) = if by_column {
                 (i % rows, i / rows)
             } else {
@@ -592,69 +724,392 @@ impl Tree<'_, '_, '_> {
             if reverse[1] {
                 row = rows - 1 - row;
             }
-            let mut style = self
-                .taffy
-                .style(kid.node)
-                .cloned()
-                .map_err(|_| failed(&kid.id))?;
-            let line_of = |i: usize| -> GridPlacement<String> {
-                line(i16::try_from(i + 1).unwrap_or(i16::MAX))
-            };
-            style.grid_row = Line {
-                start: line_of(row),
-                end: span(1),
-            };
-            style.grid_column = Line {
-                start: line_of(col),
-                end: span(1),
-            };
-            if style.justify_self.is_none() {
-                style.justify_self = align_cols.get(col).copied().flatten();
+            let mut style = self.taffy.style(node).cloned().map_err(|_| failed(kid))?;
+            in_cell(&mut style, [row, col], &align_rows, &align_cols);
+            self.taffy.set_style(node, style).map_err(|_| failed(kid))?;
+            if let Some(k) = self.kept.get_mut(kid.as_str()) {
+                k.cell = Some([row, col]);
             }
-            if style.align_self.is_none() {
-                style.align_self = align_rows.get(row).copied().flatten();
-            }
-            self.taffy
-                .set_style(kid.node, style)
-                .map_err(|_| failed(&kid.id))?;
         }
         Ok(())
     }
+}
 
-    /// Reads each built node's box back, from its parent's origin `at`.
-    fn read(
-        &self,
-        built: &Built,
-        at: [f32; 2],
-        parent: [f32; 2],
-        out: &mut BTreeMap<String, Rect4>,
-    ) {
-        let Ok(layout) = self.taffy.layout(built.node) else {
-            return;
-        };
-        let mut x = at[0] + layout.location.x;
-        let mut y = at[1] + layout.location.y;
-        // A centered child keeps its offset from the frame's middle as the frame grows.
-        if built.center[0] {
-            x += (parent[0] - built.reference[0]) / 2.;
+fn in_cell(
+    style: &mut Style,
+    [row, col]: [usize; 2],
+    align_rows: &[Option<AlignItems>],
+    align_cols: &[Option<AlignItems>],
+) {
+    let line_of =
+        |i: usize| -> GridPlacement<String> { line(i16::try_from(i + 1).unwrap_or(i16::MAX)) };
+    style.grid_row = Line {
+        start: line_of(row),
+        end: span(1),
+    };
+    style.grid_column = Line {
+        start: line_of(col),
+        end: span(1),
+    };
+    if style.justify_self.is_none() {
+        style.justify_self = align_cols.get(col).copied().flatten();
+    }
+    if style.align_self.is_none() {
+        style.align_self = align_rows.get(row).copied().flatten();
+    }
+}
+
+const MEASURED_LEAVES: usize = 4096;
+
+#[derive(Default)]
+struct Measured(BTreeMap<u64, (Map<String, Value>, bool, Leaf)>);
+
+fn hash_value(v: &Value, h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    match v {
+        Value::Null => 0u8.hash(h),
+        Value::Bool(b) => (1u8, b).hash(h),
+        Value::Number(n) => (2u8, n.as_i64(), n.as_u64(), n.as_f64().map(f64::to_bits)).hash(h),
+        Value::String(s) => (3u8, s).hash(h),
+        Value::Array(list) => {
+            (4u8, list.len()).hash(h);
+            list.iter().for_each(|x| hash_value(x, h));
         }
-        if built.center[1] {
-            y += (parent[1] - built.reference[1]) / 2.;
-        }
-        let size = [layout.size.width, layout.size.height];
-        out.insert(
-            built.id.clone(),
-            [
-                f64::from(x),
-                f64::from(y),
-                f64::from(size[0]),
-                f64::from(size[1]),
-            ],
-        );
-        for kid in &built.kids {
-            self.read(kid, [x, y], size, out);
+        Value::Object(map) => {
+            (5u8, map.len()).hash(h);
+            for (k, x) in map {
+                k.hash(h);
+                hash_value(x, h);
+            }
         }
     }
+}
+
+impl Measured {
+    fn key(params: &Map<String, Value>, bound: bool) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        bound.hash(&mut h);
+        params.len().hash(&mut h);
+        for (k, x) in params {
+            k.hash(&mut h);
+            hash_value(x, &mut h);
+        }
+        h.finish()
+    }
+
+    fn get(&self, params: &Map<String, Value>, bound: bool) -> Option<Leaf> {
+        let (p, b, leaf) = self.0.get(&Self::key(params, bound))?;
+        (*b == bound && p == params).then_some(*leaf)
+    }
+
+    fn put(&mut self, params: &Map<String, Value>, bound: bool, leaf: Leaf) {
+        if self.0.len() >= MEASURED_LEAVES {
+            self.0.clear();
+        }
+        self.0
+            .insert(Self::key(params, bound), (params.clone(), bound, leaf));
+    }
+}
+
+/// A frame's auto layout kept between solves (#4426), its boxes always a fresh solve's.
+pub struct Kept {
+    taffy: TaffyTree<Leaf>,
+    kept: BTreeMap<String, Held>,
+    roots: BTreeMap<u64, String>,
+    boxes: BTreeMap<String, Rect4>,
+    bound: BTreeSet<String>,
+    built: u64,
+    seen: u32,
+    whole: bool,
+    measured: Measured,
+    restyled: Vec<String>,
+    edited: usize,
+    redo: Vec<u64>,
+    touched: Vec<u64>,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        let mut taffy = TaffyTree::new();
+        // Boxes are read before device-pixel snapping, which happens when they're drawn.
+        taffy.disable_rounding();
+        Kept {
+            taffy,
+            kept: BTreeMap::new(),
+            roots: BTreeMap::new(),
+            boxes: BTreeMap::new(),
+            bound: BTreeSet::new(),
+            built: 0,
+            seen: 0,
+            whole: false,
+            measured: Measured::default(),
+            restyled: Vec::new(),
+            edited: 0,
+            redo: Vec::new(),
+            touched: Vec::new(),
+        }
+    }
+}
+
+fn compute(taffy: &mut TaffyTree<Leaf>, node: NodeId, id: &str) -> Result<(), Refusal> {
+    taffy
+        .compute_layout_with_measure(node, Size::MAX_CONTENT, |inputs, _, leaf, style| {
+            let size = leaf.as_ref().map_or(Size::ZERO, |l| l.size);
+            let mut out =
+                compute_leaf_layout(inputs, style, |_, _| 0., |known, _| known.unwrap_or(size));
+            out.baselines.first = leaf.and_then(|l| l.baseline);
+            out
+        })
+        .map_err(|_| failed(id))
+}
+
+fn root_origin(items: &Map<String, Value>, id: &str) -> Result<[f32; 2], Refusal> {
+    let item = items.get(id);
+    let pos = item
+        .and_then(|i| i.get("at"))
+        .and_then(|a| a.get("pos"))
+        .and_then(Value::as_array);
+    let coord = |i: usize| {
+        pos.and_then(|p| p.get(i))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.) as f32
+    };
+    let params = item
+        .and_then(|i| i.get("params"))
+        .and_then(Value::as_object);
+    let corner = match params {
+        Some(p) => frame_box(p, id)?.map_or([0.; 2], |b| [b[0], b[1]]),
+        None => [0.; 2],
+    };
+    Ok([coord(0) + corner[0], coord(1) + corner[1]])
+}
+
+/// Reads `id`'s box and its kids' back, from its parent's origin `at`, past unmoved clean nodes.
+fn read(
+    taffy: &TaffyTree<Leaf>,
+    kept: &BTreeMap<String, Held>,
+    id: &str,
+    (at, parent): ([f32; 2], [f32; 2]),
+    touched: Option<&[u64]>,
+    out: &mut BTreeMap<String, Rect4>,
+) {
+    let Some(k) = kept.get(id) else {
+        return;
+    };
+    let Ok(layout) = taffy.layout(k.node) else {
+        return;
+    };
+    let mut x = at[0] + layout.location.x;
+    let mut y = at[1] + layout.location.y;
+    // A centered child keeps its offset from the frame's middle as the frame grows.
+    if k.center[0] {
+        x += (parent[0] - k.reference[0]) / 2.;
+    }
+    if k.center[1] {
+        y += (parent[1] - k.reference[1]) / 2.;
+    }
+    let size = [layout.size.width, layout.size.height];
+    let rect = [
+        f64::from(x),
+        f64::from(y),
+        f64::from(size[0]),
+        f64::from(size[1]),
+    ];
+    match out.get_mut(id) {
+        Some(old) => {
+            let clean = touched.is_some_and(|t| t.binary_search(&u64::from(k.node)).is_err());
+            if clean && old.map(f64::to_bits) == rect.map(f64::to_bits) {
+                return;
+            }
+            *old = rect;
+        }
+        None => {
+            out.insert(id.to_string(), rect);
+        }
+    }
+    for kid in &k.kids {
+        read(taffy, kept, kid, ([x, y], size), touched, out);
+    }
+}
+
+impl Kept {
+    pub fn built(&self) -> u64 {
+        self.built
+    }
+
+    fn build(
+        &mut self,
+        items: &Map<String, Value>,
+        bound_values: Option<&Value>,
+        shaper: &mut Shaper,
+    ) -> Result<&BTreeMap<String, Rect4>, Refusal> {
+        self.whole = false;
+        self.taffy.clear();
+        self.kept.clear();
+        self.roots.clear();
+        self.boxes.clear();
+        self.bound = bound_texts(bound_values).map(str::to_string).collect();
+        let doc = Doc::new(items, &self.bound, true);
+        let mut tree = Tree {
+            doc: &doc,
+            taffy: &mut self.taffy,
+            kept: &mut self.kept,
+            shaper,
+            built: &mut self.built,
+            measured: &mut self.measured,
+        };
+        for (id, item) in doc.items {
+            let parent = item.get("parent").and_then(Value::as_str);
+            if doc.kind(id) != "frame@1" || parent.is_some_and(|p| doc.lays_out(p)) {
+                continue;
+            }
+            let node = tree.node(id, None)?;
+            compute(tree.taffy, node, id)?;
+            let at = root_origin(items, id)?;
+            read(
+                tree.taffy,
+                tree.kept,
+                id,
+                (at, [0.; 2]),
+                None,
+                &mut self.boxes,
+            );
+            self.roots.insert(u64::from(node), id.clone());
+        }
+        self.whole = true;
+        Ok(&self.boxes)
+    }
+
+    pub fn solve(
+        &mut self,
+        items: &Map<String, Value>,
+        bound_values: Option<&Value>,
+        dirty: &Dirty,
+        shaper: &mut Shaper,
+    ) -> Result<&BTreeMap<String, Rect4>, Refusal> {
+        let since = std::mem::replace(&mut self.seen, dirty.epoch());
+        let changes = match dirty.since(since) {
+            Some(changes) if self.whole && self.same_bound(bound_values) => changes,
+            _ => return self.build(items, bound_values, shaper),
+        };
+        self.edited = 0;
+        self.redo.clear();
+        self.touched.clear();
+        let bound = std::mem::take(&mut self.bound);
+        let doc = Doc::new(items, &bound, false);
+        let mut rebuild = false;
+        for (id, class, _) in changes.filter(|c| c.2) {
+            match class {
+                Class::Transform => {
+                    if let Some(k) = self.kept.get(id).filter(|k| k.parent.is_none()) {
+                        self.redo.push(u64::from(k.node));
+                    }
+                }
+                Class::Geometry | Class::Text | Class::Presence => {
+                    match (self.kept.get(id), doc.placed(id)) {
+                        (None, false) => {}
+                        (Some(k), true) if k.shape == doc.shape(id) => {
+                            note_restyle(&mut self.restyled, &mut self.edited, id)
+                        }
+                        _ => rebuild = true,
+                    }
+                }
+                Class::Shading | Class::Reading | Class::Time => {}
+            }
+            if rebuild {
+                break;
+            }
+        }
+        let updated = !rebuild && self.update(&doc, items, shaper).is_ok();
+        self.bound = bound;
+        if !updated {
+            return self.build(items, bound_values, shaper);
+        }
+        Ok(&self.boxes)
+    }
+
+    fn same_bound(&self, bound_values: Option<&Value>) -> bool {
+        let mut n = 0;
+        for t in bound_texts(bound_values) {
+            if !self.bound.contains(t) {
+                return false;
+            }
+            n += 1;
+        }
+        n == self.bound.len()
+            || self
+                .bound
+                .iter()
+                .all(|b| bound_texts(bound_values).any(|t| t == b))
+    }
+
+    fn update(
+        &mut self,
+        doc: &Doc,
+        items: &Map<String, Value>,
+        shaper: &mut Shaper,
+    ) -> Result<(), Refusal> {
+        let mut tree = Tree {
+            doc,
+            taffy: &mut self.taffy,
+            kept: &mut self.kept,
+            shaper,
+            built: &mut self.built,
+            measured: &mut self.measured,
+        };
+        for id in &self.restyled[..self.edited] {
+            tree.restyle(id, true)?;
+            let mut at = tree.kept.get(id.as_str());
+            while let Some(k) = at {
+                self.touched.push(u64::from(k.node));
+                match k.parent.as_deref() {
+                    Some(p) => at = tree.kept.get(p),
+                    None => {
+                        self.redo.push(u64::from(k.node));
+                        at = None;
+                    }
+                }
+            }
+        }
+        self.touched.sort_unstable();
+        self.touched.dedup();
+        self.redo.sort_unstable();
+        self.redo.dedup();
+        for node in &self.redo {
+            let Some(id) = self.roots.get(node) else {
+                continue;
+            };
+            let Some(k) = self.kept.get(id.as_str()) else {
+                continue;
+            };
+            compute(&mut self.taffy, k.node, id)?;
+            let at = root_origin(items, id)?;
+            read(
+                &self.taffy,
+                &self.kept,
+                id,
+                (at, [0.; 2]),
+                Some(&self.touched),
+                &mut self.boxes,
+            );
+        }
+        Ok(())
+    }
+}
+
+fn note_restyle(restyled: &mut Vec<String>, edited: &mut usize, id: &str) {
+    if restyled[..*edited].iter().any(|r| r == id) {
+        return;
+    }
+    match restyled.get_mut(*edited) {
+        Some(slot) => {
+            slot.clear();
+            slot.push_str(id);
+        }
+        None => restyled.push(id.to_string()),
+    }
+    *edited += 1;
 }
 
 /// Lays out every frame in `doc`: a box for each frame and for each child of a frame that lays
@@ -673,48 +1128,9 @@ pub fn solve_items(
     bound_values: Option<&Value>,
     shaper: &mut Shaper,
 ) -> Result<BTreeMap<String, Rect4>, Refusal> {
-    let doc = Doc::new(items, bound_values);
-    let mut out = BTreeMap::new();
-    for (id, item) in doc.items {
-        let parent = item.get("parent").and_then(Value::as_str);
-        if doc.kind(id) != "frame@1" || parent.is_some_and(|p| doc.lays_out(p)) {
-            continue;
-        }
-        let mut tree = Tree {
-            doc: &doc,
-            taffy: TaffyTree::new(),
-            shaper: &mut *shaper,
-        };
-        // Boxes are read before device-pixel snapping, which happens when they're drawn.
-        tree.taffy.disable_rounding();
-        let built = tree.node(id, None)?;
-        tree.taffy
-            .compute_layout_with_measure(built.node, Size::MAX_CONTENT, |inputs, _, leaf, style| {
-                let size = leaf.as_ref().map_or(Size::ZERO, |l| l.size);
-                let mut out =
-                    compute_leaf_layout(inputs, style, |_, _| 0., |known, _| known.unwrap_or(size));
-                out.baselines.first = leaf.and_then(|l| l.baseline);
-                out
-            })
-            .map_err(|_| failed(id))?;
-        let pos = item
-            .get("at")
-            .and_then(|a| a.get("pos"))
-            .and_then(Value::as_array);
-        let coord = |i: usize| {
-            pos.and_then(|p| p.get(i))
-                .and_then(Value::as_f64)
-                .unwrap_or(0.) as f32
-        };
-        let corner = frame_box(doc.params(id), id)?.map_or([0.; 2], |b| [b[0], b[1]]);
-        tree.read(
-            &built,
-            [coord(0) + corner[0], coord(1) + corner[1]],
-            [0.; 2],
-            &mut out,
-        );
-    }
-    Ok(out)
+    let mut fresh = Kept::default();
+    fresh.build(items, bound_values, shaper)?;
+    Ok(std::mem::take(&mut fresh.boxes))
 }
 
 #[cfg(test)]

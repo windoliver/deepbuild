@@ -1,0 +1,31 @@
+Base f982cff48a, Mac17,10 (Apple M5 Max), Node 24.22.0, 2026-12-09.
+
+Run at the base: the type-check only.
+
+$ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/2889/tsconfig.json
+(no output, exit 0)
+
+Not run at the base: the suite. Its one build, `scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu`
+(debug, this worktree's own target/), waited 12 minutes for a build grant and never got one: at 11:59 PST the
+throttle table held 4 build grants (the Mac's limit) with 39 requests in line. The build request was stopped by its
+own task, nothing compiled, and so recorded.test.ts was not run. release.test.ts was not run at the base by the
+brief: it builds --release and runs the whole calibration on the GPU.
+
+What each test reaches at the base, read from the code (calls.rs, calibrate.rs, main.rs, deep-gpu device.rs), not run:
+
+- recorded.test.ts, the three unplanted tests (AC1, AC2, AC4): `deep-gpu run --backend noop` with
+  {"call": "calibrate", "recorded": [...]}. The base's calibrate takes no call fields; on the noop device
+  `timestamps.period_ns` is None, so it answers {"code": "no_timestamps", "reason": "the device writes no pass
+  timestamps"} and each test fails at "the calibration reads the recorded run on the noop backend, with no GPU, and
+  isn't refused": the base reads no recorded run.
+- recorded.test.ts, the three planted twins: `--planted adds_whole_intervals` and `--planted judges_added_intervals`
+  are not in `Planted::parse`, so main.rs prints {"ok": false, "code": "bad_input"} and exits 2, and each twin fails
+  at "deep-gpu run ... takes the scenario": the base has neither plant.
+- release.test.ts (AC2, AC3): the base's rows carry `p95_ns` and `measured_ns` only, so AC2 fails on each shipped and
+  fixture row lacking `p95_added_ns`, `p95_charged_ns`, `charged_total_ns` and `extent_ns`, and AC3 on every graph not
+  read both ways.
+
+To run it once a build grant is free:
+
+NO_COLOR=1 NODE_OPTIONS=--conditions=development node scripts/throttle.mjs test --wait 60 -- \
+  node node_modules/vitest/vitest.mjs run tests/acceptance/2889/recorded.test.ts --configLoader runner --no-file-parallelism --testTimeout=600000

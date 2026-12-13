@@ -1,0 +1,26 @@
+[
+  {
+    "name": "spread-0.png",
+    "bytes": 14451,
+    "sha256": "c5161d45f94403eb315793f00f0f0f953a0646df92c857c5558b9a5bcf0d014e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "spread-180.png",
+    "bytes": 35823,
+    "sha256": "3fbafa4839afe6d3e2e7c636845317186dcfa2690edba71f3dc7f26f33f82ee9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "spread-90.png",
+    "bytes": 32829,
+    "sha256": "83c4d71093404b692f242b527502833aca4572093fb5c800721e99bfb6631c15",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "spread-opening.apng",
+    "bytes": 1066193,
+    "sha256": "6910599c1bec7f1fca6cca841e198fc6b864be180e430754f157b2803a7d9700",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

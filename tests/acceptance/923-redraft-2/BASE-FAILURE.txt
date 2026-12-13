@@ -1,0 +1,19 @@
+Second redraft of issue #923's criterion 2 twin at the base 40f14b5fd9 (main 5e6b5d89b8 plus the first blind draft),
+2026-12-07, Mac17,10 (18 cores), vitest 5.0.5.
+
+Command, from the worktree root, after `scripts/lease npm ci` and `scripts/lease npm run build --workspaces`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/923-redraft-2 --testTimeout=600000 --no-file-parallelism
+
+One run, granted at 22:01 PST, load average about 25 at its end: 1 file failed (1), 1 test failed (1), 238.2 s, exit 1.
+The time includes the first builds of deep-logic and deep-drive with env-plants in this worktree's target/.
+
+ac2-world-steer: 1 failed.
+  "the replica takes the plant driver-world-steer (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say
+  {"ready": true} with DEEP_DRIVE_PLANT=driver-world-steer: {"ready":false,"error":"no planted replica
+  driver-world-steer"}"
+
+The expected reason: the base has no driver bot and no driver-world-steer plant, so the replica refuses the plant before
+any piece is laid out or played. The test fails there, never passes. The folder type-checks
+(`tsc --noEmit -p tests/acceptance/923-redraft-2/tsconfig.json`).

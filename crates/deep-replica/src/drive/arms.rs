@@ -30,6 +30,7 @@ pub(super) fn open(
         deep_shell::ui::open_window(options, cx, move |_, cx| {
             let uniform = cx.new(|_| Host::new(Kind::Uniform, wheel_notifies));
             let list = cx.new(|_| Host::new(Kind::List, wheel_notifies));
+            NAMES.with(|names| names.borrow_mut().clear());
             name(uniform.entity_id(), "lists/uniform_list");
             name(list.entity_id(), "lists/list");
             cx.new(|_| Lists { uniform, list })
@@ -40,6 +41,7 @@ pub(super) fn open(
 }
 
 thread_local! {
+    // cache: entries 2, bytes 48
     static NAMES: RefCell<HashMap<EntityId, &'static str>> = RefCell::new(HashMap::new());
 }
 

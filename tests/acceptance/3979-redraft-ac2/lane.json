@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show (a cold debug build takes many minutes) and steps a gallery world under two logic items, one making 1,024 synchronous queries a step, through deep_query's logic read" }

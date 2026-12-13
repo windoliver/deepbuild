@@ -8,8 +8,8 @@ These images are for the issue's one owner taste call only. No numerical criteri
 
 | Scene | Main | Change |
 |---|---|---|
-| #418 room | ![Room on main](room-main.png) | ![Room after the AO change](room-after.png) |
-| Castle | ![Castle on main](castle-main.png) | ![Castle after the AO change](castle-after.png) |
+| #418 room | ![Room on main](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/room-main.png?raw=true) | ![Room after the AO change](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/room-after.png?raw=true) |
+| Castle | ![Castle on main](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/castle-main.png?raw=true) | ![Castle after the AO change](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/castle-after.png?raw=true) |
 
 ## Final integrated acceptance
 

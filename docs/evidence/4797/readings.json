@@ -7,8 +7,8 @@
     "gpu_memory": {
       "limit_bytes": 512000000,
       "verdict": "PASS",
-      "peak_bytes": 464551936,
-      "estimate_bytes": 457703923,
+      "peak_bytes": 371621888,
+      "estimate_bytes": 364446195,
       "history_bytes": null
     }
   },
@@ -20,8 +20,8 @@
     "gpu_memory": {
       "limit_bytes": 512000000,
       "verdict": "PASS",
-      "peak_bytes": 323043328,
-      "estimate_bytes": 317415923,
+      "peak_bytes": 199229440,
+      "estimate_bytes": 193438195,
       "history_bytes": null
     }
   }

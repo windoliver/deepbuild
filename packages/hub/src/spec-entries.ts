@@ -3,6 +3,7 @@
 import { docCheckOf, type DocCheck } from './doc-checks.js';
 import type { McpOperationsPort } from './hub-ports.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
+import type { CheckSpec } from '@deepbuild/conformance';
 
 /** The command checks a spec names, by name, with the command each runs and the counts and deadline it writes. */
 export function checksIn(spec: unknown): ReturnType<McpOperationsPort['checksOf']> {
@@ -10,8 +11,13 @@ export function checksIn(spec: unknown): ReturnType<McpOperationsPort['checksOf'
   return new Map(Object.entries(checks).flatMap(([name, c]) => {
     if (!isObj(c) || typeof c.run !== 'string') return [];
     const written = Object.fromEntries((['deadline', 'runs', 'accept', 'min_tests', 'memory_mb'] as const).flatMap((key) => (c[key] !== undefined ? [[key, c[key]]] : [])));
-    return [[name, { run: c.run, ...written, ...(typeof c.type === 'string' ? { type: c.type } : {}), ...(typeof c.host === 'string' ? { host: c.host } : {}) }] as const];
+    return [[name, { run: c.run, ...written, ...(typeof c.type === 'string' ? { type: c.type } : {}), ...(typeof c.host === 'string' ? { host: c.host, ...(c.changes !== undefined ? { changes: c.changes } : {}) } : {}) }] as const];
   }));
+}
+export function kindChecksIn(spec: unknown): Map<string, CheckSpec> {
+  const checks = isObj(spec) && isObj(spec.checks) ? spec.checks : {};
+  return new Map(Object.entries(checks).flatMap(([name, c]) => (isObj(c) && c.run === undefined && (c.kind === 'machine' || c.kind === 'setting')
+    ? [[name, { ...c, kind: c.kind, runner: 'ssh', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const] : [])));
 }
 /** The document checks a spec names (#1723). */
 export function docChecksIn(spec: unknown): Map<string, DocCheck> {

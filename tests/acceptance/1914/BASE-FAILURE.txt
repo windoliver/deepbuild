@@ -1,0 +1,20 @@
+Base commit: 974eb6fc0, the brief's base; packages/jobs/engine doesn't exist there.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1914 --no-file-parallelism --testTimeout=3600000
+Expected at the base: FAIL, all 9 tests, each for the same reason: withWorld stops first at
+  packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+Run at the base: NOT RUN. The worktree had no node_modules, and `node scripts/throttle.mjs build --wait 60 -- npm ci --ignore-scripts`
+got no build grant within 60 minutes (INCONCLUSIVE no grant); a second request with --wait 120 was still waiting when this file was written.
+The suite was not run bare.
+
+What did run at the base (node, no hub, no grant needed; Date: 2026-12-06, macOS on Apple silicon, Node 26.14.0):
+- packages/jobs/unwrap/tool/unwrap.mjs on fixtures.ts's chest with {uv: uv1, texel_density: 256, resolution: 1024, padding: 32}:
+  1,944 faces in and out, 12 charts, nothing excluded, extent 784 px; packages/jobs/unwrap/check/charts.mjs: no finding.
+- packages/jobs/bake/tool/bake.mjs on that mesh and fixtures.ts's document, atlas mode at 1,024 px, padding 16, maps base_color, normal,
+  metallic, roughness, emission: done in about 15 s; every map 1,024 px with only IHDR, IDAT and IEND chunks (no colour tag);
+  distinct red codes: normal 107, metallic 2, roughness 104, base_color 131.
+- plant/flip-one.mjs.fixture around a copy of the unwrap's tool folder, same chest and params: with rotate_charts true,
+  charts.mjs reports "chart 0 (item chest): face 16 is flipped", and measures.ts finds face 16 flipped in the tool's receipt's chart 0,
+  no overlap between charts; with rotate_charts false, no finding.
+- meshes.ts readTangents on the unwrapped chest given NORMAL and TANGENT written from each face's ∂position/∂u: 5,832 corners, all judged,
+  no finding, one handedness; with one w negated, two handednesses (the AC1 test fails).
+- generated/generate.mjs.fixture run as generate.mjs with {shade: 7}: a 64 × 64 8-bit RGBA PNG images.ts reads, and receipt {"shade":7}.

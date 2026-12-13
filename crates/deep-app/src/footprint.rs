@@ -33,7 +33,12 @@ static FRAMES: Gauge = Gauge::new(
     512_000_000,
 );
 /// Each window's drawables, the surface textures it presents through.
-static DRAWABLES: Gauge = Gauge::new("Native::drawables", Place::Device, 48, 1_024_000_000);
+static DRAWABLES: Gauge = Gauge::new(
+    "Native::drawables", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    Place::Device,
+    48,
+    1_024_000_000,
+);
 
 /// Mirrors the shell's own counts of what its renderer holds on the device into the app's gauges.
 pub fn mirror() {

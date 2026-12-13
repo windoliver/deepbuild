@@ -1,0 +1,74 @@
+[
+  {
+    "name": "1-high-reference.png",
+    "bytes": 67597,
+    "sha256": "c3b2ecc0312bd7c756976c5121163399d9d520749a6e7d35b1a7c783fa127173",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "2-low-bare.png",
+    "bytes": 65871,
+    "sha256": "4a696d79066ce24cb4c9360ac83b510eb79ad044405e392d5d1ad73a4c6ee338",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "3-low-baked-normal.png",
+    "bytes": 100789,
+    "sha256": "b06e1a6ae3c0ad83385918baf1dace06b7df4b06f0e162478ad62eb90e18b906",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "4-low-planted-green-down.png",
+    "bytes": 101640,
+    "sha256": "9174638988f9993a2798dd2d541bfe48a82c830efda0a81db76e5ccaef012615",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "5-low-curvature.png",
+    "bytes": 95769,
+    "sha256": "dbfa77bed233481273e3003074b423b72b4460da6ad2f06951c3016a9c47d513",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "6-missed-at-cage-0.001.png",
+    "bytes": 130859,
+    "sha256": "b22375112681c599a3cc54a57ca8a1afb3bb692135cbf16b8df271003fb6ce97",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "curvature.png",
+    "bytes": 307987,
+    "sha256": "177d74ed7c9e5b3d935d146d2a4b1dae5caf2ec539fc5c07479bd27babe363e8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "diff-1-high-reference.png",
+    "bytes": 79841,
+    "sha256": "206db141748606a3a63a00d2e477123f0d4f60135de89fd22262b8de9a371f09",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "diff-3-low-baked-normal.png",
+    "bytes": 91343,
+    "sha256": "76da02045ebd7bfa438e3db160c443b9ac32b20bb10a64dd7b3c394d1761f51e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "diff-4-low-planted-green-down.png",
+    "bytes": 92751,
+    "sha256": "1fd0eb78a0950de6e6321d3695b1b33f8576f1636a7d6ffd339b046751f78ac6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "normal-green-down.png",
+    "bytes": 173983,
+    "sha256": "1c57c3a311403f487503ca470cad25751647c85e42f6bb98179f073d5aaf090f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "normal.png",
+    "bytes": 173983,
+    "sha256": "4f5299810ed4d709ac16c00b206de9fb87a5343b3b8945394c639ddeede96ef7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

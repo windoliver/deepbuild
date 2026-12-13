@@ -1,0 +1,698 @@
+[
+ {
+  "frame": "planted.color_cast.2",
+  "order": 1,
+  "sha256": "d85ded77cc14dccf3457b9cb5d757975fe0e650274e20c6f5d6837fb3ef6f682",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.032291600000000004}"
+ },
+ {
+  "frame": "planted.crushed_shadows.2",
+  "order": 1,
+  "sha256": "262e5801162bd755d3050f167f52ed1bfe9589feebd26e577f61dd0888d23611",
+  "bytes": "{\"observations\":[],\"raw\":\"```json\\n{\\\"observations\\\": []}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.035728}"
+ },
+ {
+  "frame": "planted.wrong_material.0",
+  "order": 1,
+  "sha256": "834a7ed8e1a67ce5adaef5383d20bdde091cd38d940c8b2adac4d4e53369901b",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.012417240000000001}"
+ },
+ {
+  "frame": "planted.wrong_material.5",
+  "order": 1,
+  "sha256": "5f9dbc6969b53dbda9ac4742fd4e23706d891494a3568130231ba0124d4b2150",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.028058800000000002}"
+ },
+ {
+  "frame": "planted.extra_item.1",
+  "order": 1,
+  "sha256": "59dfcd05cb3229764189f4a62d2901065dd21ca53631b5a5a19f863d9edc59f7",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.032516}"
+ },
+ {
+  "frame": "planted.crushed_shadows.5",
+  "order": 1,
+  "sha256": "bd3bd0dcc9e6795df35066c129a445c5fed9deec0996ade9fad30b7af356e353",
+  "bytes": "{\"observations\":[{\"category\":\"exposure_tone\",\"item\":2},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 2}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0314996}"
+ },
+ {
+  "frame": "clean.0",
+  "order": 1,
+  "sha256": "f98862eac1a10eb785da43eb71720be6ccb4bae5f92a52a298a88fc278d4fad8",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01588708}"
+ },
+ {
+  "frame": "planted.color_cast.1",
+  "order": 1,
+  "sha256": "70bf93cfb1a32f97be4f936d3ef6166500f14e9a72c1efb381a435a37fe34243",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0316624}"
+ },
+ {
+  "frame": "planted.framing.5",
+  "order": 1,
+  "sha256": "cf7d48d7202492c3d1bc7bdffc95f2b03c7f9017f98a2dccdf9cfa4230486455",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01037058}"
+ },
+ {
+  "frame": "planted.missing_item.4",
+  "order": 1,
+  "sha256": "6aee35d5c17e88105fb7aee73d8a5bb152227846060322e827a07ecaaf1d0870",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.009622360000000002}"
+ },
+ {
+  "frame": "planted.crushed_shadows.0",
+  "order": 1,
+  "sha256": "baee9f340f070997d257aae61ad4b7d1503900df75b476de86a1840e2520e391",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.015278120000000001}"
+ },
+ {
+  "frame": "clean.1",
+  "order": 1,
+  "sha256": "291c71d9f671fdffa100f9810ab6b78303643dfe4821e8802b26200bd22d7f8c",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0334928}"
+ },
+ {
+  "frame": "planted.clipped_highlights.3",
+  "order": 1,
+  "sha256": "9dca24068ee6e80a9c2107d1709c355eaf70d46f68c4f2489051eb3d0d00dece",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.031006800000000004}"
+ },
+ {
+  "frame": "planted.framing.1",
+  "order": 1,
+  "sha256": "12e7ce49311d6c16576d9bc401b2844c3d03cca0896212661f374fb884f28d5f",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00995346}"
+ },
+ {
+  "frame": "planted.clipped_highlights.2",
+  "order": 1,
+  "sha256": "b3404d8578669835d9eb8f01bac3249c18dfecf8281db5c6539847f58ca5d3ff",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":6},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 6}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01023572}"
+ },
+ {
+  "frame": "clean.9",
+  "order": 1,
+  "sha256": "62247210a09a4bbbcac4d0e765da1e0e8cee94867721d094eed42f5b891286ef",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.031446800000000004}"
+ },
+ {
+  "frame": "planted.extra_item.5",
+  "order": 1,
+  "sha256": "774cfd9b32f13679657f5b0fd1285bc7bd6767b8dda10a187cc22dded9df2fb7",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0333212}"
+ },
+ {
+  "frame": "clean.5",
+  "order": 1,
+  "sha256": "2091648db896e53b1ca63ad154d11b547875161428a2258d562ef7f36949363c",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030536000000000004}"
+ },
+ {
+  "frame": "planted.framing.2",
+  "order": 1,
+  "sha256": "5be134c22340f9a624014826f84274cf383bb1f2d52bdb45d5bdf10ac89fdb42",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030421600000000003}"
+ },
+ {
+  "frame": "planted.exposure_tone.5",
+  "order": 1,
+  "sha256": "5495778dea941ce8cf1d5e3308328ec17e9f3ace8153f6f5cf193f2bde6e9612",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7},{\"category\":\"exposure_tone\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}, {\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.032744800000000004}"
+ },
+ {
+  "frame": "clean.6",
+  "order": 1,
+  "sha256": "5beff5b93c1f7196246afb34a34ae8a7f1ca2f136fb2d90ec86298873cf25db0",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.031182800000000004}"
+ },
+ {
+  "frame": "planted.crushed_shadows.4",
+  "order": 1,
+  "sha256": "d35f5da897058d1b9720ad52cc000392e07ecb5574740a6d101cbda83948b9a5",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0308044}"
+ },
+ {
+  "frame": "planted.clipped_highlights.4",
+  "order": 1,
+  "sha256": "1c05b44e8cd2aaad5d983e46bd87f5fc5dea8334eb4b406d41c0dda55aeaf708",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":2},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"Sphere 2 is blown out to white. Item 7 is a box listed at the floor's center but doesn't render.\\n\\n{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 2}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.008087859999999999}"
+ },
+ {
+  "frame": "planted.color_cast.5",
+  "order": 1,
+  "sha256": "be815e039c3da4c139f5bafdf9ebdeea7c54f6bcc10c5d191a6aaaca65378203",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00953524}"
+ },
+ {
+  "frame": "planted.wrong_material.3",
+  "order": 1,
+  "sha256": "3f03851fb2449d204bb6fc5640d679b680ad66b9b1948d7d8cc268a0de71f2d9",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.008769200000000001}"
+ },
+ {
+  "frame": "planted.extra_item.0",
+  "order": 1,
+  "sha256": "333e760a764345be83f3c569db52d07f8f14f6e52ec4ce4071158805c2e5703a",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0324544}"
+ },
+ {
+  "frame": "planted.color_cast.0",
+  "order": 1,
+  "sha256": "198ed73108d0212789be4ce2d4ceb524285e29cbfbaef3bce898f7c77add1caa",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01659526}"
+ },
+ {
+  "frame": "planted.extra_item.3",
+  "order": 1,
+  "sha256": "7dc87f82101ce004fe954c6429856b997f6215e7453c14b3222f575820a313dc",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.032296000000000005}"
+ },
+ {
+  "frame": "planted.extra_item.2",
+  "order": 1,
+  "sha256": "15a0b01df442c107f7ae7f9f14ed467b99cccd207c44adf466d6290074ad7d3e",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030351200000000005}"
+ },
+ {
+  "frame": "clean.4",
+  "order": 1,
+  "sha256": "06b60714b9c8a92a824219dad10d35a7117453b1d461faa75cc7b2e70b7527b7",
+  "bytes": "{\"observations\":[],\"raw\":\"```json\\n{\\\"observations\\\": []}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.016612860000000004}"
+ },
+ {
+  "frame": "planted.framing.4",
+  "order": 1,
+  "sha256": "55ee4850b7851ee03e3147ece05e20834915a6460819aabcc6c7e1c35cdc44d7",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.028441600000000004}"
+ },
+ {
+  "frame": "planted.missing_item.5",
+  "order": 1,
+  "sha256": "efa9602a10c62b70ca091371beaf3ef7994ce45da45af1384259598665454255",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0279312}"
+ },
+ {
+  "frame": "clean.8",
+  "order": 1,
+  "sha256": "c88c975c35b4b46fecabe372d7c4de102077bda5de5ef066529f6e5385bc6bc2",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0082302}"
+ },
+ {
+  "frame": "planted.exposure_tone.3",
+  "order": 1,
+  "sha256": "8a39afdc0dfbcef53462ce8186bcb78123e49aa6d921cba1029ad6fcb3783542",
+  "bytes": "{\"observations\":[{\"category\":\"exposure_tone\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.013902900000000003}"
+ },
+ {
+  "frame": "planted.wrong_material.1",
+  "order": 1,
+  "sha256": "486010f5f157fa098cb40a01adfb588220700c2ac5b5eb8d242b427727c1bb6f",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7},{\"category\":\"wrong_material\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}, {\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011313280000000002}"
+ },
+ {
+  "frame": "planted.missing_item.3",
+  "order": 1,
+  "sha256": "18f4e16a877dfe487dc9ffd35ae4ae082d9250a996a2e547148208ccaf18943e",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.013234760000000002}"
+ },
+ {
+  "frame": "planted.color_cast.3",
+  "order": 1,
+  "sha256": "5ab6b13a881f2346f20e3aa2d7eda43a677a69e2278924eda71ee8f00795b230",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.012811260000000001}"
+ },
+ {
+  "frame": "planted.framing.0",
+  "order": 1,
+  "sha256": "d36cb65e51cf9fe9c4b3f5938a87b70842d48a4239ef78ab9f1aeab9d76a4194",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.010405560000000001}"
+ },
+ {
+  "frame": "planted.exposure_tone.1",
+  "order": 1,
+  "sha256": "012b613372fe30ece442185fbb9f3701d8d7a69205d86b727d90620104df6d09",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030879200000000002}"
+ },
+ {
+  "frame": "planted.color_cast.4",
+  "order": 1,
+  "sha256": "5714e178d1665fb8c59d064291373f2f4ad0154df9447ab8d621de4594ced7ab",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7},{\"category\":\"color_cast\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}, {\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0340516}"
+ },
+ {
+  "frame": "planted.clipped_highlights.5",
+  "order": 1,
+  "sha256": "d449bcdac9592b61b6c4eadcbc1eab6aa0dbbff7c15790581d3edfee027ab567",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0365332}"
+ },
+ {
+  "frame": "planted.wrong_material.2",
+  "order": 1,
+  "sha256": "561543cd28f78038e518d1d00b324ad26b86ee2f9e2bb769eb127f635726082d",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.008767220000000001}"
+ },
+ {
+  "frame": "planted.crushed_shadows.3",
+  "order": 1,
+  "sha256": "c0cd5b7b563944733462bfd665cb06836966193fdcec07861005cc2a76413501",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01126092}"
+ },
+ {
+  "frame": "planted.framing.3",
+  "order": 1,
+  "sha256": "b4bdd9d705c360b3dba5ca7614b66af775548347221513460f8c0763c2c8359a",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01029754}"
+ },
+ {
+  "frame": "planted.wrong_material.4",
+  "order": 1,
+  "sha256": "3faf4436c34a638da7de3d8bde71c0f86d6fc0649c1f8772b5262306d1ea2d20",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.029458000000000005}"
+ },
+ {
+  "frame": "clean.3",
+  "order": 1,
+  "sha256": "5749390ea935b353aa4f12603d9483b67d871e891ee5d25a67e9599bc78b5d66",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.010198100000000002}"
+ },
+ {
+  "frame": "planted.missing_item.2",
+  "order": 1,
+  "sha256": "72b495be88953f67558cd274d1252a613d320f1aef317cdfb1be969a9b1d90ca",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.010000760000000001}"
+ },
+ {
+  "frame": "planted.missing_item.0",
+  "order": 1,
+  "sha256": "d244df4fb3bf0e29b9480f698b3fd10c034f206a647dc2edca1c6e6b901c1fd9",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011863940000000002}"
+ },
+ {
+  "frame": "planted.extra_item.4",
+  "order": 1,
+  "sha256": "c3c122bff057643acf3805916ad2d0337e10d1609a82bee2d6994daebffc6e25",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030505200000000007}"
+ },
+ {
+  "frame": "planted.exposure_tone.4",
+  "order": 1,
+  "sha256": "5db823a5b031d2569b90f6b8398228f5cc640c0cad0b35aaeed4a1938c3096cb",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.015504060000000004}"
+ },
+ {
+  "frame": "clean.2",
+  "order": 1,
+  "sha256": "fa741692988eb25958aece29648a9c37fc14bdd4f047075dd09a6c39c83b8557",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.014613720000000002}"
+ },
+ {
+  "frame": "planted.crushed_shadows.1",
+  "order": 1,
+  "sha256": "497ab30bdeb6e78f9f1e36c2de6b775ac340effe7cf365ce10690ac0d88ebf4c",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.013916100000000002}"
+ },
+ {
+  "frame": "planted.clipped_highlights.1",
+  "order": 1,
+  "sha256": "0164ff7fd933762c456cf32070563441dc7338920f59794955375660de493a5d",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.015165260000000002}"
+ },
+ {
+  "frame": "planted.exposure_tone.2",
+  "order": 1,
+  "sha256": "9155dd551a3cfef729502c7f55e97ff22530005dcf90dc96aae005852696a7e5",
+  "bytes": "{\"observations\":[{\"category\":\"exposure_tone\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.013320120000000001}"
+ },
+ {
+  "frame": "clean.7",
+  "order": 1,
+  "sha256": "e5492e26f9cfde7b36979d1b36bb356ba30c322a631974d5f7dbd008af743553",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011823460000000001}"
+ },
+ {
+  "frame": "planted.exposure_tone.0",
+  "order": 1,
+  "sha256": "d2bbbc266ba1fc60da5fbefda6b6f9d5a3539c32d00baa111c718120bc2ff2d9",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01191828}"
+ },
+ {
+  "frame": "planted.clipped_highlights.0",
+  "order": 1,
+  "sha256": "44ec5ad4b47014fa644357947e626f346d2459c858e7cb61c8913c23893ae59a",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.009428100000000002}"
+ },
+ {
+  "frame": "planted.missing_item.1",
+  "order": 1,
+  "sha256": "bf9ebfce0da16801d640189decc1f7d19ff3552324ed1afcc4bddd83ac6206d8",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.012711820000000002}"
+ },
+ {
+  "frame": "planted.wrong_material.0",
+  "order": 2,
+  "sha256": "8deccd08786b5c11ff96eae3f77097f2f21f532f7facd0f34a08bee8c045df51",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.031196}"
+ },
+ {
+  "frame": "planted.crushed_shadows.0",
+  "order": 2,
+  "sha256": "70888b82542f41e7f069fa875af4cba1b0966b8fa8bf57e06057f2d1a529ddef",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.036674}"
+ },
+ {
+  "frame": "planted.framing.1",
+  "order": 2,
+  "sha256": "6a8bcc961d8f44c936335998c20cdd736738ca47a18b695b300e0dc7777ec125",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.029330400000000003}"
+ },
+ {
+  "frame": "planted.framing.5",
+  "order": 2,
+  "sha256": "bd794b2449d1e1e53b67114ccb73246ff589b72ef2dacdf9b964a56025125879",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030377600000000005}"
+ },
+ {
+  "frame": "planted.color_cast.3",
+  "order": 2,
+  "sha256": "0ef4d98e12c44ca8ec680deb97b77cefc2d1196cf36a2ec8aa37869f34d2d7bf",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030910000000000003}"
+ },
+ {
+  "frame": "planted.missing_item.4",
+  "order": 2,
+  "sha256": "bb9ba8df6df5c5b5fe5a045c5ac5e25335ca4c8b08484b09c8d5183b48188b4d",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.029546}"
+ },
+ {
+  "frame": "planted.wrong_material.3",
+  "order": 2,
+  "sha256": "55ac44a0a6d02a3628c371bcbef7d3078cc592e11cf17fe16ce45359552c93c3",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.029788000000000002}"
+ },
+ {
+  "frame": "clean.3",
+  "order": 2,
+  "sha256": "370cff9ca2ef01457afe78b6d276454c48820459a8dd85e2ffc80703c6ff74cf",
+  "bytes": "{\"observations\":[],\"raw\":\"```json\\n{\\\"observations\\\": []}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030324800000000002}"
+ },
+ {
+  "frame": "planted.crushed_shadows.1",
+  "order": 2,
+  "sha256": "ce55c939ee88bbdd49e3d08022cd048b48314a7462d62aa6811f99668554dbdc",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0336732}"
+ },
+ {
+  "frame": "planted.missing_item.3",
+  "order": 2,
+  "sha256": "05600ac0629f6fd8853a157c46c709af4d382486449d81c290d014c73fda9d36",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0341396}"
+ },
+ {
+  "frame": "planted.clipped_highlights.2",
+  "order": 2,
+  "sha256": "9b264c2295047ace836f5f6c583e7ede5e49683470c66d2e4a2375cfe67e5c96",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":6},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 6}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0300476}"
+ },
+ {
+  "frame": "clean.8",
+  "order": 2,
+  "sha256": "1cfdb26c532218319fe994b7866215ee74ff591ee2d6572aef1768219afbcd1a",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.027953200000000004}"
+ },
+ {
+  "frame": "planted.exposure_tone.0",
+  "order": 2,
+  "sha256": "ebf3f4e6bc8ad376b9a4ac11aa10bbee679e02925b65e7449c0eb952452f1dcf",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0281336}"
+ },
+ {
+  "frame": "planted.exposure_tone.3",
+  "order": 2,
+  "sha256": "b7e6a7bf8e0c26a85c328756e2179c46d9556e638e9eeb8e13046a4182c64348",
+  "bytes": "{\"observations\":[{\"category\":\"exposure_tone\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0318516}"
+ },
+ {
+  "frame": "planted.clipped_highlights.4",
+  "order": 2,
+  "sha256": "d8dda69a7519e99e17f492bac5e75205fa0831f4beb3a1c2733968b4cb0bb093",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":2},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"Sphere 2's lit surface blows out to flat white, and item 7, a grey box listed in the legend, does not show in the frame.\\n\\n{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 2}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0281776}"
+ },
+ {
+  "frame": "planted.color_cast.5",
+  "order": 2,
+  "sha256": "644061152a9cbf045837aa2db88a943bed8f42b74349e6ffd6db31fe7a743d08",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":1}],\"raw\":\"```json\\n{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 1}]}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030470000000000004}"
+ },
+ {
+  "frame": "planted.wrong_material.2",
+  "order": 2,
+  "sha256": "7674367feeca87c465a329b385b6ec08f752e7c7816c9dda98896645be4f54ed",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.027838800000000004}"
+ },
+ {
+  "frame": "planted.framing.3",
+  "order": 2,
+  "sha256": "c7badfb8d75485cd9921ceb61cdc52b8fb0f851a1a10750b1fc35a1ef6b3894b",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.029959600000000003}"
+ },
+ {
+  "frame": "planted.missing_item.2",
+  "order": 2,
+  "sha256": "85d7de8a8ca856f70bebd06bd799960917121e0f66efd4f5b883e51a3fb28d52",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0307252}"
+ },
+ {
+  "frame": "clean.4",
+  "order": 2,
+  "sha256": "e013ad7987b45d5c37f6677e9105dd25a607803b6de8ebc03fba1417ad98beab",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0342892}"
+ },
+ {
+  "frame": "planted.color_cast.0",
+  "order": 2,
+  "sha256": "06c3e2fb6a542e3d90468397ff989d8dac20a0e30e98c7e0f2da22f0ba20fe2e",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.032348800000000004}"
+ },
+ {
+  "frame": "planted.clipped_highlights.3",
+  "order": 2,
+  "sha256": "0610f173dc6d8991a925114da4337a3331b329e110e0d1581e87b20e37f9f951",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01053404}"
+ },
+ {
+  "frame": "planted.exposure_tone.4",
+  "order": 2,
+  "sha256": "6e175e93e095e0e8d7ed893351998befcc50acbfe050488cf2941b69bdb27068",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0338272}"
+ },
+ {
+  "frame": "planted.clipped_highlights.1",
+  "order": 2,
+  "sha256": "5764f302055263000ef2368b8eb742a1e8264915e4060d8a1b48b214399f7952",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0364628}"
+ },
+ {
+  "frame": "planted.framing.0",
+  "order": 2,
+  "sha256": "6b47c03baff25beb6981562345a18a867bfefef98545c66629f79ce1b01ee1b7",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030615200000000006}"
+ },
+ {
+  "frame": "planted.wrong_material.1",
+  "order": 2,
+  "sha256": "b400a6f57de43887859b0d1e19b14500063893af8c5dc99e82457f650a1296f4",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":2},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"```json\\n{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 2}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.030822000000000002}"
+ },
+ {
+  "frame": "planted.wrong_material.5",
+  "order": 2,
+  "sha256": "fdc2f1dd77c917d05c343a949fd869bfc925f527817bb52bc997981ed5fb4578",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00896918}"
+ },
+ {
+  "frame": "planted.crushed_shadows.3",
+  "order": 2,
+  "sha256": "ba5c57e9727c62ab554ee9f60bf97b32a0dfb740392b2bf17f2b674e6c03b90a",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.031174}"
+ },
+ {
+  "frame": "planted.crushed_shadows.2",
+  "order": 2,
+  "sha256": "fc5a441503d7359a843acd4e05e9fe655d2100a790e36ceeac0b8c5d5a3a8170",
+  "bytes": "{\"observations\":[{\"category\":\"exposure_tone\",\"item\":5}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 5}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01359886}"
+ },
+ {
+  "frame": "planted.framing.2",
+  "order": 2,
+  "sha256": "61063a7197058427c3afa10c599539c2eb7e696698dedac5d5dcfead87f25923",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00990352}"
+ },
+ {
+  "frame": "planted.extra_item.5",
+  "order": 2,
+  "sha256": "630165d7b282acd23e04d65897251ab208df5737deb486486aeeb88a2de8f40b",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01685442}"
+ },
+ {
+  "frame": "clean.9",
+  "order": 2,
+  "sha256": "f8bafa82dbf799a7b92cb79b0b20956800613e9941b3715863ff1d6f572ebefa",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011558580000000002}"
+ },
+ {
+  "frame": "clean.0",
+  "order": 2,
+  "sha256": "1b830829003fdc0cc891a628dea6ff8c24c5993720cccfe6f9daa189ff53608a",
+  "bytes": "{\"observations\":[],\"raw\":\"```json\\n{\\\"observations\\\": []}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.014034680000000003}"
+ },
+ {
+  "frame": "clean.2",
+  "order": 2,
+  "sha256": "6c0af2a4fe6a3c505f2fceff228102a980b21026ea6c51fb0cea666fa4a283d3",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.029766000000000004}"
+ },
+ {
+  "frame": "planted.framing.4",
+  "order": 2,
+  "sha256": "eca8d30ab8cf360be2ab4a89c83338ab11bd447b34084ccbd2f097a85a51757e",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.009457140000000001}"
+ },
+ {
+  "frame": "planted.exposure_tone.2",
+  "order": 2,
+  "sha256": "cb9e8e98a680486459ec05f098ebb7b38d6f53f92e2571dd77b89cd154e228c2",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7},{\"category\":\"exposure_tone\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}, {\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0342628}"
+ },
+ {
+  "frame": "planted.missing_item.1",
+  "order": 2,
+  "sha256": "e8328300f36d7b3ded03dc6fe72655bb60bd97e24ada98e25bd24ef7058a9402",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"```json\\n{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.032520400000000005}"
+ },
+ {
+  "frame": "clean.7",
+  "order": 2,
+  "sha256": "a768d7dfb3299a7a13a06091babe82a3d6e748500c368f85cec51b37da1046c8",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"```json\\n{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0317944}"
+ },
+ {
+  "frame": "clean.1",
+  "order": 2,
+  "sha256": "ceb2430e7335166630fb08aaff1b7edd73f82903514e394d8a9d966b290d5ce5",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.014320459999999998}"
+ },
+ {
+  "frame": "planted.exposure_tone.5",
+  "order": 2,
+  "sha256": "78a944679efa7568eaffe1ad4658e0b7b901cae021e4c8822e9b222ddaeca1aa",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7},{\"category\":\"exposure_tone\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}, {\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01428372}"
+ },
+ {
+  "frame": "planted.color_cast.1",
+  "order": 2,
+  "sha256": "07db30fa5c239c960c5d305846e5c17183cf67798258c539bfd758b9952f4a50",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01744292}"
+ },
+ {
+  "frame": "planted.extra_item.3",
+  "order": 2,
+  "sha256": "571b468ea5f69021036d26d5e4c5ed57d18fce320184d47bd42e0dc8b7e97c32",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00971212}"
+ },
+ {
+  "frame": "planted.clipped_highlights.5",
+  "order": 2,
+  "sha256": "e88e8ca9fc22b0daa1d218da1b0f6d648c12838fe88148e162f98def6d49ff7c",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":3}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 3}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0151602}"
+ },
+ {
+  "frame": "planted.missing_item.0",
+  "order": 2,
+  "sha256": "82b0eb9ec31be071935a1e73d3ed482c952bfaaf5bd0b61449f18117761bfe5e",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.0300212}"
+ },
+ {
+  "frame": "planted.color_cast.4",
+  "order": 2,
+  "sha256": "d2df4a5f6f547f02c0df862ee05fce1d72485f49ee1794a5e2bd4033f78b6aa8",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7},{\"category\":\"color_cast\",\"item\":6}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}, {\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 6}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.013958120000000003}"
+ },
+ {
+  "frame": "planted.crushed_shadows.4",
+  "order": 2,
+  "sha256": "4253fd05649a954bf40c3b65c1ce19a31ecd42b5caf58814063949850df01da9",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01168684}"
+ },
+ {
+  "frame": "planted.exposure_tone.1",
+  "order": 2,
+  "sha256": "91a7823a8b25f2f6eae587aaff12138a4b80157d39fdd5294e81d28e35efad3e",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":2}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 2}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.012476860000000001}"
+ },
+ {
+  "frame": "planted.extra_item.4",
+  "order": 2,
+  "sha256": "575891c2ccf22c549d60486ca6fd4b21797baedb0e6ba8865cc78625fb0bd93f",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011848540000000001}"
+ },
+ {
+  "frame": "planted.clipped_highlights.0",
+  "order": 2,
+  "sha256": "047b8ad758124ea210fcf82f268ddea8c89dfe02966f268026ab2f5255fb6a63",
+  "bytes": "{\"observations\":[{\"category\":\"clipped_highlights\",\"item\":4},{\"category\":\"wrong_material\",\"item\":2}],\"raw\":\"```json\\n{\\\"observations\\\": [{\\\"category\\\": \\\"clipped_highlights\\\", \\\"item\\\": 4}, {\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 2}]}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.034042800000000005}"
+ },
+ {
+  "frame": "clean.6",
+  "order": 2,
+  "sha256": "f16d8bc228d5f321450863b46be27434cae94cd3d25f5e44c02bc2fe29d06431",
+  "bytes": "{\"observations\":[],\"raw\":\"{\\\"observations\\\": []}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011150040000000002}"
+ },
+ {
+  "frame": "clean.5",
+  "order": 2,
+  "sha256": "8b79bdb012ccae2cbe65afe252eda7f710d9c4debf6cc47f2470027f01e22621",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011511720000000001}"
+ },
+ {
+  "frame": "planted.missing_item.5",
+  "order": 2,
+  "sha256": "c4293fd3eccafcdb229fe03396ead9559b456235e98ab41fc25f889422dc24e1",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00877426}"
+ },
+ {
+  "frame": "planted.crushed_shadows.5",
+  "order": 2,
+  "sha256": "feab458e4ada30b1b66931fb70d48cae9f0d3b42d92d0160d65dff440f1100f4",
+  "bytes": "{\"observations\":[{\"category\":\"exposure_tone\",\"item\":2},{\"category\":\"missing_item\",\"item\":7}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"exposure_tone\\\", \\\"item\\\": 2}, {\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 7}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.012171060000000003}"
+ },
+ {
+  "frame": "planted.color_cast.2",
+  "order": 2,
+  "sha256": "05674eddddd8feb18525224f7680c131bed6dfaae8f28c8cd9e78dd2c47f8247",
+  "bytes": "{\"observations\":[{\"category\":\"color_cast\",\"item\":4}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"color_cast\\\", \\\"item\\\": 4}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.011262900000000001}"
+ },
+ {
+  "frame": "planted.extra_item.2",
+  "order": 2,
+  "sha256": "0a2f82f8593e17723c43db98f9e9e179896a4335369ac535775d8d91a8089c1c",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01255694}"
+ },
+ {
+  "frame": "planted.extra_item.0",
+  "order": 2,
+  "sha256": "74f8d55d229145e3e20cbd8be0bb801d7229b8ce22ce4925ddc6d98e2b2b985d",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"```json\\n{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\\n```\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.01179662}"
+ },
+ {
+  "frame": "planted.wrong_material.4",
+  "order": 2,
+  "sha256": "a2842a60ad71b19567346d2a6a7b619b98a587d98aaafd3319ebdf2e6fe7ea6a",
+  "bytes": "{\"observations\":[{\"category\":\"wrong_material\",\"item\":1}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"wrong_material\\\", \\\"item\\\": 1}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.00900306}"
+ },
+ {
+  "frame": "planted.extra_item.1",
+  "order": 2,
+  "sha256": "b9fa7e109335b68ae144d1df8f547b8376dbb62f0872cd76ad8e9a1a6ccff0ac",
+  "bytes": "{\"observations\":[{\"category\":\"missing_item\",\"item\":8}],\"raw\":\"{\\\"observations\\\": [{\\\"category\\\": \\\"missing_item\\\", \\\"item\\\": 8}]}\",\"parsed\":true,\"model\":\"claude-opus-5-5\",\"cost_usd\":0.013379300000000002}"
+ }
+]

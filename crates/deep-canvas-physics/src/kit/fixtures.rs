@@ -599,11 +599,13 @@ pub fn all() -> Vec<Fixture> {
     out.extend(super::frames::all());
     out.extend(super::laws::all());
     out.extend(super::still::all());
+    out.extend(super::pairs::all());
     out.extend(super::rolls::all());
     out.extend(super::scales::all());
     out.extend(super::grips::all());
     out.extend(super::speeds::all());
     out.extend(super::soft::all());
+    out.extend(super::seams::all());
     out
 }
 

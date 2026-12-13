@@ -13,6 +13,7 @@ enum Kind {
     Sphere,
     Capsule,
     Cylinder,
+    Triangles,
 }
 
 struct Solid {
@@ -20,6 +21,7 @@ struct Solid {
     sizes: V3,
     pos: V3,
     q: [f64; 4],
+    tris: Vec<[V3; 3]>,
 }
 
 struct Placed {
@@ -56,6 +58,25 @@ fn place(world: &World, id: &str, at: Placed, out: &mut Vec<Solid>, depth: usize
             }
             return;
         }
+        Shape::Mesh {
+            vertices,
+            triangles,
+        } => {
+            let tris = triangles
+                .iter()
+                .map(|t| t.map(|i| vertices[i as usize]))
+                .collect();
+            out.push(triangles_at(&at, tris));
+            return;
+        }
+        Shape::Convex { points, .. } => {
+            let Some(h) = crate::built::hull::hull(points) else {
+                return;
+            };
+            let tris = h.faces.iter().map(|f| f.v.map(|i| h.points[i])).collect();
+            out.push(triangles_at(&at, tris));
+            return;
+        }
         _ => return,
     };
     out.push(Solid {
@@ -63,7 +84,84 @@ fn place(world: &World, id: &str, at: Placed, out: &mut Vec<Solid>, depth: usize
         sizes,
         pos: at.pos,
         q: at.q,
+        tris: Vec::new(),
     });
+}
+
+fn triangles_at(at: &Placed, local: Vec<[V3; 3]>) -> Solid {
+    let tris: Vec<[V3; 3]> = local
+        .iter()
+        .map(|t| {
+            t.map(|v| {
+                let w = rotate(at.q, v);
+                [0, 1, 2].map(|k| w[k] + at.pos[k])
+            })
+        })
+        .collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for v in tris.iter().flatten() {
+        for k in 0..3 {
+            (lo[k], hi[k]) = (lo[k].min(v[k]), hi[k].max(v[k]));
+        }
+    }
+    Solid {
+        kind: Kind::Triangles,
+        sizes: [(hi[0] - lo[0]) / 2.0, 0.0, (hi[2] - lo[2]) / 2.0],
+        pos: [(lo[0] + hi[0]) / 2.0, 0.0, (lo[2] + hi[2]) / 2.0],
+        q: [0.0, 0.0, 0.0, 1.0],
+        tris,
+    }
+}
+
+fn crossings(tris: &[[V3; 3]], x: f64, z: f64) -> Vec<(f64, f64, f64)> {
+    let mut hits: Vec<(f64, f64)> = Vec::new();
+    for [a, b, c] in tris {
+        let d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+        if d == 0.0 {
+            continue;
+        }
+        let wa = ((b[0] - x) * (c[2] - z) - (c[0] - x) * (b[2] - z)) / d;
+        let wb = ((c[0] - x) * (a[2] - z) - (a[0] - x) * (c[2] - z)) / d;
+        let wc = ((a[0] - x) * (b[2] - z) - (b[0] - x) * (a[2] - z)) / d;
+        if wa < 0.0 || wb < 0.0 || wc < 0.0 {
+            continue;
+        }
+        let (e1, e2) = (
+            [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+            [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+        );
+        let n = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        let ny = n[1] / ops::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        hits.push((wa * a[1] + wb * b[1] + wc * c[1] + 0.0, ny));
+    }
+    hits.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.total_cmp(&q.1)));
+    let mut kept: Vec<(f64, f64)> = Vec::new();
+    for h in hits {
+        if let Some(last) = kept.last() {
+            if (h.0 - last.0).abs() <= 1e-9 && (h.1 > 0.0) == (last.1 > 0.0) {
+                continue;
+            }
+        }
+        kept.push(h);
+    }
+    let mut out = Vec::new();
+    let mut open: Option<(f64, f64)> = None;
+    for (y, ny) in kept {
+        if ny < 0.0 {
+            open = open.or(Some((y, ny)));
+            continue;
+        }
+        out.push(match open.take() {
+            Some((lo, _)) => (lo, y, ny),
+            None => (y, y, ny),
+        });
+    }
+    out.extend(open.map(|(y, ny)| (y, y, ny)));
+    out
 }
 
 fn slabs(p: V3, d: V3, half: V3) -> Option<(f64, f64, V3)> {
@@ -150,6 +248,7 @@ fn through(s: &Solid, x: f64, z: f64) -> Option<(f64, f64, f64)> {
     let at = |t: f64| [p[0] + t * d[0], p[1] + t * d[1], p[2] + t * d[2]];
     let up = |n: V3| rotate(s.q, n)[1];
     match s.kind {
+        Kind::Triangles => None,
         Kind::Box => slabs(p, d, s.sizes).map(|(t0, t1, n)| (t0, t1, up(n))),
         Kind::Sphere => ball(p, d, [0.0; 3], s.sizes[0]).map(|(t0, t1)| (t0, t1, up(unit(at(t1))))),
         Kind::Cylinder => {
@@ -194,6 +293,7 @@ fn reach_of(s: &Solid) -> [f64; 2] {
             [0, 2].map(|k| (0..3).map(|a| axes[a][k].abs() * s.sizes[a]).sum())
         }
         Kind::Sphere => [s.sizes[0]; 2],
+        Kind::Triangles => [s.sizes[0], s.sizes[2]],
         _ => [s.sizes[0] + s.sizes[1]; 2],
     }
 }
@@ -243,13 +343,18 @@ pub fn level_source(world: &World, cell: f64) -> String {
         for k in index(s.pos[2] - rz)..=index(s.pos[2] + rz) {
             for i in index(s.pos[0] - rx)..=index(s.pos[0] + rx) {
                 let (x, z) = ((i as f64 + 0.5) * cell, (k as f64 + 0.5) * cell);
-                if let Some((t0, t1, ny)) = through(s, x, z) {
-                    let span = (
-                        (t0 / h + EPS).floor() as i64,
-                        (t1 / h - EPS).ceil() as i64,
-                        ny,
-                    );
-                    columns.entry((k, i)).or_default().push(span);
+                let found = match s.kind {
+                    Kind::Triangles => crossings(&s.tris, x, z),
+                    _ => through(s, x, z).into_iter().collect(),
+                };
+                for (t0, t1, ny) in found {
+                    let hi = (t1 / h - EPS).ceil() as i64;
+                    let lo = (t0 / h + EPS).floor() as i64;
+                    let lo = match s.kind {
+                        Kind::Triangles => lo.min(hi - 1),
+                        _ => lo,
+                    };
+                    columns.entry((k, i)).or_default().push((lo, hi, ny));
                 }
             }
         }

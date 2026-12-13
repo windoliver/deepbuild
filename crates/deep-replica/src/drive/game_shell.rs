@@ -92,7 +92,7 @@ impl Canvas {
         let map = shown.as_object().unwrap_or(map);
         let drawn = self
             .renderer
-            .prepare(map, 0, &self.look.light, self.look.status.as_ref(), &Record::default(), &self.evidence)
+            .prepare(map, 0, &self.look, &Record::default(), &self.evidence)
             .map_err(|u| json!({"ok": false, "code": u.code, "what": format!("a screen's document doesn't draw: {}", u.path), "path": u.path}))?;
         let [dw, dh] = drawn.frame.size;
         let s = (size[0] / dw).min(size[1] / dh);

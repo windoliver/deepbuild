@@ -119,12 +119,14 @@ pub fn flat(v: Option<&[[f64; 3]]>) -> Vec<f32> {
 pub type Held = Arc<(Baked, Tables)>;
 
 /// Bakes kept by content key, so a frame packs only its uniform.
+// cache: entries 16, bytes 16 bakes with their packed tables
 static BAKED: Mutex<BTreeMap<String, Held>> = Mutex::new(BTreeMap::new());
 
 /// At most this many bakes are kept.
 const KEPT: usize = 16;
 
 /// #265: each world-space emitter's anchors, by item, anchor, span and document hash.
+// cache: entries 16, bytes 16 anchor lists
 static ANCHORS: Mutex<BTreeMap<String, eval::Anchors>> = Mutex::new(BTreeMap::new());
 
 /// Item `id`'s bake: kept, or baked now with every particles item it bursts at baked first; a

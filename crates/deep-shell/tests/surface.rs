@@ -192,10 +192,10 @@ fn a_frame_that_samples_a_slot_reports_it_complete_only_once_the_gpu_finished_it
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let _ = device.poll(wgpu::PollType::Poll);
-        match rx.try_recv() {
+        match rx.recv_timeout(Duration::from_micros(50)) {
             Ok(Event::Completed { frame: f, .. }) if f == frame => break,
             Ok(_) => {}
-            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_micros(50)),
+            Err(_) if Instant::now() < deadline => {}
             Err(e) => panic!("the frame that sampled the slot never completed: {e}"),
         }
     }

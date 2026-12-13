@@ -71,6 +71,7 @@ impl Run {
 
 #[cfg(feature = "fixtures")]
 thread_local! {
+    // cache: entries one per bind the replica last set, bytes those binds' shown values
     static BOUND: RefCell<Vec<Shown>> = const { RefCell::new(Vec::new()) };
     /// How many times the values changed: the views observe it through the record's entity (#1546).
     static REVISION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };

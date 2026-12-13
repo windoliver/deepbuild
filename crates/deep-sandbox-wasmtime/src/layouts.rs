@@ -147,6 +147,44 @@ mod tests {
                     "links[2].face",
                 ],
             ),
+            (
+                "nav.graph@3",
+                vec![
+                    "links[0].b",
+                    "header.link_count",
+                    "nodes[0].floor",
+                    "nodes[0].vertex_count",
+                    "nodes[0].tags",
+                    "links[2].face",
+                    "links[3].kind",
+                ],
+            ),
+            (
+                "nav.graph@4",
+                vec![
+                    "links[0].b",
+                    "header.link_count",
+                    "nodes[0].floor",
+                    "nodes[0].vertex_count",
+                    "nodes[0].tags",
+                    "links[2].face",
+                    "links[4].kind",
+                    "links[3].shape",
+                ],
+            ),
+            (
+                "static.shapes@1",
+                vec!["header.shape_count", "shapes[0].kind", "shapes[1].id"],
+            ),
+            (
+                "static.shapes@2",
+                vec![
+                    "shapes[1].triangles[0][0]",
+                    "shapes[0].kind",
+                    "trailing",
+                    "shapes[1].id",
+                ],
+            ),
             ("pages@1", vec!["pages[2].number"]),
             ("table.layout@1", vec!["tables[0].columns[3].values[1]"]),
             (

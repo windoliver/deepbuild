@@ -99,7 +99,7 @@ pub struct Node<N> {
     /// Associated node data.
     pub weight: N,
     /// Next edge in outgoing and incoming edge lists.
-    next: [EdgeIndex; 2],
+    pub(crate) next: [EdgeIndex; 2], // DeepBuild patch (windoliver/deepbuild#5129)
 }
 
 /// The graph's edge type.
@@ -109,14 +109,14 @@ pub struct Edge<E> {
     /// Associated edge data.
     pub weight: E,
     /// Next edge in outgoing and incoming edge lists.
-    next: [EdgeIndex; 2],
+    pub(crate) next: [EdgeIndex; 2], // DeepBuild patch (windoliver/deepbuild#5129)
     /// Previous edge in outgoing and incoming edge lists (`EdgeIndex::end()`
     /// when this edge is the list head stored on the node). Kept so unlinking
     /// an edge — the broad-phase's bread and butter on churn-heavy scenes — is
     /// O(1) instead of an O(degree) list walk per endpoint.
-    prev: [EdgeIndex; 2],
+    pub(crate) prev: [EdgeIndex; 2], // DeepBuild patch (windoliver/deepbuild#5129)
     /// Start and End node index
-    node: [NodeIndex; 2],
+    pub(crate) node: [NodeIndex; 2], // DeepBuild patch (windoliver/deepbuild#5129)
 }
 
 impl<E> Edge<E> {

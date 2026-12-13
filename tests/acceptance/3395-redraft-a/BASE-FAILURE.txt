@@ -1,0 +1,68 @@
+#3395 blind redraft of AC4 and AC7 (3395-redraft-a), at the base 2a80f9215503 (2a80f9215503b7f0f1b6c4f3b46b7c67e44e67bd)
+Machine: Mac17,10 (Apple M5 Max, 64 GB), macOS 26B8119, Node v26.14.0, vitest 5.0.5. Dec 10 2026.
+
+== This suite at the base: NOT RUN ==
+
+Command (CARGO_TARGET_DIR=target, the checkout's own):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/3395-redraft-a \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The test grant came after about 45 minutes in line. In the first file's beforeAll, this checkout's debug deep-gpu was
+already built; the merge base's, exported to target/acceptance-3395-base/src-2a80f9215503 and built cold through
+scripts/lease into target/acceptance-3395-base/target, reached 297 of about 1,215 dependency artifacts in 38 minutes
+(compile jobs waiting on the shared compiler cache, about 12 a minute). At that rate it would have taken about 75
+minutes more, past the hour AGENTS.md gives a test run, so the run was stopped by PID (vitest, its worker, the lease's
+throttle and cargo, and cargo's three compile clients) before any test ran. No test passed, failed or was judged.
+
+What each test is expected to do at the base, from the code, not from a run:
+  AC4 #3395.aaac5cfc at 256 px across and nearer, to 1,024 px, ... where at 90 px they are not
+    the 33 near frames and IDs equal the merge base's (the same source), then FAILS: "the spread is in this checkout:
+    at 90.0 px across, farther than 256 px, the fence's IDs are not the merge base's" (they are the same bytes).
+  AC4 #3395.aaac5cfc #3257's acceptance suite, unchanged, passes every test it passes at the merge base
+    FAILS first on the same 90 px check, before #3257's suite is run.
+  AC7 #3395.35011c5a 1,000 mask cards at 1080p take under 1.1 times ...
+    lists itself in timed (scripts/lanes.mjs reads lane.json: checked, below), then FAILS: "what is timed holds the
+    spread: the 1,000 mask cards' IDs at frame 0 are not the merge base's" (they are the same bytes). No release build.
+
+== #3257's suite at the base (the run PASSING_AT_BASE in ac4-near.test.ts is read from) ==
+
+Command (the same arguments ac4-near.test.ts's run3257 passes, plus the default reporter):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3257 \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism --reporter=default --reporter=json --outputFile.json=<tmp>/3257-base.json
+
+ Test Files  6 failed | 2 passed (8)
+      Tests  8 failed | 2 passed (10)
+   Duration  1871.23s (tests 100%)
+
+passed  AC2 #3257.0856a85c each quadrant keeps within two texels of its share at each level; a planted chain filled from the first row fails, naming the level and the quadrant
+passed  AC4 #3257.09613218 every kept texel of every level is within 2 codes of the opaque texels' green; a planted chain that averages color without alpha fails, naming level 1 and the first texel
+failed  AC1 #3257.99ce0129 each level down to 16 × 16 keeps within a point of 23.4% ...
+        the merge base b41a1b521b6b builds: cargo build --locked --bin deep-gpu at the merge base
+        b41a1b521b6bae88709338542fb304d95b841312 failed: warning: patch `mikktspace v0.3.0 (~/dev/claude-worktrees/
+        github-issue-3395-8150c4/agent-a5346aa836c27ca34/vendor/mikktspace)` was not used in the crate graph ... error:
+        cannot update the lock file ~/dev/claude-worktrees/github-issue-3395-8150c4/agent-a5346aa836c27ca34/target/
+        acceptance-3257-base/src-b41a1b521b6b/Cargo.lock because --locked was passed to prevent this
+failed  AC5 #3257.d4ceba15 one image at cutoffs 0.5 and 0.3 is two chains ...
+        the same build failure of #3257's pinned merge base
+failed  AC5 #3257.d4ceba15 two squares sampling the one image at cutoffs 0.5 and 0.3 draw each its own share
+        INCONCLUSIVE: the drawn criteria run on the reference Mac: ... the cores weren't read: each run's idle cores over
+        it are null, not 5 readings
+failed  AC6 #3257.8b7b7fd8 in the web player's wasm32 build each chain hashes as macOS's does
+        Error: ENOENT: no such file or directory, open '~/dev/claude-worktrees/github-issue-3395-8150c4/
+        agent-a5346aa836c27ca34/crates/deep-player/web/dist/full/player_bg.wasm'
+failed  AC6 #3257.8b7b7fd8 on Linux each chain hashes as macOS's does; with no Linux host named, INCONCLUSIVE
+        INCONCLUSIVE: no Linux host is named
+failed  AC3 #3257.699e8b81, AC7 #3257.c1dee41c, AC8 #3257.389c0d78
+        INCONCLUSIVE: ... the cores weren't read: each run's idle cores over it are null, not 5 readings
+
+== Checks that ran ==
+
+- npx tsc --noEmit -p tests/acceptance/3395-redraft-a: clean.
+- scripts/lanes.mjs: timed holds tests/acceptance/3395-redraft-a/ac7-budget.test.ts; slow holds both files; alone holds
+  the folder.
+- measure.ts against a stand-in binary that prints 120 frames a call (not deep-gpu, no GPU): six runs, five readings of
+  two ratios each, five idle readings, five loads and the fingerprint, bad null. Nothing was timed.
+- node scripts/repo-rules.mjs: secrets PASS; BLOCKED licenses and physics-build name no file of this folder.
+- node scripts/public-text.mjs: 0 studied names in the change.

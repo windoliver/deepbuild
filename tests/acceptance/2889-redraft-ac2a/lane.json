@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: extent.test.ts builds deep-gpu with cargo build --locked -p deep-gpu-layer --bin deep-gpu into this checkout's target/ and copies it out, then reads calibrate's recorded graph on the noop backend, timing nothing", "timed": [], "slow": ["extent.test.ts"] }

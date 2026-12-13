@@ -1,0 +1,91 @@
+#5148's acceptance tests at the base, f982cff48a (main), 2026-12-09, run from this checkout. Every home folder below
+is written as ~, every temp folder as <tmp>.
+
+Type-check: `node node_modules/typescript/bin/tsc -p tests/acceptance/5148/tsconfig.json` exits 0.
+
+Builds: `npm ci --ignore-scripts`, then under `scripts/lease`: `npm run build --workspaces`, `cargo build --locked -q
+-p deep-hook --bin deep-hook`, and `deep-drive` with `env-plants,deep-app/test-confirm` and with
+`deep-app/test-confirm` (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, this checkout's target/). All exit 0.
+
+First attempt, 12:08-12:18, `node scripts/throttle.mjs test --wait 10 -- ...`: no test grant came, exit 3
+("INCONCLUSIVE no grant: no test grant came within 10 min"); nothing ran.
+
+## fit.test.ts, run whole: AC1 and AC2 fail at their own assertions, AC3 passes
+
+`node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5148
+--no-file-parallelism --testTimeout=1800000`, started 12:20:20; the grant came at 12:47; exit 1 at 12:48:12.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5148-e36151/agent-aa697b01dcd2cf4a4/tests/acceptance/5148
+
+ ❯ fit.test.ts (3 tests | 2 failed) 48259ms
+   ❯ AC1 #5148.7a4fb237 a taste card at the opening window draws its picture and arms (1)
+     × AC1 #5148.7a4fb237: in a replica at 960x640, a taste ask with one picture draws that picture whole and the card arms after the arming interval 38529ms
+   ❯ AC2 #5148.de4526fe the lane, the card's options and the box keep inside the opening window (1)
+     × AC2 #5148.de4526fe: at 960x640 no part of the lane, the card's options or the box is past the window's right edge 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  fit.test.ts > AC1 #5148.7a4fb237 a taste card at the opening window draws its picture and arms > AC1 #5148.7a4fb237: in a replica at 960x640, a taste ask with one picture draws that picture whole and the card arms after the arming interval
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the card for ask:01M9E8M8GT9VFA2DKJP42M0DW1 (\"Which header for the checkout page?\") at 960x640's accepting option never armed in 3000 ms with its picture 551bc571d2c6ddb39b376ab02dfbbe3dfcef69e94dd213e5bc7f6417eb4be2b5; its accepting option reads \"presented\" \"Looks right presented recommended · 1 of 1 not shown yet Looks right recommended · 1 of 1 not shown yet\"",
++ ]
+
+ ❯ fit.test.ts:14:38
+     12| describe(`AC1 ${ID.whole} a taste card at the opening window draws its…
+     13|   it(`AC1 ${ID.whole}: in a replica at 960x640, a taste ask with one p…
+     14|     expect((await cleanRun()).whole).toEqual([]);
+       |                                      ^
+     15|   }, 30 * MIN);
+     16| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  fit.test.ts > AC2 #5148.de4526fe the lane, the card's options and the box keep inside the opening window > AC2 #5148.de4526fe: at 960x640 no part of the lane, the card's options or the box is past the window's right edge
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the lane (node lane) ends at 1004 pt, 44 pt past the window's right edge at 960 pt",
++   "the card's option looks-right (node card-option:looks-right) ends at 1004 pt, 44 pt past the window's right edge at 960 pt",
++   "the card's option send-back (node card-option:send-back) ends at 1004 pt, 44 pt past the window's right edge at 960 pt",
++   "the box (node box) ends at 1004 pt, 44 pt past the window's right edge at 960 pt",
++ ]
+
+ ❯ fit.test.ts:20:37
+     18| describe(`AC2 ${ID.edge} the lane, the card's options and the box keep…
+     19|   it(`AC2 ${ID.edge}: at 960x640 no part of the lane, the card's optio…
+     20|     expect((await cleanRun()).edge).toEqual([]);
+       |                                     ^
+     21|   }, 30 * MIN);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  12:47:23
+   Duration  49.07s (tests 99%, transform 1%)
+
+## What the run shows
+
+- AC1 #5148.7a4fb237 fails on the card: at 960x640 the accepting option stays `presented`, reading "1 of 1 not shown
+  yet", for 3 s after the page draws the picture's node. The judge for drawing it whole at half its size or more did
+  not fire: in the snapshot tree the node `picture:<sha256>` lies inside the window and inside every enclosing node
+  with a size, at half its size or more, across the arming interval. Its column (0 pt wide at this window, by the
+  issue) has no size, and #3234's `drawnIn` takes only enclosing nodes with a size as clips (README, Readings 3). So
+  at the base AC1 fails on the arming alone.
+- AC2 #5148.de4526fe fails on all four nodes it reads: the lane, both options and the box each end at 1004 pt, 44 pt
+  past the window's right edge at 960 pt.
+- AC3 #5148.2d7bfc46 passes: the planted run (DEEP_HUB_PLANT=ask-page-fixed-lane, which the base doesn't read, so it
+  draws the base's page, the one the plant pins) fails AC1's judge naming the picture's hash. It fails only on a build
+  where the page is fixed and the plant is missing.

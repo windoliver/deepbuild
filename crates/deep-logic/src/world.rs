@@ -16,7 +16,7 @@ use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
-use deep_sandbox_wasmtime::{Call, Faults, Runner};
+use deep_sandbox_wasmtime::{Call, Faults, Import, Runner};
 use serde_json::{json, Map, Value};
 use wasmparser::{ExternalKind, Parser, Payload, ValType};
 
@@ -80,12 +80,13 @@ pub fn names(bytes: &[u8]) -> Names {
         }
     }
     let index = |n: &str| {
-        n.rsplit('.')
-            .next()
+        n.split('.')
+            .nth(2)
             .and_then(|i| i.parse::<u32>().ok())
             .unwrap_or(0)
     };
-    out.globals.sort_by_key(|(n, _)| index(n));
+    out.globals
+        .sort_by_key(|(n, _)| (index(n), n.ends_with(rewrite::HIGH)));
     out.pages.sort_by_key(|n| index(n));
     out
 }
@@ -953,9 +954,12 @@ fn report(
     }
     let (items, arrays) = rec.steps.entry(k).or_default();
     let mut row = json!({"hash": hash.map(|h| format!("{h:016x}")), "fuel": fuel, "failed": l.failed, "pages": pages,
-                         "mirror_ns": l.mirror_ns, "service_ns": 0, "read_ns": l.read_ns, "pages_ns": l.pages_ns});
+                         "mirror_ns": l.mirror_ns, "service_ns": 0, "query_ns": services::query_ns(item), "read_ns": l.read_ns, "pages_ns": l.pages_ns});
     if let Some(f) = &l.filled {
         row["filled"] = f.clone();
+    }
+    if let Some(h) = services::world_hashes(item) {
+        row["world_hashes"] = h;
     }
     l.stepping.fill(&mut row);
     items.insert(item.id.clone(), row);

@@ -1,0 +1,180 @@
+#435 part U (updates) at the base f982cff48a0c1cdc98563f372df7d7b267f1085e, on macOS (Metal), one run:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<the worktree>/target \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/435/updates --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+All five tests fail, none passes, none is BLOCKED, each for the expected reason:
+- AC19 #435.0b3df1fe, AC22 #435.ee47f121, AC23 #435.1b5400e5: deep_show's reply has no `imports` entry for the asset (no import IDs,
+  content key, decoded count or compare at the base). AC23's render-back hashes already agree at the base (revision 1 before and after
+  the second show 13dd80d7..., revision 2 6004bd62...); it fails because the base doesn't read the second show as an update.
+- AC20 #435.c09de723, AC21 #435.790ba974: the base refuses the document with unknown_field at items/<item>/params/overrides
+  (mesh.asset@1.0 does not define `overrides`), so nothing is presented, no imports entry and no detached issue.
+The planted programs aren't reached at the base: each test stops at its real-program check first.
+
+--- the run ---
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-435-3542d5/agent-ae084d6863798f683/tests/acceptance/435/updates
+
+stdout | update.test.ts > AC19 #435.0b3df1fe updating gate_v1.glb to gate_v2.glb keeps every other import ID and lists the change > AC19 #435.0b3df1fe frame, panel and latch keep their IDs, compare lists hinge added, handle removed and panel changed by transform; ids_in_file_order fails naming panel
+PROOF #435 gate_v1.glb then gate_v2.glb: ids and compare: {"v1":null,"v2":null,"compare":null}
+
+stdout | update.test.ts > AC20 #435.c09de723 an override on a removed import ID reads detached; one on a kept ID still draws > AC20 #435.c09de723 the panel override still draws red, the handle override reads detached naming handle and the update; the two planted importers fail
+PROOF #435 gate_v2.glb: issues: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["gate"],"path":"items/gate/params/overrides","actual":{"handle":{"base_color":[0,1,0,1]},"panel":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}]
+
+stdout | update.test.ts > AC21 #435.790ba974 unnamed siblings keep their import IDs by geometry hash when one is removed > AC21 #435.790ba974 the sphere and the cone keep ~1 and ~2 without the cube and the sphere's override stays on it; unnamed_by_index fails naming the item
+PROOF #435 unnamed siblings: ids: {"before":null,"after":null}
+
+ ❯ update.test.ts (3 tests | 3 failed) 1016479ms
+   ❯ AC19 #435.0b3df1fe updating gate_v1.glb to gate_v2.glb keeps every other import ID and lists the change (1)
+     × AC19 #435.0b3df1fe frame, panel and latch keep their IDs, compare lists hinge added, handle removed and panel changed by transform; ids_in_file_order fails naming panel 2771ms
+   ❯ AC20 #435.c09de723 an override on a removed import ID reads detached; one on a kept ID still draws (1)
+     × AC20 #435.c09de723 the panel override still draws red, the handle override reads detached naming handle and the update; the two planted importers fail 200ms
+   ❯ AC21 #435.790ba974 unnamed siblings keep their import IDs by geometry hash when one is removed (1)
+     × AC21 #435.790ba974 the sphere and the cone keep ~1 and ~2 without the cube and the sphere's override stays on it; unnamed_by_index fails naming the item 194ms
+stdout | again.test.ts > AC22 #435.ee47f121 importing the same bytes again is no update > AC22 #435.ee47f121 the second import of gate_v1.glb decodes nothing, keeps the content key and compares empty; rekeys_every_import fails naming the key
+PROOF #435 gate_v1.glb twice: {"first":null,"second":null}
+
+stdout | again.test.ts > AC23 #435.1b5400e5 the earlier asset and revision stay readable after an update > AC23 #435.1b5400e5 gate_v1.glb still reads by its hash and revision 1 renders back after the update as it did before, by hash
+PROOF #435 render-back snapshot hashes: revision 1 before the update, revision 1 after it, revision 2: ["13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c","13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c","6004bd626574e31c56e26ba09d6227f9636350e3974cf268be31280494ec5af1"]
+
+ ❯ again.test.ts (2 tests | 2 failed) 4654ms
+   ❯ AC22 #435.ee47f121 importing the same bytes again is no update (1)
+     × AC22 #435.ee47f121 the second import of gate_v1.glb decodes nothing, keeps the content key and compares empty; rekeys_every_import fails naming the key 2702ms
+   ❯ AC23 #435.1b5400e5 the earlier asset and revision stay readable after an update (1)
+     × AC23 #435.1b5400e5 gate_v1.glb still reads by its hash and revision 1 renders back after the update as it did before, by hash 503ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  again.test.ts > AC22 #435.ee47f121 importing the same bytes again is no update > AC22 #435.ee47f121 the second import of gate_v1.glb decodes nothing, keeps the content key and compares empty; rekeys_every_import fails naming the key
+AssertionError: the second import of the same bytes:
+  the first import of gate_v1.glb: the reply has no imports entry for the asset gate: {"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c","w":320,"h":240,"finite":{"count":0,"gpu_ms":0.014625}}],"changed":[],"unchanged":[],"created":["cam","gate","sky","sun"],"removed":[],"visible":[{"id":"gate","box":[40.787420302868895,41.098083836091064,243.20130484161814,155.59745604315285],"px":12157,"at":[159,119]}],"hidden":[],"degradations":[],"pipelines":["scene3d.finite","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"batches":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}
+  the second import of gate_v1.glb: the reply has no imports entry for the asset gate: {"rev":2,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c","w":320,"h":240,"finite":{"count":0,"gpu_ms":0.013666}}],"changed":[],"unchanged":["cam","gate","sky","sun"],"created":[],"removed":[],"visible":[{"id":"gate","box":[40.787420302868895,41.098083836091064,243.20130484161814,155.59745604315285],"px":12157,"at":[159,119]}],"hidden":[],"degradations":[],"pipelines":["scene3d.finite","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"batches":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the first import of gate_v1.glb: the reply has no imports entry for the asset gate: {\"rev\":1,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c\",\"w\":320,\"h\":240,\"finite\":{\"count\":0,\"gpu_ms\":0.014625}}],\"changed\":[],\"unchanged\":[],\"created\":[\"cam\",\"gate\",\"sky\",\"sun\"],\"removed\":[],\"visible\":[{\"id\":\"gate\",\"box\":[40.787420302868895,41.098083836091064,243.20130484161814,155.59745604315285],\"px\":12157,\"at\":[159,119]}],\"hidden\":[],\"degradations\":[],\"pipelines\":[\"scene3d.finite\",\"scene3d.opaque\",\"scene3d.output\",\"scene3d.sample_resolve\",\"scene3d.sky\"],\"batches\":[],\"outcome\":\"presented\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++   "the second import of gate_v1.glb: the reply has no imports entry for the asset gate: {\"rev\":2,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c\",\"w\":320,\"h\":240,\"finite\":{\"count\":0,\"gpu_ms\":0.013666}}],\"changed\":[],\"unchanged\":[\"cam\",\"gate\",\"sky\",\"sun\"],\"created\":[],\"removed\":[],\"visible\":[{\"id\":\"gate\",\"box\":[40.787420302868895,41.098083836091064,243.20130484161814,155.59745604315285],\"px\":12157,\"at\":[159,119]}],\"hidden\":[],\"degradations\":[],\"pipelines\":[\"scene3d.finite\",\"scene3d.opaque\",\"scene3d.output\",\"scene3d.sample_resolve\",\"scene3d.sky\"],\"batches\":[],\"outcome\":\"presented\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++ ]
+
+ ❯ none ../../1729/helpers.ts:56:60
+     54| /** No failures; the message lists them, each naming what failed. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     57| }
+     58|
+ ❯ again.test.ts:35:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  again.test.ts > AC23 #435.1b5400e5 the earlier asset and revision stay readable after an update > AC23 #435.1b5400e5 gate_v1.glb still reads by its hash and revision 1 renders back after the update as it did before, by hash
+AssertionError: the earlier asset and revision after the update:
+  the show of gate_v2.glb: the reply has no imports entry for the asset gate: {"rev":2,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"6004bd626574e31c56e26ba09d6227f9636350e3974cf268be31280494ec5af1","w":320,"h":240,"finite":{"count":0,"gpu_ms":0.014541}}],"changed":["gate"],"unchanged":["cam","sky","sun"],"created":[],"removed":[],"visible":[{"id":"gate","box":[40.787420302868895,38.041351312501575,240.80306974959097,158.6541885667423],"px":11930,"at":[167,119]}],"hidden":[],"degradations":[],"pipelines":["scene3d.finite","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"batches":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the show of gate_v2.glb: the reply has no imports entry for the asset gate: {\"rev\":2,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"6004bd626574e31c56e26ba09d6227f9636350e3974cf268be31280494ec5af1\",\"w\":320,\"h\":240,\"finite\":{\"count\":0,\"gpu_ms\":0.014541}}],\"changed\":[\"gate\"],\"unchanged\":[\"cam\",\"sky\",\"sun\"],\"created\":[],\"removed\":[],\"visible\":[{\"id\":\"gate\",\"box\":[40.787420302868895,38.041351312501575,240.80306974959097,158.6541885667423],\"px\":11930,\"at\":[167,119]}],\"hidden\":[],\"degradations\":[],\"pipelines\":[\"scene3d.finite\",\"scene3d.opaque\",\"scene3d.output\",\"scene3d.sample_resolve\",\"scene3d.sky\"],\"batches\":[],\"outcome\":\"presented\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++ ]
+
+ ❯ none ../../1729/helpers.ts:56:60
+     54| /** No failures; the message lists them, each naming what failed. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     57| }
+     58|
+ ❯ again.test.ts:67:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  update.test.ts > AC19 #435.0b3df1fe updating gate_v1.glb to gate_v2.glb keeps every other import ID and lists the change > AC19 #435.0b3df1fe frame, panel and latch keep their IDs, compare lists hinge added, handle removed and panel changed by transform; ids_in_file_order fails naming panel
+AssertionError: the update keeps import IDs and lists exactly what changed:
+  the show of gate_v1.glb: the reply has no imports entry for the asset gate: {"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c","w":320,"h":240,"finite":{"count":0,"gpu_ms":0.014792}}],"changed":[],"unchanged":[],"created":["cam","gate","sky","sun"],"removed":[],"visible":[{"id":"gate","box":[40.787420302868895,41.098083836091064,243.20130484161814,155.59745604315285],"px":12157,"at":[159,119]}],"hidden":[],"degradations":[],"pipelines":["scene3d.finite","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"batches":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}
+  the update to gate_v2.glb: the reply has no imports entry for the asset gate: {"rev":2,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"6004bd626574e31c56e26ba09d6227f9636350e3974cf268be31280494ec5af1","w":320,"h":240,"finite":{"count":0,"gpu_ms":0.0145}}],"changed":["gate"],"unchanged":["cam","sky","sun"],"created":[],"removed":[],"visible":[{"id":"gate","box":[40.787420302868895,38.041351312501575,240.80306974959097,158.6541885667423],"px":11930,"at":[167,119]}],"hidden":[],"degradations":[],"pipelines":["scene3d.finite","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"batches":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the show of gate_v1.glb: the reply has no imports entry for the asset gate: {\"rev\":1,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"13dd80d717762ac16873e503bb0958f8afca1be22278711464a764c6ce18ea4c\",\"w\":320,\"h\":240,\"finite\":{\"count\":0,\"gpu_ms\":0.014792}}],\"changed\":[],\"unchanged\":[],\"created\":[\"cam\",\"gate\",\"sky\",\"sun\"],\"removed\":[],\"visible\":[{\"id\":\"gate\",\"box\":[40.787420302868895,41.098083836091064,243.20130484161814,155.59745604315285],\"px\":12157,\"at\":[159,119]}],\"hidden\":[],\"degradations\":[],\"pipelines\":[\"scene3d.finite\",\"scene3d.opaque\",\"scene3d.output\",\"scene3d.sample_resolve\",\"scene3d.sky\"],\"batches\":[],\"outcome\":\"presented\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++   "the update to gate_v2.glb: the reply has no imports entry for the asset gate: {\"rev\":2,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"6004bd626574e31c56e26ba09d6227f9636350e3974cf268be31280494ec5af1\",\"w\":320,\"h\":240,\"finite\":{\"count\":0,\"gpu_ms\":0.0145}}],\"changed\":[\"gate\"],\"unchanged\":[\"cam\",\"sky\",\"sun\"],\"created\":[],\"removed\":[],\"visible\":[{\"id\":\"gate\",\"box\":[40.787420302868895,38.041351312501575,240.80306974959097,158.6541885667423],\"px\":11930,\"at\":[167,119]}],\"hidden\":[],\"degradations\":[],\"pipelines\":[\"scene3d.finite\",\"scene3d.opaque\",\"scene3d.output\",\"scene3d.sample_resolve\",\"scene3d.sky\"],\"batches\":[],\"outcome\":\"presented\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++ ]
+
+ ❯ none ../../1729/helpers.ts:56:60
+     54| /** No failures; the message lists them, each naming what failed. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     57| }
+     58|
+ ❯ update.test.ts:60:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  update.test.ts > AC20 #435.c09de723 an override on a removed import ID reads detached; one on a kept ID still draws > AC20 #435.c09de723 the panel override still draws red, the handle override reads detached naming handle and the update; the two planted importers fail
+AssertionError: the overrides after the update:
+  the show of gate_v1.glb is not presented with a snapshot: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["gate"],"path":"items/gate/params/overrides","actual":{"handle":{"base_color":[0,1,0,1]},"panel":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}],"issues_evidence":"ed3632f1a9c6c164d6bb1cb02ce2a6454f1752d1ad09e409e59cf6a6111e6f73","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}
+  the update to gate_v2.glb is not presented with a snapshot: {"rev":2,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["gate"],"path":"items/gate/params/overrides","actual":{"handle":{"base_color":[0,1,0,1]},"panel":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}],"issues_evidence":"ed3632f1a9c6c164d6bb1cb02ce2a6454f1752d1ad09e409e59cf6a6111e6f73","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}
+  no detached issue names the handle override at items/gate/params/overrides/handle: issues [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["gate"],"path":"items/gate/params/overrides","actual":{"handle":{"base_color":[0,1,0,1]},"panel":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the show of gate_v1.glb is not presented with a snapshot: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"gate\"],\"path\":\"items/gate/params/overrides\",\"actual\":{\"handle\":{\"base_color\":[0,1,0,1]},\"panel\":{\"base_color\":[1,0,0,1]}},\"what\":\"mesh.asset@1.0 does not define `overrides`\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}],\"issues_evidence\":\"ed3632f1a9c6c164d6bb1cb02ce2a6454f1752d1ad09e409e59cf6a6111e6f73\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++   "the update to gate_v2.glb is not presented with a snapshot: {\"rev\":2,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"gate\"],\"path\":\"items/gate/params/overrides\",\"actual\":{\"handle\":{\"base_color\":[0,1,0,1]},\"panel\":{\"base_color\":[1,0,0,1]}},\"what\":\"mesh.asset@1.0 does not define `overrides`\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}],\"issues_evidence\":\"ed3632f1a9c6c164d6bb1cb02ce2a6454f1752d1ad09e409e59cf6a6111e6f73\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++   "no detached issue names the handle override at items/gate/params/overrides/handle: issues [{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"gate\"],\"path\":\"items/gate/params/overrides\",\"actual\":{\"handle\":{\"base_color\":[0,1,0,1]},\"panel\":{\"base_color\":[1,0,0,1]}},\"what\":\"mesh.asset@1.0 does not define `overrides`\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}]",
++ ]
+
+ ❯ none ../../1729/helpers.ts:56:60
+     54| /** No failures; the message lists them, each naming what failed. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     57| }
+     58|
+ ❯ update.test.ts:107:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  update.test.ts > AC21 #435.790ba974 unnamed siblings keep their import IDs by geometry hash when one is removed > AC21 #435.790ba974 the sphere and the cone keep ~1 and ~2 without the cube and the sphere's override stays on it; unnamed_by_index fails naming the item
+AssertionError: the unnamed siblings after the cube is removed:
+  item shapes: the show of the three shapes: the reply has no imports entry for the asset shapes: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shapes"],"path":"items/shapes/params/overrides","actual":{"~1":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}],"issues_evidence":"9305b78d391e28cf3dc5984d151120830a7d5cbb2c25e89792b4f7b7d71e5949","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}
+  item shapes: the update without the cube: the reply has no imports entry for the asset shapes: {"rev":2,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shapes"],"path":"items/shapes/params/overrides","actual":{"~1":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}],"issues_evidence":"9305b78d391e28cf3dc5984d151120830a7d5cbb2c25e89792b4f7b7d71e5949","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}
+  item shapes: the update without the cube is not presented with a snapshot: {"rev":2,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shapes"],"path":"items/shapes/params/overrides","actual":{"~1":{"base_color":[1,0,0,1]}},"what":"mesh.asset@1.0 does not define `overrides`","fix":"Remove the field, or require the kind's minor that defines it."}],"issues_evidence":"9305b78d391e28cf3dc5984d151120830a7d5cbb2c25e89792b4f7b7d71e5949","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "item shapes: the show of the three shapes: the reply has no imports entry for the asset shapes: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"shapes\"],\"path\":\"items/shapes/params/overrides\",\"actual\":{\"~1\":{\"base_color\":[1,0,0,1]}},\"what\":\"mesh.asset@1.0 does not define `overrides`\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}],\"issues_evidence\":\"9305b78d391e28cf3dc5984d151120830a7d5cbb2c25e89792b4f7b7d71e5949\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++   "item shapes: the update without the cube: the reply has no imports entry for the asset shapes: {\"rev\":2,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"shapes\"],\"path\":\"items/shapes/params/overrides\",\"actual\":{\"~1\":{\"base_color\":[1,0,0,1]}},\"what\":\"mesh.asset@1.0 does not define `overrides`\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}],\"issues_evidence\":\"9305b78d391e28cf3dc5984d151120830a7d5cbb2c25e89792b4f7b7d71e5949\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++   "item shapes: the update without the cube is not presented with a snapshot: {\"rev\":2,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"shapes\"],\"path\":\"items/shapes/params/overrides\",\"actual\":{\"~1\":{\"base_color\":[1,0,0,1]}},\"what\":\"mesh.asset@1.0 does not define `overrides`\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}],\"issues_evidence\":\"9305b78d391e28cf3dc5984d151120830a7d5cbb2c25e89792b4f7b7d71e5949\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}",
++ ]
+
+ ❯ none ../../1729/helpers.ts:56:60
+     54| /** No failures; the message lists them, each naming what failed. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     57| }
+     58|
+ ❯ update.test.ts:150:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  12:28:43
+   Duration  1021.67s (tests 100%)
+
+exit 1

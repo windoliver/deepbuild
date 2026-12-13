@@ -131,8 +131,7 @@ impl Hub<'_> {
             .prepare(
                 doc.as_object().expect("a document is an object"),
                 t,
-                &self.look.light,
-                self.look.status.as_ref(),
+                &self.look,
                 &self.record(),
                 &self.scenario.evidence,
             )

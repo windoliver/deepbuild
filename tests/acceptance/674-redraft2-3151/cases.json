@@ -1,0 +1,294 @@
+{
+  "drawn_larger": [
+    {
+      "name": "checker_fill_at_a_fractional_box",
+      "pictures": {
+        "checker": [
+          "000000ff ffffffff 000000ff ffffffff",
+          "ffffffff 000000ff ffffffff 000000ff",
+          "000000ff ffffffff 000000ff ffffffff",
+          "ffffffff 000000ff ffffffff 000000ff"
+        ]
+      },
+      "size": [48, 36],
+      "document": {
+        "format": 1,
+        "profile": "board",
+        "title": "A 4 by 4 checker filled into a box at a fractional place",
+        "description": "Single black and white texels scaled about 9 times, with no sampling named.",
+        "size": [48, 36],
+        "items": {
+          "checker": {
+            "id": "checker",
+            "kind": "image@1",
+            "name": "Checker",
+            "order": "a0",
+            "params": {
+              "asset": "checker",
+              "box": [5.5, 3.25, 37, 29],
+              "fit": "fill",
+              "alt": "A black and white checker"
+            }
+          }
+        }
+      },
+      "golden": {
+        "w": 48,
+        "h": 36,
+        "png": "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"
+      }
+    },
+    {
+      "name": "six_texels_under_each_fit",
+      "pictures": {
+        "six": [
+          "e6194bff 3cb44bff 4363d8ff",
+          "ffe119ff 911eb4ff 42d4f4ff"
+        ]
+      },
+      "size": [132, 36],
+      "document": {
+        "format": 1,
+        "profile": "board",
+        "title": "Six texels under contain, cover, fill and none",
+        "description": "One 3 by 2 picture in four boxes, one per fit, with no sampling named.",
+        "size": [132, 36],
+        "items": {
+          "contain": {
+            "id": "contain",
+            "kind": "image@1",
+            "name": "Contain",
+            "order": "a0",
+            "params": {
+              "asset": "six",
+              "box": [2, 4, 28, 28],
+              "fit": "contain",
+              "alt": "Six colors, contained"
+            }
+          },
+          "cover": {
+            "id": "cover",
+            "kind": "image@1",
+            "name": "Cover",
+            "order": "a1",
+            "params": {
+              "asset": "six",
+              "box": [34, 4, 28, 28],
+              "fit": "cover",
+              "alt": "Six colors, covering"
+            }
+          },
+          "fill": {
+            "id": "fill",
+            "kind": "image@1",
+            "name": "Fill",
+            "order": "a2",
+            "params": {
+              "asset": "six",
+              "box": [66, 4, 28, 28],
+              "fit": "fill",
+              "alt": "Six colors, filled"
+            }
+          },
+          "none": {
+            "id": "none",
+            "kind": "image@1",
+            "name": "None",
+            "order": "a3",
+            "params": {
+              "asset": "six",
+              "box": [98.5, 4.5, 28, 28],
+              "fit": "none",
+              "alt": "Six colors, at their own size"
+            }
+          }
+        }
+      },
+      "golden": {
+        "w": 132,
+        "h": 36,
+        "png": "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"
+      }
+    },
+    {
+      "name": "cropped_grid_covering_a_wide_box",
+      "pictures": {
+        "grid": [
+          "d7263dff f46036ff 2e294eff 1b998bff c5d86dff ffd23fff",
+          "540d6eff ee4266ff 3bceacff 0ead69ff f9c80eff 43bccdff",
+          "ea3546ff 662e9bff f86624ff 0d3b66ff faf0caff f4d35eff",
+          "ee964bff 95d5b2ff 2d6a4fff 081c15ff b7e4c7ff d8f3dcff"
+        ]
+      },
+      "size": [48, 32],
+      "document": {
+        "format": 1,
+        "profile": "board",
+        "title": "A crop of a 6 by 4 grid covering a wide box",
+        "description": "The grid's 3 by 2 middle, cropped and scaled to cover a box it overflows, with no sampling named.",
+        "size": [48, 32],
+        "items": {
+          "crop": {
+            "id": "crop",
+            "kind": "image@1",
+            "name": "Crop",
+            "order": "a0",
+            "params": {
+              "asset": "grid",
+              "box": [4.25, 4.25, 40, 24],
+              "fit": "cover",
+              "crop": [1, 1, 3, 2],
+              "alt": "The middle of a color grid"
+            }
+          }
+        }
+      },
+      "golden": {
+        "w": 48,
+        "h": 32,
+        "png": "iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAYAAABU1PscAAAE4ElEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/aNv97EfzvRvC/G8H/blSey9E3/ijtKbfz/Axd4WheOZpXjuaFo1nlaF45mleO5pWjeeVoXjmaV47mlaNZZdUHLScyJ1o2Wk6kJ1pOZDZaTmROtJzInGhuZE6Y5++LX/LteYljN/FMVJ5Le8rtTH/zJJ6foS8sNzv2N3r2Nzv2Njr2Nzv2N3r2Njv2Nzr2Njv2N3r2Njv2NzoOZ4WWI1MbaTnS2siUIy1HWhuZcqS1kSkHWhtpOTK1kRfk0nDEAxD870bwvxvB/24E/7tReS5rFwZXnp91BusMxhStgZthMpoadRTdCLMBxmpabbhMBIUpR8Y2MeXE2EamnJjaxJgjahNqDWfiZjINjRfIyQNReS5rF46y8vyMFutWGJuYGuRkmJIYG2WEbjCzmrTaoEyoFKqDISfGNjFmY2gTY2sMORFtQtmgTTiTbImaIXnBkgei8lxWLhy58vxMKVYZDE1ME+RkmJKYoI6mr0kODcpERBBR6CzWrTG0xjobtTXWrRHZUEtoDWcjWyMyUTM0APN8JQ9E5bmsXDjKyvMzJQwpxiZag2zAmEQ1tSZdES5CRUSIGmJmsWqNdUtqJqUl0RJlQkvcksyktSRaomZI8wIlD0TluaxdOHLl+WkJU8KYMDXwZJhMjFAq9AVUoARUwSxgTOhaUpspmUQzaoaWOE1rprWkNFPSqBkaL1jyQFSey8qFo6w8P2mTzbRmWjM5GSajydTRKEwJ08L0SlJmbFCbKWmigZqhgZvJZlrC1ExpEM2oGRIwz1/yQFSey8qFQxeerzTOxC2hGTfDlMSYRCQlGo7ESkyCkqkltYlIUAMauEE2aE2MDWpCbRAN1IAG5gVIHojKc1m7cJSV50dplBNKowlUjEoSpaGYUDSkhtQQDdHIrhFNqAmacBPZxNTE2MTYxNBEaRBNqAlSYJ6/xgNReS6rLBy58vxEJiVNNFNao0ymlCSiUTRRYqJoIpgoHilMuDXUAlqQTWQLWgumJsYWDC2oTZQWRAvUgCZeoOSBqDyXtQtHWXl+SjRqS7omaKBmypSEGlUTVSMdIx0D1SOdR6gTtIJbkK3QWjC2YGiFdQu6VqgtKM1EA00BjRcseSAqz2XlwpErz09JMcsGTaiJMhmUhBpFEz0jPWtmHug9MPMaTRNulWyF1gpTK4ytMLTCeir0zXStUBuUJtQEzYB4vpIHovJcVi4cZuX56QRkQSmiQSeDEqlRmegYmTMw95q5Vyzamigj2SqtVaZWGVpl3SqrqdI30zWozZQG0US0gAnAPF/JA1F5LmsXjlx5fvo0yqA00QlSBiWhRmWi98jMA4tcs5ErNtqKGgOtdYytY2iVdetYT8mqJbNmuga1QZmCaImaofGCJQ9E5blMFpOD5yccNItmkQYnkEaZKJPIRmmNqkYXjV4T1RNdE10TXRN1CkoLSguiJWVKohk1owZMQOMFMw9E8L8bwf9uBP+7EfzvhmybB7j9iedZ7g88P8IUNYqSUFKUFDWKkoikKClqFCWhpCgRyUQwWkwWo8XkYEKMFpPF6GCyGC0mxGRhxPPzko+4iWNbGzwTsm3+9yL4343gfzf+EZcKegcZxvdMAAAAAElFTkSuQmCC"
+      }
+    }
+  ],
+  "drawn_translucent_smaller_or_scaled": [
+    {
+      "name": "translucent_texels_at_opacity_0_6",
+      "pictures": {
+        "translucent": [
+          "ff0000ff 00ff0080",
+          "0000ff00 ffffff40"
+        ]
+      },
+      "size": [40, 32],
+      "document": {
+        "format": 1,
+        "profile": "board",
+        "title": "Translucent texels drawn at opacity 0.6",
+        "description": "A 2 by 2 picture whose texels are opaque, half, clear and a quarter, filled into a box at opacity 0.6, with no sampling named.",
+        "size": [40, 32],
+        "items": {
+          "translucent": {
+            "id": "translucent",
+            "kind": "image@1",
+            "name": "Translucent",
+            "order": "a0",
+            "params": {
+              "asset": "translucent",
+              "box": [4.5, 4.5, 31, 23],
+              "fit": "fill",
+              "opacity": 0.6,
+              "alt": "Four translucent squares"
+            }
+          }
+        }
+      },
+      "golden": {
+        "w": 40,
+        "h": 32,
+        "png": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAgCAYAAABgrToAAAAC00lEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/aNv9zEfzPRvA/G8H/bFSe25OeBE98Ii+IJbILWlfILmhdIbugdYXsgtYVsguyC1pXyC5oXSG7oHUFixfoNKc5xSkegMpze+IT4ed/nhcoRNvoGDc6xo2OcaNj3OgYNzrGjY5x0TFuVMaNjnGjY9zoGDc6xo2OsXZY4oU5xSkegOB/NoL/2Qj+ZyP4n43Kc4uAUniBSkApUAqUAlFQFBSBFCgCRUEqSEEoCIIgCAIjXhAhnguV5zabwc4OL1AIFhXNK7HoiEUlFh0xr5RZxX2HuwpdB7WiqBAdUiWomOAFqVSeC5Xn1vewvc0LFELziuYVzSsxr8S8UuYVzyruK+4q1AKlolJRVEKVoGLEC1IoPBcqz202g+1tXqAQmlU0K2hWiVkhZpUyK3heYVagr6grqFZUChGVUKFQMeIFKRSeC5XnNpvBzg4vkIC+oFkl+oL7QukL7gtlVqAv0BVUC6qFKJUWhVChUQDxglQqz4XKc+t72N7mBZJQH6grqCtEH7grlK5AH6grqCuoC6IUohQigqJCU8G8YIXCc6Hy3GYz2N7mBZKgC1SD6ALXQnQBNVAXtFpQF0QNsgYRhRJBKkgCI16QQuG5UHlusxlsb/OCSEI1UA1URNSAGqgEqoGqyBJkDbIEpQQZQUokAYgXpFJ5LlSeW9/Dzg4vVBEqgYqIEihEFqESqIgogUNkES5BhnAERpgXrFB4LlSe22wG29u8QAJJECJCOIRDKIRDRAiHcAiHcAiHsIQlXphC4blQeW6zGWxv8wJJIJAEAklYgIQFSFhgCQQOgcASIF6YSuW5INvmgTLB5kUmMA8kEM9JYP5lQgjxAMi2+Z+L4H82gv/ZCP5nI/ifjeB/NoL/2Qj+ZyP4n43gfzb+ESf1dkAvdKRXAAAAAElFTkSuQmCC"
+      }
+    },
+    {
+      "name": "gradient_drawn_below_half_its_size",
+      "pictures": {
+        "gradient": [
+          "000000ff 1000ffff 200000ff 3000ffff 400000ff 5000ffff 600000ff 7000ffff 800000ff 9000ffff a00000ff b000ffff c00000ff d000ffff e00000ff f000ffff",
+          "0020ffff 102000ff 2020ffff 302000ff 4020ffff 502000ff 6020ffff 702000ff 8020ffff 902000ff a020ffff b02000ff c020ffff d02000ff e020ffff f02000ff",
+          "004000ff 1040ffff 204000ff 3040ffff 404000ff 5040ffff 604000ff 7040ffff 804000ff 9040ffff a04000ff b040ffff c04000ff d040ffff e04000ff f040ffff",
+          "0060ffff 106000ff 2060ffff 306000ff 4060ffff 506000ff 6060ffff 706000ff 8060ffff 906000ff a060ffff b06000ff c060ffff d06000ff e060ffff f06000ff",
+          "008000ff 1080ffff 208000ff 3080ffff 408000ff 5080ffff 608000ff 7080ffff 808000ff 9080ffff a08000ff b080ffff c08000ff d080ffff e08000ff f080ffff",
+          "00a0ffff 10a000ff 20a0ffff 30a000ff 40a0ffff 50a000ff 60a0ffff 70a000ff 80a0ffff 90a000ff a0a0ffff b0a000ff c0a0ffff d0a000ff e0a0ffff f0a000ff",
+          "00c000ff 10c0ffff 20c000ff 30c0ffff 40c000ff 50c0ffff 60c000ff 70c0ffff 80c000ff 90c0ffff a0c000ff b0c0ffff c0c000ff d0c0ffff e0c000ff f0c0ffff",
+          "00e0ffff 10e000ff 20e0ffff 30e000ff 40e0ffff 50e000ff 60e0ffff 70e000ff 80e0ffff 90e000ff a0e0ffff b0e000ff c0e0ffff d0e000ff e0e0ffff f0e000ff"
+        ]
+      },
+      "size": [32, 12],
+      "document": {
+        "format": 1,
+        "profile": "board",
+        "title": "A 16 by 8 gradient drawn below half its size",
+        "description": "One picture drawn at about 7 by 3.5, 5 by 2.5 and 3 by 1.5, each under half its size, with no sampling named.",
+        "size": [32, 12],
+        "items": {
+          "half": {
+            "id": "half",
+            "kind": "image@1",
+            "name": "Under half",
+            "order": "a0",
+            "params": {
+              "asset": "gradient",
+              "box": [3.5, 3.5, 7, 3.5],
+              "fit": "fill",
+              "alt": "A gradient under half size"
+            }
+          },
+          "third": {
+            "id": "third",
+            "kind": "image@1",
+            "name": "About a third",
+            "order": "a1",
+            "params": {
+              "asset": "gradient",
+              "box": [14, 3, 5, 2.5],
+              "fit": "fill",
+              "alt": "A gradient at about a third"
+            }
+          },
+          "fifth": {
+            "id": "fifth",
+            "kind": "image@1",
+            "name": "About a fifth",
+            "order": "a2",
+            "params": {
+              "asset": "gradient",
+              "box": [22.25, 3.25, 3, 1.5],
+              "fit": "fill",
+              "alt": "A gradient at about a fifth"
+            }
+          }
+        }
+      },
+      "golden": {
+        "w": 32,
+        "h": 12,
+        "png": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAMCAYAAAADFL+5AAAA+klEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/aNv99CP57Efz3ovIAv/sHF/mLP7jISeAkcBI4BZwEjr/aCfpXO8H9Tj/6N3g54GWBlwNeDnjIE16P+33O1z2JzScf8NrAS3zEI5g9Ypvng8oD/N4TL/KtP/d0Hg48HHg48Ajg4cDGaehf7QTP8v68cK8PvCJXXMsLQuWBHg68ESCek4GH8xw+4T0ewg3A9cANwAme02c95pG8CKg80COATZ6/G3gOn3TtQ/kPgGyb/z4E/70I/nsR/Pci+O/FPwKiViGTLHQUUwAAAABJRU5ErkJggg=="
+      }
+    },
+    {
+      "name": "six_texels_at_twice_the_document_size",
+      "pictures": {
+        "six": [
+          "e6194bff 3cb44bff 4363d8ff",
+          "ffe119ff 911eb4ff 42d4f4ff"
+        ]
+      },
+      "size": [64, 48],
+      "document": {
+        "format": 1,
+        "profile": "board",
+        "title": "Six texels contained, snapshotted at twice the document's size",
+        "description": "A 3 by 2 picture contained in a box of a 32 by 24 board drawn at 64 by 48 px, with no sampling named.",
+        "size": [32, 24],
+        "items": {
+          "contain": {
+            "id": "contain",
+            "kind": "image@1",
+            "name": "Contain",
+            "order": "a0",
+            "params": {
+              "asset": "six",
+              "box": [2.5, 2.5, 27, 19],
+              "fit": "contain",
+              "alt": "Six colors, contained"
+            }
+          }
+        }
+      },
+      "golden": {
+        "w": 64,
+        "h": 48,
+        "png": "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"
+      }
+    }
+  ]
+}

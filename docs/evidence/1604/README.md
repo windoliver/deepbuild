@@ -15,6 +15,6 @@
 | 15 | A Rust test calling `std::thread::sleep` | FAIL naming line 4 |
 | 16 | The clone as cloned | PASS, git status clean |
 
-![steps 1 to 7](1-steps-1-to-7.png)
-![steps 6 to 12](2-steps-6-to-12.png)
-![steps 10 to 16](3-steps-10-to-16.png)
+![steps 1 to 7](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1604/1-steps-1-to-7.png?raw=true)
+![steps 6 to 12](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1604/2-steps-6-to-12.png?raw=true)
+![steps 10 to 16](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1604/3-steps-10-to-16.png?raw=true)

@@ -71,6 +71,7 @@ pub struct Store {
     distances: Vec<(usize, Vec<u8>)>,
     map_starts: Vec<usize>,
     table: Written,
+    words: Vec<u32>,
 }
 
 fn buffer(d: &deep_gpu::counted::Wgpu, words: usize) -> wgpu::Buffer {
@@ -94,6 +95,7 @@ impl Store {
             distances: Vec::new(),
             map_starts: Vec::new(),
             table: Written::default(),
+            words: Vec::new(),
         }
     }
 
@@ -154,7 +156,9 @@ impl Store {
     ) {
         let (covers, held) = (&scene.covers, &scene.texels);
         let f = |x: f64| (x as f32).to_bits();
-        let mut words = vec![
+        let mut words = std::mem::take(&mut self.words);
+        words.clear();
+        words.extend([
             covers.len() as u32,
             self.shape.maps.len() as u32,
             if planted.cover_keeps_planar_uv {
@@ -164,7 +168,7 @@ impl Store {
             } else {
                 0
             },
-        ];
+        ]);
         for (c, (start, _)) in covers.iter().zip(&self.distances) {
             let mut plate = vec![
                 picks.get(&c.plate).copied().unwrap_or(NONE),
@@ -232,5 +236,6 @@ impl Store {
                 .queue
                 .write_changed(&self.buffer, &self.table, bytemuck::cast_slice(&words))
         });
+        self.words = words;
     }
 }

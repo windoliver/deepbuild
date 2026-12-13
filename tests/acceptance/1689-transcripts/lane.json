@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which binds the OTLP port and a socket under its own home, and waits up to 60 s per session for the hub to see a killed process end", "slow": ["ac2-transcripts.test.mjs"] }

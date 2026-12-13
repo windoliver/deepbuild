@@ -12,8 +12,10 @@ use std::sync::{Arc, Mutex};
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_marks::path::Verb;
+use deep_canvas_marks::pixel::PixelFont;
 use deep_canvas_marks::print::Indexed;
 use deep_canvas_marks::scene::{Drawn, Fill, Mark, Rgb, Scope};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use serde_json::{Map, Value};
 
@@ -71,6 +73,7 @@ pub enum Plant {
     PartialCoverage,
     PuffFullOpacity,
     LightAfterUpscale,
+    PixelFontOutlined,
 }
 
 /// One frame of an indexed look, ready for the operator.
@@ -318,6 +321,27 @@ fn nearest(palette: &[(String, Rgb)], c: Rgb) -> u16 {
         .map_or(0, |(i, _)| i as u16)
 }
 
+fn pixel_cells(
+    (font, side): (&PixelFont, f64),
+    text: &str,
+    origin: [f64; 2],
+    scale: f64,
+    planted: Option<Plant>,
+) -> Vec<Vec<[f64; 2]>> {
+    let target = origin.map(|v| v / scale);
+    let (at, side) = match planted {
+        Some(Plant::PixelFontOutlined) => (target.map(|v| v + 0.5), side * 0.9),
+        _ => (target.map(f64::floor), side),
+    };
+    font.cells(text)
+        .map(|cell| {
+            let [x, y] = [0, 1].map(|i| (at[i] + f64::from(cell[i]) * side) * scale);
+            let s = side * scale;
+            vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]
+        })
+        .collect()
+}
+
 /// One frame of `ix` from its marks and evaluated items, each mark's index through its table.
 pub fn frame(
     ix: &Indexed,
@@ -441,8 +465,10 @@ pub fn frame(
                     (None, None) => None,
                 }
             }
-            // Text draws on the frame, not the index target.
-            Mark::Text { .. } => None,
+            Mark::Text { spec, origin, .. } => spec.pixel().map(|pixel| {
+                let cells = pixel_cells(pixel, &spec.text, *origin, scale, planted);
+                prim(0, f.outline(&cells, scale))
+            }),
         };
         if let Some(p) = made {
             f.prims.push(p);
@@ -761,14 +787,20 @@ impl Reader {
         marks: &[Arc<Drawn>],
         items: &Map<String, Value>,
     ) -> Result<Vec<u8>, String> {
-        let f = frame(ix, marks, items, "ground", None);
+        self.read(device, &frame(ix, marks, items, "ground", None))
+    }
+
+    fn read(
+        &mut self,
+        device: &deep_gpu::device::Device,
+        f: &IndexFrame,
+    ) -> Result<Vec<u8>, String> {
         let d = &device.device;
         let tap = IndexTap::default();
         let mut encoder = d.create_command_encoder(&Default::default());
-        let view = self.target.create_view(&Default::default());
+        let view = self.target.counted_view(&Default::default());
         let format = wgpu::TextureFormat::Rgba8Unorm;
-        self.indexer
-            .record(d, &mut encoder, &f, &view, format, &tap);
+        self.indexer.record(d, &mut encoder, f, &view, format, &tap);
         device.queue.submit([encoder.finish()]);
         let taken = tap.buffer.lock().unwrap_or_else(|e| e.into_inner()).take();
         let (buffer, size) = taken.ok_or("the index target wasn't drawn")?;
@@ -801,6 +833,83 @@ pub fn target_bytes(size: [u32; 2]) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use deep_canvas_marks::print;
+    use deep_canvas_marks::scene::{self, Palette, Record};
+    use deep_gpu::device::{Backend, Gpu};
+    use serde_json::json;
+
+    use super::{frame, Plant, Reader};
+
+    const SIZE: [usize; 2] = [320, 180];
+    const POS: [usize; 2] = [42, 22];
+    const LOOK_SCALE: usize = 4;
+
+    fn index_target_of_128(planted: Option<Plant>) -> Vec<[usize; 3]> {
+        let roles: Palette = [
+            ("ground".to_string(), [0, 0, 0]),
+            ("ink".to_string(), [255, 255, 255]),
+        ]
+        .into();
+        let look = json!({"basis": {"indexed": {"size": SIZE, "scale": LOOK_SCALE, "palette": ["ground", "ink"]}}});
+        let ix = print::indexed(&look, &roles)
+            .expect("the look checks")
+            .expect("an indexed look");
+        let doc = json!({"size": [1280, 720], "layers": {"main": {"order": "a0"}},
+            "items": {"n": {"id": "n", "kind": "text@1", "layer": "main", "at": {"pos": [POS[0], POS[1], 0]},
+                "params": {"text": "128", "font": "pixel@1/3x5", "scale": 2, "paint": {"fill": {"role": "ink"}}}}}});
+        let doc = doc.as_object().expect("an object");
+        let items = doc["items"].as_object().expect("items");
+        let drawn = scene::frame(doc, items, &roles, &Record::default(), 1.0).expect("a frame");
+        let marks: Vec<Arc<scene::Drawn>> = (drawn.layers.iter())
+            .flat_map(|l| l.marks.iter().cloned())
+            .collect();
+        let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+        let device = gpu.device();
+        let indices = Reader::new(&device.device)
+            .read(&device, &frame(&ix, &marks, items, "ground", planted))
+            .expect("the index target reads back");
+        (indices.iter().enumerate())
+            .filter(|(_, i)| **i != 0)
+            .map(|(k, i)| [k % SIZE[0], k / SIZE[0], usize::from(*i)])
+            .collect()
+    }
+
+    fn blocks_the_glyph_rows_list() -> Vec<[usize; 3]> {
+        let glyphs = [
+            [".#.", "##.", ".#.", ".#.", "###"],
+            ["###", "..#", "###", "#..", "###"],
+            ["###", "#.#", "###", "#.#", "###"],
+        ];
+        let origin = POS.map(|p| p / LOOK_SCALE);
+        let mut lit = Vec::new();
+        for (g, rows) in glyphs.iter().enumerate() {
+            for (r, row) in rows.iter().enumerate() {
+                for (c, _) in row.char_indices().filter(|(_, ch)| *ch == '#') {
+                    for [dx, dy] in [[0, 0], [1, 0], [0, 1], [1, 1]] {
+                        lit.push([origin[0] + g * 8 + c * 2 + dx, origin[1] + r * 2 + dy, 1]);
+                    }
+                }
+            }
+        }
+        lit.sort_by_key(|[x, y, _]| (*y, *x));
+        lit
+    }
+
+    #[test]
+    fn text_in_a_pixel_font_covers_its_glyph_cells_as_whole_target_pixel_blocks() {
+        assert_eq!(index_target_of_128(None), blocks_the_glyph_rows_list());
+    }
+
+    #[test]
+    fn the_pixel_font_set_through_the_outline_rasterizer_changes_the_index_target() {
+        assert_ne!(
+            index_target_of_128(Some(Plant::PixelFontOutlined)),
+            blocks_the_glyph_rows_list()
+        );
+    }
+
     #[test]
     fn the_operator_is_exact_and_both_shaders_validate() {
         for source in [super::INDEX_SOURCE, super::UP_SOURCE] {

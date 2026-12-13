@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::pipe::Pipe;
 use crate::{mov, mp4, refused, Job, Planted};
+mod wide;
 
 fn error(e: impl ToString) -> Value {
     json!({"error": e.to_string()})
@@ -162,6 +163,7 @@ struct Part {
     /// The planted encoder's samples whose key frame was asked for and is not kept.
     unkeyed: Vec<usize>,
     done: bool,
+    wide: wide::Wide,
 }
 
 #[cfg(target_os = "macos")]
@@ -184,6 +186,7 @@ impl Part {
         };
         let starved = yuv && planted.is("encoder_starves_bitrate");
         let (timescale, ticks) = mov::planted_timescale(p, q, planted);
+        let wide = wide::of(job, codec, planted)?;
         let settings = Settings {
             codec,
             size,
@@ -206,8 +209,10 @@ impl Part {
                     transfer: 13,
                     ..mov::BT709
                 },
-                false => mov::BT709,
+                false => wide.colr.unwrap_or(mov::BT709),
             },
+            depth: wide.depth,
+            mastering: wide.light.mastering,
         };
         let out = text(job, "out")?.to_string();
         let tmp = PathBuf::from(format!("{out}.part"));
@@ -244,6 +249,7 @@ impl Part {
             pushed: 0,
             unkeyed: Vec::new(),
             done: false,
+            wide,
             settings,
         };
         written.map_err(error)?;
@@ -267,10 +273,8 @@ impl Part {
     /// The frames it takes: their format and bytes.
     fn format(&self) -> (&'static str, usize) {
         let bgra = self.settings.codec == crate::apple::Codec::ProRes4444;
-        (
-            if bgra { "bgra" } else { "nv12" },
-            self.settings.frame_bytes(),
-        )
+        let yuv = ["nv12", "p010"][usize::from(self.settings.depth > 8)];
+        (if bgra { "bgra" } else { yuv }, self.settings.frame_bytes())
     }
 
     /// Frame k, a key frame when `key`, through the planted feeds.
@@ -413,7 +417,8 @@ impl Part {
             ticks: self.ticks,
             sizes: s.sizes.clone(),
             keys: (codec != crate::apple::Codec::ProRes4444).then(|| s.keys.clone()),
-            colr: self.settings.colr,
+            colr: self.wide.written.unwrap_or(self.settings.colr),
+            light: self.wide.light,
             shift: self.shift,
             held: None,
         };
@@ -767,6 +772,7 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
             .collect(),
         keys: keys.contains(&false).then_some(keys),
         colr: first.entry.colr.unwrap_or(mov::BT709),
+        light: wide::joined_light(job, first.entry.light)?,
         shift: match planted.is("muxer_drops_video_edit_list") {
             true => tick as u32,
             false => 0,

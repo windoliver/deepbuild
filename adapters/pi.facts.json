@@ -50,6 +50,7 @@
   },
   "transcripts": {
     "readBy": "a run keeps its session's own file",
+    "anywhere": true,
     "conformance": "pi/transcripts/folder",
     "home": ["PI_CODING_AGENT_DIR", "~/.pi/agent"],
     "path": "sessions/--{cwd}--/{time}_{session}.jsonl"

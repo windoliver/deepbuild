@@ -281,6 +281,7 @@ pub(crate) fn agents_page(
     if crate::plain::planted("agents-title-only") {
         return page;
     }
+    let page = page.children(crate::rows::hub_down_line(crate::views::now(), chrome));
     page.child(section(
         "agents-reach-title",
         copy::text("views.how_each_agent_reaches"),

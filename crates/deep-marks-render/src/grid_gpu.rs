@@ -10,10 +10,11 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::grid_image::{Drawn, Sample, MAX_ROLES};
+use deep_gpu::counted::{CountedView as _, Wgpu};
+use deep_gpu::stamps::{Stamps, Submits};
 use vello_common::geometry::RectU16;
 use vello_common::TextureId;
 use vello_cpu::ImageSource;
-use wgpu::util::DeviceExt;
 
 const SOURCE: &str = include_str!("grid.wgsl");
 
@@ -36,9 +37,7 @@ struct Kept {
 
 /// Each timed grid image's two timestamps, and where they resolve to.
 struct Timing {
-    set: wgpu::QuerySet,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
+    stamps: Stamps,
     period_ns: f64,
     items: Vec<String>,
 }
@@ -47,33 +46,24 @@ struct Timing {
 #[derive(Default)]
 pub struct GridFrame {
     pub rows: BTreeMap<String, Vec<usize>>,
-    times: Option<(wgpu::Buffer, f64, Vec<String>)>,
+    times: Option<(Stamps, f64, Vec<String>)>,
 }
 
 impl GridFrame {
     /// Once the drawing's work is done: each timed grid image's uploads and rebuild, in ms.
-    pub fn draw_ms(&self, device: &wgpu::Device) -> BTreeMap<String, f64> {
-        let Some((read, period_ns, items)) = &self.times else {
+    pub fn draw_ms(&self, device: &wgpu::Device, queue: &impl Submits) -> BTreeMap<String, f64> {
+        let Some((stamps, period_ns, items)) = &self.times else {
             return BTreeMap::new();
         };
-        let bytes = 16 * items.len() as u64;
-        let slice = read.slice(..bytes);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = deep_gpu::wait::poll(device, "grid_gpu::draw_ms");
-        let ms: Vec<f64> = match slice.get_mapped_range() {
-            Ok(data) => data
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .map(|t| {
-                    let tick = |b: &[u8]| u64::from_le_bytes(b.try_into().expect("8 bytes"));
-                    tick(&t[8..]).saturating_sub(tick(&t[..8])) as f64 * period_ns / 1e6
-                })
-                .collect(),
-            Err(_) => Vec::new(),
-        };
-        read.unmap();
-        items.iter().cloned().zip(ms).collect()
+        let wait = "grid_gpu::draw_ms";
+        let spans = stamps.spans(device, queue, items.len() as u32, wait);
+        let ms = spans
+            .into_iter()
+            .flatten()
+            .map(|t| t.map(|[begin, end]| (end - begin) as f64 * period_ns / 1e6));
+        (items.iter().cloned().zip(ms))
+            .filter_map(|(item, ms)| Some((item, ms?)))
+            .collect()
     }
 }
 
@@ -104,7 +94,7 @@ pub struct Grids {
 impl Grids {
     /// Times each grid image's uploads and rebuild from the next drawing on, where the device
     /// takes timestamps in passes; off, none.
-    pub fn time(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, on: bool) {
+    pub fn time(&mut self, device: &Wgpu, queue: &wgpu::Queue, on: bool) {
         let can = device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
         if !(on && can) {
             self.timing = None;
@@ -113,24 +103,8 @@ impl Grids {
         if self.timing.is_some() {
             return;
         }
-        let bytes = 16 * u64::from(TIMED);
-        let buffer = |label, usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        use wgpu::BufferUsages as B;
         self.timing = Some(Timing {
-            set: device.create_query_set(&wgpu::QuerySetDescriptor {
-                label: Some("grid image times"),
-                ty: wgpu::QueryType::Timestamp,
-                count: 2 * TIMED,
-            }),
-            resolve: buffer("grid image times", B::QUERY_RESOLVE | B::COPY_SRC),
-            read: buffer("grid image times read", B::COPY_DST | B::MAP_READ),
+            stamps: Stamps::new(device, "grid image times", 2 * TIMED),
             period_ns: f64::from(queue.get_timestamp_period()),
             items: Vec::new(),
         });
@@ -140,7 +114,7 @@ impl Grids {
     /// image rebuilt on `encoder`, bound for this drawing to render.
     pub fn source(
         &mut self,
-        (device, encoder): (&wgpu::Device, &mut wgpu::CommandEncoder),
+        (device, encoder): (&deep_gpu::counted::Wgpu, &mut wgpu::CommandEncoder),
         item: &str,
         g: &Drawn,
         size: [u16; 2],
@@ -217,7 +191,7 @@ impl Grids {
             kept.image = Some((size, image));
         }
         let (_, image) = kept.image.as_ref().expect("made above");
-        let image_view = image.create_view(&Default::default());
+        let image_view = image.counted_view(&Default::default());
         let p = self.pipelines.get_or_insert_with(|| pipelines(device));
         let init = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -253,7 +227,7 @@ impl Grids {
                 t.items.push(item.to_string());
                 let at = 2 * (t.items.len() as u32 - 1);
                 wgpu::ComputePassTimestampWrites {
-                    query_set: &t.set,
+                    query_set: &t.stamps.set,
                     beginning_of_pass_write_index: Some(at),
                     end_of_pass_write_index: Some(at + 1),
                 }
@@ -282,20 +256,15 @@ impl Grids {
         ImageSource::external_texture(kept.id, region, true)
     }
 
-    /// The drawing is encoded: its bindings are let go, its times resolve on `encoder`, and what
-    /// its grid images did is handed over.
-    pub fn rendered(&mut self, encoder: &mut wgpu::CommandEncoder) -> GridFrame {
+    /// The drawing is encoded: its bindings are let go, and what its grid images did is handed
+    /// over, their times read once its work is done.
+    pub fn rendered(&mut self) -> GridFrame {
         self.bindings.clear();
         let times = self
             .timing
             .as_mut()
             .filter(|t| !t.items.is_empty())
-            .map(|t| {
-                let n = t.items.len() as u32;
-                encoder.resolve_query_set(&t.set, 0..2 * n, &t.resolve, 0);
-                encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 16 * u64::from(n));
-                (t.read.clone(), t.period_ns, std::mem::take(&mut t.items))
-            });
+            .map(|t| (t.stamps.clone(), t.period_ns, std::mem::take(&mut t.items)));
         GridFrame {
             rows: std::mem::take(&mut self.rows),
             times,
@@ -313,7 +282,7 @@ fn buffer(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
 
 /// The scatter and the rebuild over one layout: the uniforms, the grid, the image, the staged
 /// rows and their places.
-fn pipelines(device: &wgpu::Device) -> Pipelines {
+fn pipelines(device: &deep_gpu::counted::Wgpu) -> Pipelines {
     let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,

@@ -154,6 +154,8 @@ struct Run {
 const WAIT: Duration = Duration::from_secs(10);
 /// Frames each copy of the forwarding matches sends.
 const FRAMES: u32 = 40;
+const FLOOD_TIMES_FRAMES_PER_S: f64 = 2.0;
+const FLOOD_FOR: Duration = Duration::from_secs(6);
 
 impl Run {
     fn fail(&mut self, check: &'static str, failure: String) {
@@ -514,20 +516,23 @@ fn play(run: &mut Run) -> Result<(), String> {
     run.copies[c0].send(big)?;
     closed_for(run, c0, c1, "size")?;
     let (d0, d1) = run.pair()?;
-    let until = Instant::now() + Duration::from_secs(6);
+    let flooding_since = Instant::now();
+    let flood_per_s = FLOOD_TIMES_FRAMES_PER_S * run.limits.frames_per_s as f64;
     let mut step = 0;
-    while run.copies[d1]
+    'flood: while run.copies[d1]
         .controls
         .iter()
         .all(|c| c.get("closed").is_none())
-        && Instant::now() < until
+        && flooding_since.elapsed() < FLOOD_FOR
     {
-        let frame = run.copies[d0].frame(step, vec![1]);
-        if run.copies[d0].send(frame).is_err() {
-            break;
+        let due_by_the_clock = (flooding_since.elapsed().as_secs_f64() * flood_per_s) as u32 + 1;
+        while step < due_by_the_clock {
+            let frame = run.copies[d0].frame(step, vec![1]);
+            if run.copies[d0].send(frame).is_err() {
+                break 'flood;
+            }
+            step += 1;
         }
-        step += 1;
-        // The 1 ms wait paces the flood well past frames_per_s.
         run.copies[d1].drain(Duration::from_millis(1))?;
     }
     closed_for(run, d0, d1, "rate")?;

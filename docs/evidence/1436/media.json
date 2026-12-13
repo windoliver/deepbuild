@@ -1,0 +1,14 @@
+[
+  {
+    "name": "gallery-dark.png",
+    "bytes": 1392791,
+    "sha256": "9e913ea2e214b136eed3530d59c3ffc8b18f2b960a208c6125f8302884a35a67",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "gallery-light.png",
+    "bytes": 1292102,
+    "sha256": "69c10cdba7ceb0b91e33eb693dac6c16d0369817f7b480e59cf525779ae1ba04",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -14,5 +14,5 @@ publish = false
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-physics = { path = "../deep-canvas-physics" }
-roxmltree = { version = "=0.21.1", default-features = false, features = ["std"] }
+roxmltree = { version = "=0.20.0", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

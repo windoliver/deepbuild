@@ -25,6 +25,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::{item_of_mark, DocOps};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Reading;
 use deep_gpu::device::{Backend, Device};
 use deep_gpu::frame_budget::{judge, reading, run_p95, Invalid, RunP95, Verdict};
@@ -35,7 +36,7 @@ use serde_json::{json, Map, Value};
 
 use crate::budget::{is_reference, this_machine};
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
-use crate::liveview::{compile_upscale, Drawing, Kit, Timer, View, SLOTS};
+use crate::liveview::{upscale_lane, Drawing, Kit, Timer, View, SLOTS};
 use crate::{refused, App, Planted};
 
 const FLICKS_PER_SECOND: f64 = 705_600_000.0;
@@ -67,7 +68,6 @@ struct FixtureStub {
     gpu_bytes: u64,
 }
 
-/// The test meter: each fixture's frames and the process readings.
 struct Stub {
     fixtures: BTreeMap<String, FixtureStub>,
     seek_ms: f64,
@@ -325,7 +325,7 @@ impl Display {
 struct Drawn {
     gpu: Option<Result<f64, Invalid>>,
     /// Each pass the frame ran: the item whose operator runs it, its name, its own GPU time.
-    passes: Vec<(Option<String>, &'static str, Option<f64>)>,
+    passes: Vec<(Option<String>, String, Option<f64>)>,
 }
 
 /// A fixture's play: its frames by run (the warm-up first), its class's limits, its peak GPU
@@ -377,6 +377,7 @@ fn checked(
         None,
     )
     .map_err(|issues| json!({"code": "refused", "issues": issues}))?;
+    crate::effects::operator_images(&a.doc, &BTreeMap::new())?;
     Ok((raw, a))
 }
 
@@ -402,6 +403,7 @@ fn opened(
         fit,
         ..
     } = a;
+    let upscale = (fit.scale < 1.0 && kit.upscale.is_none()).then(|| upscale_lane(device));
     let mut view = View::new(
         device,
         Path::Copy,
@@ -416,9 +418,7 @@ fn opened(
         true,
     )
     .map_err(|e| refused("no_view", e))?;
-    if view.scale < 1.0 && kit.upscale.is_none() {
-        kit.upscale = Some(Arc::new(compile_upscale(device)));
-    }
+    kit.upscale = upscale.map_or(kit.upscale.take(), |u| Some((*u).clone()));
     view.warm(device, look, &warm.scenes);
     // #462: the looks its shots and regions name, each rendered whole and mixed into the frame.
     let independent = planted == Some(Planted::RegionSidesClipIndependently);
@@ -495,13 +495,12 @@ fn draw(
     let cpu = began.elapsed().as_secs_f64() * 1e3;
     device.queue.submit([encoder.finish()]);
     memory::drain(device);
-    timer.resolve_after(device);
     Ok((cpu, timer.read(device)))
 }
 
 /// Each pass the frame ran, by name and the item whose operator runs it: an `op.` pass is its
 /// operator item's, and the test burns record in their items' order.
-fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, &'static str)> {
+fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, String)> {
     #[cfg(feature = "test-meter")]
     let mut burns = view.test.burn_items();
     #[cfg(not(feature = "test-meter"))]
@@ -510,10 +509,13 @@ fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, &'static str)> 
         .iter()
         .map(|m| {
             #[cfg(feature = "test-meter")]
-            if m.name == deep_canvas_test_modules::TEST_BURN {
-                return (burns.next().map(str::to_string), m.name);
+            if *m.name == *deep_canvas_test_modules::TEST_BURN {
+                return (burns.next().map(str::to_string), m.name.to_string());
             }
-            (item_of_mark(m.name).map(str::to_string), m.name)
+            (
+                item_of_mark(&m.name).map(str::to_string),
+                m.name.to_string(),
+            )
         })
         .collect()
 }
@@ -646,7 +648,7 @@ fn play(
             view.hdr = hdr
                 .as_ref()
                 .map(|(t, headroom)| deep_scene3d_render::HdrFrame {
-                    into: t.texture.create_view(&Default::default()),
+                    into: t.texture.counted_view(&Default::default()),
                     headroom: *headroom,
                 });
             let (cpu, resolved) = draw(device, &kit, &args.look, &mut view, t, labels, &mut timer)?;
@@ -685,12 +687,13 @@ fn play(
                     let mut reversed = false;
                     let mut passes = Vec::with_capacity(marks.len());
                     for (i, ((item, name), m)) in marks.into_iter().zip(&timer.marks).enumerate() {
-                        reversed |= m.ticks[1] < m.ticks[0];
+                        reversed |= m.missing();
                         intervals[i] = [
                             m.ticks[0] as f64 * period / 1e6,
                             m.ticks[1] as f64 * period / 1e6,
                         ];
-                        let own = timer.timed().then(|| intervals[i][1] - intervals[i][0]);
+                        let own = (timer.timed() && !m.missing())
+                            .then(|| intervals[i][1] - intervals[i][0]);
                         passes.push((item, name, own));
                     }
                     let covered = if alone {
@@ -839,11 +842,11 @@ fn timed(p: &Played) -> Option<Timed> {
 /// A fixture's row: its frame time and GPU memory against its class.
 fn fixture_row(name: &str, p: &Played, reference: bool) -> (Value, Option<Timed>) {
     let t = timed(p);
-    let mut passes: BTreeMap<(Option<String>, &'static str), Vec<f64>> = BTreeMap::new();
-    let mut unread: BTreeSet<(Option<String>, &'static str)> = BTreeSet::new();
+    let mut passes: BTreeMap<(Option<String>, String), Vec<f64>> = BTreeMap::new();
+    let mut unread: BTreeSet<(Option<String>, String)> = BTreeSet::new();
     for d in p.runs[1..].iter().flatten() {
         for (item, pass, ms) in &d.passes {
-            let key = (item.clone(), *pass);
+            let key = (item.clone(), pass.clone());
             match ms {
                 Some(ms) => passes.entry(key).or_default().push(*ms),
                 None => {
@@ -1467,7 +1470,9 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
             frames.push(
                 json!({"frame": k, "encoded": encoded, "bind_groups": made.bind_groups,
                                "buffers": made.buffers, "pipelines": made.pipelines,
-                               "uploaded_bytes": made.uploaded}),
+                               "uploaded_bytes": made.uploaded, "textures": made.textures,
+                               "samplers": made.samplers, "texture_views": made.texture_views,
+                               "waits": made.waits, "ui_waits": made.ui_waits}),
             );
         }
         json!({"warmup": {"pipelines": warmup}, "frames": frames})
@@ -1490,3 +1495,6 @@ fn unstamped(doc: &Value) -> Value {
     }
     payload
 }
+
+#[cfg(test)]
+mod tests;

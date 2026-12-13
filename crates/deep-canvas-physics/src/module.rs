@@ -138,6 +138,10 @@ fn entries(r: &mut Registrar, hand: fn(&[Value], &[Value]) -> Vec<[u64; 2]>) {
     for entry in body_kinds() {
         r.tool_entry("deep_kinds", &entry.to_string());
     }
+    r.tool_entry("deep_kinds", &crate::nav::listed().to_string());
+    for entry in crate::built::listed() {
+        r.tool_entry("deep_kinds", &entry.to_string());
+    }
 }
 
 /// #2717: `physics.world@1`'s body kinds as `deep_kinds` lists them, through this module's tool

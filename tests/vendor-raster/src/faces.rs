@@ -50,8 +50,8 @@ pub fn described(root: &str) -> Vec<String> {
     let tuffy = read("vendor/fontdb/tests/fonts/Tuffy.ttf");
     let fonts = [
         (
-            "Inter-Medium",
-            read("crates/deep-text/fonts/Inter-Medium.ttf"),
+            "InterVariable",
+            read("crates/deep-text/fonts/InterVariable.ttf"),
         ),
         (
             "JetBrainsMono-Regular",

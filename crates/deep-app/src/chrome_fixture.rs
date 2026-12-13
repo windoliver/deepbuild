@@ -104,10 +104,11 @@ pub fn check_pack(mut pack: Value) -> Value {
             ops.insert("planted.flash".into(), flash);
         }
     }
-    chrome_fx::check_pack(&pack)
+    chrome_fx::check_pack(&pack, Some(&deep_threads::Threads::from_env()))
 }
 
 thread_local! {
+    // fixed: the node IDs the replica's --omit-effect arguments name, set at start
     static OMITTED: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 }
 
@@ -121,6 +122,7 @@ pub fn omitted(name: &str) -> bool {
 }
 
 thread_local! {
+    // fixed: the node IDs the replica's --omit-text arguments name, set at start
     static NO_TEXT: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 }
 
@@ -319,6 +321,7 @@ thread_local! {
     /// The chrome roles of the frame being built, in its window's appearance.
     static ROLES: std::cell::Cell<&'static crate::chrome::Chrome> = std::cell::Cell::new(crate::chrome::chrome(false));
     /// The fixture being built: its view and the rects its particles stop on.
+    // cache: entries one per filled node of the fixture, bytes the fixture's view name and those nodes' IDs and rects
     static BUILDING: RefCell<(Option<String>, Vec<Fill>)> = const { RefCell::new((None, Vec::new())) };
     static LIT: RefCell<Option<(deep_canvas_marks::look::Lit, f32)>> = const { RefCell::new(None) };
     static SCALE: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
@@ -361,6 +364,7 @@ fn lit_face(n: &Value) -> Option<chrome_fx::Effect> {
 }
 
 thread_local! {
+    // cache: entries one per scene node of the fixture at each window scale, bytes those scenes' rendered pixels
     static SCENES: RefCell<std::collections::BTreeMap<(String, u32), std::sync::Arc<RenderImage>>> =
         const { RefCell::new(std::collections::BTreeMap::new()) };
 }
@@ -838,6 +842,7 @@ pub enum Live {
     PointerLeaves(f64),
     Sweep(u64),
     Record(std::path::PathBuf),
+    #[cfg(target_os = "macos")]
     ColorCheck(std::path::PathBuf, crate::lit_live::Display),
 }
 

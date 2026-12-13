@@ -1,0 +1,55 @@
+{
+  "name": "bt_guards_on_leaf_end_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "ee5ba68d9a339c68397f9a464ba6232a2947bf5a17363f1c57b6fea2f7d9b237",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "bt_guards_on_leaf_end@1.0.0",
+          "asset": "0950befc8f4f8f81fec852b4ac558da659f64c3234fd5d2e7bb57a6987a2a21a"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 121,
+  "expect": {
+    "arrays": {
+      "0": {
+        "leaf": [
+          1
+        ]
+      },
+      "60": {
+        "leaf": [
+          -1
+        ]
+      },
+      "120": {
+        "leaf": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "bt_guards_on_leaf_end by its own name: a 2.0 s cooldown over a leaf that always succeeds, at 60 Hz, runs it at steps 0 and 120 and nothing at 60."
+}

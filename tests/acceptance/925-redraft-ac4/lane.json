@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: imports ../925/ and its helpers, which build deep-logic and #416's assembler with cargo into target/; each test bakes the 10,000-node grid and runs logic.budget on app and web", "slow": ["ac4-budget.test.ts"] }

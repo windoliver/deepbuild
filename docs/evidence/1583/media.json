@@ -1,0 +1,14 @@
+[
+  {
+    "name": "approval-hidden.png",
+    "bytes": 193303,
+    "sha256": "1b22633b2ee7618340b88e717c792fcc02f155d4f57ef68e180d8163642430df",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "approval-plain.png",
+    "bytes": 166702,
+    "sha256": "feab82a857a368a49eb3a8fd7f962ae6c5ac9f16f92ed2a4c0470100ee6a85ec",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "packages/checks-numbers/src/speed.ts": [
+    {
+      "find": [
+        "  if (values.every((v) => duration ? v <= limit : v >= limit)) return result('passed', timing);"
+      ],
+      "wrong": [
+        "  if (values.some((v) => duration ? v <= limit : v >= limit)) return result('passed', timing);"
+      ]
+    }
+  ]
+}

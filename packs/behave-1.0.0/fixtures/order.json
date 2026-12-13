@@ -1,0 +1,65 @@
+{
+  "name": "order",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "1ce90e1eba19bfee1f880aca5b6bafd48144969a557c6c03370504961e934641",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 8
+        },
+        "ret": {
+          "type": "i32"
+        },
+        "stamp": {
+          "type": "i32",
+          "count": 8
+        }
+      },
+      "assets": [
+        "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 2,
+  "expect": {
+    "arrays": {
+      "0": {
+        "stamp": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "1": {
+        "stamp": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "stamp": "agent"
+    }
+  },
+  "answer": "Eight agents ticked in agent ID order: each agent's stamp is the count of agents ticked before it, so step 0 stamps 0 to 7 and step 1 stamps 8 to 15 in agent order; any other visiting order stamps them otherwise."
+}

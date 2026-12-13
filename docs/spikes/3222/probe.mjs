@@ -1,5 +1,5 @@
 // #3222: loaded with `--import` into the measured `deep hub run` by harness.mjs, and active in its core's thread. It changes nothing the hub does: it
-// wraps five methods of the hub's canvas side to note when each canvas call arrives and where it then spends its time,
+// wraps six methods of the hub's canvas side to note when each canvas call arrives and where it then spends its time,
 // and appends one JSON line per mark to the file DEEP_SPIKE_3222_LOG names. Times are ms since the epoch, from this
 // process's high-resolution clock (performance.timeOrigin + performance.now()).
 //
@@ -55,15 +55,22 @@ if (LOG && coreWorker) {
     if (store) mark({ id: store.id, mark: 'show', at: now() });
     return show.call(this, as, call);
   };
+  const stores = new WeakMap();
   const call = Canvas.prototype.call;
   Canvas.prototype.call = function (world, c) {
     const store = als.getStore();
     if (!store) return call.call(this, world, c);
     const n = ++store.core;
+    if (c && typeof c === 'object') stores.set(c, store);
     mark({ id: store.id, mark: 'join', n, at: now(), call: String(c?.call) });
     const p = call.call(this, world, c);
     p.then(() => mark({ id: store.id, mark: 'settle', n, at: now() }), () => mark({ id: store.id, mark: 'settle', n, at: now(), failed: true }));
     return p;
+  };
+  const play = Canvas.prototype.play;
+  Canvas.prototype.play = function (read, c) {
+    const store = stores.get(c);
+    return store ? als.run(store, () => play.call(this, read, c)) : play.call(this, read, c);
   };
   const send = Canvas.prototype.send;
   Canvas.prototype.send = function (line) {

@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::schedule::{ordered, Pool};
 use serde_json::{json, Map, Value};
 
 use crate::check::{read_and_check, Checked};
@@ -419,7 +420,7 @@ fn flashes_per_second(series: &[f64], rate: f64) -> f64 {
 }
 
 /// The pack check's report, as `check.json` gives it: every operator listed, and the refusals.
-pub fn check_pack(pack: &Value) -> Value {
+pub fn check_pack(pack: &Value, pool: Option<&dyn Pool>) -> Value {
     let functions = functions(pack);
     let mut names: Vec<String> = NAMES.iter().map(|n| n.to_string()).collect();
     for name in pack["operators"]
@@ -432,57 +433,14 @@ pub fn check_pack(pack: &Value) -> Value {
             names.push(name.clone());
         }
     }
+    let checked = ordered(pool, names.len(), &|i| {
+        check_operator(&names[i], &pack["operators"][&names[i]], &functions)
+    });
     let mut listed = Vec::new();
     let mut refusals = Vec::new();
-    for name in &names {
-        let entry = &pack["operators"][name];
-        if entry.is_null() {
-            refusals.push(json!({"operator": name, "code": "chrome_fx_missing", "detail": format!("the pack has no {name}")}));
-            continue;
-        }
-        let params: Vec<Value> = entry["params"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|p| {
-                let input = &entry["graph"]["inputs"][p];
-                json!({"name": p, "range": input["range"], "default": input["default"], "unit": input["unit"]})
-            })
-            .collect();
-        let mut line = json!({
-            "operator": name,
-            "class": entry["class"],
-            "params": params,
-            "cost_ms": entry["cost"]["ms"],
-            "still": entry["still"].is_object(),
-            "fixture": "fail",
-        });
-        let op = match read_entry(name, entry, &functions) {
-            Ok(op) => op,
-            Err(refusal) => {
-                refusals.push(refusal);
-                listed.push(line);
-                continue;
-            }
-        };
-        if op.cost_ms.is_nan() || op.cost_ms <= 0.0 {
-            refusals.push(json!({"operator": name, "code": "chrome_fx_cost", "detail": format!("{name} has no measured cost")}));
-        }
-        match run_fixture(&op, entry) {
-            Ok(()) => line["fixture"] = json!("pass"),
-            Err(why) => refusals
-                .push(json!({"operator": name, "code": "chrome_fx_fixture_failed", "detail": why})),
-        }
-        match flash_rate(&op, entry) {
-            Ok(rate) if rate > f64::from(FLASH_LIMIT) => refusals.push(json!({
-                "operator": name, "code": "chrome_fx_flash_rate", "rate": rate, "limit": FLASH_LIMIT,
-                "detail": format!("{name} flashes {rate} times a second, past {FLASH_LIMIT}"),
-            })),
-            Ok(_) => {}
-            Err(why) => refusals.push(json!({"operator": name, "code": "chrome_fx_graph", "detail": why})),
-        }
-        listed.push(line);
+    for (line, refused) in checked {
+        listed.extend(line);
+        refusals.extend(refused);
     }
     json!({
         "pack": "chrome-fx@1",
@@ -490,6 +448,58 @@ pub fn check_pack(pack: &Value) -> Value {
         "operators": listed,
         "refusals": refusals,
     })
+}
+
+fn check_operator(name: &str, entry: &Value, functions: &Functions) -> (Option<Value>, Vec<Value>) {
+    let mut refusals = Vec::new();
+    if entry.is_null() {
+        refusals.push(json!({"operator": name, "code": "chrome_fx_missing", "detail": format!("the pack has no {name}")}));
+        return (None, refusals);
+    }
+    let params: Vec<Value> = entry["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|p| {
+            let input = &entry["graph"]["inputs"][p];
+            json!({"name": p, "range": input["range"], "default": input["default"], "unit": input["unit"]})
+        })
+        .collect();
+    let mut line = json!({
+        "operator": name,
+        "class": entry["class"],
+        "params": params,
+        "cost_ms": entry["cost"]["ms"],
+        "still": entry["still"].is_object(),
+        "fixture": "fail",
+    });
+    let op = match read_entry(name, entry, functions) {
+        Ok(op) => op,
+        Err(refusal) => {
+            refusals.push(refusal);
+            return (Some(line), refusals);
+        }
+    };
+    if op.cost_ms.is_nan() || op.cost_ms <= 0.0 {
+        refusals.push(json!({"operator": name, "code": "chrome_fx_cost", "detail": format!("{name} has no measured cost")}));
+    }
+    match run_fixture(&op, entry) {
+        Ok(()) => line["fixture"] = json!("pass"),
+        Err(why) => refusals
+            .push(json!({"operator": name, "code": "chrome_fx_fixture_failed", "detail": why})),
+    }
+    match flash_rate(&op, entry) {
+        Ok(rate) if rate > f64::from(FLASH_LIMIT) => refusals.push(json!({
+            "operator": name, "code": "chrome_fx_flash_rate", "rate": rate, "limit": FLASH_LIMIT,
+            "detail": format!("{name} flashes {rate} times a second, past {FLASH_LIMIT}"),
+        })),
+        Ok(_) => {}
+        Err(why) => {
+            refusals.push(json!({"operator": name, "code": "chrome_fx_graph", "detail": why}))
+        }
+    }
+    (Some(line), refusals)
 }
 
 /// Swaps `name`'s graph for its planted twin, the pack's own (`operators.<name>.twin`, a merge

@@ -175,6 +175,7 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
                 ),
             };
             let raised = Raised {
+                actual: None,
                 code: CODE,
                 severity: "error",
                 path: source

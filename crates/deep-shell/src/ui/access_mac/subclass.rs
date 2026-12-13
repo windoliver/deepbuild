@@ -21,6 +21,7 @@ use objc2_foundation::{NSArray, NSObject, NSPoint};
 use super::adapter::Adapter;
 use super::event::QueuedEvents;
 
+// cache: entries one per view class the shell subclasses, bytes two class pointers each
 static SUBCLASSES: Mutex<Vec<(&'static AnyClass, &'static AnyClass)>> = Mutex::new(Vec::new());
 
 static ASSOCIATED_OBJECT_KEY: u8 = 0;

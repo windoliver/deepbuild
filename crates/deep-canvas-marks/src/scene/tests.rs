@@ -465,3 +465,22 @@ fn marks_draw_by_z_then_by_the_tree_not_by_flat_order_keys() {
         .collect();
     assert_eq!(marks, ["d", "c", "r"]);
 }
+
+#[test]
+fn a_groups_blend_modes_are_the_cores_in_its_order() {
+    let names: Vec<&str> = Blend::ALL.iter().map(|(n, _)| *n).collect();
+    assert_eq!(names, deep_canvas::blend::MODES, "Blend::ALL's names");
+    for (i, (name, blend)) in Blend::ALL.iter().enumerate() {
+        assert_eq!(*blend as usize, i, "{name} is Blend::ALL's {i}th");
+        assert_eq!(
+            deep_canvas::blend::index(name),
+            Some(i as u32),
+            "{name}: the number blend_mix draws it by"
+        );
+    }
+    assert_eq!(
+        Blend::Subtract as u32,
+        deep_canvas::blend::FIRST_GPU_ONLY,
+        "the first GPU-only mode"
+    );
+}

@@ -524,6 +524,7 @@ pub struct Operator {
     /// A compute operator's instances outputs (#484).
     pub instances: BTreeMap<String, InstancesOut>,
     pub blend: Blend,
+    pub blended: BTreeSet<String>,
     pub declared: Option<Class>,
     pub fallback: Fallback,
     /// ns per pixel (material, pass) or per element (compute).
@@ -673,32 +674,6 @@ pub const BACKDROP_INPUT: &str = "backdrop__";
 
 /// The slots a `spline@1`'s table takes in the input buffer: 16 of coefficients, 4 of x.
 pub const SPLINE_SLOTS: u32 = 20;
-
-/// The input a `spline@1 {points}` step reads its table from, named by its points, so equal
-/// splines share one.
-pub fn spline_input(points: &Value) -> String {
-    let h = points.to_string().bytes().fold(0x811c_9dc5u32, |h, b| {
-        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-    });
-    format!("spline__{h:08x}")
-}
-
-/// A spline's table as its input holds it: each piece's coefficients, then the points' x four
-/// to a slot.
-pub fn spline_slots(points: &Value) -> Option<Vec<[f64; 4]>> {
-    let pts = deep_canvas::steps::spline_points(points).ok()?;
-    let mut slots = vec![[0.0; 4]; SPLINE_SLOTS as usize];
-    for (k, c) in deep_canvas::steps::spline_table(&pts)
-        .into_iter()
-        .enumerate()
-    {
-        slots[k] = c;
-    }
-    for (k, p) in pts.iter().enumerate() {
-        slots[16 + k / 4][k % 4] = p[0];
-    }
-    Some(slots)
-}
 
 /// The input a `role@1 {name}` step reads its color from.
 pub fn role_input(name: &str) -> String {
@@ -1095,8 +1070,12 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
     })
 }
 
+mod blend;
+pub use blend::{blend_in, frame_color};
 mod read;
 pub use read::*;
+mod spline;
+pub use spline::{spline_input, spline_slots};
 mod uses;
 pub use uses::called_from;
 use uses::{function_kind_misses, kind_word};

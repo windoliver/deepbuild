@@ -32,6 +32,7 @@ fn list() -> &'static Value {
 
 /// The app's table key for each code the list knows, `codes.<set>.<code>` (#2403): in English the list's own words.
 fn key(set: &str, code: &str) -> Option<&'static str> {
+    // fixed: each code-words entry's table key, built on first use
     static KEYS: OnceLock<HashMap<(String, String), &'static str>> = OnceLock::new();
     let keys = KEYS.get_or_init(|| {
         let mut keys = HashMap::new();
@@ -42,6 +43,7 @@ fn key(set: &str, code: &str) -> Option<&'static str> {
                 .flatten()
                 .map(|(code, _)| code)
             {
+                // fixed: one table key per code-words entry, leaked once while KEYS is built
                 let key: &'static str = Box::leak(format!("codes.{set}.{code}").into_boxed_str());
                 keys.insert((set.clone(), code.clone()), key);
             }

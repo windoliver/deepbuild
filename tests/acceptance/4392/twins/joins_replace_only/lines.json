@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-effects/src/fusion.rs": [
+    {
+      "find": ["        && pixel_wise(b)"],
+      "wrong": ["        && pixel_wise(b)", "        && a[\"outputs\"][\"blend\"].as_str().unwrap_or(\"replace\") == \"replace\""]
+    }
+  ]
+}

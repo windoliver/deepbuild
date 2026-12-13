@@ -1,6 +1,7 @@
 //! The look's tone map run alone (moved out of lib.rs whole, #3292).
 
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 /// The look's tone map alone (#418's `tone` call), as the output pass runs it, over `input` (f32
 /// RGBA, rows top-down, `size` px) on `device`, with no exposure and no encode; the output in the
@@ -33,6 +34,10 @@ pub fn tone(
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
+    // wide-target: #418 holds the curve within one 10-bit code, 9.8e-4, of its f64 form, and a half
+    // float rounds both the ramp going in and the curve coming out by up to 4.9e-4 of their values,
+    // which together take nearly all of that code; above white the ramp runs to about 1,042, where a
+    // half float steps by 1
     let format = wgpu::TextureFormat::Rgba32Float;
     let pipe = pipeline(
         d,
@@ -96,7 +101,7 @@ pub fn tone(
     device
         .queue
         .write_buffer(&buffer, 0, bytemuck::bytes_of(&uniform));
-    let view = source.create_view(&Default::default());
+    let view = source.counted_view(&Default::default());
     let bind = bind_group(
         d,
         "scene3d tone",
@@ -110,7 +115,7 @@ pub fn tone(
     full_pass(
         &mut encoder,
         "scene3d.tone",
-        &out.create_view(&Default::default()),
+        &out.counted_view(&Default::default()),
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         &pipe,
         &bind,

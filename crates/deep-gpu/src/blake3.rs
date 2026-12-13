@@ -233,7 +233,7 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::{Backend, Device, Gpu};
+    use crate::device::{open_gpu_or_blocked, Device};
 
     /// The official test vectors' input: byte i is i % 251.
     fn vector(len: u32) -> Vec<u8> {
@@ -268,9 +268,7 @@ mod tests {
 
     #[test]
     fn published_vectors_match() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let hash = Blake3::new(&dev.device, Planted::default());
         // BLAKE3's test_vectors.json, the `hash` of input_len 1024, 4096 and 102400.
@@ -296,9 +294,7 @@ mod tests {
 
     #[test]
     fn ragged_frames_match_the_cpu() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let hash = Blake3::new(&dev.device, Planted::default());
         // 1, 1, 2, 9 and 8,100 chunks, then 3, 5, 6 and 7.
@@ -320,9 +316,7 @@ mod tests {
 
     #[test]
     fn a_digest_comes_one_frame_late() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let hash = Blake3::new(&dev.device, Planted::default());
         let mut frames = hash.frames(&dev.device, &dev.queue, [32, 32]);
@@ -335,9 +329,7 @@ mod tests {
 
     #[test]
     fn a_device_lost_between_pushes_is_an_error() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let hash = Blake3::new(&dev.device, Planted::default());
         let mut frames = hash.frames(&dev.device, &dev.queue, [32, 32]);
@@ -350,9 +342,7 @@ mod tests {
 
     #[test]
     fn a_wrong_order_join_changes_the_digest() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let planted = Blake3::new(
             &dev.device,

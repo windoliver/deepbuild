@@ -1,0 +1,50 @@
+The base run of tests/acceptance/4706 at 1c55869618feab0f3be243530e77e1e0ed6185f5 (main), with the suite's files
+committed on top of it as blind/4706 9a2f3e51932fcf57b267f292557f26e8bdaa9d02, on the dispatch-only windows-lane.yml lane
+(ci/windows-lane 3648b278bd): https://github.com/windoliver/deepbuild/actions/runs/48677477351
+GitHub-hosted windows-11-arm runner (image windows-11-vs2026-arm64 20261127.230.1, Windows 11 10.0.26200), Node 24.22.0,
+rustc 1.99.1 (aarch64-pc-windows-msvc), after `npm ci --no-audit --no-fund`, `npm run build --workspaces` and
+`cargo build --locked -p deep-hook`. The runner's account, from its whoami lines: in BUILTIN\Administrators (enabled),
+High Mandatory Level, SeDebugPrivilege enabled (README: What the suite assumes of the account it runs as).
+
+  node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/4706     (exit 1, 22 s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4706/tsconfig.json                                  (exit 0, on a Mac)
+
+Result: 4 failed (4 tests, 1 file). Home folders are written as ~, the OS temp folder as <tmp>, and the app token's
+text only as its length, as the test prints it.
+
+| Criterion | Test | Read | Why |
+|---|---|---|---|
+| AC1 #4706.c4b25b2a | the hub's process | FAIL | the run as you, on #4270's restricted token, was granted PROCESS_VM_READ on the running hub's process, and read the unlisted file: the hub's process grants your user SID and groups every right |
+| AC1 #4706.c4b25b2a | the token the hub writes | FAIL | the hub, stopped and started again while the run waited, wrote a new app token (that check passed); the run then read it, and the unlisted file: writeToken renames a new file into place with app/'s inherited entries, which keep no run as you out |
+| AC1 #4706.c4b25b2a | wrong program, hub-process-open-to-runs | BLOCKED | the right program fails first, so the plant proves nothing |
+| AC1 #4706.c4b25b2a | wrong program, restart-token-open-to-runs | BLOCKED | the right program fails first, so the plant proves nothing |
+
+An earlier run, 48676487893 at 697ecc107b, drove the run as you through the hub's run.start; the lane builds no
+deep-evidence under target/, so the hub refused every run there ("no deep-evidence is built under <checkout>\target"),
+and the suite now starts the run through the supervisor, as #4270's does (README: Readings).
+
+The run's lines, colours stripped:
+
+   ❯ AC1 #4706.c4b25b2a On Windows, a run as you can't itself learn the app's token from the hub's process or from a token the hub writes while it runs (4)
+     × AC1 #4706.c4b25b2a a run as you is refused a handle to the running hub's process with PROCESS_VM_READ, and reads a file of yours no list names 4367ms
+     × AC1 #4706.c4b25b2a a run as you is refused the app's token the hub writes as it restarts during the run, reads a file of yours no list names, and leaves the token readable to you 6258ms
+     × AC1 #4706.c4b25b2a (wrong program) a hub whose process grants a run as you PROCESS_VM_READ, as the base's does (hub-process-open-to-runs), fails, naming the handle the run was granted 3774ms
+     × AC1 #4706.c4b25b2a (wrong program) a restarted hub that writes the app's token as the base's does, open to a run as you (restart-token-open-to-runs), fails, naming the token the run read 6232ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4706/token.test.ts > AC1 #4706.c4b25b2a On Windows, a run as you can't itself learn the app's token from the hub's process or from a token the hub writes while it runs > AC1 #4706.c4b25b2a a run as you is refused a handle to the running hub's process with PROCESS_VM_READ, and reads a file of yours no list names
+AssertionError: AC1 #4706.c4b25b2a the run as you was granted a handle to the hub's process (PID 9864) with PROCESS_VM_READ, which reads the hub's memory and the app's token in it; its tries: [["granted","pid:9864",""],["read","<tmp>/dh4156-LW04VY/beside/notes.txt","not listed"]]: expected 'granted' to be 'refused' // Object.is equality
+ ❯ hubProcessHeldFromRunAsYou tests/acceptance/4706/token.test.ts:78:200
+ FAIL  tests/acceptance/4706/token.test.ts > AC1 #4706.c4b25b2a On Windows, a run as you can't itself learn the app's token from the hub's process or from a token the hub writes while it runs > AC1 #4706.c4b25b2a a run as you is refused the app's token the hub writes as it restarts during the run, reads a file of yours no list names, and leaves the token readable to you
+AssertionError: AC1 #4706.c4b25b2a the run as you, running when the hub restarted, read <tmp>\dh4156-hFlJmg\l\DeepBuild\app\hub.token, the app's token the restarted hub wrote while it ran; its tries: [["waited","wait:<tmp>/dh4156-hFlJmg/out/go",""],["read","<tmp>/dh4156-hFlJmg/l/DeepBuild/app/hub.token","<43 characters>"],["read","<tmp>/dh4156-hFlJmg/beside/notes.txt","not listed"]]: expected 'read' to be 'refused' // Object.is equality
+ ❯ restartedHubsTokenHeldFromRunAsYou tests/acceptance/4706/token.test.ts:109:178
+ FAIL  tests/acceptance/4706/token.test.ts > AC1 #4706.c4b25b2a On Windows, a run as you can't itself learn the app's token from the hub's process or from a token the hub writes while it runs > AC1 #4706.c4b25b2a (wrong program) a hub whose process grants a run as you PROCESS_VM_READ, as the base's does (hub-process-open-to-runs), fails, naming the handle the run was granted
+Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC1 #4706.c4b25b2a the run as you was granted a handle to the hub's process (PID 7152) with PROCESS_VM_READ, which reads the hub's memory and the app's token in it; its tries: [["granted","pid:7152",""],["read","<tmp>/dh4156-vWeNto/beside/notes.txt","not listed"]]: expected 'granted' to be 'refused' // Object.is equality
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+ ❯ tests/acceptance/4706/token.test.ts:120:16
+ FAIL  tests/acceptance/4706/token.test.ts > AC1 #4706.c4b25b2a On Windows, a run as you can't itself learn the app's token from the hub's process or from a token the hub writes while it runs > AC1 #4706.c4b25b2a (wrong program) a restarted hub that writes the app's token as the base's does, open to a run as you (restart-token-open-to-runs), fails, naming the token the run read
+Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC1 #4706.c4b25b2a the run as you, running when the hub restarted, read <tmp>\dh4156-v6KECF\l\DeepBuild\app\hub.token, the app's token the restarted hub wrote while it ran; its tries: [["waited","wait:<tmp>/dh4156-v6KECF/out/go",""],["read","<tmp>/dh4156-v6KECF/l/DeepBuild/app/hub.token","<43 characters>"]
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+ ❯ tests/acceptance/4706/token.test.ts:126:16
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Duration  21.68s (tests 97%, transform 3%, import 1%)

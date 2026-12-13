@@ -174,13 +174,23 @@ fn a_click_before_the_interval_is_refused_and_recorded_once_and_one_after_answer
     let rows = usage_rows(&mut card);
     assert_eq!(rows, ["presented", "refused", "answered"]);
     assert_eq!(card.state_name(), "answered");
-    assert!(card.lines().contains(&"Undo".to_owned()));
+    assert!(
+        !card.lines().iter().any(|line| line.starts_with("Answered")),
+        "the hub hasn't taken it yet: {:?}",
+        card.lines()
+    );
+    card.sent();
+    assert!(card.lines().contains(&"Answered: Green".to_owned()));
+    assert!(
+        !card.lines().contains(&"Undo".to_owned()),
+        "the hub can't undo a plain answer"
+    );
     assert_eq!(
         click(&mut card, &events, NOW + ARM_AFTER + 100, Target::Undo),
-        Did::Undone
+        Did::Nothing
     );
-    assert_eq!(card.state_name(), "presented");
-    assert_eq!(card.take_usage()[0]["row"], "undone");
+    assert_eq!(card.state_name(), "answered");
+    assert!(card.take_usage().is_empty());
 }
 
 #[test]
@@ -582,6 +592,7 @@ fn a_batch_approvals_receipt_lists_the_other_members_it_ran() {
         Did::Answered
     );
     assert_eq!(card.take_answers()[0]["steps"], json!([0, 1]));
+    card.sent();
     let lines = card.lines();
     assert!(
         lines.contains(&"Also answered: Question A?".to_owned()),

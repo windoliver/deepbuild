@@ -1,0 +1,32 @@
+#2141 blind acceptance tests on the base
+Base commit c6973c2d0 (origin/main), this Linux machine (aarch64, an NVIDIA GPU present), run i2141b2 at 2026-12-07T07:30Z, load about 8.
+Builds: the probe into target/acceptance-2141 and cargo test -j 1 -p deep-gpu --lib --no-run, under scripts/lease on cores 0-3. Tests: node --test --test-concurrency=1 --test-reporter=spec on the three files, under node scripts/throttle.mjs test on cores 4-15. The checkout is written <checkout>, home folders ~; stack frames are left out.
+AC1 fails at its assertion: with the Vulkan drivers hidden, the probe's Gpu::open(Backend::Gpu) is refused, and cargo test still reports the structural test ok. AC2 and AC3 pass: the base already refuses a non-hash name through deep_canvas::stored::read (#2061) and keys the atlas by coords (#1484).
+
+✖ #2141 AC1 with no GPU device opening, scan_compact_sort_match_the_cpu is reported failed or ignored, never ok (2386.337804ms)
+✔ #2141 AC1 planted twin: a test that returns early when no GPU opens, reported ok, is refused (0.287921ms)
+✔ #2141 AC2 a table asset sha256 of a 3-byte character and 61 hex digits is inlined as asset_missing naming the column, with no panic (2078.369247ms)
+✔ #2141 AC2 planted twin: an inliner that tests the byte length and slices at byte 2 is refused (2209.522741ms)
+✔ #2141 AC3 M shaped at weight 900 on the variable family is placed wider or narrower through the atlas with its coordinates than with none (2062.704667ms)
+✔ #2141 AC3 planted twin: an atlas that rasters every glyph at the default instance is refused (2200.04665ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11063.576947
+
+✖ failing tests:
+
+test at tests/acceptance/2141/ac1-structural-test.test.mjs:5:1
+✖ #2141 AC1 with no GPU device opening, scan_compact_sort_match_the_cpu is reported failed or ignored, never ok (2386.337804ms)
+  AssertionError [ERR_ASSERTION]: with no GPU device (no hardware adapter answers and the bundled software adapter lavapipe isn't beside the core: no <checkout>/target/acceptance-2141/build/debug/libvulkan_lvp.so), cargo test reported: test structural::tests::scan_compact_sort_match_the_cpu ... ok
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

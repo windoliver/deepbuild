@@ -1,0 +1,55 @@
+{
+  "name": "bt_hash_order_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "8d94c090793e48faa3481114c0b1d136984a23c744416c5a7a803b38e2d42d90",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "bt_hash_order@1.0.0",
+          "asset": "8efd0ae5c7e9eab9ceb81882b765598ec928489dddfea65641ec444764b6968e"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 121,
+  "expect": {
+    "arrays": {
+      "0": {
+        "leaf": [
+          1
+        ]
+      },
+      "60": {
+        "leaf": [
+          -1
+        ]
+      },
+      "120": {
+        "leaf": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "bt_hash_order by its own name: a 2.0 s cooldown over a leaf that always succeeds, at 60 Hz, runs it at steps 0 and 120 and nothing at 60."
+}

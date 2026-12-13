@@ -41,7 +41,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "effect@1" => "a GPU effect anchored in the scene: flare, depth of field, plumes, arcs or airflow",
         "test.attrs@1" => "a fixture box carrying the attributes its params list, for test builds",
         "arch.wall@1" => "a wall between two points, with thickness and height, cut by its openings",
-        "arch.opening@1" => "a door or window cut into a wall at a distance along it, with sill and swing",
+        "arch.opening@1" => "a door or window cut into a wall, centred at a distance along it, with sill and swing",
         "arch.slab@1" => "a floor or deck from an outline, with holes such as a stair's well",
         "arch.roof@1" => "a roof of a named type such as gable, hip or shed, with pitch and overhang",
         "arch.stair@1" => "a stair of a given rise and width, straight or turning, with rails",

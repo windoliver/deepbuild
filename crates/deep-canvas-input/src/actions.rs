@@ -6,8 +6,8 @@ use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
 use crate::keys::{bound_by, chord_label, pad_glyph, Bound, Layout};
-use crate::look::{Lock, Sums, RELEASE_KEY};
-use crate::pads::{pulled, Reading, Stick, STICKS, TRIGGERS};
+use crate::look::{Lock, Motion, Sums, RELEASE_KEY};
+use crate::pads::{pulled, Reading, Stick, PRECISIONS, SHAPES, STICKS, TRIGGERS};
 
 pub const KIND: &str = "actions";
 pub const SHARED_CHORD: &str = "actions.chord";
@@ -17,12 +17,17 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 4] = [
+pub const PLANTED: [&str; 8] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
     "actions_toggle_releases_on_let_go",
+    "pad_backend_scales_coarse",
+    "stick_radial_zeroes_each_axis",
+    "stick_fine_writes_each_frame",
+    "look_backend_marks_accelerated_raw",
 ];
+const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -181,6 +186,8 @@ impl Spec {
                 dead_zone,
                 outer: fields.get("outer").and_then(Value::as_f64),
                 curve: fields.get("curve").and_then(Value::as_f64),
+                radial: fields.get("shape").and_then(Value::as_str) == Some(SHAPES[1]),
+                fine: fields.get("precision").and_then(Value::as_str) == Some(PRECISIONS[1]),
             })
         };
         let trigger = |name: &str| zone("triggers", name, 0.05).map(|(_, dead_zone)| dead_zone);
@@ -477,6 +484,10 @@ fn between(v: Option<&Value>, low: f64, high: f64) -> bool {
     v.is_none_or(|v| v.as_f64().is_some_and(|n| n >= low && n <= high))
 }
 
+fn one_of(v: Option<&Value>, names: &[&str]) -> bool {
+    v.is_none_or(|v| v.as_str().is_some_and(|n| names.contains(&n)))
+}
+
 fn written_as(doc: &Value, path: &str, count: usize) -> bool {
     let Some((item, name)) = path.split_once('.') else {
         return false;
@@ -551,6 +562,8 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
             between(s.get("dead_zone"), 0.0, 1.0)
                 && between(s.get("outer"), f64::EPSILON + dead_zone, 1.0)
                 && between(s.get("curve"), 1.0, f64::MAX)
+                && one_of(s.get("shape"), &SHAPES)
+                && one_of(s.get("precision"), &PRECISIONS)
         });
         let mut triggers = named("triggers").into_iter().flatten();
         let pull_fits = triggers.all(|(_, t)| between(t.get("dead_zone"), 0.0, 1.0));
@@ -559,7 +572,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 && between(a.pointer("/key_repeat/rate"), f64::MIN_POSITIVE, f64::MAX)
         });
         if !shaped || !repeated || !pull_fits {
-            let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1 and a curve of 1 or more; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
+            let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1, a curve of 1 or more, a shape of axis or radial and a precision of coarse or fine; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
             out.push(Issue::error(
                 "out_of_range",
                 &spec.id,
@@ -631,6 +644,7 @@ struct Held {
     control: usize,
     action: usize,
     by: Bound,
+    slot: u32,
     pressed: i64,
     next: u32,
     serial: u32,
@@ -642,34 +656,44 @@ struct Down {
     control: usize,
     action: usize,
     by: Bound,
+    slot: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Axis<T> {
     written: T,
-    at: Option<i64>,
-    waiting: Option<(T, u32)>,
+    last: Option<i64>,
+    open: Option<(i64, T, u32)>,
 }
 
 impl<T: Copy + PartialEq> Axis<T> {
-    fn read(&mut self, value: T, t: i64, step: Option<i64>, serial: u32) -> bool {
-        let now = step.map(|len| t.div_euclid(len));
-        if value == self.written {
-            self.waiting = None;
-        } else if now.is_some() && now == self.at {
-            self.waiting = Some((value, serial));
-        } else {
-            (self.written, self.at, self.waiting) = (value, now, None);
-            return true;
-        }
-        false
+    fn read(&mut self, value: T, t: i64, step: Option<i64>, serial: u32) -> Option<(i64, T, u32)> {
+        let Some(len) = step else {
+            let changed = value != self.written;
+            self.written = value;
+            return changed.then_some((t, value, serial));
+        };
+        let at = step_at_or_after(t, len);
+        let at = match self.last == Some(at) {
+            true => at + len,
+            false => at,
+        };
+        self.open = Some((at, value, serial));
+        self.closed(|at| at <= t)
     }
 
     fn due(&mut self, t: i64, step: Option<i64>) -> Option<(i64, T, u32)> {
-        let (len, at) = (step?, self.at?);
-        let (value, serial) = self.waiting.filter(|_| t.div_euclid(len) > at)?;
-        (self.written, self.at, self.waiting) = (value, Some(at + 1), None);
-        Some(((at + 1) * len, value, serial))
+        step?;
+        self.closed(|at| at < t)
+    }
+
+    fn closed(&mut self, past: impl Fn(i64) -> bool) -> Option<(i64, T, u32)> {
+        let (at, value, serial) = self.open.filter(|(at, ..)| past(*at))?;
+        self.open = None;
+        self.last = Some(at);
+        let changed = value != self.written;
+        self.written = value;
+        changed.then_some((at, value, serial))
     }
 }
 
@@ -712,6 +736,7 @@ pub struct Live {
     lock: Lock,
     looks: Sums,
     planted: Option<&'static str>,
+    frame: Option<i64>,
 }
 
 impl Live {
@@ -735,6 +760,22 @@ impl Live {
             lock: Lock::default(),
             looks: Sums::default(),
             planted: None,
+            frame: None,
+        }
+    }
+
+    pub fn framed(self, frame: i64) -> Live {
+        Live {
+            frame: Some(frame),
+            ..self
+        }
+    }
+
+    fn stick_step(&self, spec: &Spec, stick: usize) -> Option<i64> {
+        let fine = spec.sticks[stick].is_some_and(|shape| shape.fine);
+        match fine && self.planted == Some(PLANTED[6]) {
+            true => self.frame,
+            false => spec.step,
         }
     }
 
@@ -776,10 +817,10 @@ impl Live {
         Some(out)
     }
 
-    fn releases(&mut self, gone: impl Fn(&Bound) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
+    fn releases(&mut self, gone: impl Fn(&Bound, u32) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
         let (out, kept): (Vec<Down>, Vec<Down>) = std::mem::take(&mut self.downs)
             .into_iter()
-            .partition(|d| gone(&d.by));
+            .partition(|d| gone(&d.by, d.slot));
         self.downs = kept;
         if self.planted == Some(PLANTED[0]) {
             return Vec::new();
@@ -799,7 +840,7 @@ impl Live {
         self.down.remove(code);
         self.held.retain(|held| !holds(&held.by, code));
         let down = self.down.clone();
-        let gone = |by: &Bound| match by {
+        let gone = |by: &Bound, _| match by {
             Bound::Key(chord) => holds(by, code) && chord.split('+').all(|k| !down.contains(k)),
             Bound::Pad(_) => false,
         };
@@ -844,20 +885,30 @@ impl Live {
         out
     }
 
-    pub fn motion(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+    pub fn motion(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
         match self.lock.delivers() {
-            true => self.look(px, t, serial),
+            true => self.look(motion, t, serial),
             false => self.due(t),
         }
     }
 
-    pub fn look(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
-        let closed = self.looks.add(&self.specs, px, t, serial);
+    pub fn look(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
+        let motion = match self.planted == Some(PLANTED[7]) {
+            true => Motion {
+                raw: true,
+                ..motion
+            },
+            false => motion,
+        };
+        let closed = self.looks.add(&self.specs, motion, t, serial);
         self.pending.extend(closed);
         self.due(t)
     }
 
     pub fn due(&mut self, t: i64) -> Vec<Wrote> {
+        let stick_steps: Vec<[Option<i64>; 2]> = (self.specs.iter())
+            .map(|spec| [0, 1].map(|stick| self.stick_step(spec, stick)))
+            .collect();
         let Live {
             specs,
             held,
@@ -870,7 +921,7 @@ impl Live {
         pending.extend(looks.before(specs, t));
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
-                if let Some((at, pair, serial)) = axis.due(t, spec.step) {
+                if let Some((at, pair, serial)) = axis.due(t, stick_steps[c][stick]) {
                     pending.push(Wrote {
                         t: at,
                         control: spec.id.clone(),
@@ -904,6 +955,7 @@ impl Live {
         &mut self,
         doc: &Value,
         pressed: Vec<(usize, usize, Bound)>,
+        slot: u32,
         t: i64,
         serial: u32,
     ) -> Vec<Wrote> {
@@ -945,6 +997,7 @@ impl Live {
                     control,
                     action,
                     by,
+                    slot,
                 });
             }
             if let Some(repeat) = each_step.or(spec.actions[action].repeat) {
@@ -952,6 +1005,7 @@ impl Live {
                     control,
                     action,
                     by,
+                    slot,
                     pressed: t,
                     next: 1,
                     serial,
@@ -1000,11 +1054,40 @@ impl Live {
                 Some((control, action, by))
             })
             .collect();
-        out.extend(self.press(doc, pressed, t, serial));
+        out.extend(self.press(doc, pressed, 0, t, serial));
         out
     }
 
+    fn shaped(&self, shape: Stick, raw: [f64; 2]) -> [i32; 2] {
+        match self.planted {
+            Some(p) if p == PLANTED[4] && shape.fine => {
+                let coarse = Stick {
+                    fine: false,
+                    ..shape
+                };
+                coarse.shaped(raw).map(|v| v * COARSE_TO_FINE)
+            }
+            Some(p) if p == PLANTED[5] => Stick {
+                radial: false,
+                ..shape
+            }
+            .shaped(raw),
+            _ => shape.shaped(raw),
+        }
+    }
+
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
+        self.pad_of(0, doc, reading, t, serial)
+    }
+
+    pub fn pad_of(
+        &mut self,
+        slot: u32,
+        doc: &Value,
+        reading: &Reading,
+        t: i64,
+        serial: u32,
+    ) -> Vec<Wrote> {
         let mut out = self.due(t);
         match *reading {
             Reading::Button {
@@ -1012,8 +1095,8 @@ impl Live {
                 down: false,
             } => {
                 let by = Bound::Pad(button.to_string());
-                self.held.retain(|held| held.by != by);
-                out.extend(self.releases(|held| *held == by, t, serial));
+                self.held.retain(|held| held.by != by || held.slot != slot);
+                out.extend(self.releases(|held, of| *held == by && of == slot, t, serial));
             }
             Reading::Button { button, down: true } => {
                 let by = Bound::Pad(button.to_string());
@@ -1029,16 +1112,20 @@ impl Live {
                         Some((control, action, by))
                     })
                     .collect();
-                out.extend(self.press(doc, pressed, t, serial));
+                out.extend(self.press(doc, pressed, slot, t, serial));
             }
             Reading::Stick { stick, raw } => {
                 for (c, spec) in self.specs.iter().enumerate() {
-                    let Some(pair) = spec.sticks[stick].map(|shape| shape.shaped(raw)) else {
+                    let Some(shape) = spec.sticks[stick] else {
                         continue;
                     };
-                    if self.sticks[c][stick].read(pair, t, spec.step, serial) {
+                    let pair = self.shaped(shape, raw);
+                    let step = self.stick_step(spec, stick);
+                    if let Some((at, pair, serial)) =
+                        self.sticks[c][stick].read(pair, t, step, serial)
+                    {
                         out.push(Wrote {
-                            t,
+                            t: at,
                             control: spec.id.clone(),
                             value: tilted(stick, pair),
                             serial,
@@ -1053,9 +1140,11 @@ impl Live {
                     else {
                         continue;
                     };
-                    if self.triggers[c][trigger].read(value, t, spec.step, serial) {
+                    if let Some((at, value, serial)) =
+                        self.triggers[c][trigger].read(value, t, spec.step, serial)
+                    {
                         out.push(Wrote {
-                            t,
+                            t: at,
                             control: spec.id.clone(),
                             value: pull(trigger, value),
                             serial,
@@ -1069,319 +1158,4 @@ impl Live {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const STEP: i64 = deep_canvas::grammar::FLICKS_PER_SECOND / 60;
-
-    fn written(count: usize, steps: &[(i64, usize, i64)]) -> Value {
-        let steps: Vec<Value> = steps
-            .iter()
-            .map(|(step, at, value)| json!({"step": step, "changed": [[at, at + 1]], "values": [[at, [value]]]}))
-            .collect();
-        json!({"type": "i32", "count": count, "every": STEP, "linear": false, "steps": steps})
-    }
-
-    fn piece(control: Value, arrays: Value) -> Value {
-        json!({
-            "items": {"rules": {"kind": "logic@1", "params": {"step_rate": 60, "reads": ["moves"],
-                "writes": {"mode": {"type": "i32", "count": 1}, "bindings": {"type": "i32", "count": 8}}}}},
-            "controls": {"moves": control},
-            "arrays": arrays,
-        })
-    }
-
-    fn rebindable() -> Value {
-        json!({"kind": "actions", "bindings": "rules.bindings",
-            "actions": {"jump": {"keys": ["KeyW"], "pad": ["south"]}, "fire": {"keys": ["KeyF"]}}})
-    }
-
-    fn values(wrote: &[Wrote]) -> Vec<Value> {
-        wrote.iter().map(|w| w.value.clone()).collect()
-    }
-
-    #[test]
-    fn a_stick_that_changes_twice_in_one_step_writes_the_second_change_at_the_next_step() {
-        let doc = piece(
-            json!({"kind": "actions", "sticks": {"left": {}}}),
-            json!({}),
-        );
-        let mut live = Live::of(&doc);
-        let tilt = |x: f64| Reading::Stick {
-            stick: 0,
-            raw: [x, 0.0],
-        };
-        let first = live.pad(&doc, &tilt(0.5), 10 * STEP, 1);
-        assert_eq!(values(&first), [json!({"stick": "left", "x": 32, "y": 0})]);
-        assert_eq!(live.pad(&doc, &tilt(1.0), 10 * STEP + 5, 2), []);
-        assert_eq!(live.due(10 * STEP + 9), []);
-        let next = live.due(11 * STEP + 3);
-        assert_eq!(values(&next), [json!({"stick": "left", "x": 64, "y": 0})]);
-        assert_eq!((next[0].t, next[0].serial), (11 * STEP, 2));
-        assert_eq!(live.pad(&doc, &tilt(0.5), 12 * STEP, 3).len(), 1);
-        assert_eq!(live.pad(&doc, &tilt(1.0), 12 * STEP + 1, 4), []);
-        assert_eq!(live.pad(&doc, &tilt(0.5), 12 * STEP + 2, 5), []);
-        assert_eq!(live.due(14 * STEP), []);
-    }
-
-    #[test]
-    fn a_chord_of_two_keys_fires_when_its_last_key_goes_down_and_the_longer_chord_wins() {
-        let control = json!({"kind": "actions", "actions": {
-            "walk": {"keys": ["KeyW"]}, "run": {"keys": ["ShiftLeft+KeyW"]}}});
-        let doc = piece(control, json!({}));
-        let mut live = Live::of(&doc);
-        assert_eq!(
-            values(&live.key(&doc, "KeyW", true, 0, 1)),
-            [json!({"action": 0, "repeat": 0})]
-        );
-        assert_eq!(live.key(&doc, "KeyW", true, 1, 2), []);
-        assert_eq!(live.key(&doc, "KeyW", false, 2, 3), []);
-        assert_eq!(live.key(&doc, "ShiftLeft", true, 3, 4), []);
-        assert_eq!(
-            values(&live.key(&doc, "KeyW", true, 4, 5)),
-            [json!({"action": 1, "repeat": 0})]
-        );
-    }
-
-    #[test]
-    fn a_button_held_past_its_delay_repeats_at_steps_until_it_is_let_go() {
-        let control = json!({"kind": "actions",
-            "actions": {"fire": {"pad": ["south"], "key_repeat": {"delay": 0.05, "rate": 20}}}});
-        let doc = piece(control, json!({}));
-        let mut live = Live::of(&doc);
-        let south = |down| Reading::Button {
-            button: "south",
-            down,
-        };
-        assert_eq!(live.pad(&doc, &south(true), 60 * STEP + 7, 1).len(), 1);
-        let held = live.pad(&doc, &south(false), 70 * STEP, 2);
-        assert_eq!(
-            values(&held),
-            [
-                json!({"action": 0, "repeat": 1}),
-                json!({"action": 0, "repeat": 2}),
-                json!({"action": 0, "repeat": 3})
-            ]
-        );
-        assert_eq!(
-            held.iter().map(|w| w.t / STEP).collect::<Vec<_>>(),
-            [64, 67, 70]
-        );
-        assert_eq!(live.due(90 * STEP), []);
-    }
-
-    #[test]
-    fn a_toggled_sprint_releases_at_the_next_press_and_an_untoggled_one_at_its_let_go() {
-        let control = |toggle: Value| {
-            json!({"kind": "actions", "toggle": toggle,
-                "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}})
-        };
-        let run = |slot: i64, planted: Option<&str>| {
-            let arrays = json!({"rules.toggle": written(1, &[(0, 0, slot)])});
-            let doc = piece(control(json!("rules.toggle")), arrays);
-            let mut live = Live::of(&doc).planted(planted);
-            let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
-            out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
-            out.extend(live.key(&doc, "ShiftLeft", true, 300 * STEP, 3));
-            out.iter()
-                .map(|w| (w.t / STEP, w.value.clone()))
-                .collect::<Vec<_>>()
-        };
-        let (press, release) = (json!({"action": 0, "repeat": 0}), json!({"release": 0}));
-        assert_eq!(run(1, None), [(100, press.clone()), (300, release.clone())]);
-        assert_eq!(
-            run(0, None),
-            [
-                (100, press.clone()),
-                (110, release.clone()),
-                (300, press.clone())
-            ]
-        );
-        assert_eq!(
-            run(1, Some(PLANTED[3])),
-            [(100, press), (110, release.clone()), (300, release)]
-        );
-    }
-
-    #[test]
-    fn a_toggle_of_none_is_no_toggle_and_the_check_takes_it() {
-        let control = json!({"kind": "actions", "toggle": "none",
-            "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}});
-        let doc = piece(control, json!({}));
-        assert_eq!(check(&doc, &[]).len(), 0);
-        let mut live = Live::of(&doc);
-        let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
-        out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
-        assert_eq!(out.len(), 2);
-    }
-
-    #[test]
-    fn a_rebind_moves_the_key_from_its_step_on_and_a_conflict_keeps_the_declared_chord() {
-        let k = crate::keys::key_code("KeyK").unwrap_or(0);
-        let arrays = json!({"rules.bindings": written(8, &[(100, 0, i64::from(k)), (200, 4, i64::from(k))])});
-        let doc = piece(rebindable(), arrays);
-        let spec = &controls(&doc)[0];
-        let keys = |t: i64, action: usize| {
-            spec.table(&doc, t)
-                .chords(action)
-                .cloned()
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            keys(99 * STEP, 0),
-            [Bound::Key("KeyW".into()), Bound::Pad("south".into())]
-        );
-        assert_eq!(
-            keys(100 * STEP, 0),
-            [Bound::Key("KeyK".into()), Bound::Pad("south".into())]
-        );
-        assert_eq!(keys(300 * STEP, 1), [Bound::Key("KeyF".into())]);
-        assert_eq!(spec.table(&doc, 199 * STEP).refused, []);
-        let refused = spec.table(&doc, 300 * STEP).refused;
-        assert_eq!(
-            refused,
-            [Refused {
-                step: 200,
-                actions: [0, 1],
-                code: k
-            }]
-        );
-        let raised = raised_at(&doc, 300 * STEP);
-        assert_eq!(raised.len(), 1);
-        assert_eq!(
-            (&raised[0]["code"], &raised[0]["step"]),
-            (&json!(BAD_BINDING), &json!(200))
-        );
-        assert_eq!(raised[0]["actions"], json!(["jump", "fire"]));
-        let mut live = Live::of(&doc);
-        assert_eq!(live.key(&doc, "KeyW", true, 150 * STEP, 1), []);
-        assert_eq!(
-            values(&live.key(&doc, "KeyK", true, 250 * STEP, 2)),
-            [json!({"action": 0, "repeat": 0})]
-        );
-        assert_eq!(
-            values(&live.key(&doc, "KeyF", true, 260 * STEP, 3)),
-            [json!({"action": 1, "repeat": 0})]
-        );
-    }
-
-    #[test]
-    fn a_context_value_that_names_no_context_resolves_nothing_and_raises_actions_context() {
-        let control = json!({"kind": "actions", "context": "rules.mode",
-            "actions": {"north": {"keys": ["KeyW"]}, "up": {"keys": ["KeyW"]}},
-            "contexts": {"walk": ["north"], "menu": ["up"]}});
-        let doc = piece(
-            control,
-            json!({"rules.mode": written(1, &[(150, 0, 1), (300, 0, 7)])}),
-        );
-        let mut live = Live::of(&doc);
-        let press = |live: &mut Live, step: i64| {
-            let wrote = values(&live.key(&doc, "KeyW", true, step * STEP, 1));
-            live.key(&doc, "KeyW", false, step * STEP + 1, 2);
-            wrote
-        };
-        assert_eq!(press(&mut live, 100), [json!({"action": 0, "repeat": 0})]);
-        assert_eq!(press(&mut live, 150), [json!({"action": 1, "repeat": 0})]);
-        assert_eq!(press(&mut live, 310), [] as [Value; 0]);
-        assert_eq!(raised_at(&doc, 200 * STEP), [] as [Value; 0]);
-        let raised = raised_at(&doc, 310 * STEP);
-        assert_eq!(
-            (&raised[0]["code"], &raised[0]["value"], &raised[0]["step"]),
-            (&json!(BAD_CONTEXT), &json!(7), &json!(310))
-        );
-    }
-
-    #[test]
-    fn the_check_refuses_a_chord_two_actions_of_one_context_hold_and_takes_it_across_contexts() {
-        let control = |walk: Value| {
-            json!({"kind": "actions",
-            "actions": {"north": {"keys": ["KeyW"]}, "up": {"keys": ["KeyW"]}, "sprint": {"keys": ["KeyW"], "pad": ["south"]}},
-            "contexts": {"walk": walk, "menu": ["up"]}})
-        };
-        assert_eq!(
-            check(&piece(control(json!(["north"])), json!({})), &[]).len(),
-            0
-        );
-        let issues = check(&piece(control(json!(["north", "sprint"])), json!({})), &[]);
-        assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].code, SHARED_CHORD);
-        assert_eq!(issues[0].actual["actions"], json!(["north", "sprint"]));
-        let unwritten = json!({"kind": "actions", "context": "rules.missing", "actions": {"north": {"keys": ["KeyW"]}}});
-        let lacking = check(&piece(unwritten.clone(), json!({})), &[]);
-        assert_eq!(lacking[0].code, "module_missing");
-        assert_eq!(lacking[0].actual["module"], "logic");
-        let logic_arrays = SealedEntry {
-            name: "logic.array@1".into(),
-            registry: deep_canvas::columns::REGISTRY.into(),
-            origin: "first_party",
-            module: "logic".into(),
-            pack: String::new(),
-            value: json!({"form": "<logic>.<name>"}),
-            since: "R6".into(),
-            digest: String::new(),
-            kit: deep_canvas::registry::lists::KitResult {
-                entry: "logic.array@1".into(),
-                rules: Vec::new(),
-            },
-            twin: None,
-            description: None,
-        };
-        assert_eq!(
-            check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,
-            "ref_unresolved"
-        );
-        let narrow =
-            json!({"kind": "actions", "sticks": {"left": {"dead_zone": 0.5, "outer": 0.5}}});
-        assert_eq!(
-            check(&piece(narrow, json!({})), &[])[0].code,
-            "out_of_range"
-        );
-    }
-
-    #[test]
-    fn a_prompt_reads_the_key_under_the_layout_then_the_pad_that_wrote_last_then_a_rebind() {
-        let l = crate::keys::key_code("KeyL").unwrap_or(0);
-        let arrays = json!({"rules.bindings": written(8, &[(500, 0, i64::from(l))])});
-        let mut doc = piece(rebindable(), arrays);
-        doc["items"]["hint"] = json!({"kind": "text@1", "params": {"text": {"prompt": "jump"}}});
-        let azerty = Layout::from([("KeyW".to_string(), "Z".to_string())]);
-        let pad = |control: &str| match control {
-            "moves" => vec![(200 * STEP, Device::Pad(Some("shapes".into())))],
-            _ => Vec::new(),
-        };
-        let at = |step: i64, layout: &Layout| label(&doc, "jump", step * STEP, layout, &pad);
-        assert_eq!(at(100, &azerty).as_deref(), Some("Z"));
-        assert_eq!(at(100, &Layout::new()).as_deref(), Some("W"));
-        assert_eq!(at(220, &azerty).as_deref(), Some("(✕)"));
-        assert_eq!(at(520, &azerty).as_deref(), Some("L"));
-        let shown = prompted(&doc, 220 * STEP, &azerty, &pad).unwrap_or_default();
-        assert_eq!(shown["items"]["hint"]["params"]["text"], "(✕)");
-        let prompts = json!({"hint": "jump"})
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
-        let texts = |doc: &Value, t: i64| {
-            let shown = prompted(doc, t, &azerty, &pad).unwrap_or_else(|| doc.clone());
-            let text = shown["items"]["hint"]["params"]["text"].clone();
-            Map::from_iter([("hint".to_string(), text)])
-        };
-        let agreed = agree(&doc, &prompts, (600, STEP), &azerty, &pad, &mut |t| {
-            texts(&doc, t)
-        });
-        assert_eq!(agreed, [] as [Value; 0]);
-        let mut fixed = doc.clone();
-        fixed["items"]["hint"]["params"]["text"] = json!("W");
-        let failures = agree(&doc, &prompts, (600, STEP), &azerty, &pad, &mut |t| {
-            texts(&fixed, t)
-        });
-        assert_eq!(failures.len(), 1);
-        assert_eq!(
-            (
-                &failures[0]["item"],
-                &failures[0]["step"],
-                &failures[0]["want"]
-            ),
-            (&json!("hint"), &json!(0), &json!("Z"))
-        );
-    }
-}
+mod tests;

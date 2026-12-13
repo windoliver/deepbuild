@@ -1,0 +1,23 @@
+#1562 blind suite at base 01c5af53e (suite commit on top, Spark, run i1562b-alloc 2026-12-07, noop wgpu backend)
+
+cargo test --locked -p deep-scene3d-render --test acceptance_1562_prepare_alloc
+  ac4_the_moving_box_moves_and_the_thin_box_is_a_solid_of_each_frame ... ok (a guard)
+  ac4_a_played_frame_after_warm_up_makes_no_heap_allocation_in_prepare ... FAILED at its assertion:
+    AC4 #1562.3afd8158: after 3 warm-up frames:
+    frame 3: prepare made 14 heap allocations
+    frame 4: prepare made 10 heap allocations
+    ... every frame 4 to 120: prepare made 10 heap allocations
+  Frame 3 is where a_mover stops touching b_base and the ranks change: the 4 more allocations there are the rank map
+  rebuilt, so the fixture's ranks do change after warm-up. The 10 on every frame are allocations elsewhere in prepare
+  (this suite doesn't say where).
+
+cargo test --locked -p deep-scene3d-render --test acceptance_1562_prepare_alloc_twin
+  does not compile: error[E0560]: struct `deep_scene3d_render::Planted` has no field named `ties_new_map_each_frame`.
+  That proves nothing by itself; the twin is judged on the implementation.
+
+Not run at base (no GPU run was asked for; read from the base's code, not proven):
+- seek-play.test.ts and render-back.test.ts: every planted-twin test fails at the base, since deep-gpu and deep-show
+  refuse the unknown planted names ties_rank_on_set_change and render_back_keeps_first_ranks. The tests on the program
+  itself may pass at the base: prepare already ranks every frame (lib.rs, "ranked from where the solids stand this
+  frame"), which the issue's text predates.
+- npx tsc -p tests/acceptance/1562/tsconfig.json: not run; this tree has no node_modules.

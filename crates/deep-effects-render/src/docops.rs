@@ -125,6 +125,10 @@ impl Pool {
         (key, runner)
     }
 
+    pub fn forget(&mut self, key: u128) {
+        self.runners.remove(&key);
+    }
+
     /// How many operator pipelines it holds.
     pub fn len(&self) -> usize {
         self.runners.len()
@@ -166,7 +170,7 @@ pub struct Op {
     /// The device's message when it rejected the pipeline (`operator_compile`).
     pub failed: Option<String>,
     /// The mark name it is timed under: `op.<item>`.
-    pub mark: &'static str,
+    pub mark: Arc<str>,
     iterates: Vec<IterRun>,
     /// Whether it is a sort, a scan or a compaction, run on the shipped kernels.
     structural: bool,
@@ -196,7 +200,7 @@ pub struct Row {
 
 /// The timer the passes are recorded under: the live meter's or the view's profiler.
 pub trait Times {
-    fn start(&mut self, mark: &'static str, encoder: &mut wgpu::CommandEncoder) -> Option<usize>;
+    fn start(&mut self, mark: &Arc<str>, encoder: &mut wgpu::CommandEncoder) -> Option<usize>;
     fn render(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>>;
     fn compute(&self, i: Option<usize>) -> Option<wgpu::ComputePassTimestampWrites<'_>>;
     fn end(&mut self, i: Option<usize>, encoder: &mut wgpu::CommandEncoder);
@@ -215,12 +219,12 @@ impl Profiled {
 }
 
 impl Times for Profiled {
-    fn start(&mut self, mark: &'static str, encoder: &mut wgpu::CommandEncoder) -> Option<usize> {
+    fn start(&mut self, mark: &Arc<str>, encoder: &mut wgpu::CommandEncoder) -> Option<usize> {
         let p = self.0.as_ref()?;
         let q = p
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .begin_pass_query(mark, encoder);
+            .begin_pass_query(&**mark, encoder);
         self.1 = Some(q);
         Some(0)
     }
@@ -239,13 +243,25 @@ impl Times for Profiled {
     }
 }
 
-/// The marks operator passes are timed under, one per item ID, kept for the process.
-pub fn mark_of(item: &str) -> &'static str {
+/// The mark an operator item's passes are timed under, `op.<item>`, kept while the item is drawn.
+pub fn mark_of(item: &str) -> Arc<str> {
+    use deep_canvas::gauge::{Gauge, Kept, Place};
     use std::sync::Mutex;
-    static MARKS: Mutex<BTreeMap<String, &'static str>> = Mutex::new(BTreeMap::new());
+    static GAUGE: Gauge = Gauge::new("MARKS", Place::Heap, 4_096, 1_048_576);
+    // cache: entries 4_096, bytes 1_048_576
+    static MARKS: Mutex<Option<Kept<String, Arc<str>>>> = Mutex::new(None);
     let mut m = MARKS.lock().unwrap_or_else(|e| e.into_inner());
-    m.entry(item.to_string())
-        .or_insert_with(|| Box::leak(format!("op.{item}").into_boxed_str()))
+    let m = m.get_or_insert_with(|| Kept::new(&GAUGE));
+    m.turn();
+    let key = item.to_string();
+    if let Some(mark) = m.get(&key) {
+        return mark.clone();
+    }
+    let mark: Arc<str> = Arc::from(format!("op.{item}"));
+    let bytes = (key.len() + mark.len() + 2 * std::mem::size_of::<usize>()) as u64;
+    m.insert(key, mark.clone(), bytes);
+    m.evict();
+    mark
 }
 
 /// The marks a document's pass and compute operator items run under, with their declared costs,
@@ -285,14 +301,23 @@ pub fn feeders(doc: &Value) -> BTreeSet<String> {
 }
 
 pub fn marks(doc: &Value) -> Vec<(String, f64)> {
-    let mut out = item_marks(doc);
-    out.extend(fused_marks(doc));
+    let mut fused = fused_marks(doc);
+    let mut out = Vec::new();
+    for (mark, ns) in item_marks(doc) {
+        let item = item_of_mark(&mark).unwrap_or_default();
+        out.extend(
+            fused
+                .extract_if(.., |(first, ..)| first == item)
+                .map(|(_, run, run_ns)| (run, run_ns)),
+        );
+        out.push((mark, ns));
+    }
     out
 }
 
-/// The marks the document's fused passes run under (#432: pass fusion), each with its members'
-/// summed cost: its pass items in chain order, fused as [`DocOps`] fuses them.
-fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
+/// The marks the document's fused passes run under (#432: pass fusion), each with its run's first
+/// member and its members' summed cost: pass items in chain order, fused as [`DocOps`] does.
+fn fused_marks(doc: &Value) -> Vec<(String, String, f64)> {
     let in_groups: BTreeSet<&str> = doc["items"]
         .as_object()
         .into_iter()
@@ -325,7 +350,11 @@ fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
                 .iter()
                 .map(|&k| chain[k].1["cost"]["ns_per_px"].as_f64().unwrap_or(0.0))
                 .sum();
-            (mark_of(&names.join("+")).to_string(), ns)
+            (
+                names[0].to_string(),
+                mark_of(&names.join("+")).to_string(),
+                ns,
+            )
         })
         .collect()
 }
@@ -427,7 +456,7 @@ const REBUILD: u64 = 64;
 pub struct Untimed;
 
 impl Times for Untimed {
-    fn start(&mut self, _: &'static str, _: &mut wgpu::CommandEncoder) -> Option<usize> {
+    fn start(&mut self, _: &Arc<str>, _: &mut wgpu::CommandEncoder) -> Option<usize> {
         None
     }
     fn render(&self, _: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
@@ -447,7 +476,7 @@ fn submit(device: &Device, parts: Vec<Part>) {
             label: Some("stepped operators"),
         });
     Rec {
-        mark: "op.steps",
+        mark: Arc::from("op.steps"),
         parts,
     }
     .record_passes(&mut enc, &mut Untimed, None);
@@ -682,7 +711,7 @@ enum Part {
 /// One operator's run, bound, to record into the frame's encoder: its clears, then its passes,
 /// each timed under its mark.
 pub struct Rec {
-    pub mark: &'static str,
+    pub mark: Arc<str>,
     parts: Vec<Part>,
 }
 
@@ -738,7 +767,7 @@ impl Rec {
         for p in &self.parts {
             match p {
                 Part::Dispatch(r, g, _, n) => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
                             used += 2;
@@ -754,7 +783,7 @@ impl Rec {
                     times.end(i, encoder);
                 }
                 Part::DispatchIndirect(r, g, _, args) => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
                             used += 2;
@@ -770,7 +799,7 @@ impl Rec {
                     times.end(i, encoder);
                 }
                 Part::Draw(r, g, _, into, within) => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
                             used += 2;
@@ -788,12 +817,12 @@ impl Rec {
                 Part::Blit(b) => b.record(encoder),
                 // A multi-dispatch step's passes are timed under its mark as one span.
                 Part::Pre(pre) if stamps.is_none() => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     pre.dispatch_spanned(encoder, times.compute(i));
                     times.end(i, encoder);
                 }
                 Part::Plan(plan) if stamps.is_none() => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     plan.dispatch_spanned(encoder, times.compute(i));
                     times.end(i, encoder);
                 }

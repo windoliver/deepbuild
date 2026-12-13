@@ -2,6 +2,7 @@ import { ulid, type RecordStore } from '@deepbuild/record';
 import { duration } from './duration.js';
 import { isObj } from './model.js';
 import type { Ask, Obj } from './model.js';
+import { nextRoute } from './routes.js';
 
 const AWAY = 10_000;
 
@@ -14,6 +15,17 @@ interface DeadlineOptions {
 }
 
 export const seenCard = (ask: Ask): boolean => ask.saves !== undefined || ask.theirs;
+export const movesAway = (ask: Ask): boolean => !ask.shown && !ask.theirs;
+
+export function firstHoldEnd(asks: Iterable<Ask>): number | null {
+  const until = [...asks].flatMap((a) => (a.held?.run ? [a.held.until] : []));
+  return until.length ? Math.min(...until) : null;
+}
+
+export function nextDue(open: readonly Ask[], batchAt: number, held: number | null): number | null {
+  const at = Math.min(batchAt, held ?? Infinity, ...open.flatMap((a) => [typeof a.data.deadline === 'number' ? a.data.deadline : Infinity, nextRoute(a)?.at ?? Infinity]));
+  return Number.isFinite(at) ? at : null;
+}
 
 export class Deadlines {
   constructor(private readonly o: DeadlineOptions) {}
@@ -23,7 +35,7 @@ export class Deadlines {
     const now = this.o.now();
     for (const ask of this.o.open()) {
       const moved = this.movedPast(ask, from, to);
-      if (ask.shown || ask.theirs || moved <= (ask.data.deadline as number)) continue;
+      if (!movesAway(ask) || moved <= (ask.data.deadline as number)) continue;
       await this.move(ask, moved, 'away', now);
     }
     await this.o.sync();

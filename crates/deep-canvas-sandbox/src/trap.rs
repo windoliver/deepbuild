@@ -26,6 +26,7 @@ pub fn raised(code: i32) -> Option<&'static str> {
         crate::rewrite::TRAP_STACK => Some("stack"),
         crate::rewrite::TRAP_GROW => Some("grow"),
         crate::rewrite::TRAP_BLOCK_WRITE => Some("block_write"),
+        crate::rewrite::TRAP_SERVICES => Some("services"),
         _ => None,
     }
 }

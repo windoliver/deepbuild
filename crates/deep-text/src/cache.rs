@@ -9,7 +9,7 @@
 //! document; eviction only drops the cache's own hold.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
@@ -179,14 +179,12 @@ impl Key {
 }
 
 /// The hash of the bundled faces a run picks from: its family's by weight, then each fallback
-/// family's in order (#417), each set in its variable twin where one is bundled (#1484), with the
-/// language it is shaped in.
+/// family's in order (#417), with the language it is shaped in.
 fn font_hash(family: &str, fallback: &[&str], lang: Option<&str>) -> u64 {
     let mut h = DefaultHasher::new();
     for name in std::iter::once(&family).chain(fallback) {
         name.hash(&mut h);
-        let shaped = crate::fonts::shaped_in(name);
-        for face in FACES.iter().filter(|face| face.family == shaped) {
+        for face in FACES.iter().filter(|face| face.family == *name) {
             (face.weight, face.sha256).hash(&mut h);
         }
     }
@@ -253,7 +251,7 @@ struct Entry<V> {
 
 /// Up to [`ENTRIES`] entries and [`BOUND`] bytes, by their last use.
 struct Lru<K, V> {
-    entries: HashMap<K, Entry<V>>,
+    entries: BTreeMap<K, Entry<V>>,
     /// Keys by their last use, the least recent first.
     order: BTreeMap<u64, K>,
     bytes: usize,
@@ -264,7 +262,7 @@ struct Lru<K, V> {
 impl<K, V> Default for Lru<K, V> {
     fn default() -> Self {
         Lru {
-            entries: Default::default(),
+            entries: BTreeMap::new(),
             order: BTreeMap::new(),
             bytes: 0,
             hits: 0,
@@ -273,7 +271,7 @@ impl<K, V> Default for Lru<K, V> {
     }
 }
 
-impl<K: Hash + Eq + Clone, V> Lru<K, V> {
+impl<K: Ord + Clone, V> Lru<K, V> {
     /// The entry under `key`, marked used at `tick` unless `lru` is off.
     fn get(&mut self, key: &K, tick: u64, lru: bool) -> Option<Arc<V>> {
         let Some(entry) = self.entries.get_mut(key) else {

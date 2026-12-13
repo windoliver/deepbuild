@@ -89,7 +89,10 @@ mod panel {
                     cx: &mut HeadlessAppContext,
                     at: &mut BTreeMap<String, u64>|
          -> Result<(), String> {
-            let presented = hub.take(&[]).map_err(|e| format!("{e:?}"))?;
+            let scale = cx
+                .update_window(handle, |_, window, _| window.scale_factor())
+                .map_err(|e| e.to_string())?;
+            let presented = hub.take(&[], Some(scale)).map_err(|e| format!("{e:?}"))?;
             for p in presented {
                 let line = p.drawn_json();
                 at.insert(p.doc.clone(), p.rev);

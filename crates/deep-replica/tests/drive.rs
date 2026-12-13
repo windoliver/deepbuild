@@ -259,7 +259,7 @@ fn a_notice_never_covers_the_boxs_send() {
     assert!(apart, "the notice {notice} covers Send {send}");
 }
 
-/// The plain-words record: two sessions and one open ask, Cart totals', whose default is Stop here.
+/// The plain-words record: four sessions and one open ask, Cart totals', whose default is Stop here.
 const WORDS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/fixtures/plain-words.events.jsonl"

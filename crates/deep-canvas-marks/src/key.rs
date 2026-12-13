@@ -59,10 +59,7 @@ impl KeyBuilder {
     }
 }
 
-/// Lower-case hex SHA-256 of `bytes`.
+/// Lower-case hex SHA-256 of `bytes`: the core's.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    deep_canvas::canon::sha256_hex(bytes)
 }

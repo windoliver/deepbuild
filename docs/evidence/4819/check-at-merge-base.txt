@@ -1,0 +1,15 @@
+$ node scripts/wide-target-lint.mjs   # at the merge base e81c9ae9e
+LIST wide-target: crates/deep-groups-render/src/groups.rs:162: Rgba32Float, 16 bytes a pixel: The format a layer and its groups composite in: a half float rounds a blend's result past a 10-bit code, and operators run on [`LINEAR`], so a pass's input is copied there.
+LIST wide-target: crates/deep-scene3d-render/src/status.rs:31: Rgba32Float, 16 bytes a pixel: The finished frame's format: display-referred, sRGB-encoded, in f32 so the guard's move is exact before the slot quantizes it.
+FAIL wide-target: crates/deep-effects-render/src/docops/methods.rs:459: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-effects-render/src/drawn.rs:275: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-marks-render/src/strips.rs:671: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/grids.rs:120: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/motion.rs:18: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/motion.rs:19: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/print.rs:16: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/shafts.rs:16: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/tone.rs:36: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/water.rs:55: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/water.rs:59: Rgba32Float, 16 bytes a pixel, states no reason
+  Fix: make the target Rgba16Float, holding its pass fixtures within their tolerance, or state beside its format, in a `// wide-target:` comment on its line or just above, the error a half float target shows there and where.

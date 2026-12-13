@@ -1,0 +1,16 @@
+# #1916 AC2 blind redraft C at base 33ab8f9383 plus this folder, Dec 8, 2026, on this Mac; CARGO_TARGET_DIR is the worktree's own target.
+# The check-input file is from the first full run; the imports file is its rerun after its listing assertion was corrected to read the tools deep_job lists (the list carries no output checks). Both pass.
+
+## NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916-redraft-c --no-file-parallelism --testTimeout=3600000 --reporter=verbose
+
+ ✓ ac2-check-input-blocked.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in off, a check input naming asset.import is BLOCKED naming the plug-in > AC2 #1916.6c477da2 a claim's check input naming asset.import, in a canvas build without the asset-tools plug-in, is BLOCKED with module_missing naming asset.import and deepbuild/asset-tools, never PASS 68446ms
+
+## NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916-redraft-c --no-file-parallelism --testTimeout=3600000 --reporter=verbose ac2-imports-parsed
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/1916-redraft-c
+ ✓ ac2-imports-parsed.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed > AC2 #1916.6c477da2 a .glb converted from chest.stl on the runner imports headless on glb-import@1.0.0 and asset.import passes its report and log; glb-import-drops-one@1.0.0, reporting a triangle fewer than the file holds, fails asset.import naming triangles 9294ms
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  01:41:48
+   Duration  9.71s (tests 99%, transform 1%)
+exit 0

@@ -64,7 +64,7 @@ waits check skips by the server's prefix, `/^mcp__(?:deep|deepbuild)__/`, so eve
 the same way. The calls' times are from the record (`tool.before` to `tool.after`,
 [records/base-durations.txt](records/base-durations.txt), [records/fix-durations.txt](records/fix-durations.txt)).
 
-**Base** ([screens/base-turn.png](screens/base-turn.png), [text](screens/base-turn.txt); every event is in
+**Base** ([screens/base-turn.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1773/screens/base-turn.png?raw=true), [text](screens/base-turn.txt); every event is in
 [records/base-events.txt](records/base-events.txt)):
 
 - 16→21 `deep_ask` 40.2 s, then 22→23 `deep_wait` 40.0 s, with no overrun. `deep_wait` had no history yet, so the
@@ -76,8 +76,8 @@ the same way. The calls' times are from the record (`tool.before` to `tool.after
 - This run's home had no `forge`. Its `mcp.tools_listed` for `deepbuild` and `deep-actions` (3, 4) match the listing run
   above.
 
-**Fix** (turn 1: [screens/fix-turn-1.png](screens/fix-turn-1.png), [text](screens/fix-turn-1.txt); turn 2:
-[screens/fix-turn-2.png](screens/fix-turn-2.png), [text](screens/fix-turn-2.txt); every event is in
+**Fix** (turn 1: [screens/fix-turn-1.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1773/screens/fix-turn-1.png?raw=true), [text](screens/fix-turn-1.txt); turn 2:
+[screens/fix-turn-2.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1773/screens/fix-turn-2.png?raw=true), [text](screens/fix-turn-2.txt); every event is in
 [records/fix-events.txt](records/fix-events.txt)):
 
 - deep-hook's refusal, described above, hit the first `deep_ask` (13). The base turn's ToolSearch hit the same one.

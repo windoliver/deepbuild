@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/question/closed.rs": [
+    {
+      "find": [
+        "            states::moment(deadline, self.now)"
+      ],
+      "wrong": [
+        "            format!(\"in {} h\", deadline.saturating_sub(self.now) / 3_600_000)"
+      ]
+    }
+  ]
+}

@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use super::{fail, locate::Frame, Fail, Plant, Replica, FLICKS};
 
 /// What `window` takes.
-const WINDOW: &str = "window is one of {origin: [x, y]}, {visible: true | false}, {display: id} and {active: true | false}";
+const WINDOW: &str = "window is one of {origin: [x, y]}, {visible: true | false}, {display: id}, {active: true | false} and {appearance: \"light\" | \"dark\"}";
 
 /// The mode's state: the last drawn frame, the step's counts, and what each step found.
 pub(super) struct Dirty {
@@ -63,6 +63,21 @@ impl Replica {
     /// The views' clock follows the replica's: its launch's now plus `t`.
     pub(super) fn move_views_clock(&self) {
         deep_app::views::set_clock(self.now + self.clock.t * 1000 / FLICKS);
+    }
+
+    pub(super) fn second_frame(&mut self, dirty: bool) {
+        if !dirty {
+            return self.draw();
+        }
+        self.cx.draw_on_request();
+        let mut after = 0;
+        while after < 4 && self.cx.request_frame(self.window) {
+            after += 1;
+            let glyphs = self.glyphs.clone();
+            let _ = self
+                .cx
+                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+        }
     }
 
     /// One frame of the clock: a frame request with no forced render, and the frame GPUI drew, if it drew one.
@@ -287,8 +302,8 @@ impl Replica {
     }
 
     /// `window` (#1843): one thing the platform says of the window, as it tells a real one: its `origin` on its display, in
-    /// points, whether it is `visible` or covered, the `display` it is on by id, or whether it is the `active` one; then one
-    /// frame of the clock.
+    /// points, whether it is `visible` or covered, the `display` it is on by id, whether it is the `active` one, or its
+    /// `appearance`, light or dark, which the replica then draws in (#3453); then one frame of the clock.
     fn window(&mut self, says: &Value) -> Result<Value, Fail> {
         let one = says.as_object().filter(|says| says.len() == 1);
         let Some((what, value)) = one.and_then(|says| says.iter().next()) else {
@@ -310,6 +325,11 @@ impl Replica {
             ("display", id) if id.is_u64() => {
                 let id = DisplayId::new(id.as_u64().unwrap_or(0));
                 cx.simulate_move_to_display(window, id);
+            }
+            ("appearance", Value::String(a)) if a == "light" || a == "dark" => {
+                deep_app::chrome::force_dark(Some(a == "dark"));
+                let to = deep_app::chrome::appearance(a == "dark");
+                let _ = cx.update_window(window, |_, window, cx| window.set_appearance(to, cx));
             }
             _ => return Err(fail("refused", WINDOW)),
         }

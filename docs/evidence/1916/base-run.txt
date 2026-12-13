@@ -1,0 +1,23 @@
+Merge base d80cb4477 plus the first draft's tests (e04b83c24), run once with:
+node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916 --no-file-parallelism --testTimeout=3600000
+
+     × AC1 #1916.c362c204 a test plug-in's second simplify tool passes qualification, is listed beside meshoptimizer@1.3.0 and runs on the chest; a second registration of simplify is refused naming simplify and deepbuild/engine; deep_job lists every kind of the set with its tools, the runner's among them 24793ms
+     × AC1 #1916.c362c204 a convert tool that runs on this machine is refused at install naming the runner, and a second simplify tool that fails simplify's qualification is refused; neither is listed 608ms
+     × AC2 #1916.6c477da2 the chest converted from .obj to .glb through the runner is binary glTF 2.0 holding the chest, and a free outside importer's headless import of it is done with its report and log stored and its counts the file's own 7344ms
+     × AC2 #1916.6c477da2 an import whose log holds an ERROR line, whose report is one triangle short, or whose report lists an error fails asset.import naming that line, the count with both values, or that error 1ms
+     × AC3 #1916.cc0f8039 a perf task names the criterion and holds each job's tool to 10 s, the occlusion bake to 180 s and the chest's set to 2 GB; one judged reading on this Mac reads the outside kinds BLOCKED or INCONCLUSIVE, the rest within their targets, never PASS overall 35ms
+     × AC3 #1916.cc0f8039 a planted budget that lets simplify take 20 s, drops the occlusion bake and allows 3 GB, and a planted reading where convert passes with no runner, are each caught naming what is wrong 8ms
+     × AC2 #1916.6c477da2 with deepbuild/asset-tools installed and not loaded, runCheck names it, a definition's asset.import check reaches the extension host and ends missing with the hub's BLOCKED naming the plug-in, and the verdict is BLOCKED, never PASS 5411ms
+     × AC2 #1916.6c477da2 deep-show with the full module set answers a requirement whose check is asset.import BLOCKED with module_missing naming asset.import and deepbuild/asset-tools, never PASS 370842ms
+     × AC2 #1916.6c477da2 the planted build that registers asset.import in a canvas module answers in place of the core's BLOCKED, and the same reading fails naming asset.import 747ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  5 failed (5)
+      Tests  9 failed (9)
+
+AssertionError: a perf task in benchmarks/tasks names #1916.cc0f8039 among its criteria: expected [] to have a length of 1 but got +0
+AssertionError: deep-show builds with the features full,test-asset-import-in-canvas: expected 'BLOCKED: cargo build --locked --bin d…' to be '' // Object.is equality
+AssertionError: host.runCheck names deepbuild/asset-tools: missing; failures: no loaded extension registered the check kind asset.import: expected false to be true // Object.is equality
+AssertionError: the refusal names the runner: exit 1, stdout "Source: <tmp>\n  test/local-converter@1.0.0, digest d1:9b244d4ce60e8264969bf829d41821250b22b0cccb793aca385c6fa927d48942, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: none\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  ru
+AssertionError: the runner stand-in's converter and importers join convert and import.headless at run {url}: exit 1, stdout "Source: <tmp>\n  test/runner-stand-in@1.0.0, digest d1:7eaa1dedfb522f354016b655f2c8a157036c7712b978fc5e14d3f2009311956a, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: none\n  provides
+AssertionError: the set's kinds and tools as deep_job lists them: [["unwrap","deepbuild/unwrap",["planar-unwrap@1.0.0","xatlas@1.0.0"]],["bake","deepbuild/bake",["deep-bake@1.0.0"]],["simplify","deepbuild/engine",["meshoptimizer@1.3.0","second-simplify@1.0.0"]],["tangents","deepbuild/engine",["mikktspace@1.0.0"]],["pack","deepbuild/engine",["deep-pack@1.0.0"]],["texture.encode","deepbuild/engine",
+AssertionError: {"id":"req:01JB1916Q00000000000000001","kind":"asset.import","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"asset.import","ids":[]}],"verdict":"BLOCKED"}: expected [ Array(1) ] to deeply equal []

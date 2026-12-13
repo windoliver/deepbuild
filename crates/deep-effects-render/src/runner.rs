@@ -67,7 +67,8 @@ pub fn only_loaded(c: &deep_canvas_effects::check::Checked, name: &str) -> bool 
                 .args
                 .values()
                 .any(|a| matches!(a, Arg::Ref(r, _) if r == name))
-                || s.fields.get("tex").and_then(|v| v.as_str()) == Some(name);
+                || s.fields.get("tex").and_then(|v| v.as_str()) == Some(name)
+                || (s.op == "backdrop@1" && name == deep_canvas_effects::graph::BACKDROP_INPUT);
             // A store's `tex` is the output of that name, never this input (#1993).
             (!names || s.op == "load@1" || s.op == "store@1")
                 && s.body.as_ref().is_none_or(|b| reads(&b.steps, name))

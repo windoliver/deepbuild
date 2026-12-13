@@ -1,0 +1,14 @@
+December 10, 2026, on a Mac (arm64, macOS 27.2, 18 cores), load 111 at the start (load averages 111.44 132.10 109.38).
+Base: deep-relay-suite built at 1c55869618, copied out before the change. Change: this branch's crates/deep-relay/src/suite.rs.
+Whole ticks: tick.c interposed with DYLD_INSERT_LIBRARIES, so a socket read timeout waits whole 15.625 ms ticks, as the issue measured on the reference Windows machine (50 reads with a 1 ms timeout, 780 ms).
+
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node docs/evidence/4262/run.mjs <base deep-relay-suite>
+
+{"what":"read waits, plain","said":"50 reads with a 1 ms timeout took 68 ms, 1.4 ms each"}
+{"what":"read waits, whole 15.625 ms ticks","said":"50 reads with a 1 ms timeout took 853 ms, 17.1 ms each"}
+{"what":"base suite on deep-relay, whole ticks","closing":"FAIL","rate_failure":true}
+{"what":"base suite on deep-relay --planted no_limits, whole ticks","closing":"FAIL","rate_failure":true,"flood_received_per_second":[57,59,59,59,57,58,3]}
+{"what":"relay-kit, plain","exit":0,"lines":["PASS relay suite on deep-relay","PASS interop deep-relay","PASS interop relay.test"],"report":"PASS"}
+{"what":"relay-kit, whole ticks","exit":0,"lines":["PASS relay suite on deep-relay","PASS interop deep-relay","PASS interop relay.test"],"report":"PASS"}
+{"what":"suite on deep-relay --planted no_limits, plain","closing":"FAIL","rate_failure":true,"flood_received_per_second":[477,481,480,480,480,480,3]}
+{"what":"suite on deep-relay --planted no_limits, whole ticks","closing":"FAIL","rate_failure":true,"flood_received_per_second":[455,458,500,478,482,475,33]}

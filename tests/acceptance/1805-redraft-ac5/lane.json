@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-logic and deep-show with cargo into target/ and #416's and #544's assemblers, and runs deep-show scenes of 800 steps", "timed": [], "slow": ["ac5-memory-cap.test.ts"] }

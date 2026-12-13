@@ -1,0 +1,21 @@
+Run at the base, 2026-12-09 07:04 to 07:30 UTC: commit 16235e82b (the first-draft suite on base b95a8599e6) with
+this suite uncommitted on top:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5129-redraft-ac3 --no-file-parallelism
+
+Tests  1 failed | 1 passed (2), 211 s once granted. Exit 1.
+
+1. The change passes the judge on the awake pile and the moving pile: PASS at the base, as expected (#4379's frame
+   restores bit for bit). The log hides a passing test's output, so the probe built by that run was read once more
+   afterwards, under the throttle, from target/acceptance-5129-redraft-ac3/head:
+     awake-pile: step 120, 201 bodies, asleep 0, state_bytes 231155, fresh and rollback restored, difference null
+     moving:     step 120, 201 bodies, asleep 0, state_bytes 323972, fresh and rollback restored, difference null
+   So with sleep off no body of the pile sleeps at its checkpoint.
+2. The planted codec fails the judge on both scenes: FAIL, for the expected reason at the base: the plant feature
+   doesn't exist yet.
+     error: the package 'deep-physics-rapier' does not contain this feature: test-drops-warmstart-impulses
+   Whether the judge fails a real plant on these scenes is unrun until the implementation provides the feature.
+
+scripts/lease printed: no deep on PATH and no built CLI at packages/cli/dist, so each build ran under the throttle's
+grant with no lease.

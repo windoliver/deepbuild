@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test starts a real hub that installs the unwrap, bake and engine plug-ins, planted tools and a generated-asset plug-in, and runs job tools through the supervisor in the platform sandbox", "slow": ["ac1-chest-jobs.test.ts", "ac3-ktx2-color.test.ts"] }

@@ -1,0 +1,15 @@
+3252-redraft-1582a at base f982cff48a: PASS, 2 of 2 cases in surfaces.test.ts (the 30 s hold read the same on the receipt, the announced line's record and the channel's summary; and the receipt-prints-ten twin case). Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/3252-redraft-1582a
+
+---- run-3252.log ----
+started 2026-12-09T23:40:13Z
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1582-900f8c/agent-ae00e289ccd5b5a36/tests/acceptance/3252-redraft-1582a
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:13:31
+   Duration  12.73s (tests 96%, transform 3%, import 1%)
+
+exit=0 ended 2026-12-10T00:13:44Z load: { 6.31 15.28 18.49 } cores: 18
+

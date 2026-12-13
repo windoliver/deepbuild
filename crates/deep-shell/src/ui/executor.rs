@@ -136,10 +136,17 @@ impl Dispatcher {
     }
 
     fn add_timer(&self, due: Duration, waker: Waker) {
-        let mut state = self.lock();
-        state.seq += 1;
-        let seq = state.seq;
-        state.timers.push(Reverse(Timer { due, seq, waker }));
+        let wake = {
+            let mut state = self.lock();
+            state.seq += 1;
+            let seq = state.seq;
+            let soonest = state.timers.peek().is_none_or(|t| due < t.0.due);
+            state.timers.push(Reverse(Timer { due, seq, waker }));
+            soonest.then(|| state.wake.clone()).flatten()
+        };
+        if let Some(wake) = wake {
+            wake();
+        }
     }
 
     fn fire_due_timers(&self) {

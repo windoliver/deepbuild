@@ -72,7 +72,7 @@ fn op_local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
 // The outputs whose values live in the part's lobe entry (#486): sheen, sheen roughness,
 // diffuse roughness, sheen color, iridescence thickness, translucency, transmission, subsurface
 // and anisotropy.
-const TABLE_LOBES: u32 = 2048u | 4096u | 16384u | 32768u | 65536u | 131072u | 262144u | 524288u | 1048576u;
+const TABLE_LOBES: u32 = 2048u | 4096u | 16384u | 32768u | 65536u | 131072u | 262144u | 524288u | 1048576u | 4194304u | 8388608u;
 
 fn op_wrote(o: MatOut, bit: u32) -> bool {
     return (o.wrote.x & bit) != 0u;
@@ -145,6 +145,12 @@ fn op_overlay(in: MeshOut, o: MatOut) -> MeshOut {
         }
         if op_wrote(o, 65536u) {
             e[5].y = max(o.sheen.w, 0.0);
+        }
+        if op_wrote(o, 4194304u) {
+            e[3].w = max(o.lobes.w, 0.0) * e[3].w;
+        }
+        if op_wrote(o, 8388608u) {
+            e[4].w = clamp(o.aniso.z, 0.0, 1.0);
         }
         if op_wrote(o, 131072u) {
             e[7].y = clamp(o.lobes.x, 0.0, 1.0);

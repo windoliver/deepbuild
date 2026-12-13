@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each test reads a status answer the hub gives within its 2 s hold on a prompt, from its own deep hub run; beside other runs the core can miss that hold and the prompt goes on unanswered", "slow": ["resume.test.mjs"] }

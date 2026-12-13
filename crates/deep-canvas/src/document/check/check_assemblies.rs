@@ -141,7 +141,7 @@ pub(super) fn check_card(doc: &Value, issues: &mut Vec<Issue>) {
             )),
             Ok(parts) => {
                 for part in parts {
-                    if let crate::template::Part::Slot(slot) = part {
+                    if let crate::template::Part::Slot(slot, _) = part {
                         if crate::template::value(doc, slot).is_none() {
                             let what = "the slot's path names no value this build shows";
                             issues.push(Issue::envelope(
@@ -238,7 +238,8 @@ pub(super) fn check_assemblies(doc: &Value, issues: &mut Vec<Issue>) {
         };
         for field in fields.keys() {
             match field.as_str() {
-                "parent" | "at" | "motion" | "value" | "apart" | "order" | "shown_at" => {}
+                "parent" | "at" | "motion" | "value" | "apart" | "order" | "shown_at"
+                | "certainty" => {}
                 "repeat" => bad(
                     "out_of_range",
                     field,

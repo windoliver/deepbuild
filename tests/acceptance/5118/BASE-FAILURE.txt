@@ -1,0 +1,88 @@
+Base 9c0e737eb (head of #925's pull request), macOS arm64, the whole suite once (README: Run them). Home paths redacted as ~.
+
+Fails at the base, at its assertion, for the expected reason (#5118.fd69fd8f): on #183's level and on the three-block level, units following #925's funnelled routes with the base's follow (which moves on once within arrival) bring their centres closer than the radius (0.3 m) to a solid taller than the climb: 20 pairs on #183's level, 30 on the three-block level, among them pair 5 at wall_east_north near step 117, as the issue measured. Every unit still reaches its goal, so these fail only at the clearance assertion.
+
+Passes at the base, as expected: the planted follow test (#5118.fd69fd8f; the base's own nav.astar, read by git show, fails the sweep with pair 5 inside the radius of wall_east_north within 10 steps of step 117) and #5118.81643a3d's three tests (#925's follow criteria 3, 7 and 8 and their planted libraries).
+
+A check outside the suite, not committed: walking each funnelled route exactly (4 m/s along the polyline, turning at each waypoint) passes the same sweep on both levels (rooms: 5,482 steps swept, 0 skipped; blocks: 4,867 swept, 249 skipped on jump and drop legs), so the sweep fails the base's corner cutting and not the routes themselves.
+
+## run
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/5118 --no-file-parallelism --testTimeout=600000` runs under the throttle's grant with no lease
+ RUN  v5.0.5 ~/deepbuild-runs-5118/blind/tests/acceptance/5118
+ ❯ ac1-clearance.test.ts (3 tests | 2 failed) 1056916ms
+   ❯ #5118.fd69fd8f a unit following each of #925's funnelled routes with follow keeps its centre the radius off every solid taller than the climb, swept per step, and a follow that moves on within arrival fails, naming the pair and the step (3)
+     × #5118.fd69fd8f #183's 12 × 12 m level: units of the graph's radius following the 50 funnelled routes with nav.astar's follow at 4 m/s, arrival 1 m, keep their centres at least the radius from every solid taller than the climb on every step 589242ms
+     × #5118.fd69fd8f the three-block level: units of the graph's radius following the 50 funnelled routes with nav.astar's follow at 4 m/s, arrival 1 m, keep their centres at least the radius from every solid taller than the climb on every step 442196ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-clearance.test.ts > #5118.fd69fd8f a unit following each of #925's funnelled routes with follow keeps its centre the radius off every solid taller than the climb, swept per step, and a follow that moves on within arrival fails, naming the pair and the step > #5118.fd69fd8f #183's 12 × 12 m level: units of the graph's radius following the 50 funnelled routes with nav.astar's follow at 4 m/s, arrival 1 m, keep their centres at least the radius from every solid taller than the climb on every step
+AssertionError: #183's 12 × 12 m level: no unit's centre comes closer than the radius 0.30000001192092896 m to a solid taller than the climb: expected [ …(20) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "pair 2 at step 37: centre 0.247 m from wall_east_north at (7.777, 0.000, 9.606)",
++   "pair 5 at step 113: centre 0.249 m from wall_east_north at (8.449, 0.000, 9.401)",
++   "pair 6 at step 46: centre 0.281 m from wall_east_north at (8.308, 0.000, 9.759)",
++   "pair 7 at step 20: centre 0.276 m from wall_east_north at (7.760, 0.000, 9.636)",
++   "pair 10 at step 106: centre 0.257 m from wall_east_north at (8.457, 0.000, 9.265)",
++   "pair 11 at step 38: centre 0.290 m from wall_east_north at (7.864, 0.000, 9.756)",
++   "pair 14 at step 89: centre 0.296 m from wall_east_north at (8.101, 0.000, 9.796)",
++   "pair 15 at step 28: centre 0.285 m from stair_mid at (2.690, 0.000, 3.734)",
++   "pair 17 at step 74: centre 0.290 m from wall_west at (3.710, 0.000, 8.653)",
++   "pair 25 at step 42: centre 0.280 m from wall_east_north at (7.953, 0.000, 9.776)",
++   "pair 26 at step 24: centre 0.276 m from wall_east_north at (8.448, 0.000, 9.622)",
++   "pair 28 at step 102: centre 0.288 m from wall_east_north at (8.488, 0.000, 9.225)",
++   "pair 33 at step 131: centre 0.279 m from wall_east_north at (8.479, 0.000, 9.363)",
++   "pair 36 at step 57: centre 0.261 m from wall_east_north at (7.749, 0.000, 9.572)",
++   "pair 38 at step 107: centre 0.264 m from wall_east_north at (8.464, 0.000, 9.391)",
++   "pair 40 at step 126: centre 0.276 m from wall_west at (3.724, 0.000, 8.909)",
++   "pair 41 at step 103: centre 0.279 m from wall_east_north at (7.917, 0.000, 9.766)",
++   "pair 42 at step 29: centre 0.299 m from platform at (1.859, 0.549, 6.522)",
++   "pair 47 at step 16: centre 0.293 m from stair_mid at (2.610, 0.000, 3.711)",
++   "pair 48 at step 126: centre 0.280 m from wall_west at (3.720, 0.000, 8.826)",
++ ]
+ ❯ ac1-clearance.test.ts:16:161
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  ac1-clearance.test.ts > #5118.fd69fd8f a unit following each of #925's funnelled routes with follow keeps its centre the radius off every solid taller than the climb, swept per step, and a follow that moves on within arrival fails, naming the pair and the step > #5118.fd69fd8f the three-block level: units of the graph's radius following the 50 funnelled routes with nav.astar's follow at 4 m/s, arrival 1 m, keep their centres at least the radius from every solid taller than the climb on every step
+AssertionError: the three-block level: no unit's centre comes closer than the radius 0.30000001192092896 m to a solid taller than the climb: expected [ …(30) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "pair 0 at step 82: centre 0.285 m from block_wall at (3.757, 0.000, 7.350)",
++   "pair 2 at step 24: centre 0.221 m from block_jump at (3.549, 0.371, 4.530)",
++   "pair 5 at step 19: centre 0.251 m from block_jump at (3.557, 0.401, 3.690)",
++   "pair 6 at step 111: centre 0.296 m from block_jump at (4.083, 0.434, 4.009)",
++   "pair 9 at step 46: centre 0.295 m from block_wall at (7.725, 0.000, 10.295)",
++   "pair 10 at step 6: centre 0.255 m from block_drop at (9.255, 0.000, 4.572)",
++   "pair 13 at step 26: centre 0.000 m from block_drop at (6.234, 0.582, 4.677)",
++   "pair 15 at step 39: centre 0.270 m from block_drop at (9.270, 0.000, 2.250)",
++   "pair 18 at step 26: centre 0.282 m from block_jump at (4.049, 0.000, 5.278)",
++   "pair 20 at step 60: centre 0.252 m from block_wall at (3.748, 0.000, 7.670)",
++   "pair 22 at step 43: centre 0.254 m from block_jump at (1.746, 0.000, 4.807)",
++   "pair 23 at step 35: centre 0.238 m from block_jump at (3.416, 0.388, 4.534)",
++   "pair 25 at step 23: centre 0.000 m from block_drop at (6.409, 0.588, 4.546)",
++   "pair 27 at step 47: centre 0.000 m from block_wall at (4.332, 0.677, 7.936)",
++   "pair 28 at step 18: centre 0.242 m from block_wall at (3.944, 0.000, 10.236)",
++   "pair 29 at step 29: centre 0.249 m from block_jump at (3.790, 0.000, 1.751)",
++   "pair 30 at step 47: centre 0.251 m from block_wall at (3.771, 0.000, 10.103)",
++   "pair 32 at step 58: centre 0.237 m from block_jump at (3.589, 0.387, 3.290)",
++   "pair 34 at step 22: centre 0.291 m from block_wall at (7.708, 0.000, 10.291)",
++   "pair 35 at step 4: centre 0.250 m from block_drop at (9.250, 0.000, 2.005)",
++   "pair 36 at step 18: centre 0.265 m from block_drop at (9.265, 0.000, 4.650)",
++   "pair 37 at step 64: centre 0.296 m from block_wall at (8.189, 0.000, 10.228)",
++   "pair 40 at step 14: centre 0.253 m from block_drop at (6.196, 0.000, 1.747)",
++   "pair 43 at step 83: centre 0.265 m from block_wall at (4.221, 0.000, 10.265)",
++   "pair 44 at step 14: centre 0.282 m from block_wall at (7.930, 0.000, 7.218)",
++   "pair 45 at step 38: centre 0.280 m from block_drop at (5.898, 0.000, 5.261)",
++   "pair 46 at step 47: centre 0.273 m from block_wall at (3.727, 0.000, 7.784)",
++   "pair 47 at step 74: centre 0.268 m from block_wall at (4.392, 0.000, 10.268)",
++   "pair 48 at step 15: centre 0.267 m from block_drop at (9.267, 0.000, 2.096)",
++   "pair 49 at step 18: centre 0.281 m from block_drop at (9.281, 0.000, 4.648)",
++ ]
+ ❯ ac1-clearance.test.ts:16:161
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 4 passed (6)
+   Start at  14:32:18
+   Duration  1861.29s (tests 100%)

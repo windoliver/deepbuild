@@ -423,6 +423,7 @@ pub fn mix_loudness(_doc: &Value, input: &Value) -> Report {
         out.raised.push((
             String::new(),
             Raised {
+                actual: None,
                 code: ROW_UNRESOLVED,
                 severity: "error",
                 path: "entry".into(),
@@ -443,6 +444,7 @@ pub fn mix_loudness(_doc: &Value, input: &Value) -> Report {
         out.raised.push((
             String::new(),
             Raised {
+                actual: None,
                 code: MIX_LOUDNESS,
                 severity: "error",
                 path: "entry".into(),

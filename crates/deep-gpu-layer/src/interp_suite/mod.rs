@@ -20,6 +20,7 @@ use deep_canvas_effects::{fx, shipped};
 use deep_effects_render::compile::{compile_with, Compiled};
 use deep_effects_render::reference::{self, inverse};
 use deep_effects_render::runner::{Frame, Runner, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{json, Map, Value};
 
@@ -285,7 +286,7 @@ fn hold_pass(device: &Device, c: &Compiled, cpu_c: &Checked) -> Result<Held, Str
     let runner = Runner::new(&device.device, c.clone(), LINEAR);
     let views: Vec<wgpu::TextureView> = textures
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let (g0, g1, _keep) = runner.bind(&device.device, &frame, size, &values, &refs, &[]);
@@ -306,7 +307,7 @@ fn hold_pass(device: &Device, c: &Compiled, cpu_c: &Checked) -> Result<Held, Str
     let mut enc = device.device.create_command_encoder(&Default::default());
     runner.encode(
         &mut enc,
-        &out.create_view(&Default::default()),
+        &out.counted_view(&Default::default()),
         &(g0, g1),
         None,
     );

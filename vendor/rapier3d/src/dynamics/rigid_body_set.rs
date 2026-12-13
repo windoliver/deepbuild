@@ -110,6 +110,11 @@ impl RigidBodySet {
         }
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): the bodies changed since the last step, which a filtered rollback checkpoint marks.
+    pub fn modified_handles(&self) -> &[RigidBodyHandle] {
+        &self.modified_bodies
+    }
+
     pub(crate) fn take_modified(&mut self) -> ModifiedRigidBodies {
         core::mem::take(&mut self.modified_bodies)
     }

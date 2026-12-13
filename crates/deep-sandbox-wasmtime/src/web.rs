@@ -8,14 +8,66 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
-use deep_canvas_sandbox::rewrite::{locate, offsets, Entry, FUEL, STACK, STACK_CAP, TRAP};
+use deep_canvas_sandbox::rewrite::{
+    locate, offsets, Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES,
+};
 use deep_canvas_sandbox::trap::{raised, Trap};
-use js_sys::{Array, Function, Object, Reflect, Uint8Array, WebAssembly};
+use js_sys::{Array, BigInt, Function, Object, Reflect, Uint8Array, WebAssembly};
+use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasmparser::{ExternalKind, Parser, Payload, TypeRef, ValType};
 
-use crate::{Call, Faults, Outcome};
+use crate::{Call, Faults, Import, Outcome};
+
+type Hosted = Closure<dyn FnMut(u32, u32) -> Result<(), JsValue>>;
+
+fn hosted(import: &Import, exports: Rc<RefCell<Option<Object>>>) -> Hosted {
+    let import = import.clone();
+    Closure::wrap(Box::new(move |from: u32, to: u32| -> Result<(), JsValue> {
+        let exports = exports.borrow().clone().ok_or("no instance yet")?;
+        let get = |name: &str| Reflect::get(&exports, &name.into());
+        let value = |name: &str| get(name).and_then(|g| Reflect::get(&g, &"value".into()));
+        let set =
+            |name: &str, v: JsValue| get(name).and_then(|g| Reflect::set(&g, &"value".into(), &v));
+        let raise = |code: i32| -> Result<(), JsValue> {
+            set(TRAP, code.into())?;
+            Err(js_sys::Error::new("an in-step service stopped the call").into())
+        };
+        let have = i64::try_from(value(FUEL)?).unwrap_or(0);
+        if have < import.fuel {
+            return raise(TRAP_FUEL);
+        }
+        set(FUEL, JsValue::from(have - import.fuel))?;
+        let memory: WebAssembly::Memory = get("memory")?.dyn_into()?;
+        let bytes = Uint8Array::new(&memory.buffer());
+        let (from, to) = (from as usize, to as usize);
+        let (request, result) = (import.request as usize, import.result as usize);
+        let size = bytes.length() as usize;
+        if from + request > size || to + result > size {
+            return Err(WebAssembly::RuntimeError::new("out of bounds memory access").into());
+        }
+        let mut asked = vec![0u8; request];
+        bytes
+            .subarray(from as u32, (from + request) as u32)
+            .copy_to(&mut asked);
+        let Some(mut out) = (import.answer)(&asked) else {
+            return raise(TRAP_SERVICES);
+        };
+        out.resize(result, 0);
+        bytes
+            .subarray(to as u32, (to + result) as u32)
+            .copy_from(&out);
+        for page in (to / 65_536)..=((to + result.max(1) - 1) / 65_536) {
+            let word = format!("{PAGES}{}", page / 64);
+            if let Ok(w) = value(&word).and_then(|v| i64::try_from(v).map_err(JsValue::from)) {
+                set(&word, BigInt::from(w | 1 << (page % 64)).into())?;
+            }
+        }
+        Ok(())
+    }))
+}
 
 /// A value of the program's globals or arguments, as wasmtime's `Val` holds one: floats by their
 /// bits.
@@ -74,6 +126,7 @@ fn types(bytes: &[u8]) -> Types {
 thread_local! {
     /// Each program compiled once per page, by its bytes: the player's one thread compiles a
     /// program the first time a world opens it.
+    // cache: entries one per program and size the bundle runs, bytes those programs and modules
     static MODULES: RefCell<HashMap<Vec<u8>, WebAssembly::Module>> = RefCell::new(HashMap::new());
 }
 
@@ -110,12 +163,22 @@ pub struct Runner {
     copy: Vec<u8>,
     fresh: bool,
     dirty: bool,
+    _hosted: Vec<Hosted>,
 }
 
 impl Runner {
     /// `written`: a trap names the offset in the program as written; else in the rewritten one.
     pub fn new(bytes: &[u8], faults: Faults, written: bool) -> Result<Runner, String> {
         Runner::sized(bytes, None, faults, written)
+    }
+
+    pub fn importing(
+        bytes: &[u8],
+        faults: Faults,
+        written: bool,
+        imports: &[Import],
+    ) -> Result<Runner, String> {
+        Runner::made(bytes, None, faults, written, imports)
     }
 
     pub fn tiered(
@@ -135,14 +198,36 @@ impl Runner {
         faults: Faults,
         written: bool,
     ) -> Result<Runner, String> {
+        Runner::made(bytes, pages, faults, written, &[])
+    }
+
+    fn made(
+        bytes: &[u8],
+        pages: Option<u64>,
+        faults: Faults,
+        written: bool,
+        imports: &[Import],
+    ) -> Result<Runner, String> {
         let (sized, shift) = match pages {
             Some(p) => deep_canvas_sandbox::rewrite::sized(bytes, p)?,
             None => (bytes.to_vec(), 0),
         };
         let module = module_of(&sized)?;
-        let instance =
-            WebAssembly::Instance::new(&module, &Object::new()).map_err(|e| message(&e))?;
+        let held: Rc<RefCell<Option<Object>>> = Rc::default();
+        let given = Object::new();
+        let mut kept = Vec::new();
+        for import in imports {
+            let f = hosted(import, held.clone());
+            let names = Object::new();
+            Reflect::set(&names, &"query".into(), f.as_ref()).map_err(|e| message(&e))?;
+            Reflect::set(&given, &import.module.as_str().into(), &names)
+                .map_err(|e| message(&e))?;
+            kept.push(f);
+        }
+        let instance = WebAssembly::Instance::new(&module, &given).map_err(|e| message(&e))?;
+        *held.borrow_mut() = Some(instance.exports());
         Ok(Runner {
+            _hosted: kept,
             exports: instance.exports(),
             types: types(&sized),
             map: offsets(bytes),

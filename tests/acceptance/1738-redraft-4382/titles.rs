@@ -7,7 +7,7 @@ use deep_app::states;
 use deep_app::views::{set_state, AppState, Layout, Shell};
 use deep_shell::ui::test::{snapshots, TestWindowExt as _};
 use deep_shell::ui::{
-    point, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId, TestAppContext, WindowBounds,
+    point, px, size, AnyWindowHandle, Bounds, ElementId, TestAppContext, WindowBounds,
     WindowOptions,
 };
 use serde_json::{json, Value};
@@ -62,7 +62,7 @@ fn shown(cx: &mut TestAppContext, title: &str) -> Shown {
         sessions: Vec::new(),
         held: None,
     });
-    cx.update(|cx| deep_app::init(cx));
+    cx.update(deep_app::init);
     let window: AnyWindowHandle = cx
         .update(|cx| {
             cx.open_window(

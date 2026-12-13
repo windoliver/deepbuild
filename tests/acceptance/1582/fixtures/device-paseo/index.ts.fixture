@@ -1,0 +1,27 @@
+type Reply = { status: number; body: any };
+type Ctx = { settings: Record<string, unknown>; fetch(request: { method: 'GET' | 'POST'; path: string; body?: unknown }): Promise<Reply> };
+let cursor: string | undefined;
+
+export default function (deep: any): void {
+  void deep.registerChannel('paseo', {
+    slot: 'channel@1', revision: 1, kind: 'device', provider: 'paseo', steps: true,
+    async deliver(item: unknown, ctx: Ctx) {
+      let reply: Reply;
+      try {
+        reply = await ctx.fetch({ method: 'POST', path: '/needs-you', body: { item } });
+      } catch {
+        return { outcome: 'timed_out' };
+      }
+      const ack = reply.body?.ack;
+      return reply.status === 200 && typeof ack === 'string' && ack ? { outcome: 'delivered', ack } : { outcome: 'stalled' };
+    },
+    async receive(ctx: Ctx) {
+      const reply = await ctx.fetch({ method: 'GET', path: cursor === undefined ? '/needs-you/answers' : `/needs-you/answers?after=${encodeURIComponent(cursor)}` });
+      if (reply.status !== 200) return { answers: [], seen: [], conflict: null };
+      const body = reply.body ?? {};
+      if (typeof body.cursor === 'string') cursor = body.cursor;
+      const answers = (Array.isArray(body.answers) ? body.answers : []).map((a: any) => ({ thread_key: String(a?.thread_key ?? ''), answer: String(a?.answer ?? '') }));
+      return { answers, seen: Array.isArray(body.seen) ? body.seen.map(String) : [], conflict: null };
+    },
+  });
+}

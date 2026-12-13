@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/213/ac3-trap-fuel.test.ts › #213.b4f8dc3a services are bounded and paid for: a count past max_per_step traps, and each request costs the next step its fuel › #213.b4f8dc3a flood's step 20 writes 257 requests with max_per_step 256: one services trap naming physics.cast@1 and 257 at step 20, and flood.n keeps step 19's value from step 20 on",
+      "note": "",
+      "reason": "retired by #5172: the first draft's flood test runs deep-show run's logic call for 30 steps and requires a record for every one, while the design ends deep_show's replay at the first trap's step (Check input: logic kinds), so the call holds steps 0 to 20 and no right program passes; tests/acceptance/213-redraft-ac3/ and tests/acceptance/213-redraft-ac3b/ read the trap and the arrays after it from the bake through deep_query. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (213-redraft-ac3 and 213-redraft-ac3b, 2026-12-09)",
+      "redraft": "tests/acceptance/213-redraft-ac3/ac3-trap-fuel.test.ts"
+    }
+  ]
+}

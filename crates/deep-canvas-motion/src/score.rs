@@ -534,6 +534,7 @@ pub fn read(doc: &Value, id: &str) -> Result<(Score, Vec<Problem>), Vec<Problem>
 /// The check's rule over a `score.music@1` item: each problem, naming its event.
 pub fn rule(doc: &Value, id: &str, _item: &Value) -> Vec<Raised> {
     let raised = |p: Problem| Raised {
+        actual: None,
         code: p.code,
         severity: p.severity,
         path: p.path,
@@ -573,6 +574,7 @@ pub fn sound_lock(lowered: &Value, input: &Value) -> deep_canvas::registry::Repo
         {
             if !palette.contains(&name.as_str()) {
                 let raised = Raised {
+                    actual: None,
                     code: "sound_lock.off_palette",
                     severity: "error",
                     path: format!("items/{id}/params/instruments/{name}"),
@@ -606,6 +608,7 @@ pub fn issues_of(lowered: &Value, report: deep_canvas::registry::Report) -> Vec<
             out.push((
                 id.clone(),
                 Raised {
+                    actual: None,
                     code: "score.check_unread",
                     severity: "error",
                     path: format!("items/{id}"),

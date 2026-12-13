@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-physics-rapier's acceptance_4240_redraft_moments test binary, which links Rapier 3D and 2D through the crate; own build slot" }

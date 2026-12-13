@@ -19,7 +19,38 @@ fn op(v: Value) -> Map<String, Value> {
     }
 }
 
+pub(crate) const SPIKE_RECORD: &str = include_str!(concat!(env!("OUT_DIR"), "/look-spike.json"));
+const MOST_APART: f64 = 0.02;
+const GAME_CONTROLLER: &str = "game_controller";
+const ACCELERATED: &str = "accelerated";
+
+type Locked = ([f64; 2], [f64; 2], Vec<[f64; 2]>);
+
+fn summed(record: &Value, speed: &str) -> Option<f64> {
+    let p = record
+        .pointer(&format!("/sweeps/{speed}/game_controller"))?
+        .as_array()?;
+    let [x, y] = [p.first()?.as_f64()?, p.get(1)?.as_f64()?];
+    (p.len() == 2).then(|| x.hypot(y))
+}
+
+pub(crate) fn verdict(record: &Value) -> &'static str {
+    let (Some(slow), Some(fast)) = (summed(record, "slow"), summed(record, "fast")) else {
+        return "no";
+    };
+    let near = (slow - fast).abs() <= MOST_APART * slow.max(fast);
+    match slow > 0.0 && fast > 0.0 && near {
+        true => "yes",
+        false => "no",
+    }
+}
+
 fn replica(motions: &[(i64, [f64; 2])], fps: u32) -> Option<(String, usize)> {
+    let s = played(motions, fps)?;
+    Some((s.track.hash(), s.track.len()))
+}
+
+fn played(motions: &[(i64, [f64; 2])], fps: u32) -> Option<Session> {
     let mut s = Session::new(
         &look_doc(),
         [480.0, 240.0],
@@ -40,7 +71,17 @@ fn replica(motions: &[(i64, [f64; 2])], fps: u32) -> Option<(String, usize)> {
     }
     let end = motions.last().map_or(0, |(t, _)| *t) + crate::shared::FLICKS;
     s.op(&op(json!({"op": "advance", "t": end}))).ok()?;
-    Some((s.track.hash(), s.track.len()))
+    Some(s)
+}
+
+fn looks(motions: &[(i64, [f64; 2])]) -> Vec<Value> {
+    let entries = played(motions, 60).map(|s| s.track.entries());
+    entries
+        .into_iter()
+        .flatten()
+        .map(|e| e.value)
+        .filter(|v| v.get("dx").is_some())
+        .collect()
 }
 
 fn motions_of(list: &[Value]) -> Vec<(i64, [f64; 2])> {
@@ -55,7 +96,12 @@ fn motions_of(list: &[Value]) -> Vec<(i64, [f64; 2])> {
         .collect()
 }
 
-pub(crate) fn part(backend: &str, motions: &[Value], attached: bool) -> Value {
+pub(crate) fn part(
+    backend: &str,
+    motions: &[Value],
+    attached: bool,
+    record: Option<&Value>,
+) -> Value {
     let motions = motions_of(motions);
     let mut out = json!({"seam": "input", "part": "lock", "backend": backend});
     let mut failures = Vec::new();
@@ -64,7 +110,20 @@ pub(crate) fn part(backend: &str, motions: &[Value], attached: bool) -> Value {
             Err(code) => {
                 return json!({"code": code, "seam": "input", "part": "lock", "backend": backend})
             }
-            Ok((before, after)) => {
+            Ok((before, after, read)) => {
+                let built = serde_json::from_str(SPIKE_RECORD).unwrap_or(Value::Null);
+                let verdict = verdict(record.unwrap_or(&built));
+                let source = match verdict {
+                    "yes" => GAME_CONTROLLER,
+                    _ => ACCELERATED,
+                };
+                let accelerated: Vec<(i64, [f64; 2])> = match source {
+                    ACCELERATED => motions.iter().map(|(t, _)| *t).zip(read).collect(),
+                    _ => Vec::new(),
+                };
+                out["verdict"] = json!(verdict);
+                out["source"] = json!(source);
+                out["looks"] = json!(looks(&accelerated));
                 out["locked"] = json!(true);
                 out["pointer"] = json!({"before": before, "after": after});
                 if before != after {
@@ -106,6 +165,11 @@ mod macos {
     const DELTA_X: u32 = 4;
     const DELTA_Y: u32 = 5;
     const HID_TAP: u32 = 0;
+    const SESSION_TAP: u32 = 1;
+    const HEAD_INSERT: u32 = 0;
+    const LISTEN_ONLY: u32 = 1;
+
+    type Tapped = extern "C" fn(*mut c_void, u32, *mut c_void, *mut c_void) -> *mut c_void;
 
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
@@ -123,11 +187,85 @@ mod macos {
         fn CGWarpMouseCursorPosition(at: CGPoint) -> i32;
         fn CGPreflightPostEventAccess() -> bool;
         fn CGSessionCopyCurrentDictionary() -> *const c_void;
+        fn CGEventTapCreate(
+            tap: u32,
+            place: u32,
+            options: u32,
+            mask: u64,
+            callback: Tapped,
+            user: *mut c_void,
+        ) -> *mut c_void;
+        fn CGEventGetIntegerValueField(event: *const c_void, field: u32) -> i64;
     }
 
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
         fn CFRelease(v: *const c_void);
+        fn CFMachPortCreateRunLoopSource(
+            alloc: *const c_void,
+            port: *mut c_void,
+            order: isize,
+        ) -> *mut c_void;
+        fn CFMachPortInvalidate(port: *mut c_void);
+        fn CFRunLoopGetCurrent() -> *mut c_void;
+        fn CFRunLoopAddSource(run_loop: *mut c_void, source: *mut c_void, mode: *const c_void);
+        fn CFRunLoopRemoveSource(run_loop: *mut c_void, source: *mut c_void, mode: *const c_void);
+        fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, after_one: u8) -> i32;
+        static kCFRunLoopDefaultMode: *const c_void;
+    }
+
+    extern "C" fn tapped(
+        _: *mut c_void,
+        kind: u32,
+        event: *mut c_void,
+        user: *mut c_void,
+    ) -> *mut c_void {
+        if kind == MOUSE_MOVED && !user.is_null() {
+            let read = unsafe { &mut (*(user as *mut Moves)).0 };
+            let field = |f| unsafe { CGEventGetIntegerValueField(event, f) } as f64;
+            read.push([field(DELTA_X), field(DELTA_Y)]);
+        }
+        event
+    }
+
+    struct Moves(Vec<[f64; 2]>);
+
+    struct Tap {
+        port: *mut c_void,
+        source: *mut c_void,
+        read: Box<Moves>,
+    }
+
+    impl Tap {
+        fn listen() -> Option<Tap> {
+            let mut read = Box::new(Moves(Vec::new()));
+            let user = &mut *read as *mut Moves as *mut c_void;
+            unsafe {
+                let mask = 1u64 << MOUSE_MOVED;
+                let port =
+                    CGEventTapCreate(SESSION_TAP, HEAD_INSERT, LISTEN_ONLY, mask, tapped, user);
+                if port.is_null() {
+                    return None;
+                }
+                let source = CFMachPortCreateRunLoopSource(std::ptr::null(), port, 0);
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
+                Some(Tap { port, source, read })
+            }
+        }
+
+        fn pump(&self) {
+            unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.03, 0) };
+        }
+
+        fn close(mut self) -> Vec<[f64; 2]> {
+            unsafe {
+                CFRunLoopRemoveSource(CFRunLoopGetCurrent(), self.source, kCFRunLoopDefaultMode);
+                CFMachPortInvalidate(self.port);
+                CFRelease(self.source);
+                CFRelease(self.port);
+            }
+            std::mem::take(&mut self.read.0)
+        }
     }
 
     fn pointer() -> [f64; 2] {
@@ -154,14 +292,10 @@ mod macos {
         }
     }
 
-    fn settle() {
-        std::thread::sleep(std::time::Duration::from_millis(30));
-    }
-
     pub(super) fn lock(
         motions: &[(i64, [f64; 2])],
         attached: bool,
-    ) -> Result<([f64; 2], [f64; 2]), &'static str> {
+    ) -> Result<super::Locked, &'static str> {
         unsafe {
             let session = CGSessionCopyCurrentDictionary();
             if session.is_null() {
@@ -172,6 +306,7 @@ mod macos {
                 return Err("not_permitted");
             }
         }
+        let tap = Tap::listen().ok_or("not_permitted")?;
         let before = pointer();
         if !attached {
             unsafe { CGAssociateMouseAndMouseCursorPosition(0) };
@@ -182,10 +317,11 @@ mod macos {
                 at = [at[0] + d[0], at[1] + d[1]];
             }
             post(at, *d);
-            settle();
+            tap.pump();
         }
-        settle();
+        tap.pump();
         let after = pointer();
+        let read = tap.close();
         unsafe {
             CGAssociateMouseAndMouseCursorPosition(1);
             CGWarpMouseCursorPosition(CGPoint {
@@ -193,16 +329,13 @@ mod macos {
                 y: before[1],
             });
         }
-        Ok((before, after))
+        Ok((before, after, read))
     }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod macos {
-    pub(super) fn lock(
-        _: &[(i64, [f64; 2])],
-        _: bool,
-    ) -> Result<([f64; 2], [f64; 2]), &'static str> {
+    pub(super) fn lock(_: &[(i64, [f64; 2])], _: bool) -> Result<super::Locked, &'static str> {
         Err("no_window_server")
     }
 }

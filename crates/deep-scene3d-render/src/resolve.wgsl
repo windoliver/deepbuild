@@ -1,5 +1,5 @@
-// Issue #1173: the geometry pass draws into multisampled targets; its color resolves in the pass,
-// and this pass resolves its object IDs and depth before anything reads them. Both come from the
+// Issue #1173: the geometry pass draws into multisampled targets; color_fs resolves its color,
+// and resolve_fs its object IDs and depth before anything reads them. Both come from the
 // pixel's first sample an item covers (else its first), so an ID is never a blend of two items, a
 // depth is one a surface had, and an empty ID means no item touches the pixel: its resolved color
 // is the background's alone. The IDs come as two 16-bit halves (the multisampled ID format) and
@@ -51,4 +51,26 @@ fn previous_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
 @fragment
 fn first_sample_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     return textureLoad(color_ms, vec2<i32>(p.xy), 0);
+}
+
+const SHARE: f32 = 1.0 / f32(SAMPLES);
+const HALF_SMALLEST_NORMAL: f32 = 6.103515625e-5;
+const HALF_SUBNORMAL_STEPS: f32 = 16777216.0;
+const HALF_SUBNORMAL_STEP: f32 = 5.9604644775390625e-8;
+
+fn half_away(x: f32) -> f32 {
+    if abs(x) < HALF_SMALLEST_NORMAL {
+        return sign(x) * floor(abs(x) * HALF_SUBNORMAL_STEPS + 0.5) * HALF_SUBNORMAL_STEP;
+    }
+    return bitcast<f32>((bitcast<u32>(x) + 0x1000u) & 0xffffe000u);
+}
+
+@fragment
+fn color_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    var sum = vec4<f32>(0.0);
+    for (var i = 0; i < SAMPLES; i++) {
+        sum += textureLoad(color_ms, vec2<i32>(p.xy), i);
+    }
+    let mean = sum * SHARE;
+    return vec4<f32>(half_away(mean.r), half_away(mean.g), half_away(mean.b), half_away(mean.a));
 }

@@ -18,6 +18,12 @@ pub(crate) fn plant(twin: &str) -> Option<&'static str> {
     if twin == ROUTER_PLANT {
         return Some(ROUTER_PLANT);
     }
+    if let Some(p) = crate::input::hands::session::PLANTS
+        .into_iter()
+        .find(|p| *p == twin)
+    {
+        return Some(p);
+    }
     deep_canvas_input::module::started_as(twin)
 }
 
@@ -28,15 +34,18 @@ pub(crate) fn planted(name: &str) -> bool {
 
 pub(crate) fn backed() -> Vec<&'static str> {
     let without_motion = cfg!(feature = "test-leave-out-motion-backend");
-    ["pen@1", "touches@1", "motion@1", "midi@1"]
+    let without_camera =
+        cfg!(feature = "test-leave-out-camera-backend") || !cfg!(target_os = "macos");
+    ["pen@1", "touches@1", "motion@1", "midi@1", classes::HANDS]
         .into_iter()
         .filter(|c| !(without_motion && *c == "motion@1"))
+        .filter(|c| !(without_camera && *c == classes::HANDS))
         .collect()
 }
 
 pub(crate) fn admitted() -> Vec<&'static str> {
     match planted("opens_without_backend") {
-        true => vec!["pen@1", "touches@1", "motion@1", "midi@1"],
+        true => vec!["pen@1", "touches@1", "motion@1", "midi@1", classes::HANDS],
         false => backed(),
     }
 }
@@ -63,7 +72,7 @@ pub(crate) fn replayed(read: &[Value], reads_the_device: bool) -> Vec<Value> {
 
 #[derive(Default)]
 pub(crate) struct Viewer {
-    live: BTreeMap<String, Value>,
+    pub(crate) live: BTreeMap<String, Value>,
 }
 
 struct Installed {
@@ -475,6 +484,9 @@ impl Hub<'_> {
         if c.get("seam").and_then(Value::as_str) != Some("input") {
             return json!({"code": "bad_input", "path": "seam"});
         }
+        if let Some(reply) = self.hands_suite(c) {
+            return reply;
+        }
         if c.get("part").and_then(Value::as_str) == Some("lock") {
             let backend = c.get("backend").and_then(Value::as_str).unwrap_or("");
             let motions = c
@@ -482,7 +494,8 @@ impl Hub<'_> {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            return crate::input::lock::part(backend, &motions, planted("macos_cursor_attached"));
+            let attached = planted("macos_cursor_attached");
+            return crate::input::lock::part(backend, &motions, attached, c.get("record"));
         }
         let name = c.get("class").and_then(Value::as_str).unwrap_or("");
         let class = classes::named(name).or_else(|| {

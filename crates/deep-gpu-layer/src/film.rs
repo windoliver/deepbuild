@@ -298,7 +298,8 @@ fn render(app: &App, n: u64, encoded: &Encoded, hash: bool, keep: bool) -> Resul
                 .unwrap_or_else(|e| e.into_inner())
                 .take();
             let grids = grids.unwrap_or_default();
-            let draw_ms = grids.draw_ms(&state.gpu.device().device);
+            let device = state.gpu.device();
+            let draw_ms = grids.draw_ms(&device.device, &device.queue);
             let ms = encode.as_secs_f64() * 1e3;
             Ok((ms, gpu, fills, pixels, kept, (grids, draw_ms)))
         })
@@ -501,6 +502,9 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 }
                 Some(crate::Planted::LightAfterUpscale) => {
                     Some(crate::indexed::Plant::LightAfterUpscale)
+                }
+                Some(crate::Planted::PixelFontOutlined) => {
+                    Some(crate::indexed::Plant::PixelFontOutlined)
                 }
                 _ => None,
             };

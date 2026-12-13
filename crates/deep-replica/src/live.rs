@@ -86,7 +86,7 @@ mod live {
         WINDOW,
     };
     use deep_shell::ui::*;
-    use objc2::{msg_send, rc::Retained, runtime::AnyObject, MainThreadMarker};
+    use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel, MainThreadMarker};
     use objc2_app_kit::{NSApplication, NSView, NSWindow};
     use objc2_foundation::{NSArray, NSRect, NSString};
     use serde_json::Value;
@@ -94,6 +94,7 @@ mod live {
     const FRAMES: usize = 8;
     const REACTIVATE: usize = 60;
     const WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+    // cache: entries 1, bytes one reason the capture still waits
     static WAITING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
     static CAPTURING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -425,6 +426,7 @@ mod live {
         title: Option<String>,
         value: Option<String>,
         identifier: Option<String>,
+        index: Option<usize>,
         children: Vec<Frame>,
     }
 
@@ -458,6 +460,12 @@ mod live {
         let device = |value: f64| (value * factor).round() as i64;
         let children: Option<Retained<NSArray<AnyObject>>> =
             unsafe { msg_send![node, accessibilityChildren] };
+        let indexed: bool =
+            unsafe { msg_send![node, isAccessibilitySelectorAllowed: sel!(accessibilityIndex)] };
+        let index = indexed.then(|| {
+            let index: isize = unsafe { msg_send![node, accessibilityIndex] };
+            index as usize
+        });
         Frame {
             bounds: [
                 device(local.origin.x),
@@ -472,6 +480,7 @@ mod live {
             identifier: identifier
                 .map(|identifier| identifier.to_string())
                 .filter(|identifier| !identifier.is_empty()),
+            index,
             children: children
                 .map(|children| {
                     (0..children.count())
@@ -521,6 +530,7 @@ mod live {
             "window" => "AXGroup",
             "label" => "AXStaticText",
             "button" => "AXButton",
+            "row" => "AXRow",
             // The list, a page and an agent's view (#1461, #1460, #1459), as AccessKit maps Role::Group.
             "group" => "AXGroup",
             // The session chart's line (#1455), as vendor/accesskit_macos/src/node.rs maps Role::Image.
@@ -579,6 +589,7 @@ mod live {
         node.bounds = frame.bounds;
         // The identifier is what an assistive client reads, so it is the live tree's `id` (#1459).
         node.id = frame.identifier.clone();
+        node.ax_index = frame.index;
         for (child, child_frame) in node.children.iter_mut().zip(&frame.children) {
             pair(child, child_frame, at)?;
         }
@@ -603,6 +614,7 @@ mod live {
                 name: node.name.clone(),
                 value: node.value.clone().map(Value::from),
                 id: None,
+                ax_index: None,
                 bounds: [0; 4],
                 children: node
                     .children
@@ -672,6 +684,7 @@ mod live {
                 title: None,
                 value: None,
                 identifier: None,
+                index: None,
                 children: std::mem::take(&mut roots),
             }
         } else if roots.len() == 1 && listed == nodes {
@@ -721,6 +734,7 @@ mod live {
                 name: name.map(str::to_owned),
                 value,
                 id: None,
+                ax_index: None,
                 bounds: [0; 4],
                 children,
             }
@@ -739,6 +753,7 @@ mod live {
                 title: title.map(str::to_owned),
                 value: value.map(str::to_owned),
                 identifier: None,
+                index: None,
                 children,
             }
         }

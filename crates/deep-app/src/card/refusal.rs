@@ -5,7 +5,7 @@ pub(super) fn why(error: &HubError) -> String {
         return format!("{error:?}");
     }
     match error {
-        HubError::Refused(refusal) => refusal["message"].as_str().map_or_else(
+        HubError::Refused(refusal) => refusal["remediation"].as_str().map_or_else(
             || crate::copy::text("card.not_sent").to_owned(),
             |message| crate::copy::fill("card.not_sent_because", &[&message]),
         ),

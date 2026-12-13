@@ -463,6 +463,14 @@ impl<S: Stepper> Stepper for Voiced<S> {
         self.inner.written()
     }
 
+    fn awake(&self) -> Value {
+        self.inner.awake()
+    }
+
+    fn saved(&self) -> Vec<Value> {
+        self.inner.saved()
+    }
+
     fn made(&mut self) -> BTreeMap<i64, Value> {
         self.inner.made()
     }

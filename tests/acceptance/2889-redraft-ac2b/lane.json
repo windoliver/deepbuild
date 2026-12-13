@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: charged-total.test.ts builds deep-gpu in debug with cargo through scripts/lease into this checkout's target/ and runs its calibrate call on the noop backend; nothing it reads is timed", "timed": [], "slow": ["charged-total.test.ts"] }

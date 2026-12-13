@@ -389,7 +389,7 @@ impl World2 {
             version: RAPIER2D.version.into(),
             features: RAPIER2D.features.iter().map(|f| f.to_string()).collect(),
             step: self.step,
-            state: bincode::serialize(&self.world).expect("a Rapier world serializes"),
+            state: crate::frame::world(&self.world, true),
         }
     }
 

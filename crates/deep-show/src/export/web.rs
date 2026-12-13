@@ -470,6 +470,7 @@ fn operator_limits(doc: &Value) -> Map<String, Value> {
             item: std::sync::Arc::new(item.clone()),
             t: 0.0,
             doc_seed: 0,
+            lobe_inputs: false,
         };
         if let Some(b) = fragment_bindings(&op) {
             if b.sampled_textures > most.sampled_textures {

@@ -59,7 +59,7 @@ const TOOLS = {
   },
   deep_drive: {
     use: 'Drive a replica, a headless copy of the app on a fixture or on a read-only copy of your record. Launch it, act on what you locate by role and name, label or text, open a page by its address, wait for it to settle, see it as text snapshots, screenshots and recordings, and close it to free it. At most two run on a machine, under a lease.',
-    proves: 'Only assertions count: a drive passes on the assertions that passed, and a screenshot, snapshot or recording proves nothing on its own.',
+    proves: 'Only assertions count: a drive passes on the assertions that passed, and a screenshot, snapshot or recording does not prove anything on its own.',
   },
   deep_kinds: {
     use: 'Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages.',
@@ -71,7 +71,7 @@ const TOOLS = {
   },
   deep_job: {
     use: 'List the job kinds and the tools that qualified for each, and run a kind on one tool pinned by name@version, outside the hub\'s process; a rerun with the same tool, params and input bytes is a cache hit that starts no process.',
-    proves: 'A job\'s outputs are a reading by hash with a receipt, never a verdict: one reaches an item only after the kind\'s output checks pass, and a job changes no document.',
+    proves: 'A job\'s outputs do not prove your work is right: they are a reading by hash with a receipt, never a verdict, and one reaches an item only after the kind\'s output checks pass; a job changes no document.',
   },
   deep_env: {
     use: 'Bring your worktree\'s own stack up, on ports leased to that worktree, ready only once its health route answers, or take it down; every process runs through the supervisor.',
@@ -79,7 +79,7 @@ const TOOLS = {
   },
   deep_root_plan: {
     use: 'Propose a root plan for a host, with the script you wrote there, locked by its hash, and each step with its undo or null when it has none. The person reads it, says yes or no, and runs it themselves with deep host run in their own terminal, where sudo asks for their password.',
-    proves: 'A plan proposed has not run: only the run deep host run records, from a copy only root can write, shows what it did.',
+    proves: 'A plan proposed does not prove anything ran: only the run deep host run records, from a copy only root can write, shows what it did.',
   },
 };
 
@@ -160,6 +160,23 @@ function craftGuide() {
   ].join('\n');
 }
 
+const CANVAS_ORDER = 'Start from a piece recipe, or from a kind deep_kinds lists. Check the document with deep_show before you render it. Then render small and read its issues. Fix by patch, changing one item at a time, and render in full only once the numbers pass; judge by numbers, never by eye. When no kind or field does what the piece needs, raise an open item with deep_open_item naming the missing kind or field, instead of approximating it. When a logic step needs more fuel than its step ceiling, which deep_kinds lists by step rate, budget class and host, split the work across steps and keep the progress in memory. For a formula, run the typeset job with deep_job: it turns LaTeX or Typst into an SVG with one id per term, which a vector@1 item imports, so a step moves the terms two formulas share; never set a formula as text.';
+
+const GUIDES = {
+  canvas: { title: 'Drawing on a canvas', order: `${CANVAS_ORDER} A new document needs no ID first: call deep_show with doc null and the document as an object, and the reply's doc names it; dry_run true checks it without making a revision.`, tools: ['deep_kinds', 'deep_show', 'deep_query', 'deep_job'] },
+  film: { title: 'Making a film', order: `A film is a canvas document with a timeline, made in the canvas working order (deep://guides/canvas). ${CRAFT_LINE}`, tools: ['deep_show', 'deep_query', 'deep_job'] },
+  game: { title: 'Making a game', order: 'Start from the playable example at deep://examples/play, or from a game recipe deep_kinds lists, and read the guide `logic` with deep_kinds before you write a logic step. Check the document with deep_show and dry_run true, then show it; fix by patch, one item at a time, and judge by its issues and numbers, never by eye. The game is done only once the checks the spec names pass.', tools: ['deep_kinds', 'deep_show', 'deep_query'] },
+  'app-drive': { title: 'Driving the app', order: 'Bring your worktree\'s stack up with deep_env, then drive a replica of the app with deep_drive, reading its text snapshots before its screenshots. Close each replica once you are done with it. What a replica shows is never proof; a check the spec names that drives it is.', tools: ['deep_env', 'deep_drive'] },
+  hosts: { title: 'Changing a host', order: 'A change that needs root on a host is the person\'s to run: write the script in your working folder, propose it with deep_root_plan with each step\'s undo, and wait for their answer; they run it with deep host run in their own terminal. Your own stack needs no root: deep_env runs it on ports leased to your worktree.', tools: ['deep_root_plan', 'deep_env'] },
+};
+
+function guides(rows) {
+  return Object.fromEntries(Object.entries(GUIDES).map(([name, { title, order, tools }]) => {
+    const nevers = [...new Set(tools.flatMap((tool) => naming(rows, tool).map((r) => `${r.block}, never: ${plain(r.never)}.`)))];
+    return [name, { title, text: [`# ${title}`, '', order, '', ...tools.map((tool) => `- ${tool}. ${TOOLS[tool].use}`), '', ...nevers.map((n) => `- ${n}`), ''].join('\n') }];
+  }));
+}
+
 export function generate(rows = blocks()) {
   const descriptions = {};
   for (const [tool, { use, proves }] of Object.entries(TOOLS)) {
@@ -192,13 +209,13 @@ export function generate(rows = blocks()) {
     // The canvas working order (#412; technical design, after the Building blocks table): what the tools can't teach.
     '## Working on a canvas document',
     '',
-    'Start from a piece recipe, or from a kind deep_kinds lists. Check the document with deep_show before you render it. Then render small and read its issues. Fix by patch, changing one item at a time, and render in full only once the numbers pass; judge by numbers, never by eye. When no kind or field does what the piece needs, raise an open item with deep_open_item naming the missing kind or field, instead of approximating it. When a logic step needs more fuel than its step ceiling, which deep_kinds lists by step rate, budget class and host, split the work across steps and keep the progress in memory. For a formula, run the typeset job with deep_job: it turns LaTeX or Typst into an SVG with one id per term, which a vector@1 item imports, so a step moves the terms two formulas share; never set a formula as text.',
+    CANVAS_ORDER,
     '',
     // craft@1's checks (#409) are a guide (#2697): a session that makes no film never loads them.
     CRAFT_LINE,
     '',
   ].join('\n');
-  return { descriptions, skill, guide: craftGuide(), instructions: instructions(used) };
+  return { descriptions, skill, guide: craftGuide(), instructions: instructions(used), guides: guides(rows) };
 }
 
 /**
@@ -235,8 +252,9 @@ function instructions(used) {
 }
 
 if (import.meta.main) {
-  const { descriptions, skill, guide, instructions: given } = generate();
+  const { descriptions, skill, guide, instructions: given, guides: domains } = generate();
   writeFileSync(join(ROOT, 'packages/hub/tools.json'), `${JSON.stringify(descriptions, null, 2)}\n`);
+  writeFileSync(join(ROOT, 'packages/hub/guides.json'), `${JSON.stringify(domains, null, 2)}\n`);
   // The hub serves deep and deep-actions; the reading server's text stands in its own file, below.
   const { 'deepbuild-reading': _reading, ...hub } = given.servers;
   writeFileSync(join(ROOT, 'packages/hub/instructions.json'), `${JSON.stringify({ ...given, servers: hub }, null, 2)}\n`);

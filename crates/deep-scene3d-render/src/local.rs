@@ -11,6 +11,7 @@ use deep_canvas_scene3d::ies::{Distribution, HEIGHT, MOST, WIDTH};
 use deep_canvas_scene3d::light::{Light, SHADED};
 use deep_canvas_scene3d::scene::{Scene, Solid, SolidOp};
 use deep_canvas_scene3d::tiles::{self, ATLAS};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::shadow::{self, LocalMap, FORMAT};
@@ -149,7 +150,7 @@ pub fn hash_caster(s: &Solid, h: &mut impl Hasher) {
     for v in s.model.iter().flatten() {
         v.to_bits().hash(h);
     }
-    s.mask.map(|m| (m.level, m.lower)).hash(h);
+    s.mask.map(|m| (m.level, m.lower, m.pair)).hash(h);
     if let Some(m) = &s.material {
         (m.alpha_mode as u8, m.lobes.transmission > 0.0, m.casts).hash(h);
     }
@@ -520,13 +521,13 @@ impl Locals {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let array = t.create_view(&wgpu::TextureViewDescriptor {
+        let array = t.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
         let views = (0..layers.max(1))
             .map(|z| {
-                t.create_view(&wgpu::TextureViewDescriptor {
+                t.counted_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     base_array_layer: z,
                     array_layer_count: Some(1),
@@ -698,7 +699,7 @@ impl Tables {
             view_formats: &[],
         });
         Tables {
-            view: stub.create_view(&wgpu::TextureViewDescriptor {
+            view: stub.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             }),
@@ -736,7 +737,7 @@ impl Tables {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
-            self.view = t.create_view(&wgpu::TextureViewDescriptor {
+            self.view = t.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });

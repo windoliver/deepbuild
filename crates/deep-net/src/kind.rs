@@ -88,14 +88,7 @@ fn register(r: &mut Registrar) {
         }],
         migrations: vec![],
     };
-    r.kind(net, &[], "").described(LINE).closes(
-        "readings_from",
-        deep_canvas::registry::fields::Closure::closed(
-            "determinism",
-            "a match takes readings from more than one player's copy",
-            deep_canvas::registry::fields::NOTHING,
-        ),
-    );
+    r.kind(net, &[], "").described(LINE);
     r.rule("net", relay_rule);
     r.rule("net", players_rule);
     r.rule("net", readings_rule);
@@ -272,6 +265,7 @@ fn relay_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
     match host_of(&item["params"]["relay"]) {
         Ok(_) => Vec::new(),
         Err(what) => vec![Raised {
+            actual: None,
             code: "out_of_range",
             severity: "error",
             path: format!("items/{id}/params/relay"),
@@ -304,6 +298,7 @@ fn players_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/players"),
@@ -332,6 +327,7 @@ fn readings_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/readings_from"),
@@ -407,6 +403,7 @@ fn rate_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         };
         if !lines_up {
             out.push(Raised {
+                actual: None,
                 code: "out_of_range",
                 severity: "error",
                 path,

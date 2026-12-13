@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo and copies it out, as #538's suite does; ac6 plays 600 frames twice and ac7 rebuilds the CLDR number table from the release's files", "slow": ["ac6-readings.test.ts", "ac7-table-and-english.test.ts"] }

@@ -13,6 +13,7 @@ use deep_gpu::view::Ui;
 use deep_shell::ui::gpu_surfaces::{set_hook, Event};
 use deep_shell::ui::{layer_colorspace, Bounds, Pixels, Window};
 
+// cache: entries one per live GPU-layer view, bytes one view handle each
 static VIEWS: Mutex<Vec<Ui>> = Mutex::new(Vec::new());
 static HOOK: Once = Once::new();
 

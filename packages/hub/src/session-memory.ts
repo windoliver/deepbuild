@@ -27,9 +27,9 @@ import { toolClasses } from './hookmap.js';
 import { draftOf, NO_EFFECT, permissionRule, readPermissions, type PermissionDraft } from './permission-rules.js';
 import { type Piece } from './context-fit.js';
 
-import { agentOf, marksOf, pathsOf } from './rule-load.js';
+import { agentOf, marksOf, pathsOf, rulesOwnedAs } from './rule-load.js';
 import { cachedLost, cachedRuleFiles, diffPaths, handleOf as ruleHandle, indexFiles, pageLines, reaches, reachOf as ruleReach, reachSince, readHeld, readRuleFiles, repoRoot, reviewedOf, rubricLines, ruleFilesAt, ruleId, rulesInFile, rulesOf, saveHeld, savePage, sameRule, sentBackOf, setOf, tokensOf, type Held, type Rule, type RuleFile, type RuleFileBefore } from './rules.js';
-import type { RubricRule } from '@deepbuild/checks-review';
+import type { RubricRule } from './review-port.js';
 
 import { deepHook, repoOf, type Root } from './paths.js';
 
@@ -60,6 +60,7 @@ export interface SessionMemoryOptions {
     readonly confirmer: Confirmer;
     readonly runner: Runner;
     readonly durable: Durable;
+    readonly rulesRead: () => Promise<string>;
   };
   delivery: () => Pick<AnswerDeliveryPort, "routes">;
   mcp: () => Pick<McpOperationsPort, "proposeRuleRemoval">;
@@ -151,7 +152,7 @@ export class SessionMemory {
   /** What the start slice gives a session of your rules: every rule for all paths but the files its own agent reads, then the slice's entries. */
   private async startSet(session: string, cwd: string, agent: string): Promise<{ handles: string[]; lines: Map<string, string> }> {
     const repo = repoRoot(cwd);
-    const own = agent === 'codex' ? 'codex' : 'claude-code';
+    const own = rulesOwnedAs(agent);
     const lines = new Map<string, string>();
     const files = [...(repo ? this.filesOf(repo) : []), ...readRuleFiles(undefined)];
     const lost = repo ? cachedLost(this.ruleLost, repo, files) : [];
@@ -389,7 +390,7 @@ export class SessionMemory {
     const lost = repos.flatMap((repo) => cachedLost(this.ruleLost, repo, files));
     const recorded = await this.recordedLoads();
     const since = reachSince(this.options.services.now(), 30);
-    savePage(this.options.services.root.dir, pageLines(rules, files, (r) => marksOf(r.path ?? '', r.line ?? 0, lost, recorded), { read: await reviewedOf(this.options.services.raw, since), sent: await sentBackOf(this.options.services.raw, since) }));
+    savePage(this.options.services.root.dir, pageLines(rules, files, (r) => marksOf(r.path ?? '', r.line ?? 0, lost, recorded), { read: await reviewedOf(this.options.services.raw, since, await this.options.services.rulesRead()), sent: await sentBackOf(this.options.services.raw, since) }));
     await this.options.services.wikiBuild.writeRules();
     return { rules: rules.length, files: new Set(rules.map((r) => `${r.repo ?? ''} ${r.file}`)).size };
   }

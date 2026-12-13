@@ -75,7 +75,6 @@ pub struct Frame {
 pub struct Cache {
     streams: BTreeMap<String, Option<Stream>>,
     frames: BTreeMap<(String, usize), Option<Frame>>,
-    made: usize,
 }
 
 /// The proxy a document's assets list for `sha`, if any.
@@ -141,9 +140,7 @@ impl Hub<'_> {
         if let Some(f) = self.media.video.frames.get(&key) {
             return f.clone();
         }
-        let n = self.media.video.made;
-        self.media.video.made += 1;
-        let out = std::env::temp_dir().join(format!("deep-video-{}-{n}", std::process::id()));
+        let out = std::env::temp_dir().join(crate::evidence::own("deep-video"));
         let f = (|| {
             let path = self.evidence_path(sha)?;
             let job = json!({"op": "decode", "path": path.to_string_lossy(),
@@ -177,7 +174,7 @@ impl Hub<'_> {
     }
 
     /// Every video image item of `doc` at `t`: the `video` block (each item's source frame and
-    /// planes) and the pictures to draw, by asset; an item a channel holds hidden at `t` is left
+    /// planes) and the pictures to draw, by item; an item a channel holds hidden at `t` is left
     /// out (#1518: a cut recording's pictures of one asset take turns). `seek` marks a canonical
     /// seek, which the planted `seek_reads_proxy` reads from the asset's proxy.
     pub(crate) fn videos_at(
@@ -216,8 +213,8 @@ impl Hub<'_> {
             let Some(frame) = self.frame(&from, k, &stream) else {
                 continue;
             };
-            block.insert(id, json!({"frame": k, "planes": frame.planes}));
-            pictures.insert(sha, frame.picture);
+            block.insert(id.clone(), json!({"frame": k, "planes": frame.planes}));
+            pictures.insert(id, frame.picture);
         }
         (block, pictures)
     }

@@ -1,0 +1,24 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        let held = self.calls.count();",
+        "        json!({\"ok\": true, \"reply\": reply, \"presented\": presented, \"held\": held, \"played\": played})"
+      ],
+      "wrong": [
+        "        let held = self.calls.count();",
+        "        static KEPT: std::sync::Mutex<BTreeMap<String, Value>> = std::sync::Mutex::new(BTreeMap::new());",
+        "        let mut presented = presented;",
+        "        if let Some(Value::Array(layers)) = presented.as_mut().and_then(|p| p.get_mut(\"layers\")) {",
+        "            let mut kept = KEPT.lock().unwrap();",
+        "            for layer in layers.iter_mut() {",
+        "                let key = format!(\"{} {}\", layer[\"doc\"], layer[\"layer\"]);",
+        "                let picture = kept.entry(key).or_insert_with(|| layer[\"picture\"].clone()).clone();",
+        "                layer[\"picture\"] = picture;",
+        "            }",
+        "        }",
+        "        json!({\"ok\": true, \"reply\": reply, \"presented\": presented, \"held\": held, \"played\": played})"
+      ]
+    }
+  ]
+}

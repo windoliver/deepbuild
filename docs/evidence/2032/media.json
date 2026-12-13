@@ -1,0 +1,26 @@
+[
+  {
+    "name": "lantern-occlude-off.png",
+    "bytes": 286264,
+    "sha256": "4575dd368e92b71bd7433646935e3e833f3d7c08c1b3b93521fdf678c0275dcc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lantern.png",
+    "bytes": 154943,
+    "sha256": "68b871fc8c9356f261d5071efe51bd5aaeff39f65d2f9b7acd0cf56da2f07190",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "village-occlude-off.png",
+    "bytes": 21800,
+    "sha256": "1f8ead193ea2acb89394d0f4b07c310f900469ed3200a69a01a9e79f26402620",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "village.png",
+    "bytes": 34733,
+    "sha256": "34bffd480106b21db5f0f499730d6bd7f29fff8f9c94d289ab0a3d32e72b8554",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "measure-app.png",
+    "bytes": 164544,
+    "sha256": "593d583602f68b9fbd33b5185758c995458bf3ee2afe3adedd02c54f9b9c1d5a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "measure-web.png",
+    "bytes": 64701,
+    "sha256": "cfd1f12cb76ca168153830b14049167d1f60af9eae6a2140d9887b477b717584",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

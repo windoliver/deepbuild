@@ -67,6 +67,7 @@ export interface KindsOptions {
   extensions(): ExtensionHost | undefined;
   /** The evidence store's root, whose catalogs a catalog kind's spec carries (#194). */
   evidence?: string;
+  jobs?(): { list(): Record<string, unknown>; run(args: Record<string, unknown>, caller?: string): Promise<Record<string, unknown>> } | undefined;
 }
 export interface CheckKinds {
   list(): { kind: string; routes: string[] }[];
@@ -84,4 +85,5 @@ export interface ChecksProvider {
   programs(command: string, checkout: string, read: Map<string, string>): Promise<[string, string][]>;
   kinds(options: KindsOptions): () => Promise<CheckKinds>;
   reviewOutcomes(checkout: string, sent: { commit: string; items: ReviewItem[] }[], settled: string): Promise<(ReviewItem & { ended: 'fixed' | 'left'; commit: string })[]>;
+  rulesRead(): Promise<string>;
 }

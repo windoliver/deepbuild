@@ -1,0 +1,14 @@
+[
+  {
+    "name": "before-join-refused.png",
+    "bytes": 130660,
+    "sha256": "a15b9231748ee4c98c72f11da6b72f32a7bf97eecb75ddd393895ea478476145",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-match-overlay.png",
+    "bytes": 127314,
+    "sha256": "251ec7ed1b891926ff67c103f9fa89a601f08963c409b65141f24accd5c9b4a7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

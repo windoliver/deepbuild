@@ -24,19 +24,19 @@ Each strip is the base, the branch, then their difference times 16, where black 
 
 The orbit's frame 30:
 
-![The crease orbit's frame 30 on the base and on the branch, and their difference](crease-orbit-frame30.png)
+![The crease orbit's frame 30 on the base and on the branch, and their difference](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2381/crease-orbit-frame30.png?raw=true)
 
 The water's shore:
 
-![The pile's shore foam on the base and on the branch, and their difference](water-shore.png)
+![The pile's shore foam on the base and on the branch, and their difference](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2381/water-shore.png?raw=true)
 
 The terrain plate:
 
-![The terrain plate on the base and on the branch, and their difference](terrain-plate.png)
+![The terrain plate on the base and on the branch, and their difference](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2381/terrain-plate.png?raw=true)
 
 The control, the clean branch beside the planted one:
 
-![The branch beside the branch under crease_below_angle, and their difference](control-planted.png)
+![The branch beside the branch under crease_below_angle, and their difference](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2381/control-planted.png?raw=true)
 
 `crease-orbit.mp4` is the whole orbit in the same three panels, 120 frames at 12 a second. It is H.264, so the stills are the exact record and the video is for the eye.
 

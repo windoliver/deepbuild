@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: usage.rs runs through cargo as deep-replica's acceptance_327_redraft_ac13_a target, which builds deep-replica and the app into this checkout's target/; the replica runs headless on gpui's virtual clock, nothing timed", "timed": [], "slow": [] }

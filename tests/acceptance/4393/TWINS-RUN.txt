@@ -1,0 +1,41 @@
+#4393 acceptance suite: each criterion's wrong program, shown failing its test
+Base 01c5af53e150 (main), Mac17,10 (M5 Max, 18 cores), macOS 26B8119, 2026-12-07, load 18 to 35 on 18 cores.
+Every run went through scripts/throttle.mjs (test grants; builds under build grants), CARGO_TARGET_DIR in <tmp>.
+
+== #4393.2e056c3a (AC1): a reduction summing floats in worker completion order
+
+The planted pool is the implementation's (DEEP_THREADS_PLANT=completion_order_sum). The base has no pool and no
+plant, so the twin test fails there: every stage that builds wrote the same bytes at DEEP_THREADS = 1, 4 and 18 with
+the plant set (BASE-FAILURE.txt). That the invariance check bites on different bytes is its plain inequality of
+SHA-256 strings (invarianceProblems in stages.mjs); no run here can show a completion-order sum, since none exists
+before the change. NOT SHOWN on a real plant.
+
+== #4393.25f94f3b (AC2): an interval form rounding to nearest; the AST walker against itself
+
+The equivalence test's comparison was run on the merge base's own probe (probe/main.rs built against the base's
+crates/deep-canvas), all 10,000 seeded cases, against the same probe with DEEP_4393_PROBE_PLANT=rounds_to_nearest
+(the base's own deep_canvas::expr::Planted::RoundsToNearest, through Scope.planted), by a scratch script, not committed:
+
+cases 10000, refused 0, compiled 10000
+rounds_to_nearest against the walker: 3839 cases with other bounds, 0 with other point values
+first: case 4
+  walker  4 P nan nan nan nan B 7ff0000000000000,fff0000000000000 7ff0000000000000,fff0000000000000 Q absent
+  planted 4 P nan nan nan nan B bff0000000000000,3ff0000000000000 bff0000000000000,3ff0000000000000 Q absent
+
+So the twin test's "interval bounds … differ" line appears on the plant (3,839 cases), and the equivalence test, which
+wants no line, fails on it. All 10,000 cases ran through on the base walker (no stack overflow after the exponents were
+made numbers, README).
+
+The speed twin (the walker timed against itself) needs both probes and a timed grant; in the suite's file it runs after
+the change probe builds, which it can't at the base (no eval_batch), so it was cancelled with the rest. NOT RUN.
+
+== #4393.9031447c (AC3): one thread whatever DEEP_THREADS says; a pool ignoring the cap
+
+The merge base is the first wrong program: it ignores DEEP_THREADS. Its readings are in BASE-FAILURE.txt under ac3.
+DEEP_THREADS_PLANT=ignores_core_cap is the implementation's; the base has none, so the cap twin fails there, which
+shows only that a program within the cap doesn't pass the twin.
+
+== #4393.76181b5e (AC4): the suites' own planted programs
+
+Each named suite fails its own planted programs inside its run; an edited suite fails the unchanged check before any
+test runs. Not run here (BASE-FAILURE.txt).

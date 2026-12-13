@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/channel-paseo",
   "version": "1.0.0",
-  "digest": "d1:dc6063adc099cb9c716d89770a3f3a23f924b76c0af9ed565043b731d8ab5f55",
+  "digest": "d1:3bfee2e8c6dabcdf68731ab9f00de31d835e252c7226bdf490a271acfabbc40b",
   "requires": {
     "preview": [
       "deep.registerChannel",

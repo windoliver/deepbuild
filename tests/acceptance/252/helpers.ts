@@ -196,10 +196,15 @@ function view(id: string, about: string, inputs: JsonObject, steps: JsonObject):
     chain: 'effects', order: 'a0', resolution: 'full', cost: { ns_per_px: 1 }, fallback: 'look',
   };
 }
-/** Carried storage as the previous step left it (zeros before the first step). */
-const previous = (op: string, output: string, type: string, count: number): JsonObject => ({ type, count, from: { storage: { op, output, step: 'previous' } } });
+/**
+ * Carried storage as the previous step left it (zeros before the first step), with the `range` its words always hold
+ * (Operator input: `{type, unit, range: [min, max], default, from}`), so #429's value check seeds them from it.
+ */
+const previous = (op: string, output: string, type: string, count: number, range: [number, number]): JsonObject =>
+  ({ type, count, range, from: { storage: { op, output, step: 'previous' } } });
 /** Storage written earlier in this step or frame: a carried output reads as its latest step left it. */
-const storage = (op: string, output: string, type: string, count: number): JsonObject => ({ type, count, from: { storage: { op, output } } });
+const storage = (op: string, output: string, type: string, count: number, range?: [number, number]): JsonObject =>
+  ({ type, count, ...(range ? { range } : {}), from: { storage: { op, output } } });
 /** The fixed step being computed, 0 for the first. */
 const STEP_INDEX: JsonObject = { type: 'u32', from: { time: 'step' } };
 /** A carried f32 storage output with its checkpoint ring. */
@@ -243,6 +248,13 @@ const DENSITY = 512;
 const TURN = 2 * Math.PI;
 /** The flock's carried state, as `read` names it. */
 export const FLOCK_STATE = 'flock.state';
+/**
+ * The range every word of the flock's state holds (redraft after the base run): zeros before step 0; x and y are
+ * rand@1 at step 0 and fract@1 after, so in [0, 1]; a heading is rand@1 × TURN at step 0, so in [0, 2π] ≈ [0, 6.2832],
+ * and after it the cell's mean (atan2@1, in [−π, π]) plus jit ((rand − 0.5) × NOISE × TURN, in [−0.3π, 0.3π]), so in
+ * [−1.3π, 1.3π] ≈ [−4.0841, 4.0841]. So every word lies in [−4.0841, 6.2832], inside [−4.1, 6.3] with f32 rounding.
+ */
+const FLOCK_RANGE: [number, number] = [-4.1, 6.3];
 
 /** e's three state words read from `buf` (3 fetches): `bx`, `by`, `bt`, and their slots `i0`, `i1`, `i2`. */
 const boidReads = (buf: string): JsonObject => ({
@@ -269,7 +281,7 @@ const cellOf: JsonObject = {
  */
 export function flockOps(budget: number): JsonObject[] {
   const grid = stepped('flock_grid', 'Adds each boid\'s heading, as a fixed-point unit vector, into its neighbourhood cell.', {
-    prev: previous('flock', 'state', 'f32', STATE_WORDS),
+    prev: previous('flock', 'state', 'f32', STATE_WORDS, FLOCK_RANGE),
   }, {
     ...boidReads('prev'), ...cellOf,
     c: step('cos@1', { x: 'bt' }), s: step('sin@1', { x: 'bt' }), qc: step('mul@1', { a: 'c', b: FIXED }), qs: step('mul@1', { a: 's', b: FIXED }),
@@ -277,7 +289,7 @@ export function flockOps(budget: number): JsonObject[] {
     ac: step('atomic_add@1', { buf: 'grid', i: 'g0', v: 'wc' }), as: step('atomic_add@1', { buf: 'grid', i: 'g1', v: 'ws' }),
   }, { grid: { storage: { type: 'u32', count: 2 * CELLS * CELLS } } }, BOIDS);
   const flock = stepped('flock', 'Turns each boid to its cell\'s mean heading with seeded noise and moves it one step on the torus.', {
-    prev: previous('flock', 'state', 'f32', STATE_WORDS), grid: storage('flock_grid', 'grid', 'u32', 2 * CELLS * CELLS), k: STEP_INDEX,
+    prev: previous('flock', 'state', 'f32', STATE_WORDS, FLOCK_RANGE), grid: storage('flock_grid', 'grid', 'u32', 2 * CELLS * CELLS), k: STEP_INDEX,
   }, {
     ...boidReads('prev'), ...cellOf,
     sc: step('read@1', { buf: 'grid', i: 'g0' }), ss: step('read@1', { buf: 'grid', i: 'g1' }), sci: bits('sc', 'i32'), ssi: bits('ss', 'i32'),
@@ -293,7 +305,7 @@ export function flockOps(budget: number): JsonObject[] {
     w0: step('write@1', { buf: 'state', i: 'i0', v: 'ox' }), w1: step('write@1', { buf: 'state', i: 'i1', v: 'oy' }), w2: step('write@1', { buf: 'state', i: 'i2', v: 'ot' }),
   }, { state: carried(STATE_WORDS, budget) }, BOIDS);
   const density = perFrame('flock_density', 'Counts the boids in each texel of the 512 × 512 grid the flock is shown through.', {
-    cur: storage('flock', 'state', 'f32', STATE_WORDS),
+    cur: storage('flock', 'state', 'f32', STATE_WORDS, FLOCK_RANGE),
   }, {
     e: step('element@1'), i0: step('mul@1', { a: 'e', b: 3 }), i1: step('add@1', { a: 'i0', b: 1 }),
     bx: step('read@1', { buf: 'cur', i: 'i0' }), by: step('read@1', { buf: 'cur', i: 'i1' }),
@@ -317,6 +329,14 @@ export function flockOps(budget: number): JsonObject[] {
 
 const FIRE = 256;
 /**
+ * The range every heat word holds (redraft after the base run): zeros before step 0; a burning floor cell is fuel,
+ * rand@1 × 0.3 + 0.75, so in [0.75, 1.05]; any other cell is max(blend − cool, 0), where blend = 0.82 × rise + 0.18 ×
+ * its own heat and rise = (left + right + 2 × below) / 4, both weighted means of words already in [0, M] with weights
+ * summing to 1, and cool ≥ 0.004, so in [0, M]. By induction over steps every word lies in [0, 1.05], inside [0, 1.1]
+ * with f32 rounding.
+ */
+const HEAT_RANGE: [number, number] = [0, 1.1];
+/**
  * Fire that spreads: a 256 × 256 heat grid, one carried f32 a cell. Each step a cell takes the heat of the row below
  * (weights 1, 2, 1) blended with its own, less a cooling of 0.004 to 0.014 seeded by (cell, step), never below 0, so
  * flames rise about 75 cells and flicker; on the bottom row a burning floor spreads from the middle a quarter cell a step, each burning cell fed
@@ -324,7 +344,7 @@ const FIRE = 256;
  */
 export function fireOps(): JsonObject[] {
   const fire = stepped('fire', 'A heat grid whose flames rise from a burning floor that spreads from the middle.', {
-    prev: previous('fire', 'heat', 'f32', FIRE * FIRE), k: STEP_INDEX,
+    prev: previous('fire', 'heat', 'f32', FIRE * FIRE, HEAT_RANGE), k: STEP_INDEX,
   }, {
     ...gridSteps(FIRE),
     rb: step('mul@1', { a: 'yd', b: FIRE }), ib: step('add@1', { a: 'rb', b: 'gx' }), il: step('add@1', { a: 'rb', b: 'xl' }), ir: step('add@1', { a: 'rb', b: 'xr' }),
@@ -338,7 +358,7 @@ export function fireOps(): JsonObject[] {
     hf: step('hash@1', { a: 'e', b: 'k', c: 5 }), rf: step('rand@1', { key: 'hf' }), fuel0: step('mul@1', { a: 'rf', b: 0.3 }), fuel: step('add@1', { a: 'fuel0', b: 0.75 }),
     out: step('select@1', { f: 'hot', t: 'fuel', cond: 'burn' }), w: step('write@1', { buf: 'heat', i: 'e', v: 'out' }),
   }, { heat: carried(FIRE * FIRE, DEFAULT_RING) }, FIRE * FIRE);
-  const display = view('fire_view', 'Maps each pixel\'s heat to black, red, yellow and white.', { heat: storage('fire', 'heat', 'f32', FIRE * FIRE) }, {
+  const display = view('fire_view', 'Maps each pixel\'s heat to black, red, yellow and white.', { heat: storage('fire', 'heat', 'f32', FIRE * FIRE, HEAT_RANGE) }, {
     ...uvCell(FIRE), h: step('read@1', { buf: 'heat', i: 'cell' }), h3: step('mul@1', { a: 'h', b: 3.75 }),
     gr: step('sub@1', { a: 'h3', b: 1 }), bl: step('sub@1', { a: 'h3', b: 2 }),
     r: step('clamp@1', { x: 'h3', lo: 0, hi: 1 }), g: step('clamp@1', { x: 'gr', lo: 0, hi: 1 }), b: step('clamp@1', { x: 'bl', lo: 0, hi: 1 }),
@@ -351,6 +371,20 @@ export function fireOps(): JsonObject[] {
 
 const BLOB = 256;
 const BLOB_RADIUS = 100;
+/**
+ * The range every word of the blob's state (height and velocity) holds (redraft after the base run). Step 0 writes
+ * the dent h0 = 4 exp(−r²/200) inside the disc and v = 0; outside the disc both stay 0. After it the cells inside the
+ * disc follow a linear map: v' = 0.996 (v − K h), h' = h + v', with K = 0.25 × (the 5-point negative Laplacian with
+ * zero outside the disc) + 0.004, symmetric with eigenvalues λ in [0.004, 2.004]. In K's orthonormal eigenbasis each
+ * mode starts at (c, 0) and evolves by the 2 × 2 map [[1 − 0.996λ, 0.996], [−0.996λ, 0.996]], whose powers' first
+ * column stays at most 1.34 |c| in height and 2.0 |c| in velocity over λ in [0.004, 2.004] (the map's eigenvalues have
+ * modulus √0.996 < 1; the largest gains, at λ near 1.88 and at 2.004, were computed over 30,000 steps on a grid of
+ * 4,001 values of λ, and also follow from the map's quadratic invariant v² − λhv + λh², which bounds them by
+ * √(1 / (1 − 2.004/4)) ≈ 1.42 and √(2.004 / (1 − 2.004/4)) ≈ 2.01). So every word is at most 2.01 × ‖h0‖₂ in
+ * magnitude, where ‖h0‖₂ ≈ 70.9 over the disc's cells: within 142.5, inside [−150, 150]. (Simulated in f32 over
+ * 4,000 steps the heights stay within 4 and the velocities within 0.33.)
+ */
+const BLOB_RANGE: [number, number] = [-150, 150];
 /**
  * A soft blob: a 256 × 256 membrane, two carried f32 a cell (height and velocity), held at 0 outside a disc of radius
  * 100 cells. Each step a cell accelerates by a quarter of its height's Laplacian (its four neighbours), less a small
@@ -365,7 +399,7 @@ export function blobOps(): JsonObject[] {
     [n]: step('read@1', { buf, i: `${n}_i` }),
   });
   const blob = stepped('blob', 'A damped membrane in a disc, pushed once off centre, so it wobbles from where it was pushed.', {
-    prev: previous('blob', 'state', 'f32', 2 * BLOB * BLOB), k: STEP_INDEX,
+    prev: previous('blob', 'state', 'f32', 2 * BLOB * BLOB, BLOB_RANGE), k: STEP_INDEX,
   }, {
     ...gridSteps(BLOB), i: step('mul@1', { a: 'e', b: 2 }), iv: step('add@1', { a: 'i', b: 1 }),
     h: step('read@1', { buf: 'prev', i: 'i' }), v: step('read@1', { buf: 'prev', i: 'iv' }),
@@ -376,13 +410,16 @@ export function blobOps(): JsonObject[] {
     ox: step('sub@1', { a: 'gxf', b: (BLOB - 1) / 2 }), oy: step('sub@1', { a: 'gyf', b: (BLOB - 1) / 2 }), ox2: step('mul@1', { a: 'ox', b: 'ox' }), oy2: step('mul@1', { a: 'oy', b: 'oy' }),
     r2: step('add@1', { a: 'ox2', b: 'oy2' }), inside: step('lt@1', { a: 'r2', b: BLOB_RADIUS * BLOB_RADIUS }),
     px: step('sub@1', { a: 'gxf', b: 165 }), py: step('sub@1', { a: 'gyf', b: 100 }), px2: step('mul@1', { a: 'px', b: 'px' }), py2: step('mul@1', { a: 'py', b: 'py' }),
-    p2: step('add@1', { a: 'px2', b: 'py2' }), pg: step('mul@1', { a: 'p2', b: -1 / 200 }), bump: step('exp@1', { x: 'pg' }), h0: step('mul@1', { a: 'bump', b: 4 }),
+    p2: step('add@1', { a: 'px2', b: 'py2' }), pg: step('mul@1', { a: 'p2', b: -1 / 200 }),
+    // A guard the value check needs before exp@1 (redraft after the base run): p2 is a sum of squares, so pg ≤ 0 and
+    // min(pg, 0) is pg itself on every cell.
+    pgc: step('min@1', { a: 'pg', b: 0 }), bump: step('exp@1', { x: 'pgc' }), h0: step('mul@1', { a: 'bump', b: 4 }),
     first: step('eq@1', { a: 'k', b: 0 }), hs: step('select@1', { f: 'hn', t: 'h0', cond: 'first' }), vs: step('select@1', { f: 'vn', t: 0, cond: 'first' }),
     ho: step('select@1', { f: 0, t: 'hs', cond: 'inside' }), vo: step('select@1', { f: 0, t: 'vs', cond: 'inside' }),
     w0: step('write@1', { buf: 'state', i: 'i', v: 'ho' }), w1: step('write@1', { buf: 'state', i: 'iv', v: 'vo' }),
   }, { state: carried(2 * BLOB * BLOB, DEFAULT_RING) }, BLOB * BLOB);
   const rim = BLOB_RADIUS / BLOB;
-  const display = view('blob_view', 'Shades the blob from its height\'s slope, pink on a dark ground.', { state: storage('blob', 'state', 'f32', 2 * BLOB * BLOB) }, {
+  const display = view('blob_view', 'Shades the blob from its height\'s slope, pink on a dark ground.', { state: storage('blob', 'state', 'f32', 2 * BLOB * BLOB, BLOB_RANGE) }, {
     ...uvCell(BLOB), cxr0: step('add@1', { a: 'cx', b: 1 }), cxr: step('min@1', { a: 'cxr0', b: BLOB - 1 }), cyd0: step('add@1', { a: 'cy', b: 1 }), cyd: step('min@1', { a: 'cyd0', b: BLOB - 1 }),
     ...at('state', 'h', 'cy', 'cx'), ...at('state', 'hr', 'cy', 'cxr'), ...at('state', 'hd', 'cyd', 'cx'),
     sx: step('sub@1', { a: 'h', b: 'hr' }), sy: step('sub@1', { a: 'h', b: 'hd' }), sl: step('add@1', { a: 'sx', b: 'sy' }), sl2: step('mul@1', { a: 'sl', b: 1.5 }),

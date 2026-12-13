@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: fit.test.ts builds deep-drive with cargo (test-confirm, and env-plants for the plant) through #1101's driveBin into this checkout's target/ and copies it out, starts a real hub, and draws a taste ask's page in two deep-drive replicas at 960x640", "timed": [], "slow": ["fit.test.ts"] }

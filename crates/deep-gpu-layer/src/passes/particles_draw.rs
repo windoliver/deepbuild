@@ -1,5 +1,6 @@
 use deep_canvas_effects::interp::Image;
 use deep_effects_render::reference::f32_to_f16;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Draw, Out};
@@ -211,7 +212,7 @@ fn draw_upsample(device: &Device, source: &str, u: &Upsample) -> Result<Vec<f64>
         .flat_map(|c| f32_to_f16(c as f32).to_le_bytes())
         .collect();
     let input = gpu::input(device, u.input, wgpu::TextureFormat::Rgba16Float, &bytes);
-    let input_view = input.create_view(&Default::default());
+    let input_view = input.counted_view(&Default::default());
     let sampler = device.device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("pass fixture upsample"),
         mag_filter: wgpu::FilterMode::Linear,
@@ -237,7 +238,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         "let r2 = dot(at, at) + 0.2;",
     )?;
     let depth = deep_effects_render::reference::depth_texture(device, &scene_depth_image());
-    let depth_view = depth.create_view(&Default::default());
+    let depth_view = depth.counted_view(&Default::default());
     let mut gpu_px = draw_sprites(device, &source, &dots(), "fs", DOT_PANEL, None)?;
     gpu_px.extend(draw_sprites(
         device,

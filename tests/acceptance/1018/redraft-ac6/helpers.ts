@@ -17,7 +17,7 @@ import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
-import { alive, childEnv, control, own, parseObject, sleep, tempDir, type Hub as Hub29, type Line, type Ran } from '../../29/h-d.ts';
+import { alive, childEnv, control, disown, own, parseObject, sleep, tempDir, type Hub as Hub29, type Line, type Ran } from '../../29/h-d.ts';
 
 export { cleanup } from '../../29/h-d.ts';
 export { sleep };
@@ -35,7 +35,8 @@ export interface Side { name: 'this side' | 'merge base'; root: string; commit: 
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 function sideAt(name: Side['name'], root: string, commit: string, deepHook: string): Side {
   const cli = join(root, 'packages/cli/dist/main.js');
-  for (const [what, path] of [['the deep CLI (npm run build --workspaces)', cli], ['deep-hook (cargo build -p deep-hook)', deepHook]] as const) {
+  const evidence = join(dirname(deepHook), 'deep-evidence');
+  for (const [what, path] of [['the deep CLI (npm run build --workspaces)', cli], ['deep-hook (cargo build -p deep-hook)', deepHook], ["the hub's deep-evidence (cargo build -p deep-evidence)", evidence]] as const) {
     if (!existsSync(path)) throw Error(`BLOCKED: ${name}: ${what} is not built at ${path}`);
   }
   const facts = JSON.parse(readFileSync(join(root, 'adapters/claude-code.facts.json'), 'utf8')) as { versions: string[] };
@@ -55,13 +56,13 @@ export function mergeBase(): string {
 }
 /**
  * The merge base, exported whole by `git archive` into this checkout's git-ignored target/ folder and built there as
- * the repo builds itself: `npm ci`, `npm run build --workspaces`, and `cargo build -p deep-hook` into its own target
+ * the repo builds itself: `npm ci`, `npm run build --workspaces`, and `cargo build -p deep-hook -p deep-evidence -p deep-js-list` into its own target
  * folder. Kept by commit, so a second run reuses it. A build that fails is BLOCKED, naming the step.
  */
 export function mergeBaseSide(sha: string): Side {
   const dir = join(REPO, 'target', 'acceptance-1018-ac6-base', sha.slice(0, 12));
   const done = join(dir, '.built');
-  if (!existsSync(done)) {
+  if (!existsSync(done) || !existsSync(join(dir, 'target/debug/deep-evidence')) || !existsSync(join(dir, 'target/debug/deep-js-list'))) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const tar = `${dir}.tar`;
@@ -71,7 +72,7 @@ export function mergeBaseSide(sha: string): Side {
     const steps: [string, string[], NodeJS.ProcessEnv][] = [
       ['npm', ['ci', '--no-audit', '--no-fund'], {}],
       ['npm', ['run', 'build', '--workspaces'], {}],
-      ['cargo', ['build', '-p', 'deep-hook'], { CARGO_TARGET_DIR: join(dir, 'target') }],
+      ['cargo', ['build', '-p', 'deep-hook', '-p', 'deep-evidence', '-p', 'deep-js-list'], { CARGO_TARGET_DIR: join(dir, 'target') }],
     ];
     for (const [command, args, env] of steps) {
       const r = spawnSync(command, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 256 * 1024 * 1024 });
@@ -84,16 +85,24 @@ export function mergeBaseSide(sha: string): Side {
 
 // ---- The machine.
 export interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; margin?: number; reason?: string }
+export type Idle = number | null;
+interface IdleMark { at: number; ticks: unknown }
 interface Benchmark {
   fingerprint(): Record<string, unknown>;
-  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown> }): Judged;
+  idleMark(): IdleMark;
+  idleSince(mark: IdleMark): Idle;
+  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; idle?: Idle[] }): Judged;
 }
+const IDLE_READ_MS = 1_000;
 /** The repo's own fingerprint and judge for a timing result (scripts/benchmark.mjs). */
 export const benchmark = () => import(join(REPO, 'scripts/benchmark.mjs')) as Promise<Benchmark>;
 /** Why this machine can't time a budget now: off a reference Mac (as judgeLimit reads it), or loaded past its core count. Null when it can. */
 export async function machineProblem(): Promise<string | null> {
-  const { fingerprint, judgeLimit } = await benchmark();
-  const off = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: fingerprint() });
+  const { fingerprint, idleMark, idleSince, judgeLimit } = await benchmark();
+  const mark = idleMark();
+  let idle = idleSince(mark);
+  while (idle === null && performance.now() < mark.at + IDLE_READ_MS) idle = idleSince(mark); // deadline: the core counters are read again only until they span the benchmark's 100 ms floor, so unreadable counters end as INCONCLUSIVE rather than a hang
+  const off = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: fingerprint(), idle: [idle, idle, idle, idle, idle] });
   if (off.status === 'INCONCLUSIVE') return off.reason ?? 'off the reference Macs';
   return loadProblem();
 }
@@ -277,6 +286,7 @@ class Agent {
   private n = 0;
   private buffer = '';
   private readonly pending = new Map<number, (r: Ran) => void>();
+  private readonly pids = new Map<number, number>();
   constructor(private readonly child: ChildProcess) {
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       this.buffer += d;
@@ -285,7 +295,9 @@ class Agent {
         const line = parseObject(this.buffer.slice(0, i));
         this.buffer = this.buffer.slice(i + 1);
         if (!line || typeof line.n !== 'number') continue;
-        if ('pid' in line && !('code' in line)) { own(Number(line.pid)); continue; }
+        if ('pid' in line && !('code' in line)) { own(Number(line.pid)); this.pids.set(line.n, Number(line.pid)); continue; }
+        const pid = this.pids.get(line.n);
+        if (pid !== undefined) { disown(pid); this.pids.delete(line.n); }
         const done = this.pending.get(line.n);
         this.pending.delete(line.n);
         done?.(line as unknown as Ran);

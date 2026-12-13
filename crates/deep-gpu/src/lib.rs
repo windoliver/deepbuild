@@ -10,6 +10,7 @@ pub mod device;
 pub mod encode;
 #[cfg(target_os = "macos")]
 pub mod export_slot;
+pub mod failed;
 pub mod footprint;
 pub mod frame_budget;
 pub mod frame_checks;
@@ -23,11 +24,14 @@ pub mod pixel_hash;
 pub mod render;
 pub mod ring;
 pub mod seam;
+pub mod side;
 #[cfg(target_os = "linux")]
 pub mod software;
 pub mod spans;
+pub mod stamps;
 pub mod structural;
 pub mod surface;
+pub mod trail;
 pub mod upload;
 pub mod view;
 pub mod wait;

@@ -1,0 +1,32 @@
+Base 1c55869618, one run of every file, 2026-12-10, after `scripts/lease npm run build --workspaces`, under a throttle test grant:
+node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/1161 --no-file-parallelism --testTimeout=600000 session.live.test.ts install.test.ts actions.test.ts key.test.ts shown.test.ts schedule.test.ts brief.test.ts rollback.test.ts page.test.ts
+Test Files 9 failed (9); Tests 20 failed | 7 passed (27); 1082 s, of which page.test.ts spent about 1000 s building deep-drive.
+This checkout had no deep-hook and no deep-evidence built under target/, so the lines marked ENV failed on the machine, not on the base's behaviour; the hour's testing bound was spent, so they were not rerun after a build. INCONCLUSIVE for them at the base.
+
+install.test.ts   FAIL ENV  AC1 deep install from the package folder: BLOCKED, the hub didn't start: no deep-hook is built under ~/…/target
+install.test.ts   pass      AC1 a changed copy of the package is refused, naming test/stocks
+install.test.ts   pass      AC1 (wrong program) trusts-envelope-digest: the twin fails, naming test/stocks
+install.test.ts   pass      AC1 a start that throws exposes no action and no schedule
+install.test.ts   pass      AC1 20 enable/disable cycles leave no listener behind
+actions.test.ts   FAIL ENV  AC2 set_alert through deep-actions with one ask: BLOCKED, the hub didn't start: no deep-hook built
+actions.test.ts   FAIL ENV  AC2 send_summary asks every call, entered once: BLOCKED, the hub didn't start: no deep-hook built
+actions.test.ts   pass      AC2 send_summary from an agent, approved and retried, reaches the mail provider once
+actions.test.ts   FAIL      AC2 (wrong program) copies-report-changed: the base hub refuses it, "DEEP_HUB_PLANT=copies-report-changed names no planted program"; the implementer adds the plant to the hub
+key.test.ts       FAIL ENV  AC3 the key only in X-Api-Key: no deep-evidence is built under ~/…/target
+key.test.ts       FAIL ENV  AC3 a 302 to cdn.other.example sends nothing there, BLOCKED off-host redirect: no deep-evidence built
+shown.test.ts     FAIL ENV  AC4 6±1 calls a minute shown, none 10 s after minimized: no deep-evidence built
+shown.test.ts     FAIL ENV  AC4 (wrong program) shown-while-minimized: no deep-evidence built
+shown.test.ts     FAIL ENV  AC4 Read now at +1 s calls nothing, at +3 s once, keeps the next run: no deep-evidence built
+shown.test.ts     FAIL      AC4 explain: the runner job got past the plan-window gate and answered {"handle":"reading:…","value":"NVDA is at 187.25, under your alert at 200","cites":[],"as_of":…,"stale_at":null}; the run asserted stale_at was a number, which the extension guide doesn't require; the assertion now checks the reading's fields (as_of a number, stale_at present, cites a list); not rerun
+page.test.ts      FAIL      AC4 ⌘K lists "Stock: NVDA" from the registration stocks made, but the click is refused: the option is drawn under the ask card's label "Answering saves it for this task"; nothing opened
+schedule.test.ts  FAIL      AC5 the 10:00 run held 7 minutes: timed out waiting for the 10:00 run's price call; likely the missing deep-evidence (no read reached the market), not confirmed
+schedule.test.ts  pass      AC5 after an hour asleep the schedule runs once on waking
+schedule.test.ts  FAIL      AC5 notifies once per crossing, stale notice refused: no job saw a crossing (0 causes, expected 2); likely the missing deep-evidence, not confirmed
+schedule.test.ts  pass      AC5 a send whose provider never answers before the host is killed reads unknown, one request
+brief.test.ts     FAIL ENV  AC6 brief reads prices@1, its query of ext.stocks.alert refused naming the use: no deep-evidence built
+brief.test.ts     FAIL ENV  AC6 brief's call to the market host: one capability.refused, writer ext:brief: no deep-evidence built
+brief.test.ts     FAIL ENV  AC6 (wrong program) fetch-under-provider-grant: no deep-evidence built
+rollback.test.ts  FAIL      AC7 2.0.0 rolled back to 1.0.0: every alert kept and no backward migration, but brief's claims on ext.stocks.prices@1 reopened 0 times and its contract test ran 0 times at 1.0.0
+rollback.test.ts  FAIL      AC7 (wrong program) rollback-drops-rows: the plant doesn't exist at the base; the result fails only on the claims above, not naming ext.stocks.alert
+rollback.test.ts  FAIL      AC7 (wrong program) reopens-claims-twice: the plant doesn't exist at the base; the claims reopened 0 times, not twice
+session.live.test.ts FAIL   AC2+AC3 the real session: "#1161.ded791d6 BLOCKED: the real Claude Code session spends plan usage only when DEEP_HARNESS_LIVE=1 is set; nothing ran"; at the base agent-harness.mjs has no plugin-actions scenario either

@@ -10,6 +10,7 @@ import type { CopyLine, CopyPart, Message } from './learned.js';
 
 /** A message an index search found: its session, its ID in that session's transcript, and what the transcript says of it. */
 export interface FoundMessage extends Message { session: string }
+export interface MessageSelection { limit: number; accept(message: Message): boolean }
 
 /**
  * A text lowercased for matching, as `deep find` matches: a final sigma is a sigma. The index holds each
@@ -131,11 +132,14 @@ function continues(held: { parts: string | null; bytes: number }, parts: readonl
  * a list of forms any one of which will do; every message, with no terms. In order of session ID, then of each
  * transcript. `scan` reads a session the index doesn't hold at its newest copy from its transcript.
  */
-export async function findMessages(db: Db, terms: readonly (readonly string[])[], sessions: readonly string[] | undefined, scan: (session: string) => Promise<Message[] | undefined>): Promise<FoundMessage[]> {
+export async function findMessages(db: Db, terms: readonly (readonly string[])[], sessions: readonly string[] | undefined, scan: (session: string) => Promise<Message[] | undefined>, selection?: MessageSelection): Promise<FoundMessage[]> {
+  if (sessions?.length === 0 || (selection && selection.limit <= 0)) return [];
   const ready = indexed(db);
-  const rows = db.prepare(`SELECT s.id, ${ready ? 'a.transcript IS s.transcript' : '0'} AS fresh FROM sessions s ${ready ? 'LEFT JOIN archive_sessions a ON a.session = s.id' : ''} WHERE s.transcript IS NOT NULL ORDER BY s.id`).all() as { id: string; fresh: number }[];
-  const wanted = sessions && new Set(sessions);
-  const asked = rows.filter((r) => !wanted || wanted.has(r.id));
+  const requested = sessions ? JSON.stringify([...new Set(sessions)]) : undefined;
+  const from = requested ? 'json_each(?) ids CROSS JOIN sessions s ON s.id = ids.value' : 'sessions s';
+  const asked = db.prepare(`SELECT s.id, ${ready ? 'a.transcript IS s.transcript' : '0'} AS fresh FROM ${from}
+    ${ready ? 'LEFT JOIN archive_sessions a ON a.session = s.id' : ''} WHERE s.transcript IS NOT NULL
+    ORDER BY ${requested ? 'ids.key' : 's.id'}`).all(requested ? [requested] : []) as { id: string; fresh: number }[];
   const holds = (folded: string) => terms.every((forms) => forms.some((f) => folded.includes(f)));
   const found: FoundMessage[] = [];
   // A term of three characters or more narrows by the trigram index; a shorter one, or none, can't, so every message
@@ -152,12 +156,14 @@ export async function findMessages(db: Db, terms: readonly (readonly string[])[]
   for (const r of asked) {
     const at = narrowed.get(r.id);
     if (at && !at.size) continue;
-    const messages = (await scan(r.id)) ?? [];
-    for (const m of at ? messages.filter((m) => at.has(m.id)) : messages) if (holds(foldText(m.text))) found.push({ session: r.id, ...m });
+    for (const m of (await scan(r.id)) ?? []) {
+      if (at && !at.has(m.id)) continue;
+      if (!holds(foldText(m.text)) || (selection && !selection.accept(m))) continue;
+      found.push({ session: r.id, ...m });
+      if (found.length === selection?.limit) return found;
+    }
   }
-  // Index hits and scanned ones together, as one scan in order would give them: in the order `sessions` names them.
-  const place = new Map((sessions ?? asked.map((r) => r.id)).map((id, i) => [id, i] as const).reverse());
-  return found.map((m, i) => ({ m, i })).sort((x, y) => place.get(x.m.session)! - place.get(y.m.session)! || x.i - y.i).map(({ m }) => m);
+  return found;
 }
 
 /**

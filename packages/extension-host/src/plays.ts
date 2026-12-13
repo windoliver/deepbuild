@@ -59,11 +59,12 @@ export function lackOf(plays: Played[], input: PlayInput): string | undefined {
   if (elsewhere) return ` started from what its input gives: it started at step ${elsewhere.first}`;
   return plays.some((p) => p.values) ? undefined : '\'s values: its play read none';
 }
-export function feelProbe(bot: unknown, play: unknown): boolean {
+export function feelProbe(bot: unknown, play: unknown, kind: 'side.feel' | 'controls.agree'): boolean {
   const policy = isPlain(bot) && Object.keys(bot).length === 1 && isPlain(bot.policy) ? bot.policy : undefined;
-  const actions = isPlain(play) && isPlain(play.side) && isPlain(play.actions) ? play.actions : undefined;
+  const actions = isPlain(play) && (kind === 'controls.agree' || isPlain(play.side)) && isPlain(play.actions) ? play.actions : undefined;
   if (!policy || !actions || Object.keys(policy).length !== 1 || !isPlain(policy.keys)) return false;
-  const controls = ['move', 'jump'].map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
+  const named = kind === 'controls.agree' ? Object.keys(actions) : ['move', 'jump'];
+  const controls = named.map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
   return Object.keys(policy.keys).every((control) => controls.includes(control));
 }
 export function unprobed(played: Played[], result: CheckResult): string[] {
@@ -72,7 +73,7 @@ export function unprobed(played: Played[], result: CheckResult): string[] {
   return result.testsRun === probes.length ? lacks : [...lacks, `counting its ${probes.length} probes: it counted ${result.testsRun}`];
 }
 /** A bot as a play runs it: without the authorship, bands and expectations a check's input adds (#184, #555). */
-export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect')) : bot);
+export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect' && k !== 'laps')) : bot);
 /**
  * #832: what a passed catalog.dominance run lacks: each pair's with-run, at hash(seed, i) with the first bot, and each
  * row's without-run at that seed with the row's offers off, each played with values and its track among the evidence,
@@ -92,5 +93,41 @@ export function unpaired(played: Played[], input: PlayInput & { seed: number; of
     }
   }
   if (result.testsRun !== pairs * input.off.rows) lacks.push(`counting its ${pairs * input.off.rows} pairs: it counted ${result.testsRun}`);
+  return lacks;
+}
+
+export const BAND_LAST_LOOK = 8;
+export const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
+export function unplayed(running: { input: PlayInput | undefined; played: Played[]; shell?: boolean; feel?: string } | undefined, result: CheckResult): string[] {
+  const input = running?.input;
+  if (!running || typeof input?.seed !== 'number') return [];
+  if (running.shell || running.feel) return running.feel ? unprobed(running.played, result) : [];
+  const runs = typeof input.runs === 'number' ? input.runs : 20;
+  if (input.off) return unpaired(running.played, input as PlayInput & { seed: number; off: { rows: number } }, runs, result);
+  const bots: (string | undefined)[] = Array.isArray(input.bots) && input.bots.length ? input.bots.map((b) => canonical(botOf(b))) : [undefined];
+  const lacks: string[] = [];
+  const byTrack = new Map<string, string[]>();
+  let counted = 0;
+  bots.forEach((bot, b) => {
+    const playedRun = (i: number): boolean => running.played.some((p) => p.seed === runSeed(input.seed as number, i) && (bot === undefined || p.bot === bot));
+    let looked = runs;
+    while (banded(input) && looked < runs * BAND_LAST_LOOK && playedRun(looked)) looked *= 2;
+    counted += looked;
+    for (let i = 0; i < looked; i++) {
+      const seed = runSeed(input.seed as number, i);
+      const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}run ${i} (seed ${seed})`;
+      const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
+      const lack = lackOf(plays, input);
+      if (lack) lacks.push(`${name}${lack}`);
+      else byTrack.set(plays[0]!.track, [...(byTrack.get(plays[0]!.track) ?? []), name]);
+    }
+  });
+  for (const [track, names] of byTrack) {
+    const copies = result.evidence.filter((e) => e === track).length;
+    if (copies >= names.length) continue;
+    if (!copies) lacks.push(...names.map((n) => `${n}'s track among its evidence`));
+    else lacks.push(`a copy of its track for each of ${names.join(', ')}, which recorded the same track: ${copies} of ${names.length} among its evidence`);
+  }
+  if (result.testsRun !== counted) lacks.push(`counting its ${counted} runs: it counted ${result.testsRun}`);
   return lacks;
 }

@@ -1,0 +1,7 @@
+{
+  "#2376.5d19209c": ["act_reads_bgr"],
+  "#2376.fe9bd30a": ["keeps_first_256"],
+  "#2376.9cdfa90e": ["grid_id_skips_palette"],
+  "#2376.4f81beaf": ["procedural_draws_past_32"],
+  "#2376.dbc17bca": ["keeps_doubled_color"]
+}

@@ -1,0 +1,609 @@
+{
+ "command": "node benchmarks/asset-jobs.mjs under /usr/bin/time -l, then node benchmarks/asset-jobs.mjs judge",
+ "load": "64 → 42",
+ "peak": "471 MB (470,794,240 bytes maximum resident) for the whole set",
+ "reading": {
+  "task": "asset-jobs",
+  "fingerprint": {
+   "model": "Mac17,10",
+   "chip": "Apple M5 Max",
+   "memoryBytes": 68719476736,
+   "power": "ac",
+   "lowPowerMode": false,
+   "thermalState": "fair",
+   "macosBuild": "26B8119"
+  },
+  "triangles": 10000,
+  "targets": {
+   "unwrap_ms": {
+    "runs": [
+     406,
+     685,
+     367,
+     505,
+     454
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "bake_ms": {
+    "runs": [
+     4463,
+     4742,
+     3060,
+     4663,
+     4711
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "simplify_ms": {
+    "runs": [
+     180,
+     197,
+     268,
+     184,
+     195
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "tangents_ms": {
+    "runs": [
+     246,
+     226,
+     259,
+     231,
+     259
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "pack_ms": {
+    "runs": [
+     391,
+     357,
+     389,
+     512,
+     461
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "texture_encode_ms": {
+    "runs": [
+     5000,
+     3252,
+     3240,
+     6080,
+     5573
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "compress_ms": {
+    "runs": [
+     319,
+     313,
+     317,
+     308,
+     360
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "convex_ms": {
+    "runs": [
+     375,
+     308,
+     428,
+     328,
+     375
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "impostor_ms": {
+    "runs": [
+     466,
+     465,
+     669,
+     575,
+     867
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "bone_map_ms": {
+    "runs": [
+     147,
+     138,
+     143,
+     143,
+     150
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   },
+   "retarget_ms": {
+    "runs": [
+     217,
+     140,
+     138,
+     141,
+     149
+    ],
+    "idle": [
+     378,
+     1278,
+     1404,
+     0,
+     83
+    ],
+    "loads": [
+     {
+      "start": 64.4287109375,
+      "end": 59.76904296875
+     },
+     {
+      "start": 59.76904296875,
+      "end": 51.5263671875
+     },
+     {
+      "start": 51.5263671875,
+      "end": 48.92138671875
+     },
+     {
+      "start": 48.92138671875,
+      "end": 45.95947265625
+     },
+     {
+      "start": 45.95947265625,
+      "end": 41.529296875
+     }
+    ]
+   }
+  },
+  "outside": [
+   "convert",
+   "preview",
+   "bake.occlusion",
+   "import.headless"
+  ]
+ },
+ "judged": {
+  "task": "asset-jobs",
+  "status": "BLOCKED",
+  "targets": {
+   "unwrap_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     406,
+     685,
+     367,
+     505,
+     454
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "bake_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     4463,
+     4742,
+     3060,
+     4663,
+     4711
+    ],
+    "margin": 0.1682,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "simplify_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     180,
+     197,
+     268,
+     184,
+     195
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "tangents_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     246,
+     226,
+     259,
+     231,
+     259
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "pack_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     391,
+     357,
+     389,
+     512,
+     461
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "texture_encode_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     5000,
+     3252,
+     3240,
+     6080,
+     5573
+    ],
+    "margin": 0.284,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "compress_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     319,
+     313,
+     317,
+     308,
+     360
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "convex_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     375,
+     308,
+     428,
+     328,
+     375
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "impostor_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     466,
+     465,
+     669,
+     575,
+     867
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "bone_map_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     147,
+     138,
+     143,
+     143,
+     150
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "retarget_ms": {
+    "status": "INCONCLUSIVE",
+    "limit": 10000,
+    "runs": [
+     217,
+     140,
+     138,
+     141,
+     149
+    ],
+    "margin": 0.05,
+    "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded"
+   },
+   "convert_ms": {
+    "status": "BLOCKED",
+    "limit": 10000,
+    "reason": "convert runs only on a private runner's tool, and no runner on this machine holds one, so it wasn't timed"
+   },
+   "preview_ms": {
+    "status": "BLOCKED",
+    "limit": 10000,
+    "reason": "preview runs only on a private runner's tool, and no runner on this machine holds one, so it wasn't timed"
+   },
+   "bake_occlusion_ms": {
+    "status": "BLOCKED",
+    "limit": 180000,
+    "reason": "bake.occlusion runs only on a private runner's tool, and no runner on this machine holds one, so it wasn't timed"
+   }
+  },
+  "reason": "unwrap_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; bake_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; simplify_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; tangents_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; pack_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; texture_encode_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; compress_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; convex_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; impostor_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; bone_map_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; retarget_ms INCONCLUSIVE: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0.378 cores idle (378 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0.083 cores idle (83 thousandths), under one core: loaded; convert_ms BLOCKED: convert runs only on a private runner's tool, and no runner on this machine holds one, so it wasn't timed; preview_ms BLOCKED: preview runs only on a private runner's tool, and no runner on this machine holds one, so it wasn't timed; bake_occlusion_ms BLOCKED: bake.occlusion runs only on a private runner's tool, and no runner on this machine holds one, so it wasn't timed"
+ }
+}

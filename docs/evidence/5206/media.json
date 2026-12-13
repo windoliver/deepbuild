@@ -1,0 +1,14 @@
+[
+  {
+    "name": "blurred-group-base-vs-fix.png",
+    "bytes": 26107,
+    "sha256": "7c92617ec46d4d48dd6c446b4b663ba68e54143d8ffddd7de8cf1ecb1aaf737a",
+    "commit": "b7464f97ea2eae6c4c3381db8d49a7296353fe9a"
+  },
+  {
+    "name": "paper-mark-base-vs-fix.png",
+    "bytes": 295505,
+    "sha256": "9b84dc7f11fe9075d7586f397f456007d1ba4717d8497300f29e61f0393598ba",
+    "commit": "b7464f97ea2eae6c4c3381db8d49a7296353fe9a"
+  }
+]

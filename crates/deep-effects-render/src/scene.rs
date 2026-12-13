@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::document::frame_rate_of;
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
 use deep_canvas_effects::graph;
@@ -108,23 +109,35 @@ impl Staged {
     /// Whether the frame's post stage moves with t beside what the motion program moves: it draws
     /// particles or a film effect, or an operator of its document reads the time or steps with it.
     pub fn moves(&self) -> bool {
-        let s = &self.settings;
-        let doc = self.operators.as_ref();
-        let items = doc.and_then(|d| d["items"].as_object()).into_iter();
-        let mut operators = items
-            .flatten()
-            .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
-        !s.sparks.is_empty()
-            || !s.emits.is_empty()
-            || operators.any(|o| {
-                let timed =
-                    |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
-                o.stepped.is_some() || o.inputs.values().any(timed)
-            })
+        moves(&self.settings, self.operators.as_ref())
     }
 }
 
+fn moves(s: &Settings, doc: Option<&Value>) -> bool {
+    let items = doc.and_then(|d| d["items"].as_object()).into_iter();
+    let mut operators = items
+        .flatten()
+        .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
+    !s.sparks.is_empty()
+        || !s.emits.is_empty()
+        || operators.any(|o| {
+            let timed =
+                |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
+            o.stepped.is_some() || o.inputs.values().any(timed) || reads_t(&o.steps)
+        })
+}
+
+fn reads_t(steps: &std::collections::BTreeMap<String, graph::Step>) -> bool {
+    steps
+        .values()
+        .any(|s| s.op == "t@1" || s.body.as_ref().is_some_and(|b| reads_t(&b.steps)))
+}
+
 impl Effects {
+    pub fn moves(&self) -> bool {
+        moves(&self.settings, self.op_doc.as_ref().map(|(d, ..)| d))
+    }
+
     /// #1719: the next frame's settings and its document's own operators, built again only for
     /// another document than the last frame's.
     pub fn stage(&mut self, frame: &Staged) {
@@ -373,18 +386,26 @@ fn sparks_of(
 /// The bloom's lens dirt image (#418) when `seeded`: made from `seed` (the look's, else the
 /// document's), its low 32 bits, once per seed and kept; `None` otherwise.
 fn dirt_of(dirt: &Value, seed: u64) -> Option<Arc<Image>> {
-    static SEEDED: Mutex<BTreeMap<u32, Arc<Image>>> = Mutex::new(BTreeMap::new());
+    static GAUGE: Gauge = Gauge::new("SEEDED", Place::Heap, 4, 4 * DIRT_BYTES);
+    // cache: entries 4, bytes 8_388_608
+    static SEEDED: Mutex<Option<Kept<u32, Arc<Image>>>> = Mutex::new(None);
     if dirt["texture"] != "seeded" {
         return None;
     }
     let seed = seed as u32;
     let mut held = SEEDED.lock().unwrap_or_else(|e| e.into_inner());
-    Some(
-        held.entry(seed)
-            .or_insert_with(|| Arc::new(deep_canvas_effects::dirt::seeded(seed)))
-            .clone(),
-    )
+    let held = held.get_or_insert_with(|| Kept::new(&GAUGE));
+    held.turn();
+    if let Some(image) = held.get(&seed) {
+        return Some(image.clone());
+    }
+    let image = Arc::new(deep_canvas_effects::dirt::seeded(seed));
+    held.insert(seed, image.clone(), DIRT_BYTES);
+    held.evict();
+    Some(image)
 }
+
+const DIRT_BYTES: u64 = (deep_canvas_effects::dirt::SIZE as u64).pow(2) * 32;
 
 /// The settings the look, the scene and the session's selection give a frame at `t`.
 pub fn settings(

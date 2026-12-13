@@ -22,7 +22,7 @@
     "wall_east": {"id": "wall_east", "kind": "arch.wall@1", "name": "East curtain wall", "order": "a08", "params": {"a": [8, -6], "b": [8, 6], "thickness": 0.8, "height": 5, "justify": "center", "outside": "right", "cut_height": 1.2}},
     "wall_back": {"id": "wall_back", "kind": "arch.wall@1", "name": "Back curtain wall", "order": "a09", "params": {"a": [8, 6], "b": [-8, 6], "thickness": 0.8, "height": 5, "justify": "center", "outside": "right", "cut_height": 1.2}},
     "wall_west": {"id": "wall_west", "kind": "arch.wall@1", "name": "West curtain wall", "order": "a10", "params": {"a": [-8, 6], "b": [-8, -6], "thickness": 0.8, "height": 5, "justify": "center", "outside": "right", "cut_height": 1.2}},
-    "gate": {"id": "gate", "kind": "arch.opening@1", "name": "Gate", "order": "a11", "parent": "wall_front", "params": {"wall": "wall_front", "type": "door", "at_along": 6.5, "width": 3, "height": 3.5, "sill": 0, "swing": "in", "hinge": "left", "open": 0.8}},
+    "gate": {"id": "gate", "kind": "arch.opening@1", "name": "Gate", "order": "a11", "parent": "wall_front", "params": {"wall": "wall_front", "type": "door", "at_along": 8, "width": 3, "height": 3.5, "sill": 0, "swing": "in", "hinge": "left", "open": 0.8}},
     "keep": {"id": "keep", "kind": "composites.house@1", "name": "Keep", "order": "a12", "params": {"width": 6, "depth": 4, "height": 6, "pitch": 40}, "at": {"pos": [-3, 0, -2]}},
     "lamp_w": {"id": "lamp_w", "kind": "composites.lamp@1", "name": "West lamp", "order": "a13", "params": {"height": 3}, "at": {"pos": [-2.5, 0, -8]}},
     "lamp_e": {"id": "lamp_e", "kind": "composites.lamp@1", "name": "East lamp", "order": "a14", "params": {"height": 3}, "at": {"pos": [2.5, 0, -8]}},

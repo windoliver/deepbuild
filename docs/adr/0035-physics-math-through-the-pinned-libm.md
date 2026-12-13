@@ -11,7 +11,7 @@ Status: accepted (#2434).
 - **The backend's own calls use `deep_canvas::ops`.** `crates/deep-physics-rapier/src/bound.rs`, `quat`, turns an item's degrees into a quaternion with `ops::rad`, `ops::sin` and `ops::cos`. `vehicle.rs` takes a tyre's two pushes together with `ops::hypot`, and #2098's planted wind noise takes `ops::sin`.
 - **The reading is of the built binary.** `scripts/physics-build.mjs` reads the undefined symbols of `target/debug/deep-physics` and fails each function of those four families by name. Any other function of the math library needs a row in `scripts/physics-imports.json` that says why, and a row for a function the binary doesn't import fails as stale. The script never builds: with no binary it reads `BLOCKED`.
 - **A carried tree is part of what a bake is keyed by.** `crates/deep-physics-rapier/build.rs` takes an FNV-1a digest of each carried crate under a world's backend, its manifest and its `src/`, and `Build.carried` holds them beside the pins, in the bake key and in the runtime digest. `runtime` still answers the six pins as cargo resolves them, which #2010 holds.
-- **One row lists the carry.** The table in `vendor/gpui-pre-apple/upstream/README.md` has one #2434 row for the eighteen files, since every hunk is the same change for the same reason.
+- **One row listed the carry.** The GPUI fork's carried-patch table had one #2434 row for the eighteen files, since every hunk was the same change for the same reason; the fork went with #4382.
 
 ## Why
 

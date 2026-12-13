@@ -1,0 +1,20 @@
+# tests/acceptance/399-redraft-5089 at base dcd9bcace (origin/main) plus this folder, uncommitted.
+# Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/399-redraft-5089
+# Machine: 18 cores, 1-minute load 36 to 66 during the run. The four debug deep-show builds were made beforehand under
+# scripts/lease with the same CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0, so the run's debug builds were no-ops;
+# its time is the kit runs and the three release builds.
+# The four tests: the shipped data, graph and vector modules' kits; the planted graph@1, data@1 and vector@1
+# implementations, each failing the kit and refused by a release build. The default reporter printed no per-test lines.
+
+started 2026-12-08T01:19:45Z
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4432-859b0c/agent-a350e9f42339c306a/tests/acceptance/399-redraft-5089
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  17:19:49
+   Duration  3831.84s (tests 100%)
+
+exit 0
+ended 2026-12-08T02:23:41Z

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "pictures/chest-ktx2-base-color.png",
+    "bytes": 214478,
+    "sha256": "5609755780fe1066be49950c451eb4c48ad8616d32962bedaa1c5ceb17c14a25",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/chest-tangents.png",
+    "bytes": 3927,
+    "sha256": "d91b3eeee08ad10aacf85684ad603525b41de6c5264c89084e74a327e5922373",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/lod0-wire.png",
+    "bytes": 14475,
+    "sha256": "c3352943fd8695620630383e28745f0cdab786d80484e2a9dd8ece2f148842ad",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/lod1-wire.png",
+    "bytes": 16187,
+    "sha256": "a26cde3aee3c118670305816b05b8489324a6c7942852068520049f71f899437",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/lod2-wire.png",
+    "bytes": 15920,
+    "sha256": "30a7937cedbb9742ef845f34ffbd0f55e0181bc5e4e8e567298ae835549c0e17",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/uv1-atlas.png",
+    "bytes": 609062,
+    "sha256": "c1b71077610063365c2ab56619a39ac20a0e6c400c48488e1b3d4f91f6bb6b82",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/uv1-flip-one.png",
+    "bytes": 25197,
+    "sha256": "25ba461d3bc0c6c09f3182f735c75b14135ad15346e3a898f4cf45a1d7a03926",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,11 +1,11 @@
 {
-  "adapters/codex.facts.json": [
+  "packages/hub/src/core.ts": [
     {
       "find": [
-        "    \"turn\": { \"payload\": \"turn_id\", \"transcript\": \"payload.turn_id\", \"elsewhere\": \"agent_id\" },"
+        "        if (session) { const turn = promptTurnOf(meta.agent, meta.fields); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }"
       ],
       "wrong": [
-        "    \"turn\": { \"payload\": \"prompt_id\", \"transcript\": \"promptId\", \"elsewhere\": \"agent_id\" },"
+        "        if (session) { const turn = promptTurnOf(meta.agent, meta.fields) ?? [...session.prompts.keys()].at(-1); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }"
       ]
     }
   ]

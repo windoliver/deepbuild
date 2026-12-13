@@ -98,6 +98,7 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
             textures: BTreeMap::new(),
             instances: BTreeMap::new(),
             blend: graph::Blend::Replace,
+            blended: BTreeSet::new(),
             declared: None,
             fallback: op.fallback,
             cost: None,
@@ -352,7 +353,7 @@ fn check_inner(
         } else {
             None
         };
-        if let (Some(why), None) = (why, &ctx.inexact) {
+        if let (Some(why), None, false) = (why, &ctx.inexact, op.blended.contains(name)) {
             ctx.inexact = Some(Why::Input(path.clone(), why));
         }
         ctx.types.insert(name.clone(), input.ty.clone());

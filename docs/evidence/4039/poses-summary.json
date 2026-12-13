@@ -1,0 +1,1696 @@
+{
+"on_time": [
+{
+"step": 596,
+"tag": "run",
+"hash": "aabe1be65fa38883",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 597,
+"tag": "run",
+"hash": "162b9b8ff7a53cf4",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 598,
+"tag": "run",
+"hash": "f09dcce0d7b37302",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 599,
+"tag": "run",
+"hash": "fd315122701d114d",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 600,
+"tag": "run",
+"hash": "b809c1938f73d4ed",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 601,
+"tag": "run",
+"hash": "81b4f607991eed0a",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 602,
+"tag": "run",
+"hash": "0edc91d2c3dfa82b",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 603,
+"tag": "run",
+"hash": "ccf7ba93fbc3b744",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 604,
+"tag": "run",
+"hash": "5ed238e2ec308040",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 605,
+"tag": "run",
+"hash": "614593eb77b1b4ba",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 606,
+"tag": "run",
+"hash": "4b92ced5959529f0",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 607,
+"tag": "run",
+"hash": "19e9ed65fbcf3f18",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 608,
+"tag": "run",
+"hash": "3da2735251f0ee64",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 609,
+"tag": "run",
+"hash": "4f412703da83e4c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 610,
+"tag": "run",
+"hash": "f7d91406e7db22cc",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 611,
+"tag": "run",
+"hash": "fc39ab37a41ad068",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 612,
+"tag": "run",
+"hash": "eb4de42884b59e75",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 613,
+"tag": "run",
+"hash": "39618a7f3fac0320",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 614,
+"tag": "run",
+"hash": "73f0260df0783d71",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 615,
+"tag": "run",
+"hash": "7cc2350f60ce28fa",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 616,
+"tag": "run",
+"hash": "5ee98cc0ac3f3f17",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 617,
+"tag": "run",
+"hash": "2bdeaf1d57d35cde",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 618,
+"tag": "run",
+"hash": "ffcb3674f320b1ed",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 619,
+"tag": "run",
+"hash": "e35cb40c82624297",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 620,
+"tag": "run",
+"hash": "abb4cbfe6128edb3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 621,
+"tag": "run",
+"hash": "8a739c25a6d15de7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 622,
+"tag": "run",
+"hash": "2b668bf36b24fdb5",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 623,
+"tag": "run",
+"hash": "97ab4c5810193c62",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 624,
+"tag": "run",
+"hash": "b318df8c9899ca9f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 625,
+"tag": "run",
+"hash": "f3a1af544014593a",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 626,
+"tag": "run",
+"hash": "93a01bc02621164f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 627,
+"tag": "run",
+"hash": "2903e3ab1c67a269",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 628,
+"tag": "run",
+"hash": "84591523001145a9",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 629,
+"tag": "run",
+"hash": "fce878b561dedb20",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 630,
+"tag": "run",
+"hash": "efcebdecafa8a69f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 631,
+"tag": "run",
+"hash": "42c212962b6b3fc7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 632,
+"tag": "run",
+"hash": "3aee6b99125ce4c3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 633,
+"tag": "run",
+"hash": "7895e6abd614388f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 634,
+"tag": "run",
+"hash": "baa958fb74850ce4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 635,
+"tag": "run",
+"hash": "e8481e509b4c1094",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 636,
+"tag": "run",
+"hash": "ccb81b8e6892caa9",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 637,
+"tag": "run",
+"hash": "a846f1bc31b5cb82",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 638,
+"tag": "run",
+"hash": "b8b54a114716b9be",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 639,
+"tag": "run",
+"hash": "ecd7a4863f6bb0e4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 640,
+"tag": "run",
+"hash": "e1d7f66a329462e1",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 641,
+"tag": "run",
+"hash": "7b9dc14c60ca1134",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 642,
+"tag": "run",
+"hash": "dadcc1d6ced7ff2e",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 643,
+"tag": "run",
+"hash": "1c943e0850184b49",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 644,
+"tag": "run",
+"hash": "c71c26ccb3591494",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 645,
+"tag": "run",
+"hash": "2ae96f0f4d367008",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 646,
+"tag": "run",
+"hash": "3d27b2a3577ed518",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 647,
+"tag": "run",
+"hash": "39be4105841db704",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 648,
+"tag": "run",
+"hash": "00a13a86930a95f0",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 649,
+"tag": "run",
+"hash": "435071b189ed58ab",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 650,
+"tag": "run",
+"hash": "f65ae38501d86e55",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 651,
+"tag": "run",
+"hash": "3229d7a9802d752a",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 652,
+"tag": "run",
+"hash": "cb87f8cf256216b2",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 653,
+"tag": "run",
+"hash": "d5b20384b915f84b",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 654,
+"tag": "run",
+"hash": "54a6cb67caeaa5a8",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 655,
+"tag": "run",
+"hash": "3faf84f0794888c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 656,
+"tag": "run",
+"hash": "c592356f2c7b37f6",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 657,
+"tag": "run",
+"hash": "3aa6751c7f972ba7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 658,
+"tag": "run",
+"hash": "039efefa0c236d8b",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 659,
+"tag": "run",
+"hash": "32cc06b404df036d",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 660,
+"tag": "run",
+"hash": "0da787542897ced3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+}
+],
+"rolled_back": [
+{
+"step": 596,
+"tag": "run",
+"hash": "aabe1be65fa38883",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 597,
+"tag": "run",
+"hash": "162b9b8ff7a53cf4",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 598,
+"tag": "run",
+"hash": "f09dcce0d7b37302",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 599,
+"tag": "run",
+"hash": "fd315122701d114d",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 600,
+"tag": "run",
+"hash": "b809c1938f73d4ed",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 601,
+"tag": "run",
+"hash": "81b4f607991eed0a",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 602,
+"tag": "run",
+"hash": "0edc91d2c3dfa82b",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 603,
+"tag": "run",
+"hash": "ccf7ba93fbc3b744",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 604,
+"tag": "run",
+"hash": "5ed238e2ec308040",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 605,
+"tag": "run",
+"hash": "614593eb77b1b4ba",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 606,
+"tag": "run",
+"hash": "4b92ced5959529f0",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 607,
+"tag": "run",
+"hash": "19e9ed65fbcf3f18",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 608,
+"tag": "run",
+"hash": "3da2735251f0ee64",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 609,
+"tag": "run",
+"hash": "4f412703da83e4c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 610,
+"tag": "run",
+"hash": "f7d91406e7db22cc",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 603,
+"tag": "restored",
+"hash": "ccf7ba93fbc3b744",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 604,
+"tag": "run",
+"hash": "5ed238e2ec308040",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 605,
+"tag": "run",
+"hash": "614593eb77b1b4ba",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 606,
+"tag": "run",
+"hash": "4b92ced5959529f0",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 607,
+"tag": "run",
+"hash": "19e9ed65fbcf3f18",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 608,
+"tag": "run",
+"hash": "3da2735251f0ee64",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 609,
+"tag": "run",
+"hash": "4f412703da83e4c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 610,
+"tag": "run",
+"hash": "f7d91406e7db22cc",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 611,
+"tag": "run",
+"hash": "fc39ab37a41ad068",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 612,
+"tag": "run",
+"hash": "eb4de42884b59e75",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 613,
+"tag": "run",
+"hash": "39618a7f3fac0320",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 614,
+"tag": "run",
+"hash": "73f0260df0783d71",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 615,
+"tag": "run",
+"hash": "7cc2350f60ce28fa",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 616,
+"tag": "run",
+"hash": "5ee98cc0ac3f3f17",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 617,
+"tag": "run",
+"hash": "2bdeaf1d57d35cde",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 618,
+"tag": "run",
+"hash": "ffcb3674f320b1ed",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 619,
+"tag": "run",
+"hash": "e35cb40c82624297",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 620,
+"tag": "run",
+"hash": "abb4cbfe6128edb3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 621,
+"tag": "run",
+"hash": "8a739c25a6d15de7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 622,
+"tag": "run",
+"hash": "2b668bf36b24fdb5",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 623,
+"tag": "run",
+"hash": "97ab4c5810193c62",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 624,
+"tag": "run",
+"hash": "b318df8c9899ca9f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 625,
+"tag": "run",
+"hash": "f3a1af544014593a",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 626,
+"tag": "run",
+"hash": "93a01bc02621164f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 627,
+"tag": "run",
+"hash": "2903e3ab1c67a269",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 628,
+"tag": "run",
+"hash": "84591523001145a9",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 629,
+"tag": "run",
+"hash": "fce878b561dedb20",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 630,
+"tag": "run",
+"hash": "efcebdecafa8a69f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 631,
+"tag": "run",
+"hash": "42c212962b6b3fc7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 632,
+"tag": "run",
+"hash": "3aee6b99125ce4c3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 633,
+"tag": "run",
+"hash": "7895e6abd614388f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 634,
+"tag": "run",
+"hash": "baa958fb74850ce4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 635,
+"tag": "run",
+"hash": "e8481e509b4c1094",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 636,
+"tag": "run",
+"hash": "ccb81b8e6892caa9",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 637,
+"tag": "run",
+"hash": "a846f1bc31b5cb82",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 638,
+"tag": "run",
+"hash": "b8b54a114716b9be",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 639,
+"tag": "run",
+"hash": "ecd7a4863f6bb0e4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 640,
+"tag": "run",
+"hash": "e1d7f66a329462e1",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 641,
+"tag": "run",
+"hash": "7b9dc14c60ca1134",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 642,
+"tag": "run",
+"hash": "dadcc1d6ced7ff2e",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 643,
+"tag": "run",
+"hash": "1c943e0850184b49",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 644,
+"tag": "run",
+"hash": "c71c26ccb3591494",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 645,
+"tag": "run",
+"hash": "2ae96f0f4d367008",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 646,
+"tag": "run",
+"hash": "3d27b2a3577ed518",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 647,
+"tag": "run",
+"hash": "39be4105841db704",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 648,
+"tag": "run",
+"hash": "00a13a86930a95f0",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 649,
+"tag": "run",
+"hash": "435071b189ed58ab",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 650,
+"tag": "run",
+"hash": "f65ae38501d86e55",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 651,
+"tag": "run",
+"hash": "3229d7a9802d752a",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 652,
+"tag": "run",
+"hash": "cb87f8cf256216b2",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 653,
+"tag": "run",
+"hash": "d5b20384b915f84b",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 654,
+"tag": "run",
+"hash": "54a6cb67caeaa5a8",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 655,
+"tag": "run",
+"hash": "3faf84f0794888c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 656,
+"tag": "run",
+"hash": "c592356f2c7b37f6",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 657,
+"tag": "run",
+"hash": "3aa6751c7f972ba7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 658,
+"tag": "run",
+"hash": "039efefa0c236d8b",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 659,
+"tag": "run",
+"hash": "32cc06b404df036d",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 660,
+"tag": "run",
+"hash": "0da787542897ced3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+}
+],
+"planted": [
+{
+"step": 596,
+"tag": "run",
+"hash": "aabe1be65fa38883",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 597,
+"tag": "run",
+"hash": "162b9b8ff7a53cf4",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 598,
+"tag": "run",
+"hash": "f09dcce0d7b37302",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 599,
+"tag": "run",
+"hash": "fd315122701d114d",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 600,
+"tag": "run",
+"hash": "b809c1938f73d4ed",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 601,
+"tag": "run",
+"hash": "81b4f607991eed0a",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 602,
+"tag": "run",
+"hash": "0edc91d2c3dfa82b",
+"awake": 200,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 603,
+"tag": "run",
+"hash": "ccf7ba93fbc3b744",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 604,
+"tag": "run",
+"hash": "5ed238e2ec308040",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 605,
+"tag": "run",
+"hash": "614593eb77b1b4ba",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 606,
+"tag": "run",
+"hash": "4b92ced5959529f0",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 607,
+"tag": "run",
+"hash": "19e9ed65fbcf3f18",
+"awake": 201,
+"cubes_awake": 0,
+"same_as_on_time": true
+},
+{
+"step": 608,
+"tag": "run",
+"hash": "3da2735251f0ee64",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 609,
+"tag": "run",
+"hash": "4f412703da83e4c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 610,
+"tag": "run",
+"hash": "f7d91406e7db22cc",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 603,
+"tag": "restored",
+"hash": "ca7ae3125da22c81",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": false
+},
+{
+"step": 604,
+"tag": "run",
+"hash": "47b1f781e54b5892",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": false
+},
+{
+"step": 605,
+"tag": "run",
+"hash": "80b0a98935abd05e",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": false
+},
+{
+"step": 606,
+"tag": "run",
+"hash": "bb9e17dd63abe9fc",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": false
+},
+{
+"step": 607,
+"tag": "run",
+"hash": "7e79d834f74467f4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": false
+},
+{
+"step": 608,
+"tag": "run",
+"hash": "3da2735251f0ee64",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 609,
+"tag": "run",
+"hash": "4f412703da83e4c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 610,
+"tag": "run",
+"hash": "f7d91406e7db22cc",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 611,
+"tag": "run",
+"hash": "fc39ab37a41ad068",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 612,
+"tag": "run",
+"hash": "eb4de42884b59e75",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 613,
+"tag": "run",
+"hash": "39618a7f3fac0320",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 614,
+"tag": "run",
+"hash": "73f0260df0783d71",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 615,
+"tag": "run",
+"hash": "7cc2350f60ce28fa",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 616,
+"tag": "run",
+"hash": "5ee98cc0ac3f3f17",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 617,
+"tag": "run",
+"hash": "2bdeaf1d57d35cde",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 618,
+"tag": "run",
+"hash": "ffcb3674f320b1ed",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 619,
+"tag": "run",
+"hash": "e35cb40c82624297",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 620,
+"tag": "run",
+"hash": "abb4cbfe6128edb3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 621,
+"tag": "run",
+"hash": "8a739c25a6d15de7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 622,
+"tag": "run",
+"hash": "2b668bf36b24fdb5",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 623,
+"tag": "run",
+"hash": "97ab4c5810193c62",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 624,
+"tag": "run",
+"hash": "b318df8c9899ca9f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 625,
+"tag": "run",
+"hash": "f3a1af544014593a",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 626,
+"tag": "run",
+"hash": "93a01bc02621164f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 627,
+"tag": "run",
+"hash": "2903e3ab1c67a269",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 628,
+"tag": "run",
+"hash": "84591523001145a9",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 629,
+"tag": "run",
+"hash": "fce878b561dedb20",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 630,
+"tag": "run",
+"hash": "efcebdecafa8a69f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 631,
+"tag": "run",
+"hash": "42c212962b6b3fc7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 632,
+"tag": "run",
+"hash": "3aee6b99125ce4c3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 633,
+"tag": "run",
+"hash": "7895e6abd614388f",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 634,
+"tag": "run",
+"hash": "baa958fb74850ce4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 635,
+"tag": "run",
+"hash": "e8481e509b4c1094",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 636,
+"tag": "run",
+"hash": "ccb81b8e6892caa9",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 637,
+"tag": "run",
+"hash": "a846f1bc31b5cb82",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 638,
+"tag": "run",
+"hash": "b8b54a114716b9be",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 639,
+"tag": "run",
+"hash": "ecd7a4863f6bb0e4",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 640,
+"tag": "run",
+"hash": "e1d7f66a329462e1",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 641,
+"tag": "run",
+"hash": "7b9dc14c60ca1134",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 642,
+"tag": "run",
+"hash": "dadcc1d6ced7ff2e",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 643,
+"tag": "run",
+"hash": "1c943e0850184b49",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 644,
+"tag": "run",
+"hash": "c71c26ccb3591494",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 645,
+"tag": "run",
+"hash": "2ae96f0f4d367008",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 646,
+"tag": "run",
+"hash": "3d27b2a3577ed518",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 647,
+"tag": "run",
+"hash": "39be4105841db704",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 648,
+"tag": "run",
+"hash": "00a13a86930a95f0",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 649,
+"tag": "run",
+"hash": "435071b189ed58ab",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 650,
+"tag": "run",
+"hash": "f65ae38501d86e55",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 651,
+"tag": "run",
+"hash": "3229d7a9802d752a",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 652,
+"tag": "run",
+"hash": "cb87f8cf256216b2",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 653,
+"tag": "run",
+"hash": "d5b20384b915f84b",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 654,
+"tag": "run",
+"hash": "54a6cb67caeaa5a8",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 655,
+"tag": "run",
+"hash": "3faf84f0794888c7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 656,
+"tag": "run",
+"hash": "c592356f2c7b37f6",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 657,
+"tag": "run",
+"hash": "3aa6751c7f972ba7",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 658,
+"tag": "run",
+"hash": "039efefa0c236d8b",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 659,
+"tag": "run",
+"hash": "32cc06b404df036d",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+},
+{
+"step": 660,
+"tag": "run",
+"hash": "0da787542897ced3",
+"awake": 231,
+"cubes_awake": 30,
+"same_as_on_time": true
+}
+]
+}

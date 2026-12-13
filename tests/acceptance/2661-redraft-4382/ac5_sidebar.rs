@@ -1,6 +1,6 @@
 use deep_shell::ui::test::TestWindowExt as _;
 use deep_shell::ui::{
-    div, point, px, size, AnyView, AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Render,
+    div, point, px, size, AnyView, Bounds, Context, IntoElement, ParentElement as _, Render,
     Styled as _, TestAppContext, Window, WindowBounds, WindowOptions,
 };
 use serde_json::{json, Value};

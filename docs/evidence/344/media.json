@@ -1,0 +1,14 @@
+[
+  {
+    "name": "rules-page-text-only.png",
+    "bytes": 206904,
+    "sha256": "65207683084174aa0f8585d0144d33b5aa94059c2e0aeb5e9f834f4311a73651",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "rules-page.png",
+    "bytes": 373397,
+    "sha256": "5244f5b4e22d213f5a8c80b347c4c72e80cea93aeb09630e49d4067075f913f9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

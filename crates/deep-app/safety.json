@@ -1,3 +1,14 @@
 [
-  { "string": "This holds characters you can't see, each drawn as its escape", "issue": "#1583" }
+  { "string": "This holds characters you can't see, each drawn as its escape", "issue": "#1583" },
+  { "string": "What the call judges", "issue": "#3234" },
+  { "string": "Hold still", "issue": "#1808" },
+  { "string": "The hub isn't answering", "issue": "#1461" },
+  { "string": "The hub's login service isn't loaded.", "issue": "#1531" },
+  { "string": "Answering saves it for this project ({0})", "issue": "#1453" },
+  { "string": "Approve: runs {0} step", "issue": "#327" },
+  { "string": "{0} of {1} not shown yet", "issue": "#3234" },
+  { "string": "Look at each picture first", "issue": "#3234" },
+  { "string": "hooks to {0}. A hook is {1}", "issue": "#1100" },
+  { "string": "Never reads credential files, signs in or sends your code anywhere.", "issue": "#1100" },
+  { "string": "To take it back", "issue": "#1100" }
 ]

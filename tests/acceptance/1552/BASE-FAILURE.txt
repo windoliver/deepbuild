@@ -1,0 +1,37 @@
+#1552 acceptance suite at the base f982cff48a: INCONCLUSIVE, not run. No test has been shown failing on the base yet.
+
+Run on Mac17,10 (M5 Max), 2026-12-09, from this suite's worktree at the base:
+
+1. 11:48 to 12:18 PST: scripts/lease cargo build --locked --bin deep-gpu --features test-faults
+   INCONCLUSIVE no grant: no build grant came within 30 min
+   (41 build waiters and 26 test waiters were queued on the machine's throttle when it started)
+
+2. 12:18 to 12:43 PST: node scripts/throttle.mjs test --wait 25 -- npx vitest run --root tests/acceptance/1552 --no-file-parallelism --testTimeout=3600000 --reporter=verbose
+   INCONCLUSIVE no grant: no test grant came within 25 min
+
+The hour AGENTS.md gives testing, grant waits included, ran out, so neither was run again.
+
+What did run:
+
+   node node_modules/typescript/bin/tsc -p tests/acceptance/1552/tsconfig.json
+   no error in tests/acceptance/1552/
+
+   PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/repo-rules.mjs
+   PASS secrets: 39405 files scanned, 44 lockfiles and 730 binary files skipped, 48 allowed
+
+Expected base failures, read from the base code and never observed. The base binary builds with test-faults (#1413's feature),
+ignores the call fields this suite adds and refuses the planted names it doesn't know:
+
+- frame.test.ts, every test: framesOf fails at "the frames call: buffer_errors" because the base frames reply has no
+  buffer_errors. The four twin tests fail before that: the base parses no --planted trusts_work_done,
+  reads_last_buffer_only, reads_fence_only, poll_stops_at_first_unfinished or frees_abandoned_at_once, so the run doesn't
+  answer {ok: true}. No over-limit pass runs.
+- render.test.ts: the healthy render answers {frame, pixel_hash, settling: false} with no settled field and writes no
+  file, so "the healthy render settles" fails. The twin fails at the start because --planted trusts_work_done is unknown.
+- over-limit.test.ts: the base frames call ignores over_limit_at, so frame 20 is an ordinary frame with no over_limit_ms
+  and no buffer_errors; framesOf fails at "the frames call with an over-limit pass: buffer_errors" before any reading,
+  so it neither passes nor reports BLOCKED, and no compute pass past the time limit runs at the base. The twin fails at
+  the start because --planted reads_ignoring_status is unknown.
+- reopen.test.ts: the live call either refuses the unknown fail_buffers event or ignores it; either way no buffer fails,
+  so live.reopens is empty and "repeated failures reach the reopen path" fails, or the reply is refused. The twin
+  (--planted reopens_tight_loop is #1413's and is known) sees no reopens, so "the check fails the tight loop" fails.

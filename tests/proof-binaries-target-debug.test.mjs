@@ -32,6 +32,15 @@ test('a test whose helper reads target/debug/deep-app gets that binary in the co
   assert.deepEqual(selected.bin, []);
 });
 
+test('a test that runs another suite by its folder gets the binaries that suite reads (#4905)', (t) => {
+  const dir = repo(t, {
+    'tests/acceptance/5/helpers.mjs': APP_HELPER,
+    'tests/acceptance/5/app.test.mjs': `${start}import { APP } from './helpers.mjs';\ntest('app', () => spawnSync(APP, ['check']));\n`,
+    'tests/acceptance/6/runs.test.mjs': `${start}const SUITE = 'tests/acceptance/5';\ntest('suite', () => spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--root', SUITE]));\n`,
+  });
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/6/runs.test.mjs']).target, ['deep-app']);
+});
+
 test('a path joined from pieces names the binary too, beside the hub\'s own', (t) => {
   const dir = repo(t, {
     'tests/acceptance/3/pieces.test.mjs': `${start}const APP = join(process.cwd(), 'target', 'debug', 'deep-app');\ntest('app', () => spawnSync(APP, []));\n`,

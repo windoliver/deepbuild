@@ -1,0 +1,20 @@
+[
+  {
+    "name": "cel-sphere.png",
+    "bytes": 11531,
+    "sha256": "e12a89531e913c22205c804738c8d34a2f15502cbb07acce6a73aef02df66232",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-32-lights-ev9-probe.png",
+    "bytes": 112163,
+    "sha256": "75c0c7222cde16b651819cef7a85642c8f60dcb39d26deddb239b601b6199205",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-32-lights.png",
+    "bytes": 66838,
+    "sha256": "552c8179e84125f1021c6620e6e992712da49f263bfb89999a8dd267fab7dca3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

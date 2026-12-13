@@ -26,6 +26,15 @@ pub struct Character {
     pub half_height: f64,
     /// m: the crouching capsule's height, tip to tip, when declared.
     pub crouch: Option<f64>,
+    pub carry: bool,
+    pub on_leave: OnLeave,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnLeave {
+    Keep,
+    AddVelocity,
+    AddUpward,
 }
 
 impl Character {
@@ -52,7 +61,7 @@ impl Character {
 }
 
 /// The fields of `character` and their defaults, as `deep_kinds` lists them.
-pub const FIELDS: [(&str, &str); 7] = [
+pub const FIELDS: [(&str, &str); 9] = [
     ("slope_limit", "deg = 45"),
     ("step.height", "m = 0.3"),
     ("step.width", "m = the capsule's radius"),
@@ -62,6 +71,11 @@ pub const FIELDS: [(&str, &str); 7] = [
     (
         "crouch.height",
         "m (optional): a second, lower capsule of the same radius",
+    ),
+    ("platform.carry", "bool = true"),
+    (
+        "platform.on_leave",
+        "keep | add_velocity | add_upward = add_velocity",
     ),
 ];
 
@@ -124,7 +138,15 @@ impl Reader {
         let c = &self.obj(
             b.get("character").unwrap_or(&Value::Null),
             &cp,
-            &["slope_limit", "step", "snap", "offset", "jump", "crouch"],
+            &[
+                "slope_limit",
+                "step",
+                "snap",
+                "offset",
+                "jump",
+                "crouch",
+                "platform",
+            ],
         );
         let sp = join(&cp, "step");
         let step = &self.obj(
@@ -134,6 +156,24 @@ impl Reader {
         );
         let jp = join(&cp, "jump");
         let jump = &self.obj(c.get("jump").unwrap_or(&Value::Null), &jp, &["height"]);
+        let pp = join(&cp, "platform");
+        let platform = &self.obj(
+            c.get("platform").unwrap_or(&Value::Null),
+            &pp,
+            &["carry", "on_leave"],
+        );
+        let carry = self.flag(platform, "carry", &pp, true);
+        let on_leave = match self.word(
+            platform,
+            "on_leave",
+            &pp,
+            "add_velocity",
+            &["keep", "add_velocity", "add_upward"],
+        ) {
+            "keep" => OnLeave::Keep,
+            "add_upward" => OnLeave::AddUpward,
+            _ => OnLeave::AddVelocity,
+        };
         let (radius, half_height) = capsule?;
         let crp = join(&cp, "crouch");
         let crouch = c.get("crouch").map(|x| {
@@ -166,6 +206,8 @@ impl Reader {
             radius,
             half_height,
             crouch,
+            carry,
+            on_leave,
         })
     }
 }

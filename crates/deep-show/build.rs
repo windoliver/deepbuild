@@ -26,6 +26,14 @@ fn main() {
         PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it")).join("kit-ledger.json");
     std::fs::write(out, text).expect("the ledger is written");
 
+    let spikes = dir.join("../../spikes/302");
+    println!("cargo:rerun-if-changed={}", spikes.display());
+    let spike = spikes.join("record.json");
+    let record = std::fs::read_to_string(&spike).unwrap_or_else(|_| "{}".into());
+    let out =
+        PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it")).join("look-spike.json");
+    std::fs::write(out, record).expect("the look spike's record is written");
+
     // The profile's own name: Cargo builds `dev` into `debug` and every other profile into a
     // folder of its name, three levels above OUT_DIR (`<profile>/build/<package>/out`).
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it"));

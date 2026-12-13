@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/rows.rs": [
+    {
+      "find": ["            unmeasured: crate::plain::planted(\"ask-row-first-unmeasured\"),"],
+      "wrong": ["            unmeasured: true,"]
+    }
+  ]
+}

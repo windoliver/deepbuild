@@ -301,6 +301,12 @@ export const agentOf = (recorded: string | null | undefined): string => {
   const name = String(recorded ?? '');
   return FOREIGN.has(name) ? name : (stemOf.get(adapterOfName(name)) ?? name);
 };
+const loadsOf = (l: Loader): string => JSON.stringify(l.entry.sets.map((s) => s.files));
+export function rulesOwnedAs(recorded: string): string {
+  const mine = shipped.find((l) => l.agent === agentOf(recorded));
+  const owners = Object.values(ADAPTERS);
+  return (mine && shipped.find((l) => owners.includes(l.adapter) && loadsOf(l) === loadsOf(mine))?.agent) ?? 'claude-code';
+}
 export const hearsScopedRules = (agent: string): boolean => !FOREIGN.has(agent) && stemOf.has(adapterOfName(agent));
 /** The paths a session.loaded event's data names. */
 export const pathsOf = (data: unknown): string[] => (isObj(data) && Array.isArray(data.files) ? data.files.flatMap((f) => (isObj(f) && typeof f.path === 'string' ? [f.path] : [])) : []);

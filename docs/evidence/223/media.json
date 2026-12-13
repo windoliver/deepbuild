@@ -1,0 +1,26 @@
+[
+  {
+    "name": "arrow-shear-4b5576688c9f679a9b5d4708739e3f34106ee0b2ad8c3ed89d17883853ee7c94.png",
+    "bytes": 16077,
+    "sha256": "4b5576688c9f679a9b5d4708739e3f34106ee0b2ad8c3ed89d17883853ee7c94",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "grid-z-squared-56811ee346d1d17b07d28b5f0726eee9978534131491825c144c89439540d4fe.png",
+    "bytes": 72973,
+    "sha256": "56811ee346d1d17b07d28b5f0726eee9978534131491825c144c89439540d4fe",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "homotopy-line-cc2109a12cc5bc29d68a2f0adc7fbfe6f8dd4c81dfcfcefdfb4530a1bae27b96.png",
+    "bytes": 30059,
+    "sha256": "cc2109a12cc5bc29d68a2f0adc7fbfe6f8dd4c81dfcfcefdfb4530a1bae27b96",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "homotopy-mix-3beb4785613a8f39bf58f18b43be6f1f2f4b96abbeeb37763c871e4d408d661f.apng",
+    "bytes": 316877,
+    "sha256": "3beb4785613a8f39bf58f18b43be6f1f2f4b96abbeeb37763c871e4d408d661f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

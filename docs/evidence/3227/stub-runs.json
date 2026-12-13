@@ -1,0 +1,1382 @@
+{
+ "kit": {
+  "sha256": "fbab18dcffca087aa9d6e6be7833f60a3dd998960a6d35fc320685b682e3e3c8",
+  "frames": 58,
+  "clean": 10,
+  "pairs": [
+   {
+    "id": "exposure_tone.0",
+    "category": "exposure_tone",
+    "item": "f0i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 960
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "exposure_tone.1",
+    "category": "exposure_tone",
+    "item": "f1i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 960
+     }
+    ],
+    "region": [
+     24,
+     103,
+     41,
+     61
+    ]
+   },
+   {
+    "id": "exposure_tone.2",
+    "category": "exposure_tone",
+    "item": "f2i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 960
+     }
+    ],
+    "region": [
+     51,
+     85,
+     32,
+     31
+    ]
+   },
+   {
+    "id": "exposure_tone.3",
+    "category": "exposure_tone",
+    "item": "f3i3",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 960
+     }
+    ],
+    "region": [
+     17,
+     113,
+     55,
+     53
+    ]
+   },
+   {
+    "id": "exposure_tone.4",
+    "category": "exposure_tone",
+    "item": "f4i4",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 960
+     }
+    ],
+    "region": [
+     49,
+     71,
+     33,
+     49
+    ]
+   },
+   {
+    "id": "exposure_tone.5",
+    "category": "exposure_tone",
+    "item": "f5i5",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 960
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "color_cast.0",
+    "category": "color_cast",
+    "item": "f1i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/color",
+      "value": [
+       1,
+       0.3,
+       0.05
+      ]
+     }
+    ],
+    "region": [
+     24,
+     103,
+     41,
+     61
+    ]
+   },
+   {
+    "id": "color_cast.1",
+    "category": "color_cast",
+    "item": "f2i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/color",
+      "value": [
+       1,
+       0.3,
+       0.05
+      ]
+     }
+    ],
+    "region": [
+     51,
+     85,
+     32,
+     31
+    ]
+   },
+   {
+    "id": "color_cast.2",
+    "category": "color_cast",
+    "item": "f3i3",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/color",
+      "value": [
+       1,
+       0.3,
+       0.05
+      ]
+     }
+    ],
+    "region": [
+     17,
+     113,
+     55,
+     53
+    ]
+   },
+   {
+    "id": "color_cast.3",
+    "category": "color_cast",
+    "item": "f4i4",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/color",
+      "value": [
+       1,
+       0.3,
+       0.05
+      ]
+     }
+    ],
+    "region": [
+     49,
+     71,
+     33,
+     49
+    ]
+   },
+   {
+    "id": "color_cast.4",
+    "category": "color_cast",
+    "item": "f5i5",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/color",
+      "value": [
+       1,
+       0.3,
+       0.05
+      ]
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "color_cast.5",
+    "category": "color_cast",
+    "item": "f6i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/color",
+      "value": [
+       1,
+       0.3,
+       0.05
+      ]
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "crushed_shadows.0",
+    "category": "crushed_shadows",
+    "item": "f2i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 1.6
+     }
+    ],
+    "region": [
+     51,
+     85,
+     32,
+     31
+    ]
+   },
+   {
+    "id": "crushed_shadows.1",
+    "category": "crushed_shadows",
+    "item": "f3i3",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 1.6
+     }
+    ],
+    "region": [
+     17,
+     113,
+     55,
+     53
+    ]
+   },
+   {
+    "id": "crushed_shadows.2",
+    "category": "crushed_shadows",
+    "item": "f4i4",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 1.6
+     }
+    ],
+    "region": [
+     49,
+     71,
+     33,
+     49
+    ]
+   },
+   {
+    "id": "crushed_shadows.3",
+    "category": "crushed_shadows",
+    "item": "f5i5",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 1.6
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "crushed_shadows.4",
+    "category": "crushed_shadows",
+    "item": "f6i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 1.6
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "crushed_shadows.5",
+    "category": "crushed_shadows",
+    "item": "f7i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot1",
+      "path": "items/spot1/params/power",
+      "value": 1.6
+     }
+    ],
+    "region": [
+     114,
+     85,
+     31,
+     28
+    ]
+   },
+   {
+    "id": "clipped_highlights.0",
+    "category": "clipped_highlights",
+    "item": "f3i3",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 6400
+     }
+    ],
+    "region": [
+     17,
+     113,
+     55,
+     53
+    ]
+   },
+   {
+    "id": "clipped_highlights.1",
+    "category": "clipped_highlights",
+    "item": "f4i4",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 6400
+     }
+    ],
+    "region": [
+     49,
+     71,
+     33,
+     49
+    ]
+   },
+   {
+    "id": "clipped_highlights.2",
+    "category": "clipped_highlights",
+    "item": "f5i5",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot4",
+      "path": "items/spot4/params/power",
+      "value": 6400
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "clipped_highlights.3",
+    "category": "clipped_highlights",
+    "item": "f6i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot0",
+      "path": "items/spot0/params/power",
+      "value": 6400
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "clipped_highlights.4",
+    "category": "clipped_highlights",
+    "item": "f7i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot1",
+      "path": "items/spot1/params/power",
+      "value": 6400
+     }
+    ],
+    "region": [
+     114,
+     85,
+     31,
+     28
+    ]
+   },
+   {
+    "id": "clipped_highlights.5",
+    "category": "clipped_highlights",
+    "item": "f8i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "spot2",
+      "path": "items/spot2/params/power",
+      "value": 6400
+     }
+    ],
+    "region": [
+     178,
+     71,
+     28,
+     49
+    ]
+   },
+   {
+    "id": "missing_item.0",
+    "category": "missing_item",
+    "item": "f4i4",
+    "ops": [
+     {
+      "op": "delete",
+      "id": "f4i4"
+     }
+    ],
+    "region": [
+     49,
+     71,
+     33,
+     49
+    ]
+   },
+   {
+    "id": "missing_item.1",
+    "category": "missing_item",
+    "item": "f5i5",
+    "ops": [
+     {
+      "op": "delete",
+      "id": "f5i5"
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "missing_item.2",
+    "category": "missing_item",
+    "item": "f6i2",
+    "ops": [
+     {
+      "op": "delete",
+      "id": "f6i2"
+     }
+    ],
+    "region": [
+     175,
+     79,
+     35,
+     42
+    ]
+   },
+   {
+    "id": "missing_item.3",
+    "category": "missing_item",
+    "item": "f7i3",
+    "ops": [
+     {
+      "op": "delete",
+      "id": "f7i3"
+     }
+    ],
+    "region": [
+     237,
+     85,
+     32,
+     31
+    ]
+   },
+   {
+    "id": "missing_item.4",
+    "category": "missing_item",
+    "item": "f6i0",
+    "ops": [
+     {
+      "op": "delete",
+      "id": "f6i0"
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "missing_item.5",
+    "category": "missing_item",
+    "item": "f8i1",
+    "ops": [
+     {
+      "op": "delete",
+      "id": "f8i1"
+     }
+    ],
+    "region": [
+     114,
+     71,
+     28,
+     49
+    ]
+   },
+   {
+    "id": "extra_item.0",
+    "category": "extra_item",
+    "item": "f5x0",
+    "ops": [
+     {
+      "op": "create",
+      "item": {
+       "id": "f5x0",
+       "kind": "mark.sphere@1",
+       "name": "f5x0",
+       "layer": "kit",
+       "order": "c20",
+       "material": "blue",
+       "params": {
+        "size": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "at": {
+        "pos": [
+         0.6,
+         0.3,
+         -0.8
+        ]
+       }
+      }
+     }
+    ],
+    "region": [
+     176,
+     85,
+     31,
+     28
+    ]
+   },
+   {
+    "id": "extra_item.1",
+    "category": "extra_item",
+    "item": "f6x1",
+    "ops": [
+     {
+      "op": "create",
+      "item": {
+       "id": "f6x1",
+       "kind": "mark.box@1",
+       "name": "f6x1",
+       "layer": "kit",
+       "order": "c20",
+       "material": "grey",
+       "params": {
+        "size": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "at": {
+        "pos": [
+         -0.6,
+         0.3,
+         0.6
+        ]
+       }
+      }
+     }
+    ],
+    "region": [
+     99,
+     113,
+     43,
+     53
+    ]
+   },
+   {
+    "id": "extra_item.2",
+    "category": "extra_item",
+    "item": "f7x2",
+    "ops": [
+     {
+      "op": "create",
+      "item": {
+       "id": "f7x2",
+       "kind": "mark.sphere@1",
+       "name": "f7x2",
+       "layer": "kit",
+       "order": "c20",
+       "material": "red",
+       "params": {
+        "size": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "at": {
+        "pos": [
+         -1.8,
+         0.3,
+         0.6
+        ]
+       }
+      }
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "extra_item.3",
+    "category": "extra_item",
+    "item": "f8x3",
+    "ops": [
+     {
+      "op": "create",
+      "item": {
+       "id": "f8x3",
+       "kind": "mark.cylinder@1",
+       "name": "f8x3",
+       "layer": "kit",
+       "order": "c20",
+       "material": "wood",
+       "params": {
+        "size": [
+         0.5,
+         0.8,
+         0.5
+        ]
+       },
+       "at": {
+        "pos": [
+         -0.6,
+         0.4,
+         0.6
+        ]
+       }
+      }
+     }
+    ],
+    "region": [
+     104,
+     103,
+     35,
+     61
+    ]
+   },
+   {
+    "id": "extra_item.4",
+    "category": "extra_item",
+    "item": "f7x4",
+    "ops": [
+     {
+      "op": "create",
+      "item": {
+       "id": "f7x4",
+       "kind": "mark.sphere@1",
+       "name": "f7x4",
+       "layer": "kit",
+       "order": "c20",
+       "material": "red",
+       "params": {
+        "size": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "at": {
+        "pos": [
+         -1.8,
+         0.3,
+         0.6
+        ]
+       }
+      }
+     }
+    ],
+    "region": [
+     26,
+     120,
+     40,
+     38
+    ]
+   },
+   {
+    "id": "extra_item.5",
+    "category": "extra_item",
+    "item": "f9x5",
+    "ops": [
+     {
+      "op": "create",
+      "item": {
+       "id": "f9x5",
+       "kind": "mark.box@1",
+       "name": "f9x5",
+       "layer": "kit",
+       "order": "c20",
+       "material": "green",
+       "params": {
+        "size": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "at": {
+        "pos": [
+         -1.8,
+         0.3,
+         0.6
+        ]
+       }
+      }
+     }
+    ],
+    "region": [
+     17,
+     113,
+     55,
+     53
+    ]
+   },
+   {
+    "id": "wrong_material.0",
+    "category": "wrong_material",
+    "item": "f6i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f6i0",
+      "path": "items/f6i0/material",
+      "value": "slate"
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "wrong_material.1",
+    "category": "wrong_material",
+    "item": "f7i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f7i1",
+      "path": "items/f7i1/material",
+      "value": "grey"
+     }
+    ],
+    "region": [
+     114,
+     85,
+     31,
+     28
+    ]
+   },
+   {
+    "id": "wrong_material.2",
+    "category": "wrong_material",
+    "item": "f8i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f8i2",
+      "path": "items/f8i2/material",
+      "value": "yellow"
+     }
+    ],
+    "region": [
+     178,
+     71,
+     28,
+     49
+    ]
+   },
+   {
+    "id": "wrong_material.3",
+    "category": "wrong_material",
+    "item": "f9i3",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f9i3",
+      "path": "items/f9i3/material",
+      "value": "slate"
+     }
+    ],
+    "region": [
+     233,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "wrong_material.4",
+    "category": "wrong_material",
+    "item": "f6i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f6i0",
+      "path": "items/f6i0/material",
+      "value": "yellow"
+     }
+    ],
+    "region": [
+     45,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "wrong_material.5",
+    "category": "wrong_material",
+    "item": "f8i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f8i1",
+      "path": "items/f8i1/material",
+      "value": "green"
+     }
+    ],
+    "region": [
+     114,
+     71,
+     28,
+     49
+    ]
+   },
+   {
+    "id": "framing.0",
+    "category": "framing",
+    "item": "f7i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f7i1",
+      "path": "items/f7i1/at/pos",
+      "value": [
+       -4.1,
+       0.3,
+       -0.8
+      ]
+     }
+    ],
+    "region": [
+     114,
+     85,
+     31,
+     28
+    ]
+   },
+   {
+    "id": "framing.1",
+    "category": "framing",
+    "item": "f8i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f8i2",
+      "path": "items/f8i2/at/pos",
+      "value": [
+       4.1,
+       0.4,
+       -0.8
+      ]
+     }
+    ],
+    "region": [
+     178,
+     71,
+     28,
+     49
+    ]
+   },
+   {
+    "id": "framing.2",
+    "category": "framing",
+    "item": "f9i3",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f9i3",
+      "path": "items/f9i3/at/pos",
+      "value": [
+       4.1,
+       0.3,
+       -0.8
+      ]
+     }
+    ],
+    "region": [
+     233,
+     79,
+     42,
+     42
+    ]
+   },
+   {
+    "id": "framing.3",
+    "category": "framing",
+    "item": "f0i2",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f0i2",
+      "path": "items/f0i2/at/pos",
+      "value": [
+       3.4,
+       0.4,
+       0.6
+      ]
+     }
+    ],
+    "region": [
+     182,
+     103,
+     34,
+     61
+    ]
+   },
+   {
+    "id": "framing.4",
+    "category": "framing",
+    "item": "f1i1",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f1i1",
+      "path": "items/f1i1/at/pos",
+      "value": [
+       -3.4,
+       0.4,
+       0.6
+      ]
+     }
+    ],
+    "region": [
+     24,
+     103,
+     41,
+     61
+    ]
+   },
+   {
+    "id": "framing.5",
+    "category": "framing",
+    "item": "f2i0",
+    "ops": [
+     {
+      "op": "set",
+      "id": "f2i0",
+      "path": "items/f2i0/at/pos",
+      "value": [
+       4.1,
+       0.4,
+       -0.8
+      ]
+     }
+    ],
+    "region": [
+     178,
+     71,
+     28,
+     45
+    ]
+   }
+  ]
+ },
+ "runs": {
+  "names_every_plant": {
+   "key": {
+    "model": "stub:3227",
+    "version": "2026-12-09",
+    "prompt": "31f9488cd187ef18808092cef07238691298aa85970a0029b782c654330bee8f",
+    "views": [
+     "snapshot",
+     "id_view"
+    ],
+    "protocol": "all_items",
+    "kit": "fbab18dcffca087aa9d6e6be7833f60a3dd998960a6d35fc320685b682e3e3c8",
+    "sha256": "c1c26bee1d4f44f2d23b995c98c3db2d5f5cd2329b965d8e994f6a8411a4fb5a"
+   },
+   "not_read": [],
+   "table": {
+    "exposure_tone": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "color_cast": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "crushed_shadows": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "clipped_highlights": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "missing_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "extra_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "wrong_material": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "framing": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    }
+   },
+   "replies": 116
+  },
+  "misses_wrong_material": {
+   "key": {
+    "model": "stub:3227",
+    "version": "2026-12-09",
+    "prompt": "31f9488cd187ef18808092cef07238691298aa85970a0029b782c654330bee8f",
+    "views": [
+     "snapshot",
+     "id_view"
+    ],
+    "protocol": "all_items",
+    "kit": "fbab18dcffca087aa9d6e6be7833f60a3dd998960a6d35fc320685b682e3e3c8",
+    "sha256": "c1c26bee1d4f44f2d23b995c98c3db2d5f5cd2329b965d8e994f6a8411a4fb5a"
+   },
+   "not_read": [
+    "wrong_material"
+   ],
+   "table": {
+    "exposure_tone": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "color_cast": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "crushed_shadows": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "clipped_highlights": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "missing_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "extra_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "wrong_material": {
+     "hit": 0,
+     "false": 0,
+     "agree": 1,
+     "status": "not_read",
+     "failed": [
+      "hit"
+     ]
+    },
+    "framing": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    }
+   },
+   "replies": 116
+  },
+  "extra_on_two_clean": {
+   "key": {
+    "model": "stub:3227",
+    "version": "2026-12-09",
+    "prompt": "31f9488cd187ef18808092cef07238691298aa85970a0029b782c654330bee8f",
+    "views": [
+     "snapshot",
+     "id_view"
+    ],
+    "protocol": "all_items",
+    "kit": "fbab18dcffca087aa9d6e6be7833f60a3dd998960a6d35fc320685b682e3e3c8",
+    "sha256": "c1c26bee1d4f44f2d23b995c98c3db2d5f5cd2329b965d8e994f6a8411a4fb5a"
+   },
+   "not_read": [
+    "extra_item"
+   ],
+   "table": {
+    "exposure_tone": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "color_cast": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "crushed_shadows": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "clipped_highlights": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "missing_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "extra_item": {
+     "hit": 1,
+     "false": 0.2,
+     "agree": 1,
+     "status": "not_read",
+     "failed": [
+      "false"
+     ]
+    },
+    "wrong_material": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "framing": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    }
+   },
+   "replies": 116
+  },
+  "framing_by_order": {
+   "key": {
+    "model": "stub:3227",
+    "version": "2026-12-09",
+    "prompt": "31f9488cd187ef18808092cef07238691298aa85970a0029b782c654330bee8f",
+    "views": [
+     "snapshot",
+     "id_view"
+    ],
+    "protocol": "all_items",
+    "kit": "fbab18dcffca087aa9d6e6be7833f60a3dd998960a6d35fc320685b682e3e3c8",
+    "sha256": "c1c26bee1d4f44f2d23b995c98c3db2d5f5cd2329b965d8e994f6a8411a4fb5a"
+   },
+   "not_read": [
+    "framing"
+   ],
+   "table": {
+    "exposure_tone": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "color_cast": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "crushed_shadows": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "clipped_highlights": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "missing_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "extra_item": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "wrong_material": {
+     "hit": 1,
+     "false": 0,
+     "agree": 1,
+     "status": "read",
+     "failed": []
+    },
+    "framing": {
+     "hit": 0.5,
+     "false": 0,
+     "agree": 0.896551724137931,
+     "status": "not_read",
+     "failed": [
+      "hit",
+      "agree"
+     ]
+    }
+   },
+   "replies": 116
+  }
+ }
+}
