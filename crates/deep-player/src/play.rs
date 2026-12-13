@@ -601,7 +601,7 @@ impl Played {
     }
 
     /// A control's value at `t`: its last track entry at or before `t`, else its default.
-    fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
+    pub(crate) fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
         self.track
             .iter()
             .rfind(|e| e["control"] == id && e["t"].as_i64().is_some_and(|et| et <= t))

@@ -2,11 +2,11 @@
   "wasm_bindgen": "0.2.129",
   "set": "figure",
   "files": {
-    "player.js": "68ae7467494f367c72eb7519946e6bb11ae08de129d77ec416b02ca87759fbbd",
-    "player_bg.wasm": "d9b48e64da7b22c116d778bc99cf28ee3276bf1808818e024baf1ae08337240c"
+    "player.js": "b8a6cadaae7091950d5937a41ca468da74ac7792242e75781da8283d36cc42c6",
+    "player_bg.wasm": "6c5e3a71f51041690d60a899927581579b7d57d2c081dd76e3b514f0e7a85700"
   },
   "core_version": "0.0.0",
-  "set_digest": "57eb8bfe08f2651f4153840b6dd697482fd5940be5a0fc10a60d9675e2009f61",
+  "set_digest": "361fa39058e023c9e7d9be795d8eebcb231b220f8f681efc4744647411ff6dd1",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "modules": [
     "data",

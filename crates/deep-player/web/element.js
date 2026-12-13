@@ -226,6 +226,7 @@ class DeepPlayer extends HTMLElement {
   }
   #down = null;
   #pressed = null;
+  #target = null;
   #lock = null;
   #unadjusted = false;
   #sound = null;
@@ -254,14 +255,38 @@ class DeepPlayer extends HTMLElement {
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
       if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
+      this.#cancelTarget();
+      if (e.isTrusted && e.isPrimary && e.button === 0 && !look && !this.measure && this.#ready && !this.#stopped) {
+        const box = this.#frameBox();
+        const x = (e.clientX - box.left) / box.k;
+        const y = (e.clientY - box.top) / box.k;
+        if (x < 0 || y < 0 || x >= this.#canvas.width || y >= this.#canvas.height) return;
+        const press = this.#player.target_press?.();
+        if (press) this.#target = { press, x, y, id: e.pointerId };
+      }
     });
-    this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
-    this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
+    this.#canvas.addEventListener('pointermove', (e) => {
+      if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) {
+        this.#unfollow();
+        this.#cancelTarget();
+      }
+    });
+    this.#canvas.addEventListener('pointercancel', () => {
+      this.#cancelTarget();
+      this.#down = this.#pressed = null;
+    });
     this.#canvas.addEventListener('wheel', () => this.#unfollow(), { passive: true });
     this.#canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', (e) => {
       const down = this.#down;
-      this.#down = null;
+      const at = this.#pressed;
+      this.#down = this.#pressed = null;
+      if (this.#target && this.#target.id === e.pointerId && e.isTrusted && e.button === 0 && at &&
+          Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 3) {
+        const target = this.#target;
+        this.#target = null;
+        this.#pickTarget(target);
+      } else this.#cancelTarget();
       if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 3) this.#place(down);
     });
     this.#canvas.addEventListener('keydown', (e) => {
@@ -275,6 +300,7 @@ class DeepPlayer extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#cancelTarget();
     this.#hooks?.abort();
     this.#hooks = null;
     this.#halt();
@@ -370,6 +396,26 @@ class DeepPlayer extends HTMLElement {
     const k = Math.min(r.width / this.#canvas.width, r.height / this.#canvas.height);
     const [w, h] = [this.#canvas.width * k, this.#canvas.height * k];
     return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, k };
+  }
+
+  #cancelTarget() {
+    this.#target?.press.free();
+    this.#target = null;
+  }
+
+  async #pickTarget({ press, x, y }) {
+    try {
+      while (this.isConnected && !this.#stopped && !this.measure) {
+        const picked = this.#player.target_click(press, x, y);
+        if (picked === 1) this.#draw();
+        if (picked !== 0) return;
+        await new Promise((next) => setTimeout(next, 4));
+      }
+    } catch (e) {
+      this.#notice(String(e?.message ?? e));
+    } finally {
+      press.free();
+    }
   }
 
   /** A click at client point `at` with the tool on: a point where its ray meets what the frame shows there. */

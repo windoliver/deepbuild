@@ -15,6 +15,17 @@ fn fail(what: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&what.to_string())
 }
 
+#[cfg(feature = "full")]
+#[wasm_bindgen]
+pub struct TargetPress {
+    t: i64,
+    scene: Box<deep_canvas_scene3d::scene::Scene>,
+    targets: Vec<deep_canvas::scope::PickTarget>,
+    size: [u32; 2],
+    picks: std::collections::BTreeMap<u32, String>,
+    read: crate::gpu::IdsRead,
+}
+
 /// A bundled face's bytes, `file` its name among the bundled faces: given before the player seals,
 /// since the text module's kit sets text in them.
 #[wasm_bindgen]
@@ -61,6 +72,8 @@ pub struct Player {
     measure: deep_canvas_scene3d::measure::Tool,
     #[cfg(feature = "full")]
     measured: Option<Box<deep_canvas_scene3d::scene::Scene>>,
+    #[cfg(feature = "full")]
+    selectable: Option<Box<deep_canvas_scene3d::scene::Scene>>,
     /// #1217: the frame a click landed on, kept while its object-ID target is read back.
     #[cfg(feature = "full")]
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
@@ -105,6 +118,8 @@ impl Player {
             measure: Default::default(),
             #[cfg(feature = "full")]
             measured: None,
+            #[cfg(feature = "full")]
+            selectable: None,
             #[cfg(feature = "full")]
             clicked: None,
             #[cfg(feature = "full")]
@@ -317,12 +332,28 @@ impl Player {
         let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
         #[cfg(not(feature = "full"))]
         let viewed = None;
+        #[cfg(feature = "full")]
+        {
+            self.selectable = None;
+        }
         match draw.frame(p, size, &self.maps, viewed.as_ref()) {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
                 let drew = gpu.show3d(&scene, &look, &light, &over, size);
-                self.measured = self.measure.on.then_some(scene);
+                if self.measure.on {
+                    self.measured = Some(scene);
+                } else if drew
+                    && p.document()["controls"]
+                        .as_object()
+                        .is_some_and(|controls| {
+                            controls
+                                .values()
+                                .any(|c| c["targets"].is_object() && c["class"] == "document")
+                        })
+                {
+                    self.selectable = Some(scene);
+                }
                 self.disclosing = drew.then(|| gpu.disclosing(&p.shown())).flatten();
                 if drew && self.disclosing.is_none() {
                     self.line = None;
@@ -612,6 +643,81 @@ impl Player {
 #[cfg(feature = "full")]
 #[wasm_bindgen]
 impl Player {
+    pub fn target_press(&self) -> Option<TargetPress> {
+        let scene = self.selectable.as_ref()?;
+        let p = self.played.as_ref()?;
+        let doc = p.shown();
+        let mut targets = deep_canvas::scope::pick_targets(&doc, &[]);
+        targets.retain(|target| {
+            let spec = &doc["controls"][&target.control];
+            spec["class"] == "document"
+                && spec["enabled"] != false
+                && matches!(
+                    spec["kind"].as_str(),
+                    Some("toggle" | "press" | "choice" | "stages")
+                )
+        });
+        if targets.is_empty() || self.measure.on {
+            return None;
+        }
+        let gpu = self.gpu.as_ref()?;
+        let (size, picks) = gpu.picks()?;
+        Some(TargetPress {
+            t: p.t(),
+            scene: scene.clone(),
+            targets,
+            size,
+            picks,
+            read: gpu.read_ids()?,
+        })
+    }
+
+    pub fn target_click(&mut self, press: &TargetPress, x: f64, y: f64) -> Result<u8, JsValue> {
+        use deep_canvas_scene3d::{measure, pointer};
+        let Some(ids) = press.read.take() else {
+            return Ok(0);
+        };
+        let target = pointer::Ids {
+            size: press.size,
+            ids: &ids,
+            picks: &press.picks,
+        };
+        let find = |id: &str| {
+            press
+                .targets
+                .iter()
+                .find(|t| id.split('#').next() == Some(t.item.as_str()))
+        };
+        let Some(pick) = pointer::topmost(
+            &press.scene,
+            &target,
+            [x, y],
+            measure::MARGIN,
+            &|id| find(id).is_some(),
+            None,
+        )
+        .as_deref()
+        .and_then(find) else {
+            return Ok(2);
+        };
+        let files = &self.files;
+        let p = self.played.as_mut().ok_or_else(|| fail("missing piece"))?;
+        let spec = &p.document()["controls"][&pick.control];
+        let value = match spec["kind"].as_str() {
+            Some("toggle") => {
+                let held = p.control_at(&pick.control, spec, press.t);
+                json!(!(held == true || held.as_f64() == Some(1.0)))
+            }
+            Some("press") => json!(1),
+            _ => json!(pick.option),
+        };
+        let entry =
+            json!({"t":press.t,"control":pick.control,"value":value,"writer":"you","player":1});
+        p.written(self.sealed, vec![entry], &|sha| files.get(sha).cloned())
+            .map_err(fail)?;
+        Ok(1)
+    }
+
     /// Whether the tool is on.
     pub fn measure_on(&self) -> bool {
         self.measure.on
