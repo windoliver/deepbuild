@@ -238,7 +238,8 @@ pub(super) fn check_assemblies(doc: &Value, issues: &mut Vec<Issue>) {
         };
         for field in fields.keys() {
             match field.as_str() {
-                "parent" | "at" | "motion" | "value" | "apart" | "order" | "shown_at" => {}
+                "parent" | "at" | "motion" | "value" | "apart" | "order" | "shown_at"
+                | "certainty" => {}
                 "repeat" => bad(
                     "out_of_range",
                     field,

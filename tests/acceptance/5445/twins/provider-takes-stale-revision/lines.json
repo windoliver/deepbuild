@@ -1,0 +1,10 @@
+{
+  "packages/paseo/server/needs-you.ts": [
+    {
+      "find": [
+        "    if (item.revision !== input.revision) return { taken: false, reason: `${input.thread_key} shows revision ${item.revision} now, not ${input.revision}` };"
+      ],
+      "wrong": []
+    }
+  ]
+}

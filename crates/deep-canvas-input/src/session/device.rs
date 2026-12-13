@@ -105,7 +105,14 @@ impl Session {
             .collect();
         for id in &readers {
             self.serial += 1;
-            let serial = (!self.planted.device_hardware_no_serial).then_some(self.serial);
+            let serial = match class.takes_serial() {
+                true => {
+                    !(self.planted.device_hardware_no_serial
+                        || (self.planted.device_pen_no_serial && class.name == "pen@1"))
+                }
+                false => self.planted.device_camera_serial,
+            };
+            let serial = serial.then_some(self.serial);
             self.write_device(
                 id,
                 t,

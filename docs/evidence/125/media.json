@@ -1,0 +1,32 @@
+[
+  {
+    "name": "generated-character.png",
+    "bytes": 54277,
+    "sha256": "ba3c88b5c42ac3dda19583b70d0c28e0121866a94882f81c177c76ac5d8430dc",
+    "commit": "36db7c97fb36c65ef64b549cc8ea8d6316533a94"
+  },
+  {
+    "name": "lit-sphere-flat.png",
+    "bytes": 65870,
+    "sha256": "a6aaea1ab48a0daba81736e88995ab876b6eab8fd404977fb06ad0f0553a3a25",
+    "commit": "36db7c97fb36c65ef64b549cc8ea8d6316533a94"
+  },
+  {
+    "name": "lit-sphere-painted-light.png",
+    "bytes": 80593,
+    "sha256": "cfafaf3186c55920931ec76e34baf3c9a70cae27795fa964a489e37377c27906",
+    "commit": "36db7c97fb36c65ef64b549cc8ea8d6316533a94"
+  },
+  {
+    "name": "lit-sphere-painted-noise.png",
+    "bytes": 143759,
+    "sha256": "c6107979642b6b0d2f88501c8ecb976524fe0dc590f90ce38ac94e574f19488c",
+    "commit": "36db7c97fb36c65ef64b549cc8ea8d6316533a94"
+  },
+  {
+    "name": "lit-sphere-red-cap-white-gills.png",
+    "bytes": 89347,
+    "sha256": "94851e17555369c133590afe5fa2b9a26214c372fc5f46f406aad791a87aad1f",
+    "commit": "36db7c97fb36c65ef64b549cc8ea8d6316533a94"
+  }
+]

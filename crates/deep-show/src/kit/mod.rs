@@ -96,6 +96,11 @@ pub fn interface_parts() -> Vec<String> {
 /// The backends a case can run on: Vello CPU, wgpu's noop backend and the GPU.
 pub const BACKENDS: [&str; 3] = ["vello_cpu", "noop", "gpu"];
 
+pub fn backend(c: &Map<String, Value>) -> Option<String> {
+    let b = c.get("backend")?.as_str()?;
+    BACKENDS.contains(&b).then(|| b.to_string())
+}
+
 /// The issue's sizes.
 pub const SEQUENCES: u32 = 10_000;
 pub const PARAM_SETS: u32 = 1_000;

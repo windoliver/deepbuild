@@ -7,11 +7,12 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
+mod budget_notices;
 mod history;
 mod pixels;
 mod views;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::contributed::Fills;
@@ -97,6 +98,7 @@ pub(crate) fn play(
         _ => crate::paint::Paint::open(&args.doc, &args.paint, app.planted)?,
     };
     let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
+    let mut op_feed = crate::op_arrays::Feed::of(&args.doc, &logic)?;
     if let Some(p) = &paint {
         p.release(&mut args.doc);
     }
@@ -150,7 +152,8 @@ pub(crate) fn play(
     let opening = std::time::Instant::now();
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
-    let samples = (upscales && !args.export).then_some(1);
+    let resamples = args.trail && app.planted == Some(Planted::TrailReadbackResamples);
+    let samples = ((upscales && !args.export) || resamples).then_some(1);
     let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
@@ -311,12 +314,8 @@ pub(crate) fn play(
     let mut device_losses = 0u64;
     let mut look_key: Key = None;
     let result = (|| -> Result<(), Refusal> {
-        // The lights the policy last left out: a change is reported once, by ID (#421).
-        let mut left_out: Vec<String> = Vec::new();
-        let mut dropped: Vec<String> = Vec::new();
+        let mut budgets = budget_notices::BudgetNotices::default();
         let mut touched = crate::touches::Started::default();
-        // The clusters last reported past their cap (#1634).
-        let mut clusters_over: Vec<deep_scene3d_render::fill::Over> = Vec::new();
         // #1640's wrong programs for mesh-edge lines, by their planted names.
         let edge_plant = match app.planted {
             Some(Planted::CreaseBelowAngle) => Some("crease_below_angle"),
@@ -444,18 +443,12 @@ pub(crate) fn play(
             // Your hand's orbit, view input in session state (#173).
             azimuth = history::hand(&args.history, n, args.from, azimuth);
             view3d_args::turn(&composed, &mut scene, t, azimuth)?;
-            let values = if args.evaluate.is_empty() {
-                None
-            } else {
-                let at = (&read as deep_canvas_scene3d::scene::Assets<'_>, app.planted);
-                Some(crate::fed::values(
-                    (&composed, logic.columns()),
-                    &scene,
-                    t,
-                    &args.evaluate,
-                    at,
-                )?)
-            };
+            let at = (&read as deep_canvas_scene3d::scene::Assets<'_>, app.planted);
+            let values = (!args.evaluate.is_empty())
+                .then(|| {
+                    crate::fed::values((&composed, logic.columns()), &scene, t, &args.evaluate, at)
+                })
+                .transpose()?;
             // #468: the call's world points through the camera this frame draws.
             let projected = (!args.project.is_empty()).then(|| {
                 let at = |p: &[f64; 3]| scene.camera.project(*p).map(|q| [q[0], q[1]]);
@@ -465,6 +458,7 @@ pub(crate) fn play(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
+            let fed_arrays = op_feed.put(&mut scene, t, reach != history::Reach::Next, app.planted);
             if let Some(p) = paint.as_mut() {
                 let wants = args.capture.wants(n);
                 let at = crate::paint::At {
@@ -580,7 +574,7 @@ pub(crate) fn play(
             let edge_rows = Edges::of(&scene, &composed, &mut kept_spans);
             // A stroke binding draws its outline around the object, exact (#386).
             if let Some(status) = status.as_ref().filter(|_| bound) {
-                status::strokes(&mut scene, status, &bindings, &args.states)?;
+                status::strokes(&mut scene, (status, args.drawn_in), &bindings, &args.states)?;
             }
             // #166: each mirror part's lookup, read back as the `reflection` target.
             scene.read_reflection = args.targets.contains("reflection");
@@ -761,7 +755,7 @@ pub(crate) fn play(
                     &scene,
                     &doc_look,
                     doc_look.role("ink").unwrap_or([0, 0, 0]),
-                    own.as_ref().unwrap_or(status),
+                    (own.as_ref().unwrap_or(status), args.drawn_in),
                     &bindings,
                     &args.states,
                     &mut text,
@@ -775,7 +769,7 @@ pub(crate) fn play(
                     _ => Mode::Line,
                 };
                 let mut st = lock(stage);
-                st.guard = Some(status::guard_of(status, distance, mode));
+                st.guard = Some(status::guard_of(status, args.drawn_in, distance, mode));
                 st.layer = Some(layer);
                 if n == args.from {
                     report = Some((marks, legend));
@@ -818,7 +812,7 @@ pub(crate) fn play(
                 sc.set_cutaway(scene.cutaway.clone());
                 sc.plant_edges(edges.0, edges.1, (edges.2, labels.memo()));
                 if let Some(status) = status.as_ref().filter(|_| bound) {
-                    status::strokes(&mut sc, status, &bindings, &args.states)?;
+                    status::strokes(&mut sc, (status, args.drawn_in), &bindings, &args.states)?;
                 }
                 Ok(sc)
             };
@@ -1128,6 +1122,7 @@ pub(crate) fn play(
                 )?;
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
+            session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
                     // Each window frame is the evaluation at its own grid step, drawn as any
@@ -1178,6 +1173,8 @@ pub(crate) fn play(
                     shows && n == args.from,
                 )?,
             };
+            session3::trail(app, false);
+            let submitted = capture.then(|| session3::passes(app, drawn.slot));
             // The frame's wall time, from its start (before a seek's restore) until its pixels
             // are read back (#252).
             let wall_ms = frame_started.elapsed().as_secs_f64() * 1e3;
@@ -1302,7 +1299,7 @@ pub(crate) fn play(
                     sc.set_cutaway(scene.cutaway.clone());
                     sc.crop = crop;
                     if let Some(status) = status.as_ref().filter(|_| bound) {
-                        status::strokes(&mut sc, status, &bindings, &args.states)?;
+                        status::strokes(&mut sc, (status, args.drawn_in), &bindings, &args.states)?;
                     }
                     let mut settings = effects::settings(
                         &sc,
@@ -1336,7 +1333,7 @@ pub(crate) fn play(
                             &sc,
                             &doc_look,
                             doc_look.role("ink").unwrap_or([0, 0, 0]),
-                            &own,
+                            (&own, args.drawn_in),
                             &bindings,
                             &args.states,
                             &mut text,
@@ -1620,6 +1617,7 @@ pub(crate) fn play(
             }
             row.put("frame_seq", frame_seq.unwrap_or(n));
             row.put("pixel_hash", drawn.bytes.as_ref().map(|b| hex(b)));
+            crate::pass_trail::put(&mut row, submitted, drawn.trail.take(), app.planted);
             if capture {
                 view3d_reply::captured(
                     &mut row,
@@ -1647,21 +1645,9 @@ pub(crate) fn play(
                 row.notice(Notice::FragmentsCapped(drawn.counts.fragments));
             }
             row.operator_notices(&drawn.counts, fn_rows.as_ref());
-            let c = &drawn.counts;
-            if c.lights_left_out != left_out || c.shadows_dropped != dropped {
-                left_out.clone_from(&c.lights_left_out);
-                dropped.clone_from(&c.shadows_dropped);
-                row.notice(Notice::LightsOverBudget(left_out.clone(), dropped.clone()));
-            }
-            if c.clusters_over != clusters_over {
-                clusters_over.clone_from(&c.clusters_over);
-                let dropped: BTreeSet<&String> =
-                    clusters_over.iter().flat_map(|o| &o.dropped).collect();
-                if !clusters_over.is_empty() {
-                    let clusters: Vec<[u32; 3]> = clusters_over.iter().map(|o| o.cluster).collect();
-                    let dropped = dropped.into_iter().cloned().collect();
-                    row.notice(Notice::ClusterOverBudget(clusters, dropped));
-                }
+            budgets.report_changes(&mut row, &drawn.counts);
+            if let Some(f) = fed_arrays {
+                f.report(&mut row, args.counts);
             }
             if args.counts {
                 row.counts(Counted {

@@ -1,0 +1,515 @@
+{
+  "format": "pacing.report@1",
+  "mode": "reference",
+  "claim": "INCONCLUSIVE",
+  "why": "no grant: no timed grant came within 10 minutes, so scroll-list's frame times count neither way; no grant: no timed grant came within 10 minutes, so open-session's frame times count neither way; no grant: no timed grant came within 10 minutes, so follow-live-turn's frame times count neither way; no grant: no timed grant came within 10 minutes, so follow-live-turn-busy's frame times count neither way; no grant: no timed grant came within 10 minutes, so needs-you's frame times count neither way; no grant: no timed grant came within 10 minutes, so session's frame times count neither way; no grant: no timed grant came within 10 minutes, so project's frame times count neither way",
+  "machine": {
+    "model": "Mac17,10",
+    "chip": "Apple M5 Max",
+    "memory_bytes": 68719476736,
+    "build": "26B8119",
+    "power": "ac",
+    "low_power": false,
+    "thermal": "fair",
+    "reference": true,
+    "floor": false
+  },
+  "load": {
+    "idle_cores": 0,
+    "cores": 18,
+    "idle_floor": 1,
+    "load_1m": 40.92
+  },
+  "refresh_ms": 8.33,
+  "journeys": [
+    {
+      "name": "scroll-list",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so scroll-list's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 38,
+          "motion_s": 1.357,
+          "late_per_s": 28,
+          "longest_ms": 30.9,
+          "frames": 108,
+          "idle_cores": 4.69,
+          "first_settled_ms": 1454.25,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 36,
+          "motion_s": 1.362,
+          "late_per_s": 26.43,
+          "longest_ms": 31.2,
+          "frames": 112,
+          "idle_cores": 10.55,
+          "first_settled_ms": 1461.89,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 36,
+          "motion_s": 1.351,
+          "late_per_s": 26.65,
+          "longest_ms": 31.91,
+          "frames": 109,
+          "idle_cores": 10.47,
+          "first_settled_ms": 1446.36,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 34,
+          "motion_s": 1.357,
+          "late_per_s": 25.06,
+          "longest_ms": 31.11,
+          "frames": 112,
+          "idle_cores": 9.79,
+          "first_settled_ms": 1456.5,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 36,
+          "motion_s": 1.37,
+          "late_per_s": 26.28,
+          "longest_ms": 32.53,
+          "frames": 112,
+          "idle_cores": 9.64,
+          "first_settled_ms": 1456.87,
+          "peak_gpu_bytes": 54607872
+        }
+      ],
+      "late_per_s": 28,
+      "longest_ms": 32.53,
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33,
+      "late_frames": 180
+    },
+    {
+      "name": "open-session",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so open-session's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 1,
+          "motion_s": 0.031,
+          "late_per_s": 32.26,
+          "longest_ms": 30.99,
+          "frames": 1,
+          "idle_cores": 9.61,
+          "first_settled_ms": 1459.77,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 1,
+          "motion_s": 0.029,
+          "late_per_s": 34.48,
+          "longest_ms": 28.81,
+          "frames": 1,
+          "idle_cores": 11.36,
+          "first_settled_ms": 1457.43,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 1,
+          "motion_s": 0.026,
+          "late_per_s": 38.46,
+          "longest_ms": 25.68,
+          "frames": 1,
+          "idle_cores": 11.58,
+          "first_settled_ms": 1429.39,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 1,
+          "motion_s": 0.03,
+          "late_per_s": 33.33,
+          "longest_ms": 29.85,
+          "frames": 1,
+          "idle_cores": 11.17,
+          "first_settled_ms": 1444.25,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 1,
+          "motion_s": 0.022,
+          "late_per_s": 45.45,
+          "longest_ms": 22.43,
+          "frames": 1,
+          "idle_cores": 11.52,
+          "first_settled_ms": 1446.48,
+          "peak_gpu_bytes": 54607872
+        }
+      ],
+      "late_per_s": 45.45,
+      "longest_ms": 30.99,
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33,
+      "late_frames": 5
+    },
+    {
+      "name": "follow-live-turn",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so follow-live-turn's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 28,
+          "motion_s": 5.435,
+          "late_per_s": 5.15,
+          "longest_ms": 36.16,
+          "frames": 29,
+          "idle_cores": 4.22,
+          "first_settled_ms": 1464.13,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 27,
+          "motion_s": 5.068,
+          "late_per_s": 5.33,
+          "longest_ms": 37.75,
+          "frames": 27,
+          "idle_cores": 0.04,
+          "first_settled_ms": 2202.21,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 22,
+          "motion_s": 4.994,
+          "late_per_s": 4.41,
+          "longest_ms": 44.13,
+          "frames": 23,
+          "idle_cores": 0,
+          "first_settled_ms": 1489.51,
+          "peak_gpu_bytes": 54329344
+        },
+        {
+          "late": 23,
+          "motion_s": 5.12,
+          "late_per_s": 4.49,
+          "longest_ms": 44.52,
+          "frames": 24,
+          "idle_cores": 4.43,
+          "first_settled_ms": 1497.41,
+          "peak_gpu_bytes": 54525952
+        },
+        {
+          "late": 21,
+          "motion_s": 4.87,
+          "late_per_s": 4.31,
+          "longest_ms": 44.83,
+          "frames": 21,
+          "idle_cores": 8.75,
+          "first_settled_ms": 1460.75,
+          "peak_gpu_bytes": 54607872
+        }
+      ],
+      "late_per_s": 5.33,
+      "longest_ms": 44.83,
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33,
+      "late_frames": 121
+    },
+    {
+      "name": "follow-live-turn-busy",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so follow-live-turn-busy's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 22,
+          "motion_s": 5.127,
+          "late_per_s": 4.29,
+          "longest_ms": 43.77,
+          "frames": 22,
+          "idle_cores": 8.29,
+          "first_settled_ms": 1448.51,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 21,
+          "motion_s": 4.865,
+          "late_per_s": 4.32,
+          "longest_ms": 38.24,
+          "frames": 21,
+          "idle_cores": 7.49,
+          "first_settled_ms": 1468.18,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 21,
+          "motion_s": 4.859,
+          "late_per_s": 4.32,
+          "longest_ms": 39.44,
+          "frames": 21,
+          "idle_cores": 7.08,
+          "first_settled_ms": 1456.25,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 21,
+          "motion_s": 5.097,
+          "late_per_s": 4.12,
+          "longest_ms": 46.54,
+          "frames": 21,
+          "idle_cores": 6.2,
+          "first_settled_ms": 1459.21,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 22,
+          "motion_s": 5.136,
+          "late_per_s": 4.28,
+          "longest_ms": 41.37,
+          "frames": 22,
+          "idle_cores": 3.81,
+          "first_settled_ms": 1472.88,
+          "peak_gpu_bytes": 54607872
+        }
+      ],
+      "late_per_s": 4.32,
+      "longest_ms": 46.54,
+      "pipelines": [],
+      "work": [
+        {
+          "name": "readings recompute",
+          "priority": "background",
+          "started_ms": -1500.44,
+          "ended_ms": 5685.37
+        },
+        {
+          "name": "wiki read job",
+          "priority": "background",
+          "started_ms": -1500.44,
+          "ended_ms": 5685.37
+        },
+        {
+          "name": "playtest batch",
+          "priority": "background",
+          "started_ms": -1500.44,
+          "ended_ms": 5685.37
+        }
+      ],
+      "refresh_ms": 8.33,
+      "late_frames": 107
+    },
+    {
+      "name": "needs-you",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so needs-you's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 9,
+          "motion_s": 3.078,
+          "late_per_s": 2.92,
+          "longest_ms": 58.18,
+          "frames": 11,
+          "idle_cores": 0,
+          "first_settled_ms": 1490.82,
+          "peak_gpu_bytes": 54394880
+        },
+        {
+          "late": 5,
+          "motion_s": 1.371,
+          "late_per_s": 3.65,
+          "longest_ms": 28.87,
+          "frames": 7,
+          "idle_cores": 1.51,
+          "first_settled_ms": 1566.79,
+          "peak_gpu_bytes": 54542336
+        },
+        {
+          "late": 3,
+          "motion_s": 0.308,
+          "late_per_s": 9.74,
+          "longest_ms": 25.96,
+          "frames": 4,
+          "idle_cores": 0,
+          "first_settled_ms": 1514.16,
+          "peak_gpu_bytes": 54394880
+        },
+        {
+          "late": 5,
+          "motion_s": 1.47,
+          "late_per_s": 3.4,
+          "longest_ms": 28.06,
+          "frames": 7,
+          "idle_cores": 0,
+          "first_settled_ms": 1525.1,
+          "peak_gpu_bytes": 54411264
+        },
+        {
+          "late": 5,
+          "motion_s": 1.53,
+          "late_per_s": 3.27,
+          "longest_ms": 28.07,
+          "frames": 7,
+          "idle_cores": 4.25,
+          "first_settled_ms": 1548.52,
+          "peak_gpu_bytes": 54411264
+        }
+      ],
+      "late_per_s": 9.74,
+      "longest_ms": 58.18,
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33,
+      "late_frames": 27
+    },
+    {
+      "name": "session",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so session's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 3,
+          "motion_s": 0.078,
+          "late_per_s": 38.46,
+          "longest_ms": 29.54,
+          "frames": 4,
+          "idle_cores": 9.92,
+          "first_settled_ms": 1448.45,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 3,
+          "motion_s": 0.149,
+          "late_per_s": 20.13,
+          "longest_ms": 29.64,
+          "frames": 4,
+          "idle_cores": 10.79,
+          "first_settled_ms": 1461.65,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 3,
+          "motion_s": 0.072,
+          "late_per_s": 41.67,
+          "longest_ms": 24.03,
+          "frames": 4,
+          "idle_cores": 11.19,
+          "first_settled_ms": 1451.72,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 2,
+          "motion_s": 0.041,
+          "late_per_s": 48.78,
+          "longest_ms": 23.92,
+          "frames": 2,
+          "idle_cores": 11.15,
+          "first_settled_ms": 1470.17,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 4,
+          "motion_s": 1.015,
+          "late_per_s": 3.94,
+          "longest_ms": 29.04,
+          "frames": 5,
+          "idle_cores": 10.85,
+          "first_settled_ms": 1475.02,
+          "peak_gpu_bytes": 54607872
+        }
+      ],
+      "late_per_s": 48.78,
+      "longest_ms": 29.64,
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33,
+      "late_frames": 15
+    },
+    {
+      "name": "project",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so project's frame times count neither way",
+      "budget": {
+        "late_per_s": 1000,
+        "longest_ms": 100000
+      },
+      "runs": [
+        {
+          "late": 3,
+          "motion_s": 0.067,
+          "late_per_s": 44.78,
+          "longest_ms": 23.85,
+          "frames": 4,
+          "idle_cores": 10.54,
+          "first_settled_ms": 1487.39,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 3,
+          "motion_s": 0.071,
+          "late_per_s": 42.25,
+          "longest_ms": 23.94,
+          "frames": 4,
+          "idle_cores": 9.06,
+          "first_settled_ms": 1491.35,
+          "peak_gpu_bytes": 54525952
+        },
+        {
+          "late": 2,
+          "motion_s": 0.065,
+          "late_per_s": 30.77,
+          "longest_ms": 26.17,
+          "frames": 4,
+          "idle_cores": 9.26,
+          "first_settled_ms": 1515.52,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 3,
+          "motion_s": 0.076,
+          "late_per_s": 39.47,
+          "longest_ms": 28.6,
+          "frames": 4,
+          "idle_cores": 6.51,
+          "first_settled_ms": 1468.58,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 3,
+          "motion_s": 0.081,
+          "late_per_s": 37.04,
+          "longest_ms": 30.14,
+          "frames": 4,
+          "idle_cores": 0.7,
+          "first_settled_ms": 1508.41,
+          "peak_gpu_bytes": 45285376
+        }
+      ],
+      "late_per_s": 44.78,
+      "longest_ms": 30.14,
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33,
+      "late_frames": 14
+    }
+  ],
+  "asks": []
+}

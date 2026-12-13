@@ -799,6 +799,17 @@ pub fn scene_at(
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
 ) -> Result<Scene, Unfit> {
+    scene_reading(doc, t, palette, sealed, planted, None)
+}
+
+pub fn scene_reading(
+    doc: &Value,
+    t: i64,
+    palette: &Palette,
+    sealed: &deep_canvas::registry::Sealed,
+    planted: Option<&str>,
+    assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
+) -> Result<Scene, Unfit> {
     let mut doc = doc.clone();
     if doc.get("size").is_none() {
         doc["size"] = json!([640, 360]);
@@ -816,7 +827,7 @@ pub fn scene_at(
     }
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_any(&doc, t, &look, &mut Labels::new(), None, fills).map_err(|r| Unfit {
+    evaluate_any(&doc, t, &look, &mut Labels::new(), assets, fills).map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })

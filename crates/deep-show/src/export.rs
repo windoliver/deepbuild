@@ -29,6 +29,7 @@ mod program;
 mod qualify;
 mod reuse;
 mod share;
+pub(crate) mod sheet;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -97,6 +98,8 @@ pub enum Guard {
     PptxReceiptFewer,
     /// #169: the page keys each state by its picture and its controls alone.
     PageKeysByPicture,
+    SheetCropsEachFrame,
+    SheetDropsBeats,
     /// #169: the page draws its targets only as boxes on each still.
     PageTargetsOnImage,
     /// #468: the glTF export drops a camera's lens shift without a warning.
@@ -192,6 +195,7 @@ pub enum Guard {
     ExrDepthHalf,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
+    Gltf(&'static str),
 }
 
 /// #518: the encode job that reads every frame before it codes the first: the export hands a
@@ -260,6 +264,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "export_without_disk_gate" => Planted::Export(G::NoDiskGate),
         "export_stores_raw_frames" => Planted::Export(G::StoresRawFrames),
         "fidelity_keeps_frames" => Planted::Export(G::FidelityKeepsFrames),
+        "sheet_crops_each_frame" => Planted::Export(G::SheetCropsEachFrame),
+        "sheet_drops_beats" => Planted::Export(G::SheetDropsBeats),
         "blank_counts_dark_only" => Planted::Export(G::BlankDarkOnly),
         "wrap_compares_second_frame" => Planted::Export(G::WrapAgainstSecond),
         "pdf_writer_skips_stage_4" => Planted::Export(G::PdfSkipsStage4),
@@ -322,7 +328,10 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
         "exr_writes_tone_mapped" => Planted::Export(G::ExrWritesToneMapped),
         "exr_depth_half" => Planted::Export(G::ExrDepthHalf),
-        other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
+        other => Planted::Export(match gltf::PLANTS.iter().find(|p| **p == other) {
+            Some(p) => G::Gltf(p),
+            None => G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?),
+        }),
     })
 }
 
@@ -593,6 +602,8 @@ pub struct Job {
     pub pins: Vec<String>,
     /// #1250: `gif: {scale}` (or `video.gif`), an indexed look's GIF's options.
     pub gif: Value,
+    pub sheet: Value,
+    pub gltf: Value,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
     pub share: Value,
@@ -642,6 +653,8 @@ impl Default for Job {
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
+            sheet: Value::Null,
+            gltf: Value::Null,
             web: Value::Null,
             share: Value::Null,
             draft: false,
@@ -853,6 +866,12 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("gif")))
             .cloned()
             .unwrap_or(Value::Null),
+        sheet: c
+            .get("sheet")
+            .or_else(|| video.and_then(|v| v.get("sheet")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        gltf: c.get("gltf").cloned().unwrap_or(Value::Null),
         web: c
             .get("web")
             .or_else(|| video.and_then(|v| v.get("web")))

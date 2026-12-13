@@ -264,18 +264,33 @@ fn a_frame_after_the_first_makes_no_buffer_and_no_bind_group_for_puffs_a_mirror_
 /// frame, or the geometry's own, binds as it did then.
 #[test]
 fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module() {
-    struct Hands(Option<wgpu::TextureView>);
+    struct Hands {
+        own: bool,
+        made: Option<wgpu::TextureView>,
+    }
     impl Post for Hands {
         fn shadows(&self) -> bool {
             false
         }
         fn jobs(
             &mut self,
-            _: &Device,
+            device: &Device,
             frame: &PostFrame<'_>,
         ) -> (Vec<(String, Job)>, Option<wgpu::TextureView>) {
-            let view = self.0.clone().unwrap_or_else(|| frame.linear.clone());
-            (Vec::new(), Some(view))
+            if !self.own {
+                return (Vec::new(), Some(frame.linear.clone()));
+            }
+            let view = self.made.get_or_insert_with(|| {
+                texture2d(
+                    &device.device,
+                    "test post",
+                    [128, 96],
+                    LINEAR,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                )
+                .counted_view(&Default::default())
+            });
+            (Vec::new(), Some(view.clone()))
         }
     }
     let (cam, channels) = orbiting_camera();
@@ -289,18 +304,21 @@ fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module()
         ],
         channels,
     );
-    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
-    let own = texture2d(
-        &gpu.device().device,
-        "test post",
-        [128, 96],
-        LINEAR,
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-    )
-    .counted_view(&Default::default());
     for (what, mut post) in [
-        ("its own target", Hands(Some(own))),
-        ("the geometry's", Hands(None)),
+        (
+            "its own target",
+            Hands {
+                own: true,
+                made: None,
+            },
+        ),
+        (
+            "the geometry's",
+            Hands {
+                own: false,
+                made: None,
+            },
+        ),
     ] {
         for (n, made) in played(&doc, Some(&mut post), |_, _| {}).iter().enumerate() {
             assert_eq!(

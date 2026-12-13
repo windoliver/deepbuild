@@ -2674,10 +2674,6 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "fontdb"
-version = "0.23.0"
-
-[[patch.unused]]
 name = "mikktspace"
 version = "0.3.0"
 

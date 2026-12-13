@@ -19,6 +19,6 @@ export async function checkForUpdate({ fetchManifest, current, statePath, now }:
   } catch {
     let last = 'never';
     try { last = (JSON.parse(readFileSync(statePath, 'utf8')) as { lastCheck: string }).lastCheck; } catch { /* no earlier check */ }
-    return { status: 'could-not-check', line: `Couldn't check for updates; the last check was ${last === 'never' ? 'never' : `at ${last}`}.` };
+    return { status: 'could-not-check', line: `Couldn't check for updates; ${last === 'never' ? 'a check has never succeeded here' : `the last check was at ${last}`}.` };
   }
 }

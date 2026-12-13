@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, RecordError, testStorage, type Connection, type Event, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks, type Delivery } from '../src/index.js';
+import { id } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 20, 12, 0, 0);
@@ -19,16 +20,6 @@ const who = { actor: 'you', scope: 'you' };
 const hook = (session: string): Connection => ({ writer: 'hook', ...who, session });
 const agent = (session: string): Connection => ({ writer: `mcp:${session}`, ...who, session });
 const card: Connection = { writer: 'app', ...who };
-
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const id = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
 
 const taste = (subject: string, over: Obj = {}): Obj => ({
   kind: 'taste', may_answer: 'verified_channel', question: `Which ${subject}?`,

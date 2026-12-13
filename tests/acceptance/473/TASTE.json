@@ -1,0 +1,18 @@
+{
+  "issue": 473,
+  "criterion": "#473.1e7080f5",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Claude Opus 5.5), on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated, and the owner overrules by reopening); not the owner's own call",
+  "when": "2026-12-11T22:37:46Z",
+  "screenshots": {
+    "two-squares.png": "4e048ed7683ea59e1509f0200028deda1ae8262ec9062f48d914077ed29dbf08",
+    "arc-chords.png": "366f593788ace23158a77cb011e1f604ba7df038f813b76c52b51fd09878f72d"
+  },
+  "note": "Checked each against the issue. two-squares.png: the two-square fixture seen three-quarter from above, its 8 extrude moves drawn as two closed 20 mm outlines, one 0.2 mm above the other along +Y, their corners meeting; no rapid is drawn (the first move, the lift to 0.4 mm and the 0.5 in rapid along x), as the fragment draws extrude moves only. arc-chords.png: the quarter arc G2 from (10, 0) to (0, -10) mm, the clockwise quarter rather than the 270-degree way round; its 90 one-degree chords read as one smooth curve at this size. Both draw in the look's ink role at the line's default width of 1 px, thin but clear on the light gray sky.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}

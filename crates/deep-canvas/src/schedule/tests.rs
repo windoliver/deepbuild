@@ -419,12 +419,12 @@ fn is_a_parent(doc: &Value, id: &str, _: &Value) -> bool {
     parents(doc).contains(id)
 }
 
-fn parents(doc: &Value) -> std::collections::HashSet<String> {
+fn parents(doc: &Value) -> std::collections::BTreeSet<String> {
     PARENTS_FOUND.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     parent_ids(doc)
 }
 
-fn parent_ids(doc: &Value) -> std::collections::HashSet<String> {
+fn parent_ids(doc: &Value) -> std::collections::BTreeSet<String> {
     doc["items"]
         .as_object()
         .into_iter()
@@ -481,7 +481,7 @@ thread_local! {
     static PARENTS_COSTED: Cell<usize> = const { Cell::new(0) };
 }
 
-fn parents_costed(doc: &Value) -> std::collections::HashSet<String> {
+fn parents_costed(doc: &Value) -> std::collections::BTreeSet<String> {
     PARENTS_COSTED.with(|n| n.set(n.get() + 1));
     parent_ids(doc)
 }

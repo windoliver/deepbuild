@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-gpu and times a sea against the same plate with four waves at 1080p, the difference of the sides' median GPU time a frame over five runs after a warm-up, judged by judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budget.test.ts"] }

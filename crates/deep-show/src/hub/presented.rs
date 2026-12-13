@@ -16,10 +16,65 @@ struct KeptPicture {
     named: Option<Look>,
     size: [u16; 2],
     bound: Vec<BoundObject>,
+    slots: Option<Value>,
     picture: String,
 }
 
 type BoundObject = (String, Option<String>, Option<f64>, Option<i64>);
+
+#[derive(Default)]
+pub(crate) struct AnsweredLayers {
+    answers: u64,
+    panels: BTreeMap<String, (u64, Vec<Value>)>,
+}
+
+fn layer_key(layer: &Value) -> (Option<&str>, Option<&str>) {
+    (layer["doc"].as_str(), layer["layer"].as_str())
+}
+
+impl AnsweredLayers {
+    pub(crate) fn only_changed(&mut self, mut presented: Value) -> Value {
+        let Some(panel) = presented["panel"].as_str().map(str::to_owned) else {
+            return presented;
+        };
+        let Some(Value::Array(layers)) = presented.get_mut("layers").map(Value::take) else {
+            return presented;
+        };
+        self.answers += 1;
+        presented["layers_at"] = json!(self.answers);
+        let Some((since, before)) = self.panels.get(&panel) else {
+            presented["layers"] = Value::Array(layers.clone());
+            self.panels.insert(panel, (self.answers, layers));
+            return presented;
+        };
+        let doc = &presented["doc"];
+        let places: BTreeMap<_, usize> = (before.iter().enumerate())
+            .map(|(at, layer)| (layer_key(layer), at))
+            .collect();
+        let mut kept: Vec<[usize; 3]> = Vec::new();
+        let mut changed = Vec::new();
+        for (to, layer) in layers.iter().enumerate() {
+            let from = (places.get(&layer_key(layer)).copied())
+                .filter(|&from| layer["doc"] != *doc && before[from] == *layer);
+            match (from, kept.last_mut()) {
+                (Some(from), Some(run)) if run[0] + run[2] == from && run[1] + run[2] == to => {
+                    run[2] += 1
+                }
+                (Some(from), _) => kept.push([from, to, 1]),
+                (None, _) => {
+                    let mut layer = layer.clone();
+                    layer["index"] = json!(to);
+                    changed.push(layer);
+                }
+            }
+        }
+        presented["layers_since"] = json!(since);
+        presented["layers"] = Value::Array(changed);
+        presented["layers_kept"] = json!(kept);
+        self.panels.insert(panel, (self.answers, layers));
+        presented
+    }
+}
 
 fn bound_objects(doc: &Value, record: &Record) -> Vec<BoundObject> {
     let bindings = ["bound_values", "status_bindings"].map(|k| doc[k].as_object());
@@ -48,6 +103,21 @@ pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
         items.retain(|_, i| i["layer"].as_str() == Some(layer));
     }
     Cow::Owned(own)
+}
+
+fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, Value> {
+    let Some(slots) = slots.and_then(Value::as_object) else {
+        return Cow::Borrowed(doc);
+    };
+    let mut doc = doc.clone();
+    for (id, slot) in slots {
+        let item =
+            (doc.get_mut("items").and_then(|i| i.get_mut(id))).filter(|i| i["kind"] == "image@1");
+        if let Some(params) = item.and_then(|i| i.get_mut("params")) {
+            params["asset"] = slot["sha256"].clone();
+        }
+    }
+    Cow::Owned(doc)
 }
 
 fn log_rasterized(doc: Option<&str>, rev: Option<u64>, layer: &str, scale: f64) {
@@ -144,6 +214,7 @@ impl Hub<'_> {
                     };
                     let bound = bound_objects(d, &record);
                     let revision = current?;
+                    let slots = self.live_slots(b.doc.as_deref()?, revision.rev);
                     let key = (b.doc.clone()?, b.layer.clone());
                     let unchanged = |k: &&KeptPicture| {
                         !k.hash.is_empty()
@@ -151,21 +222,16 @@ impl Hub<'_> {
                             && k.hash == revision.hash
                             && k.size == size
                             && k.bound == bound
+                            && k.slots.as_ref() == slots
                             && k.named.as_ref() == named
                     };
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
                     }
                     let mut renderer = Renderer::new();
+                    let d = with_slots(d, slots);
                     let prepared = renderer
-                        .prepare(
-                            d.as_object()?,
-                            0,
-                            &look.light,
-                            look.status.as_ref(),
-                            &record,
-                            &self.scenario.evidence,
-                        )
+                        .prepare(d.as_object()?, 0, look, &record, &self.scenario.evidence)
                         .ok()?;
                     let png = snapshot::png(renderer.raster(&prepared, size, None), size);
                     log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
@@ -176,6 +242,7 @@ impl Hub<'_> {
                         named: named.cloned(),
                         size,
                         bound,
+                        slots: slots.cloned(),
                         picture: picture.clone(),
                     };
                     pictures.kept.insert(key, kept);

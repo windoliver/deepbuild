@@ -779,7 +779,7 @@ impl Passes {
                 multiview_mask: None,
                 cache: None,
             });
-        if let Some(error) = pollster::block_on(scope.pop()) {
+        if let Some(error) = futures::executor::block_on(scope.pop()) {
             eprintln!(
                 "deep-shell: the chrome operator {name}'s graph {label} didn't build: {error}"
             );

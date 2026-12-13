@@ -136,14 +136,23 @@ export class Notices {
 }
 
 /** What a send is for: the piece, and the run or action call it is made in. */
-interface SendFor { piece: string; hosts: string[]; schedule: string | null; run: string | null; call: string | null; until: number; ended: () => boolean; grantStillValid: (host: string) => Promise<string | null> }
+interface SendFor { piece: string; hosts: string[]; schedule: string | null; run: string | null; call: string | null; until: number; ended: () => boolean; grantStillValid: (host: string) => Promise<string | null>; ungranted: (host: string, key: string) => Promise<void> }
 interface Made { key: string; piece: string; phase: 'asked' | 'claimed' | 'answered' | 'refused'; kind: string; to: string[]; plan: string; schedule: string | null; run: string | null; call: string | null; rule: string | null; ask: string | null; status?: number }
 
 const CORE: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 /** How long a send's request has to be answered. */
 const SEND_MS = 30_000;
 const POLL_MS = 100;
+const SEND_HOST_QUOTA = { calls: 60, per_ms: 60_000 };
+const GRANT_ASK_MS = 86_400_000;
 const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+const hostName = (host: string): boolean => {
+  try {
+    return new URL(`https://${host}`).host === host;
+  } catch {
+    return false;
+  }
+};
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x.length > 0);
 
 export class Sends {
@@ -155,6 +164,7 @@ export class Sends {
   constructor(private readonly o: {
     record: RecordStore; now: () => number; http: HttpClient; asks: Asks | undefined;
     rules: () => Record<string, SendRule>; saveRules: (rules: Record<string, SendRule>) => void;
+    installed: () => Readonly<Record<string, Entry>>; saveInstalled: () => void; plant?: 'grants-host-unasked';
   }) {}
 
   async setSendRule(connection: Connection, rule: SendRule, entries: Readonly<Record<string, Entry>>): Promise<string> {
@@ -171,6 +181,7 @@ export class Sends {
       piece: id, hosts: (ext.entry.grant.hosts ?? []).map((h) => h.host), schedule: run?.decl.name ?? null, run: run?.run ?? null,
       call: run || scope === undefined ? null : ext.callOf.get(scope) ?? null,
       until: now + (run ? run.decl.deadline : CALL_MS), ended: () => (run ? run.ended : scope !== undefined && !ext.scopes.has(scope)), grantStillValid,
+      ungranted: (host, key) => this.ungranted(ext.entry, host, key),
     });
     run?.changes.push(`send:${sent.key}`);
     return sent;
@@ -218,8 +229,9 @@ export class Sends {
     if (typeof kind !== 'string' || !kind) throw Error('deep.send: a send names its kind, such as email');
     if (typeof key !== 'string' || !key || key.length > 512) throw Error('deep.send: a send has a key, its one cause, of at most 512 characters');
     if (!strings(to)) throw Error(`deep.send: ${key} names who it goes to`);
-    if (typeof host !== 'string' || !f.hosts.includes(host)) throw Error(`deep.send: ${key} goes through a host the grant doesn't name`);
+    if (typeof host !== 'string' || (!f.hosts.includes(host) && !hostName(host))) throw Error(`deep.send: ${key} goes through a host the grant doesn't name`);
     if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw Error(`deep.send: ${key} gives no path on its host`);
+    if (!f.hosts.includes(host)) await f.ungranted(host, key);
     const id = `${f.piece}\u0000${key}`;
     const before = this.locks.get(id) ?? Promise.resolve();
     const now = before.catch(() => undefined).then(() => this.sendNow({ kind, key, to, host, path, subject, body }, f));
@@ -246,7 +258,7 @@ export class Sends {
       this.waiting.add(id);
       try {
         await this.append({ ...base, phase: 'asked', rule: null, ask });
-        const answer = await this.answer(ask, f);
+        const answer = await this.answer(ask, f.ended);
         const stale = answer === 'yes' ? await f.grantStillValid(m.host) : null;
         if (answer !== 'yes' || stale !== null) {
           await this.append({ ...base, phase: 'refused', rule: null, ask });
@@ -291,16 +303,43 @@ export class Sends {
     }, input);
   }
   /** Waits for your answer: 'yes', or why not (you said no, the ask closed at its deadline, its run ended, the hub stopped). */
-  private async answer(ask: string, f: SendFor): Promise<string> {
+  private async answer(ask: string, ended: () => boolean): Promise<string> {
     for (;;) {
       const [row] = (await this.o.record.raw('SELECT status, decision FROM asks WHERE id = ?', [ask.slice(4)])) as { status: string; decision: string | null }[];
       if (row?.decision === 'allow') return 'yes';
       if (row?.decision === 'deny') return `you said no to ${ask}`;
       if (row && row.status !== 'open' && row.status !== 'later') return `${ask} closed with no yes`;
-      if (f.ended()) return 'its run ended before you answered';
+      if (ended()) return 'its run ended before you answered';
       if (this.closed) return 'the hub stopped before you answered';
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
+  }
+  private async ungranted(entry: Entry, host: string, key: string): Promise<void> {
+    const named = `${entry.id}@${entry.version}`;
+    const refused = `deep.send: ${key} wasn't sent: it goes through ${host}, which ${named}'s grant doesn't name`;
+    const about = sha256Hex(canonicalize({ grant: entry.id, digest: entry.digest, host }));
+    const [prior] = (await this.o.record.raw('SELECT id, status, decision FROM asks WHERE key = ? ORDER BY created DESC, id DESC LIMIT 1', [about])) as { id: string; status: string; decision: string | null }[];
+    if (prior?.decision === 'allow' || (!prior && this.o.plant === 'grants-host-unasked')) {
+      if (this.grant(entry, host)) return;
+      throw Error(`${refused}, and ${named} is no longer the copy installed`);
+    }
+    if (prior?.status === 'open' || prior?.status === 'later') throw Error(`${refused}; ask:${prior.id} waits for your answer`);
+    if (prior) throw Error(`${refused}, and ask:${prior.id} closed with ${prior.decision === 'deny' ? 'your no' : 'no yes'}, so it isn't asked again`);
+    if (!this.o.asks) throw Error(`${refused}, and this host has no asks core to ask you`);
+    const ask = await this.o.asks.raise(CORE, 'extension.grant', {
+      kind: 'authority', may_answer: 'trusted_path', question: `Let ${named} reach ${host}? Its send was refused because its grant doesn't name that host.`,
+      options: [{ id: 'approve', label: `Grant ${host}`, decision: 'allow' }, { id: 'decline', label: 'Don\'t', decision: 'deny' }],
+      recommended: null, deadline: this.o.now() + GRANT_ASK_MS, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key: about,
+      pinned_to: { kind: 'evidence', ref: about },
+    }, { steps: [{ does: `Add ${host} to ${named}'s grant, at most ${SEND_HOST_QUOTA.calls} calls a minute`, changes: [`${named}'s grant`], undo: null, public: false, cost: 0 }], diff: about });
+    void this.answer(ask, () => this.o.installed()[entry.id] !== entry).then((answer) => answer === 'yes' && this.grant(entry, host)).catch(() => undefined);
+    throw Error(`${refused}; ${ask} asks you to grant it, and its next send after your yes goes out`);
+  }
+  private grant(entry: Entry, host: string): boolean {
+    if (this.o.installed()[entry.id] !== entry) return false;
+    if (!entry.grant.hosts?.some((h) => h.host === host)) entry.grant.hosts = [...(entry.grant.hosts ?? []), { host, quota: { ...SEND_HOST_QUOTA } }];
+    this.o.saveInstalled();
+    return true;
   }
   private async append(data: Made): Promise<void> {
     const now = this.o.now();

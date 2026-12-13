@@ -1,0 +1,14 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  if (!Array.isArray(idle) || idle.length !== runs.length || idle.some((cores) => !Number.isFinite(cores) || cores < 0))"
+      ],
+      "wrong": [
+        "  off.push(...(Array.isArray(loads) ? loads : []).flatMap((load, k) => (load.start >= cpus().length || load.end >= cpus().length ? [\"run \" + (k + 1) + \" began or ended at a load at or above the cores: loaded\"] : [])));",
+        "  if (true);",
+        "  else if (true)"
+      ]
+    }
+  ]
+}

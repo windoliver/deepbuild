@@ -159,6 +159,18 @@ describe('#5097 the params a check kind declares', () => {
   }, 60_000);
 });
 
+describe('#5329 the outputs of its job a check kind reads', () => {
+  it('a sandboxed check kind that declares the outputs it reads is sent only those of its job', async () => {
+    const SENT = "({ outcome: 'failed', testsRun: 1, failures: [{ test: 'sent', file: 'index.ts', line: 1, stack: null, assertion: false, message: Object.keys(spec.outputs ?? {}).join(',') }], evidence: [], read: [], mask: null })";
+    const h = await host();
+    const p = await h.install({ from: pkgOf('test/reads', `export default function (deep: any): void {\n  deep.registerCheck('ext.reads.a', (spec: any) => ${SENT}, { outputs: ['a'] });\n}\n`, { checks: ['ext.reads.a'] }), builtBy: null });
+    expect((await h.check(p)).passed).toBe(true);
+    expect((await h.load(p)).status).toBe('loaded');
+    const spec = { ...SPEC, kind: 'ext.reads.a', outputs: { a: 'YQ==', b: 'Yg==' } } as CheckSpec;
+    expect((await h.runCheck('ext.reads.a', spec, { checkout: temp(), deadline: 10_000 })).failures.map((f) => f.message)).toEqual(['a']);
+  }, 60_000);
+});
+
 describe('#348 where a package loads', () => {
   it('a package an agent built loads in the sandbox even when its bytes are a release package\'s; the same bytes written by no agent load in the hub', async () => {
     const folder = stuck(PASSES);

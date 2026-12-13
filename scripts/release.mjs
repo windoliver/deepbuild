@@ -297,11 +297,13 @@ function manifestOf(commit, version, out, key, preflight, tree) {
 
 /**
  * The release's artifacts, built at `commit` into `out`: release-pack's npm archives, then on macOS the app download,
- * DeepBuild.app around the runtime folder those archives make, its entry added to the manifest and signed again.
+ * DeepBuild.app around the runtime folder those archives make, notarized when DEEP_APP_SIGN names its identity (#1833).
  */
 function pack(commit, version, out, key, preflight, tree) {
   const app = tree.read('scripts/app-bundle') !== undefined;
   if (app && process.platform !== 'darwin') fail(`BLOCKED ${commit} ships an app, and its download is built on macOS; this is ${process.platform}`, 3);
+  const identity = [undefined, '', '-'].includes(process.env.DEEP_APP_SIGN) ? undefined : process.env.DEEP_APP_SIGN;
+  if (app && identity && !process.env.DEEP_APP_NOTARY) fail(`BLOCKED DeepBuild.app would be signed with ${identity} and not notarized: DEEP_APP_NOTARY names no notarytool keychain profile`, 3);
   const packed = spawnSync(process.execPath, [join(HERE, 'release-pack.mjs'), '--repo', repo, '--commit', commit, '--out', out, '--key', key.path, '--preflight', preflight], { stdio: 'inherit' });
   if (packed.status !== 0) fail(`release-pack.mjs didn't pack ${commit}`);
   if (!app) return;
@@ -310,11 +312,13 @@ function pack(commit, version, out, key, preflight, tree) {
     const runtime = join(work, 'runtime');
     const laid = spawnSync(process.execPath, [join(repo, 'scripts', 'app-runtime.mjs'), '--archives', out, '--out', runtime], { cwd: repo, stdio: 'inherit' });
     if (laid.status !== 0) fail('app-runtime.mjs didn\'t lay out the app\'s runtime folder');
-    const bundled = spawnSync(join(repo, 'scripts', 'app-bundle'), [runtime], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+    const releaseKey = createPublicKey(key.private).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
+    const bundled = spawnSync(join(repo, 'scripts', 'app-bundle'), [runtime], { cwd: repo, env: { ...process.env, DEEP_APP_PROFILE: 'release', DEEP_APP_RELEASE_KEY: releaseKey }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
     const bundle = bundled.stdout?.trim().split('\n').at(-1);
     if (bundled.status !== 0 || !bundle || !existsSync(bundle)) fail('scripts/app-bundle didn\'t make DeepBuild.app');
     const folder = join(work, 'app');
     cpSync(bundle, join(folder, 'DeepBuild.app'), { recursive: true, verbatimSymlinks: true });
+    if (identity) notarize(join(folder, 'DeepBuild.app'), work);
     const name = `DeepBuild-${version}.zip`;
     const zipped = spawnSync('ditto', ['-c', '-k', '--norsrc', '--keepParent', join(folder, 'DeepBuild.app'), join(out, name)], { encoding: 'utf8' });
     if (zipped.status !== 0) fail(`ditto didn't zip DeepBuild.app: ${zipped.stderr}`);
@@ -326,6 +330,18 @@ function pack(commit, version, out, key, preflight, tree) {
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+function notarize(app, work) {
+  const sent = join(work, 'notarize.zip');
+  const zipped = spawnSync('ditto', ['-c', '-k', '--norsrc', '--keepParent', app, sent], { encoding: 'utf8' });
+  if (zipped.status !== 0) fail(`ditto didn't zip DeepBuild.app for notarizing: ${zipped.stderr}`);
+  const submitted = spawnSync('xcrun', ['notarytool', 'submit', sent, '--keychain-profile', process.env.DEEP_APP_NOTARY, '--wait', '--output-format', 'json'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  let answer;
+  try { answer = JSON.parse(submitted.stdout); } catch { answer = undefined; }
+  if (answer?.status !== 'Accepted') fail(`notarytool didn't accept DeepBuild.app: ${answer ? `${answer.status} (xcrun notarytool log ${answer.id} --keychain-profile ${process.env.DEEP_APP_NOTARY})` : (submitted.stderr || submitted.stdout || String(submitted.error)).trim()}`);
+  const stapled = spawnSync('xcrun', ['stapler', 'staple', app], { encoding: 'utf8' });
+  if (stapled.status !== 0) fail(`stapler didn't staple DeepBuild.app's ticket: ${(stapled.stderr || stapled.stdout).trim()}`);
 }
 
 /**

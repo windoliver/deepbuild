@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/pushes.ts": [
+    {
+      "find": [
+        "    this.agents.delete(sub);"
+      ],
+      "wrong": []
+    }
+  ]
+}

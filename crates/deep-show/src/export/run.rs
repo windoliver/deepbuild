@@ -131,7 +131,6 @@ impl Hub<'_> {
         if job.codec == "web" {
             return self.export_web(job, &doc);
         }
-        // #468: a still as one glTF file, outside export.target@1 (Export: glTF).
         if job.codec == "gltf" {
             return self.export_gltf(job, &doc);
         }
@@ -162,6 +161,9 @@ impl Hub<'_> {
         // BLOCKED, naming the codec, before a frame is drawn.
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {
             return Err(tools::undecodable(&job.codec));
+        }
+        if let Some(t) = &tool {
+            tools::ready(job, t)?;
         }
         if self.gpu3().is_none() {
             if let Some(blocked) = bundled_adapter_removed() {
@@ -297,6 +299,9 @@ impl Hub<'_> {
                 k..k + 1
             }
         };
+        if target == "sheet" {
+            return self.export_sheet(job, &doc, ((p, q), frame), frames);
+        }
         // Written under a temporary name beside `out`, renamed only when whole.
         let out = PathBuf::from(&job.out);
         let temp = temp_of(&out);

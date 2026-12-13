@@ -1,0 +1,37 @@
+#5299 acceptance tests at the base commit cbe7d5bd3f (main 695b43ba25 plus #3453's implementation)
+
+Result: NOT RUN. INCONCLUSIVE for every test: no test grant came within the 60-minute wait.
+
+Machine: Mac17,10 (a reference Mac), macOS, under other sessions' builds and proofs.
+Command, from the repo root, with CARGO_TARGET_DIR=target/blind-5299 (a fresh target in this worktree):
+  node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 tests/acceptance/5299/ac1-inverse.test.mjs tests/acceptance/5299/ac2-serve.test.mjs tests/acceptance/5299/ac3-bold.test.mjs tests/acceptance/5299/ac4-plain-unchanged.test.mjs tests/acceptance/5299/ac5-plant.test.mjs tests/acceptance/5299/ac6-shown.test.mjs
+Its whole output, exit 3:
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Nothing was built and no test ran; the hour AGENTS.md gives testing went to the wait, so it was not run again. Checked
+instead, with no grant needed: every file parses (node --check), helpers.mjs imports, the six IDs equal the hashes of the
+issue's checkbox texts, and lookColors reads the brief's colors from clean.json (light #ffffff / #1b1d22, dark #040405 /
+#f2f3f5).
+
+## What each test should give at the base, read from the base's code, not observed
+
+AC1 #5299.cb252df6, ac1-inverse.test.mjs, in light and in dark: expected FAIL, naming the cell. The replica's copy of the
+  canvas core resolves X and Y with no swap (crates/deep-replica/src/drive/core.rs, cells), so the tab's run covering
+  (0, 1) and (1, 1) draws the default text on the ground: "cell (0, 1) "X", in the run [...] of the Terminal tab's
+  cells@1 item: drawn in #1b1d22 on #ffffff, not the light look's terminal background #ffffff as ink on its default text
+  #1b1d22 as ground", and the same for Y and in dark with #f2f3f5 on #040405.
+AC2 #5299.797a9d02, ac2-serve.test.mjs, in light and in dark: expected FAIL, naming the run. Serve's cells reply is the
+  host's grid_json (crates/deep-show/src/host.rs), which carries no runs: "cell (0, 1) "X": no run covers it in serve's
+  cells reply (its runs: null)"; its cell reply gives X the default text on the ground with attrs ["inverse"].
+AC3 #5299.6c14dfe3, ac3-bold.test.mjs, both: expected FAIL, naming the cell. No run at the base has a fifth element, so
+  the run covering (3, 1) is four elements: "cell (3, 1) "B": drawn regular, its run [...] in ... is not [from, to, fg,
+  bg, "bold"]".
+AC4 #5299.6ee858a4, ac4-plain-unchanged.test.mjs, in light and in dark: expected PASS, by design. origin/main has since
+  merged #3453, so the base is its own merge base (git merge-base HEAD origin/main is cbe7d5bd3f) and both builds are the
+  same program. Before that merge the merge base was 695b43ba25, whose deep-show ignores the cells call's "appearance",
+  so the dark half would have failed then for #3453's reason, not #5299's.
+AC5 #5299.98d2b64c, ac5-plant.test.mjs: expected FAIL. The plant does not exist at the base, so deep-drive prints
+  {"ready": false, "error": "no planted replica grid-ignores-attributes"} and the test fails at launch.
+AC6 #5299.d60ef9ab, ac6-shown.test.mjs: expected INCONCLUSIVE. This is a reference Mac, so the run takes both pictures,
+  then stops: no taste call is recorded in TASTE.json.

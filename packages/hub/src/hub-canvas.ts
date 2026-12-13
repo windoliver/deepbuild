@@ -160,7 +160,8 @@ export class HubCanvas {
     const host = this.options.extensions();
     const kits = (await host?.installed() ?? []).flatMap((p) => p.kits).filter((k) => k.slot === 'check.kind@1');
     const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, codes: c.codes, params: c.params, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
-    if (fills.length) file.installed = [...(Array.isArray(file.installed) ? file.installed : []), ...fills];
+    const jobs = (host?.jobs() ?? []).map((k) => ({ slot: 'job.kind@1', fill: k.kind, codes: k.descriptor.output_checks, params: k.descriptor.schema.params, outputs: k.descriptor.outputs, kit: { verdict: null } }));
+    if (fills.length || jobs.length) file.installed = [...(Array.isArray(file.installed) ? file.installed : []), ...fills, ...jobs];
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
     return {
       sessions, record: (named) => this.worldOf(named), file, docs: [...this.shownDocs], recorded: (doc) => this.recordedRevisions(doc),
@@ -191,6 +192,14 @@ export class HubCanvas {
     if (typeof doc !== 'string' || this.shownDocs.has(doc) || this.unshown.has(doc)) return;
     if (await this.docRevision(doc)) this.shownDocs.add(doc);
     else this.unshown.add(doc);
+  }
+
+  feedOf(session: string): number {
+    return this.canvasCore?.feeds.get(session) ?? 0;
+  }
+
+  onPlayed(listener: (call: Obj) => void): void {
+    this.canvas().played.add(listener);
   }
 
   private canvas(): Canvas {
@@ -565,7 +574,17 @@ export class HubCanvas {
   async canvasUser(params: Obj, context: CallContext): Promise<Obj> {
     if (context.role !== 'app') throw refuse('role', '/method', 'Only the app plays your input on the canvas.', 'canvas.user');
     const call = isObj(params.call) ? params.call : {};
+    if (call.call === 'live_tick' || call.call === 'live_run') throw refuse('role', '/params/call', 'Only the hub delivers live pictures.', call.call);
     return this.canvasCall(call);
+  }
+
+  async presentAgain(doc: string): Promise<void> {
+    const held = this.presented.get(doc);
+    const again = (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale: this.appScale })).presented;
+    if (again && held && this.presented.get(doc) === held && held.revision.rev === again.rev) {
+      held.atScale.clear();
+      this.present({ ...held.revision, rect: again.rect, scale: again.scale, layers: again.layers });
+    }
   }
 
   /** A revision for the app to draw: its document's newest, and one more an open app takes. */

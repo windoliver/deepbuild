@@ -124,6 +124,7 @@ use deep_shell::ui::*;
 
 pub mod trusted_input;
 pub mod unread;
+pub mod update;
 
 pub mod capture;
 
@@ -176,42 +177,88 @@ pub fn stocks() -> Vec<Stock> {
     stocks
 }
 
-/// What the menu bar shows: while setup hasn't finished, that it didn't, never a number (#1002); then what the app
-/// can't reach (#994), the hub with since when, as the list says it (#2026); before the hub has answered, that (no
-/// count is known, so none is drawn); else the one count sentence (#1455).
+/// What the menu bar says, its item's name and tooltip: while setup hasn't finished, that it didn't, never a number
+/// (#1002); then what the app can't reach (#994), the hub with since when, as the list says it (#2026), and before the
+/// hub has answered, that it isn't answering; else the one count sentence (#1455).
 pub fn menu_bar_line() -> String {
+    menu_bar().line
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuBar {
+    pub line: String,
+    pub number: Option<usize>,
+    pub answering: bool,
+}
+
+impl MenuBar {
+    pub fn drawn(&self) -> String {
+        if plain::planted("menu-bar-draws-sentence") {
+            return self.line.clone();
+        }
+        self.number.map(count_drawn).unwrap_or_default()
+    }
+}
+
+fn count_drawn(count: usize) -> String {
+    if count > 99 {
+        copy::text("lib.over_99").to_owned()
+    } else {
+        count.to_string()
+    }
+}
+
+pub fn menu_bar() -> MenuBar {
     let reach = notify::reach();
+    let answering = record::connected() && !reach.hub_down;
+    let says = |line: String| MenuBar {
+        line,
+        number: None,
+        answering,
+    };
+    let counts = |count: usize| MenuBar {
+        line: views::asks_need_you(count),
+        number: Some(count),
+        answering,
+    };
     // #2026's planted menu bar keeps the last count it read while the hub isn't answering, as if live.
     if reach.hub_down && setup::count().is_none() && !plain::planted("hub-down-keeps-count") {
-        return empties::Empty::Unreachable { since: reach.since }.words("", views::now());
+        return says(empties::Empty::Unreachable { since: reach.since }.words("", views::now()));
     }
     match setup::count() {
-        Some(line) => line.to_owned(),
+        Some(line) => says(line.to_owned()),
         None if plain::planted("count-carries-instruction") && reach.notice().is_some() => {
-            format!(
-                "{} · {}",
-                views::asks_need_you(views::count()),
-                reach.notice().unwrap_or_default()
-            )
+            MenuBar {
+                line: format!(
+                    "{} · {}",
+                    views::asks_need_you(views::count()),
+                    reach.notice().unwrap_or_default()
+                ),
+                ..counts(views::count())
+            }
         }
-        None if plain::planted("count-gives-way-to-notice") && reach.notice().is_some() => reach
-            .notice()
-            .unwrap_or_default()
-            .split(':')
-            .next()
-            .unwrap_or_default()
-            .to_owned(),
-        None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
-        None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
-        // #2026's planted menu bar counts sessions, not asks.
-        None if plain::planted("menu-bar-counts-sessions") => views::asks_need_you(
-            record::with_view(|view| view.table().every_session().len()).unwrap_or(0),
+        None if plain::planted("count-gives-way-to-notice") && reach.notice().is_some() => says(
+            reach
+                .notice()
+                .unwrap_or_default()
+                .split(':')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
         ),
+        None if record::older().is_some() => says(copy::text("lib.hub_older").to_owned()),
+        None if !record::connected() && !reach.hub_down => {
+            says(copy::text("notify.hub_down").to_owned())
+        }
+        // #2026's planted menu bar counts sessions, not asks.
+        None if plain::planted("menu-bar-counts-sessions") => {
+            counts(record::with_view(|view| view.table().every_session().len()).unwrap_or(0))
+        }
         // #2028's planted menu bar adds the list's unread rows to the asks.
         None if plain::planted("menu-bar-adds-unread") => {
-            views::asks_need_you(views::count() + list::unread_rows())
+            counts(views::count() + list::unread_rows())
         }
-        None => views::asks_need_you(views::count()),
+        None => counts(views::count()),
     }
 }
 
@@ -464,4 +511,16 @@ pub fn fetched_dependency(dir: &Path) -> Option<String> {
 pub fn fetch_refusal(dependency: &str) -> String {
     // copy-exception: a refusal reason the kit and the loader report, never drawn
     format!("its manifest lists the Git dependency {dependency}; a panel loads nothing from the network")
+}
+
+#[cfg(test)]
+mod menu_bar_tests {
+    #[test]
+    fn the_menu_bar_draws_the_count_in_at_most_three_characters() {
+        let drawn: Vec<String> = [0, 7, 99, 100, 4321]
+            .into_iter()
+            .map(super::count_drawn)
+            .collect();
+        assert_eq!(drawn, ["0", "7", "99", "99+", "99+"]);
+    }
 }

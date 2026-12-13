@@ -202,7 +202,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     };
     Ok(Evaluated {
         size,
-        guard: guard.map(|s| status::guard_of(&s, s.min_distance, Mode::Line)),
+        guard: guard.map(|s| status::guard_of(&s, "light", s.min_distance, Mode::Line)),
         packs: Arc::new(packs_of(call)?),
         clock: Clock::of(&doc, t),
         doc,

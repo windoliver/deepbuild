@@ -17,7 +17,7 @@
     "runner": {"id": "runner", "kind": "rect@1", "name": "Runner", "order": "a4", "at": {"pos": [122, 118, 0]}, "params": {"box": [-6, -6, 12, 12], "paint": {"fill": {"role": "accent"}}}},
     "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
       "program": "0b66c1ea8979ca5f0a93ad088df554185c30d7ad79ba43339945879817068f11", "budget": {"fuel": 10000000, "memory": 16},
-      "links": [{"name": "nav.astar@1.0.0", "asset": "0f279a921467aabfa490ddfcf3454369c782279ef0bf8997f6cb0e15f68cd839"}],
+      "links": [{"name": "nav.astar@1.0.0", "asset": "aa7f64bd2a7e3ba1ba053c5a5abc101864f044354f6490f58ac597db4f94e02d"}],
       "reads": ["go", "dash"], "assets": ["425df0f67c796f9146e36b814f885be88e0eb2b5f9be7a67bfcd12cf5b0043c5"],
       "writes": {"x": {"type": "f64"}, "z": {"type": "f64"}, "ways": {"type": "i32"}, "next": {"type": "i32"}, "cut": {"type": "i32"}, "won": {"type": "i32"}, "step": {"type": "i32"}}
     }}

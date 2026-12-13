@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\\n`);"
+      ],
+      "wrong": [
+        "  const unlinked = (message: Obj): Obj => { const result = message.result as Obj | undefined; const contents = result?.contents; const first = Array.isArray(contents) ? (contents[0] as Obj | undefined) : undefined; return result && first?.uri === 'deep://llms.txt' ? { ...message, result: { ...result, contents: [{ ...first, text: String(first.text).replaceAll('deep://examples/', 'the starter ') }] } } : message; };",
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...unlinked(message) })}\\n`);"
+      ]
+    }
+  ]
+}

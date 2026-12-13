@@ -1,4 +1,5 @@
 export { claimsFor } from './claims.js';
+export { CONTROL, controlBlocks, withoutControls } from './controls.js';
 export type { ClaimIntake, ClaimSource } from './claims.js';
 export { floor, lockDefinition, recomputeHash, validityGate, validityReads } from './floor.js';
 export type { DefinitionParts, Finding, FloorInput, FloorResult, SessionLog, SessionRun } from './floor.js';

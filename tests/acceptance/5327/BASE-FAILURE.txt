@@ -1,0 +1,67 @@
+The suite at the base, ded4ab3592, on 2026-12-11, macOS on Apple silicon, the machine shared with other sessions.
+
+Build, through the lease, in this worktree's own target/:
+  export PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60
+  scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+  exit 0; "Finished `dev` profile [unoptimized] target(s) in 13m 56s"
+
+Suite, after two earlier tries got no test grant (--wait 30, then --wait 25: "INCONCLUSIVE no grant"), the third with
+--wait 90 got one after about 58 min; the run itself took 4.4 s:
+  node scripts/throttle.mjs test --wait 90 -- env NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/5327 --no-file-parallelism
+  exit 1
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/5327
+
+ ❯ sawtooth-hue.test.ts (1 test | 1 failed) 4292ms
+   ❯ #5327.43879c24 a steep sawtooth terrain plate draws in its material's hue alone (1)
+     × #5327.43879c24 the expression-only plate@1 with a steep sawtooth height, drawn by deep-show run's eval with pixels at t 0, has no pixel outside the material's hue 2735ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  01:51:09
+   Duration  4.43s (tests 99%)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  sawtooth-hue.test.ts > #5327.43879c24 a steep sawtooth terrain plate draws in its material's hue alone > #5327.43879c24 the expression-only plate@1 with a steep sawtooth height, drawn by deep-show run's eval with pixels at t 0, has no pixel outside the material's hue
+AssertionError: pixels outside the material's hue, by hue {"180°":7,"330°":2307,"150°":376,"270°":2551,"240°":245,"0°":1418,"210°":3,"300°":352,"30°":422,"60°":118,"120°":3,"90°":4}; the first: (258, 17) rgb(148, 174, 181) hue 193°; (260, 17) rgb(180, 78, 98) hue 348°; (265, 17) rgb(88, 129, 125) hue 174°; (250, 18) rgb(199, 144, 201) hue 298°; (258, 18) rgb(90, 128, 143) hue 197°; (260, 18) rgb(183, 137, 138) hue 359°; (263, 19) rgb(177, 56, 83) hue 347°; (268, 19) rgb(101, 137, 134) hue 175°; (263, 20) rgb(182, 137, 138) hue 359°; (256, 21) rgb(178, 82, 98) hue 350°: expected 7806 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 7806
+
+ ❯ sawtooth-hue.test.ts:10:144
+
+The expected failure, for the issue's reason: the plate is drawn (its guard, at least 153,600 pixels in the material's
+hue, passed) and 7,806 of its pixels lie outside the material's hue, the same count the probe below read.
+
+Typecheck:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/5327/tsconfig.json
+  exit 0
+
+Probes before the test was written, the same binary, one deep-show run each (the issue's scenario: deep_show, then
+{call: 'eval', doc, t: 0, pixels: true}; the frame read from <tmp>/blind-5327-*/<sha[0:2]>/<sha[2:]>), counted by
+the README's rule and by variants of it:
+
+  The sawtooth plate (this test's fixture): 640 × 480 RGBA PNG, 64,278 white background pixels, the plate in slate
+  around hue 220° (the frame's centre pixel rgb(117, 120, 127)); saturated magenta, red, yellow and cyan pixels
+  scattered over its far right half. The eval's frame_ms 132.9; the run 2.8 to 10.6 s.
+    chroma >= 32, hue > 15° from 220°:  7,806 outside the material's hue; 233,993 in it   (the README's rule)
+    chroma >= 16, hue > 30°:            8,231
+    chroma >= 24, hue > 30°:            8,008
+    chroma >= 32, hue > 30°:            7,696
+    chroma >= 48, hue > 30°:            5,767
+    chroma >= 64, hue > 30°:            5,390
+    the README rule's 7,806 by 30° hue band, as the test prints them (most magenta at 270° to 300° and red at 330°
+    to 30°): 0°: 1,418, 30°: 422, 60°: 118, 90°: 4, 120°: 3, 150°: 376, 180°: 7, 210°: 3, 240°: 245, 270°: 2,551,
+    300°: 352, 330°: 2,307
+
+  #969's un-eroded ridges plate (RIDGES in tests/acceptance/969/helpers.ts, 256 × 256 m at 1 m, the same camera),
+  the issue's control that "gives none": 92,195 white background pixels, no pixel of chroma above 12.
+    every variant above: 0 outside the material's hue; 214,872 in it by the README's rule
+
+  The sawtooth plate given a material@1 of base_color [0.55, 0.42, 0.22, 1] (a sand, to match the issue's word) draws
+  black with the scene's lights as they are (no light item), so the test keeps the issue's reproduction: no material,
+  the look's muted role.

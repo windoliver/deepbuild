@@ -115,7 +115,7 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
                 json!({"height": 0, "size": [4, 4]}),
                 json!({"height": "position.x * 0.25", "size": [4, 4], "spacing": 0.5}),
             )
-            .takes("{height: m | expr | {wave} | {noise}, size: [m, m], spacing?: m, tile?: m, lod_levels?: u8 ≤ 6}"),
+            .takes("{height: m | expr | {wave} | {noise} | {heightmap: {sha256, range: [m, m]}}, size: [m, m], spacing?: m, tile?: m, lod_levels?: u8 ≤ 6}"),
             // #1381: a terrain plate's horizon table, baked with it (Builder plate: terrain).
             p(
                 "horizon",

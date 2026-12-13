@@ -76,15 +76,15 @@
     "dark": {}
   },
   "status": {
-    "pass": "#004619",
-    "fail": "#75161a",
+    "pass": "#013821",
+    "fail": "#823553",
     "invalid": "#512a6a",
-    "blocked": "#642b00",
-    "inconclusive": "#3e3e00",
-    "running": "#003c70",
-    "needs_you": "#533600",
-    "stale": "#1e4143",
-    "idle": "#3b3c3c"
+    "blocked": "#730217",
+    "inconclusive": "#462302",
+    "running": "#00488b",
+    "needs_you": "#733d02",
+    "stale": "#003157",
+    "idle": "#414141"
   },
   "status_treatment": {
     "core_min_px": 4,

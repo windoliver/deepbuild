@@ -12,5 +12,6 @@
     "move-before.png": "1d01e72580faf391b02fffcbc4a2ab308657655f1166c19e94b2deca0b042b52",
     "move-after.png": "94d07257638cb88a1794f32c5cb10254728c41c95a2e8801566c9ad4320b133d"
   },
-  "note": "Before, the fence thins and turns patchy at 110 and 90 px and in the middle of the move in; after, it keeps one even, fine coverage at every size and through the whole move, and is unchanged at 128 px, an octave distance. The leaf keeps its fronds at every size, its edges a little speckled at 45 and 28 px where the cutoff is spread. The owner overrules by reopening."
+  "note": "Before, the fence thins and turns patchy at 110 and 90 px and in the middle of the move in; after, it keeps one even, fine coverage at every size and through the whole move, and is unchanged at 128 px, an octave distance. The leaf keeps its fronds at every size, its edges a little speckled at 45 and 28 px where the cutoff is spread. The owner overrules by reopening.",
+  "maker": {"agent": {"model": null, "session": null}}
 }

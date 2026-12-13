@@ -96,6 +96,99 @@ fn register(r: &mut Registrar) {
             "fields": ["arch.wall@1/params/a", "arch.wall@1/params/b", "arch.slab@1/params/outline", "arch.stair@1/params/rise"],
         },
     }));
+    for (name, code, title, walls, at) in [
+        (
+            "opening-crosses-junction",
+            "opening.crosses-junction",
+            "A window across where another wall meets its wall",
+            [[0.0, 0.0, 5.4, 0.0], [3.6, 0.0, 3.6, 3.0]],
+            3.6,
+        ),
+        (
+            "opening-near-end",
+            "opening.near-end",
+            "A window at the very end of its wall",
+            [[0.0, 0.0, 4.0, 0.0], [0.0, 3.0, 4.0, 3.0]],
+            0.5,
+        ),
+    ] {
+        r.fixture(
+            name,
+            two_walls_with_a_window_on_the_first(title, walls, at),
+            None,
+        )
+        .planted()
+        .sidecar(json!({
+            "codes": [code],
+            "covers": {"kinds": ["arch.opening@1"], "fields": ["arch.opening@1/params/at_along"]},
+        }));
+    }
+    r.fixture("zone-open", unclosed(), None)
+        .planted()
+        .sidecar(json!({
+            "codes": ["zone.open"],
+            "covers": {"kinds": ["arch.zone@1"], "fields": ["arch.zone@1/params/outline"]},
+        }));
+    r.fixture("stair-riser-too-tall", steep(), None)
+        .planted()
+        .sidecar(json!({
+            "codes": ["stair.riser-too-tall"],
+            "covers": {"kinds": ["arch.stair@1"], "fields": ["arch.stair@1/params/risers"]},
+        }));
+}
+
+fn steep() -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": "A stair set to ten risers over a 2.6 m rise",
+        "description": "A stair set to ten risers over a 2.6 m rise",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [0, 1.3, 1.5], "view_width": 8}},
+            "stair": {"id": "stair", "kind": "arch.stair@1", "name": "Stair", "order": "a1",
+                      "params": {"type": "straight", "rise": 2.6, "width": 0.9, "risers": 10}}
+        }
+    })
+}
+
+fn unclosed() -> Value {
+    let wall = |id: &str, a: [f64; 2], b: [f64; 2], order: &str| {
+        json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
+               "params": {"a": a, "b": b, "thickness": 0.12, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
+    };
+    json!({
+        "format": 1, "profile": "figure", "title": "A room whose walls leave one side open",
+        "description": "A room whose walls leave one side open",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [2, 1, 1.5], "view_width": 10}},
+            "s": wall("s", [0.0, 0.0], [4.0, 0.0], "a1"),
+            "e": wall("e", [4.0, 0.0], [4.0, 3.0], "a2"),
+            "n": wall("n", [4.0, 3.0], [0.0, 3.0], "a3"),
+            "room": {"id": "room", "kind": "arch.zone@1", "name": "Room", "order": "a4",
+                     "params": {"outline": [[0, 0], [4, 0], [4, 3], [0, 3]], "name": "Room"}}
+        }
+    })
+}
+
+fn two_walls_with_a_window_on_the_first(title: &str, walls: [[f64; 4]; 2], at: f64) -> Value {
+    let wall = |id: &str, [ax, ay, bx, by]: [f64; 4], order: &str| {
+        json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
+               "params": {"a": [ax, ay], "b": [bx, by], "thickness": 0.12, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
+    };
+    json!({
+        "format": 1, "profile": "figure", "title": title, "description": title,
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [2.5, 1, 1.5], "view_width": 10}},
+            "w": wall("w", walls[0], "a1"),
+            "x": wall("x", walls[1], "a2"),
+            "win": {"id": "win", "kind": "arch.opening@1", "name": "Window", "order": "a3", "parent": "w",
+                    "params": {"wall": "w", "type": "window", "at_along": at, "width": 1, "height": 1.2, "sill": 0.9}}
+        }
+    })
 }
 
 /// Two walls meeting at a corner with a door in one, a floor with a stair's well, a gable roof
@@ -842,7 +935,7 @@ fn stair(item: &Value, p: &Value, planted: Option<&str>) -> Result<(Mesh, Vec<V2
     if !["none", "left", "right", "both"].contains(&rails) {
         return Err("params/rails".into());
     }
-    let risers = rules::risers(rise, planted);
+    let risers = rules::risers_of(p, rise, planted);
     let r = rise / risers as f64;
     let split = match p.get("split") {
         None => 0,

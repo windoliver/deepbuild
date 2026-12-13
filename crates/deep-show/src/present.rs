@@ -804,7 +804,7 @@ impl Hub<'_> {
     /// `doc`'s frame at clock `t`, drawn at `size` as an export draws it, from a fresh session.
     fn frame_at(&mut self, doc: &Value, t: i64, size: [u16; 2]) -> Option<(Vec<u8>, [u16; 2])> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session();
+        let mut session = self.new_session(doc);
         session.load(&mut sched, doc);
         self.export_frame(&mut sched, &mut session, doc, t, Some(size), true)
             .ok()

@@ -288,7 +288,7 @@ export interface HubControlPort {
   raiseTask(session: string, agent: string, ask: Obj): Promise<void>;
   channelAsks(): Promise<ChannelAsk[]>;
   panelKits(id: string, unrun?: boolean): Promise<string | undefined>;
-  job(args: Obj, caller: string | undefined): Promise<Obj>;
+  job(args: Obj, caller: string | undefined, task?: string): Promise<Obj>;
   enteredProject(session: string, cwd: string): Promise<void>;
   leftProject(session: string): Promise<void>;
   keep(bytes: Uint8Array, source: string): Promise<string>;

@@ -80,12 +80,13 @@ pub fn names(bytes: &[u8]) -> Names {
         }
     }
     let index = |n: &str| {
-        n.rsplit('.')
-            .next()
+        n.split('.')
+            .nth(2)
             .and_then(|i| i.parse::<u32>().ok())
             .unwrap_or(0)
     };
-    out.globals.sort_by_key(|(n, _)| index(n));
+    out.globals
+        .sort_by_key(|(n, _)| (index(n), n.ends_with(rewrite::HIGH)));
     out.pages.sort_by_key(|n| index(n));
     out
 }

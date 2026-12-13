@@ -235,7 +235,7 @@ fn transcode(
 }
 
 fn planted(name: &str) -> bool {
-    std::env::var("DEEP_CODECS_PLANT").is_ok_and(|p| p == name)
+    cfg!(feature = "env-plants") && std::env::var("DEEP_CODECS_PLANT").is_ok_and(|p| p == name)
 }
 
 fn unreadable(e: basisu::Error) -> String {

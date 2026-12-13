@@ -1234,11 +1234,14 @@ pub struct StringRule {
 pub struct NumberRule {
     pub min: Option<f64>,
     pub max: Option<f64>,
+    pub exclusive_min: Option<f64>,
+    pub exclusive_max: Option<f64>,
 }
 
 pub struct ArrayRule {
     pub min: Option<usize>,
     pub max: Option<usize>,
+    pub unique: bool,
     pub items: Option<&'static dyn Rule>,
 }
 
@@ -1303,7 +1306,12 @@ impl Rule for StringRule {
 impl Rule for NumberRule {
     fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
         match node.number() {
-            Some(n) if self.min.is_some_and(|m| n < m) || self.max.is_some_and(|m| n > m) => {
+            Some(n)
+                if self.min.is_some_and(|m| n < m)
+                    || self.max.is_some_and(|m| n > m)
+                    || self.exclusive_min.is_some_and(|m| n <= m)
+                    || self.exclusive_max.is_some_and(|m| n >= m) =>
+            {
                 refused(at, "out of range")
             }
             _ => Ok(()),
@@ -1319,6 +1327,17 @@ impl Rule for ArrayRule {
         let count = values.count();
         if self.min.is_some_and(|m| count < m) || self.max.is_some_and(|m| count > m) {
             return refused(at, "item count is out of range");
+        }
+        if self.unique {
+            let mut seen = std::collections::BTreeSet::new();
+            if !node
+                .items()
+                .into_iter()
+                .flatten()
+                .all(|item| seen.insert(jcs(&item.value())))
+            {
+                return refused(at, "items are not unique");
+            }
         }
         match self.items {
             Some(rule) => node
