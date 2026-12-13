@@ -448,9 +448,10 @@ export function fingerprint() {
   };
 }
 
+const hardwareOf = (machine) => hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ');
 function offReference(machine) {
   const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []
-    : [`${hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ')}: none of ${referenceNames}`];
+    : [`${hardwareOf(machine)}: none of ${referenceNames}`];
   off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));
   if (!machine?.macosBuild) off.push('the macOS build is missing');
   return off;
@@ -459,7 +460,7 @@ const offReason = (off) => `off the reference Macs (${referenceNames}; mains pow
 
 export function judgeMachine(machine = fingerprint()) {
   const off = offReference(machine);
-  return off.length ? { status: 'INCONCLUSIVE', machine, reason: offReason(off) } : { status: 'PASS', machine };
+  return off.length ? { status: 'INCONCLUSIVE', machine, reason: `this machine (${hardwareOf(machine)}) is ${offReason(off)}` } : { status: 'PASS', machine };
 }
 
 // Judges one limit on five runs taken after warm-up. On a reference Mac it passes when all five
