@@ -542,9 +542,6 @@ impl RowDrawn {
         } else {
             FontWeight::NORMAL
         };
-        // A title that runs right to left from its first strong character reads from its slot's right, beside the
-        // state word; the slots keep their sides (#1808).
-        let rtl = deep_text::shape::rtl(title.as_str());
         // Once the list's width is known, the title's room is what the row's other slots leave it (#1808). Beside a long
         // state word at the list's narrowest a session row's time leaves what's drawn, its slot kept in the tree with no
         // width, so the title keeps at least 12 characters. An ask row's time is when its recommended answer applies, so
@@ -559,16 +556,52 @@ impl RowDrawn {
             .as_ref()
             .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
         let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
+        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        // #1808's planted rows: a title drawn whole over the slots to its right, and one cut at 8 characters whatever
+        // room it has.
+        let under = crate::plain::planted("title-under-word");
+        let eight = crate::plain::planted("title-shows-8");
+        let title = match (&row.topic, shape.width) {
+            (Some(topic), Some(width))
+                if ask
+                    && !under
+                    && !eight
+                    && title == row.title
+                    && fitted(
+                        window,
+                        &title,
+                        (width - fixed - time_slot(&time)).floor(),
+                        weight,
+                    ) != title =>
+            {
+                topic.clone()
+            }
+            _ => title,
+        };
+        // A title that runs right to left from its first strong character reads from its slot's right, beside the
+        // state word; the slots keep their sides (#1808).
+        let rtl = deep_text::shape::rtl(title.as_str());
         let mut least: String = title.chars().take(TITLE_LEAST).collect();
         if title.chars().count() > TITLE_LEAST {
             least.push('…');
         }
-        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
         let applies = time.clone();
         let time = match (row.time, shape.width) {
-            (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {
-                (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
-            }),
+            (Some(crate::list::Time::At(at)), Some(width)) if ask => {
+                let time = applies_in(at, now, |time| {
+                    (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
+                });
+                let room = (width - fixed - time_slot(&time)).floor();
+                match states::day_if_later(at, now) {
+                    Some(day)
+                        if !fitted(window, &title, room, weight)
+                            .starts_with(title.split(' ').next().unwrap_or_default()) =>
+                    {
+                        day
+                    }
+                    _ => time,
+                }
+            }
             _ => time,
         };
         let roomy = shape.width.map(|width| {
@@ -582,10 +615,6 @@ impl RowDrawn {
             )
         });
         let timed = roomy.is_none_or(|(timed, _)| timed);
-        // #1808's planted rows: a title drawn whole over the slots to its right, and one cut at 8 characters whatever
-        // room it has.
-        let under = crate::plain::planted("title-under-word");
-        let eight = crate::plain::planted("title-shows-8");
         let twin = twin.filter(|_| !eight);
         let cut = if eight {
             let mut eight: String = title.chars().take(8).collect();
@@ -1260,6 +1289,18 @@ mod tests {
             applies_in(now + 60_000, now, |_| false),
             states::moment(now + 60_000, now)
         );
+    }
+
+    #[test]
+    fn a_time_two_days_off_or_more_has_a_day_alone_that_its_whole_time_starts_with() {
+        let now = 1_799_993_000_000;
+        let in_three_days = now + 3 * 24 * 3_600_000;
+        let day = states::day_if_later(in_three_days, now).unwrap();
+        let whole = states::moment(in_three_days, now);
+        assert!(!day.is_empty() && day.len() < whole.len() && whole.starts_with(&day));
+        assert_eq!(states::day_if_later(now + 24 * 3_600_000, now), None);
+        assert_eq!(states::day_if_later(now + 60_000, now), None);
+        assert_eq!(states::day_if_later(now - 3 * 24 * 3_600_000, now), None);
     }
 
     #[test]

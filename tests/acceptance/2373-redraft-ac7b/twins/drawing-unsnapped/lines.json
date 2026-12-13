@@ -1,0 +1,22 @@
+{
+  "packages/jobs/meshgen/tool/hosted.mjs": [
+    {
+      "find": [
+        "    const pixelled = kind === 'drawing' && params.pixel && !edited && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;"
+      ],
+      "wrong": [
+        "    const pixelled = undefined;"
+      ]
+    }
+  ],
+  "packages/jobs/meshgen/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:c064a567c751c57f0261b13798f17798bef17b9f591179c32f14b2107632350c\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:779a25b5e551e901e3373a0e4886b5e96ec39396b76444a838e63d33a943c2cf\","
+      ]
+    }
+  ]
+}

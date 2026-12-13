@@ -502,6 +502,7 @@ impl Logic {
                 provenance::provenance(line, self.planted.provenance_passes_sourceless)
             }
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
+            Some("fixture") => self.fixture(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
             Some("first_party") => first_party::reply(),

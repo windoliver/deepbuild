@@ -1,0 +1,21 @@
+Run i5551a on the Spark, 2026-12-13, at b957548618 (main 3a010b94de plus this redraft), deep-logic built there with --locked -j 2, load 12.89.
+
+== node --test tests/acceptance/3529/ac1-logic.test.mjs (the first draft): exit 1
+✖ AC1 #3529.1f362433 the logic module counts as many compiles as the shipped packs' checks compile different programs: 48 for the 48 of the packs the issue read, no more for a newer pack than its fi
+✖ AC1 #3529.1f362433 the merge base's runner, planted, counts more compiles than different programs and fails, naming a program compiled twice, and with its fixture run that checks a piece twice it 
+✖ AC1 #3529.1f362433 the logic module counts as many compiles as the shipped packs' checks compile different programs: 48 for the 48 of the packs the issue read, no more for a newer pack than its fi
+  Error: BLOCKED: references-1.0.0 carries no asset d22a1c04dda562d0b90fda10e57c793ba80488812069893a8d9b2df96302cb1f for a fixture it names
+
+== node --test tests/acceptance/3529-redraft-interfaces/ac1-logic.test.mjs: exit 0
+✔ AC1 #3529.1f362433 the logic module counts as many compiles as the shipped packs' checks compile different programs: 48 for the 48 of the packs the issue read, no more for a newer pack than its fi
+✔ AC1 #3529.1f362433 the merge base's runner, planted, counts more compiles than different programs and fails, naming a program compiled twice, and with its fixture run that checks a piece twice it 
+ℹ pass 2
+ℹ fail 0
+
+Run i5551b on the Spark, 2026-12-13, same head, refs/player fetched so deep-show builds, deep-show and deep-logic built --locked -j 2, load 6.78.
+
+== node --test tests/acceptance/3529/ac1-core.test.mjs (the first draft): exit 1
+  Error: BLOCKED: references-1.0.0 carries no asset d22a1c04dda562d0b90fda10e57c793ba80488812069893a8d9b2df96302cb1f for a fixture it names
+
+== node --test tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs: exit 1, FAIL, not BLOCKED
+� the core counted 193 compiles before its first answer; deep-logic of the same build, checking the same packs in one process, counts 132 for the packs the issue didn't read (behave-1.0.0 27 for 27 pieces, circuit-2.0.0 45 for 51 pieces, navlib-1.0.0 33 for 33 pieces, physics2d-2.0.0 8 for 8 pieces, references-1.0.0 12 for 13 pieces, tileslib-1.0.0 7 for 10 pieces), which leaves 61 for the 21 it read
