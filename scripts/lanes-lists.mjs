@@ -1420,3 +1420,5 @@ redrafted['tests/acceptance/3226/budget.test.ts'] = 'tests/acceptance/3226-redra
 byHand.push('tests/acceptance/3226/budget.test.ts');
 for (const file of ['hub-down', 'not-set-up']) redrafted[`tests/acceptance/1812-redraft-1814/${file}.test.ts`] = 'tests/acceptance/1812-redraft-help/';
 byHand.push('tests/acceptance/1812-redraft-1814/hub-down.test.ts', 'tests/acceptance/1812-redraft-1814/not-set-up.test.ts');
+redrafted['tests/acceptance/4213/ac3-pictures.test.ts'] = 'tests/acceptance/4213-redraft-ac3a/';
+byHand.push('tests/acceptance/4213/ac3-pictures.test.ts');
