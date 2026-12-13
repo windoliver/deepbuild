@@ -67,12 +67,13 @@ export function samplesOf(f: Face): Buffer[] {
   const known = windows.get(f.file);
   if (known) return known;
   const picked: Buffer[] = [];
-  for (let k = 1; k < 16 && picked.length < 3; k++) {
-    const at = Math.floor((f.bytes.length * k) / 16);
+  const others = inventory().filter((o) => o.file !== f.file);
+  for (let k = 1; k < 64 && picked.length < 3; k++) {
+    const at = Math.floor((f.bytes.length * k) / 64);
     const window = f.bytes.subarray(at, at + 1024);
-    if (window.length === 1024 && new Set(window).size >= 96) picked.push(window);
+    if (window.length === 1024 && new Set(window).size >= 96 && !others.some((o) => o.bytes.includes(window))) picked.push(window);
   }
-  if (picked.length === 0) blocked(`no 1,024-byte window of ${f.file} is varied enough to search a program for`);
+  if (picked.length === 0) blocked(`no 1,024-byte window of ${f.file} is varied enough, and in no other bundled face, to search a program for`);
   windows.set(f.file, picked);
   return picked;
 }

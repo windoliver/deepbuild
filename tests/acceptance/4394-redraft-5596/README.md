@@ -42,7 +42,8 @@ Nothing here was run when it was drafted: the drafting machine takes no builds o
 - **AC1, the binaries.** The issue measures the shrink against the build that compiled every bundled face in with
   `include_bytes!`. That build's size is this commit's stripped binary plus the bytes of each face it doesn't already
   hold, since a compiled-in face adds its file to the binary verbatim. So the test builds each release binary, strips it,
-  searches it for three 1,024-byte windows of every face in `FACES`, and judges the shrink as the summed size of the
+  searches it for three 1,024-byte windows of every face in `FACES`, each window found in no other bundled face (the two
+  JetBrains Mono files share whole tables), and judges the shrink as the summed size of the
   faces it doesn't hold, at least 13,000,000 bytes. This means the same on this base and on any later commit, needs no
   history, and grows with the inventory. Its limit: a face compiled in compressed isn't found by its windows.
 - **AC1, the bundle.** The release bundle is `DeepBuild.app` as `scripts/release.mjs` makes it: `app-bundle` around a
@@ -64,6 +65,13 @@ Nothing here was run when it was drafted: the drafting machine takes no builds o
 card fixtures and a Latin one of its own (`fixtures/card-latin.events.jsonl`), and reads that process's map with
 `vmmap -w` (`/proc/<pid>/maps` on Linux). Inter must show as mapped there, or the reader can't show a face unmapped and
 the test is BLOCKED; the two faces the criterion names must not show at all, which is stricter than 0 resident bytes.
+
+## Refusal, line by line
+
+A refused face is named once per process (`docs/adr/0069-font-folder.md`): a later text that needs it is refused by the
+document check as `text.glyph_missing`. So `refusal.test.ts` runs three fresh processes of two lines each: every first
+line must answer `font_refused` with the face's file, identically, and every second line must draw nothing, with the
+same answer in every process.
 
 ## Twins
 

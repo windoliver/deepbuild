@@ -23,15 +23,18 @@ function packBeside(change: (fonts: string) => void): { bin: string; dir: string
 
 const card = (dir: string, n: number): JsonObject => line(join(dir, `card-${n}.png`), doc('refusal-card', [{ id: 'card', text: CHINESE_TEXT, pos: [800, 60] }], [1600, 160]));
 
-function refusals(change: (fonts: string) => void): JsonObject[] {
+function refusals(change: (fonts: string) => void): { firsts: JsonObject[]; laters: JsonObject[] } {
   const { bin, dir } = packBeside(change);
-  return [...run(bin, 'raster', [card(dir, 1), card(dir, 2)]), ...run(bin, 'raster', [card(dir, 3)])];
+  const runs = [0, 1, 2].map((n) => run(bin, 'raster', [card(dir, 2 * n), card(dir, 2 * n + 1)]));
+  return { firsts: runs.map((r) => r[0]!), laters: runs.map((r) => r[1]!) };
 }
 
-function refusedEveryTime(answers: JsonObject[], file: string, what: string): void {
-  const picked = answers.map((a) => ({ ok: a['ok'], code: a['code'], file: a['file'] }));
-  expect(picked, `${what}: every line of both processes refuses the face by name, never drawing: ${JSON.stringify(answers).slice(0, 1200)}`).toEqual(answers.map(() => ({ ok: false, code: 'font_refused', file })));
-  expect(answers.map((a) => JSON.stringify(a)), `${what}: the same answer every time`).toEqual(answers.map(() => JSON.stringify(answers[0])));
+function refusedEveryTime({ firsts, laters }: { firsts: JsonObject[]; laters: JsonObject[] }, file: string, what: string): void {
+  const picked = firsts.map((a) => ({ ok: a['ok'], code: a['code'], file: a['file'] }));
+  expect(picked, `${what}: each fresh process refuses the face by name at the first text that needs it: ${JSON.stringify(firsts).slice(0, 1200)}`).toEqual(firsts.map(() => ({ ok: false, code: 'font_refused', file })));
+  expect(firsts.map((a) => JSON.stringify(a)), `${what}: the same answer in every process`).toEqual(firsts.map(() => JSON.stringify(firsts[0])));
+  expect(laters.map((a) => a['ok']), `${what}: a later line in the same process draws nothing either: ${JSON.stringify(laters).slice(0, 1200)}`).toEqual(laters.map(() => false));
+  expect(laters.map((a) => JSON.stringify(a)), `${what}: the later line's answer is the same in every process`).toEqual(laters.map(() => JSON.stringify(laters[0])));
 }
 
 it('#4394.61d32d56 with every bundled face beside the binary, the Chinese card reads its face from that folder and draws no glyph from a font outside the bundled faces', () => {
