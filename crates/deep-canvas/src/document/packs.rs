@@ -2532,9 +2532,7 @@ impl Expr {
                     _ => a % b,
                 })
             }
-            Expr::Call(name, args) if name == "unmapped" && args.is_empty() => {
-                Err(UNMAPPED.into())
-            }
+            Expr::Call(name, args) if name == "unmapped" && args.is_empty() => Err(UNMAPPED.into()),
             // An ID joined from its parts, `id(instance, shot, i)` → `film.shot.3`, a time
             // anchored on a marker, `at(cues, c.id, end)` → `@cues.c3.end`, and a document path,
             // `path(items, id(instance, row0), at, pos, 0)` → `items/film.row0/at/pos/0` (#142).

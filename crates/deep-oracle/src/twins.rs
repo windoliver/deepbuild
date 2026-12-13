@@ -32,7 +32,10 @@ fn crush_darkest_tenth(frame: &Frame) -> Frame {
 }
 
 fn cast(frame: &Frame, by: f64) -> Frame {
-    let direction = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2];
+    let direction = [
+        std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ];
     let mut out = frame.clone();
     for i in 0..frame.pixels() {
         let lab = lab_of_linear(frame.linear(i));
@@ -112,7 +115,9 @@ fn blurred_edges(frame: &Frame, subject: u32, sigma: f64) -> Frame {
         let outside: Vec<bool> = mask.iter().map(|m| !m).collect();
         let near_outside = dilate(&outside, w, h, 3);
         let near_inside = dilate(&mask, w, h, 3);
-        (0..mask.len()).map(|i| near_outside[i] && near_inside[i]).collect()
+        (0..mask.len())
+            .map(|i| near_outside[i] && near_inside[i])
+            .collect()
     };
     let radius = (3.0 * sigma).ceil() as i64;
     let kernel: Vec<f64> = (-radius..=radius)

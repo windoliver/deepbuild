@@ -799,6 +799,7 @@ pub(super) fn asset_scene(
                 t: 0.0,
                 doc_seed: 0,
                 lobe_inputs: true,
+                wide_fetches: false,
             })
         })
         .collect();
@@ -1000,5 +1001,9 @@ pub(super) fn solid_op(
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
         lobe_inputs: false,
+        wide_fetches: matches!(
+            map.get("budget").and_then(|b| b["class"].as_str()),
+            Some("showpiece" | "export")
+        ),
     }))
 }

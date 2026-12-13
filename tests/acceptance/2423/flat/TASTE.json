@@ -1,0 +1,12 @@
+{
+  "issue": 2423,
+  "criterion": "#2423.1cadbf17",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion, \"Shown to you\", is delegated; the owner overrules by reopening)",
+  "when": "2026-12-12T20:20:00Z",
+  "screenshots": {
+    "flat-beside-reduced-8x.png": "f7d1013d2a48e873faa09e0de7da92ecd1c5d41d6aed31e066df10cf8bb9ed89",
+    "flat-beside-outlined-8x.png": "4ecffae52b0fc2a557bb0082f1b72b12dffbc5793480e7c96925431914107415"
+  },
+  "note": "Pictures written by the suite's AC7 run from the job's own frame.0 on a real hub. Without an outline the 64 x 64 frame is the creature cell for cell: every cell one palette color, hard edges, no edge cell in a third color, nothing shifted. With outline: 0 the figure is reduced into 62 x 62 cells of 16.5 px, as the issue asks, and closed by a one-cell index-0 outline that never crosses a corner. Two blemishes come from that 62-cell scale, not from a blend: the one-cell mouth band falls across two cells and loses both votes, and the left eye covers three cells where the right covers four. Both read as pixel art; whether a source drawn for 64 cells should be asked with an outline is the recorded results' question (#2432)."
+}

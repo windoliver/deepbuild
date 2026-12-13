@@ -1416,3 +1416,7 @@ byHand.push('tests/acceptance/434-oracle/ac3-meshopt.test.ts');
 const redrafted459 = ['formulas', 'lights', 'qualification', 'reference', 'twins'].map((name) => [`tests/acceptance/459-fixtures/${name}.test.ts`, 'tests/acceptance/459-redraft-names/']);
 Object.assign(redrafted, Object.fromEntries(redrafted459));
 byHand.push(...redrafted459.map(([path]) => path));
+redrafted['tests/acceptance/3226/budget.test.ts'] = 'tests/acceptance/3226-redraft-budget-a/';
+byHand.push('tests/acceptance/3226/budget.test.ts');
+for (const file of ['hub-down', 'not-set-up']) redrafted[`tests/acceptance/1812-redraft-1814/${file}.test.ts`] = 'tests/acceptance/1812-redraft-help/';
+byHand.push('tests/acceptance/1812-redraft-1814/hub-down.test.ts', 'tests/acceptance/1812-redraft-1814/not-set-up.test.ts');

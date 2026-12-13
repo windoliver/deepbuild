@@ -150,5 +150,5 @@ serve('sprite.procedural', async (params, inputs) => {
       if (p) data.set([...p, 255], (y * width + k * c + x) * 4);
     }
   }
-  return { sprite: encodeRgba(width, c, data) };
+  return { sprite: encodeRgba(width, c, data), clip: Buffer.from(JSON.stringify({ ground: 'all' })) };
 });
