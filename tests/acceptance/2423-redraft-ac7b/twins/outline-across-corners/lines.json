@@ -1,0 +1,22 @@
+{
+  "packages/jobs/meshgen/tool/pixel.mjs": [
+    {
+      "find": [
+        "    const touching = [...besideOf(cells, width, height, x, y), ...(plant === 'outline_across_corners' ? corners(x, y) : [])];"
+      ],
+      "wrong": [
+        "    const touching = [...besideOf(cells, width, height, x, y), ...corners(x, y)];"
+      ]
+    }
+  ],
+  "packages/jobs/meshgen/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:dd8ac26f75f0cf980274f44a9015d29a49e8f161c0a29b69735683e4d1a28ef8\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:cafaff01bca1f989ecebfe5bd24ca2a302d1046f9cf14f64cadea7c89bcaba07\","
+      ]
+    }
+  ]
+}
