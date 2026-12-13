@@ -519,7 +519,7 @@ impl Hub<'_> {
         hits.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
         let all: Vec<Value> = hits.into_iter().map(|h| h.3).collect();
         if all.is_empty() {
-            return json!({"hits": [], "code": "no_match"});
+            return json!({"hits": [], "code": "no_match", "guides": self.guides_listed()});
         }
         let (page, next) = paged(&all, cursor);
         let mut out = json!({"hits": page});

@@ -1,6 +1,15 @@
 # A 3D lesson: a scene that plays its story and answers taps
 
-A lesson is one document: 3D props built from builders, 2D text and cards over them, a look, timing, camera shots and controls. Build it from these parts, by hand, and present it with deep_show; every refusal names a path and its fix.
+Make one canvas document. Use the installed kinds and their fields. Present it with deep_show. The player supplies the rendering, timing and input.
+
+## Starting from a short request
+
+If the request leaves out the layout or the steps, choose a clear demonstration. Ask for a prediction, let the reader try something, reveal the result and leave the experiment ready to repeat. Put the first action on the page in plain language. Keep a wide view with every target in reach. An app needs a control that changes the result even when the story is paused.
+
+1. Start with one working interaction. For a book, use a `spread@1` with `{"pages":["left","right"],"size":[2400,1600],"angle":180}` for an open spread, or hinged boards and printed insets for a bound hardcover. Give it a camera, a desk, light and one object the reader can tap. Use a document toggle and a driver as in **Taps** below.
+2. For a timed experiment, use a press to start it and a stage marker with `waits_for` to hold for the reader. For a choice, give each answer a visible target. Drive the feedback from the choice. In a measured experiment read the values from the world. Keep the moving object, its landing place and the readouts visible together.
+3. Send the whole document to deep_show, with no layer or writer fields. Keep the returned doc ID. On a refusal, read the issue path and remediation. Look up an unfamiliar field with `deep_kinds {"op":"field","path":"kind@1.field"}` using the actual kind and field. Repair the document and present again.
+4. Keep the working version while adding detail. Check the opening, action and result through deep_show with `include: ["issues","pixels"]`. Check the taps as well as the animation. Finish on the complete document with its intended defaults, presented without errors.
 
 ## First pictures
 
