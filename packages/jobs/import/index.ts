@@ -173,11 +173,11 @@ const SONG_MAP = {
   33: { source: { synth: { preset: 'saw' } }, stem: 'bass' },
   81: { source: { synth: { preset: 'square' } }, stem: 'lead' },
 };
-const song = {
-  name: 'song.mid', params: { from: 'midi', map: SONG_MAP }, inputs: { file: base64('song.mid') },
-  expect: { fragment: read('song.fragment.json'), report: read('song.report.json') },
-  rows: { report: { note_on: JSON.parse(read('song.report.json')).note_on } },
-};
+const midi = (stem: string) => ({
+  name: `${stem}.mid`, params: { from: 'midi', map: SONG_MAP }, inputs: { file: base64(`${stem}.mid`) },
+  expect: { fragment: read(`${stem}.fragment.json`), report: read(`${stem}.report.json`) },
+  rows: { report: { note_on: JSON.parse(read(`${stem}.report.json`)).note_on } },
+});
 const toolpath = (name: string) => ({
   name, params: { from: 'gcode' }, inputs: { file: read(`${name}.gcode`) },
   expect: { table: read(`${name}.table.csv`), fragment: read(`${name}.fragment.json`), report: read(`${name}.report.json`) },
@@ -204,7 +204,7 @@ const FIXTURES = [
   molecule('water.xyz'), molecule('benzene.sdf'), molecule('alanine.pdb'),
   palette('.gpl', 'four-gpl'), palette('.hex'), palette('.pal'), palette('.act'), palette('.png'),
   { name: 'four sprite', params: { from: 'palette', sprite: sha('palette/four.png') }, inputs: { file: base64('palette/four.png') }, expect: { palette: read('palette/four.palette.json'), report: read('palette/four.report.json') } },
-  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }), song,
+  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }), midi('song'), midi('midbar'),
   toolpath('squares'), toolpath('arc'),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
