@@ -70,6 +70,12 @@
         "version": "0.2.2",
         "license": "MPL-2.0",
         "why": "Issue #294: decodes Opus sound in deep-codecs, linked unchanged; its license covers its own files."
+      },
+      {
+        "package": "libbz2-rs-sys",
+        "version": "0.2.7",
+        "license": "bzip2-1.0.6",
+        "why": "Issue #230: the pure-Rust bzip2 that unpacks the OpenH264 library Cisco ships as bzip2, linked unchanged into Linux builds; bzip2's own permissive license covers its files."
       }
     ]
   },
@@ -2679,6 +2685,16 @@
         "rav1e": {
           "spec": "^0.8.1",
           "why": "Issue #4380: the encode job's AV1 off macOS, in software and pure Rust; already in the tree (deep-show's test encode tools)."
+        }
+      },
+      "target.'cfg(target_os = \"linux\")'.dependencies": {
+        "openh264": {
+          "spec": "^0.9.10",
+          "why": "Issue #230: H.264 encoded on Linux by Cisco's OpenH264 library, loaded at run time from the file its ask fetched (the libloading feature, no source build), so no binary of ours holds an H.264 encoder."
+        },
+        "bzip2": {
+          "spec": "^0.6.1",
+          "why": "Issue #230: unpacks OpenH264's library from the bzip2 file Cisco ships, as the ask fetched it, through its pure-Rust default backend."
         }
       },
       "dev-dependencies": {
