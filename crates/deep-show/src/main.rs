@@ -707,7 +707,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         // #854's perf lane reads the core directly, bound to no session or plug-in: the summary or a
         // paged read. Every other deep_query is #411's, the agent's or a check plug-in's.
         "deep_query" if c.get("session").is_some() || c.get("plugin").is_some() => {
-            return query_call(c).map(|q| Call::SceneQuery(Box::new(q)));
+            return query::pixels(c).or_else(|| query_call(c).map(Box::new).map(Call::SceneQuery));
         }
         "deep_query" => {
             let page = match c.get("page") {
@@ -1199,7 +1199,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED || maps::imports::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.

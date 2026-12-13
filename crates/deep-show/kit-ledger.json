@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "805c828d7532c99a4218788a57efce16e12ea8becd2100328682a97ad57e22b2",
+    "digest": "f4187d896fe587635b8be32191107b016c731eeb95fa4ef5ca9ce4807cbfc28e",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
