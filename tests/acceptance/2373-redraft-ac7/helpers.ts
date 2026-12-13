@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOOL, isObject, job, openWorld, outputOf, shaOf, show, statusOf, stored, type Json, type Outcome, type World } from '../125/jobs/helpers.ts';
+import { deepHook } from '../1915/helpers.ts';
+import { TOOL, deep, isObject, job, openWorld, outputOf, shaOf, show, statusOf, stored, type Json, type Outcome, type World } from '../125/jobs/helpers.ts';
 import { decodePng, encodePng, sha256, type Image } from '../161/helpers.ts';
 
 export { show, statusOf, sha256, type Image, type Json, type Outcome, type World };
@@ -15,6 +16,7 @@ export const AC7 = 'AC7 #2373.84e56e89';
 export const CRITERION = '#2373.84e56e89';
 export const TASTE = join(REPO, 'tests', 'acceptance', '2373', 'pixel', 'TASTE.json');
 export const MEDIA = join(REPO, 'docs', 'evidence', '2373', 'media.json');
+export const ASSET_TOOLS = join(REPO, 'packages', 'jobs', 'asset-tools');
 export const SHOWN = join(REPO, 'target', 'evidence', '2373');
 export const NAMES = { recorded: 'recorded-result.png', snapped: 'snapped-8x.png', refused: 'refused-with-grid.png' } as const;
 
@@ -37,7 +39,11 @@ export const drawingArgs = (prompt: string): Json => ({
 });
 
 export async function drawingWorld(byPrompt: Record<string, Buffer>): Promise<World> {
+  const hook = await deepHook();
+  if (typeof hook === 'string') throw Error(hook);
   const w = await openWorld();
+  const installed = await deep(w, ['install', ASSET_TOOLS]);
+  if (installed.code !== 0) throw Error(`BLOCKED: deep install packages/jobs/asset-tools, which registers the drawing output check pixel.grid, exits ${String(installed.code)}: ${installed.out}`);
   w.provider.script = (_stage, body) => {
     const bytes = byPrompt[String(body['prompt'] ?? '')];
     return { files: bytes ? { frame_0: bytes } : {} };

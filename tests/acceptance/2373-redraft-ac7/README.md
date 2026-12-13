@@ -9,7 +9,9 @@ One criterion of #2373, drafted from the issue, the design and the base commit o
 ## What the test does
 
 1. Starts a hub through `tests/acceptance/125/jobs/helpers.ts` (`openWorld`), installing `packages/jobs/meshgen` with a
-   loopback provider, and runs two `drawing` jobs with `pixel: {cell: 64, palette: <the 16-color fixture palette>}`
+   loopback provider, installs `packages/jobs/asset-tools` beside it (it registers `pixel.grid`, the drawing kind's
+   output check, so without it the job fails `missing`; the hub needs `target/debug/deep-hook`, built through 1915's
+   `deepHook` when absent), and runs two `drawing` jobs with `pixel: {cell: 64, palette: <the 16-color fixture palette>}`
    and `size: [64, 64]` through `deep_job`:
    - the recorded result, `fixtures/recorded.png`: 1,024 × 1,024 px, 16 px blocks with 2 px soft edges, 300 colors.
      The job must finish `done`, store a 64 × 64 `frame.0` and record `made_by.snap` with its support.
