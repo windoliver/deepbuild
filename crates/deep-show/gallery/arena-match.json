@@ -1,0 +1,174 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Net: a two-seat arena match at its rollback window",
+  "description": "The logic guide's two-seat arena match: its window, 1, is the largest net.budget passes on both the app and the web player on the reference Mac; a match no window fits plays lockstep, window 0. Seat 1 moves on a, s and d and fires on w; seat 2 moves on j, k and l and fires on i. Its program's source is arena-match.wat.",
+  "size": [
+    400,
+    240
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "20s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1",
+      "net": "^1"
+    }
+  },
+  "controls": {
+    "move1": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 1's mover",
+      "role": "slider",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "a": -1,
+        "s": 0,
+        "d": 1
+      }
+    },
+    "move2": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 2's mover",
+      "role": "slider",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "j": -1,
+        "k": 0,
+        "l": 1
+      }
+    },
+    "fire1": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 1 fires",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "w": 1
+      }
+    },
+    "fire2": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 2 fires",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "i": 1
+      }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          12.8,
+          12.8,
+          0
+        ],
+        "view_width": 26
+      }
+    },
+    "match": {
+      "id": "match",
+      "kind": "net@1",
+      "name": "Match",
+      "order": "a1",
+      "params": {
+        "relay": "https://relay.example",
+        "players": 2,
+        "step_rate": 60,
+        "delay": 2,
+        "window": 1,
+        "hash_every": 60,
+        "timeout": 5
+      }
+    },
+    "arena": {
+      "id": "arena",
+      "kind": "logic@1",
+      "name": "Arena",
+      "order": "a2",
+      "params": {
+        "program": "ad85f9d9e9cbfe62ef388c633ca6cd9da57459030f1f7a4def617dac1f53f200",
+        "step_rate": 60,
+        "reads": [
+          "move1",
+          "move2",
+          "fire1",
+          "fire2"
+        ],
+        "writes": {
+          "movers": {
+            "type": "i32",
+            "count": 2
+          },
+          "shots": {
+            "type": "i32",
+            "count": 2
+          },
+          "cover": {
+            "type": "i32",
+            "count": 2
+          },
+          "digest": {
+            "type": "i32"
+          }
+        },
+        "budget": {
+          "fuel": 10000000
+        }
+      }
+    }
+  },
+  "assets": {
+    "arena_program": {
+      "sha256": "ad85f9d9e9cbfe62ef388c633ca6cd9da57459030f1f7a4def617dac1f53f200",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  }
+}

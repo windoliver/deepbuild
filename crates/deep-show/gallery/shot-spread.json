@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Logic: each shot's spread keyed by its seat and number",
+  "description": "The logic guide's rolls for real-time play: each shot's spread comes from hash(the seed init gets, the seat, the shot's number), never the step's seed, so a fire entry stamped one step later draws the same spread. Its program's source is shot-spread.wat.",
+  "size": [
+    320,
+    180
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "4s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1"
+    }
+  },
+  "controls": {
+    "fire": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Fire",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          160,
+          90,
+          0
+        ],
+        "view_width": 320
+      }
+    },
+    "shots": {
+      "id": "shots",
+      "kind": "logic@1",
+      "name": "Shots",
+      "order": "a9",
+      "params": {
+        "program": "3b98b0febcc19a478e8ab66732e12be707e165edf644aec49103333362dc7171",
+        "step_rate": 60,
+        "reads": [
+          "fire"
+        ],
+        "writes": {
+          "spread": {
+            "type": "i32",
+            "count": 2
+          },
+          "shots": {
+            "type": "i32",
+            "count": 2
+          }
+        }
+      }
+    }
+  },
+  "assets": {
+    "shots_program": {
+      "sha256": "3b98b0febcc19a478e8ab66732e12be707e165edf644aec49103333362dc7171",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  }
+}

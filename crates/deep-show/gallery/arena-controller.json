@@ -1,0 +1,133 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Logic: an arena controller over the level's static shapes",
+  "description": "The logic guide's arena controller, in its logic item, over the level's static shapes, its one data asset. It steps up to 0.4 m, buffers a jump and keeps a coyote window of 6 steps each, climbs a wall its rules open (the course's wall at step 300) and follows a scripted arc. Its source is arena-controller.wat; the logic guide holds its course, its fixtures and the moves table.",
+  "size": [
+    480,
+    240
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "8s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1"
+    }
+  },
+  "controls": {
+    "move": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Walk",
+      "role": "slider",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "increment": 1
+    },
+    "jump": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Jump",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1
+    },
+    "arc": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Arc",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          11,
+          2,
+          0
+        ],
+        "view_width": 28
+      }
+    },
+    "controller": {
+      "id": "controller",
+      "kind": "logic@1",
+      "name": "Controller",
+      "order": "a9",
+      "params": {
+        "program": "218791df57123e06eeec50f3560187346c94d59c0aeedcef287aa8019dadddf1",
+        "step_rate": 60,
+        "reads": [
+          "move",
+          "jump",
+          "arc"
+        ],
+        "writes": {
+          "feet": {
+            "type": "i32",
+            "count": 2
+          },
+          "state": {
+            "type": "i32"
+          },
+          "open": {
+            "type": "i32"
+          }
+        },
+        "assets": [
+          "eba89eec553f5494a261503210b03932448435b6d973936f945fb8cab8af3644"
+        ]
+      }
+    }
+  },
+  "assets": {
+    "controller_program": {
+      "sha256": "218791df57123e06eeec50f3560187346c94d59c0aeedcef287aa8019dadddf1",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    },
+    "arena_course": {
+      "sha256": "eba89eec553f5494a261503210b03932448435b6d973936f945fb8cab8af3644",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  }
+}

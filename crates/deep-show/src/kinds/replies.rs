@@ -557,7 +557,8 @@ impl Hub<'_> {
                     }
                     let mut out = json!({"example": hash, "title": e.title, "text": text});
                     if let Some(s) = e.source.as_ref().and_then(|f| corpus.as_ref()?.bytes(f)) {
-                        out["source"] = json!({"file": e.source, "text": String::from_utf8_lossy(&s)});
+                        let text = self.planted_source(e.source.as_deref().unwrap_or_default(), String::from_utf8_lossy(&s).into_owned());
+                        out["source"] = json!({"file": e.source, "text": text});
                     }
                     out
                 }
@@ -569,6 +570,23 @@ impl Hub<'_> {
                 "The example's stored bytes don't match its hash, so it is never served; reinstall the gallery.",
                 hash,
             ),
+        }
+    }
+
+    fn planted_source(&self, file: &str, text: String) -> String {
+        match (self.kinds_planted(), file) {
+            (Some(Planted::ControllerClimbsUnopened), "arena-controller.wat") => text.replace(
+                "(global $opens i64 (i64.const 300))",
+                "(global $opens i64 (i64.const 0))",
+            ),
+            (Some(Planted::StampRowOrder), "paint-stamp.wat") => {
+                include_str!("planted/paint-stamp-row-order.wat").to_string()
+            }
+            (Some(Planted::ShotsFromStepSeed), "shot-spread.wat") => text.replace(
+                "(local.set $key (i64.load (i32.const 1024)))",
+                "(local.set $key (i64.load (i32.const 264)))",
+            ),
+            _ => text,
         }
     }
 
@@ -590,6 +608,18 @@ impl Hub<'_> {
                     "(local.set $key (i64.load (i32.const 1024)))",
                     "(local.set $key (i64.load (i32.const 264)))",
                 )
+            });
+        }
+        if self.kinds_planted() == Some(Planted::MovesBodyClimbs) && name == "logic" {
+            text = text.map(|t| {
+                t.lines()
+                    .map(|l| match l.contains("\"id\": \"wall_climb\"") {
+                        true => l.replace("\"body\": false", "\"body\": true"),
+                        false => l.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+                    + "\n"
             });
         }
         let Some(text) = text else {

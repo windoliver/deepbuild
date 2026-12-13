@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Logic: a paint stamp that claims its cells in rings",
+  "description": "The logic guide's paint stamp split across steps: it claims the cells within its radius in rings, nearest the centre first, ties by row then column, a fixed number a step that fits the smallest step ceiling of its hosts, so its cells and their order are the same on every host, at any step rate and whatever step its entry lands in. Its source is paint-stamp.wat.",
+  "size": [
+    320,
+    320
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "2s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1"
+    }
+  },
+  "controls": {
+    "stamp": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Stamp at",
+      "role": "slider",
+      "range": [
+        0,
+        9215
+      ],
+      "default": 0,
+      "increment": 1
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          48,
+          48,
+          0
+        ],
+        "view_width": 96
+      }
+    },
+    "stamp": {
+      "id": "stamp",
+      "kind": "logic@1",
+      "name": "Stamp",
+      "order": "a9",
+      "params": {
+        "program": "f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a",
+        "step_rate": 60,
+        "reads": [
+          "stamp"
+        ],
+        "writes": {
+          "grid": {
+            "type": "i32",
+            "count": 9216
+          },
+          "claimed": {
+            "type": "i32"
+          },
+          "done": {
+            "type": "i32"
+          }
+        },
+        "budget": {
+          "fuel": 10000000
+        }
+      }
+    }
+  },
+  "assets": {
+    "stamp_program": {
+      "sha256": "f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  }
+}
