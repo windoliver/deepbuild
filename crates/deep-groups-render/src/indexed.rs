@@ -135,6 +135,24 @@ fn table_of<'a>(items: &'a Map<String, Value>, id: &str) -> &'a str {
     "none"
 }
 
+fn additive(items: &Map<String, Value>, id: &str) -> bool {
+    let mut at = items.get(id);
+    for _ in 0..64 {
+        let Some(item) = at else { break };
+        let blend = item
+            .get("blend")
+            .or_else(|| item.get("params").and_then(|p| p.get("blend")));
+        if blend.and_then(Value::as_str) == Some("add") {
+            return true;
+        }
+        at = item
+            .get("parent")
+            .and_then(Value::as_str)
+            .and_then(|p| items.get(p));
+    }
+    false
+}
+
 fn pack(c: Rgb) -> u32 {
     u32::from(c[0]) | u32::from(c[1]) << 8 | u32::from(c[2]) << 16
 }
@@ -396,8 +414,7 @@ pub fn frame(
             Some(t) if !ix.is_protected(index) => t[index as usize],
             _ => index,
         };
-        let additive = item.and_then(|i| i.get("blend")).and_then(Value::as_str) == Some("add");
-        let light = if additive {
+        let light = if additive(items, id) {
             pack(ix.palette[index as usize].1)
         } else {
             NO_LIGHT
@@ -477,6 +494,12 @@ pub fn frame(
     f
 }
 
+pub struct Cells {
+    pub indices: Vec<Option<u16>>,
+    pub colors: Vec<[u8; 3]>,
+    pub light: Vec<[u8; 3]>,
+}
+
 /// A target a frame wrote, with its size.
 pub type Written<T> = (T, [u32; 2]);
 
@@ -484,6 +507,7 @@ pub type Written<T> = (T, [u32; 2]);
 #[derive(Clone, Default)]
 pub struct IndexTap {
     pub buffer: Arc<Mutex<Option<Written<wgpu::Buffer>>>>,
+    pub resolved: Option<Arc<Mutex<Option<Written<wgpu::Buffer>>>>>,
 }
 
 /// The operator and the upscale on one device.
@@ -717,6 +741,16 @@ impl Indexer {
         });
         encoder.copy_buffer_to_buffer(&indices, 0, &read, 0, bytes);
         *tap.buffer.lock().unwrap_or_else(|e| e.into_inner()) = Some((read, f.size));
+        if let Some(slot) = &tap.resolved {
+            let colors = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("indexed colors read back"),
+                size: bytes,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_buffer_to_buffer(&resolved, 0, &colors, 0, bytes);
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((colors, f.size));
+        }
         let up = self.up(device, format);
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("look.indexed upscale"),
@@ -788,6 +822,77 @@ impl Reader {
         items: &Map<String, Value>,
     ) -> Result<Vec<u8>, String> {
         self.read(device, &frame(ix, marks, items, "ground", None))
+    }
+
+    pub fn cells(
+        &mut self,
+        device: &deep_gpu::device::Device,
+        ix: &Indexed,
+        marks: &[Arc<Drawn>],
+        items: &Map<String, Value>,
+        lit: bool,
+    ) -> Result<Cells, String> {
+        let mut f = frame(ix, marks, items, "ground", None);
+        f.ground = f.palette.len() as u32;
+        if !lit {
+            f.flags &= !FLAG_LIGHT;
+        }
+        let (indices, colors) = self.read_colors(device, &f)?;
+        let light = match ix.light {
+            Some(_) => {
+                f.flags |= FLAG_LIGHT;
+                f.palette.iter_mut().for_each(|c| *c = 0);
+                self.read_colors(device, &f)?.1
+            }
+            None => vec![[0; 3]; colors.len()],
+        };
+        Ok(Cells {
+            indices: indices.into_iter().map(|i| (u32::from(i) < f.ground).then_some(i)).collect(),
+            colors,
+            light,
+        })
+    }
+
+    fn read_colors(
+        &mut self,
+        device: &deep_gpu::device::Device,
+        f: &IndexFrame,
+    ) -> Result<(Vec<u16>, Vec<[u8; 3]>), String> {
+        let d = &device.device;
+        let tap = IndexTap {
+            resolved: Some(Arc::default()),
+            ..IndexTap::default()
+        };
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let view = self.target.counted_view(&Default::default());
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        self.indexer.record(d, &mut encoder, f, &view, format, &tap);
+        device.queue.submit([encoder.finish()]);
+        let take = |slot: &Arc<Mutex<Option<Written<wgpu::Buffer>>>>| {
+            slot.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+                .ok_or("the index target wasn't drawn")
+        };
+        let (buffer, size) = take(&tap.buffer)?;
+        let indices = read_indices(d, &buffer, size)?;
+        let (buffer, size) = take(tap.resolved.as_ref().ok_or("no colors tapped")?)?;
+        let w = size[0] as usize * 4;
+        let words = crate::read::map_rows(d, &buffer, w, w, size[1] as usize)?;
+        Ok((
+            indices
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| u16::from_le_bytes(*b))
+                .collect(),
+            words
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| [b[0], b[1], b[2]])
+                .collect(),
+        ))
     }
 
     fn read(

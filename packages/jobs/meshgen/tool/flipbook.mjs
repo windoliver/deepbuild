@@ -1,4 +1,5 @@
 import { linearOfOklab, oklab, parseHex, srgbOf } from '../check/colour.mjs';
+import { CLEAR as CLEARED, changes, holding } from './hold.mjs';
 
 export const CANVAS = 720;
 const ROOM = { left: 64, top: 40, width: 592, height: 512 };
@@ -304,7 +305,7 @@ function cropped(rgba, scale) {
   return { width, height, data: straight(resampled(rgba, CANVAS, CANVAS, cols, rows, width, height)) };
 }
 
-export function readBack(rgba, [width, height], { scale, offset: [ox, oy] }, palette) {
+export function readerOf([width, height], { scale, offset: [ox, oy] }, palette, hold, plant) {
   const rgbs = palette.map(parseHex);
   const labs = rgbs.map((c) => oklab(...c));
   const memo = new Map();
@@ -321,26 +322,68 @@ export function readBack(rgba, [width, height], { scale, offset: [ox, oy] }, pal
     memo.set(key, best);
     return best;
   };
+  const holds = hold > 0 && holding(rgbs, nearest, hold, plant);
   const margin = scale >= 4 ? 1 : 0;
-  const out = new Uint8Array(width * height * 4);
-  const votes = new Int32Array(rgbs.length + 1);
-  for (let cy = 0; cy < height; cy++) {
-    for (let cx = 0; cx < width; cx++) {
-      votes.fill(0);
-      for (let y = oy + cy * scale + margin; y < oy + (cy + 1) * scale - margin; y++) {
-        for (let x = ox + cx * scale + margin; x < ox + (cx + 1) * scale - margin; x++) {
-          const i = (y * CANVAS + x) * 4;
-          votes[rgba[i + 3] < 128 ? 0 : nearest(rgba[i], rgba[i + 1], rgba[i + 2]) + 1]++;
+  const [w, h] = [width * scale, height * scale];
+  const flips = { flips_alone: 0, flips_held: 0 };
+  let was;
+  let first;
+  let last;
+  const won = (votes) => {
+    let at = 0;
+    for (let v = 1; v < votes.length; v++) if (votes[v] > votes[at]) at = v;
+    return at - 1;
+  };
+  const cellsOf = (part) => {
+    const now = new Int8Array(w * h);
+    const held = holds && was ? new Int8Array(w * h) : now;
+    const alone = new Int8Array(width * height);
+    const kept = held === now ? alone : new Int8Array(width * height);
+    const [votes, keptVotes] = [new Int32Array(rgbs.length + 1), new Int32Array(rgbs.length + 1)];
+    for (let cy = 0; cy < height; cy++) {
+      for (let cx = 0; cx < width; cx++) {
+        votes.fill(0);
+        keptVotes.fill(0);
+        for (let y = cy * scale + margin; y < (cy + 1) * scale - margin; y++) {
+          for (let x = cx * scale + margin, p = y * w + x; x < (cx + 1) * scale - margin; x++, p++) {
+            const i = p * 4;
+            const n = part[i + 3] < 128 ? CLEARED : nearest(part[i], part[i + 1], part[i + 2]);
+            now[p] = n;
+            votes[n + 1]++;
+            if (held === now) continue;
+            held[p] = was[p] === n ? n : holds(was[p], n, part[i], part[i + 1], part[i + 2], part[i + 3]);
+            keptVotes[held[p] + 1]++;
+          }
         }
+        alone[cy * width + cx] = won(votes);
+        if (kept !== alone) kept[cy * width + cx] = won(keptVotes);
       }
-      let won = 0;
-      for (let v = 1; v < votes.length; v++) if (votes[v] > votes[won]) won = v;
-      if (won === 0) continue;
-      const o = (cy * width + cx) * 4;
-      out.set([...rgbs[won - 1], 255], o);
     }
-  }
-  return { width, height, data: out };
+    was = held;
+    return { alone, kept };
+  };
+  return {
+    holds: !!holds,
+    crop(canvas) {
+      const part = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) part.set(canvas.subarray(((oy + y) * CANVAS + ox) * 4, ((oy + y) * CANVAS + ox + w) * 4), y * w * 4);
+      return part;
+    },
+    warm(part) { cellsOf(part); },
+    read(part) {
+      const cells = cellsOf(part);
+      if (last) { flips.flips_alone += changes(last.alone, cells.alone); flips.flips_held += changes(last.kept, cells.kept); }
+      first ??= cells;
+      last = cells;
+      const out = new Uint8Array(width * height * 4);
+      cells.kept.forEach((c, o) => { if (c !== CLEARED) out.set([...rgbs[c], 255], o * 4); });
+      return { width, height, data: out };
+    },
+    flips(loop) {
+      if (!loop) return flips;
+      return { flips_alone: flips.flips_alone + changes(last.alone, first.alone), flips_held: flips.flips_held + changes(last.kept, first.kept) };
+    },
+  };
 }
 
 function overlap(a, b) {
