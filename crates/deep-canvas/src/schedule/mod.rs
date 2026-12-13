@@ -31,6 +31,7 @@ mod bytes;
 mod cache;
 mod canonical_in;
 pub mod core_ops;
+mod csr;
 mod doc_key;
 mod outside;
 mod perturb;
@@ -40,6 +41,7 @@ mod report;
 mod retained;
 mod steps;
 mod tree;
+mod upstream;
 mod view;
 
 use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
@@ -59,6 +61,7 @@ use crate::registry::{Per, Sealed, TableValue};
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
+use csr::Csr;
 use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
@@ -893,34 +896,6 @@ struct Loaded {
     leaves: Vec<Vec<(u32, u32)>>,
 }
 
-/// Lists by index, flat: the `k`th list is `items[at[k]..at[k + 1]]`.
-#[derive(Clone, Debug, Default)]
-struct Csr {
-    at: Vec<u32>,
-    items: Vec<u32>,
-}
-
-impl Csr {
-    fn of(lists: &[Vec<usize>]) -> Csr {
-        let mut at = Vec::with_capacity(lists.len() + 1);
-        let mut items = Vec::new();
-        at.push(0);
-        for l in lists {
-            items.extend(l.iter().map(|&x| x as u32));
-            at.push(items.len() as u32);
-        }
-        Csr { at, items }
-    }
-
-    fn get(&self, k: usize) -> impl Iterator<Item = usize> + '_ {
-        let (from, to) = match (self.at.get(k), self.at.get(k + 1)) {
-            (Some(&a), Some(&b)) => (a as usize, b as usize),
-            _ => (0, 0),
-        };
-        self.items[from..to].iter().map(|&x| x as usize)
-    }
-}
-
 /// One node's read of an array with many writers: the tree over their keys, by the array's
 /// plan index, and the writers whose keys changed since it was last brought up to date.
 #[derive(Clone, Debug)]
@@ -1729,6 +1704,16 @@ impl Session {
     /// read set changed since they last ran. Once warm, a frame with nothing changed allocates
     /// nothing and runs no operator. Returns how many nodes ran.
     pub fn frame(&mut self, s: &mut Scheduler<'_>, t: i64, view: &[Value; 6]) -> usize {
+        self.frame_only(s, t, view, None)
+    }
+
+    fn frame_only(
+        &mut self,
+        s: &mut Scheduler<'_>,
+        t: i64,
+        view: &[Value; 6],
+        only: Option<&[bool]>,
+    ) -> usize {
         self.sync_hash(s);
         self.report.ran = 0;
         self.report.issues.clear();
@@ -1756,7 +1741,7 @@ impl Session {
                 self.view_at[k] = stamp;
             }
         }
-        self.run_frame(s);
+        self.run_frame(s, only);
         self.report.ran
     }
 
@@ -1787,7 +1772,7 @@ impl Session {
         self.items_at = epoch;
     }
 
-    fn run_frame(&mut self, s: &mut Scheduler<'_>) {
+    fn run_frame(&mut self, s: &mut Scheduler<'_>, only: Option<&[bool]>) {
         if let Some(hook) = s.look_hook {
             hook(&self.look);
         }
@@ -1811,7 +1796,7 @@ impl Session {
                     self.mode == Mode::Clean || self.group_dirty(l, group),
                 )
             };
-            if !dirty || is_check_phase(&s.sealed.ops[op].op.phase) {
+            if !dirty || is_check_phase(&s.sealed.ops[op].op.phase) || only.is_some_and(|o| !o[g]) {
                 continue;
             }
             // An operator with no node in this revision has nothing to visit.
@@ -2809,13 +2794,22 @@ impl Session {
         let output = |name: &str| -> Option<Vec<(Val, Key)>> {
             let op = *s.writer.get(name)?;
             let k = s.sealed.ops[op].op.writes.iter().position(|w| w == name)?;
-            Some(
-                l.nodes
-                    .iter()
-                    .filter(|n| n.op == op && n.item == item)
-                    .filter_map(|n| Some((n.out.get(k)?.clone(), n.key)))
+            let held = |n: &Node| Some((n.out.get(k)?.clone(), n.key));
+            Some(match item {
+                Some(i) => l
+                    .item_nodes
+                    .get(i)
+                    .map(|n| &l.nodes[n])
+                    .filter(|n| n.op == op)
+                    .filter_map(held)
                     .collect(),
-            )
+                None => l
+                    .nodes
+                    .iter()
+                    .filter(|n| n.op == op && n.item.is_none())
+                    .filter_map(held)
+                    .collect(),
+            })
         };
         let (val, key) = output(array)?.into_iter().next()?;
         let mut keys = vec![key];

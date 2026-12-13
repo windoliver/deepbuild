@@ -587,3 +587,67 @@ fn a_revision_of_one_item_reads_no_more_places_on_a_board_ten_times_larger() {
         places_read_revising_one_item(1_000)
     );
 }
+
+fn register_timed(r: &mut Registrar) {
+    r.array("timed.base", "f64", "item", "geometry", "items");
+    r.array("timed.drawn", "f64", "item", "geometry", "items");
+    r.operator("base", "items", &["self", "t"], &["timed.base"])
+        .run(|v| {
+            let t = v.t()? as f64;
+            v.write("timed.base", Val::typed(t))
+        });
+    r.operator("drawn", "items", &["timed.base", "t"], &["timed.drawn"])
+        .run(|v| {
+            let base = v.array("timed.base")?.and_then(|b| b.as_typed::<f64>());
+            let t = v.t()? as f64;
+            v.write("timed.drawn", Val::typed(base.map_or(0.0, |b| *b) + t))
+        });
+}
+
+#[test]
+fn a_frame_for_an_array_runs_only_what_it_is_made_from_and_reads_it_as_a_whole_frame_does() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("timed", register_timed))
+        .seal()
+        .expect("seals");
+    let doc = family(12);
+    let view = default_view(&doc);
+    let (mut s, mut s2) = (
+        Scheduler::new(&sealed, Options::default()),
+        Scheduler::new(&sealed, Options::default()),
+    );
+    let (mut whole, mut only) = (
+        Session::new(0, BTreeMap::new()),
+        Session::new(0, BTreeMap::new()),
+    );
+    whole.load(&mut s, &doc);
+    only.load(&mut s2, &doc);
+    let read = |session: &Session, s: &Scheduler<'_>, id: &str| {
+        session
+            .read(s, "timed.base", Some(id))
+            .map(|(v, keys)| (v.as_typed::<f64>().map(|x| *x), keys))
+    };
+    for t in [0, 7, 9] {
+        whole.frame(&mut s, t, &view);
+        only.frame_for(&mut s2, t, &view, &["timed.base"]);
+        let ran = only.ran_by_operator(&s2);
+        assert_eq!(ran.get("timed.base"), Some(&12), "at {t}");
+        assert_eq!(ran.get("timed.drawn"), None, "at {t}");
+        for i in 0..12 {
+            let id = format!("i{i:03}");
+            let base = read(&whole, &s, &id);
+            assert!(base.as_ref().is_some_and(|b| b.0 == Some(t as f64)));
+            assert_eq!(base, read(&only, &s2, &id), "{id} at {t}");
+        }
+    }
+    only.frame(&mut s2, 9, &view);
+    let seen =
+        |session: &Session, s: &Scheduler<'_>| -> Vec<(String, Option<String>, String, String)> {
+            session
+                .nodes(s)
+                .into_iter()
+                .map(|n| (n.operator, n.item, n.key, n.result))
+                .collect()
+        };
+    assert_eq!(seen(&whole, &s), seen(&only, &s2));
+}

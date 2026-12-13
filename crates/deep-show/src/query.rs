@@ -190,7 +190,7 @@ fn refused(code: &str) -> Value {
     json!({"code": code})
 }
 
-pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
+pub(crate) use deep_play::read::{at_field, item_array, item_path, item_value, values};
 
 mod plays;
 
@@ -701,12 +701,17 @@ impl Hub<'_> {
                 let mut s = self.new_session(&drawn);
                 s.load(&mut self.sched, &drawn);
                 let view = default_view(&drawn);
+                let arrays = frame_arrays(&q.paths);
+                let frame = |hub: &mut Self, s: &mut DocSession, t: i64| match &arrays {
+                    Some(a) => s.frame_for(&mut hub.sched, t, &view, a),
+                    None => s.frame(&mut hub.sched, t, &view),
+                };
                 for t in &times {
-                    s.frame(&mut self.sched, *t, &view);
+                    frame(self, &mut s, *t);
                     read_all(self, &s, *t, &mut reads);
                 }
                 if times.len() > 1 {
-                    s.frame(&mut self.sched, times[0], &view);
+                    frame(self, &mut s, times[0]);
                 }
                 first = Some(s);
             }
@@ -1215,6 +1220,18 @@ impl Hub<'_> {
             None => Vec::new(),
         }
     }
+}
+
+fn frame_arrays(paths: &[String]) -> Option<Vec<&'static str>> {
+    let mut arrays = vec!["core.lowered"];
+    for path in paths {
+        let (_, field) = item_path(path)?;
+        if field == "bounds" || field.starts_with("modifiers/") || path.ends_with("/params/text") {
+            return None;
+        }
+        arrays.push(item_array(if field == "routes" { "params" } else { field }).0);
+    }
+    Some(arrays)
 }
 
 /// The value the document as written holds at a path.
