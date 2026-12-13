@@ -265,6 +265,8 @@ class DeepPlayer extends HTMLElement {
       this.#down = null;
       if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 3) this.#place(down);
     });
+    this.#canvas.addEventListener('keydown', (e) => this.#actionKey(e, true));
+    this.#canvas.addEventListener('keyup', (e) => this.#actionKey(e, false));
     this.#canvas.addEventListener('keydown', (e) => {
       if (!this.measure || e.metaKey || e.ctrlKey || e.altKey) return;
       const took = e.key === 'Escape' ? this.#player.measure_clear() : !e.shiftKey && this.#player.measure_key(e.key);
@@ -361,7 +363,7 @@ class DeepPlayer extends HTMLElement {
     if (!this.#ready || !this.#player.measure_set) return;
     this.#player.measure_set(!!on);
     // The canvas takes the tool's keys only while it is on.
-    if (this.measure) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
+    if (this.measure || this.#player.takes_keys()) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
     this.#draw();
   }
 
@@ -1099,6 +1101,7 @@ class DeepPlayer extends HTMLElement {
     if (saves.profile && this.#db) await this.#reopen();
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
+    if (player.takes_keys()) this.#canvas.tabIndex = 0;
     this.#ready = true;
     this.dispatchEvent(new Event('ready'));
     this.#link();
@@ -1362,6 +1365,11 @@ class DeepPlayer extends HTMLElement {
       this.#stage = now;
       this.dispatchEvent(new Event('stagechange'));
     }
+  }
+
+  #actionKey(e, down) {
+    if (!e.isTrusted || e.repeat || this.#paused || this.#socket || this.measure || !this.#ready) return;
+    if (this.#player.action_key(e.code, down)) e.preventDefault();
   }
 
   #pads() {

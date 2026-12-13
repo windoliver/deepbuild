@@ -28,6 +28,17 @@ fn changed(now: &[f64], was: &mut Vec<f64>) -> Vec<(usize, f64)> {
     moved
 }
 
+fn entry(
+    Wrote {
+        t,
+        control,
+        value,
+        serial,
+    }: Wrote,
+) -> Value {
+    json!({"t": t, "control": control, "value": value, "writer": "you", "serial": serial, "player": 1})
+}
+
 impl Pads {
     pub fn read(
         &mut self,
@@ -48,14 +59,13 @@ impl Pads {
         for reading in &readings {
             wrote.extend(live.pad_of(slot, doc, reading, t, self.serial));
         }
-        let entry = |Wrote {
-                         t,
-                         control,
-                         value,
-                         serial,
-                     }| {
-            json!({"t": t, "control": control, "value": value, "writer": "you", "serial": serial, "player": 1})
-        };
+        wrote.into_iter().map(entry).collect()
+    }
+
+    pub fn key(&mut self, doc: &Value, code: &str, down: bool, t: i64) -> Vec<Value> {
+        let live = self.live.get_or_insert_with(|| Live::of(doc));
+        self.serial += 1;
+        let wrote = live.key(doc, code, down, t, self.serial);
         wrote.into_iter().map(entry).collect()
     }
 
@@ -177,6 +187,25 @@ mod tests {
         let later = pads.read(&doc, 1, &rest, &at_rest, SECOND / 10);
         assert_eq!(values(&later), [json!({"release": 1})]);
         assert_eq!(pads.gone(&doc, 1, SECOND / 5), [] as [Value; 0]);
+    }
+
+    #[test]
+    fn a_key_holds_its_action_beside_a_pad_until_its_own_release() {
+        let doc = json!({"controls": {"moves": {"kind": "actions",
+            "actions": {"jump": {"pad": ["south"], "release": true},
+                        "walk": {"keys": ["KeyW"], "release": true}}}}});
+        let mut pads = Pads::default();
+        let (south, at_rest) = sample(1.0, 0.0, 0.0, 0.0);
+        pads.read(&doc, 0, &south, &at_rest, 0);
+        let down = pads.key(&doc, "KeyW", true, SECOND / 20);
+        assert_eq!(values(&down), [json!({"action": 1, "repeat": 0})]);
+        assert_eq!(
+            values(&pads.gone(&doc, 0, SECOND / 10)),
+            [json!({"release": 0})]
+        );
+        let up = pads.key(&doc, "KeyW", false, SECOND / 5);
+        assert_eq!(values(&up), [json!({"release": 1})]);
+        assert_ne!(down[0]["serial"], up[0]["serial"]);
     }
 
     #[test]
