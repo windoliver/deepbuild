@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { refusal } from './ase.mjs';
-import { clipsOf, framesOf } from './frames.mjs';
+import { clipsOf, framesOf, slicesOf } from './frames.mjs';
 import { encodePng } from './png.mjs';
 
 const PLANT = process.env.DEEP_516_PLANT;
+const PLANT_2377 = process.env.DEEP_2377_PLANT;
 const COLUMNS = 16;
 const MOST_FRAMES = 255;
 const FLICKS_PER_MS = 705_600;
@@ -98,15 +99,19 @@ function markersOf(beats) {
 }
 
 export function importSprites(params, file, image) {
-  const { frames, tags, layers, rate, pivot, beats = [] } = framesOf(params, file, image, PLANT === 'drops_trim_offsets');
+  const { frames, tags, slices, layers, rate, pivot, beats = [] } = framesOf(params, file, image, PLANT === 'drops_trim_offsets');
   if (!tags.length) throw refusal('tags_missing', 'the file tags no frames, so it holds no clip; tag each run of frames that plays as one');
-  const { clips, ground } = clipsOf(tags, frames, layers);
+  const { clips, plays, ground } = clipsOf(tags, frames, layers, PLANT_2377);
+  const { table, anchors } = slicesOf(slices, frames, layers, PLANT_2377);
   const played = Object.entries(clips).map(([name, clip]) => cellsOf(name, clip, rate));
   const atlas = atlasOf(frames, played);
   const sha = createHash('sha256').update(atlas).digest('hex');
   return {
     ...Object.fromEntries(frames.map((f, k) => [`frame.${k}`, encodePng(f)])),
     clips: Buffer.from(JSON.stringify(clips), 'utf8'),
+    plays: Buffer.from(JSON.stringify(plays), 'utf8'),
+    slices: Buffer.from(table, 'utf8'),
+    anchors: Buffer.from(JSON.stringify(anchors), 'utf8'),
     ground: Buffer.from(JSON.stringify(ground), 'utf8'),
     atlas,
     fragment: Buffer.from(JSON.stringify(fragmentOf(frames, clips, played, sha, pivot)), 'utf8'),

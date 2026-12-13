@@ -21,6 +21,8 @@ mod flac;
 mod hdr;
 pub mod hdr_video;
 mod helper;
+#[cfg(target_os = "linux")]
+pub mod linux;
 mod live;
 pub mod maps;
 mod meshes;
@@ -790,10 +792,12 @@ fn video_frames(
     _: bool,
     _: bool,
 ) -> Result<Vec<Picture>, String> {
-    if &t.entry.fourcc != b"av01" {
-        return Err(format!("no decoder for {}", codec(&t.entry.fourcc)));
+    match &t.entry.fourcc {
+        b"av01" => av1::decode(&fed(t, data, feed)),
+        #[cfg(target_os = "linux")]
+        b"avc1" | b"avc3" => linux::h264(t, &fed(t, data, feed)),
+        _ => Err(format!("no decoder for {}", codec(&t.entry.fourcc))),
     }
-    av1::decode(&fed(t, data, feed))
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -471,6 +471,10 @@ fn operator_limits(doc: &Value) -> Map<String, Value> {
             t: 0.0,
             doc_seed: 0,
             lobe_inputs: false,
+            wide_fetches: matches!(
+                doc["budget"]["class"].as_str(),
+                Some("showpiece" | "export")
+            ),
         };
         if let Some(b) = fragment_bindings(&op) {
             if b.sampled_textures > most.sampled_textures {

@@ -243,6 +243,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         velocity,
         readouts,
         texels,
+        op_arrays,
         jitter,
         light_cut,
         cutaway,
@@ -293,6 +294,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && arc(velocity, &b.velocity)
         && *readouts == b.readouts
         && arcs(texels, &b.texels)
+        && *op_arrays == b.op_arrays
         && *light_cut == b.light_cut
         && *cutaway == b.cutaway
         && *crop == b.crop
