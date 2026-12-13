@@ -54,35 +54,61 @@ function changesOf(events) {
 
 export const bpmOf = (us, d) => (60_000_000 / us) * (d / 4);
 
-export function sectionsOf(smf, events, end, ignoreTempo = false) {
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+function partMeter(ticks, [, d], q) {
+  const whole = Math.round(ticks * d);
+  const g = gcd(whole, 4 * q * d);
+  const [n0, d0] = [whole / g, (4 * q * d) / g];
+  const den = (d * d0) / gcd(d, d0);
+  return [(n0 * den) / d0, den];
+}
+
+export function sectionsOf(smf, events, end, plant) {
   const q = smf.division;
-  let s = { tick: 0, bar: 1, beats: 0, us: DEFAULT_TEMPO, meter: [4, 4] };
-  const sections = [];
-  const whole = (from, to, [n, d]) => ((to - from) * d) % (4 * q * n) === 0;
-  const barsBetween = (from, to, [n, d]) => ((to - from) * d) / (4 * q * n);
-  const where = (sec, tick) => {
-    const beats = ((tick - sec.tick) * sec.meter[1]) / (4 * q);
-    const bar = Math.floor(beats / sec.meter[0]);
-    return `bar ${sec.bar + bar}, beat ${beats - bar * sec.meter[0] + 1}`;
+  const pieces = [];
+  let state = { tick: 0, us: DEFAULT_TEMPO, meter: [4, 4], origin: 0 };
+  const per = ([n, d]) => (4 * q * n) / d;
+  const push = (tick, us, meter, span) => {
+    const last = pieces.at(-1);
+    if (last && last.us === us && last.meter[0] === meter[0] && last.meter[1] === meter[1]) last.span += span;
+    else pieces.push({ tick, us, meter, span });
   };
-  for (const [tick, change] of changesOf(events)) {
-    const us = ignoreTempo ? s.us : (change.us ?? s.us);
-    const meter = change.meter ?? s.meter;
-    if (tick > s.tick && us === s.us && meter[0] === s.meter[0] && meter[1] === s.meter[1]) continue;
-    if (tick > s.tick) {
-      if (!whole(s.tick, tick, s.meter)) {
-        const what = change.meter ? 'meter' : 'tempo';
-        throw refusal(`${what}_off_bar`, `the file changes its ${what} at tick ${tick}, ${where(s, tick)}, inside a bar; a score's tempo map changes only at a bar line`, { tick });
+  const lay = (from, to, { us, meter, origin }) => {
+    const bar = per(meter);
+    for (let at = from; at < to;) {
+      const into = (at - origin) % bar;
+      const whole = into === 0 ? Math.floor((to - at) / bar) : 0;
+      if (whole > 0) {
+        push(at, us, meter, whole * meter[0]);
+        at += whole * bar;
+        continue;
       }
-      const bars = barsBetween(s.tick, tick, s.meter);
-      sections.push({ ...s, span: bars * s.meter[0] });
-      s = { tick, bar: s.bar + bars, beats: s.beats + bars * s.meter[0], us, meter };
-    } else s = { ...s, us, meter };
+      const head = Math.min(at - into + bar, to);
+      const part = partMeter(head - at, meter, q);
+      push(at, us, part, part[0]);
+      at = head;
+    }
+  };
+  for (let [tick, change] of changesOf(events)) {
+    const us = plant === 'ignores_tempo_change' ? state.us : (change.us ?? state.us);
+    const meter = change.meter ?? state.meter;
+    const meterChanged = meter[0] !== state.meter[0] || meter[1] !== state.meter[1];
+    if (us === state.us && !meterChanged) continue;
+    if (plant === 'moves_change_to_bar_line') tick = Math.max(state.tick, tick - ((tick - state.origin) % per(state.meter)));
+    lay(state.tick, tick, state);
+    state = { tick, us, meter, origin: meterChanged ? tick : state.origin };
   }
-  const last = Math.max(end, s.tick + 1);
-  const bars = Math.ceil(barsBetween(s.tick, last, s.meter));
-  sections.push({ ...s, span: bars * s.meter[0] });
-  return sections;
+  const bar = per(state.meter);
+  const last = Math.max(end, state.tick + 1);
+  lay(state.tick, state.origin + Math.ceil((last - state.origin) / bar) * bar, state);
+  let [first, beats] = [1, 0];
+  return pieces.map((p) => {
+    const s = { ...p, bar: first, beats };
+    first += p.span / p.meter[0];
+    beats += p.span;
+    return s;
+  });
 }
 
 export function positionOf(sections, division, tick) {
@@ -94,8 +120,9 @@ export function positionOf(sections, division, tick) {
 }
 
 export function sampleOf(sections, division, tick) {
-  const scaled = sections.reduce((sum, s, i) => {
-    const to = Math.min(tick, sections[i + 1]?.tick ?? tick);
+  const runs = sections.filter((s, i) => i === 0 || s.us !== sections[i - 1].us);
+  const scaled = runs.reduce((sum, s, i) => {
+    const to = Math.min(tick, runs[i + 1]?.tick ?? tick);
     return to > s.tick ? sum + BigInt(to - s.tick) * BigInt(s.us) : sum;
   }, 0n) * 48n;
   const per = BigInt(division) * 1000n;
@@ -116,7 +143,7 @@ export function scoreOf(params, file, plant) {
     throw refusal('program_unmapped', `the file plays program ${p} (channel ${unmapped.channel + 1} of track ${unmapped.track}, first at tick ${unmapped.on}), and map names no score instrument for program ${p}`, { program: Number(p) });
   }
   const end = Math.max(...notes.map((n) => n.off), ...smf.tracks.map((t) => t.end));
-  const sections = sectionsOf(smf, events, end, plant === 'ignores_tempo_change');
+  const sections = sectionsOf(smf, events, end, plant);
   const instruments = {};
   const ids = new Map();
   const events_ = {};

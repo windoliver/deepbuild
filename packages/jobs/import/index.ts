@@ -173,11 +173,11 @@ const SONG_MAP = {
   33: { source: { synth: { preset: 'saw' } }, stem: 'bass' },
   81: { source: { synth: { preset: 'square' } }, stem: 'lead' },
 };
-const song = {
-  name: 'song.mid', params: { from: 'midi', map: SONG_MAP }, inputs: { file: base64('song.mid') },
-  expect: { fragment: read('song.fragment.json'), report: read('song.report.json') },
-  rows: { report: { note_on: JSON.parse(read('song.report.json')).note_on } },
-};
+const midi = (stem: string) => ({
+  name: `${stem}.mid`, params: { from: 'midi', map: SONG_MAP }, inputs: { file: base64(`${stem}.mid`) },
+  expect: { fragment: read(`${stem}.fragment.json`), report: read(`${stem}.report.json`) },
+  rows: { report: { note_on: JSON.parse(read(`${stem}.report.json`)).note_on } },
+});
 const toolpath = (name: string) => ({
   name, params: { from: 'gcode' }, inputs: { file: read(`${name}.gcode`) },
   expect: { table: read(`${name}.table.csv`), fragment: read(`${name}.fragment.json`), report: read(`${name}.report.json`) },
@@ -205,7 +205,7 @@ const FIXTURES = [
   palette('.gpl', 'four-gpl'), palette('.hex'), palette('.pal'), palette('.act'), palette('.png'),
   { name: 'four sprite', params: { from: 'palette', sprite: sha('palette/four.png') }, inputs: { file: base64('palette/four.png') }, expect: { palette: read('palette/four.palette.json'), report: read('palette/four.report.json') } },
   sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }),
-  { name: 'walk tags and slices', params: { from: 'sprites' }, inputs: { file: base64('2377/walk.aseprite') }, expect: Object.fromEntries([['clips', 'json'], ['plays', 'json'], ['slices', 'csv'], ['anchors', 'json']].map(([o, ext]) => [o, read(`2377/walk.${o}.${ext}`)])) }, song,
+  { name: 'walk tags and slices', params: { from: 'sprites' }, inputs: { file: base64('2377/walk.aseprite') }, expect: Object.fromEntries([['clips', 'json'], ['plays', 'json'], ['slices', 'csv'], ['anchors', 'json']].map(([o, ext]) => [o, read(`2377/walk.${o}.${ext}`)])) }, midi('song'), midi('midbar'),
   toolpath('squares'), toolpath('arc'),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
@@ -259,7 +259,7 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.molecule', async (spec: Spec) => (spec?.job?.params?.from !== 'molecule' ? result('import.molecule') : result('import.molecule', moleculeOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, ground: { media: 'application/json' }, markers: { media: 'application/json' }, dropped: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, plays: { media: 'application/json' }, slices: { media: 'text/csv' }, anchors: { media: 'application/json' }, ground: { media: 'application/json' }, markers: { media: 'application/json' }, dropped: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath', 'import.scene', 'import.molecule'],
     qualification: { fixtures: FIXTURES },

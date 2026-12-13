@@ -569,14 +569,21 @@ impl RecordReader {
     /// `log_pos`.
     fn connect(&mut self) -> Result<(), HubError> {
         let token = self.token()?;
-        let mut client = HubClient::connect(&self.socket)?;
+        let mut client = match HubClient::connect(&self.socket) {
+            Ok(client) => client,
+            Err(error) => {
+                if self.checks {
+                    *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                }
+                return Err(error);
+            }
+        };
         if self.checks {
-            let covered = client.covers_app();
-            *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = match &covered {
-                Err(HubError::Older(screen)) => Some(screen.clone()),
-                _ => None,
-            };
-            covered?;
+            let older = crate::hub::older(&client.hello);
+            *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = older.clone();
+            if let Some((_, screen)) = older {
+                return Err(HubError::Older(screen));
+            }
         }
         client.hello_app(token.trim())?;
         self.greeted = true;
@@ -853,11 +860,23 @@ pub fn deliver(event: Value, cx: &mut deep_shell::ui::App) {
 /// The one screen the window shows while the hub it reached is older than the app (#41): which side is older, and
 /// the one step that fixes it. `None` once a hub covers the app, or before any hub answered.
 pub fn older() -> Option<String> {
-    OLDER.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    OLDER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .map(|(_, screen)| screen)
+}
+
+pub fn older_side() -> Option<crate::hub::Older> {
+    OLDER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|(side, _)| *side)
 }
 
 // cache: entries 1, bytes one older-hub screen's words
-static OLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static OLDER: std::sync::Mutex<Option<(crate::hub::Older, String)>> = std::sync::Mutex::new(None);
 
 thread_local! {
     static READER: RefCell<Option<Source>> = const { RefCell::new(None) };
