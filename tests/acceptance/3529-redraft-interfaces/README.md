@@ -88,3 +88,14 @@ node --test tests/acceptance/3529-redraft-interfaces/ac1-logic.test.mjs   # deep
 
 The folder runs alone (`lane.json`), as the first draft's does. Nothing is timed. This job ran neither file: builds
 and test runs on its machine wait for a coordinator's grant, so their first reading is the implementing session's.
+
+## The planted twin
+
+`twins.json` names one wrong program for `#3529.1f362433`, `item_program_compiled_each_time`
+(`twins/item_program_compiled_each_time/lines.json`). In `crates/deep-logic/src/world/world_impl.rs` `runner`, it
+swaps the two arms that pick how an item's program is compiled: an item compiles its own program (`Program::new`)
+unless the merge base's runner is planted, which then takes the thread's kept program (`Program::kept`). Both have
+one signature, so it builds. On it, the core and the checks count a program again for each item that runs it, so
+`ac1-core.test.mjs` and the first `ac1-logic.test.mjs` test fail, naming a program compiled twice; and the planted
+`item_compiles_own_program` now counts no more than 48 on the issue's packs, so the second test fails, saying it
+isn't the merge base's runner. Its `find` lines are held once at this base and at `origin/main` `c4be829db7`.
