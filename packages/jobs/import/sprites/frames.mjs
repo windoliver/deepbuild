@@ -10,7 +10,7 @@ function placed(f, offset) {
   return { width: w, height: h, data, duration: f.duration };
 }
 
-export function framesOf(params, file, image, dropOffsets = false) {
+export function framesOf(params, file, image, dropOffsets = false, plant = undefined) {
   const mode = params.layers ?? 'merge';
   if (!isAse(file)) {
     if (mode === 'each') throw refusal('layers_merged', 'a sheet\'s frames come merged, so its layers can\'t come in one each; import the .ase or .aseprite file for that');
@@ -20,8 +20,12 @@ export function framesOf(params, file, image, dropOffsets = false) {
     if (other >= 0) throw refusal('frame_sizes', `frame ${other} is ${sheet.frames[other].source.join(' × ')} px and frame 0 ${size} px, where a flipbook's frames share one size`, { frame: other });
     return { frames: sheet.frames.map((f) => placed(f, dropOffsets ? [0, 0] : f.offset)), tags: sheet.tags, slices: sheet.slices, layers: [null], rate: sheet.rate, pivot: sheet.pivot, beats: sheet.beats };
   }
-  const ase = readAse(file, mode);
-  return { frames: ase.layers.flatMap((l) => l.frames), tags: ase.tags, slices: ase.slices, layers: ase.layers.map((l) => l.name) };
+  const ase = readAse(file, mode, plant);
+  const count = ase.layers[0]?.frames.length ?? 0;
+  return {
+    frames: ase.layers.flatMap((l) => l.frames), links: ase.layers.flatMap((l, k) => l.links.map((f) => k * count + f)),
+    tags: ase.tags, slices: ase.slices, layers: ase.layers.map((l) => l.name), dropped: ase.dropped, palette: ase.palette, groups: ase.groups,
+  };
 }
 
 function groundOf(t) {
