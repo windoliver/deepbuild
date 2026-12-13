@@ -114,9 +114,6 @@ pub fn delta_e2000(lab1: Lab, lab2: Lab) -> f64 {
     let sc = 1.0 + 0.045 * c_bar_p;
     let sh = 1.0 + 0.015 * c_bar_p * t;
     let rt = -(2.0 * d_theta).to_radians().sin() * rc;
-    ((dl / sl).powi(2)
-        + (dc / sc).powi(2)
-        + (big_dh / sh).powi(2)
-        + rt * (dc / sc) * (big_dh / sh))
+    ((dl / sl).powi(2) + (dc / sc).powi(2) + (big_dh / sh).powi(2) + rt * (dc / sc) * (big_dh / sh))
         .sqrt()
 }

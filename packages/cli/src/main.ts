@@ -21,6 +21,7 @@ if (apart !== undefined && (found[apart] ?? 0) < (wanted[apart] ?? 0)) {
   process.exit(2);
 }
 
+if (process.env.DEEP_HUB_TEST_FACTS) await import('@deepbuild/hub/test-adapters');
 const args = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const jsonLines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as Record<string, unknown>) : []);
