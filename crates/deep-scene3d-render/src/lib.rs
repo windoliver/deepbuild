@@ -11,6 +11,7 @@ pub mod air;
 mod albedo;
 pub mod ao;
 pub mod area;
+mod atlas;
 mod backdrop;
 mod band_masks;
 mod buffer_entry;
@@ -88,6 +89,7 @@ mod tint;
 mod tone;
 pub mod volumes;
 pub mod water;
+use atlas::AtlasTexture;
 use band_masks::mask_dump_source;
 use mask_code::mask_code;
 
@@ -1216,54 +1218,6 @@ struct Batch {
     next_key: Vec<u64>,
 }
 
-/// The core's glyph atlas on the GPU: one layer per page, each uploaded once per generation.
-struct AtlasTexture {
-    texture: wgpu::Texture,
-    bind: wgpu::BindGroup,
-    generations: Vec<Option<u32>>,
-}
-
-impl AtlasTexture {
-    fn new(
-        d: &deep_gpu::counted::Wgpu,
-        layout: &wgpu::BindGroupLayout,
-        sampler: &wgpu::Sampler,
-    ) -> AtlasTexture {
-        let texture = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("scene3d glyph atlas"),
-            size: wgpu::Extent3d {
-                width: PAGE,
-                height: PAGE,
-                depth_or_array_layers: PAGES as u32,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let view = texture.counted_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
-        let bind = bind_group(
-            d,
-            "scene3d glyph atlas",
-            layout,
-            [
-                wgpu::BindingResource::TextureView(&view),
-                wgpu::BindingResource::Sampler(sampler),
-            ],
-        );
-        AtlasTexture {
-            texture,
-            bind,
-            generations: vec![None; PAGES],
-        }
-    }
-}
-
 struct Targets {
     size: [u32; 2],
     linear: wgpu::Texture,
@@ -2277,6 +2231,7 @@ impl Renderer {
             answering: BTreeMap::new(),
             raised: BTreeMap::new(),
             plain_ops: BTreeSet::new(),
+            op_arrays: BTreeMap::new(),
             lights_buffer,
             lights_bind,
             lights_layout,
@@ -3550,6 +3505,10 @@ impl Renderer {
                 self.families.samples,
                 o,
             );
+            let mut made = made;
+            if let Ok(m) = made.as_mut() {
+                m.write_arrays(&device.queue, &self.op_arrays);
+            }
             if made.is_ok() {
                 self.compiled += 1;
                 self.names.push("scene3d.material_op");
@@ -4905,6 +4864,10 @@ impl Renderer {
         // #506: what the unlit insets' pass unprojects the resolved depth through.
         self.to_world = inset::inverse_columns(rows);
         self.maps.texels.clone_from(&scene.texels);
+        self.op_arrays.clone_from(&scene.op_arrays);
+        for m in self.materials.values_mut().flatten() {
+            m.write_arrays(&device.queue, &self.op_arrays);
+        }
         self.filter_taps = look.filter_taps;
         let mut clip = [[0f32; 4]; 4];
         let mut camera = [0.0; 16];
@@ -5422,6 +5385,9 @@ impl Renderer {
                     .map(|t| match t {
                         op::TexIn::Asset(sha) => {
                             self.maps.view_of(&device.device, &device.queue, sha)
+                        }
+                        op::TexIn::Layers(shas) => {
+                            self.maps.layers_view(&device.device, &device.queue, shas)
                         }
                         op::TexIn::Backdrop => self
                             .glass
