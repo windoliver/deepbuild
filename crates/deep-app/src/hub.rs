@@ -101,10 +101,16 @@ pub const NEEDS: &[&str] = &[
 const HUB_FIX: &str = "hub.hub_fix";
 const CLIENT_FIX: &str = "hub.client_fix";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Older {
+    Hub,
+    App,
+}
+
 /// The one screen the app shows instead of calling, when the hub's hello doesn't cover what the app calls: which side
 /// is older and the one step that fixes it, as packages/hub/src/compat.ts words it. `None` when the hello covers it.
 #[cfg(not(feature = "plant-calls-unlisted"))]
-pub fn older(hello: &Value) -> Option<String> {
+pub fn older(hello: &Value) -> Option<(Older, String)> {
     let parts = |contract: &str| {
         let mut parts = contract
             .split('.')
@@ -121,41 +127,50 @@ pub fn older(hello: &Value) -> Option<String> {
     };
     let missing: Vec<&str> = NEEDS.iter().filter(|m| !listed(m)).copied().collect();
     match contract.map(parts) {
-        Some(have) if have.0 > need.0 => Some(copy::fill(
-            "hub.app_older",
-            &[
-                &CONTRACT,
-                &contract.unwrap_or_default(),
-                &copy::text(CLIENT_FIX),
-            ],
+        Some(have) if have.0 > need.0 => Some((
+            Older::App,
+            copy::fill(
+                "hub.app_older",
+                &[
+                    &CONTRACT,
+                    &contract.unwrap_or_default(),
+                    &copy::text(CLIENT_FIX),
+                ],
+            ),
         )),
         Some(have) if have >= need && missing.is_empty() => None,
-        Some(have) if have >= need => Some(copy::fill(
-            "hub.hub_missing",
-            &[&missing.join(", "), &copy::text(HUB_FIX)],
+        Some(have) if have >= need => Some((
+            Older::Hub,
+            copy::fill(
+                "hub.hub_missing",
+                &[&missing.join(", "), &copy::text(HUB_FIX)],
+            ),
         )),
-        Some(_) => Some(copy::fill(
-            "hub.hub_older",
-            &[
-                &contract.unwrap_or_default(),
-                &CONTRACT,
-                &copy::text(HUB_FIX),
-            ],
+        Some(_) => Some((
+            Older::Hub,
+            copy::fill(
+                "hub.hub_older",
+                &[
+                    &contract.unwrap_or_default(),
+                    &CONTRACT,
+                    &copy::text(HUB_FIX),
+                ],
+            ),
         )),
-        None if crate::plain::planted("older-hub-says-contract-none") => Some(copy::fill(
-            "hub.hub_older",
-            &[&"none", &CONTRACT, &copy::text(HUB_FIX)],
+        None if crate::plain::planted("older-hub-says-contract-none") => Some((
+            Older::Hub,
+            copy::fill("hub.hub_older", &[&"none", &CONTRACT, &copy::text(HUB_FIX)]),
         )),
-        None => Some(copy::fill(
-            "hub.hub_older_unnamed",
-            &[&CONTRACT, &copy::text(HUB_FIX)],
+        None => Some((
+            Older::Hub,
+            copy::fill("hub.hub_older_unnamed", &[&CONTRACT, &copy::text(HUB_FIX)]),
         )),
     }
 }
 
 /// The planted app (#41, in no shipped build): every hello covers it, so it calls without checking.
 #[cfg(feature = "plant-calls-unlisted")]
-pub fn older(_: &Value) -> Option<String> {
+pub fn older(_: &Value) -> Option<(Older, String)> {
     None
 }
 
@@ -356,7 +371,7 @@ impl HubClient {
 
     /// Whether the hub's hello covers every method the app calls (#41); otherwise the screen it shows, before any call.
     pub fn covers_app(&self) -> Result<(), HubError> {
-        older(&self.hello).map_or(Ok(()), |screen| Err(HubError::Older(screen)))
+        older(&self.hello).map_or(Ok(()), |(_, screen)| Err(HubError::Older(screen)))
     }
 
     /// A connection of its own to the hub at its address, as the app.
