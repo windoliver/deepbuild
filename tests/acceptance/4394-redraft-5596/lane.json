@@ -1,1 +1,1 @@
-{"alone":true,"why":"binary and timing: size.test.ts builds four release binaries and DeepBuild.app with its runtime; lazy-draw.test.ts times a face's load and refusal.test.ts builds deep-canvas-render with cargo","slow":["size.test.ts"]}
+{"alone":true,"why":"binary and timing: size.test.ts builds four release binaries and DeepBuild.app with its runtime; lazy-map.test.ts builds deep-drive and reads its memory map; lazy-draw.test.ts times a face's load and refusal.test.ts builds deep-canvas-render with cargo","slow":["size.test.ts","lazy-map.test.ts"]}
