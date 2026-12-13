@@ -1,0 +1,14 @@
+Run i5551d on the Spark, 2026-12-13, at 7711523666, deep-show and deep-logic built --locked -j 2, load 11.08.
+
+== node --test tests/acceptance/3529-redraft-fresh-b/ac1-core.test.mjs
+✖ AC1 #3529.1f362433 a fresh canvas core with the shipped packs answers its first call having counted as many compiles as it compiled different programs: 48 for the packs the issue read, beside what the packs it didn't
+✔ AC1 #3529.1f362433 a core's count made with the merge base's runner, planted in deep-logic beside a real core's count without the logic packs, fails the same judge, naming a program compiled twice (28407.271041ms)
+ℹ pass 1
+ℹ fail 1
+  AssertionError [ERR_ASSERTION]: AC1 #3529.1f362433: a fresh canvas core with the shipped packs didn't count one compile for each different program it compiled: the core counted 181 compiles for the checks of the packs with libraries or interfaces (193 with every shipped pack, less 12 without them); deep-logic of the same build, checking the packs the issue read first, counts 132 more for the packs it didn't read, which leaves 49 where the checks of the packs the issue read compile 48 different programs. On deep-logic of the same build: circuit-1.0.0 12 for 14 pieces, interfaces-1.0.0 3 for 3 pieces, lanes-1.0.0 5 for 6 pieces, modslib-1.0.0 5 for 5 pieces, process-1.0.0 8 for 9 pieces, sen
+
+== node --test tests/acceptance/3529-redraft-fresh-b/ac1-logic.test.mjs
+✔ AC1 #3529.1f362433 the logic module, checking every shipped pack with libraries or interfaces, references-1.0.0 included, counts 48 compiles for the 48 different programs of the packs the issue read, no more for a ne
+✔ AC1 #3529.1f362433 the merge base's runner, planted, fails the logic module's count, naming a program compiled twice, and with the issue's fixture run it counts 109 for 48 on the packs the issue read (21432.116672ms)
+ℹ pass 2
+ℹ fail 0
