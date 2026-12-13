@@ -16,7 +16,9 @@ pub fn inputs(
             | From::Texture3d { .. }
             | From::Storage { .. }
             | From::Column { .. }
-            | From::Attribute { .. } => Val::T(name.clone()),
+            | From::Attribute { .. }
+            | From::Array { .. }
+            | From::Layers(_) => Val::T(name.clone()),
             From::Spline(slots) => Val::A(
                 Sc::F32,
                 slots
