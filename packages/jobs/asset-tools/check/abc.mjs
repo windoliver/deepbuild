@@ -285,7 +285,6 @@ function refusals(archive, mesh) {
   return found;
 }
 
-// Each face's corners in order at sample i, its sizes from .faceCounts; a property with fewer samples keeps its last.
 function faceList(archive, mesh, i) {
   const counts = archive.values(mesh.counts, i);
   const corners = archive.values(mesh.corners, i);
@@ -307,7 +306,6 @@ function accessorIndices(json, bin, index) {
   return Array.from({ length: a.count }, (_, i) => read[1](bin, at + i * stride));
 }
 
-// Output vertex j is source vertex j; a vertex past the source's count is a split copy, read by its position.
 function vertexMap(a, world0, count) {
   const out = Array.from({ length: a.length / 3 }, (_, j) => j);
   for (let j = count; j < out.length; j++) {
@@ -322,8 +320,6 @@ function vertexMap(a, world0, count) {
   return out;
 }
 
-// The triangles must triangulate each source face, in any winding: per face n − 2 triangles on its corners, each of its
-// edges used once and each diagonal twice. Returns the first triangle that doesn't, or a face left uncovered.
 function connectivityFault(triangles, faces) {
   const edge = (p, q) => (p < q ? `${p},${q}` : `${q},${p}`);
   const left = faces.map((c) => Math.max(0, c.length - 2));
