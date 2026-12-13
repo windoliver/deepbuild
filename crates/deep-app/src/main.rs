@@ -55,7 +55,7 @@
 use deep_fonts as _;
 use std::{path::PathBuf, time::Instant};
 
-use deep_app::{commands::Palette, init, menu_bar_line, mount_panel, show::CanvasPanel, views};
+use deep_app::{commands::Palette, init, mount_panel, show::CanvasPanel, views};
 use deep_shell::ui::*;
 
 // The probes that stay (#1457): each a flag the suites run as `target/debug/deep-app --flag`, in a file of its own.
@@ -437,9 +437,13 @@ fn main() {
         #[cfg(feature = "plant-spike-window")]
         let _ = (held, linked, reopen);
         #[cfg(not(feature = "plant-spike-window"))]
-        menu_bar::show_title(&menu_bar_line());
+        menu_bar::show_title(&deep_app::menu_bar());
         #[cfg(feature = "plant-spike-window")]
-        menu_bar::show_title(&deep_app::menu_bar_title(&deep_app::sessions()));
+        menu_bar::show_title(&deep_app::MenuBar {
+            line: deep_app::menu_bar_title(&deep_app::sessions()),
+            number: Some(deep_app::waiting_count(&deep_app::sessions())),
+            answering: true,
+        });
         let (window, palette) = open_shell(cx);
         #[cfg(not(feature = "plant-spike-window"))]
         if opens || shot {
@@ -667,7 +671,7 @@ mod notifications {
             let (mut begun, mut active) = (false, false);
             let notifies = held.is_some();
             let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let mut shown = deep_app::menu_bar_line();
+            let mut shown = deep_app::menu_bar();
             // The status item's menu: a line per session with its state's word and mark (#1462).
             let mut listed: Vec<String> = Vec::new();
             if notifies {
@@ -774,16 +778,20 @@ mod notifications {
                     // What the reader applied reaches the views that observe it, and marks their windows dirty (#1546).
                     record::sync(cx);
                     // What the app can reach, the hub's age and setup draw beside the record, and move the count's line.
-                    let line = deep_app::menu_bar_line();
-                    if (reached || line != shown) && !stopped {
+                    let bar = deep_app::menu_bar();
+                    if (reached || bar != shown) && !stopped {
                         record::notify_views(cx);
-                        super::menu_bar::show_title(&line);
-                        shown = line;
+                        super::menu_bar::show_title(&bar);
+                        shown = bar.clone();
                     }
-                    let lines = record::with_view(|view| {
-                        deep_app::states::menu(&view.table(), deep_app::views::now())
-                    })
-                    .unwrap_or_default();
+                    let lines = if bar.answering {
+                        record::with_view(|view| {
+                            deep_app::states::menu(&view.table(), deep_app::views::now())
+                        })
+                        .unwrap_or_default()
+                    } else {
+                        vec![bar.line]
+                    };
                     if lines != listed {
                         super::menu_bar::show_menu(&lines);
                         listed = lines;
@@ -885,20 +893,33 @@ mod menu_bar {
         sel, AllocAnyThread as _, MainThreadMarker, MainThreadOnly,
     };
     use objc2_app_kit::{
-        NSApplication, NSBitmapImageRep, NSCellImagePosition, NSImage, NSMenu, NSMenuDelegate,
-        NSMenuItem, NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+        NSAccessibility, NSApplication, NSBitmapImageRep, NSCellImagePosition, NSImage, NSMenu,
+        NSMenuDelegate, NSMenuItem, NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
     };
-    use objc2_foundation::{NSData, NSObjectProtocol, NSSize, NSString};
+    use objc2_foundation::{ns_string, NSData, NSObjectProtocol, NSSize, NSString};
     use std::sync::{mpsc::Sender, OnceLock};
 
     thread_local! {
         /// The count's one status item, kept for the life of the process.
-        static ITEM: Retained<NSStatusItem> =
-            NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
+        static ITEM: Retained<NSStatusItem> = {
+            if deep_app::plain::planted("menu-bar-stores-position") {
+                stores_position();
+            }
+            NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength)
+        };
         static DOORS: Retained<Doors> = Doors::new(MainThreadMarker::new().expect("the main thread"));
     }
 
     static KNOCKS: OnceLock<Sender<Door>> = OnceLock::new();
+
+    fn stores_position() {
+        let Some(defaults) = AnyClass::get(c"NSUserDefaults") else {
+            return;
+        };
+        let defaults: Retained<AnyObject> = unsafe { msg_send![defaults, standardUserDefaults] };
+        let key = ns_string!("NSStatusItem Preferred Position Item-0");
+        let _: () = unsafe { msg_send![&*defaults, setDouble: 0.0f64, forKey: key] };
+    }
 
     fn knock(door: Door) {
         if let Some(knocks) = KNOCKS.get() {
@@ -991,8 +1012,8 @@ mod menu_bar {
         unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(image.as_deref()) };
     }
 
-    /// gpui-kit has no menu-bar item, so the count is one `NSStatusItem`, with the template mark before the count.
-    pub fn show_title(title: &str) {
+    /// gpui-kit has no menu-bar item, so the count is one `NSStatusItem`: the mark and the number, the sentence its name.
+    pub fn show_title(bar: &deep_app::MenuBar) {
         let mtm = MainThreadMarker::new().expect("the menu bar is set from the main thread");
         ITEM.with(|item| {
             if let Some(button) = item.button(mtm) {
@@ -1002,7 +1023,11 @@ mod menu_bar {
                         button.setImagePosition(NSCellImagePosition::ImageLeading);
                     }
                 }
-                button.setTitle(&NSString::from_str(title));
+                let line = NSString::from_str(&bar.line);
+                button.setTitle(&NSString::from_str(&bar.drawn()));
+                button.setAccessibilityTitle(Some(&line));
+                button.setToolTip(Some(&line));
+                button.setAppearsDisabled(!bar.answering);
             }
         });
     }
@@ -1067,7 +1092,7 @@ mod menu_bar;
 mod menu_bar {
     pub fn listen(_: std::sync::mpsc::Sender<deep_app::open::Door>) {}
     pub fn set_dock_icon() {}
-    pub fn show_title(_: &str) {}
+    pub fn show_title(_: &deep_app::MenuBar) {}
     pub fn show_menu(_: &[String]) {}
     pub fn app_active() -> bool {
         false

@@ -90,6 +90,9 @@ impl Given {
                 .decode(s)
                 .ok()
                 .map(Given::Record),
+            Value::Object(_) => Some(Given::Record(
+                crate::pictures::asset_value(v).unwrap_or_default(),
+            )),
             _ => None,
         }
     }

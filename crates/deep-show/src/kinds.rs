@@ -1273,7 +1273,7 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
                     let mut d = json!({"name": e["name"], "registry": r["name"], "origin": e["origin"],
                                        "since": e["since"], "stability": e["stability"], "digest": e["digest"],
                                        "fields": fields});
-                    for k in ["migrations", "paths", "description"] {
+                    for k in ["migrations", "paths", "description", "module"] {
                         if let Some(m) = e.get(k) {
                             d[k] = m.clone();
                         }

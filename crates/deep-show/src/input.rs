@@ -28,10 +28,12 @@ pub(crate) mod actions;
 pub(crate) mod camera;
 pub(crate) mod device;
 pub(crate) mod follow;
+pub(crate) mod hands;
 pub(crate) mod lens;
 pub(crate) mod lock;
 pub(crate) mod look;
 pub(crate) mod measure;
+pub(crate) mod ui;
 
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
 /// revision and what it hides.
@@ -73,6 +75,7 @@ pub struct PanelScope {
     pub(crate) timings: serde_json::Map<String, Value>,
     pub(crate) lens: deep_canvas_scene3d::reading::Viewer,
     pub(crate) devices: device::Viewer,
+    pub(crate) ui: ui::Viewer,
 }
 
 pub(crate) fn module() -> deep_canvas::registry::Module {
@@ -272,6 +275,7 @@ impl Hub<'_> {
                     timings: Default::default(),
                     lens: Default::default(),
                     devices: Default::default(),
+                    ui: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -442,9 +446,15 @@ impl Hub<'_> {
         if matches!(event, Event::Pad) && g.synthetic {
             return json!({"serial": null, "appended": []});
         }
+        if let Some(reply) = self.camera_synthetic(g) {
+            return reply;
+        }
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
         let (serial, reached) = self.routed(panel, event, g);
+        if let Some(reply) = self.camera_press(panel, event, g, serial) {
+            return reply;
+        }
         if let Some(reply) = self.follow_control(panel, &doc, event, serial) {
             return reply;
         }
@@ -498,6 +508,10 @@ impl Hub<'_> {
                 };
             }
         }
+        if let Some(reply) = self.ui_input(panel, &doc, event, g, serial) {
+            return reply;
+        }
+        let doc = self.ui_unhit(panel, doc);
         // #542: the focused text field takes the keys, and a scroll control the wheel over its
         // area; a press off the field commits it before the scope takes the press.
         let mut fielded = match self.field_input(panel, &doc, event, g, serial) {
@@ -791,7 +805,7 @@ impl Hub<'_> {
     }
 
     /// The panel's scope over the revisions it shows and compares against.
-    fn state(&self, panel: &str) -> Value {
+    pub(crate) fn state(&self, panel: &str) -> Value {
         match (self.scopes.get(panel), self.panel_document(panel)) {
             (Some(s), Some((doc, before))) => {
                 let mut state = s
@@ -804,6 +818,7 @@ impl Hub<'_> {
                 s.measure
                     .shown_in(&doc, self.scenario.module_planted.as_deref(), &mut state);
                 lens::shown_in(&s.lens, &mut state);
+                self.ui_state(panel, &doc, &mut state);
                 state
             }
             _ => Value::Null,
@@ -813,9 +828,14 @@ impl Hub<'_> {
     /// `view`: the panel's view drawn by render-back, as a PNG in the evidence store: the
     /// revision it shows with what it hides invisible and its lens's colors, never saved.
     pub fn view(&mut self, panel: &str) -> Value {
+        self.view_at(panel, 0)
+    }
+
+    pub(crate) fn view_at(&mut self, panel: &str, t: i64) -> Value {
         if let Err(e) = self.panel_scope(panel) {
             return e;
         }
+        self.ui_sync(panel);
         let (Some(s), Some((doc, before))) = (self.scopes.get(panel), self.panel_document(panel))
         else {
             return refused("not_presented");
@@ -827,13 +847,17 @@ impl Hub<'_> {
             // #539: the current revision as its session draws it, its logic baked, unless the
             // view is scrubbed back to an older one.
             Some(id) if live && self.forms.contains_key(id) => {
-                self.shown_at(id, &self.forms[id], 0)
+                self.shown_at(id, &self.forms[id], t)
             }
-            Some(id) => self.shown_at(id, &doc, 0),
+            Some(id) => self.shown_at(id, &doc, t),
             None => doc,
         };
+        if let Some(id) = &id {
+            self.preview_box_into(id, &mut played);
+        }
         // #539: the live view draws the viewer state of its pick controls, hover and focus.
         self.viewer_into(panel, &mut played);
+        self.ui_into(panel, &mut played);
         let lens = self.lens_into(panel, &mut played, 0);
         // #548: and its logic items' previews of that state.
         if let Some(id) = id.filter(|_| live) {
@@ -862,7 +886,7 @@ impl Hub<'_> {
                 Err(e) => return e,
             }
         }
-        match self.snapshot(&shown, 0, None) {
+        match self.snapshot(&shown, t, None) {
             Ok(snap) => json!({"snapshot": snap}),
             Err(e) => e,
         }
@@ -900,6 +924,7 @@ impl Hub<'_> {
         match self.panel_scope(panel) {
             Ok(_) => {
                 self.settle_focus(panel);
+                self.ui_sync(panel);
                 let mut state = self.state(panel);
                 // #549: the app's own Join prompt, null where the piece declares no relay.
                 // #278: the app's own Start, for a piece whose match is a room's: null but for

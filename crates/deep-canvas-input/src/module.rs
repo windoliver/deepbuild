@@ -84,6 +84,18 @@ pub fn planted(name: &str) -> Option<Module> {
                 ..Planted::default()
             })
         },
+        "hands_hardware_serial" => |r| {
+            register_with(r, |_| Planted {
+                device_camera_serial: true,
+                ..Planted::default()
+            })
+        },
+        "pen_hardware_no_serial" => |r| {
+            register_with(r, |_| Planted {
+                device_pen_no_serial: true,
+                ..Planted::default()
+            })
+        },
         "pen_pressure_f32" => |r| register_all(r, |_| Planted::default(), Fault::PenF32),
         "class_129_bytes" => |r| register_all(r, |_| Planted::default(), Fault::Wide129),
         name if PLANTED.contains(&name) => register,
@@ -95,8 +107,10 @@ pub fn planted(name: &str) -> Option<Module> {
     })
 }
 
-pub const PLANTED: [&str; 14] = [
+pub const PLANTED: [&str; 16] = [
     "drag_along_recompute",
+    "hands_hardware_serial",
+    "pen_hardware_no_serial",
     "tool_stamps_you",
     "point_no_keyboard",
     "keyboard_skips_fallback",
@@ -126,6 +140,7 @@ fn register_with(r: &mut Registrar, planted: fn(&str) -> Planted) {
 }
 
 fn register_all(r: &mut Registrar, planted: fn(&str) -> Planted, fault: Fault) {
+    crate::ui::register(r);
     r.registry(kit::registry_with(planted(kit::DEVICE)));
     for (name, value) in kit::entries(planted) {
         r.entry(kit::REGISTRY, name, value, "R6");
@@ -188,6 +203,21 @@ pub fn with_test_kind(planted: &str) -> Module {
     Module {
         manifest: manifest(),
         register,
+    }
+}
+
+pub fn with_unused_kind() -> Module {
+    Module {
+        manifest: manifest(),
+        register: |r| {
+            register(r);
+            let value = kit::entry(
+                "input.unused",
+                crate::session::Behavior::Number,
+                Planted::default(),
+            );
+            r.entry(kit::REGISTRY, "input.unused", value, "R6");
+        },
     }
 }
 

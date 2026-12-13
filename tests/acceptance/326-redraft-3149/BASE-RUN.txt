@@ -1,0 +1,37 @@
+Base: origin/main 850a2d2bf1, macOS, the worktree's own target/. Only this folder and its [[test]] entries added.
+
+acceptance_326_redraft_3149_surfaces: PASS
+
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked --no-fail-fast -p deep-replica --test probe_3149_panels --test acceptance_326_redraft_3149_surfaces --test acceptance_326_redraft_3149_panels
+      Finished `test` profile [unoptimized] target(s) in 3.00s
+       Running ../../tests/acceptance/326-redraft-3149/surfaces.rs (target/debug/deps/acceptance_326_redraft_3149_surfaces-7965151433fc2b79)
+
+  running 1 tests
+  test ac2_only_one_of_two_devices_plays_the_sound_of_asks_coming_due_together_and_of_a_later_one ... ok
+
+  test result: ok. 1 passed; 0 failed
+
+  probe_3149_panels was a scratch probe under <tmp> that dumped the window's tree. Its [[test]] entry was removed
+  before this commit. surfaces.rs has not changed since this run.
+
+acceptance_326_redraft_3149_panels: PASS
+
+  The same run drew panels.rs's first version, which looked for the Needs you heading by role `heading` and counted
+  only rows reading `needs_you`. It failed on the test's own reading, not on the app:
+
+      thread 'main' panicked at crates/deep-replica/../../tests/acceptance/326-redraft-3149/panels.rs:126:17:
+      after the frame at log_pos 1, Needs you counts None and draws 1 rows needing you, and the session's page counts
+      Some(1): the two views reflect different log positions; ...
+      test needs_you_and_a_sessions_page_reflect_the_same_log_pos_after_each_frame ... FAILED
+
+  The probe showed the heading's role is `label` and the sixth open ask's row reads `folded`. The test now finds the
+  heading by its name and counts every handle row not drawn `answered`. This is that version's run:
+
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_panels
+      Finished `test` profile [unoptimized] target(s) in 10.38s
+       Running ../../tests/acceptance/326-redraft-3149/panels.rs (target/debug/deps/acceptance_326_redraft_3149_panels-15f3cdc0dc629e37)
+
+  running 1 tests
+  test needs_you_and_a_sessions_page_reflect_the_same_log_pos_after_each_frame ... ok
+
+  test result: ok. 1 passed; 0 failed

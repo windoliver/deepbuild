@@ -59,7 +59,7 @@ const TOOLS = {
   },
   deep_drive: {
     use: 'Drive a replica, a headless copy of the app on a fixture or on a read-only copy of your record. Launch it, act on what you locate by role and name, label or text, open a page by its address, wait for it to settle, see it as text snapshots, screenshots and recordings, and close it to free it. At most two run on a machine, under a lease.',
-    proves: 'Only assertions count: a drive passes on the assertions that passed, and a screenshot, snapshot or recording proves nothing on its own.',
+    proves: 'Only assertions count: a drive passes on the assertions that passed, and a screenshot, snapshot or recording does not prove anything on its own.',
   },
   deep_kinds: {
     use: 'Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages.',
@@ -71,7 +71,7 @@ const TOOLS = {
   },
   deep_job: {
     use: 'List the job kinds and the tools that qualified for each, and run a kind on one tool pinned by name@version, outside the hub\'s process; a rerun with the same tool, params and input bytes is a cache hit that starts no process.',
-    proves: 'A job\'s outputs are a reading by hash with a receipt, never a verdict: one reaches an item only after the kind\'s output checks pass, and a job changes no document.',
+    proves: 'A job\'s outputs do not prove your work is right: they are a reading by hash with a receipt, never a verdict, and one reaches an item only after the kind\'s output checks pass; a job changes no document.',
   },
   deep_env: {
     use: 'Bring your worktree\'s own stack up, on ports leased to that worktree, ready only once its health route answers, or take it down; every process runs through the supervisor.',
@@ -79,7 +79,7 @@ const TOOLS = {
   },
   deep_root_plan: {
     use: 'Propose a root plan for a host, with the script you wrote there, locked by its hash, and each step with its undo or null when it has none. The person reads it, says yes or no, and runs it themselves with deep host run in their own terminal, where sudo asks for their password.',
-    proves: 'A plan proposed has not run: only the run deep host run records, from a copy only root can write, shows what it did.',
+    proves: 'A plan proposed does not prove anything ran: only the run deep host run records, from a copy only root can write, shows what it did.',
   },
 };
 

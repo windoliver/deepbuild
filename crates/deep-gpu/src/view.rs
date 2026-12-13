@@ -5,7 +5,7 @@
 //! slot and reports which of the shell's frames sample it; that's all the UI thread spends on the
 //! GPU layer.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -13,16 +13,27 @@ use std::time::{Duration, Instant};
 use crate::device::{Device, Gpu};
 use crate::encode::{Encode, Job, Pool};
 use crate::failed::{self, Check, FailedBuffer, PlantedBuffer};
-use crate::render::{self, PassQuery, RenderModule, Target};
+use crate::render::{self, Pass, PassQuery, RenderModule, Target};
 use crate::ring::{Mark, Ring, SlotState};
 use crate::stamps::Stamps;
 use crate::surface::{allocate, Handoff, Path, Shown};
+use crate::trail::{self, Row, Step, Trail, Written};
 use crate::upload::Uploads;
 
 const MAX_TIMED_PASSES: u32 = 16;
 pub const REPEATED_FAILURES: u32 = 3;
 
 pub type PlantedJob = Arc<dyn Fn(&Device) -> Job + Send + Sync>;
+const PLANTED_JOB: &str = "planted.job";
+const DONE_BITS: u32 = 16;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    pub code: &'static str,
+    pub frame: u64,
+    pub last_complete: Option<String>,
+    pub in_flight: Option<String>,
+}
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -239,6 +250,7 @@ pub struct View {
     ui: Ui,
     storage: Vec<Option<Box<dyn Handoff>>>,
     module: Box<dyn RenderModule>,
+    declared: Vec<Pass>,
     /// The module's passes in frame order.
     plan: Vec<String>,
     pool: Pool,
@@ -271,6 +283,15 @@ pub struct View {
     failed_in_a_row: u32,
     planted_buffers: Vec<(u64, Vec<PlantedBuffer>)>,
     planted_jobs: Vec<(u64, PlantedJob)>,
+    names: Vec<Vec<String>>,
+    progress: Vec<Arc<AtomicU64>>,
+    values: Vec<Vec<u64>>,
+    renders: u64,
+    lose_during: Option<usize>,
+    reports_last_encoded: bool,
+    trail_on: bool,
+    trail: Option<(u64, Trail)>,
+    trails: Vec<Option<trail::Pending>>,
 }
 
 impl View {
@@ -280,7 +301,8 @@ impl View {
         mut module: Box<dyn RenderModule>,
         pool: Pool,
     ) -> Result<Self, String> {
-        let plan = render::plan(&module.passes())?;
+        let declared = module.passes();
+        let plan = render::plan(&declared)?;
         let device = gpu.recover()?;
         module.build(&device)?;
         let mut uploads = Uploads::new(config.upload_bytes_per_frame);
@@ -308,6 +330,7 @@ impl View {
             gpu,
             device,
             module,
+            declared,
             plan,
             pool,
             done_tx,
@@ -325,6 +348,15 @@ impl View {
             failed_in_a_row: 0,
             planted_buffers: Vec::new(),
             planted_jobs: Vec::new(),
+            names: vec![Vec::new(); n],
+            progress: (0..n).map(|_| Arc::new(AtomicU64::new(0))).collect(),
+            values: vec![Vec::new(); n],
+            renders: 0,
+            lose_during: None,
+            reports_last_encoded: false,
+            trail_on: false,
+            trail: None,
+            trails: (0..n).map(|_| None).collect(),
             config,
         })
     }
@@ -421,6 +453,7 @@ impl View {
             *q = None;
         }
         self.draw_times.fill(None);
+        self.trails.fill_with(|| None);
         let states = self.ui.states();
         for (slot, state) in states.into_iter().enumerate() {
             // A slot on screen keeps its old texture in the shell's hands until it's released,
@@ -512,6 +545,8 @@ impl View {
         };
         let settling = self.uploads.flush(&self.device.queue);
         let mut raw_layers = self.module.layers(&self.device, &target);
+        let names = &mut self.names[slot];
+        names.clear();
         let mut jobs = if raw_layers.len() == 1 && self.plan.len() == 1 {
             let (name, job) = raw_layers.pop().expect("one layer");
             if name != self.plan[0] {
@@ -521,6 +556,7 @@ impl View {
                     self.module.name()
                 ));
             }
+            names.push(name);
             vec![job]
         } else {
             let mut keyed = Vec::with_capacity(raw_layers.len());
@@ -532,25 +568,62 @@ impl View {
                         self.module.name()
                     ));
                 };
-                keyed.push((at, job));
+                keyed.push((at, name, job));
             }
-            keyed.sort_by_key(|(at, _)| *at);
-            keyed.into_iter().map(|(_, job)| job).collect()
+            keyed.sort_by_key(|(at, _, _)| *at);
+            let mut jobs = Vec::with_capacity(keyed.len());
+            for (_, name, job) in keyed {
+                names.push(name);
+                jobs.push(job);
+            }
+            jobs
         };
-        jobs.extend(
-            self.planted_jobs
-                .iter()
-                .filter(|(at, _)| *at == frame)
-                .map(|(_, job)| job(&self.device)),
-        );
+        for (_, job) in self.planted_jobs.iter().filter(|(at, _)| *at == frame) {
+            names.push(PLANTED_JOB.to_string());
+            jobs.push(job(&self.device));
+        }
+        self.trails[slot] = None;
+        if self.trail_on {
+            let steps = self.steps(slot, storage.target().texture());
+            let epoch = self.device.epoch;
+            if self.trail.as_ref().is_none_or(|(e, _)| *e != epoch) {
+                self.trail = Some((epoch, Trail::new(&self.device)));
+            }
+            let (_, trail) = self.trail.as_mut().expect("made above");
+            let (wrapped, pending) = trail.wrap(&self.device, steps, jobs);
+            jobs = wrapped;
+            self.trails[slot] = Some(pending);
+        }
         let before_pool = Instant::now();
         let first = failed::last_submission(&self.device);
         if let Some((_, buffers)) = self.planted_buffers.iter().find(|(at, _)| *at == frame) {
             failed::plant_next_submission(&self.device, buffers);
         }
+        self.renders += 1;
+        let generation = self.renders;
+        let progress = &self.progress[slot];
+        progress.store(generation << DONE_BITS, Ordering::SeqCst);
+        let device = &self.device;
+        let lost = device.lost_flag();
+        let lose_during = self.lose_during;
+        let values = &mut self.values[slot];
+        values.clear();
+        let mut submitted = |i: usize| {
+            values.push(failed::last_submission(device));
+            let (progress, lost) = (progress.clone(), lost.clone());
+            device
+                .queue
+                .on_submitted_work_done(move || completed(&progress, &lost, generation, i));
+            if lose_during == Some(i + 2) {
+                let _ = crate::wait::poll(&device.device, "view::lose_during");
+            }
+            if lose_during == Some(i + 1) {
+                device.force_loss();
+            }
+        };
         let (encodes, pool_encode, pool_submit) =
             self.pool
-                .run_timed(&self.device.device, &self.device.queue, jobs);
+                .run_timed(&device.device, &device.queue, jobs, &mut submitted);
         let after_pool = Instant::now();
         let epoch = self.device.epoch;
         let (encode, submit, submit_end) = if storage.needs_after_render() {
@@ -735,6 +808,79 @@ impl View {
         }
     }
 
+    fn steps(&self, slot: usize, texture: &wgpu::Texture) -> Vec<Step> {
+        self.names[slot]
+            .iter()
+            .map(|name| {
+                let declared = self.declared.iter().find(|p| p.name == *name);
+                let writes = declared.map_or(&[][..], |p| &p.writes[..]);
+                Step {
+                    pass: name.clone(),
+                    reads: declared.map_or_else(Vec::new, |p| p.reads.clone()),
+                    writes: writes
+                        .iter()
+                        .map(|&target| {
+                            let written = self.module.written(name, target).or_else(|| {
+                                (target == "slot").then(|| Written::Texture(texture.clone(), 0))
+                            });
+                            (target, written)
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    pub fn trail(&mut self, on: bool) {
+        self.trail_on = on;
+    }
+
+    pub fn trailed(&self) -> bool {
+        self.trail_on
+    }
+
+    pub fn take_trail(&mut self, slot: usize) -> Option<(Vec<Row>, Duration)> {
+        let pending = self.trails[slot].take()?;
+        Some(pending.read(&self.device))
+    }
+
+    pub fn passes(&self, slot: usize) -> &[String] {
+        &self.names[slot]
+    }
+
+    pub fn lose_during(&mut self, pass: usize) {
+        self.lose_during = Some(pass);
+    }
+
+    pub fn plant_reports_last_encoded(&mut self) {
+        self.reports_last_encoded = true;
+    }
+
+    pub fn stopped(&self, slot: usize) -> Option<Stopped> {
+        let names = &self.names[slot];
+        let (code, done) = if self.device.is_lost() {
+            let progress = self.progress[slot].load(Ordering::SeqCst);
+            ("device_lost", (progress & ((1 << DONE_BITS) - 1)) as usize)
+        } else if let Some(f) = &self.failed[slot] {
+            let at = self.values[slot].iter().position(|v| *v >= f.submission);
+            ("submission_refused", at.unwrap_or(names.len()))
+        } else {
+            return None;
+        };
+        let (last_complete, in_flight) = if self.reports_last_encoded {
+            (names.last().cloned(), None)
+        } else {
+            let last = done.checked_sub(1).and_then(|d| names.get(d)).cloned();
+            (last, names.get(done).cloned())
+        };
+        Some(Stopped {
+            code,
+            frame: lock(&self.ui.ring).frame(slot).unwrap_or_default(),
+            last_complete,
+            in_flight,
+        })
+    }
+
     pub fn failure(&self, slot: usize) -> Option<&FailedBuffer> {
         self.failed[slot].as_ref()
     }
@@ -849,4 +995,12 @@ impl View {
     pub fn read_ignoring_status(&self, slot: usize) -> Option<Vec<u8>> {
         self.storage[slot].as_ref().map(|s| s.read())
     }
+}
+
+fn completed(progress: &AtomicU64, lost: &AtomicBool, generation: u64, pass: usize) {
+    if lost.load(Ordering::SeqCst) {
+        return;
+    }
+    let done = (generation << DONE_BITS) | (pass as u64 + 1);
+    progress.fetch_max(done, Ordering::SeqCst);
 }

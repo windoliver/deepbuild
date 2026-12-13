@@ -17,55 +17,44 @@ struct Layout {
 }
 
 @group(0) @binding(0) var<uniform> lay: Layout;
-@group(0) @binding(1) var<storage, read> frame: array<u32>;
+@group(0) @binding(1) var<storage, read> frame: array<vec2u>;
 @group(0) @binding(2) var<storage, read_write> planes: array<u32>;
 
-// One invocation writes one word of a Y row: four pixels' Y = 16 + ((47R + 157G + 16B + 128) >> 8).
-@compute @workgroup_size(256)
-fn luma(@builtin(global_invocation_id) gid: vec3<u32>) {
-    if gid.x >= lay.stride {
-        return;
-    }
-    var out = 0u;
-    for (var k = 0u; k < 4u; k++) {
-        let x = gid.x * 4u + k;
-        if x < lay.width {
-            let w = frame[gid.y * lay.width + x];
-            let y = 16u + ((47u * ((w >> 16u) & 0xffu) + 157u * ((w >> 8u) & 0xffu)
-                + 16u * (w & 0xffu) + 128u) >> 8u);
-            out |= y << (8u * k);
-        }
-    }
-    planes[gid.y * lay.stride + gid.x] = out;
+fn rgb(pixel: u32) -> vec3i {
+    return vec3i((vec3u(pixel) >> vec3u(16u, 8u, 0u)) & vec3u(255u));
 }
 
-// One invocation writes one word of a CbCr row: two 2x2 blocks, each from the sums SR, SG, SB of
-// its four pixels, Cb = 128 + ((-26SR - 86SG + 112SB + 512) >> 10) and Cr = 128 + ((112SR - 102SG
-// - 10SB + 512) >> 10), the shift a floor.
+fn luma(color: vec3i) -> u32 {
+    return u32(16 + ((dot(color, vec3i(47, 157, 16)) + 128) >> 8u));
+}
+
+fn block(pair: u32, row: u32) -> vec3u {
+    if pair >= lay.width / 2u {
+        return vec3u(0u);
+    }
+    let first = row * lay.width + pair;
+    let top = frame[first];
+    let bottom = frame[first + lay.width / 2u];
+    let a = rgb(top.x);
+    let b = rgb(top.y);
+    let c = rgb(bottom.x);
+    let d = rgb(bottom.y);
+    let sum = a + b + c + d;
+    let half = select(512, 0, chroma_rounds_down);
+    let cb = u32(128 + ((dot(sum, vec3i(-26, -86, 112)) + half) >> 10u));
+    let cr = u32(128 + ((dot(sum, vec3i(112, -102, -10)) + half) >> 10u));
+    return vec3u(luma(a) | (luma(b) << 8u), luma(c) | (luma(d) << 8u), cb | (cr << 8u));
+}
+
 @compute @workgroup_size(256)
-fn chroma(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn convert(@builtin(global_invocation_id) gid: vec3u) {
     if gid.x >= lay.stride {
         return;
     }
-    let half = select(512, 0, chroma_rounds_down);
-    var out = 0u;
-    for (var k = 0u; k < 2u; k++) {
-        let x = (gid.x * 2u + k) * 2u;
-        if x < lay.width {
-            let top = gid.y * 2u * lay.width + x;
-            var sr = 0;
-            var sg = 0;
-            var sb = 0;
-            for (var i = 0u; i < 4u; i++) {
-                let w = frame[top + (i & 1u) + (i >> 1u) * lay.width];
-                sr += i32((w >> 16u) & 0xffu);
-                sg += i32((w >> 8u) & 0xffu);
-                sb += i32(w & 0xffu);
-            }
-            let cb = u32(128 + ((-26 * sr - 86 * sg + 112 * sb + half) >> 10u));
-            let cr = u32(128 + ((112 * sr - 102 * sg - 10 * sb + half) >> 10u));
-            out |= (cb | (cr << 8u)) << (16u * k);
-        }
-    }
-    planes[(lay.height + gid.y) * lay.stride + gid.x] = out;
+    let pair = gid.x * 2u;
+    let packed = block(pair, gid.y) | (block(pair + 1u, gid.y) << vec3u(16u));
+    let top = gid.y * 2u * lay.stride + gid.x;
+    planes[top] = packed.x;
+    planes[top + lay.stride] = packed.y;
+    planes[(lay.height + gid.y) * lay.stride + gid.x] = packed.z;
 }

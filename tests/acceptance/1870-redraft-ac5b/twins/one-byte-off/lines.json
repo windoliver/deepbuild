@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/scene3d.rs": [
+    {
+      "find": ["        deep_gpu::surface::swap_red_blue(&mut bytes);"],
+      "wrong": ["        deep_gpu::surface::swap_red_blue(&mut bytes);", "        bytes[0] ^= 1;"]
+    }
+  ]
+}

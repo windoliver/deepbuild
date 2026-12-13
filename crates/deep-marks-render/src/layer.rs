@@ -352,8 +352,12 @@ pub fn edges(marks: &[Arc<Drawn>]) -> Result<Vec<[f64; 4]>, Value> {
             } => {
                 let label = label_of(spec)
                     .ok_or_else(|| refused("bad_font", &format!("items/{item}/params/font")))?;
-                for g in &deep_shell::ui::label::shape(&label).glyphs {
-                    let at = [origin[0] + f64::from(g.x), origin[1] + f64::from(g.y)];
+                let shaped = deep_shell::ui::label::shape(&label);
+                let rows = shaped.flow == deep_text::Flow::Horizontal;
+                for g in &shaped.glyphs {
+                    let y = origin[1] + f64::from(g.y);
+                    let y = if rows { y + deep_text::to_row(y) } else { y };
+                    let at = [origin[0] + f64::from(g.x), y];
                     glyph_edges(&g.font, g.id, (g.size, g.turn), at, &mut out);
                 }
             }

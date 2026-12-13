@@ -57,8 +57,13 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         Value::Object(o) => o,
         _ => return Err(refused("gltf is an object".into())),
     };
-    if let Some(k) = o.keys().find(|k| !["clips", "outputs", "keep"].contains(&k.as_str())) {
-        return Err(refused(format!("gltf.{k} isn't a field this export writes: clips, outputs and keep")));
+    if let Some(k) = o
+        .keys()
+        .find(|k| !["clips", "outputs", "keep"].contains(&k.as_str()))
+    {
+        return Err(refused(format!(
+            "gltf.{k} isn't a field this export writes: clips, outputs and keep"
+        )));
     }
     if let Some(keep) = o.get("keep") {
         if keep != &json!({"ids": "extras"}) {
@@ -66,29 +71,67 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         }
     }
     let mut clips = Vec::new();
-    for (name, c) in o.get("clips").and_then(Value::as_object).into_iter().flatten() {
+    for (name, c) in o
+        .get("clips")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
         let at = |p: &str| c.pointer(p).and_then(Value::as_f64);
         let whole = |p: &str| c.pointer(p).and_then(Value::as_u64).filter(|n| *n > 0);
-        let (Some(from), Some(to), Some(num), Some(den)) = (at("/span/0"), at("/span/1"), whole("/sample/0"), whole("/sample/1")) else {
-            return Err(refused(format!("gltf.clips.{name} takes span [from s, to s] and sample [num, den]")));
+        let (Some(from), Some(to), Some(num), Some(den)) = (
+            at("/span/0"),
+            at("/span/1"),
+            whole("/sample/0"),
+            whole("/sample/1"),
+        ) else {
+            return Err(refused(format!(
+                "gltf.clips.{name} takes span [from s, to s] and sample [num, den]"
+            )));
         };
         if to <= from {
-            return Err(refused(format!("gltf.clips.{name}'s span ends before it starts")));
+            return Err(refused(format!(
+                "gltf.clips.{name}'s span ends before it starts"
+            )));
         }
         let looping = c.get("loop").and_then(Value::as_bool).unwrap_or(false);
-        clips.push(ClipAsk { name: name.clone(), from, to, num, den, looping });
+        clips.push(ClipAsk {
+            name: name.clone(),
+            from,
+            to,
+            num,
+            den,
+            looping,
+        });
     }
     let mut outputs = Vec::new();
-    for (name, out) in o.get("outputs").and_then(Value::as_object).into_iter().flatten() {
+    for (name, out) in o
+        .get("outputs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
         let Some(file) = out.get("file").and_then(Value::as_str) else {
             return Err(refused(format!("gltf.outputs.{name} names its file")));
         };
-        let meshopt = match out.get("compress").and_then(Value::as_str).unwrap_or("none") {
+        let meshopt = match out
+            .get("compress")
+            .and_then(Value::as_str)
+            .unwrap_or("none")
+        {
             "none" => false,
             "meshopt" => true,
-            other => return Err(refused(format!("gltf.outputs.{name}.compress {other}: none or meshopt"))),
+            other => {
+                return Err(refused(format!(
+                    "gltf.outputs.{name}.compress {other}: none or meshopt"
+                )))
+            }
         };
-        outputs.push(Output { name: name.clone(), file: PathBuf::from(file), meshopt });
+        outputs.push(Output {
+            name: name.clone(),
+            file: PathBuf::from(file),
+            meshopt,
+        });
     }
     Ok(Asked { clips, outputs })
 }
@@ -104,18 +147,41 @@ fn sha(bytes: &[u8]) -> String {
 fn ids_at<'a>(plan: &'a Plan, json: &'a Value) -> impl Fn(&str) -> Vec<String> + 'a {
     move |pointer: &str| {
         let mut parts = pointer.trim_start_matches('/').split('/');
-        let (Some(kind), Some(index)) = (parts.next(), parts.next().and_then(|i| i.parse::<usize>().ok())) else {
+        let (Some(kind), Some(index)) = (
+            parts.next(),
+            parts.next().and_then(|i| i.parse::<usize>().ok()),
+        ) else {
             return Vec::new();
         };
         let channel = || {
             let c = parts.clone().nth(1)?.parse::<usize>().ok()?;
-            json.pointer(&format!("/animations/{index}/channels/{c}/target/node"))?.as_u64()
+            json.pointer(&format!("/animations/{index}/channels/{c}/target/node"))?
+                .as_u64()
         };
         let found: BTreeSet<String> = match kind {
-            "animations" => channel().and_then(|n| plan.nodes.get(n as usize)).map(|n| n.item.clone()).into_iter().collect(),
-            "nodes" => plan.nodes.get(index).map(|n| n.item.clone()).into_iter().collect(),
-            "meshes" => plan.nodes.iter().filter(|n| n.mesh == Some(index)).map(|n| n.item.clone()).collect(),
-            "materials" => plan.materials.get(index).map(|m| m.name.clone()).into_iter().collect(),
+            "animations" => channel()
+                .and_then(|n| plan.nodes.get(n as usize))
+                .map(|n| n.item.clone())
+                .into_iter()
+                .collect(),
+            "nodes" => plan
+                .nodes
+                .get(index)
+                .map(|n| n.item.clone())
+                .into_iter()
+                .collect(),
+            "meshes" => plan
+                .nodes
+                .iter()
+                .filter(|n| n.mesh == Some(index))
+                .map(|n| n.item.clone())
+                .collect(),
+            "materials" => plan
+                .materials
+                .get(index)
+                .map(|m| m.name.clone())
+                .into_iter()
+                .collect(),
             _ => BTreeSet::new(),
         };
         found.into_iter().collect()
@@ -132,14 +198,24 @@ fn failed(code: &str, issues: Vec<Value>, validator: Option<Value>) -> Value {
 
 impl Hub<'_> {
     fn gltf_planted(&self, name: &str) -> bool {
-        PLANTS.iter().find(|p| **p == name).is_some_and(|p| self.guard_planted(Guard::Gltf(p)))
+        PLANTS
+            .iter()
+            .find(|p| **p == name)
+            .is_some_and(|p| self.guard_planted(Guard::Gltf(p)))
     }
 
     fn scene_with_assets(&self, doc: &Value, t: i64) -> Result<Scene, Value> {
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        crate::scene3d::scene_reading(doc, t, &self.look.light, &self.startup.sealed, self.scenario.module_planted.as_deref(), Some(&read))
-            .map_err(|u| json!({"code": u.code, "path": u.path}))
+        crate::scene3d::scene_reading(
+            doc,
+            t,
+            &self.look.light,
+            &self.startup.sealed,
+            self.scenario.module_planted.as_deref(),
+            Some(&read),
+        )
+        .map_err(|u| json!({"code": u.code, "path": u.path}))
     }
 
     fn with_skipped(&self, id: &str, form: &Value) -> Value {
@@ -147,27 +223,49 @@ impl Hub<'_> {
         let Some(presented) = self.current(id).map(|r| &r.doc) else {
             return whole;
         };
-        let notices = deep_canvas::document::check_packed(presented, &self.startup.sealed, &self.packs).notices;
+        let notices =
+            deep_canvas::document::check_packed(presented, &self.startup.sealed, &self.packs)
+                .notices;
         for skipped in crate::verdict::unknown_items(&notices) {
-            if let (Some(item), Some(items)) = (presented.pointer(&format!("/items/{}", plan::pointer_escape(&skipped))), whole.get_mut("items").and_then(Value::as_object_mut)) {
+            if let (Some(item), Some(items)) = (
+                presented.pointer(&format!("/items/{}", plan::pointer_escape(&skipped))),
+                whole.get_mut("items").and_then(Value::as_object_mut),
+            ) {
                 items.insert(skipped, item.clone());
             }
         }
         whole
     }
 
-    fn sampled_clip(&self, doc: &Value, plan: &Plan, ask: &ClipAsk) -> Result<(ClipOut, Vec<Value>), Value> {
+    fn sampled_clip(
+        &self,
+        doc: &Value,
+        plan: &Plan,
+        ask: &ClipAsk,
+    ) -> Result<(ClipOut, Vec<Value>), Value> {
         let (num, den) = match self.gltf_planted("samples_at_30") {
             true => (30, 1),
             false => (ask.num, ask.den),
         };
         let at = |k: u64, num: u64, den: u64| k as f64 * den as f64 / num as f64;
-        let grid: Vec<f64> = ask.keys(ask.num, ask.den).into_iter().map(|k| at(k, ask.num, ask.den)).collect();
-        let mut times: Vec<f64> = ask.keys(num, den).into_iter().map(|k| at(k, num, den)).collect();
+        let grid: Vec<f64> = ask
+            .keys(ask.num, ask.den)
+            .into_iter()
+            .map(|k| at(k, ask.num, ask.den))
+            .collect();
+        let mut times: Vec<f64> = ask
+            .keys(num, den)
+            .into_iter()
+            .map(|k| at(k, num, den))
+            .collect();
         let mut doc_times: Vec<i64> = ask
             .keys(num, den)
             .into_iter()
-            .map(|k| flicks(ask.from) + (i128::from(k) * i128::from(den) * i128::from(FLICKS_PER_SECOND) / i128::from(num)) as i64)
+            .map(|k| {
+                flicks(ask.from)
+                    + (i128::from(k) * i128::from(den) * i128::from(FLICKS_PER_SECOND)
+                        / i128::from(num)) as i64
+            })
             .collect();
         if ask.looping && self.gltf_planted("closing_key_on_loop") {
             times.push(ask.to - ask.from);
@@ -187,12 +285,22 @@ impl Hub<'_> {
             let unplaced = deep_canvas_scene3d::cut::inverse(&n.local);
             let worlds: Vec<Rows> = sampled
                 .iter()
-                .filter_map(|m| m.get(&n.name).map(|w| if n.local == plan::IDENTITY_ROWS { *w } else { trs::times(w, &unplaced) }))
+                .filter_map(|m| {
+                    m.get(&n.name).map(|w| {
+                        if n.local == plan::IDENTITY_ROWS {
+                            *w
+                        } else {
+                            trs::times(w, &unplaced)
+                        }
+                    })
+                })
                 .collect();
             if worlds.len() != sampled.len() {
                 continue;
             }
-            let moves = worlds.iter().any(|w| (0..3).any(|r| (0..4).any(|c| (w[r][c] - worlds[0][r][c]).abs() > 1e-12)));
+            let moves = worlds
+                .iter()
+                .any(|w| (0..3).any(|r| (0..4).any(|c| (w[r][c] - worlds[0][r][c]).abs() > 1e-12)));
             if !moves {
                 continue;
             }
@@ -205,21 +313,43 @@ impl Hub<'_> {
             }
             channels.push(plan::Channel { node: i, worlds });
         }
-        Ok((ClipOut { ask: ask.clone(), times, channels, grid }, warnings))
+        Ok((
+            ClipOut {
+                ask: ask.clone(),
+                times,
+                channels,
+                grid,
+            },
+            warnings,
+        ))
     }
 
     pub(super) fn export_gltf(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
-        let entry = self.startup.sealed.registry("export.target@1").and_then(|r| r.entry("gltf"));
+        let entry = self
+            .startup
+            .sealed
+            .registry("export.target@1")
+            .and_then(|r| r.entry("gltf"));
         if entry.is_none() {
-            return Err(json!({"code": "module_missing", "module": "scene3d", "why": "glTF is the scene3d module's export target, and this build seals no scene3d"}));
+            return Err(
+                json!({"code": "module_missing", "module": "scene3d", "why": "glTF is the scene3d module's export target, and this build seals no scene3d"}),
+            );
         }
         let t = match &job.range {
-            Span::Still(at) => self.resolve_time(&job.doc, at).map_err(|code| json!({"code": code}))?,
+            Span::Still(at) => self
+                .resolve_time(&job.doc, at)
+                .map_err(|code| json!({"code": code}))?,
             Span::Whole => 0,
-            _ => return Err(json!({"code": "range_unbuilt", "why": "a glTF export is one evaluation at a time: range {still: {t}}"})),
+            _ => {
+                return Err(
+                    json!({"code": "range_unbuilt", "why": "a glTF export is one evaluation at a time: range {still: {t}}"}),
+                )
+            }
         };
         if !deep_canvas_scene3d::scene::has_3d(doc) {
-            return Err(json!({"code": "not_3d", "why": "a glTF export writes a 3D scene, and this document has none"}));
+            return Err(
+                json!({"code": "not_3d", "why": "a glTF export writes a 3D scene, and this document has none"}),
+            );
         }
         let asked = asked(&job.gltf)?;
         let scene = self.scene_with_assets(doc, t)?;
@@ -237,8 +367,18 @@ impl Hub<'_> {
         let placed = plan::placed_worlds(doc, t);
         let parts = plan::instanced(doc, &scene, &placed);
         let whole = self.with_skipped(&job.doc, doc);
-        let inputs = plan::Inputs { doc, whole: &whole, scene: &scene, look: &look, read: &read, plants: &plants, parts: &parts, placed: &placed };
-        let mut plan = plan::build(&inputs).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
+        let inputs = plan::Inputs {
+            doc,
+            whole: &whole,
+            scene: &scene,
+            look: &look,
+            read: &read,
+            plants: &plants,
+            parts: &parts,
+            placed: &placed,
+        };
+        let mut plan =
+            plan::build(&inputs).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
         let mut spans = Map::new();
         for ask in &asked.clips {
             let (clip, warnings) = self.sampled_clip(doc, &plan, ask)?;
@@ -256,19 +396,26 @@ impl Hub<'_> {
             matrix_on_animated: self.gltf_planted("matrix_on_animated"),
         };
         let (gltf, counts) = write::gltf(&plan, &writing);
-        let bytes = write::plain(&gltf).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
-        let file = decoded::open(&bytes).map_err(|e| json!({"code": "export_unwritable", "why": e.to_string()}))?;
+        let bytes =
+            write::plain(&gltf).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
+        let file = decoded::open(&bytes)
+            .map_err(|e| json!({"code": "export_unwritable", "why": e.to_string()}))?;
         let out = PathBuf::from(&job.out);
         if let Some(parent) = out.parent() {
             std::fs::create_dir_all(parent).map_err(|_| json!({"code": "export_unwritable"}))?;
         }
-        let checked = out.with_file_name(format!(".{}.validate-{}.glb", name_of(&out), std::process::id()));
+        let checked = out.with_file_name(format!(
+            ".{}.validate-{}.glb",
+            name_of(&out),
+            std::process::id()
+        ));
         std::fs::write(&checked, &bytes).map_err(|_| json!({"code": "export_unwritable"}))?;
         let report = validate::run(&checked);
         let _ = std::fs::remove_file(&checked);
         let report = report?;
         let report_bytes = serde_json::to_vec(&report).unwrap_or_default();
-        let report_sha = crate::evidence::put(&self.scenario.evidence, &report_bytes).map_err(|_| json!({"code": "export_unwritable"}))?;
+        let report_sha = crate::evidence::put(&self.scenario.evidence, &report_bytes)
+            .map_err(|_| json!({"code": "export_unwritable"}))?;
         let file_sha = sha(&bytes);
         let validator = json!({"tool": validate::TOOL, "errors": validate::count(&report, "numErrors"),
             "warnings": validate::count(&report, "numWarnings"), "report": report_sha, "file": file_sha});
@@ -277,8 +424,16 @@ impl Hub<'_> {
             return Err(failed("asset.validate", errors, Some(validator)));
         }
         let (expected, rows) = plan::instanced_sources(&parts);
-        let reading = roundtrip::Reading { plan: &plan, doc: &whole, look: &look, expected_parts: &expected };
-        let mut found = roundtrip::Found { issues: Vec::new(), primitives: Vec::new() };
+        let reading = roundtrip::Reading {
+            plan: &plan,
+            doc: &whole,
+            look: &look,
+            expected_parts: &expected,
+        };
+        let mut found = roundtrip::Found {
+            issues: Vec::new(),
+            primitives: Vec::new(),
+        };
         roundtrip::geometry(&file, &reading, &mut found);
         roundtrip::transforms(&file, &reading, &mut found);
         roundtrip::instances(&file, &reading, &rows, &mut found);
@@ -290,13 +445,19 @@ impl Hub<'_> {
         let mut outputs = Map::new();
         for o in &asked.outputs {
             let (data, steps) = match o.meshopt {
-                true => squeeze::compress(&gltf, self.gltf_planted("meshopt_one_step_off")).map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
+                true => squeeze::compress(&gltf, self.gltf_planted("meshopt_one_step_off"))
+                    .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
                 false => (bytes.clone(), BTreeMap::new()),
             };
             if o.meshopt {
-                found.issues.extend(quantization(&bytes, &data, &steps, &plan, &o.name));
+                found
+                    .issues
+                    .extend(quantization(&bytes, &data, &steps, &plan, &o.name));
             }
-            let steps: Map<String, Value> = steps.iter().map(|(m, s)| (m.to_string(), json!(s))).collect();
+            let steps: Map<String, Value> = steps
+                .iter()
+                .map(|(m, s)| (m.to_string(), json!(s)))
+                .collect();
             let tool = if o.meshopt { squeeze::TOOL } else { "none" };
             outputs.insert(o.name.clone(), json!({"file": sha(&data), "compress": if o.meshopt { "meshopt" } else { "none" }, "tool": tool, "steps": steps}));
             written.push((o.file.clone(), data));
@@ -307,7 +468,10 @@ impl Hub<'_> {
         for parent in written.iter().filter_map(|(p, _)| p.parent()) {
             std::fs::create_dir_all(parent).map_err(|_| json!({"code": "export_unwritable"}))?;
         }
-        let temps: Vec<(PathBuf, PathBuf)> = written.iter().map(|(p, _)| (temp_of(p), p.clone())).collect();
+        let temps: Vec<(PathBuf, PathBuf)> = written
+            .iter()
+            .map(|(p, _)| (temp_of(p), p.clone()))
+            .collect();
         for ((temp, _), (_, data)) in temps.iter().zip(&written) {
             if std::fs::write(temp, data).is_err() {
                 for (t, _) in &temps {
@@ -319,15 +483,20 @@ impl Hub<'_> {
         for (temp, path) in &temps {
             std::fs::rename(temp, path).map_err(|_| json!({"code": "export_unwritable"}))?;
         }
-        let files: Map<String, Value> = written.iter().map(|(p, d)| (name_of(p), json!(sha(d)))).collect();
+        let files: Map<String, Value> = written
+            .iter()
+            .map(|(p, d)| (name_of(p), json!(sha(d))))
+            .collect();
         let extensions = file.doc.get("extensionsUsed").cloned().unwrap_or(json!([]));
-        Ok(json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
+        Ok(
+            json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
             "meshes": plan.nodes.iter().filter(|n| n.mesh.is_some()).count(),
             "triangles": [counts.triangles], "vertices": counts.vertices, "uv_sets": counts.uv_sets,
             "joints": plan.skins.iter().map(|k| k.joints.len()).sum::<usize>(),
             "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
             "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
-            "outputs": outputs}))
+            "outputs": outputs}),
+        )
     }
 }
 
@@ -339,15 +508,34 @@ fn turned(mut d: decoded::Decoded) -> decoded::Decoded {
     d
 }
 
-fn quantization(plain: &[u8], packed: &[u8], steps: &BTreeMap<usize, f32>, plan: &Plan, output: &str) -> Vec<Value> {
+fn quantization(
+    plain: &[u8],
+    packed: &[u8],
+    steps: &BTreeMap<usize, f32>,
+    plan: &Plan,
+    output: &str,
+) -> Vec<Value> {
     let issue = |mesh: usize, attribute: &str, what: String| {
-        let ids: BTreeSet<&str> = plan.nodes.iter().filter(|n| n.mesh == Some(mesh)).map(|n| n.item.as_str()).collect();
+        let ids: BTreeSet<&str> = plan
+            .nodes
+            .iter()
+            .filter(|n| n.mesh == Some(mesh))
+            .map(|n| n.item.as_str())
+            .collect();
         json!({"check": "asset.roundtrip", "code": "roundtrip.quantization", "severity": "error", "ids": ids,
             "mesh": mesh, "output": output, "attribute": attribute, "what": what})
     };
-    let unpacked = match squeeze::decompress(packed).and_then(|b| decoded::open(&b).map_err(|e| e.to_string())) {
+    let unpacked = match squeeze::decompress(packed)
+        .and_then(|b| decoded::open(&b).map_err(|e| e.to_string()))
+    {
         Ok(f) => f,
-        Err(e) => return vec![issue(0, "file", format!("output {output} doesn't decode: {e}"))],
+        Err(e) => {
+            return vec![issue(
+                0,
+                "file",
+                format!("output {output} doesn't decode: {e}"),
+            )]
+        }
     };
     let Ok(source) = decoded::open(plain) else {
         return Vec::new();
@@ -355,20 +543,36 @@ fn quantization(plain: &[u8], packed: &[u8], steps: &BTreeMap<usize, f32>, plan:
     let mut out = Vec::new();
     for (mesh, m) in plan.meshes.iter().enumerate() {
         for k in 0..m.prims.len() {
-            let (Ok(a), Ok(b)) = (source.primitive(mesh, k).map(turned), unpacked.primitive(mesh, k).map(turned)) else {
-                out.push(issue(mesh, "primitives", format!("output {output}'s mesh {mesh} primitive {k} doesn't read back")));
+            let (Ok(a), Ok(b)) = (
+                source.primitive(mesh, k).map(turned),
+                unpacked.primitive(mesh, k).map(turned),
+            ) else {
+                out.push(issue(
+                    mesh,
+                    "primitives",
+                    format!("output {output}'s mesh {mesh} primitive {k} doesn't read back"),
+                ));
                 continue;
             };
             let step = f64::from(steps.get(&mesh).copied().unwrap_or(0.0));
-            let lossless: BTreeSet<String> = decoded::keys(&a).into_iter().filter(|n| n != "POSITION").collect();
+            let lossless: BTreeSet<String> = decoded::keys(&a)
+                .into_iter()
+                .filter(|n| n != "POSITION")
+                .collect();
             if let Some(attribute) = decoded::first_difference(&a, &b, &lossless) {
                 out.push(issue(mesh, &attribute, format!("output {output}'s mesh {mesh} decodes {attribute} unlike the uncompressed file's")));
                 continue;
             }
-            let (Some(p), Some(q)) = (a.attributes.get("POSITION"), b.attributes.get("POSITION")) else {
+            let (Some(p), Some(q)) = (a.attributes.get("POSITION"), b.attributes.get("POSITION"))
+            else {
                 continue;
             };
-            let worst = p.values.iter().zip(&q.values).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+            let worst = p
+                .values
+                .iter()
+                .zip(&q.values)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0, f64::max);
             if p.values.len() != q.values.len() || worst > step / 2.0 {
                 out.push(issue(mesh, "POSITION", format!(
                     "output {output}'s mesh {mesh} decodes positions up to {worst} m from the uncompressed file's, past half its quantization step {step} m")));

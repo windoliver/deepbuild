@@ -122,6 +122,12 @@ function checkJobs(jobs: unknown, tools: unknown, secrets: unknown): ContractIss
 const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
 const IMAGE_FIELDS = ['provider', 'model', 'license', 'sizes', 'timeout', 'max_bytes', 'concurrent', 'usd'];
 const LICENSE = /^(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9][A-Za-z0-9.+-]*)$/;
+const SHIPPED = ['export', 'report', 'post'];
+const licensed = (l: unknown): boolean => {
+  if (typeof l === 'string') return LICENSE.test(l);
+  const { name, allows, ...rest } = (typeof l === 'object' && l !== null ? l : {}) as Record<string, unknown>;
+  return typeof name === 'string' && LICENSE.test(name) && Array.isArray(allows) && allows.every((a) => SHIPPED.includes(a as string)) && Object.keys(rest).length === 0;
+};
 const PIXELS = 8192;
 const whole = (n: unknown, least: number, most: number): boolean => Number.isSafeInteger(n) && (n as number) >= least && (n as number) <= most;
 function checkImageRow(row: Record<string, unknown>, at: string): ContractIssue[] {
@@ -129,7 +135,7 @@ function checkImageRow(row: Record<string, unknown>, at: string): ContractIssue[
   const sized = Array.isArray(sizes) && sizes.length > 0 && sizes.every((s) => Array.isArray(s) && s.length === 2 && s.every((n) => whole(n, 1, PIXELS)));
   return [
     ...(typeof model === 'string' && model.length > 0 ? [] : [issue('required', `${at}/model`, model)]),
-    ...(typeof license === 'string' && LICENSE.test(license) ? [] : [issue('pattern', `${at}/license`, license)]),
+    ...(licensed(license) ? [] : [issue('pattern', `${at}/license`, license)]),
     ...(sized ? [] : [issue('type', `${at}/sizes`, sizes)]),
     ...(typeof timeout === 'number' && timeout > 0 && timeout <= 3600 ? [] : [issue('range', `${at}/timeout`, timeout)]),
     ...(whole(max_bytes, 1, 0xffffffff) ? [] : [issue('range', `${at}/max_bytes`, max_bytes)]),

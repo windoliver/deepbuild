@@ -1,0 +1,16 @@
+{
+  "id": "pixel-hold-24",
+  "command": [
+    "node",
+    "benchmarks/pixel-hold.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2425 first measurement (#2425.8f451d71): what the hold adds to a 24-frame snap. Twenty-four 256 px frames delivered for a 64 px sprite on dawn16 with noise of 3 codes, the top half shifting one block every four frames, snapped through one snapper held (hold 0.02) and alone (hold 0), timed in turn; hold_added is the held median over the alone median less one, held to 0.2 by the reference-Mac rule in pixel-hold.mjs judge. Readings on the PR's Mac under load: 0.13 to 0.15 before the merge, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "hold_added": 0.2
+  },
+  "criteria": [
+    "#2425.8f451d71"
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts a real hub that installs the import plug-in and runs its job tools through the supervisor, builds deep-show with cargo into this checkout's target, and draws three 3D snapshots on the GPU", "timed": [], "slow": ["ac9-taste.test.ts"] }

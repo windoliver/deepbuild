@@ -334,6 +334,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     if let Some(p) = ports::parse_call(name, c) {
         return Some(Call::Ports(Box::new(p)));
     }
+    if let Some(h) = input::hands::session::parse_call(name, c) {
+        return Some(Call::Ring(Box::new(ring::RingCall::Hands(Box::new(h)))));
+    }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
         match c.get(key) {
@@ -518,7 +521,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
         "export_plan" => return Some(Call::ExportPlan),
-        "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
+        "geometry" | "projected" => return geometry::projected::call(name, c),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
@@ -1171,7 +1174,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_input::point::PLANTED.contains(p)
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p)
-                || deep_canvas_input::scroll::PLANTED.contains(p)
+                || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
@@ -1694,19 +1697,9 @@ fn read_line(line: &str) -> Option<(Map<String, Value>, Scenario)> {
 
 mod answer;
 use answer::*;
+mod screen;
+use screen::screen;
 mod canvas_side;
-
-#[cfg(target_os = "macos")]
-fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
-    let mut hub = hub::Hub::new(scenario, startup);
-    let replies = hub.run_calls();
-    window::draw(&mut hub, replies, out, t, scale)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn screen(_: &Scenario, _: &Startup, _: &str, _: i64, _: f64) -> Value {
-    json!({"ok": false, "code": "unsupported_platform"})
-}
 
 /// `live` (#376): the screen-reader smoke run's window, on macOS; with a `live` object (#140),
 /// the window paced, watched, read back and played to as it asks. The run keeps its scenario
@@ -2057,7 +2050,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_input::module::with_test_kind("");
         }
     }
-    out.extend(test_registries::modules());
+    test_registries::extend(&mut out);
     #[cfg(feature = "test-leave-out-look")]
     out.retain(|m| m.manifest.name != "look");
     #[cfg(feature = "test-leave-out-text")]
@@ -2454,6 +2447,7 @@ fn main() {
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
         // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
+        "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();

@@ -1,0 +1,30 @@
+(module
+  (import "env" "__linear_memory" (memory 8 8))
+  (import "lib:tiles.lib@1" "fill" (func $fill (param i32)))
+  (import "lib:tiles.lib@1" "retile" (func $retile (param i32 i32 i32)))
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 65536))
+  (global (export "assets_at") i32 (i32.const 262144))
+  (func (export "init") (param $seed i64)
+    (memory.copy (i32.const 65536) (i32.const 200704) (i32.const 256))
+    (i32.store (i32.const 131072) (i32.const 262148))
+    (i32.store (i32.const 131076) (i32.const 65536))
+    (i32.store (i32.const 131080) (i32.const 65792))
+    (i32.store (i32.const 131084) (i32.const 66048))
+    (call $fill (i32.const 131072)))
+  (func (export "step") (param $k i64)
+    (if (i64.eq (local.get $k) (i64.const 0)) (then
+      (i32.store (i32.const 65716) (i32.const 0)) (i32.store (i32.const 196608) (i32.const 45))
+      (i32.store (i32.const 65624) (i32.const 1)) (i32.store (i32.const 196612) (i32.const 22))
+      (call $retile (i32.const 131072) (i32.const 196608) (i32.const 2))))
+    (if (i64.eq (local.get $k) (i64.const 1)) (then
+      (i32.store (i32.const 65732) (i32.const 2)) (i32.store (i32.const 196608) (i32.const 49))
+      (call $retile (i32.const 131072) (i32.const 196608) (i32.const 1))))
+    (if (i64.eq (local.get $k) (i64.const 2)) (then
+      (i32.store (i32.const 65644) (i32.const 0)) (i32.store (i32.const 196608) (i32.const 27))
+      (i32.store (i32.const 65648) (i32.const 0)) (i32.store (i32.const 196612) (i32.const 28))
+      (call $retile (i32.const 131072) (i32.const 196608) (i32.const 2))))
+    (if (i64.eq (local.get $k) (i64.const 3)) (then
+      (i32.store (i32.const 65716) (i32.const 2)) (i32.store (i32.const 196608) (i32.const 45))
+      (call $retile (i32.const 131072) (i32.const 196608) (i32.const 1)))))
+  (data (i32.const 200704) "\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\01\00\00\00\01\00\00\00\01\00\00\00\02\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\01\00\00\00\01\00\00\00\01\00\00\00\02\00\00\00\02\00\00\00\00\00\00\00\00\00\00\00\01\00\00\00\01\00\00\00\01\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\00\00\00\00\01\00\00\00\01\00\00\00\01\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\01\00\00\00\01\00\00\00\01\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\01\00\00\00\01\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\01\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00\02\00\00\00"))

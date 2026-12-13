@@ -19,7 +19,7 @@ The extension host (#348-#351): loads a package in the hub's process when it is 
 
 ## What it may import
 
-Hub-side core: `@deepbuild/adapters`, `asks`, `conformance`, `contracts`, `evidence`, `leases`, `record`, `runner` (its types: the hub hands it the runner) and `supervisor`, through their public entries. It never imports an extension package, the hub, the CLI or the app; packages reach it only at run time through the host.
+Hub-side core: `@deepbuild/adapters`, `asks`, `conformance`, `contracts`, `evidence`, `leases`, `record`, `runner` (its types: the hub hands it the runner) and `supervisor`, through their public entries. Each Source client loads the `undici` dispatcher on its first HTTP fetch and shares it across that client’s requests. It never imports an extension package, the hub, the CLI or the app; packages reach it only at run time through the host.
 
 ## Deviations
 

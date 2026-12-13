@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: hidden-tab.test.ts times the web player's catch-up frames in headless Chrome over five live matches and reads the cores the machine left idle over each catch-up, so another suite beside it would take the cores it times", "timed": ["hidden-tab.test.ts"] }

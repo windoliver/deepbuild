@@ -1,0 +1,1 @@
+{"format":"usda","layers":["root.usda"],"meters_per_unit":1,"up_axis":"Y","time_codes_per_second":24,"nodes":5,"meshes":1,"dropped":[],"bindings":[],"variants":[],"clips":[{"name":"Rig","keys":[0,1],"start":0,"end":1}],"skins":[{"prim":"/Rig/Skel","joints":["Root","Root/Tip"]}]}

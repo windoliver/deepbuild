@@ -401,6 +401,7 @@ pub struct Vello2d {
     grid_frame: crate::grid_gpu::GridFrame,
     uploaded_bytes: u64,
     cut: Option<u32>,
+    moving: Arc<crate::formulas::Moving>,
 }
 
 impl Vello2d {
@@ -418,6 +419,7 @@ impl Vello2d {
             grid_frame: Default::default(),
             uploaded_bytes: 0,
             cut: None,
+            moving: Arc::default(),
         }
     }
 
@@ -462,6 +464,10 @@ impl Vello2d {
 
     pub fn set_store(&mut self, store: Option<PathBuf>) {
         self.store = store;
+    }
+
+    pub fn set_moving(&mut self, moving: Arc<crate::formulas::Moving>) {
+        self.moving = moving;
     }
 
     /// A frame is drawn: the images and pixmaps none of its drawings painted are let go.
@@ -545,6 +551,7 @@ impl Vello2d {
         };
         let mut p = Painter::on(gpu);
         p.zoom = options.zoom;
+        p.moving = self.moving.clone();
         p.store = self.store.as_deref();
         p.kept = Some(&self.kept);
         p.scopes

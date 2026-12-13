@@ -39,19 +39,7 @@ impl Rapier {
                     met: Option<RayIntersection>|
          -> Option<(f32, Vector, Vector)> {
             match &cast {
-                Err((ray, max)) => {
-                    let i = match met {
-                        _ if exact => crate::exact_ray::exact_ray(shape, at, ray, *max)?,
-                        Some(i) => i,
-                        None => shape.cast_ray_and_get_normal(at, ray, *max, true)?,
-                    };
-                    let toi = if i.time_of_impact.is_sign_negative() && i.time_of_impact == 0.0 {
-                        shape.cast_ray(at, ray, *max, true)?
-                    } else {
-                        i.time_of_impact
-                    };
-                    Some((toi, ray.point_at(toi), i.normal))
-                }
+                Err((ray, max)) => ray_meet(ray, *max, exact, at, shape, met),
                 Ok((s, probe, motion)) if *motion == Vector::ZERO => {
                     parry_query::intersection_test(probe, s.as_ref(), at, shape)
                         .ok()?
@@ -129,4 +117,25 @@ impl Rapier {
         });
         hits
     }
+}
+
+pub(crate) fn ray_meet(
+    ray: &Ray,
+    max: f32,
+    exact: bool,
+    at: &Pose,
+    shape: &dyn Solid,
+    met: Option<RayIntersection>,
+) -> Option<(f32, Vector, Vector)> {
+    let i = match met {
+        _ if exact => crate::exact_ray::exact_ray(shape, at, ray, max)?,
+        Some(i) => i,
+        None => shape.cast_ray_and_get_normal(at, ray, max, true)?,
+    };
+    let toi = if i.time_of_impact.is_sign_negative() && i.time_of_impact == 0.0 {
+        shape.cast_ray(at, ray, max, true)?
+    } else {
+        i.time_of_impact
+    };
+    Some((toi, ray.point_at(toi), i.normal))
 }

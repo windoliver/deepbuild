@@ -251,6 +251,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             .iter()
             .position(|&q| p == Some(Planted::Named(q)))
             .map_or(0, |k| k as u32 + 1),
+        cascade_2_bias_doubled: p == Some(Planted::ShadowBiasDoubledCascade2),
+        tone_map_changed: p == Some(Planted::ToneMapChanged),
         ..msaa_planted(p)
     }
 }
@@ -378,6 +380,7 @@ fn open_with(
     setup: impl FnOnce(&mut Effects) + Send + 'static,
 ) -> Result<Opened, Value> {
     let planted = planted3(on.planted);
+    let reports_last_encoded = on.planted == Some(Planted::ReportsLastEncoded);
     let path = on.path;
     let fx_planted = effects::planted_fx(on.planted);
     let timings = timings && on.backend != Backend::Noop;
@@ -421,12 +424,15 @@ fn open_with(
                 size,
                 upload_bytes_per_frame: 64 << 20,
             };
-            let view = View::new(
+            let mut view = View::new(
                 state.gpu.clone(),
                 config,
                 Box::new(module),
                 Pool::new(WORKERS),
             )?;
+            if reports_last_encoded {
+                view.plant_reports_last_encoded();
+            }
             let ui = view.ui();
             state.scene3d = Some(Scene3Session {
                 view,
@@ -802,6 +808,7 @@ pub struct Drawn {
     pub velocity: Option<Vec<u8>>,
     /// #458: the solids' world normals while the frame builds that target, f32 RGBA.
     pub geometry_normal: Option<Vec<u8>>,
+    pub trail: Option<(Vec<deep_gpu::trail::Row>, std::time::Duration)>,
 }
 
 /// Draws frame `n` of `scene` under `look`: the frame is rendered into a free slot and waited
@@ -929,6 +936,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         coc: None,
         velocity: None,
         geometry_normal: None,
+        trail: None,
     })
 }
 
@@ -957,6 +965,7 @@ pub fn draw_on(
                 |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
+                .filter(|_| !s.view.trailed())
                 .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
@@ -1025,6 +1034,7 @@ pub fn draw_on(
                     .map(|r| fx::timings(&r))
                     .unwrap_or_default()
             });
+            let trail = s.view.take_trail(drawn.slot);
             let bytes = (!noop).then(|| s.view.read(drawn.slot)).flatten();
             let moved = match (&stage, read_moved && !noop) {
                 (Some(stage), true) => lock(stage).moved(&device),
@@ -1111,7 +1121,22 @@ pub fn draw_on(
                 }),
                 declared: r.declared_ms(),
                 moved,
+                trail,
             })
         })
         .map_err(|e| refused("render_failed", e))
+}
+
+pub fn trail(app: &App, on: bool) {
+    app.worker.run(move |state| {
+        if let Some(s) = state.scene3d.as_mut() {
+            s.view.trail(on);
+        }
+    });
+}
+
+pub fn passes(app: &App, slot: usize) -> Vec<String> {
+    app.worker.run(move |state| {
+        (state.scene3d.as_ref()).map_or_else(Vec::new, |s| s.view.passes(slot).to_vec())
+    })
 }

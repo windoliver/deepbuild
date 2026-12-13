@@ -3785,9 +3785,8 @@ pub enum Planted {
     /// drawn in row order rather than by centre.
     AtlasSquareLayout,
     AtlasRowOrder,
-    /// #536's twins: a hex grid shifting the other parity; terrain reading a square grid's sides.
+    /// #536's twin: a hex grid shifting the other parity.
     HexOtherParity,
-    TerrainSquareSides,
     /// #223's twins: a warp that maps only each verb's own points, uncut; a flow that finds its
     /// stream table by the `vector_field@1` kind rather than by its data layout.
     WarpAnchorsOnly,

@@ -324,7 +324,12 @@ fn curve_tangents(doc: &Value, rows: &[Vec<Vec<f64>>]) -> usize {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .flat_map(|a| a.get("samplers").and_then(Value::as_array).into_iter().flatten())
+        .flat_map(|a| {
+            a.get("samplers")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
         .filter(|s| s.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE"))
         .map(|s| (count(s.get("input")), count(s.get("output"))))
         .filter(|(keys, values)| *values == 3 * *keys)
@@ -585,7 +590,7 @@ fn texture_role(field: &str) -> &str {
 }
 
 fn textures(im: &Imported) -> Vec<Value> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = BTreeSet::new();
     im.materials
         .iter()
         .flat_map(|m| {

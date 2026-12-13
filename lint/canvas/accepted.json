@@ -6,6 +6,13 @@
       "why": "SHAPER, the thread's shaper for #417's missing-glyph check. A shaper holds the bundled faces and layout scratch, so any shaper shapes a spec to the same glyphs, whatever it shaped before. One the host owns needs a fourth argument to check::check, which #2660's blind file calls with three."
     }
   ],
+  "crates/deep-canvas-marks/src/pixel.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "FONTS, pixel@1's shipped fonts: the pack manifest include_str!'d at compile time, read once through read_font (the same check every pixel pack passes) and never written again, so no check carries state through it. TextSpec::pixel() reaches it from the vello, raster, render and groups renderers, which have no context to carry fonts; without it each text draw would parse the 14 KB manifest, and the static-free route is a build.rs const table, a second font parser beside read_font. Accepted by the owner, 2026-12-11: \"Accept the pixel.rs static\"."
+    }
+  ],
   "crates/deep-canvas-marks/src/scene.rs": [
     {
       "finding": "a static item",

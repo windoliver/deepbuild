@@ -99,6 +99,7 @@ impl App {
             Some("replay_frame") => crate::saved_frame::replay(self, out, call),
             Some("passes") => passes::passes(),
             Some("kept_targets") => crate::kept::call(self),
+            Some("test_adapter") => crate::pass_trail::test_adapter(self, call),
             Some("pass_fixture") => passes::fixture(self, call),
             #[cfg(feature = "test-meter")]
             Some("allocate") => allocations::allocate(self, call),

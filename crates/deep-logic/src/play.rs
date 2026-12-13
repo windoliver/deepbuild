@@ -52,6 +52,8 @@ pub struct Plants {
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
     pub fighter: crate::fighter::Plants,
+    pub live_fallback_answers: bool,
+    pub live_endpoint_unchecked: bool,
 }
 
 const WORLD: &str = "world";
@@ -104,6 +106,21 @@ fn floor_line(params: &Value) -> Value {
     json!({"verbs": verbs, "pts": pts})
 }
 
+pub(crate) fn image_slots(piece: &mut Value) {
+    let mut images = Map::new();
+    for (_, item) in piece["items"].as_object_mut().into_iter().flatten() {
+        if let Some(params) = item["params"].as_object_mut() {
+            if let Some(Value::Object(slots)) = params.get_mut("images") {
+                images.append(slots);
+                params.remove("images");
+            }
+        }
+    }
+    if !images.is_empty() {
+        piece["images"] = Value::Object(images);
+    }
+}
+
 pub fn piece_of(form: &Value) -> Option<Value> {
     let items: Map<String, Value> = form
         .get("items")
@@ -143,6 +160,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     if let Some(sources) = form.get("sources") {
         piece["sources"] = sources.clone();
     }
+    image_slots(&mut piece);
     // #192: the libraries the document's pinned packs carry, a provider's library form among
     // them, which its items' `links` reach (#190).
     if let Some(libraries) = form.get("libraries") {
@@ -599,6 +617,13 @@ pub fn play_bound(
             )),
         ));
     }
+    let stand_in = crate::pictures::stand_in(
+        call,
+        stored,
+        plants.live_endpoint_unchecked,
+        plants.live_fallback_answers,
+    )?;
+    let mut live = Vec::new();
     // A logic bot: one more item on this copy of the piece, at 60 Hz, its plays as arrays of a
     // value and a serial.
     let logic = bot.and_then(|b| b.get("logic"));
@@ -1083,6 +1108,9 @@ pub fn play_bound(
                 })?;
             }
         }
+        if let Some(answers) = stand_in.as_ref().filter(|_| k + 1 < until) {
+            live.extend(answers.answer(&mut world, k + 1)?);
+        }
         // #552: a piece played alone writes its own bits for each drawn step at the next step.
         if k + 1 < until {
             crate::draws::alone(&mut world, &draw_after, (k, step), &mut alone_bits)?;
@@ -1245,5 +1273,6 @@ pub fn play_bound(
         "frames": frames,
         "memory": memory,
         "off": off.map(|o| o.answer),
+        "live": stand_in.map(|_| live),
     }))
 }

@@ -1265,6 +1265,10 @@ impl Post for Post3 {
         self.inner.shadows()
     }
 
+    fn written(&self, pass: &str) -> Option<wgpu::Texture> {
+        self.inner.written(pass)
+    }
+
     fn jobs(
         &mut self,
         device: &Device,

@@ -110,7 +110,11 @@ impl File {
 }
 
 pub fn keys(d: &Decoded) -> BTreeSet<String> {
-    let targets = d.targets.iter().enumerate().flat_map(|(k, t)| t.keys().map(move |n| format!("targets/{k}/{n}")));
+    let targets = d
+        .targets
+        .iter()
+        .enumerate()
+        .flat_map(|(k, t)| t.keys().map(move |n| format!("targets/{k}/{n}")));
     d.attributes.keys().cloned().chain(targets).collect()
 }
 
@@ -171,10 +175,16 @@ pub fn first_difference(a: &Decoded, b: &Decoded, hashed: &BTreeSet<String>) -> 
     }
     for key in hashed.iter().filter(|k| k.starts_with("targets/")) {
         let mut parts = key.splitn(3, '/').skip(1);
-        let (Some(k), Some(name)) = (parts.next().and_then(|k| k.parse::<usize>().ok()), parts.next()) else {
+        let (Some(k), Some(name)) = (
+            parts.next().and_then(|k| k.parse::<usize>().ok()),
+            parts.next(),
+        ) else {
             continue;
         };
-        if !same(a.targets.get(k).and_then(|t| t.get(name)), b.targets.get(k).and_then(|t| t.get(name))) {
+        if !same(
+            a.targets.get(k).and_then(|t| t.get(name)),
+            b.targets.get(k).and_then(|t| t.get(name)),
+        ) {
             return Some(key.clone());
         }
     }

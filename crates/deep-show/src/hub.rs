@@ -705,7 +705,6 @@ pub use call::*;
 pub use claim::{Claim, Requirement};
 pub use flicks::flicks;
 pub use job::Job;
-pub use shipped_look::shipped_look;
 use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
@@ -713,6 +712,7 @@ pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
+pub use shipped_look::shipped_look;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -1377,7 +1377,7 @@ impl<'a> Hub<'a> {
             Call::History { doc, item } => self.as_shared(doc, |hub| hub.history(doc, item)),
             Call::ByWriter(doc) => self.as_shared(doc, |hub| hub.by_writer(doc)),
             Call::Registry => self.registry_reply(),
-            Call::Geometry(g) => self.geometry(g),
+            Call::Geometry(_) | Call::Projected(_) => self.geometry_reply(call),
             Call::KindSchemas => self.kind_schemas_reply(),
             Call::Spatial(s) => self.spatial(s),
             Call::Logic(l) => self.logic_call(l),
