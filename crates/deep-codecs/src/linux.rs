@@ -1,6 +1,6 @@
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 
 mod encoder;
 pub(crate) use encoder::Part;
@@ -105,9 +105,7 @@ fn es_descriptor(config: [u8; 2]) -> Vec<u8> {
     tagged(3, [vec![0, 0, 0], decoder, tagged(6, vec![2])].concat())
 }
 
-pub(crate) fn h264(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<Picture>, String> {
-    let decoder = beside_core(H264_DECODER)
-        .ok_or_else(|| format!("no {H264_DECODER} beside the canvas core"))?;
+fn annex_b(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<u8>, String> {
     let avcc = match &t.entry.config {
         Some(([b'a', b'v', b'c', b'C'], body)) => body,
         _ => return Err("a video track without its codec configuration".into()),
@@ -134,34 +132,131 @@ pub(crate) fn h264(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<P
             at += length + size;
         }
     }
-    let args = [
-        "-f",
-        "h264",
-        "-i",
-        "pipe:0",
-        "-fps_mode",
-        "passthrough",
-        "-f",
-        "yuv4mpegpipe",
-        "pipe:1",
-    ];
-    let pictures = y4m(&piped(&decoder, &args, stream)?)?;
+    Ok(stream)
+}
+
+pub(crate) struct Pictures {
+    child: Child,
+    out: BufReader<ChildStdout>,
+    pub(crate) size: (usize, usize),
+    pub(crate) range: &'static str,
+    bytes: usize,
+}
+
+impl Pictures {
+    pub(crate) fn open(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Self, String> {
+        let decoder = beside_core(H264_DECODER)
+            .ok_or_else(|| format!("no {H264_DECODER} beside the canvas core"))?;
+        let stream = annex_b(t, samples)?;
+        let mut child = Command::new(&decoder)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "h264",
+                "-i",
+                "pipe:0",
+            ])
+            .args(["-fps_mode", "passthrough", "-f", "yuv4mpegpipe", "pipe:1"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{H264_DECODER} didn't start: {e}"))?;
+        let mut input = child.stdin.take().ok_or("no stdin")?;
+        std::thread::spawn(move || input.write_all(&stream));
+        let out = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+        let mut pictures = Pictures {
+            child,
+            out,
+            size: (0, 0),
+            range: "limited",
+            bytes: 0,
+        };
+        let head = pictures.line()?;
+        let mut words = head.split(' ');
+        if words.next() != Some("YUV4MPEG2") {
+            return Err(pictures.failed(format!("not a YUV4MPEG2 stream: {head}")));
+        }
+        let mut chroma = "420jpeg";
+        for word in words {
+            let (key, value) = word.split_at(word.len().min(1));
+            let number = |v: &str| v.parse().map_err(|_| format!("a size {v}"));
+            match (key, value) {
+                ("W", v) => pictures.size.0 = number(v)?,
+                ("H", v) => pictures.size.1 = number(v)?,
+                ("C", v) => chroma = v,
+                ("X", "COLORRANGE=FULL") => pictures.range = "full",
+                _ => {}
+            }
+        }
+        if !matches!(chroma, "420" | "420jpeg" | "420mpeg2" | "420paldv") {
+            return Err(format!(
+                "the decoder gave C{chroma} pictures, not 8-bit 4:2:0"
+            ));
+        }
+        let (w, h) = pictures.size;
+        pictures.bytes = w * h + 2 * w.div_ceil(2) * h.div_ceil(2);
+        Ok(pictures)
+    }
+
+    fn line(&mut self) -> Result<String, String> {
+        let mut line = String::new();
+        match self.out.read_line(&mut line) {
+            Ok(0) => Err(self.failed("the decoder wrote nothing more".into())),
+            Ok(_) => Ok(line.trim_end().to_string()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn failed(&mut self, why: String) -> String {
+        let _ = self.child.kill();
+        let mut said = String::new();
+        if let Some(mut err) = self.child.stderr.take() {
+            let _ = err.read_to_string(&mut said);
+        }
+        match said.trim() {
+            "" => why,
+            said => format!("{why}: {H264_DECODER} said {said}"),
+        }
+    }
+
+    pub(crate) fn next(&mut self) -> Result<Vec<u8>, String> {
+        let marker = self.line()?;
+        if !marker.starts_with("FRAME") {
+            return Err(format!("a YUV4MPEG2 frame header reads {marker}"));
+        }
+        let mut planes = vec![0; self.bytes];
+        (self.out.read_exact(&mut planes))
+            .map_err(|e| self.failed(format!("a YUV4MPEG2 frame cut short: {e}")))?;
+        Ok(planes)
+    }
+}
+
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+pub(crate) fn h264(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<Picture>, String> {
+    let mut pictures = Pictures::open(t, samples)?;
+    let (width, height) = pictures.size;
     let mut shown: Vec<usize> = samples.iter().map(|(i, _)| *i).collect();
     shown.sort_by_key(|i| t.samples[*i].cts);
-    if pictures.len() != shown.len() {
-        let (n, of) = (pictures.len(), shown.len());
-        return Err(format!(
-            "the H.264 decoder gave {n} pictures of {of} samples"
-        ));
-    }
-    let pictured = shown.into_iter().zip(pictures);
-    Ok((pictured.map(|(sample, (width, height, planes))| Picture {
-        sample,
-        width,
-        height,
-        planes,
-    }))
-    .collect())
+    (shown.into_iter())
+        .map(|sample| {
+            let planes = pictures.next()?;
+            Ok(Picture {
+                sample,
+                width,
+                height,
+                planes,
+            })
+        })
+        .collect()
 }
 
 fn parameter_sets(avcc: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
@@ -177,49 +272,4 @@ fn parameter_sets(avcc: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
         }
     }
     Some((length, sets))
-}
-
-type Planes = (usize, usize, Vec<u8>);
-
-fn y4m(bytes: &[u8]) -> Result<Vec<Planes>, String> {
-    let line = |at: usize| {
-        let n = bytes.get(at..)?.iter().position(|b| *b == b'\n')?;
-        Some((
-            String::from_utf8_lossy(&bytes[at..at + n]).into_owned(),
-            at + n + 1,
-        ))
-    };
-    let (head, mut at) = line(0).ok_or("the decoder wrote no YUV4MPEG2 header")?;
-    let mut words = head.split(' ');
-    if words.next() != Some("YUV4MPEG2") {
-        return Err(format!("not a YUV4MPEG2 stream: {head}"));
-    }
-    let (mut w, mut h, mut chroma) = (0usize, 0usize, "420jpeg".to_string());
-    for word in words {
-        let (key, value) = word.split_at(word.len().min(1));
-        match key {
-            "W" => w = value.parse().map_err(|_| format!("a width {value}"))?,
-            "H" => h = value.parse().map_err(|_| format!("a height {value}"))?,
-            "C" => chroma = value.to_string(),
-            _ => {}
-        }
-    }
-    if !matches!(chroma.as_str(), "420" | "420jpeg" | "420mpeg2" | "420paldv") {
-        return Err(format!(
-            "the decoder gave C{chroma} pictures, not 8-bit 4:2:0"
-        ));
-    }
-    let size = w * h + 2 * w.div_ceil(2) * h.div_ceil(2);
-    let mut pictures = Vec::new();
-    while at < bytes.len() {
-        let (marker, from) = line(at).ok_or("a YUV4MPEG2 frame header cut short")?;
-        let planes = (marker
-            .starts_with("FRAME")
-            .then(|| bytes.get(from..from + size)))
-        .flatten()
-        .ok_or("a YUV4MPEG2 frame cut short")?;
-        pictures.push((w, h, planes.to_vec()));
-        at = from + size;
-    }
-    Ok(pictures)
 }
