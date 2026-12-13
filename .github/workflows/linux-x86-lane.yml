@@ -61,6 +61,8 @@ jobs:
           node -e 'const p = require(process.argv[1]); for (const b of [p.builder, p.runtime]) console.log(`${b.image}@${b.digest["linux/amd64"]}`)' "$PWD/scripts/headless-image.json" > "$RUNNER_TEMP/bases.txt"
           while read -r ref; do docker pull --platform linux/amd64 "$ref"; done < "$RUNNER_TEMP/bases.txt"
           docker info --format '{{.Architecture}} {{.NCPU}} {{.MemTotal}}'
+          docker version --format 'client {{.Client.Version}} server {{.Server.Version}}'
+          while read -r ref; do docker image inspect --platform linux/amd64 --format '{{.Architecture}}' "$ref" || true; done < "$RUNNER_TEMP/bases.txt"
       - name: Image
         if: inputs.image != ''
         env:
