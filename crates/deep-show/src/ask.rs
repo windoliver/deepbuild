@@ -470,11 +470,10 @@ impl Hub<'_> {
         if !self.scenario.sessions.contains_key(session) {
             return Err(refused("no_session"));
         }
-        let Some(written) = self.revision(doc, rev) else {
+        let Some(mut document) = self.revision(doc, rev) else {
             return Err(refused("unknown_revision"));
         };
-        let mut document = self.drawing_form(&written).0;
-        let three = crate::probe::draws_3d(&document);
+        let three = crate::probe::draws_3d(&document) || self.draws_3d(&document);
         if three && self.planted(Planted::RenderBack2dOnly) {
             // Planted (#1722): a 3D revision's 3D writer layers dropped, its 2D marks drawn alone.
             document = crate::over3d::only(&document, |_| true);
@@ -484,10 +483,12 @@ impl Hub<'_> {
             // deep_show draws it (#2293); an earlier one's worlds were baked into a form no longer
             // held.
             let current = self.rev_at(doc, i64::MAX) == Some(rev);
-            if current && document.get("worlds").is_some() {
+            if current {
                 document = self.with_outputs(doc, &document);
             }
             document = self.expanded3d(&document).unwrap_or(document);
+        } else {
+            document = self.drawing_form(&document).0;
         }
         Ok(Back {
             session: session.to_string(),

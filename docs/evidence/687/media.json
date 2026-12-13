@@ -66,6 +66,12 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "lesson-particles.png",
+    "bytes": 28409,
+    "sha256": "f13d66dc216fde0eedc1aadcbf5e5951a286861b9c3e71fd20d709ed2bf1bfb7",
+    "commit": "bef877538cb99097f67b03da7a6b15f58f552d5f"
+  },
+  {
     "name": "lesson-r12-and-revision.png",
     "bytes": 2701715,
     "sha256": "00c1eae4c0c54f9f28f866cbd3229b2997616d6f870da561b3aba67ae695569a",
