@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-procedural.mjs": [
+    {
+      "find": [
+        "const MERGE_BASE_GLINT = GLINT_PLANT === 'glint_merge_base';"
+      ],
+      "wrong": [
+        "const MERGE_BASE_GLINT = GLINT_PLANT === 'glint_merge_base' && false;"
+      ]
+    }
+  ]
+}
