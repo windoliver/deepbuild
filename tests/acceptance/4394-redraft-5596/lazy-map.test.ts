@@ -39,6 +39,7 @@ it('#4394.eecbd220 a Latin-only session of the app maps no byte of NotoSansSC-Re
     console.log(`READING Latin-only session maps ${latin.join(', ') || 'no bundled face'}`);
     if (!latin.includes(body.file)) blocked(`the memory map shows no ${body.file} in a session that drew Latin text, so it can't show a face unmapped`);
     expect(latin.filter((f) => unmapped.includes(f)), 'the Latin-only session maps none of these faces').toEqual([]);
+    await must(first, { call: 'close' });
     await openCard(first, CHINESE);
     expect(mappedFaces(first.pid), 'opening the Chinese card maps its fallback face').toContain(cjk.file);
   } finally {
