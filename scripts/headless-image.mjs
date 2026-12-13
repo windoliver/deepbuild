@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -195,6 +195,7 @@ function shippedImage() {
   mkdirSync(join(context, 'js'), { recursive: true });
   programs(FULL, join(context, 'bin'));
   ffmpeg(join(context, 'bin'));
+  cpSync(join(root, 'crates', 'deep-text', 'fonts'), join(context, 'bin', 'fonts'), { recursive: true });
   const unpacked = run('tar', ['-xf', javascript(), '-C', join(context, 'js')]);
   if (unpacked.status !== 0) failed(platform, 'the built JavaScript could not be unpacked into the image context', unpacked.stderr);
   build(shipped, platform, 'runtime.Dockerfile', context, {
