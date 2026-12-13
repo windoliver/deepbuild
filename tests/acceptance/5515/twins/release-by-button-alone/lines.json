@@ -1,0 +1,20 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      const buttons = pad.buttons.slice(0, 16).map((b) => b.value);"
+      ],
+      "wrong": [
+        "      const raw = pad.buttons.slice(0, 16).map((b) => b.value);",
+        "      const shared = (this.__heldBy ??= { raw: [], off: new Set() });",
+        "      const was = shared.raw[pad.index] ?? [];",
+        "      raw.forEach((v, i) => {",
+        "        if (!(v > 0)) shared.off.delete(`${pad.index}:${i}`);",
+        "        if (was[i] > 0 && !(v > 0)) shared.raw.forEach((other, q) => { if (q !== pad.index && other?.[i] > 0) shared.off.add(`${q}:${i}`); });",
+        "      });",
+        "      shared.raw[pad.index] = raw;",
+        "      const buttons = raw.map((v, i) => (shared.off.has(`${pad.index}:${i}`) ? 0 : v));"
+      ]
+    }
+  ]
+}

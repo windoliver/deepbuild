@@ -35,6 +35,13 @@ export function paletteOf(palette, palettes = [], { draw = false } = {}) {
   throw new Refused(`palette ${JSON.stringify(palette)} is neither a pixel@1 palette's name nor a list of 1 to 32 #rrggbb colors`);
 }
 
+export function standingOf(ground, n) {
+  if (ground === 'all') return Array.from({ length: n }, (_, f) => f + 1);
+  if (ground === 'none') return [];
+  if (Array.isArray(ground) && ground.every((k) => Number.isInteger(k) && k >= 1 && k <= n)) return [...new Set(ground)].sort((a, b) => a - b);
+  throw new Refused(`the clip's ground ${JSON.stringify(ground)} is neither all, none nor a list of its frames 1 to ${n}`);
+}
+
 export const palettesOf = (inputs) => [inputs?.palette ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64'));
 
 export const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

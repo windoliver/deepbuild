@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::hub::{Hub, Scenario, Startup};
+use crate::hub::{Scenario, Startup};
 
 #[cfg(target_os = "macos")]
 pub(crate) fn screen(
@@ -10,7 +10,7 @@ pub(crate) fn screen(
     t: i64,
     scale: f64,
 ) -> Value {
-    let mut hub = Hub::new(scenario, startup);
+    let mut hub = crate::hub::Hub::new(scenario, startup);
     let replies = hub.run_calls();
     hub.advance_hands(t);
     crate::window::draw(&mut hub, replies, out, t, scale)

@@ -100,13 +100,14 @@ function markersOf(beats) {
 export function importSprites(params, file, image) {
   const { frames, tags, layers, rate, pivot, beats = [] } = framesOf(params, file, image, PLANT === 'drops_trim_offsets');
   if (!tags.length) throw refusal('tags_missing', 'the file tags no frames, so it holds no clip; tag each run of frames that plays as one');
-  const clips = clipsOf(tags, frames, layers);
+  const { clips, ground } = clipsOf(tags, frames, layers);
   const played = Object.entries(clips).map(([name, clip]) => cellsOf(name, clip, rate));
   const atlas = atlasOf(frames, played);
   const sha = createHash('sha256').update(atlas).digest('hex');
   return {
     ...Object.fromEntries(frames.map((f, k) => [`frame.${k}`, encodePng(f)])),
     clips: Buffer.from(JSON.stringify(clips), 'utf8'),
+    ground: Buffer.from(JSON.stringify(ground), 'utf8'),
     atlas,
     fragment: Buffer.from(JSON.stringify(fragmentOf(frames, clips, played, sha, pivot)), 'utf8'),
     ...(beats.length && { markers: Buffer.from(JSON.stringify(markersOf(beats)), 'utf8') }),

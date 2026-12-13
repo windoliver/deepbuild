@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times deep-app --hdr windows with HDR output on against hdr: off (GPU and UI-thread CPU per frame at 3024 x 1964) and the frames a changed headroom takes, each judged by judgeLimit over five runs with their idle cores on a reference Mac", "timed": ["budgets.test.ts"] }

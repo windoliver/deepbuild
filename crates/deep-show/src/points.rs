@@ -79,7 +79,10 @@ pub fn gesture(v: &Value) -> Gesture {
         synthetic: v.get("source").and_then(Value::as_str) == Some("synthetic"),
         action: crate::input::actions::raw(v),
         timings: false,
-        camera: v.pointer("/aim/camera").and_then(Value::as_str).map(str::to_string),
+        camera: v
+            .pointer("/aim/camera")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         replica: None,
     }
 }

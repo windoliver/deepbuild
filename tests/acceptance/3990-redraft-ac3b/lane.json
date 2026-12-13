@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show with cargo in this tree's own target under scripts/lease, then runs it", "slow": ["ac3-tabs-panes.test.ts"] }

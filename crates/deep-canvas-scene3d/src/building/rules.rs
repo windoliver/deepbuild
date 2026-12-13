@@ -82,6 +82,13 @@ pub fn listed(kind: &str, mut entry: Value) -> Value {
     entry
 }
 
+pub(super) fn risers_of(p: &Value, rise: f64, planted: Option<&str>) -> usize {
+    match p.get("risers").and_then(Value::as_u64) {
+        Some(n) if n > 0 => n as usize,
+        _ => risers(rise, planted),
+    }
+}
+
 pub(super) fn risers(rise: f64, planted: Option<&str>) -> usize {
     let n = rise / RISER_MAX - 1e-9;
     let n = if planted == Some(PLANTED[1]) {
@@ -259,7 +266,7 @@ fn stair(_: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Issue>
     if rise <= 0.0 {
         return Vec::new();
     }
-    let n = risers(rise, planted);
+    let n = risers_of(&p, rise, planted);
     let riser = rise / n as f64;
     if riser <= RISER_MAX + SLACK {
         return Vec::new();
@@ -326,7 +333,22 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
 
 #[cfg(test)]
 mod tests {
-    use super::room;
+    use super::{room, stair};
+    use serde_json::json;
+
+    #[test]
+    fn a_stair_whose_document_sets_too_few_risers_is_refused_as_too_tall() {
+        let with = |risers: u64| json!({"kind": "arch.stair@1", "params": {"type": "straight", "rise": 2.6, "width": 0.9, "risers": risers}});
+        let codes = |item| -> Vec<&'static str> {
+            stair(&json!({}), "s", &item, None)
+                .iter()
+                .map(|i| i.code)
+                .collect()
+        };
+        assert_eq!(codes(with(10)), ["stair.riser-too-tall"]);
+        assert_eq!(codes(with(15)), Vec::<&str>::new());
+        assert_eq!(codes(with(0)), Vec::<&str>::new());
+    }
 
     #[test]
     fn the_fix_range_is_rounded_inward_and_empty_when_nothing_clears() {

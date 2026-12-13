@@ -214,8 +214,8 @@ pub(super) fn planted_element(element: String, guard: Option<Guard>) -> String {
                     "    this.late = () => this.#decodeSounds(files);\n",
                 ),
                 (
-                    "    this.#hear();\n    requestAnimationFrame((now) => this.#tick(now));\n",
-                    "    this.#hear();\n    this.late?.();\n    this.late = null;\n    requestAnimationFrame((now) => this.#tick(now));\n",
+                    "    this.#hear();\n    this.#run();\n",
+                    "    this.#hear();\n    this.late?.();\n    this.late = null;\n    this.#run();\n",
                 ),
             ],
         ),

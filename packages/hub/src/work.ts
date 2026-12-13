@@ -30,7 +30,7 @@ import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
 import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
-import { forgeFetch } from '@deepbuild/github';
+import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
 
 type Obj = Record<string, unknown>;
@@ -87,6 +87,7 @@ interface Read { issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[]; s
 type Approval = NonNullable<Awaited<ReturnType<Starts['approvalOf']>>>;
 
 interface WorkOptions {
+  request: ForgeProvider['request'];
   api: string;
   token(): Promise<string | undefined>;
   repoOf(remote: string): string | undefined;
@@ -330,7 +331,7 @@ export class Work {
 
   private async get(path: string): Promise<{ status: number; body: unknown }> {
     const token = await this.o.token();
-    const res = await forgeFetch(this.o.api, path, { token, signal: AbortSignal.timeout(30_000) });
+    const res = await this.o.request(this.o.api, path, { token, signal: AbortSignal.timeout(30_000) });
     const text = await res.text();
     let body: unknown;
     try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }

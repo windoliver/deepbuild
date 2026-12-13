@@ -24,6 +24,17 @@ export function framesOf(params, file, image, dropOffsets = false) {
   return { frames: ase.layers.flatMap((l) => l.frames), tags: ase.tags, layers: ase.layers.map((l) => l.name) };
 }
 
+function groundOf(t) {
+  const said = /^\s*ground\s*:(.*)$/m.exec(t.data ?? '');
+  if (!said) return 'all';
+  const value = said[1].trim().replace(/^\[(.*)\]$/, '$1').trim();
+  if (value === 'all' || value === 'none') return value;
+  const size = t.to - t.from + 1;
+  const marks = value.split(/[\s,]+/).filter(Boolean);
+  if (!marks.every((m) => /^\d+$/.test(m) && Number(m) >= 1 && Number(m) <= size)) throw refusal('sprite_unreadable', `the tag ${JSON.stringify(t.name)}'s user data says ground: ${said[1].trim()}, which is neither all, none nor a list of its frames 1 to ${size}`, { tag: t.name });
+  return marks.map(Number);
+}
+
 export function clipsOf(tags, frames, layers) {
   const count = frames.length / layers.length;
   const order = (t) => {
@@ -34,13 +45,16 @@ export function clipsOf(tags, frames, layers) {
     return up;
   };
   const clips = {};
+  const ground = {};
   for (const [k, layer] of layers.entries()) {
     for (const t of tags) {
       if (t.to >= count) throw refusal('sprite_unreadable', `the tag ${JSON.stringify(t.name)} names frame ${t.to}, and the file has ${count} frames`);
       const name = layer === null ? t.name : `${layer} ${t.name}`;
       if (Object.hasOwn(clips, name)) throw refusal('tags_repeat', `two of the file's tags are named ${JSON.stringify(t.name)}`, { tag: t.name });
       clips[name] = order(t).map((i) => ({ frame: k * count + i, ms: frames[k * count + i].duration }));
+      const marks = groundOf(t);
+      ground[name] = typeof marks === 'string' ? marks : order(t).flatMap((i, p) => (marks.includes(i - t.from + 1) ? [p + 1] : []));
     }
   }
-  return clips;
+  return { clips, ground };
 }

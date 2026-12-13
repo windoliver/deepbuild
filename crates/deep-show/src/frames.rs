@@ -660,7 +660,7 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-        let ground = self.ground_of(doc, &drawn, drawing.camera, size, opaque)?;
+        let ground = self.ground_of(doc, drawing, &drawn, None, size, opaque)?;
         let rgba = if self.renderer.caption.is_some() {
             // #502: the caption layer draws over every item and under the status marks.
             let items = drawn.part(drawn.view, true, false);
@@ -740,8 +740,7 @@ impl<'a> Hub<'a> {
             let mut rgba = match printed {
                 Some(rgba) => rgba,
                 None => {
-                    let camera = drawn2d::pose_view(&side.pose, frame);
-                    let ground = self.ground_of(doc, &drawn, Some(camera), size, opaque)?;
+                    let ground = self.ground_of(doc, drawing, &drawn, Some(side), size, opaque)?;
                     ground.raster(&mut self.renderer, &part, size)
                 }
             };

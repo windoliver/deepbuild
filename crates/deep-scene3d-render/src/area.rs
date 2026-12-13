@@ -83,6 +83,10 @@ pub fn edge_integrals(device: &Device, cases: &[[f32; CASE]]) -> Option<Vec<f32>
         }
         encoder.copy_buffer_to_buffer(&output, 0, staging, 0, size);
     })?;
-    let sums = read.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b));
+    let sums = read
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b));
     Some(sums.take(cases.len()).collect())
 }

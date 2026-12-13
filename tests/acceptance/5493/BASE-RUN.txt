@@ -1,0 +1,296 @@
+#5493 acceptance suite on the base 3e6297ec75 (Node v26.14.0, macOS, shared machine under load).
+Run 1: node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 --test-reporter=tap tests/acceptance/5493/ac1-boundary.test.mjs tests/acceptance/5493/ac1-startup.test.mjs tests/acceptance/5493/ac2-telemetry-doctor.test.mjs tests/acceptance/5493/ac3-review.test.mjs
+  Tests 5-8 were BLOCKED: no deep-hook was built, so the hub stopped at start.
+Then: DEEP_LEASE_WAIT=60 scripts/lease cargo build -p deep-hook
+Run 2: node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 --test-reporter=tap tests/acceptance/5493/ac1-startup.test.mjs tests/acceptance/5493/ac2-telemetry-doctor.test.mjs
+Paths: the checkout is <repo>, temp folders <tmp>, home folders ~.
+
+=== Run 1 (all files)
+
+TAP version 13
+# Subtest: AC1 the hub core and the core packages reach none of the four providers or any other extension in source, type-only imports included, with no waiver
+not ok 1 - AC1 the hub core and the core packages reach none of the four providers or any other extension in source, type-only imports included, with no waiver
+  ---
+  duration_ms: 3201.831875
+  type: 'test'
+  location: '<repo>/tests/acceptance/5493/ac1-boundary.test.mjs:21:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    AC1: the core reaches an extension in source (type-only imports count; no path is waived)
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/doctor-tasks.ts -> packages/otlp/src/index.ts (runtime '@deepbuild/otlp', via packages/hub/src/core.ts > packages/hub/src/hub-control.ts > packages/hub/src/doctor-tasks.ts)",
+    +   "packages/hub/src/forge.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/numbers.ts > packages/hub/src/forge.ts)",
+    +   "packages/hub/src/github-source.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/github-source.ts)",
+    +   "packages/hub/src/landing.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/landing.ts)",
+    +   "packages/hub/src/numbers.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/numbers.ts)",
+    +   "packages/hub/src/review-passes.ts -> packages/checks-review/src/index.ts (type '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/review-passes.ts)",
+    +   "packages/hub/src/rules.ts -> packages/checks-review/src/index.ts (runtime '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/landing.ts > packages/hub/src/rules.ts)",
+    +   "packages/hub/src/rules.ts -> packages/checks-review/src/index.ts (type '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/landing.ts > packages/hub/src/rules.ts)",
+    +   "packages/hub/src/session-memory.ts -> packages/checks-review/src/index.ts (type '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/session-memory.ts)",
+    +   "packages/hub/src/shared-runs.ts -> packages/checks-command/src/index.ts (runtime '@deepbuild/checks-command', via packages/hub/src/core.ts > packages/hub/src/admission.ts > packages/hub/src/shared-runs.ts)",
+    +   "packages/hub/src/work.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/work.ts)"
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: "packages/hub/src/doctor-tasks.ts -> packages/otlp/src/index.ts (runtime '@deepbuild/otlp', via packages/hub/src/core.ts > packages/hub/src/hub-control.ts > packages/hub/src/doctor-tasks.ts)"
+    1: "packages/hub/src/forge.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/numbers.ts > packages/hub/src/forge.ts)"
+    2: "packages/hub/src/github-source.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/github-source.ts)"
+    3: "packages/hub/src/landing.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/landing.ts)"
+    4: "packages/hub/src/numbers.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/numbers.ts)"
+    5: "packages/hub/src/review-passes.ts -> packages/checks-review/src/index.ts (type '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/review-passes.ts)"
+    6: "packages/hub/src/rules.ts -> packages/checks-review/src/index.ts (runtime '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/landing.ts > packages/hub/src/rules.ts)"
+    7: "packages/hub/src/rules.ts -> packages/checks-review/src/index.ts (type '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/landing.ts > packages/hub/src/rules.ts)"
+    8: "packages/hub/src/session-memory.ts -> packages/checks-review/src/index.ts (type '@deepbuild/checks-review', via packages/hub/src/core.ts > packages/hub/src/session-memory.ts)"
+    9: "packages/hub/src/shared-runs.ts -> packages/checks-command/src/index.ts (runtime '@deepbuild/checks-command', via packages/hub/src/core.ts > packages/hub/src/admission.ts > packages/hub/src/shared-runs.ts)"
+    10: "packages/hub/src/work.ts -> packages/github/src/index.ts (runtime '@deepbuild/github', via packages/hub/src/core.ts > packages/hub/src/work.ts)"
+  operator: 'deepStrictEqual'
+  stack: |-
+    holdsInSource (file://<repo>/tests/acceptance/5493/ac1-boundary.test.mjs:8:10)
+    TestContext.<anonymous> (file://<repo>/tests/acceptance/5493/ac1-boundary.test.mjs:22:3)
+    Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+    Test.run (node:internal/test_runner/test:1447:25)
+    Test.start (node:internal/test_runner/test:1307:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: AC1 the built hub core and core packages reach no extension in emitted JavaScript, literal dynamic imports included
+not ok 2 - AC1 the built hub core and core packages reach no extension in emitted JavaScript, literal dynamic imports included
+  ---
+  duration_ms: 1229.857584
+  type: 'test'
+  location: '<repo>/tests/acceptance/5493/ac1-boundary.test.mjs:25:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    AC1: the built core reaches an extension in emitted JavaScript (literal dynamic imports count)
+    + actual - expected
+    
+    + [
+    +   "packages/hub/dist/doctor-tasks.js -> packages/otlp/dist/index.js ('@deepbuild/otlp', via packages/hub/dist/core.js > packages/hub/dist/hub-control.js > packages/hub/dist/doctor-tasks.js)",
+    +   "packages/hub/dist/forge.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/numbers.js > packages/hub/dist/forge.js)",
+    +   "packages/hub/dist/github-source.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/github-source.js)",
+    +   "packages/hub/dist/landing.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/landing.js)",
+    +   "packages/hub/dist/numbers.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/numbers.js)",
+    +   "packages/hub/dist/rules.js -> packages/checks-review/dist/index.js ('@deepbuild/checks-review', via packages/hub/dist/core.js > packages/hub/dist/landing.js > packages/hub/dist/rules.js)",
+    +   "packages/hub/dist/shared-runs.js -> packages/checks-command/dist/index.js ('@deepbuild/checks-command', via packages/hub/dist/core.js > packages/hub/dist/admission.js > packages/hub/dist/shared-runs.js)",
+    +   "packages/hub/dist/work.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/work.js)"
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: "packages/hub/dist/doctor-tasks.js -> packages/otlp/dist/index.js ('@deepbuild/otlp', via packages/hub/dist/core.js > packages/hub/dist/hub-control.js > packages/hub/dist/doctor-tasks.js)"
+    1: "packages/hub/dist/forge.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/numbers.js > packages/hub/dist/forge.js)"
+    2: "packages/hub/dist/github-source.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/github-source.js)"
+    3: "packages/hub/dist/landing.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/landing.js)"
+    4: "packages/hub/dist/numbers.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/numbers.js)"
+    5: "packages/hub/dist/rules.js -> packages/checks-review/dist/index.js ('@deepbuild/checks-review', via packages/hub/dist/core.js > packages/hub/dist/landing.js > packages/hub/dist/rules.js)"
+    6: "packages/hub/dist/shared-runs.js -> packages/checks-command/dist/index.js ('@deepbuild/checks-command', via packages/hub/dist/core.js > packages/hub/dist/admission.js > packages/hub/dist/shared-runs.js)"
+    7: "packages/hub/dist/work.js -> packages/github/dist/index.js ('@deepbuild/github', via packages/hub/dist/core.js > packages/hub/dist/work.js)"
+  operator: 'deepStrictEqual'
+  stack: |-
+    holdsInEmitted (file://<repo>/tests/acceptance/5493/ac1-boundary.test.mjs:14:10)
+    TestContext.<anonymous> (file://<repo>/tests/acceptance/5493/ac1-boundary.test.mjs:29:3)
+    Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+    Test.run (node:internal/test_runner/test:1447:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+    Test.postRun (node:internal/test_runner/test:1587:19)
+    Test.run (node:internal/test_runner/test:1512:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: AC1 twin: with the issue paths cut the source check passes, and one concealed type re-export or literal dynamic import of a provider fails it, naming the edge
+ok 3 - AC1 twin: with the issue paths cut the source check passes, and one concealed type re-export or literal dynamic import of a provider fails it, naming the edge
+  ---
+  duration_ms: 4066.0695
+  type: 'test'
+  ...
+# Subtest: AC1 twin: with the issue paths cut the emitted check passes, and a provider import planted in a built core module fails it, naming the edge
+ok 4 - AC1 twin: with the issue paths cut the emitted check passes, and a provider import planted in a built core module fails it, naming the edge
+  ---
+  duration_ms: 1773.22775
+  type: 'test'
+  ...
+# Subtest: AC1 a hub started on a fresh home loads neither the command check nor the review check before a check needs them, and no provider the base did not load at start
+not ok 5 - AC1 a hub started on a fresh home loads neither the command check nor the review check before a check needs them, and no provider the base did not load at start
+  ---
+  duration_ms: 2955.130666
+  type: 'test'
+  location: '<repo>/tests/acceptance/5493/ac1-startup.test.mjs:32:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    BLOCKED: the hub exited before it was ready (1): deep hub: the core stopped: Error: no deep-hook is built under <repo>/target; run cargo build -p deep-hook first
+        at deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+        at Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+        at Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+        at Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+        at Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+        at async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+    Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+    Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+    Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+    Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+    async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    ChildProcess.<anonymous> (file://<repo>/tests/acceptance/5493/hub.mjs:57:70)
+    ChildProcess.wrapper (node:events:639:12)
+    ChildProcess.emit (node:events:526:24)
+    ChildProcess._handle.onexit (node:internal/child_process:324:12)
+  ...
+# Subtest: AC1 twin: a hub that loads the command and review checks eagerly at its start fails the startup check
+not ok 6 - AC1 twin: a hub that loads the command and review checks eagerly at its start fails the startup check
+  ---
+  duration_ms: 979.909709
+  type: 'test'
+  location: '<repo>/tests/acceptance/5493/ac1-startup.test.mjs:38:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    BLOCKED: the hub exited before it was ready (1): deep hub: the core stopped: Error: no deep-hook is built under <repo>/target; run cargo build -p deep-hook first
+        at deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+        at Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+        at Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+        at Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+        at Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+        at async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+    Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+    Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+    Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+    Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+    async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    ChildProcess.<anonymous> (file://<repo>/tests/acceptance/5493/hub.mjs:57:70)
+    ChildProcess.wrapper (node:events:639:12)
+    ChildProcess.emit (node:events:526:24)
+    ChildProcess._handle.onexit (node:internal/child_process:324:12)
+  ...
+# Subtest: AC2 the installed hub's health lists the telemetry doctor's item: Claude Code exporting grpc to another port reads failed, naming the protocol
+not ok 7 - AC2 the installed hub's health lists the telemetry doctor's item: Claude Code exporting grpc to another port reads failed, naming the protocol
+  ---
+  duration_ms: 1129.92675
+  type: 'test'
+  location: '<repo>/tests/acceptance/5493/ac2-telemetry-doctor.test.mjs:37:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    BLOCKED: the hub exited before it was ready (1): deep hub: the core stopped: Error: no deep-hook is built under <repo>/target; run cargo build -p deep-hook first
+        at deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+        at Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+        at Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+        at Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+        at Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+        at async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+    Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+    Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+    Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+    Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+    async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    ChildProcess.<anonymous> (file://<repo>/tests/acceptance/5493/hub.mjs:57:70)
+    ChildProcess.wrapper (node:events:639:12)
+    ChildProcess.emit (node:events:526:24)
+    ChildProcess._handle.onexit (node:internal/child_process:324:12)
+  ...
+# Subtest: AC2 twin: a hub whose telemetry doctor yields no item fails the health check
+not ok 8 - AC2 twin: a hub whose telemetry doctor yields no item fails the health check
+  ---
+  duration_ms: 1230.751917
+  type: 'test'
+  location: '<repo>/tests/acceptance/5493/ac2-telemetry-doctor.test.mjs:41:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    BLOCKED: the hub exited before it was ready (1): deep hub: the core stopped: Error: no deep-hook is built under <repo>/target; run cargo build -p deep-hook first
+        at deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+        at Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+        at Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+        at Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+        at Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+        at async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    deepHook (file://<repo>/packages/hub/dist/paths.js:283:15)
+    Object.guard (file://<repo>/packages/hub/dist/core.js:451:75)
+    Products.secure (file://<repo>/packages/hub/dist/products.js:218:36)
+    Products.open (file://<repo>/packages/hub/dist/products.js:206:24)
+    Core.openExecution (file://<repo>/packages/hub/dist/core.js:888:29)
+    async Core.init (file://<repo>/packages/hub/dist/core.js:662:9)
+    ChildProcess.<anonymous> (file://<repo>/tests/acceptance/5493/hub.mjs:57:70)
+    ChildProcess.wrapper (node:events:639:12)
+    ChildProcess.emit (node:events:526:24)
+    ChildProcess._handle.onexit (node:internal/child_process:324:12)
+  ...
+# Subtest: AC3 every package under packages/ has its reviewed role, and every computed loader keeps its reviewed input, feeds and boundary
+ok 9 - AC3 every package under packages/ has its reviewed role, and every computed loader keeps its reviewed input, feeds and boundary
+  ---
+  duration_ms: 3920.342042
+  type: 'test'
+  ...
+# Subtest: AC3 twin: an unclassified package, a new loader, a changed loader input, a changed provider argument and an outer loader pulled into the core each fail the review
+ok 10 - AC3 twin: an unclassified package, a new loader, a changed loader input, a changed provider argument and an outer loader pulled into the core each fail the review
+  ---
+  duration_ms: 19971.380958
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 4
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 42061.93275
+exit 1
+
+
+=== Run 2 (hub-start files, deep-hook built)
+
+TAP version 13
+# Subtest: AC1 a hub started on a fresh home loads neither the command check nor the review check before a check needs them, and no provider the base did not load at start
+ok 1 - AC1 a hub started on a fresh home loads neither the command check nor the review check before a check needs them, and no provider the base did not load at start
+  ---
+  duration_ms: 9668.848625
+  type: 'test'
+  ...
+# providers loaded by ready: github, otlp
+# Subtest: AC1 twin: a hub that loads the command and review checks eagerly at its start fails the startup check
+ok 2 - AC1 twin: a hub that loads the command and review checks eagerly at its start fails the startup check
+  ---
+  duration_ms: 13489.380542
+  type: 'test'
+  ...
+# Subtest: AC2 the installed hub's health lists the telemetry doctor's item: Claude Code exporting grpc to another port reads failed, naming the protocol
+ok 3 - AC2 the installed hub's health lists the telemetry doctor's item: Claude Code exporting grpc to another port reads failed, naming the protocol
+  ---
+  duration_ms: 6667.599541
+  type: 'test'
+  ...
+# Subtest: AC2 twin: a hub whose telemetry doctor yields no item fails the health check
+ok 4 - AC2 twin: a hub whose telemetry doctor yields no item fails the health check
+  ---
+  duration_ms: 6380.300125
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 37780.701542
+exit 0
