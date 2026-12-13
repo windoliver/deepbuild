@@ -59,6 +59,83 @@
       "source": "net-rally.wat"
     },
     {
+      "file": "arena-controller.json",
+      "hash": "21d64600e6180ad74e2b8171ec53568d2f21f38dd85d37b311d568e0caddc82b",
+      "title": "Logic: an arena controller over the level's static shapes",
+      "steps": 480,
+      "words": [
+        "arena",
+        "controller",
+        "character",
+        "capsule",
+        "static",
+        "shapes",
+        "climb",
+        "wall",
+        "coyote",
+        "buffer",
+        "jump",
+        "arc",
+        "logic",
+        "game"
+      ],
+      "source": "arena-controller.wat"
+    },
+    {
+      "file": "paint-stamp.json",
+      "hash": "1d9a3a5ba4ef9fb4bca4b20614b5492a155103e526632497ba2d25b6936327e4",
+      "title": "Logic: a paint stamp that claims its cells in rings",
+      "steps": 120,
+      "words": [
+        "paint",
+        "stamp",
+        "rings",
+        "grid",
+        "split",
+        "steps",
+        "ceiling",
+        "share",
+        "logic",
+        "game"
+      ],
+      "source": "paint-stamp.wat"
+    },
+    {
+      "file": "arena-match.json",
+      "hash": "1b166e7fdcc70d900a85729726e757b482732644460a106f7dba9990c53f7963",
+      "title": "Net: a two-seat arena match at its rollback window",
+      "steps": 1200,
+      "words": [
+        "rollback",
+        "window",
+        "lockstep",
+        "net.budget",
+        "match",
+        "arena",
+        "two-seat",
+        "net",
+        "game"
+      ],
+      "source": "arena-match.wat"
+    },
+    {
+      "file": "shot-spread.json",
+      "hash": "63eaec2607aab6e224cc7cf59319db424a195a85c58ba6af9648b957d2ffad81",
+      "title": "Logic: each shot's spread keyed by its seat and number",
+      "steps": 240,
+      "words": [
+        "shot",
+        "spread",
+        "rolls",
+        "seat",
+        "seed",
+        "random",
+        "logic",
+        "game"
+      ],
+      "source": "shot-spread.wat"
+    },
+    {
       "file": "figure.json",
       "hash": "8219a22edc6563e8d2510021945c87e8c176563179130ebb50962b553448e608",
       "title": "Figure: an engine on a stand with a throttle",

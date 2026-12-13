@@ -21,6 +21,7 @@ use deep_canvas::schedule::sha256_hex;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use installed::INSTALLED;
 
 /// What a page's own content may take: the reply's cap (the call's room, #2896), leaving room for
 /// the fields every reply carries.
@@ -86,6 +87,10 @@ pub enum Planted {
     GpuPassCopiesMaterial,
     ArchWallGeneratedLine,
     LogicThreadsCores,
+    ControllerClimbsUnopened,
+    MovesBodyClimbs,
+    StampRowOrder,
+    ShotsFromStepSeed,
 }
 
 impl Planted {
@@ -121,6 +126,10 @@ impl Planted {
             "drawn_table_without_matte" => Planted::DrawnTableWithoutMatte,
             "gpu_pass_copies_material" => Planted::GpuPassCopiesMaterial,
             "arch_wall_generated_line" => Planted::ArchWallGeneratedLine,
+            "example_controller_climbs_unopened" => Planted::ControllerClimbsUnopened,
+            "guide_moves_body_climbs" => Planted::MovesBodyClimbs,
+            "example_stamp_row_order" => Planted::StampRowOrder,
+            "example_shots_from_step_seed" => Planted::ShotsFromStepSeed,
             _ => return crate::physics::defaults::planted(name),
         })
     }
@@ -159,46 +168,6 @@ fn refused(code: &str, path: &str, remediation: &str, actual: &str) -> Value {
 
 // ---------------------------------------------------------------------------------------------
 // The installed guides and gallery, and a scenario's folder in their place.
-
-/// The installed corpus: the gallery index and each file it names, as this build ships them.
-const INSTALLED: &[(&str, &str)] = &[
-    ("gallery.json", include_str!("../gallery/gallery.json")),
-    (
-        "product-reveal.json",
-        include_str!("../gallery/product-reveal.json"),
-    ),
-    (
-        "data-story.json",
-        include_str!("../gallery/data-story.json"),
-    ),
-    (
-        "canvas-working-order.md",
-        include_str!("../gallery/canvas-working-order.md"),
-    ),
-    // #2697: craft@1's checks, which scripts/skill.mjs writes from craft.json.
-    ("craft.md", include_str!("../gallery/craft.md")),
-    (
-        "familiar-names.md",
-        include_str!("../gallery/familiar-names.md"),
-    ),
-    ("logic.md", include_str!("../gallery/logic.md")),
-    ("tiles.md", include_str!("../gallery/tiles.md")),
-    ("lesson.md", include_str!("../gallery/lesson.md")),
-    // #548: logic@1's example, and its program's source.
-    (
-        "logic-counter.json",
-        include_str!("../gallery/logic-counter.json"),
-    ),
-    (
-        "logic-counter.wat",
-        include_str!("../gallery/logic-counter.wat"),
-    ),
-    // #550: net@1's example, a two-player piece, and its program's source.
-    ("net-rally.json", include_str!("../gallery/net-rally.json")),
-    ("net-rally.wat", include_str!("../gallery/net-rally.wat")),
-    // #508: the figure the canvas skill embeds, its example of a 3D figure.
-    ("figure.json", include_str!("../gallery/figure.json")),
-];
 
 /// The installed guide the patch schema prints (#1972), as the gallery index names its file.
 const PATCHES_GUIDE: &str = "patches.md";
@@ -1023,6 +992,7 @@ pub struct Listing {
 }
 
 mod corpus_run;
+mod installed;
 pub(crate) mod ladder;
 mod ladder_files;
 pub(crate) mod ladder_listing;

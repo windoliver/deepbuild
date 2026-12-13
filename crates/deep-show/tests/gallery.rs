@@ -20,7 +20,7 @@ fn show(document: Value) -> Value {
     for f in std::fs::read_dir(gallery()).expect("the gallery").flatten() {
         if f.path()
             .extension()
-            .is_some_and(|e| e == "wasm" || e == "png")
+            .is_some_and(|e| e == "wasm" || e == "png" || e == "bin")
         {
             let bytes = std::fs::read(f.path()).expect("a program");
             let sha: String = sha2::Sha256::digest(&bytes)
