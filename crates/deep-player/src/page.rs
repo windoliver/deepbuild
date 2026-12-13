@@ -393,6 +393,17 @@ impl Player {
         Ok(())
     }
 
+    pub fn pad_gone(&mut self, slot: u32) -> Result<(), JsValue> {
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            let t = p.step_at() * p.step;
+            let wrote = self.pads.gone(p.document(), slot, t);
+            p.written(self.sealed, wrote, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
     /// #1042: the readings the export recorded, the bundle's file `sha256` (`{handle: {value,
     /// as_of}}`): what the piece's bound values show from its first frame.
     pub fn recorded_readings(&mut self, sha256: &str) -> Result<(), JsValue> {
