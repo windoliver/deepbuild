@@ -2,7 +2,7 @@ use deep_shell::ui::prelude::FluentBuilder as _;
 use deep_shell::ui::*;
 
 use super::{look, Card, BOX_TALL, CARD_ID, LET_GO};
-use crate::chrome::{sizes, Chrome, Typed as _};
+use crate::chrome::{sizes, Chrome};
 use crate::question::{self, Controller};
 
 const CARD_HEADER_ID: &str = "card-header";
@@ -31,14 +31,12 @@ impl Card {
             .enumerate()
             .map(|(index, row)| self.row(after + index, row, chrome, cx))
             .collect();
-        last.extend(self.failed.clone().map(|line| {
-            crate::views::observed("card-failed")
-                .role(Role::Label)
-                .aria_label(line.clone())
-                .typed(sizes().small)
-                .child(line)
-                .into_any_element()
-        }));
+        last.extend(
+            self.failed
+                .as_deref()
+                .map(|failed| super::refusal::drawn(failed, chrome))
+                .unwrap_or_default(),
+        );
         let card = cx.entity().downgrade();
         let (rows, held) = (self.rows.clone(), self.last.clone());
         let measure = canvas(

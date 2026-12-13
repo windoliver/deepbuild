@@ -301,7 +301,7 @@ impl Viewer {
             let id = |part: &str| format!("{}-ui-{part}", c.id);
             match (&c.kind, self.held.get(&c.id)) {
                 (Kind::Scroll(s), Some(Held::Scroll { offset, focus })) => {
-                    for i in s.drawn(*offset).map_or(1..=0, |[a, b]| a..=b) {
+                    for i in s.drawn(*offset).into_iter().flat_map(|[a, b]| a..=b) {
                         let b = clip(s.row_box(*offset, i), s.frame);
                         if i % 2 == 1 {
                             out.push(rect(id(&format!("row-{i}")), &back, b, "raised", false));

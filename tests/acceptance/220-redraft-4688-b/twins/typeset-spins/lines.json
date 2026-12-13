@@ -1,0 +1,15 @@
+{
+  "packages/jobs/typeset/tool/typeset.mjs": [
+    {
+      "find": [
+        "export function typeset(params) {",
+        "  return load()(params);"
+      ],
+      "wrong": [
+        "export function typeset(params) {",
+        "  for (const until = performance.now() + 80; performance.now() < until;);",
+        "  return load()(params);"
+      ]
+    }
+  ]
+}

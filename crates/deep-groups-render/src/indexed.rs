@@ -847,7 +847,10 @@ impl Reader {
             None => vec![[0; 3]; colors.len()],
         };
         Ok(Cells {
-            indices: indices.into_iter().map(|i| (u32::from(i) < f.ground).then_some(i)).collect(),
+            indices: indices
+                .into_iter()
+                .map(|i| (u32::from(i) < f.ground).then_some(i))
+                .collect(),
             colors,
             light,
         })

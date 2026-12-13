@@ -4,7 +4,9 @@ import { encodeRgba } from './png.mjs';
 const MOST_SIDE = 64;
 const MOST_FRAMES = 64;
 const MOST_LEGEND = 33;
-const CLEAR = [0, 0, 0, 0];
+const CLEAR = 0;
+const word = (rgba) => new Uint32Array(Uint8Array.from(rgba).buffer)[0];
+const PLANT = process.env.DEEP_2372_PLANT || undefined;
 
 function cellOf(cell) {
   if (!Array.isArray(cell) || cell.length !== 2 || !cell.every((v) => Number.isInteger(v) && v >= 1)) throw new Refused(`cell ${JSON.stringify(cell)} is no [width, height] in px`);
@@ -22,7 +24,7 @@ function inksOf(legend, colors) {
     if (v === 'none') return [ch, CLEAR];
     if (!Number.isInteger(v) || v < 0 || v > 255) throw new Refused(`the legend gives ${JSON.stringify(ch)} ${JSON.stringify(v)}, neither a palette index nor none`);
     if (v >= colors.length) throw new Refused(`rows.index: the legend gives ${JSON.stringify(ch)} the index ${v}, and the palette holds ${colors.length} colors, indices 0 to ${colors.length - 1}`);
-    return [ch, [...rgbOf(colors[v]), 255]];
+    return [ch, word([...rgbOf(colors[v]), 255])];
   }));
 }
 
@@ -31,14 +33,16 @@ function drawn(rows, f, [w, h], inks) {
   if (rows.length > MOST_SIDE) throw new Refused(`rows.limit: frame ${f} has ${rows.length} rows, past the limit of ${MOST_SIDE}`);
   if (rows.length !== h) throw new Refused(`rows.height: frame ${f} has ${rows.length} rows, and the cell is ${h} px high`);
   const data = new Uint8Array(w * h * 4);
+  const words = new Uint32Array(data.buffer);
   rows.forEach((row, y) => {
     const chars = [...row];
-    if (chars.length !== w) throw new Refused(`rows.width: frame ${f}'s row ${y + 1} is ${chars.length} characters wide, and the cell is ${w} px wide`);
-    chars.forEach((ch, x) => {
-      const ink = inks.get(ch);
-      if (!ink) throw new Refused(`rows.unknown_char: frame ${f}'s row ${y + 1}, column ${x + 1} holds ${JSON.stringify(ch)}, which the legend lacks`);
-      data.set(ink, (y * w + x) * 4);
-    });
+    if (chars.length !== w && !(PLANT === 'pads_short_row' && chars.length < w)) throw new Refused(`rows.width: frame ${f}'s row ${y + 1} is ${chars.length} characters wide, and the cell is ${w} px wide`);
+    const at = (PLANT === 'rows_bottom_up' ? h - 1 - y : y) * w;
+    for (let x = 0; x < chars.length; x++) {
+      const ink = inks.get(chars[x]);
+      if (ink === undefined) throw new Refused(`rows.unknown_char: frame ${f}'s row ${y + 1}, column ${x + 1} holds ${JSON.stringify(chars[x])}, which the legend lacks`);
+      words[at + x] = ink;
+    }
   });
   return data;
 }

@@ -5,7 +5,10 @@ pub const MOST_MAX: u32 = 4_096;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pivot {
     Center,
-    Anchor { item: String, anchor: Option<String> },
+    Anchor {
+        item: String,
+        anchor: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,7 +52,13 @@ pub fn options(v: &Value) -> Result<Options, Value> {
         None => None,
         Some(Value::String(s)) if s == "document" => None,
         Some(Value::String(s)) => Some(s.clone()),
-        Some(_) => return Err(refused("bad_input", "item", "`item` is an item's ID or `document`")),
+        Some(_) => {
+            return Err(refused(
+                "bad_input",
+                "item",
+                "`item` is an item's ID or `document`",
+            ))
+        }
     };
     let pivot = match o.get("pivot") {
         None => Pivot::Center,
@@ -64,19 +73,35 @@ pub fn options(v: &Value) -> Result<Options, Value> {
                 anchor: None,
             },
         },
-        Some(_) => return Err(refused("bad_input", "pivot", "`pivot` is `center` or an anchor `ID[#anchor]`")),
+        Some(_) => {
+            return Err(refused(
+                "bad_input",
+                "pivot",
+                "`pivot` is `center` or an anchor `ID[#anchor]`",
+            ))
+        }
     };
     let max = whole("max", 2_048, MOST_MAX)?;
     let scale = whole("scale", 1, u32::from(u8::MAX))?;
     if max == 0 || scale == 0 {
         let key = if max == 0 { "max" } else { "scale" };
-        return Err(refused("out_of_range", key, &format!("`{key}` is at least 1")));
+        return Err(refused(
+            "out_of_range",
+            key,
+            &format!("`{key}` is at least 1"),
+        ));
     }
     let separate = match o.get("light").and_then(Value::as_str) {
         None if o.get("light").is_none() => false,
         Some("bake") => false,
         Some("separate") => true,
-        _ => return Err(refused("bad_input", "light", "`light` is `bake` or `separate`")),
+        _ => {
+            return Err(refused(
+                "bad_input",
+                "light",
+                "`light` is `bake` or `separate`",
+            ))
+        }
     };
     Ok(Options {
         item,
@@ -113,8 +138,10 @@ pub struct Grid {
 impl Grid {
     pub fn of(frames: u32, cell: [u32; 2], max: u32) -> Result<Grid, Value> {
         if cell[0] > max || cell[1] > max {
-            return Err(json!({"code": "sheet.cell_past_max", "cell": cell, "max": max,
-                "why": format!("a {} × {} px cell is past `max` {max} px, so no page holds one", cell[0], cell[1])}));
+            return Err(
+                json!({"code": "sheet.cell_past_max", "cell": cell, "max": max,
+                "why": format!("a {} × {} px cell is past `max` {max} px, so no page holds one", cell[0], cell[1])}),
+            );
         }
         let cols = (max / cell[0].max(1)).clamp(1, frames.max(1));
         let rows = (max / cell[1].max(1)).max(1);
@@ -138,7 +165,10 @@ impl Grid {
         let (page, at) = (k / self.per_page(), k % self.per_page());
         (
             page,
-            [(at % self.cols) * self.cell[0], (at / self.cols) * self.cell[1]],
+            [
+                (at % self.cols) * self.cell[0],
+                (at / self.cols) * self.cell[1],
+            ],
         )
     }
 

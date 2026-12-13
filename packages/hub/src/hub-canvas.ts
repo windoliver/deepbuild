@@ -397,6 +397,7 @@ export class HubCanvas {
    * the call binds to, as deep_show binds; bound to none, the canvas core answers no_session.
    */
   async query(session: string | null, args: Obj): Promise<Obj> {
+    if (args.what !== 'pixels' && typeof args.doc !== 'string') throw refuse('required', '/params/arguments/doc', 'Give doc: every read but pixels reads a document.', args.doc ?? null);
     const call: Obj = { call: 'deep_query', session };
     for (const [k, v] of Object.entries(args)) if (v !== null && v !== undefined) call[k] = v;
     return this.canvasCall(call);
