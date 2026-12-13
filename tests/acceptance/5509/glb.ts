@@ -1,11 +1,7 @@
-// The one-file mesh sequence a convert writes (one root node per frame in scenes[0].nodes, a child per mesh
-// named by its full Alembic path, a POSITION per frame, extras.sequence), written and read here without the
-// converter or the job's check.
 import type { Vec3 } from './abc.ts';
 
 export interface Frame { P: Vec3[]; indices: number[] }
 
-/** Frames that hold the same index list share one indices accessor, as the convert's output does. */
 export function writeSequence(path: string, rate: number, frames: Frame[]): Buffer {
   const chunks: Buffer[] = [];
   let length = 0;
@@ -51,7 +47,6 @@ export function writeSequence(path: string, rate: number, frames: Frame[]): Buff
   return Buffer.concat([head, ch(j.length, 0x4e4f534a), j, ch(bin.length, 0x004e4942), bin]);
 }
 
-/** Each frame's triangles of the node named `path`: corner indices and their positions. */
 export function readSequence(glb: Uint8Array, path: string): { rate: number; frames: { indices: number[]; P: Vec3[] }[] } {
   const b = Buffer.from(glb);
   const jl = b.readUInt32LE(12);

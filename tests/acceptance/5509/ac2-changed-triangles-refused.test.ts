@@ -5,8 +5,6 @@ import {
   namesSheetAtHalf, output, realConvert, shown, storedGlbs, type Checks,
 } from './helpers.ts';
 
-// The job's checks, on the sheet whose second sample draws (0,1,3) and (1,2,3): every sequence a tool could
-// write for it fails, naming /sheet and sample 1 at 0.5 s, so no output is kept; the valid sheet still passes.
 async function refuses(check: Checks): Promise<string[]> {
   const problems: string[] = [];
   let validPasses = false;

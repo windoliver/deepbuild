@@ -6,8 +6,6 @@ import {
   output, realConvert, shown, stored, storedReceipt, type Checks,
 } from './helpers.ts';
 
-// The output check, on the valid sheet: passes the honest sequence in the converter's winding, and fails an
-// output that leaves corner 2 down at 0.5 s or draws the other diagonal there, naming /sheet and that sample.
 async function observes(check: Checks): Promise<string[]> {
   const problems: string[] = [];
   const refused: string[] = [];

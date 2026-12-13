@@ -5,8 +5,6 @@ import { AC3, CHANGED, LIFTED, ORIGINAL, RECEIPT, SQUARE, TWINS, VALID, WINDINGS
 const honestOf = (wind: (i: number[]) => number[]) => glb([{ P: SQUARE, indices: wind(ORIGINAL) }, { P: LIFTED, indices: wind(ORIGINAL) }]);
 const plantOf = (wind: (i: number[]) => number[]) => glb([{ P: SQUARE, indices: wind(ORIGINAL) }, { P: LIFTED, indices: wind(CHANGED) }]);
 
-// The output check, on the valid sheet: the plant (frame 1's diagonal 1-3, every position and count as the
-// honest sequence's) fails, naming /sheet and frame 1, in each winding whose honest sequence passes.
 async function catches(check: Checks): Promise<string[]> {
   const problems: string[] = [];
   let passed = 0;

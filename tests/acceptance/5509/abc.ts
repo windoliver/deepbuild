@@ -1,12 +1,9 @@
-// An Ogawa (Alembic) writer for the sheet and a reader of any Ogawa file, both written from Alembic's layout
-// (header, groups, data, property and object headers, time samplings, indexed metadata). Neither uses the
-// converter or the job's check: the reader is the oracle for the fixture's faces and sample times.
 import { createHash } from 'node:crypto';
 
 const DATA = 0x8000000000000000n;
 const POD = { int32: 6, float32: 10, float64: 11 } as const;
 const WIDTH: Record<number, number> = { 6: 4, 10: 4, 11: 8 };
-export const LIBRARY_VERSION = 10812; // Alembic 1.8.12, as the repo's Alembic-written cloth.abc records it
+export const LIBRARY_VERSION = 10812;
 
 export type Vec3 = [number, number, number];
 export interface Sample { P: Vec3[]; counts: number[]; indices: number[] }
@@ -30,7 +27,7 @@ class Out {
   }
 }
 
-const key = (b: Buffer): Buffer => createHash('md5').update(b).digest(); // 16-byte sample key; readers don't verify it
+const key = (b: Buffer): Buffer => createHash('md5').update(b).digest();
 const u32 = (v: number): Buffer => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
 const f32s = (v: number[]): Buffer => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeFloatLE(x, i * 4)); return b; };
 const f64s = (v: number[]): Buffer => { const b = Buffer.alloc(v.length * 8); v.forEach((x, i) => b.writeDoubleLE(x, i * 8)); return b; };
@@ -39,8 +36,6 @@ const same = (a: Buffer, b: Buffer) => a.equals(b);
 
 interface PropSpec { name: string; array: boolean; pod: number; extent: number; meta: number; homogenous: boolean; samples: Buffer[] }
 
-// Alembic stores sample 0 and then every sample from the first changed one to the last changed one; a property
-// whose samples all equal sample 0 is stored once and flagged constant (first = last = 0).
 function stored(samples: Buffer[]): { first: number; last: number; keep: Buffer[] } {
   let first = 0;
   let last = 0;
@@ -56,7 +51,7 @@ function writeProp(out: Out, p: PropSpec): { group: Child; header: Buffer } {
   const words = [p.samples.length];
   if (first === 0 && last === 0) info |= 0x800;
   else if (first !== 1 || last !== p.samples.length - 1) { info |= 0x200; words.push(first, last); }
-  words.push(1); // time sampling 1
+  words.push(1);
   const name = Buffer.from(p.name);
   return { group: out.group(kids), header: Buffer.concat([u32(info), Buffer.from([...words, name.length]), name]) };
 }
@@ -68,7 +63,6 @@ const META = [
   'schema=AbcGeom_PolyMesh_v1;schemaBaseType=AbcGeom_GeomBase_v1;schemaObjTitle=AbcGeom_PolyMesh_v1:.geom',
 ];
 
-/** One PolyMesh `/<name>` directly under the top, its samples `step` seconds apart from 0. */
 export function writePolyMesh(name: string, step: number, samples: Sample[], writer: string): Buffer {
   const out = new Out();
   const header = Buffer.alloc(16);
@@ -102,8 +96,6 @@ export function writePolyMesh(name: string, step: number, samples: Sample[], wri
   bytes.writeBigUInt64LE(BigInt(root.at), 8);
   return bytes;
 }
-
-// ---- reader ----
 
 export interface Prop {
   name: string; kind: 'compound' | 'scalar' | 'array'; pod: number; extent: number; meta: string; samples: number;
@@ -199,7 +191,6 @@ export function find(a: Archive, path: string): Obj | undefined {
 }
 export const prop = (props: Prop[], name: string): Prop | undefined => props.find((p) => p.name === name);
 
-/** Sample i's values of an array or scalar property, through Alembic's stored-sample rule. */
 export function valueAt(p: Prop, i: number): number[] {
   const s = p.constant || i < p.first ? 0 : i > p.last ? p.last - p.first + 1 : i - p.first + 1;
   const d = p.stored[s] ?? Buffer.alloc(0);
@@ -207,7 +198,6 @@ export function valueAt(p: Prop, i: number): number[] {
   return Array.from({ length: d.length / w }, (_, k) => (p.pod === POD.int32 ? d.readInt32LE(k * 4) : p.pod === POD.float32 ? d.readFloatLE(k * 4) : d.readDoubleLE(k * 8)));
 }
 
-/** A PolyMesh's sample times and per-sample faces and points, read from the file alone. */
 export function polyMesh(a: Archive, path: string): { times: number[]; samples: Sample[] } {
   const o = find(a, path);
   const geom = o && prop(o.props, '.geom');

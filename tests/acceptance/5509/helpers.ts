@@ -10,9 +10,9 @@ export const AC1 = 'AC1 #5509.f57aa0cf';
 export const AC2 = 'AC2 #5509.3d302ffc';
 export const AC3 = 'AC3 #5509.bc93013d';
 export const PATH = '/sheet';
-export const RATE = 2; // samples 0.5 s apart
+export const RATE = 2;
 export const SQUARE: Vec3[] = [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]];
-export const LIFTED: Vec3[] = [[0, 0, 0], [1, 0, 0], [1, 0.5, 1], [0, 0, 1]]; // corner 2 lifted 0.5 m
+export const LIFTED: Vec3[] = [[0, 0, 0], [1, 0, 0], [1, 0.5, 1], [0, 0, 1]];
 export const ORIGINAL = [0, 1, 2, 0, 2, 3];
 export const CHANGED = [0, 1, 3, 1, 2, 3];
 const WRITER = 'acceptance 5509';
@@ -21,7 +21,6 @@ const sheet = (second: number[]) => writePolyMesh('sheet', 1 / RATE, [{ P: SQUAR
 export const VALID = sheet(ORIGINAL);
 export const CHANGED_SOURCE = sheet(CHANGED);
 
-/** The fixture read back on its own and held to the layout of the repo's Alembic-written cloth.abc. */
 export function checkFixture(): void {
   const cloth = readOgawa(readFileSync(new URL('../../../packages/jobs/asset-tools/fixtures/convert/cloth.abc', import.meta.url)));
   const shape = find(cloth, '/cloth/clothShape')!;
@@ -43,15 +42,12 @@ export function checkFixture(): void {
   }
 }
 
-// The converter's winding isn't fixed here: Alembic's order kept, or each triangle reversed.
 export const WINDINGS: Record<string, (i: number[]) => number[]> = {
   kept: (i) => i,
   reversed: (i) => i.flatMap((_, k) => (k % 3 ? [] : [i[k + 2]!, i[k + 1]!, i[k]!])),
 };
 export const RECEIPT = Buffer.from(JSON.stringify({ frame_rate: RATE, start: 0, frames: 2, contents: [{ path: PATH, kind: 'object', state: 'kept', why: 'a polygon mesh with one topology, written as a mesh sequence' }] }));
 export const glb = (frames: Frame[]) => writeSequence(PATH, RATE, frames);
-
-// ---- the convert job's checks, reached through asset-tools' entry as the hub runs them ----
 
 export interface Finding { check: string; message: string }
 export type Outputs = { mesh: Buffer; receipt: Buffer };
@@ -79,7 +75,6 @@ function extension() {
   return loaded;
 }
 
-/** Every input check, then every output check, of the convert job on {from: abc, to: glb}. */
 export const jobChecks: Checks = async (source, outputs) => {
   const { checks, job } = await extension();
   const found: Finding[] = [];
@@ -96,11 +91,8 @@ export const jobChecks: Checks = async (source, outputs) => {
   return found;
 };
 
-/** A finding that names /sheet and the second sample (sample or frame 1, or its time 0.5 s). */
 export const namesSheetAtHalf = (found: Finding[]) => found.some((f) => f.message.includes(PATH) && /\b(sample|frame) 1\b|\b0\.5 ?s\b/.test(f.message));
 export const shown = (found: Finding[]) => (found.length ? found.map((f) => `${f.check}: ${f.message}`).join(' | ') : 'no finding');
-
-// ---- planted twins: wrong check programs, each built on the job's checks ----
 
 const reSource = (source: Buffer, corners: (s: number) => number[]) => {
   const m = polyMesh(readOgawa(source), PATH);
@@ -111,19 +103,12 @@ const reGlb = (mesh: Buffer, frame: (f: { indices: number[]; P: Vec3[] }, i: num
   return writeSequence(PATH, s.rate, s.frames.map((f, i) => frame(f, i, s.frames)));
 };
 export const TWINS: Record<string, Checks> = {
-  // compares counts: every sample's corners read as sample 0's
   cornersFromFirstSample: (source, o) => jobChecks(reSource(source, () => polyMesh(readOgawa(source), PATH).samples[0]!.indices), o),
-  // checks the initial indices only: every frame read with frame 0's triangles
   firstFrameIndicesOnly: (source, o) => jobChecks(source, { ...o, mesh: reGlb(o.mesh, (f, _i, all) => ({ P: f.P, indices: all[0]!.indices })) }),
-  // never reads a later frame's positions: each frame read as the source's sample
   framePositionsUnread: (source, o) => jobChecks(source, { ...o, mesh: reGlb(o.mesh, (f, i) => ({ P: polyMesh(readOgawa(source), PATH).samples[i]!.P, indices: f.indices })) }),
-  // refuses as the job does, but names neither the object nor the sample
   unnamed: async (source, o) => (await jobChecks(source, o)).map((f) => ({ ...f, message: f.message.replaceAll(PATH, 'a mesh').replace(/\b(sample|frame) \d+/g, 'a $1').replace(/\d+(\.\d+)? ?s\b/g, 'some time') })),
-  // refuses every mesh that moves, naming /sheet at sample 1
   refusesEveryChange: async (source, o) => [...(await jobChecks(source, o)), { check: 'convert.glb', message: `the mesh ${PATH} changes at sample 1 (at 0.5 s)` }],
 };
-
-// ---- the real convert job, end to end ----
 
 const RUNNER = process.env.DEEP_PRIVATE_RUNNER ?? join(homedir(), '.deepbuild', 'private-runner');
 export async function realConvert(files: Record<string, Buffer>): Promise<World> {
