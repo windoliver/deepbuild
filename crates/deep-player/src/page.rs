@@ -234,7 +234,11 @@ impl Player {
     /// The frame at `seconds`, evaluated.
     pub fn frame(&mut self, seconds: f64) {
         let t = (seconds * FLICKS as f64).round() as i64;
-        if let Some(p) = self.played.as_mut() {
+        #[cfg(feature = "full")]
+        let drawn = self.frame_copy();
+        #[cfg(not(feature = "full"))]
+        let drawn = false;
+        if let Some(p) = self.played.as_mut().filter(|_| !drawn) {
             p.frame(t);
         }
         #[cfg(feature = "full")]
@@ -790,6 +794,18 @@ impl Player {
         }
     }
 
+    fn frame_copy(&mut self) -> bool {
+        let net = &self.net;
+        let shown = net.as_ref().and_then(crate::net::Match::copy_frame);
+        let (Some(shown), Some(p)) = (shown, self.played.as_mut()) else {
+            return false;
+        };
+        p.frame_copy(shown, &|| {
+            net.as_ref().and_then(crate::net::Match::copy_arrays)
+        });
+        true
+    }
+
     /// The piece's document, when it offers the measure tool.
     fn offers_measure(&self) -> Option<&Value> {
         let doc = self.played.as_ref()?.document();
@@ -899,6 +915,11 @@ impl Player {
     pub fn net_overlay(&self, now_ms: f64) -> String {
         let rows = self.net.as_ref().map_or(json!([]), |n| n.overlay(now_ms));
         rows.to_string()
+    }
+
+    pub fn net_moved(&self) -> bool {
+        let shown = self.net.as_ref().and_then(crate::net::Match::copy_frame);
+        shown.is_some() && shown != self.played.as_ref().and_then(Played::copy_shown)
     }
 
     /// The player this copy waits for, once it has waited 0.25 s; 0 when none.

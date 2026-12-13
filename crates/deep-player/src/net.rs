@@ -11,10 +11,12 @@ use deep_canvas::registry::Sealed;
 use deep_logic::piece::Piece;
 use deep_net::card::{self, Card};
 use deep_net::prompt::{self, State};
-use deep_net::{Config, Copy, End, Planted, FLICKS};
+use deep_net::{Config, Copy, End, Planted, Stepper, FLICKS};
 use deep_play::net::Logic;
 use deep_relay::wire::{self, MatchId};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+
+use crate::play::CopyFrame;
 
 pub struct Match {
     cfg: Config,
@@ -46,7 +48,10 @@ pub struct Match {
     /// It told the relay its match finished.
     over: bool,
     limits: wire::Limits,
+    draws_track: bool,
 }
+
+const DRAWS_TRACK: &str = "web_live_draws_track";
 
 /// #280: net.budget's web part (canvas primitives: Check input: net kinds): the match's stepping
 /// on `ask`'s track, measured in this player on the page's clock as `deep_net::window::part`
@@ -148,6 +153,7 @@ impl Match {
             out: Vec::new(),
             over: false,
             limits: wire::SHIPPED,
+            draws_track: false,
         })
     }
 
@@ -484,6 +490,7 @@ impl Match {
 
     /// #277: a planted web copy the page names (`web_catch_up_jumps`), before its match starts.
     pub fn plant(&mut self, name: &str) {
+        self.draws_track = name == DRAWS_TRACK;
         if let (Some(p), true) = (Planted::named(name), name.starts_with("web_")) {
             self.planted = p;
         }
@@ -511,6 +518,22 @@ impl Match {
     pub fn overlay(&self, now_ms: f64) -> Value {
         let playing = self.copy.as_ref().filter(|c| c.end().is_none());
         playing.map_or(json!([]), |c| c.overlay(flicks(now_ms)))
+    }
+
+    pub fn copy_frame(&self) -> Option<CopyFrame> {
+        let copy = self.copy.as_ref().filter(|_| !self.draws_track)?;
+        Some(CopyFrame {
+            game: copy.game(),
+            t: (copy.ran() - 1).max(0) * self.cfg.step(),
+            rollbacks: copy.rolled().len(),
+        })
+    }
+
+    pub fn copy_arrays(&self) -> Option<Map<String, Value>> {
+        match self.copy.as_ref()?.sim().drawn()? {
+            Value::Object(arrays) => Some(arrays),
+            _ => None,
+        }
     }
 
     /// Whether the match has ended, so the page closes its connection.
