@@ -729,7 +729,131 @@ type Shown<'a> = (
     &'a std::collections::BTreeSet<String>,
 );
 
+#[derive(Default)]
+struct Page {
+    previous: Option<([u16; 2], deep_canvas_marks::scene::Frame)>,
+    #[cfg(test)]
+    rows: u16,
+}
+
+fn text_rows(mark: &deep_canvas_marks::scene::Mark, scale: f64) -> Option<(f64, f64)> {
+    let deep_canvas_marks::scene::Mark::Text { spec, origin, .. } = mark else {
+        return None;
+    };
+    if spec.width.is_some()
+        || !spec.spans.is_empty()
+        || spec.flow != Default::default()
+        || spec.line_height.is_some()
+        || !spec.text.is_ascii()
+        || spec.pixel().is_some()
+    {
+        return None;
+    }
+    let lines = spec.text.lines().count().max(1) as f64;
+    let top = (origin[1] - 2.0 * spec.size) * scale;
+    let bottom = (origin[1] + (2.0 * lines + 1.0) * spec.size) * scale;
+    Some((top.floor() - 2.0, bottom.ceil() + 2.0))
+}
+
+impl Page {
+    fn changed(&self, drawn: &deep_marks_raster::Drawn, px: [u16; 2]) -> Option<(u16, u16)> {
+        let (size, old) = self.previous.as_ref()?;
+        if *size != px
+            || old.size != drawn.frame.size
+            || old.layers.len() != drawn.frame.layers.len()
+        {
+            return None;
+        }
+        let scale = drawn.scale(px);
+        let mut top = px[1];
+        let mut bottom = 0;
+        for (a, b) in old.layers.iter().zip(&drawn.frame.layers) {
+            if a.marks.len() != b.marks.len() {
+                return None;
+            }
+            for (before, after) in a.marks.iter().zip(&b.marks).filter(|(a, b)| a != b) {
+                for mark in [before, after] {
+                    let (lo, hi) = text_rows(&mark.mark, scale)?;
+                    top = top.min(lo as u16);
+                    bottom = bottom.max(hi as u16);
+                }
+            }
+        }
+        bottom = bottom.min(px[1]);
+        (top < bottom && bottom - top < px[1]).then_some((top, bottom))
+    }
+
+    fn raster(
+        &mut self,
+        renderer: &mut deep_marks_raster::Renderer,
+        drawn: &deep_marks_raster::Drawn,
+        px: [u16; 2],
+    ) -> Vec<u8> {
+        #[cfg(test)]
+        {
+            self.rows = px[1];
+        }
+        let mut bgra = renderer.raster(drawn, px, None);
+        for p in bgra.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        bgra
+    }
+
+    fn paint(
+        &mut self,
+        renderer: &mut deep_marks_raster::Renderer,
+        mut drawn: deep_marks_raster::Drawn,
+        px: [u16; 2],
+        previous: Option<&[u8]>,
+        plain: bool,
+    ) -> Vec<u8> {
+        let cacheable = plain
+            && drawn.status.legend.is_empty()
+            && drawn.status.marks.is_empty()
+            && drawn
+                .frame
+                .layers
+                .iter()
+                .flat_map(|l| &l.marks)
+                .all(|d| !matches!(d.mark, deep_canvas_marks::scene::Mark::Image { .. }));
+        let band = previous
+            .filter(|_| cacheable)
+            .and_then(|bytes| self.changed(&drawn, px).map(|rows| (bytes, rows)));
+        self.previous = cacheable.then(|| (px, drawn.frame.clone()));
+        let Some((previous, (top, bottom))) = band else {
+            return self.raster(renderer, &drawn, px);
+        };
+        let scale = drawn.scale(px);
+        for layer in &mut drawn.frame.layers {
+            layer.marks = layer
+                .marks
+                .iter()
+                .filter(|m| {
+                    text_rows(&m.mark, scale)
+                        .is_none_or(|(lo, hi)| lo < f64::from(bottom) && hi > f64::from(top))
+                })
+                .cloned()
+                .collect();
+        }
+        let size = [px[0], bottom - top];
+        drawn.frame.size = size.map(|n| f64::from(n) / scale);
+        drawn.view = Some(
+            drawn
+                .view
+                .unwrap_or_default()
+                .then_translate((0., -f64::from(top) / scale).into()),
+        );
+        let band = self.raster(renderer, &drawn, size);
+        let mut pixels = previous.to_vec();
+        let offset = usize::from(top) * usize::from(px[0]) * 4;
+        pixels[offset..offset + band.len()].copy_from_slice(&band);
+        pixels
+    }
+}
+
 fn draw_items(
+    page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
     kept: &mut Option<(u64, Arc<RenderImage>)>,
     (flat, program, look, read_assemblies): Shown<'_>,
@@ -747,6 +871,9 @@ fn draw_items(
     if let Some(turns) = shown.get_mut("assemblies").and_then(Value::as_object_mut) {
         turns.retain(|id, _| read_assemblies.contains(id));
     }
+    let plain = items
+        .values()
+        .all(|item| item.pointer("/params/paint/fill/noise").is_none());
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
@@ -770,12 +897,10 @@ fn draw_items(
         )
         .map_err(|u| format!("{}: {}", u.code, u.path))?;
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-    let rgba = renderer.raster(&drawn, px, None);
-    let mut picture = image::RgbaImage::from_raw(size[0], size[1], rgba)
+    let previous = kept.as_ref().and_then(|(_, image)| image.as_bytes(0));
+    let bgra = page.paint(renderer, drawn, px, previous, plain);
+    let picture = image::RgbaImage::from_raw(size[0], size[1], bgra)
         .ok_or("out_of_range: the 2D items' picture")?;
-    for p in picture.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-    }
     let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
     *kept = Some((key, image.clone()));
     Ok(Some(image))
@@ -783,6 +908,7 @@ fn draw_items(
 
 #[derive(Default)]
 struct Painter {
+    page: Page,
     renderer: deep_marks_raster::Renderer,
     drawer: deep_marks_raster::Renderer,
     pictures: std::collections::BTreeMap<String, Arc<Texels>>,
@@ -798,6 +924,7 @@ impl Painter {
         evidence: &std::path::Path,
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let Painter {
+            page,
             renderer,
             drawer,
             pictures,
@@ -812,7 +939,8 @@ impl Painter {
         } = held;
         let shown = (flat, program, look, read_assemblies);
         std::thread::scope(|threads| {
-            let drawn = threads.spawn(move || draw_items(renderer, items, shown, at, evidence));
+            let drawn =
+                threads.spawn(move || draw_items(page, renderer, items, shown, at, evidence));
             let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
             let drawn = drawn
                 .join()
@@ -836,6 +964,7 @@ impl Painter {
             &held.read_assemblies,
         );
         draw_items(
+            &mut self.page,
             &mut self.renderer,
             &mut self.items,
             shown,
@@ -1217,6 +1346,104 @@ mod tests {
             Arc::ptr_eq(&held_still, &again),
             "an unchanged frame is drawn again"
         );
+    }
+
+    #[test]
+    fn changing_a_joules_label_reuses_the_paragraphs_pixels() {
+        let mut doc = turning_leaf("{data/joules} J");
+        doc["size"] = json!([859, 1210]);
+        doc["data"] = json!({"joules": {"source": "story", "value": 5}});
+        doc["channels"] = json!({"reading":{"target":"data/joules","type":"f32","keys":{
+            "k0":{"t":"0s","value":5},"k1":{"t":"1s","value":12345},"k2":{"t":"2s","value":2}
+        }}});
+        let items = &mut doc["items"];
+        items["title"]["at"] = json!({"pos":[83.5,504.25,0]});
+        for (id, y) in [("above", 92), ("below", 906)] {
+            items[id] = json!({"id":id,"kind":"text@1","layer":"main","name":id,"order":"a3","at":{"pos":[83.5,y,0]},
+                "params":{"text":"Energy moves between stores.","size":28,"font":"body","paint":{"fill":{"role":"ink"}}}});
+        }
+        items["highlight"] = json!({"id":"highlight","kind":"rect@1","layer":"main","name":"Highlight","order":"a4",
+            "params":{"box":[110,520,416,32],"paint":{"fill":{"role":"accent"}}},"adjust":{"opacity":0.35}});
+        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let mut painter = super::Painter::default();
+        let draw = |p: &mut super::Painter, t: i64| {
+            let image = p
+                .items(&held, t * 705_600_000, [859, 1210], &std::env::temp_dir())
+                .unwrap()
+                .unwrap();
+            image.as_bytes(0).unwrap().to_vec()
+        };
+        let mut last = draw(&mut painter, 0);
+        for t in [1, 2, 0] {
+            let next = draw(&mut painter, t);
+            assert!(next != last, "the joules label stayed still");
+            assert!(
+                next == draw(&mut super::Painter::default(), t),
+                "a fresh frame differs at {t}"
+            );
+            assert!(
+                painter.page.rows < 814,
+                "painted {} rows including the paragraphs",
+                painter.page.rows
+            );
+            last = next;
+        }
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_turning_page_shows_a_changing_joules_label() {
+        let dir = std::env::temp_dir().join(format!("deep-page-{}", std::process::id()));
+        let mut doc = turning_leaf("{data/joules:.0} J");
+        doc["size"] = json!([859, 1210]);
+        doc["data"] = json!({"joules":{"source":"story","value":0}});
+        doc["channels"]["reading"] = json!({"target":"data/joules","type":"f32","keys":{
+            "k0":{"t":"0s","value":0,"interp":"linear"},"k1":{"t":"1s","value":120}}});
+        doc["items"]["title"]["at"] = json!({"pos":[72,556,0]});
+        for n in 0..12 {
+            let id = format!("paragraph{n}");
+            let y = 44 + n * 81 + if n < 6 { 0 } else { 170 };
+            doc["items"][&id] = json!({"id":id,"kind":"text@1","layer":"main","name":id,"order":"a3",
+              "at":{"pos":[72,y,0]},"params":{"text":"Energy moves from one store to another.\nThe total energy stays the same.","size":24,"font":"body","paint":{"fill":{"role":"ink"}}}});
+        }
+        let view = lesson(&dir, doc);
+        let mut times = Vec::new();
+        let mut previous = None;
+        let mut changes = 0;
+        for n in 0..=60 {
+            let offsets = super::Offsets {
+                azimuth: f64::from(n) * 0.45,
+                ..Default::default()
+            };
+            view.asks
+                .send(super::Ask::Frame {
+                    t: i64::from(n) * 11_760_000,
+                    room: [859, 1210],
+                    offsets,
+                })
+                .unwrap();
+            let (pixels, size) = view
+                .read(n as u64 + 1)
+                .unwrap_or_else(|| panic!("missing frame {n}: {:?}", view.reason()));
+            assert_eq!(size, [859, 1210]);
+            let told = super::lock(&view.told);
+            let ui = told.ui.as_ref().unwrap();
+            let (shown, frame) = ui.latch().unwrap();
+            ui.committed(frame, &[deep_gpu::view::identity(&shown)]);
+            ui.completed(frame, 0);
+            if n > 0 {
+                times.push(told.took);
+                changes += usize::from(previous.as_ref() != Some(&pixels));
+            }
+            previous = Some(pixels);
+        }
+        times.sort();
+        eprintln!(
+            "859x1210, 60 camera steps, {changes} distinct changes, worker p50 {:?} p90 {:?}",
+            times[29], times[53]
+        );
+        assert!(changes > 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn turning_leaf(caption: &str) -> Value {
