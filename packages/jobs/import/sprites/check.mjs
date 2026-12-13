@@ -7,11 +7,12 @@ export const PIXEL = JSON.parse(readFileSync(new URL('./pixel.json', import.meta
 const pixelAt = (img, x, y) => [...img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)];
 const shown = (p) => (p[3] === 0 ? 'clear' : p.join(','));
 
-function offsetFault(frames, sheet, image) {
+function offsetFault(frames, sheet, images) {
   const doc = JSON.parse(sheet.toString('utf8'));
   const listed = Array.isArray(doc.frames) ? doc.frames.map((f) => [f.filename, f]) : Object.entries(doc.frames);
-  const png = decodePng(image);
+  const pages = images.map(decodePng);
   for (const [k, [name, f]] of listed.entries()) {
+    const png = pages[Number.isInteger(f.page) ? f.page : 0];
     const trim = f.spriteSourceSize ?? { x: 0, y: 0, w: f.frame.w, h: f.frame.h };
     const img = frames[k];
     for (let y = 0; y < img.height; y += 1) {
@@ -33,14 +34,16 @@ function clipFault(id, item, clip, frames, atlas) {
   const cells = columns.frames ? Buffer.from(columns.frames.data, 'base64').readUInt8(0) : 1;
   const [p, q] = String(columns.frame_rate?.data?.[0] ?? '1').split('/').map(Number).concat(1);
   const total = clip.reduce((n, f) => n + f.ms, 0);
-  if (cells > 1 && cells * q * 1000 !== total * p) return `items/${id} plays ${cells} cells at ${p}/${q} a second, ${(cells * q * 1000) / p} ms, where its clip lasts ${total} ms`;
+  const cellAt = (t) => Math.round((t * p) / (q * 1000));
+  const between = (t) => Math.abs(cellAt(t) * q * 1000 - t * p) >= p;
+  if (cells > 1 && (cellAt(total) !== cells || between(total))) return `items/${id} plays ${cells} cells at ${p}/${q} a second, ${(cells * q * 1000) / p} ms, where its clip lasts ${total} ms`;
   const [w, h] = [frames[0].width, frames[0].height];
   const per = Math.floor(atlas.width / w);
   let start = 0;
   for (const [n, f] of clip.entries()) {
-    if (cells > 1 && (start * p) % (q * 1000)) return `items/${id}'s clip frame ${n} starts at ${start} ms, between two of its cells at ${p}/${q} a second`;
-    const first = cells > 1 ? (start * p) / (q * 1000) : 0;
-    const last = cells > 1 ? ((start + f.ms) * p) / (q * 1000) : 1;
+    if (cells > 1 && between(start)) return `items/${id}'s clip frame ${n} starts at ${start} ms, a whole ms or more from any of its cells at ${p}/${q} a second`;
+    const first = cells > 1 ? cellAt(start) : 0;
+    const last = cells > 1 ? cellAt(start + f.ms) : 1;
     for (let c = first; c < last; c += 1) {
       const [ax, ay] = [((tile + c) % per) * w, Math.floor((tile + c) / per) * h];
       for (let y = 0; y < h; y += 1) {
@@ -91,9 +94,9 @@ export function spritesHold(outputs, job) {
   const odd = frames.findIndex((f) => f.width !== frames[0].width || f.height !== frames[0].height);
   if (odd >= 0) return `frame.${odd} is ${frames[odd].width} × ${frames[odd].height} px and frame.0 ${frames[0].width} × ${frames[0].height} px, where a flipbook's frames share one size`;
   const file = bytes(job?.inputs?.file);
-  const image = [job?.inputs?.image ?? []].flat()[0];
-  if (file[4] !== 0xe0 && image !== undefined) {
-    const fault = offsetFault(frames, file, bytes(image));
+  const images = [job?.inputs?.image ?? []].flat().map(bytes);
+  if (file[4] !== 0xe0 && images.length) {
+    const fault = offsetFault(frames, file, images);
     if (fault) return fault;
   }
   const clips = JSON.parse(bytes(outputs.clips).toString('utf8'));

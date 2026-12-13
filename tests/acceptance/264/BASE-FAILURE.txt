@@ -1,0 +1,68 @@
+# #264's tests run against the base, commit bbd60b896c, before any implementation
+#
+# Run in the blind job's own worktree at the base with only this folder added (its commit 834e8e013a), deep-gpu built
+# there by cargo build --locked --bin deep-gpu (CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, its own target folder),
+# under node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/264 --testTimeout=3600000
+# --hookTimeout=3600000 --no-file-parallelism, on an Apple Silicon Mac, Dec 12 2026. Every test fails, each for the
+# expected reason:
+# - AC1, AC2, AC3, AC8: the base has no array input, so each view3d call is refused operator_compile ("an input's from
+#   is not one of the closed list"); the planted names array_keeps_previous_step and array_skips_changed_ranges don't
+#   exist (bad_input).
+# - AC4: the 24-fetch material checks but the reply counts no fetches; the over-4 ms showpiece stays live.
+# - AC5: the base reads {layers} as a target texture and refuses it ("a texture input names a target {op, output}").
+# - AC6, AC7 timed: no limits in the check reply.
+# - AC7 budget: no benchmarks/tasks entry names #264.9bab2e59.
+
+ RUN  v5.0.5 <base worktree>/tests/acceptance/264
+     × AC5 #264.c0aeea90 25 maps of 512² sampled at each layer equal each map sampled alone by pixel hash, and layer 30 reads layer 24 13759ms
+     × AC5 #264.c0aeea90 maps of two sizes or two formats are refused before any frame, naming the first layer that differs 267ms
+     × AC5 #264.c0aeea90 a layered texture counts once against the operator's 8 textures and each layer in full against the decoded-image cap 1741ms
+     × AC1 #264.af2e8156 24 ripples from a vec3 centres array read as vec4 and an f64 start-time array read as f32 match the closed form within 1 px at 20 sampled times, seeked as played to one pixel hash 2259ms
+     × AC1 #264.af2e8156 the planted array_keeps_previous_step draws earlier rings after a seek and fails, naming the input 21ms
+     × AC2 #264.3242d290 an array no logic item writes, a count that differs, an array past 256 and a vec3 read as f32 are each refused before any frame, naming the input 1861ms
+     × AC2 #264.3242d290 a NaN element reads as the default and raises column.out_of_range at its first step, naming the operator, the element and the step 17206ms
+     × AC4 #264.4ef4dc3a a material of 24 fetches passes in the showpiece and export classes and is refused operator_limit in the work_product class, naming the operator and the count 1686ms
+     × AC4 #264.4ef4dc3a a showpiece whose material operators' declared costs sum past 4 ms is refused over_budget naming the top three, and the same document under 4 ms stays live 32241ms
+     × AC6 #264.1f65aebc an operator of exactly the inlined cap checks, one step more is refused operator_limit naming the total, and 257 steps as written are refused naming the graph 1512ms
+     × AC6 #264.1f65aebc a function of 10 fetches called twice counts 20: it checks in the showpiece class and is refused operator_limit in the figure class 255ms
+     × AC7 #264.9bab2e59 2,048 inlined steps compile through naga and Metal off the UI thread, five runs after warm-up; the cap is 2,048 only if under 50 ms, else the largest power of two that is 1352ms
+     × AC3 #264.2b4a86fd a step that changes 3 of 256 elements uploads only those words, and its frame equals the frame after a full upload by pixel hash 1731ms
+     × AC3 #264.2b4a86fd the planted array_skips_changed_ranges keeps the old values and fails, naming the frame 13ms
+     × AC8 #264.13a83d31 the rings, the 25-map layered texture and a recording of the rings spreading are kept from the renderer's output, and the recorded taste call says they look right 1801ms
+     × AC7 #264.9bab2e59 a budget task names this criterion with a 50 ms compile_ms target, and the lane's validator accepts it against the merge base 91ms
+
+ FAIL  ac1-ripples.test.ts > AC1 #264.af2e8156 rings from a 24-element ripple array > AC1 #264.af2e8156 24 ripples from a vec3 centres array read as vec4 and an f64 start-time array read as f32 match the closed form within 1 px at 20 sampled times, seeked as played to one pixel hash
+AssertionError: AC1 the ripples, played is answered, not refused: {"code":"operator_compile","reason":"ripple: the operator check refuses it: operator_type: an input's from is not one of the closed list"}: expected 'operator_compile' to be undefined
+ FAIL  ac1-ripples.test.ts > AC1 #264.af2e8156 rings from a 24-element ripple array > AC1 #264.af2e8156 the planted array_keeps_previous_step draws earlier rings after a seek and fails, naming the input
+AssertionError: AC1 the ripples (planted array_keeps_previous_step): deep-gpu run --planted array_keeps_previous_step exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ FAIL  ac2-column-view.test.ts > AC2 #264.3242d290 an array input through the column view > AC2 #264.3242d290 an array no logic item writes, a count that differs, an array past 256 and a vec3 read as f32 are each refused before any frame, naming the input
+AssertionError: brain.nothing read as f32 × 4: expected ref_unresolved naming items/level/params/inputs/unwritten before any frame, got {"code":"operator_compile","reason":"level: the operator check refuses it: operator_type: an input's from is not one of the closed list"}
+ FAIL  ac2-column-view.test.ts > AC2 #264.3242d290 an array input through the column view > AC2 #264.3242d290 a NaN element reads as the default and raises column.out_of_range at its first step, naming the operator, the element and the step
+AssertionError: AC2 the levels is answered, not refused: {"code":"operator_compile","reason":"level: the operator check refuses it: operator_type: an input's from is not one of the closed list"}: expected 'operator_compile' to be undefined
+ FAIL  ac3-uploads.test.ts > AC3 #264.2b4a86fd an array input uploads by the changed ranges > AC3 #264.2b4a86fd a step that changes 3 of 256 elements uploads only those words, and its frame equals the frame after a full upload by pixel hash
+AssertionError: AC3 the field, played is answered, not refused: {"code":"operator_compile","reason":"strip: the operator check refuses it: operator_type: an input's from is not one of the closed list"}: expected 'operator_compile' to be undefined
+ FAIL  ac3-uploads.test.ts > AC3 #264.2b4a86fd an array input uploads by the changed ranges > AC3 #264.2b4a86fd the planted array_skips_changed_ranges keeps the old values and fails, naming the frame
+AssertionError: AC3 the field (planted array_skips_changed_ranges): deep-gpu run --planted array_skips_changed_ranges exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ FAIL  ac4-fetches.test.ts > AC4 #264.4ef4dc3a a material operator's fetches by class > AC4 #264.4ef4dc3a a material of 24 fetches passes in the showpiece and export classes and is refused operator_limit in the work_product class, naming the operator and the count
+AssertionError: the showpiece reply counts 24 fetches: {"outcome":"accepted","issues":[],"reached":{"naga":true,"pipeline":true,"gpu":true},"canonical":{"hash":"0d3c55a55f9d5eaa09ec379993177d5929151a6ed45afc0807640a7ad40bbef6","steps":[{"op":"screen_uv@1","args":{}},{"op":"add@1","args":{"a":"@0","b":0}},{"op":"sample@1","args":{"lod":0,"tex":"albedo","uv":"@1"}},{"op":"add@1","args":{"a":"@0","b"
+ FAIL  ac4-fetches.test.ts > AC4 #264.4ef4dc3a a material operator's fetches by class > AC4 #264.4ef4dc3a a showpiece whose material operators' declared costs sum past 4 ms is refused over_budget naming the top three, and the same document under 4 ms stays live
+AssertionError: the four declaring 4.30 ms pass the showpiece's 4 ms and are refused: {"session":"over","writer":"agent:sess-264","state":"live","class":"showpiece","issues":[],"revisions":[{"rev":1,"outcome":"current","issues":[],"check_ms":4.3437090000000005,"settled_ms":20.468792,"pipelines":15}]}: expected 'live' to be 'refused' // Object.is equality
+ FAIL  ac5-layers.test.ts > AC5 #264.c0aeea90 a layered texture of 25 maps > AC5 #264.c0aeea90 25 maps of 512² sampled at each layer equal each map sampled alone by pixel hash, and layer 30 reads layer 24
+AssertionError: layer 0 is answered, not refused: {"code":"operator_compile","reason":"tile: the operator check refuses it: operator_type: a texture input names a target {op, output}"}: expected 'operator_compile' to be undefined
+ FAIL  ac5-layers.test.ts > AC5 #264.c0aeea90 a layered texture of 25 maps > AC5 #264.c0aeea90 maps of two sizes or two formats are refused before any frame, naming the first layer that differs
+AssertionError: layers of two sizes: expected operator_type naming items/tile/params/inputs/maps/from/texture/layers/2, got {"code":"operator_compile","reason":"tile: the operator check refuses it: operator_type: a texture input names a target {op, output}"}
+ FAIL  ac5-layers.test.ts > AC5 #264.c0aeea90 a layered texture of 25 maps > AC5 #264.c0aeea90 a layered texture counts once against the operator's 8 textures and each layer in full against the decoded-image cap
+AssertionError: seven maps and a 25-layer texture are 8 textures, and check: [{"code":"operator_type","severity":"error","path":"inputs/lib","message":"a texture input names a target {op, output}"}]: expected 'refused' to be 'accepted' // Object.is equality
+ FAIL  ac6-inlined.test.ts > AC6 #264.1f65aebc the inlined-step cap and graphs as written > AC6 #264.1f65aebc an operator of exactly the inlined cap checks, one step more is refused operator_limit naming the total, and 257 steps as written are refused naming the graph
+AssertionError: the probe: the reply gives limits {steps, inlined_steps, fetches, textures}: {"outcome":"accepted","issues":[],"reached":{"naga":true,"pipeline":true,"gpu":true},"canonical":{"hash":"5b6323583cb33935c06f02c1044af29a914b2a7be61216787c8a5e828f0bcd71","steps":[{"op":"t@1","args":{}},{"op":"clamp@1","args":{"hi":1,"lo":0,"x":"@0"}},{"op":"add@1","args":{"a":"@1","b":0.00009999999747378
+ FAIL  ac6-inlined.test.ts > AC6 #264.1f65aebc the inlined-step cap and graphs as written > AC6 #264.1f65aebc a function of 10 fetches called twice counts 20: it checks in the showpiece class and is refused operator_limit in the figure class
+AssertionError: in the showpiece class it checks and counts 20 fetches: {"outcome":"accepted","issues":[],"reached":{"naga":true,"pipeline":true,"gpu":true},"canonical":{"hash":"1540fb55f1776b75d2692ed4f4b37d4e7e508caba6aa783d06f1fc00dfd4a002","steps":[{"op":"screen_uv@1","args":{}},{"op":"sample@1","args":{"lod":0,"tex":"albedo","uv":"@0"}},{"op":"sample@1","args":{"lod":1,"tex":"albedo","uv":"@0
+ FAIL  ac7-budget.test.ts > AC7 #264.9bab2e59 the compile budget's task > AC7 #264.9bab2e59 a budget task names this criterion with a 50 ms compile_ms target, and the lane's validator accepts it against the merge base
+AssertionError: benchmarks/tasks has one task proving #264.9bab2e59: expected +0 to be 1 // Object.is equality
+ FAIL  ac7-timed.test.ts > AC7 #264.9bab2e59 a material of 2,048 inlined steps compiles under 50 ms > AC7 #264.9bab2e59 2,048 inlined steps compile through naga and Metal off the UI thread, five runs after warm-up; the cap is 2,048 only if under 50 ms, else the largest power of two that is
+AssertionError: the reply: the reply gives limits {steps, inlined_steps, fetches, textures}: {"outcome":"accepted","issues":[],"reached":{"naga":true,"pipeline":true,"gpu":true},"canonical":{"hash":"95932f885bfd7e085382d7fbba1b9a0d3026f2cf7adfb337cd52886a54c25f90","steps":[{"op":"t@1","args":{}},{"op":"clamp@1","args":{"hi":1,"lo":0,"x":"@0"}},{"op":"add@1","args":{"a":"@1","b":0.00009999999747378
+ FAIL  ac8-taste.test.ts > AC8 #264.13a83d31 one taste call on the renderer's own pictures > AC8 #264.13a83d31 the rings, the 25-map layered texture and a recording of the rings spreading are kept from the renderer's output, and the recorded taste call says they look right
+AssertionError: AC8 the rings is answered, not refused: {"code":"operator_compile","reason":"ripple: the operator check refuses it: operator_type: an input's from is not one of the closed list"}: expected 'operator_compile' to be undefined
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  9 failed (9)
+      Tests  16 failed (16)

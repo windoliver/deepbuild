@@ -53,18 +53,22 @@ pub fn shifted_one_pixel(rgb: &[u8], width: u32, height: u32) -> Vec<u8> {
 }
 
 pub fn check(shift_test: bool) -> Value {
-    let blocked = |reason: String| {
-        json!({"verdict": "BLOCKED", "expected": EXPECTED_MEAN, "mean": null, "flip_commit": FLIP_COMMIT, "reason": reason})
-    };
+    let blocked = |reason: String| json!({"verdict": "BLOCKED", "expected": EXPECTED_MEAN, "mean": null, "flip_commit": FLIP_COMMIT, "reason": reason});
     let mut images = Vec::new();
     for (name, pin) in PINS {
         let path = fetched(name);
         let Ok(bytes) = std::fs::read(&path) else {
-            return blocked(format!("flip_images: {} isn't in the fetch cache; unblock: {UNBLOCK}", path.display()));
+            return blocked(format!(
+                "flip_images: {} isn't in the fetch cache; unblock: {UNBLOCK}",
+                path.display()
+            ));
         };
         let found = format!("{:x}", Sha256::digest(&bytes));
         if found != pin {
-            return blocked(format!("flip_images: {} hashes to {found}, not its pinned {pin}; unblock: {UNBLOCK}", path.display()));
+            return blocked(format!(
+                "flip_images: {} hashes to {found}, not its pinned {pin}; unblock: {UNBLOCK}",
+                path.display()
+            ));
         }
         match rgb8(&path) {
             Ok(image) => images.push(image),
@@ -104,21 +108,32 @@ fn frame_of(frame: &Value, ids: &Value) -> Result<Frame, String> {
     );
     let channels = f["channels"].as_u64().unwrap_or(3) as usize;
     let data = f["data"].as_array().ok_or("a frame has no data")?;
-    let ids_data = i["data"].as_array().ok_or("an object_id pass has no data")?;
+    let ids_data = i["data"]
+        .as_array()
+        .ok_or("an object_id pass has no data")?;
     if data.len() < width * height * channels || ids_data.len() < width * height {
         return Err("a frame's data is shorter than its size".into());
     }
     let rgb = (0..width * height)
         .flat_map(|p| {
             (0..3).map(move |c| {
-                lab::srgb_encode(data[p * channels + c.min(channels - 1)].as_f64().unwrap_or(0.0))
+                lab::srgb_encode(
+                    data[p * channels + c.min(channels - 1)]
+                        .as_f64()
+                        .unwrap_or(0.0),
+                )
             })
         })
         .collect();
     let ids = (0..width * height)
         .map(|p| ids_data[p].as_u64().unwrap_or(0) as u32)
         .collect();
-    Ok(Frame { width, height, rgb, ids })
+    Ok(Frame {
+        width,
+        height,
+        rgb,
+        ids,
+    })
 }
 
 fn write_pictures(dir: &Path, oracle: &Frame, ours: &Frame, map: &[f32]) -> Result<Value, String> {
@@ -152,7 +167,8 @@ pub fn compare(request: &Value) -> Result<Value, String> {
     if let Some(edit) = request["edit"].as_str() {
         ours = twins::apply(edit, &ours, subject)?;
     }
-    let shares = json!({"oracle": metrics::dark_share(&oracle), "ours": metrics::dark_share(&ours)});
+    let shares =
+        json!({"oracle": metrics::dark_share(&oracle), "ours": metrics::dark_share(&ours)});
     let blank_side = [("oracle", &oracle), ("ours", &ours)]
         .into_iter()
         .find(|(_, f)| metrics::is_blank(f))
@@ -167,7 +183,9 @@ pub fn compare(request: &Value) -> Result<Value, String> {
     let flip_pooled = match (pooling, &subject_mask) {
         ("subject", Some(mask)) => metrics::subject_mean(&map, mask)
             .ok_or("no_subject: the oracle's object_id pass shows no pixel of the subject")?,
-        ("subject", None) => return Err("no_subject: a subject-pooled fixture names no subject".into()),
+        ("subject", None) => {
+            return Err("no_subject: a subject-pooled fixture names no subject".into())
+        }
         _ => metrics::percentile_95(&map),
     };
     let region = match (pooling, &subject_mask) {

@@ -1,0 +1,17 @@
+{
+  "packages/cli/src/main.ts": [
+    {
+      "find": [
+        "if (help) {",
+        "  printHelp();"
+      ],
+      "wrong": [
+        "if (help && args.includes('setup')) {",
+        "  const { setupCommand } = await import('@deepbuild/hub');",
+        "  process.exitCode = await setupCommand(fileURLToPath(import.meta.url), []);",
+        "} else if (help) {",
+        "  printHelp();"
+      ]
+    }
+  ]
+}

@@ -33,7 +33,7 @@ const VDB_TOOL = 'vdb-convert@1.0.0';
 const SCENE_TOOL = 'scene-import@1.0.0';
 const MOLECULE_TOOL = 'molecule-import@1.0.0';
 const PALETTE_TOOL = 'palette-import@1.0.0';
-const SPRITES_TOOL = 'sprites-import@1.0.0';
+const SPRITES_TOOL = 'sprites-import@1.1.0';
 const MIDI_TOOL = 'midi-import@1.0.0';
 const GCODE_TOOL = 'gcode-import@1.0.0';
 
@@ -98,7 +98,7 @@ const GRID_OUTPUTS = ['grid', 'report'];
 const SCENE_OUTPUTS = ['mesh', 'report'];
 const MOLECULE_OUTPUTS = ['atoms', 'bonds', 'fragment', 'look', 'report'];
 const PALETTE_OUTPUTS = ['palette', 'report', 'record'];
-const SPRITES_OUTPUTS = ['frame.*', 'clips', 'atlas', 'fragment'];
+const SPRITES_OUTPUTS = ['frame.*', 'clips', 'plays', 'slices', 'anchors', 'ground', 'atlas', 'fragment', 'markers'];
 const MIDI_OUTPUTS = ['fragment', 'report'];
 const GCODE_OUTPUTS = ['table', 'fragment', 'report'];
 
@@ -204,7 +204,8 @@ const FIXTURES = [
   molecule('water.xyz'), molecule('benzene.sdf'), molecule('alanine.pdb'),
   palette('.gpl', 'four-gpl'), palette('.hex'), palette('.pal'), palette('.act'), palette('.png'),
   { name: 'four sprite', params: { from: 'palette', sprite: sha('palette/four.png') }, inputs: { file: base64('palette/four.png') }, expect: { palette: read('palette/four.palette.json'), report: read('palette/four.report.json') } },
-  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }), song,
+  sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }),
+  { name: 'walk tags and slices', params: { from: 'sprites' }, inputs: { file: base64('2377/walk.aseprite') }, expect: Object.fromEntries([['clips', 'json'], ['plays', 'json'], ['slices', 'csv'], ['anchors', 'json']].map(([o, ext]) => [o, read(`2377/walk.${o}.${ext}`)])) }, song,
   toolpath('squares'), toolpath('arc'),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
@@ -258,7 +259,7 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.molecule', async (spec: Spec) => (spec?.job?.params?.from !== 'molecule' ? result('import.molecule') : result('import.molecule', moleculeOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, ground: { media: 'application/json' }, markers: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath', 'import.scene', 'import.molecule'],
     qualification: { fixtures: FIXTURES },

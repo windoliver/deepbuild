@@ -55,6 +55,8 @@ pub fn check(graph: &Value) -> Result<(Checked, String), Vec<Issue>> {
             | From::Storage { .. }
             | From::Column { .. }
             | From::Attribute { .. }
+            | From::Array { .. }
+            | From::Layers(_)
             | From::Asset(_) => issues.push(Issue::at_path(
                 "operator_kind_rule",
                 &path,

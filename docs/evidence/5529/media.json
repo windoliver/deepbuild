@@ -1,0 +1,44 @@
+[
+  {
+    "name": "5529-ac2-cases.mp4",
+    "bytes": 84381,
+    "sha256": "e987a750aeac038b3d2d9c43b0cd789d0a14d8e3b0200509ab78817c47b370b9",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  },
+  {
+    "name": "5529-before-after.png",
+    "bytes": 108376,
+    "sha256": "f7bb637d27c5135b988f5306230d892ef3a5e4c15b4e0ab86c3ca056338bd9cf",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  },
+  {
+    "name": "5529-lux-kept.png",
+    "bytes": 104182,
+    "sha256": "c51fcfde42fae596a348355e35f132f7de80a2f27a0f9e674318f7f8df79fccc",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  },
+  {
+    "name": "5529-pitch-sweep.mp4",
+    "bytes": 248033,
+    "sha256": "63e3b271e8e3ebf9ffe292e0bf232d663e22f257626d296717e73f270cc54f2b",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  },
+  {
+    "name": "5529-twin-axis-reversed.png",
+    "bytes": 97338,
+    "sha256": "4b6addcc209991d0e02b476e2b053e9c450ffa404461f3c9de8401014828c137",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  },
+  {
+    "name": "5529-twin-lux-as-lumens.png",
+    "bytes": 90849,
+    "sha256": "1d9fbddeca84cf91cbf8b31c2e329ad9772ba42e1eec3c52d8578231c39fb24d",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  },
+  {
+    "name": "5529-yaw-sweep.mp4",
+    "bytes": 233645,
+    "sha256": "c00421e5e373bd9e33f9bf20995b65fe1fa885272cbb3f3e3dd8ca7d3b188513",
+    "commit": "acb92649f3a5bd8109e9ffc9fe0de46522acf0ce"
+  }
+]

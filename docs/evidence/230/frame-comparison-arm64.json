@@ -25,12 +25,144 @@
         }
       }
     },
-    "as_of": "2026-12-01T01:14:35.229Z",
+    "as_of": "2026-12-13T07:39:56.585Z",
     "frames": 60,
     "pixels": 55296000,
     "share_over_one": 0,
     "max_difference": 0,
     "psnr_db": null
+  },
+  {
+    "reading": "frames.container_against_mac",
+    "film": "claims-film",
+    "value": 0,
+    "unit": "share of pixels more than one 8-bit code value apart",
+    "source": {
+      "container": {
+        "platform": "linux/arm64",
+        "adapter": {
+          "name": "llvmpipe (LLVM 19.1.7, 128 bits)",
+          "driver": "llvmpipe",
+          "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+          "backend": "Vulkan",
+          "software": true
+        }
+      },
+      "mac": {
+        "adapter": {
+          "name": "Apple M5 Max",
+          "driver": "",
+          "driver_info": "",
+          "backend": "Metal",
+          "software": false
+        }
+      }
+    },
+    "as_of": "2026-12-13T07:40:03.934Z",
+    "frames": 60,
+    "pixels": 55296000,
+    "share_over_one": 0,
+    "max_difference": 0,
+    "psnr_db": null
+  },
+  {
+    "reading": "frames.container_against_mac",
+    "film": "figure-with-controls",
+    "value": 0.000007179542824074074,
+    "unit": "share of pixels more than one 8-bit code value apart",
+    "source": {
+      "container": {
+        "platform": "linux/arm64",
+        "adapter": {
+          "name": "llvmpipe (LLVM 19.1.7, 128 bits)",
+          "driver": "llvmpipe",
+          "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+          "backend": "Vulkan",
+          "software": true
+        }
+      },
+      "mac": {
+        "adapter": {
+          "name": "Apple M5 Max",
+          "driver": "",
+          "driver_info": "",
+          "backend": "Metal",
+          "software": false
+        }
+      }
+    },
+    "as_of": "2026-12-13T07:40:16.095Z",
+    "frames": 60,
+    "pixels": 55296000,
+    "share_over_one": 0.000007179542824074074,
+    "max_difference": 66,
+    "psnr_db": 77.52845355948344
+  },
+  {
+    "reading": "frames.container_against_mac",
+    "film": "narration-with-captions",
+    "value": 0,
+    "unit": "share of pixels more than one 8-bit code value apart",
+    "source": {
+      "container": {
+        "platform": "linux/arm64",
+        "adapter": {
+          "name": "llvmpipe (LLVM 19.1.7, 128 bits)",
+          "driver": "llvmpipe",
+          "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+          "backend": "Vulkan",
+          "software": true
+        }
+      },
+      "mac": {
+        "adapter": {
+          "name": "Apple M5 Max",
+          "driver": "",
+          "driver_info": "",
+          "backend": "Metal",
+          "software": false
+        }
+      }
+    },
+    "as_of": "2026-12-13T07:40:25.519Z",
+    "frames": 60,
+    "pixels": 55296000,
+    "share_over_one": 0,
+    "max_difference": 0,
+    "psnr_db": null
+  },
+  {
+    "reading": "frames.container_against_mac",
+    "film": "physics-with-sound",
+    "value": 0.000003978587962962963,
+    "unit": "share of pixels more than one 8-bit code value apart",
+    "source": {
+      "container": {
+        "platform": "linux/arm64",
+        "adapter": {
+          "name": "llvmpipe (LLVM 19.1.7, 128 bits)",
+          "driver": "llvmpipe",
+          "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+          "backend": "Vulkan",
+          "software": true
+        }
+      },
+      "mac": {
+        "adapter": {
+          "name": "Apple M5 Max",
+          "driver": "",
+          "driver_info": "",
+          "backend": "Metal",
+          "software": false
+        }
+      }
+    },
+    "as_of": "2026-12-13T07:40:37.240Z",
+    "frames": 60,
+    "pixels": 55296000,
+    "share_over_one": 0.000003978587962962963,
+    "max_difference": 69,
+    "psnr_db": 81.8937602659563
   },
   {
     "reading": "frames.container_against_mac",
@@ -58,7 +190,7 @@
         }
       }
     },
-    "as_of": "2026-12-01T01:14:44.451Z",
+    "as_of": "2026-12-13T07:40:44.963Z",
     "frames": 60,
     "pixels": 55296000,
     "share_over_one": 0,

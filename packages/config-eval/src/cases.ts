@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareReplay, planHash, type ReplayPlan, type ReplayRun } from '@deepbuild/record';
-import type { RecordedCall } from './index.js';
+import type { RecordedCall } from './replay-types.js';
 import { caseAgent, type Answer, type CaseAgent } from './launcher.js';
 import { answerFrom, type ListedTool } from './recording.js';
 

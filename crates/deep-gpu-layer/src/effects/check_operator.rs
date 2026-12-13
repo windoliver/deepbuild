@@ -170,6 +170,10 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
         if let Ok(c) = &alone {
             extra.insert("class".into(), json!(c.class.name()));
             extra.insert("estimate_ns".into(), json!(c.estimate));
+            extra.insert("fetches".into(), json!(c.fetches));
+        }
+        if let Ok(o) = graph::read(&op) {
+            extra.insert("limits".into(), check::limits(o.kind, check_options.wide_fetches));
         }
         extra.insert(
             "timing".into(),
@@ -194,7 +198,11 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
                     }
                     Err(e) => return e,
                 }
-                match run_once(&device, &c, &mut reached) {
+                let ran = run_once(&device, &c, &mut reached);
+                if let Some(t) = extra.get_mut("timing").filter(|_| reached.pipeline) {
+                    t["compile_ms"] = json!(compile_ms + reached.pipeline_ms);
+                }
+                match ran {
                     Ok(()) => {
                         // Drawn once by the step harness at `size`, on this GPU and through the
                         // f64 interpreter (#431).

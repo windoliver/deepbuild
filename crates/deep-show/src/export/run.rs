@@ -162,6 +162,9 @@ impl Hub<'_> {
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {
             return Err(tools::undecodable(&job.codec));
         }
+        if let Some(t) = &tool {
+            tools::ready(job, t)?;
+        }
         if self.gpu3().is_none() {
             if let Some(blocked) = bundled_adapter_removed() {
                 return Err(blocked);
@@ -296,6 +299,9 @@ impl Hub<'_> {
                 k..k + 1
             }
         };
+        if target == "sheet" {
+            return self.export_sheet(job, &doc, ((p, q), frame), frames);
+        }
         // Written under a temporary name beside `out`, renamed only when whole.
         let out = PathBuf::from(&job.out);
         let temp = temp_of(&out);

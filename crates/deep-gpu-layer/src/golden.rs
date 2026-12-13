@@ -463,9 +463,16 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
     let (e, source) = if app.planted == Some(Planted::GoldensOwnFlip) {
         (flip(&a, &b), OWN_FLIP)
     } else {
-        let rgb = |img: &image::RgbaImage| img.pixels().flat_map(|p| [p.0[0], p.0[1], p.0[2]]).collect::<Vec<u8>>();
+        let rgb = |img: &image::RgbaImage| {
+            img.pixels()
+                .flat_map(|p| [p.0[0], p.0[1], p.0[2]])
+                .collect::<Vec<u8>>()
+        };
         let values = deep_oracle::flip::flip(&rgb(&a), &rgb(&b), a.width(), a.height());
-        (values.iter().map(|v| f64::from(*v)).collect(), deep_oracle::flip::SOURCE)
+        (
+            values.iter().map(|v| f64::from(*v)).collect(),
+            deep_oracle::flip::SOURCE,
+        )
     };
     let map = Path::new(out).join(format!("{}.flip.f32", hex(fixture.as_bytes())));
     let little_endian: Vec<u8> = e.iter().flat_map(|v| (*v as f32).to_le_bytes()).collect();

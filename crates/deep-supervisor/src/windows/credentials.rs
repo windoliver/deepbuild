@@ -26,7 +26,12 @@ struct Credential {
 
 #[link(name = "advapi32")]
 extern "system" {
-    fn CredReadW(target: *const u16, kind: u32, flags: u32, credential: *mut *mut Credential) -> i32;
+    fn CredReadW(
+        target: *const u16,
+        kind: u32,
+        flags: u32,
+        credential: *mut *mut Credential,
+    ) -> i32;
     fn CredWriteW(credential: *const Credential, flags: u32) -> i32;
     fn CredDeleteW(target: *const u16, kind: u32, flags: u32) -> i32;
     fn CredFree(buffer: *mut c_void);
