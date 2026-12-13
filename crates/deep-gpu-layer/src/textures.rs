@@ -146,6 +146,7 @@ pub fn prepare(
         texels.insert(map, t.clone());
     }
     app.made.ready.evict();
+    layers_match(scene, &texels)?;
     if decoded > DECODED_CAP {
         let mut r = refused(
             "over_budget",
@@ -160,6 +161,45 @@ pub fn prepare(
         return Err(r);
     }
     Ok((texels, json!({"decoded_bytes": decoded, "maps": receipt})))
+}
+
+fn layers_match(scene: &Scene, texels: &BTreeMap<String, Arc<Texels>>) -> Result<(), Value> {
+    let ops = scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .filter_map(|s| s.op.as_ref());
+    for op in ops {
+        for (name, i) in op.item["params"]["inputs"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            let layers = i["from"]["texture"]["layers"]
+                .as_array()
+                .into_iter()
+                .flatten();
+            let shown: Vec<Option<&Arc<Texels>>> = layers
+                .map(|sha| texels.get(&sha.as_str().unwrap_or_default().to_ascii_lowercase()))
+                .collect();
+            let Some(Some(first)) = shown.first() else {
+                continue;
+            };
+            let differs = |t: &Option<&Arc<Texels>>| {
+                t.is_some_and(|t| t.size != first.size || t.format != first.format)
+            };
+            if let Some(k) = shown.iter().position(differs) {
+                return Err(refused(
+                    "operator_type",
+                    format!(
+                        "items/{}/params/inputs/{name}/from/texture/layers/{k}",
+                        op.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// #2215: the frame's receipt, with a `warnings` entry for each part that is see-through and

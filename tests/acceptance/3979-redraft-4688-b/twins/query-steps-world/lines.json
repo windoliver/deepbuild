@@ -1,0 +1,21 @@
+{
+  "crates/deep-play/src/cast.rs": [
+    {
+      "find": [
+        "        let Some(askers) = &self.live else {",
+        "            return self.caster.read().expect(\"the caster\").frozen(request);",
+        "        };"
+      ],
+      "wrong": [
+        "        let Some(askers) = &self.live else {",
+        "            let t = self.t.lock().expect(\"the time held\").unwrap_or(0);",
+        "            let mut c = self.caster.write().expect(\"the caster\");",
+        "            c.ahead += 1;",
+        "            c.freeze(t);",
+        "            *self.hashes.lock().expect(\"the hashes\") = c.hashes();",
+        "            return c.frozen(request);",
+        "        };"
+      ]
+    }
+  ]
+}

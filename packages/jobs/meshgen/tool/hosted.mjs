@@ -228,7 +228,8 @@ function onGrid(params, outputs, plant, palettes) {
   const pixels = made.reduce((n, s) => n + s.pixels, 0);
   const disagree = made.reduce((n, s) => n + (s.reduce ?? s.snap).disagree * s.pixels, 0) / pixels;
   if (flat) return { reduce: { per_cell: made[0].reduce.per_cell, disagree, lone: [0, 1].map((p) => made.reduce((n, s) => n + s.reduce.lone[p], 0)) } };
-  return { snap: { block: made[0].snap.block, support: Math.min(...made.map((s) => s.snap.support)), disagree }, ...(made.length > 1 && { hold: grid.flips }) };
+  const least = made.reduce((low, s) => (s.snap.support < low.snap.support ? s : low));
+  return { snap: { block: made[0].snap.block, support: least.snap.support, chance: least.snap.chance, disagree }, ...(made.length > 1 && { hold: grid.flips }) };
 }
 
 function madeBy(kind, params, tasks, signed, plant, key, pixelled, edit, clip, hold) {

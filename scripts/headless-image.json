@@ -19,5 +19,39 @@
       "arm64": "fef00bb4d36e1c50104a9775a10359beee98f162b4104dd12472c75065c6a143",
       "x64": "cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008"
     }
+  },
+  "ffmpeg": {
+    "version": "8.1.4",
+    "sha256": "8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac",
+    "common": [
+      "--disable-everything",
+      "--disable-autodetect",
+      "--disable-network",
+      "--disable-doc",
+      "--disable-debug",
+      "--disable-ffplay",
+      "--disable-ffprobe",
+      "--disable-avdevice",
+      "--disable-x86asm",
+      "--enable-protocol=pipe"
+    ],
+    "tools": {
+      "ffmpeg-aac": [
+        "--enable-demuxer=pcm_f32le",
+        "--enable-decoder=pcm_f32le",
+        "--enable-encoder=aac",
+        "--enable-muxer=adts",
+        "--enable-filter=aresample"
+      ],
+      "ffmpeg-decode": [
+        "--enable-demuxer=h264",
+        "--enable-parser=h264",
+        "--enable-decoder=h264",
+        "--enable-encoder=wrapped_avframe",
+        "--enable-muxer=yuv4mpegpipe",
+        "--enable-filter=scale"
+      ]
+    },
+    "license": "COPYING.LGPLv2.1"
   }
 }
