@@ -45,6 +45,8 @@ pub struct Draw {
     store: Arc<deep_images::Store>,
     #[cfg(feature = "full")]
     labels: Labels,
+    #[cfg(feature = "full")]
+    pictures: Maps,
 }
 
 impl Draw {
@@ -54,6 +56,8 @@ impl Draw {
             store,
             #[cfg(feature = "full")]
             labels: Labels::new(),
+            #[cfg(feature = "full")]
+            pictures: Maps::new(),
         }
     }
 
@@ -120,6 +124,52 @@ impl Draw {
         .ok()
     }
 
+    #[cfg(feature = "full")]
+    fn paint_pictures(&mut self, p: &Played, scene: &mut Scene) -> Option<()> {
+        self.pictures
+            .retain(|key, _| scene.pictures.iter().any(|pic| &pic.key == key));
+        for pic in &scene.pictures {
+            let slot = self.pictures.entry(pic.key.clone());
+            let texels = match slot {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let mut form = (*pic.document).clone();
+                    for item in form["items"].as_object_mut()?.values_mut() {
+                        let kind = item["kind"].as_str()?;
+                        if let (Some(core), Some(draw)) =
+                            (p.sealed.draws_as(kind), p.sealed.draw_of(kind))
+                        {
+                            item["params"] = draw(&item["params"]);
+                            item["kind"] = serde_json::json!(core);
+                        }
+                    }
+                    let drawing = self
+                        .renderer
+                        .prepare_typed(
+                            form.as_object()?,
+                            0,
+                            (&p.look.light, &p.look.light_type),
+                            None,
+                            &deep_canvas_marks::scene::Record::default(),
+                            &self.store,
+                        )
+                        .ok()?;
+                    let px = pic.size.map(|n| n.min(u32::from(u16::MAX)) as u16);
+                    let mut rgba = self.renderer.raster(&drawing, px, None);
+                    deep_canvas_scene3d::inset::bleed(&mut rgba, pic.size);
+                    entry.insert(Arc::new(Texels {
+                        format: deep_scene3d_render::inset::FORMAT.into(),
+                        size: pic.size,
+                        mips: 1,
+                        data: Arc::new(rgba),
+                    }))
+                }
+            };
+            scene.texels.insert(pic.key.clone(), texels.clone());
+        }
+        Some(())
+    }
+
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
@@ -132,12 +182,15 @@ impl Draw {
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
         let shown = p.shown();
-        let posed = viewed.map(|pose| {
-            let mut doc = shown.clone().into_owned();
-            deep_canvas_scene3d::follow::posed(&mut doc, pose);
-            doc
-        });
+        let posed = viewed
+            .map(|pose| {
+                let mut doc = shown.clone().into_owned();
+                deep_canvas_scene3d::follow::posed(&mut doc, pose);
+                doc
+            })
+            .or_else(|| deep_canvas_motion::shots::posed(&shown, p.t()));
         let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(&shown), px)?;
+        self.paint_pictures(p, &mut scene)?;
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
             if let Some(t) = maps.get(&map).or_else(|| maps.get(&of.sha)) {
