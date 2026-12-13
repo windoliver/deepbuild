@@ -1,0 +1,28 @@
+{
+  "adapter": {
+    "name": "Apple M5 Max",
+    "driver": "",
+    "driver_info": "",
+    "backend": "Metal",
+    "software": false
+  },
+  "encoder": {
+    "name": "videotoolbox",
+    "version": "1.0.0",
+    "hardware": true,
+    "quality_floor": 0.65,
+    "library": {
+      "name": "VideoToolbox H.264",
+      "version": "27.2"
+    },
+    "process": {
+      "pid": 37417,
+      "role": "encode_tool"
+    }
+  },
+  "files": {
+    "mac-frame-0.png": "57ba0f6e36771e6c417387059f2c4038a7cfbb961773ca14116654f72c1cb788",
+    "mac-frame-12.png": "4ab3eaf3b681c87889843101c05ed7dddf81b6d0a13be228a037e1657fe934ba",
+    "mac-frame-24.png": "d871c9ae09911ae6973bb6a87e3a810d9139b9c6eee25df6e525be1159faabab"
+  }
+}

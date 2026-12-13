@@ -1,0 +1,126 @@
+i5256r: the render lib's test binary at 4136bc86d0 (88 tests, the PR's GPU test inside), run straight under gdb -batch on 4 cores (taskset 4-7, default threads), Linux, NVIDIA GB10, driver 580.178.04 over Vulkan. Run 17 of 17 took SIGSEGV. Below: info threads, then the full backtraces of the crashing thread (3) and the two contact-shadow test threads (81, 89), trimmed at libtest's frames.
+
+Thread 3 "air::tests::the" received signal SIGSEGV, Segmentation fault.
+[Switching to Thread 0xfffff785e520 (LWP 1403043)]
+0x0000fffff73346e8 in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+  Id   Target Id                                             Frame 
+  1    Thread 0xfffff7fef020 (LWP 1403039) "lib-88"          syscall () at ../sysdeps/unix/sysv/linux/aarch64/syscall.S:38
+* 3    Thread 0xfffff785e520 (LWP 1403043) "air::tests::the" 0x0000fffff73346e8 in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+  81   Thread 0xfffff75dc520 (LWP 1403122) "tests::a_contac" 0x0000ffffba059290 in ?? () from /lib/aarch64-linux-gnu/libnvidia-rtcore.so.580.178.04
+  89   Thread 0xfffff730e520 (LWP 1403130) "tests::a_contac" futex_wait (private=0, expected=2, futex_word=0xfffff73c0290) at ../sysdeps/nptl/futex-internal.h:146
+  107  Thread 0xffffd587e520 (LWP 1403148) "air::tests::the" 0x0000fffff7af1d4c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffffd587db60, op=393, expected=0, futex_word=0xffffe80ceff8) at ./nptl/futex-internal.c:57
+  108  Thread 0xffffcddbe520 (LWP 1403149) "[vkcf] Analysis" 0x0000fffff7af1d4c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xffffe8523ff8) at ./nptl/futex-internal.c:57
+  109  Thread 0xffffcd5ae520 (LWP 1403150) "[vkrt] Analysis" 0x0000fffff7af1d4c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffffcd5adbd0, op=393, expected=0, futex_word=0xffffe852f928) at ./nptl/futex-internal.c:57
+  110  Thread 0xffffccd9e520 (LWP 1403151) "[vkps] Update"   0x0000fffff7af1d4c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffffccd9dbc0, op=393, expected=0, futex_word=0xffffe852fce8) at ./nptl/futex-internal.c:57
+  121  Thread 0xfffff7a6e520 (LWP 1403163) "tests::a_frame_" 0x0000aaaaaada87d8 in deep_scene3d_render::albedo::dfg_table () at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/f64.rs:2122
+  122  Thread 0xffffb9cde520 (LWP 1403165) "air::tests::the" 0x0000fffff7af1d4c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffffb9cddb90, op=393, expected=0, futex_word=0xffffe8502c58) at ./nptl/futex-internal.c:57
+
+Thread 3 (Thread 0xfffff785e520 (LWP 1403043) "air::tests::the"):
+#0  0x0000fffff73346e8 in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#1  0x0000fffff732c9e0 [PAC] in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#2  0x0000fffff7322dcc [PAC] in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#3  0x0000aaaaab1a61ec [PAC] in ash::extensions_generated::ext::debug_utils::Device::set_debug_utils_object_name (name_info=0xfffff785b970, self=<optimized out>) at ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ash-0.38.0+1.3.281/src/extensions/ext/debug_utils.rs:15
+#4  wgpu_hal::vulkan::DeviceShared::set_object_name<ash::vk::definitions::PipelineLayout> (self=0xffffe84ff9b0, object=..., name=...) at vendor/wgpu-hal/src/vulkan/device.rs:68
+#5  0x0000aaaaab190524 in wgpu_hal::vulkan::device::{impl#3}::create_pipeline_layout (self=0xffffe8500700, desc=0xfffff785bb30) at vendor/wgpu-hal/src/vulkan/device.rs:1608
+#6  0x0000aaaaab0c2ef8 in wgpu_hal::dynamic::device::{impl#0}::create_pipeline_layout<wgpu_hal::vulkan::Device> (self=0xffffc897be10, desc=0xfffff785bd20) at ~/deepbuild/.claude/worktrees/issue-5256-contact-shadow-184e51/vendor/wgpu-hal/src/dynamic/device.rs:317
+#7  0x0000aaaaab1660a0 in wgpu_core::device::resource::Device::create_pipeline_layout_impl (self=<optimized out>, desc=<optimized out>, ignore_exclusive_pipeline_check=<optimized out>) at src/device/resource.rs:3940
+#8  0x0000aaaaab163294 in wgpu_core::device::resource::Device::create_pipeline_layout (self=0xffffc897be10, desc=0xffffc85ddb60) at src/device/resource.rs:3824
+#9  0x0000aaaaab02b044 in wgpu_core::global::Global::device_create_pipeline_layout (self=<optimized out>, device_id=..., desc=0xfffff785c1d8, id_in=...) at src/device/global.rs:730
+#10 0x0000aaaaaafbf17c in wgpu::backend::wgpu_core::{impl#12}::create_pipeline_layout (self=0xffffe878dab0, desc=<optimized out>) at src/backend/wgpu_core.rs:1321
+#11 0x0000aaaaaaf7d95c in deep_gpu::counted::{impl#5}::create_pipeline_layout::{closure#2} () at crates/deep-gpu/src/counted.rs:365
+#12 deep_gpu::counted::{impl#5}::kept::{closure#0}<wgpu::api::pipeline_layout::PipelineLayout, deep_gpu::counted::{impl#5}::create_pipeline_layout::{closure_env#2}> () at crates/deep-gpu/src/counted.rs:282
+#13 0x0000aaaaaaf7b09c in deep_gpu::counted::Wgpu::kept<wgpu::api::pipeline_layout::PipelineLayout, deep_gpu::counted::{impl#5}::create_pipeline_layout::{closure_env#2}> (self=0xffffe8072b68, slot=<optimized out>, key=..., made=..., compiles=..., make=...) at crates/deep-gpu/src/counted.rs:312
+#14 0x0000aaaaaaf8decc in deep_gpu::counted::Wgpu::create_pipeline_layout (self=0xffffe8072b68, desc=0xfffff785c498) at crates/deep-gpu/src/counted.rs:360
+#15 0x0000aaaaaac02ee0 in deep_scene3d_render::air::kit::{closure#1} (n=<optimized out>) at crates/deep-scene3d-render/src/air.rs:124
+#16 core::ops::try_trait::{impl#0}::wrap_mut_1::{closure#0}<wgpu::api::pipeline_layout::PipelineLayout, usize, deep_scene3d_render::air::kit::{closure_env#1}> (a=<optimized out>) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ops/try_trait.rs:415
+#17 core::array::drain::{impl#2}::call_mut<usize, core::ops::try_trait::NeverShortCircuit<wgpu::api::pipeline_layout::PipelineLayout>, core::ops::try_trait::{impl#0}::wrap_mut_1::{closure_env#0}<wgpu::api::pipeline_layout::PipelineLayout, usize, deep_scene3d_render::air::kit::{closure_env#1}>> (self=<optimized out>) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/array/drain.rs:97
+#18 0x0000aaaaaacd9630 in core::array::try_from_fn_erased<core::ops::try_trait::NeverShortCircuit<wgpu::api::pipeline_layout::PipelineLayout>, &mut core::array::drain::Drain<usize, core::ops::try_trait::{impl#0}::wrap_mut_1::{closure_env#0}<wgpu::api::pipeline_layout::PipelineLayout, usize, deep_scene3d_render::air::kit::{closure_env#1}>>> (buffer=..., generator=0xfffff785c540) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/array/mod.rs:913
+#19 core::array::try_from_fn<core::ops::try_trait::NeverShortCircuit<wgpu::api::pipeline_layout::PipelineLayout>, 3, &mut core::array::drain::Drain<usize, core::ops::try_trait::{impl#0}::wrap_mut_1::{closure_env#0}<wgpu::api::pipeline_layout::PipelineLayout, usize, deep_scene3d_render::air::kit::{closure_env#1}>>> (cb=0xfffff785c540) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/array/mod.rs:155
+#20 core::array::{impl#24}::try_map<usize, 3, core::ops::try_trait::NeverShortCircuit<wgpu::api::pipeline_layout::PipelineLayout>, core::ops::try_trait::{impl#0}::wrap_mut_1::{closure_env#0}<wgpu::api::pipeline_layout::PipelineLayout, usize, deep_scene3d_render::air::kit::{closure_env#1}>> (self=..., f=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/array/mod.rs:644
+#21 core::array::{impl#24}::map<usize, 3, deep_scene3d_render::air::kit::{closure_env#1}, wgpu::api::pipeline_layout::PipelineLayout> (self=..., f=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/array/mod.rs:598
+#22 0x0000aaaaaad51354 in deep_scene3d_render::air::kit (d=0xffffe8072b68) at crates/deep-scene3d-render/src/air.rs:120
+#23 0x0000aaaaaad4a1a0 in deep_scene3d_render::air::tests::gpu_sky_view (a=0xfffff785cc30, s=0xfffff785cd08, device=<error reading variable: Cannot access memory at address 0x0>) at crates/deep-scene3d-render/src/air.rs:539
+#24 deep_scene3d_render::air::tests::the_gpu_sky_view_matches_the_cpu_tables_at_noon_and_at_sunset () at crates/deep-scene3d-render/src/air.rs:582
+#25 0x0000aaaaaac7690c in deep_scene3d_render::air::tests::the_gpu_sky_view_matches_the_cpu_tables_at_noon_and_at_sunset::{closure#0} () at crates/deep-scene3d-render/src/air.rs:568
+#26 core::ops::function::FnOnce::call_once<deep_scene3d_render::air::tests::the_gpu_sky_view_matches_the_cpu_tables_at_noon_and_at_sunset::{closure_env#0}, ()> () at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ops/function.rs:250
+#27 0x0000aaaaaae7f964 in core::ops::function::FnOnce::call_once<fn() -> core::result::Result<(), alloc::string::String>, ()> () at library/core/src/ops/function.rs:250
+#28 test::__rust_begin_short_backtrace<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> () at library/test/src/lib.rs:733
+#29 0x0000aaaaaae8a9e0 in test::run_test_in_process::{closure#0} () at library/test/src/lib.rs:756
+
+Thread 81 (Thread 0xfffff75dc520 (LWP 1403122) "tests::a_contac"):
+#0  0x0000ffffba059290 in ?? () from /lib/aarch64-linux-gnu/libnvidia-rtcore.so.580.178.04
+#1  0x0000ffffb9e30d1c in ?? () from /lib/aarch64-linux-gnu/libnvidia-rtcore.so.580.178.04
+#2  0x0000ffffba0475f0 in ?? () from /lib/aarch64-linux-gnu/libnvidia-rtcore.so.580.178.04
+#3  0x0000ffffba04a77c in ?? () from /lib/aarch64-linux-gnu/libnvidia-rtcore.so.580.178.04
+#4  0x0000ffffba04ae54 in ?? () from /lib/aarch64-linux-gnu/libnvidia-rtcore.so.580.178.04
+#5  0x0000ffffd440178c in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#6  0x0000ffffd44017ec in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#7  0x0000ffffd4403a90 in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#8  0x0000ffffd4403bdc in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#9  0x0000ffffd44a5040 in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#10 0x0000ffffd44a52e4 in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#11 0x0000ffffd44a6714 in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#12 0x0000ffffd44a7a48 in ?? () from /lib/aarch64-linux-gnu/libnvidia-glcore.so.580.178.04
+#13 0x0000fffff733b050 in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#14 0x0000fffff733b99c [PAC] in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#15 0x0000fffff733d2d4 [PAC] in ?? () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#16 0x0000fffff7355950 [PAC] in vkCreateDevice () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#17 0x0000aaaaab189778 [PAC] in ash::instance::Instance::create_device (self=0xffffec00c6d0, physical_device=..., create_info=0xfffff75d76e8, allocation_callbacks=...) at ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ash-0.38.0+1.3.281/src/instance.rs:369
+#18 wgpu_hal::vulkan::Adapter::open_with_callback (self=0xffffec002c60, features=..., limits=0xfffff75da328, memory_hints=0xfffff75da2e8, callback=...) at vendor/wgpu-hal/src/vulkan/adapter.rs:3040
+#19 0x0000aaaaab0ce53c in wgpu_hal::dynamic::adapter::{impl#1}::open<wgpu_hal::vulkan::Adapter> (self=0xffffec74f86b, features=..., limits=0xffffec7654e8, memory_hints=0xffffbf9219c0) at ~/deepbuild/.claude/worktrees/issue-5256-contact-shadow-184e51/vendor/wgpu-hal/src/dynamic/adapter.rs:58
+#20 0x0000aaaaab1164a4 in wgpu_core::instance::Adapter::create_device_and_queue (self=0xfffff75da540, desc=<optimized out>, instance_flags=...) at src/instance.rs:945
+#21 0x0000aaaaab02efb8 in wgpu_core::global::Global::adapter_request_device (self=0xffffec007de0, adapter_id=..., desc=0xfffff75da680, device_id_in=..., queue_id_in=...) at src/instance.rs:1272
+#22 0x0000aaaaaafbac14 in wgpu::backend::wgpu_core::{impl#10}::request_device (self=<optimized out>, desc=<optimized out>) at src/backend/wgpu_core.rs:937
+#23 0x0000aaaaaaff6248 in wgpu::api::adapter::Adapter::request_device (self=<optimized out>, desc=0xfffffff1) at src/api/adapter.rs:62
+#24 0x0000aaaaaaf78de0 in deep_gpu::device::Device::open (backend=deep_gpu::device::Backend::Gpu, choice=...) at crates/deep-gpu/src/device.rs:308
+#25 0x0000aaaaaaf781e8 in deep_gpu::device::Gpu::start (backend=<optimized out>, startup=<optimized out>) at crates/deep-gpu/src/device.rs:163
+#26 0x0000aaaaaaf77fcc in deep_gpu::device::Gpu::open (backend=deep_gpu::device::Backend::Noop) at crates/deep-gpu/src/device.rs:153
+#27 0x0000aaaaaad3a484 in deep_scene3d_render::tests::a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base () at crates/deep-scene3d-render/src/tests.rs:560
+#28 0x0000aaaaaac767f4 in deep_scene3d_render::tests::a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base::{closure#0} () at crates/deep-scene3d-render/src/tests.rs:558
+#29 core::ops::function::FnOnce::call_once<deep_scene3d_render::tests::a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base::{closure_env#0}, ()> () at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ops/function.rs:250
+#30 0x0000aaaaaae7f964 in core::ops::function::FnOnce::call_once<fn() -> core::result::Result<(), alloc::string::String>, ()> () at library/core/src/ops/function.rs:250
+#31 test::__rust_begin_short_backtrace<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> () at library/test/src/lib.rs:733
+#32 0x0000aaaaaae8a9e0 in test::run_test_in_process::{closure#0} () at library/test/src/lib.rs:756
+
+Thread 89 (Thread 0xfffff730e520 (LWP 1403130) "tests::a_contac"):
+#0  futex_wait (private=0, expected=2, futex_word=0xfffff73c0290) at ../sysdeps/nptl/futex-internal.h:146
+#1  __GI___lll_lock_wait (futex=futex@entry=0xfffff73c0290, private=private@entry=0) at ./nptl/lowlevellock.c:49
+#2  0x0000fffff7af8b24 in lll_mutex_lock_optimized (mutex=0xfffff73c0290) at ./nptl/pthread_mutex_lock.c:48
+#3  ___pthread_mutex_lock (mutex=0xfffff73c0290) at ./nptl/pthread_mutex_lock.c:93
+#4  0x0000fffff73440dc in vkGetInstanceProcAddr () from /lib/aarch64-linux-gnu/libvulkan.so.1
+#5  0x0000aaaaab369fc0 [PAC] in ash::entry::Entry::get_instance_proc_addr (self=0xffffc8004540, instance=..., p_name=0xaaaaac14ddc6) at src/entry.rs:297
+#6  0x0000aaaaab365aac in ash::extensions_generated::khr::cooperative_matrix::{impl#0}::new::{closure#0} (name=...) at src/extensions_generated.rs:16504
+#7  0x0000aaaaab366240 in ash::extensions_generated::khr::cooperative_matrix::InstanceFn::load_erased (_f=...) at src/extensions_generated.rs:16545
+#8  0x0000aaaaab3658ac in ash::extensions_generated::khr::cooperative_matrix::InstanceFn::load<ash::extensions_generated::khr::cooperative_matrix::{impl#0}::new::{closure_env#0}> (f=...) at src/extensions_generated.rs:16527
+#9  0x0000aaaaab365d40 in ash::extensions_generated::khr::cooperative_matrix::Instance::new (entry=0xffffc8004540, instance=0xffffc8004470) at src/extensions_generated.rs:16503
+#10 0x0000aaaaab1833d8 in wgpu_hal::vulkan::InstanceShared::inspect (self=0xffffc8004440, phd=...) at vendor/wgpu-hal/src/vulkan/adapter.rs:1985
+#11 wgpu_hal::vulkan::Instance::expose_adapter (self=<optimized out>, phd=...) at vendor/wgpu-hal/src/vulkan/adapter.rs:2225
+#12 0x0000aaaaab1af640 in wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure#0} (device=...) at vendor/wgpu-hal/src/vulkan/instance.rs:956
+#13 core::ops::function::impls::{impl#4}::call_once<(ash::vk::definitions::PhysicalDevice), wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}> (self=0xfffff72f9f28, args=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ops/function.rs:310
+#14 core::option::Option<ash::vk::definitions::PhysicalDevice>::map<ash::vk::definitions::PhysicalDevice, core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, &mut wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}> (self=..., f=0xfffff72f9f28) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1163
+#15 core::iter::adapters::map::{impl#2}::next<core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}> (self=<optimized out>) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/map.rs:107
+#16 core::iter::adapters::fuse::{impl#11}::next<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>> (self=<optimized out>) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/fuse.rs:403
+#17 core::iter::adapters::fuse::{impl#3}::next<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>> (self=<optimized out>) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/fuse.rs:51
+#18 core::iter::adapters::flatten::{impl#46}::next<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>, core::option::IntoIter<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>> (self=0xfffff72f7d88) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/flatten.rs:855
+#19 core::iter::adapters::flatten::{impl#3}::next<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}> (self=0xfffff72f7d88) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/flatten.rs:64
+#20 alloc::vec::spec_from_iter_nested::{impl#0}::from_iter<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>, core::iter::adapters::flatten::FlatMap<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>> (iterator=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/alloc/src/vec/spec_from_iter_nested.rs:24
+#21 alloc::vec::spec_from_iter::{impl#0}::from_iter<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>, core::iter::adapters::flatten::FlatMap<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>> (iterator=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/alloc/src/vec/spec_from_iter.rs:33
+#22 0x0000aaaaab19569c in alloc::vec::{impl#17}::from_iter<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>, core::iter::adapters::flatten::FlatMap<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>> (iter=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/alloc/src/vec/mod.rs:3996
+#23 core::iter::traits::iterator::Iterator::collect<core::iter::adapters::flatten::FlatMap<alloc::vec::into_iter::IntoIter<ash::vk::definitions::PhysicalDevice, alloc::alloc::Global>, core::option::Option<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>>, wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters::{closure_env#0}>, alloc::vec::Vec<wgpu_hal::ExposedAdapter<wgpu_hal::vulkan::Api>, alloc::alloc::Global>> (self=...) at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/traits/iterator.rs:2086
+#24 wgpu_hal::vulkan::instance::{impl#4}::enumerate_adapters (self=<optimized out>, _surface_hint=...) at vendor/wgpu-hal/src/vulkan/instance.rs:957
+#25 0x0000aaaaab0cb728 in wgpu_hal::dynamic::instance::{impl#2}::enumerate_adapters<wgpu_hal::vulkan::Instance> (self=<optimized out>, surface_hint=...) at ~/deepbuild/.claude/worktrees/issue-5256-contact-shadow-184e51/vendor/wgpu-hal/src/dynamic/instance.rs:61
+#26 0x0000aaaaab113ba4 in wgpu_core::instance::Instance::enumerate_adapters (self=0xffffc8069340, backends=..., apply_limit_buckets=<optimized out>) at src/instance.rs:445
+#27 0x0000aaaaab02ec0c in wgpu_core::global::Global::enumerate_adapters (self=0xffffc8069340, backends=..., apply_limit_buckets=false) at src/instance.rs:1149
+#28 0x0000aaaaaafba9c8 in wgpu::backend::wgpu_core::ContextWgpuCore::enumerate_adapters (self=<optimized out>, backends=...) at src/backend/wgpu_core.rs:84
+#29 wgpu::backend::wgpu_core::{impl#9}::enumerate_adapters (self=0xffffc85df4f0, backends=...) at src/backend/wgpu_core.rs:918
+#30 0x0000aaaaaafd4348 in wgpu::api::instance::Instance::enumerate_adapters (self=<optimized out>, backends=...) at src/api/instance.rs:146
+#31 0x0000aaaaaaf66598 in deep_gpu::seam::pick (startup=0xfffff72faad0) at crates/deep-gpu/src/seam.rs:372
+#32 0x0000aaaaaaf78148 in deep_gpu::device::Gpu::start (backend=<optimized out>, startup=0x80) at crates/deep-gpu/src/device.rs:160
+#33 0x0000aaaaaaf77fcc in deep_gpu::device::Gpu::open (backend=deep_gpu::device::Backend::Gpu) at crates/deep-gpu/src/device.rs:153
+#34 0x0000aaaaaad25fe0 in deep_scene3d_render::tests::a_contact_shadows_frame_after_ao_turns_off_or_on_draws_as_a_fresh_renderers () at crates/deep-scene3d-render/src/tests.rs:422
+#35 0x0000aaaaaac7677c in deep_scene3d_render::tests::a_contact_shadows_frame_after_ao_turns_off_or_on_draws_as_a_fresh_renderers::{closure#0} () at crates/deep-scene3d-render/src/tests.rs:421
+#36 core::ops::function::FnOnce::call_once<deep_scene3d_render::tests::a_contact_shadows_frame_after_ao_turns_off_or_on_draws_as_a_fresh_renderers::{closure_env#0}, ()> () at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ops/function.rs:250
+#37 0x0000aaaaaae7f964 in core::ops::function::FnOnce::call_once<fn() -> core::result::Result<(), alloc::string::String>, ()> () at library/core/src/ops/function.rs:250
+#38 test::__rust_begin_short_backtrace<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> () at library/test/src/lib.rs:733
+#39 0x0000aaaaaae8a9e0 in test::run_test_in_process::{closure#0} () at library/test/src/lib.rs:756
+

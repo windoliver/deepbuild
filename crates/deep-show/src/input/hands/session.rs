@@ -163,7 +163,7 @@ pub(crate) fn load(
             }
             let mut small = super::vision::small(picture, PICTURE);
             if !mirrored {
-                for row in small.chunks_exact_mut(PICTURE[0] * 4) {
+                for row in small.as_chunks_mut::<{ PICTURE[0] * 4 }>().0 {
                     let px = row.as_chunks_mut::<4>().0;
                     px.reverse();
                 }
