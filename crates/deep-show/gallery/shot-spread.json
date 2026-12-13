@@ -19,7 +19,8 @@
   "requires": {
     "modules": {
       "input": "^1",
-      "logic": "^1"
+      "logic": "^1",
+      "marks2d": "^1"
     }
   },
   "controls": {
@@ -74,6 +75,190 @@
           }
         }
       }
+    },
+    "stage": {
+      "id": "stage",
+      "kind": "rect@1",
+      "name": "Stage",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          180
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.3
+      }
+    },
+    "gun1": {
+      "id": "gun1",
+      "kind": "rect@1",
+      "name": "Seat 1's gun",
+      "order": "a02",
+      "params": {
+        "box": [
+          24,
+          54,
+          16,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "gun2": {
+      "id": "gun2",
+      "kind": "rect@1",
+      "name": "Seat 2's gun",
+      "order": "a03",
+      "params": {
+        "box": [
+          24,
+          114,
+          16,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "aim1": {
+      "id": "aim1",
+      "kind": "rect@1",
+      "name": "Seat 1's aim",
+      "order": "a04",
+      "params": {
+        "box": [
+          40,
+          59.5,
+          244,
+          1
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "aim2": {
+      "id": "aim2",
+      "kind": "rect@1",
+      "name": "Seat 2's aim",
+      "order": "a05",
+      "params": {
+        "box": [
+          40,
+          119.5,
+          244,
+          1
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "shot1": {
+      "id": "shot1",
+      "kind": "rect@1",
+      "name": "Seat 1's latest shot",
+      "order": "a06",
+      "params": {
+        "box": [
+          -4,
+          -4,
+          8,
+          8
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          284,
+          60,
+          0
+        ]
+      },
+      "adjust": {
+        "opacity": 0
+      }
+    },
+    "shot2": {
+      "id": "shot2",
+      "kind": "rect@1",
+      "name": "Seat 2's latest shot",
+      "order": "a07",
+      "params": {
+        "box": [
+          -4,
+          -4,
+          8,
+          8
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          284,
+          120,
+          0
+        ]
+      },
+      "adjust": {
+        "opacity": 0
+      }
+    },
+    "caption": {
+      "id": "caption",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          12,
+          160,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 296,
+          "h": 14
+        },
+        "text": "Each seat's latest shot, off its aim by its spread."
+      }
     }
   },
   "assets": {
@@ -84,6 +269,36 @@
         "terms": "Public domain dedication.",
         "shareable": true,
         "credit": "The logic guide's arena examples."
+      }
+    }
+  },
+  "drivers": {
+    "shot1_y": {
+      "target": "items/shot1/at/pos/1",
+      "expr": "60 + 0.4 * s",
+      "vars": {
+        "s": "shots.spread[0]"
+      }
+    },
+    "shot2_y": {
+      "target": "items/shot2/at/pos/1",
+      "expr": "120 + 0.4 * s",
+      "vars": {
+        "s": "shots.spread[1]"
+      }
+    },
+    "shot1_seen": {
+      "target": "items/shot1/adjust/opacity",
+      "expr": "n > 0 ? 1 : 0",
+      "vars": {
+        "n": "shots.shots[0]"
+      }
+    },
+    "shot2_seen": {
+      "target": "items/shot2/adjust/opacity",
+      "expr": "n > 0 ? 1 : 0",
+      "vars": {
+        "n": "shots.shots[1]"
       }
     }
   }

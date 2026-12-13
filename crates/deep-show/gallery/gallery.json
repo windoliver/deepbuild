@@ -60,7 +60,7 @@
     },
     {
       "file": "arena-controller.json",
-      "hash": "e6a1bc68b7d1ba60dea84c558d800d5888efa18e010015b17730778d260a42a5",
+      "hash": "21d64600e6180ad74e2b8171ec53568d2f21f38dd85d37b311d568e0caddc82b",
       "title": "Logic: an arena controller over the level's static shapes",
       "steps": 480,
       "words": [
@@ -83,7 +83,7 @@
     },
     {
       "file": "paint-stamp.json",
-      "hash": "c5601592bc388f7b855db39623fec33911d6100fce0649ae4515e3f463ad30b4",
+      "hash": "1d9a3a5ba4ef9fb4bca4b20614b5492a155103e526632497ba2d25b6936327e4",
       "title": "Logic: a paint stamp that claims its cells in rings",
       "steps": 120,
       "words": [
@@ -102,7 +102,7 @@
     },
     {
       "file": "arena-match.json",
-      "hash": "1f4067f952cabafcd77d4c2c76bf8470a46bccd081b942daa0672a5c9afb7e3d",
+      "hash": "1b166e7fdcc70d900a85729726e757b482732644460a106f7dba9990c53f7963",
       "title": "Net: a two-seat arena match at its rollback window",
       "steps": 1200,
       "words": [
@@ -120,7 +120,7 @@
     },
     {
       "file": "shot-spread.json",
-      "hash": "ac292f936517d6a26ff14b4cd2f81c607f15c5ea5716a0e294bf3eb7dc437dee",
+      "hash": "63eaec2607aab6e224cc7cf59319db424a195a85c58ba6af9648b957d2ffad81",
       "title": "Logic: each shot's spread keyed by its seat and number",
       "steps": 240,
       "words": [

@@ -23,7 +23,8 @@
     "modules": {
       "input": "^1",
       "logic": "^1",
-      "net": "^1"
+      "net": "^1",
+      "marks2d": "^1"
     }
   },
   "controls": {
@@ -101,11 +102,11 @@
       "params": {
         "projection": "orthographic",
         "target": [
-          12.8,
-          12.8,
+          200,
+          120,
           0
         ],
-        "view_width": 26
+        "view_width": 400
       }
     },
     "match": {
@@ -158,6 +159,250 @@
           "fuel": 10000000
         }
       }
+    },
+    "stage": {
+      "id": "stage",
+      "kind": "rect@1",
+      "name": "Stage",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          400,
+          240
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.3
+      }
+    },
+    "board": {
+      "id": "board",
+      "kind": "rect@1",
+      "name": "Grid, 128 by 128",
+      "order": "a02",
+      "params": {
+        "box": [
+          16,
+          16,
+          192,
+          192
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.12
+      }
+    },
+    "mover1": {
+      "id": "mover1",
+      "kind": "rect@1",
+      "name": "Seat 1's mover",
+      "order": "a03",
+      "params": {
+        "box": [
+          -5,
+          -5,
+          10,
+          10
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          64.75,
+          64.75,
+          0
+        ]
+      }
+    },
+    "mover2": {
+      "id": "mover2",
+      "kind": "rect@1",
+      "name": "Seat 2's mover",
+      "order": "a04",
+      "params": {
+        "box": [
+          -5,
+          -5,
+          10,
+          10
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          160.75,
+          160.75,
+          0
+        ]
+      }
+    },
+    "label1": {
+      "id": "label1",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          224,
+          44,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 160,
+          "h": 14
+        },
+        "text": "The first seat's painted cells"
+      }
+    },
+    "track1": {
+      "id": "track1",
+      "kind": "rect@1",
+      "name": "Seat 1's cover scale",
+      "order": "a07",
+      "params": {
+        "box": [
+          224,
+          60,
+          160,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "bar1": {
+      "id": "bar1",
+      "kind": "rect@1",
+      "name": "Seat 1's cover",
+      "order": "a05",
+      "params": {
+        "box": [
+          224,
+          60,
+          0,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "label2": {
+      "id": "label2",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          224,
+          140,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 160,
+          "h": 14
+        },
+        "text": "The second seat's painted cells"
+      }
+    },
+    "track2": {
+      "id": "track2",
+      "kind": "rect@1",
+      "name": "Seat 2's cover scale",
+      "order": "a08",
+      "params": {
+        "box": [
+          224,
+          156,
+          160,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "bar2": {
+      "id": "bar2",
+      "kind": "rect@1",
+      "name": "Seat 2's cover",
+      "order": "a06",
+      "params": {
+        "box": [
+          224,
+          156,
+          0,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "caption": {
+      "id": "caption",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          16,
+          218,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 368,
+          "h": 14
+        },
+        "text": "The first seat moves on a, s and d and fires on w; the second on j, k, l and i."
+      }
     }
   },
   "assets": {
@@ -168,6 +413,36 @@
         "terms": "Public domain dedication.",
         "shareable": true,
         "credit": "The logic guide's arena examples."
+      }
+    }
+  },
+  "drivers": {
+    "mover1_x": {
+      "target": "items/mover1/at/pos/0",
+      "expr": "16.75 + 1.5 * m / 100",
+      "vars": {
+        "m": "arena.movers[0]"
+      }
+    },
+    "mover2_x": {
+      "target": "items/mover2/at/pos/0",
+      "expr": "16.75 + 1.5 * m / 100",
+      "vars": {
+        "m": "arena.movers[1]"
+      }
+    },
+    "bar1_w": {
+      "target": "items/bar1/params/box/2",
+      "expr": "160 * min(c, 600) / 600",
+      "vars": {
+        "c": "arena.cover[0]"
+      }
+    },
+    "bar2_w": {
+      "target": "items/bar2/params/box/2",
+      "expr": "160 * min(c, 600) / 600",
+      "vars": {
+        "c": "arena.cover[1]"
       }
     }
   }
