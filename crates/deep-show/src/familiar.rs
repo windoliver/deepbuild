@@ -19,6 +19,17 @@ pub const PLANTED: &[&str] = &[
     FALLOFF_DRAWN,
     RANGE_AS_METRES,
     RANGE_AS_RADIUS,
+    SPOT_INNER_SHRUNK,
+    SPOT_POWER_RAW_OUTER,
+    SUN_AXIS_REVERSED,
+    SUN_DIAMETER_HALVED,
+    SUN_LUX_AS_LUMENS,
+    SUN_SOFT_ANGLE_DROPPED,
+    OLD_PIN_REWRITTEN,
+    "optics_fov_across_fitted_side",
+    "optics_shift_y_by_height",
+    "optics_shift_sign_reversed",
+    "optics_rolled_shift_drawn",
     CAMERA_TWINS[0],
     CAMERA_TWINS[1],
     CAMERA_TWINS[2],
@@ -33,6 +44,16 @@ const CAMERA_TWINS: [&str; 4] = [
     "camera_planes_auto",
     "camera_offset_dropped",
 ];
+
+const LIGHTS_CM: &str = "deepbuild/lights_cm";
+const SPOT_INNER_SHRUNK: &str = "spot_inner_shrunk";
+const SPOT_POWER_RAW_OUTER: &str = "spot_power_raw_outer";
+const SUN_RECIPE: &str = "lights_cm.directional_light";
+const SUN_AXIS_REVERSED: &str = "sun_axis_reversed";
+const SUN_DIAMETER_HALVED: &str = "sun_diameter_halved";
+const SUN_LUX_AS_LUMENS: &str = "sun_lux_as_lumens";
+const SUN_SOFT_ANGLE_DROPPED: &str = "sun_soft_angle_dropped";
+const OLD_PIN_REWRITTEN: &str = "old_pin_rewritten";
 
 /// #2054: the range word accepted and passed on to nothing, so the light takes the automatic range.
 const RANGE_DROPPED: &str = "range_word_dropped";
@@ -50,8 +71,27 @@ pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
         }
         return;
     }
-    if [RANGE_DROPPED, FALLOFF_DRAWN, RANGE_AS_METRES, RANGE_AS_RADIUS].contains(&planted) {
+    if [
+        RANGE_DROPPED,
+        FALLOFF_DRAWN,
+        RANGE_AS_METRES,
+        RANGE_AS_RADIUS,
+    ]
+    .contains(&planted)
+    {
         return light_twin(planted, manifest);
+    }
+    if planted == SPOT_INNER_SHRUNK || planted == SPOT_POWER_RAW_OUTER {
+        if id == LIGHTS_CM {
+            spot_cone_twin(planted, manifest);
+        }
+        return;
+    }
+    if planted.starts_with("optics_") {
+        return optics_twin(planted, id, manifest);
+    }
+    if id == LIGHTS_CM {
+        return sun_twin(planted, manifest);
     }
     if id != FAMILIAR {
         return;
@@ -154,6 +194,30 @@ fn light_twin(planted: &str, manifest: &mut Value) {
     }
 }
 
+fn optics_twin(planted: &str, id: &str, manifest: &mut Value) {
+    if id != "deepbuild/optics" || manifest["version"] != "1.1.0" {
+        return;
+    }
+    let lets: &[(&str, &str)] = match planted {
+        "optics_fov_across_fitted_side" => &[("wide", "deg(across)")],
+        "optics_shift_y_by_height" => &[("shift_down", "shift_y")],
+        "optics_shift_sign_reversed" => &[
+            ("shift_right", "fits_width ? shift_x : shift_x / aspect"),
+            ("shift_down", "-(fits_width ? shift_y * aspect : shift_y)"),
+        ],
+        _ => &[("rotation_euler", "rotation_euler")],
+    };
+    let Some(map) = manifest
+        .pointer_mut("/recipes/optics.camera@1/let")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for (name, expr) in lets {
+        map.insert((*name).to_string(), Value::String((*expr).to_string()));
+    }
+}
+
 fn camera_twin(planted: &str, manifest: &mut Value) {
     let opened: &[&str] = match planted {
         "camera_fov_across_wider" => &["keep_aspect"],
@@ -193,6 +257,67 @@ fn camera_twin(planted: &str, manifest: &mut Value) {
                     input.remove("max");
                 }
             }
+        }
+    }
+}
+
+fn sun_twin(planted: &str, manifest: &mut Value) {
+    let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let published = !recipes.values().any(|r| r["id"] == SUN_RECIPE);
+    for recipe in recipes.values_mut() {
+        match (planted, recipe["id"].as_str()) {
+            (OLD_PIN_REWRITTEN, Some("lights_cm.point_light")) if published => {
+                recipe["steps"]["light"]["at"]["pos"][0] = json!("Location[1] / 100");
+            }
+            (SUN_SOFT_ANGLE_DROPPED, Some(SUN_RECIPE)) => {
+                recipe["inputs"]["LightSourceSoftAngle"] = json!({"type": "number", "default": 0});
+                if let Some(refuses) = recipe.get_mut("refuses").and_then(Value::as_object_mut) {
+                    refuses.remove("LightSourceSoftAngle");
+                }
+            }
+            (_, Some(SUN_RECIPE)) => {
+                let lets: &[(&str, &str)] = match planted {
+                    SUN_AXIS_REVERSED => &[("f0", "cp * sy"), ("f1", "-sp"), ("f2", "-cp * cy")],
+                    SUN_DIAMETER_HALVED => &[("diameter", "LightSourceAngle / 2")],
+                    SUN_LUX_AS_LUMENS => &[("lx", "Intensity * 4 * pi")],
+                    _ => &[],
+                };
+                for (name, expr) in lets {
+                    recipe["let"][*name] = json!(expr);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn spot_cone_twin(planted: &str, manifest: &mut Value) {
+    let Some(recipes) = manifest.get_mut("recipes").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for recipe in recipes
+        .values_mut()
+        .filter(|r| r.get("let").and_then(|l| l.get("outer")).is_some())
+    {
+        if planted == SPOT_INNER_SHRUNK {
+            recipe["let"]["outer"] = Value::String("OuterConeAngle".into());
+            for step in recipe["steps"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|s| s.values_mut())
+            {
+                if let Some(inner) = step.get_mut("params").and_then(|p| p.get_mut("inner")) {
+                    *inner = Value::String("min(InnerConeAngle, OuterConeAngle)".into());
+                }
+            }
+        } else if let Some(lm) = recipe["let"].get_mut("lm") {
+            let raw = lm
+                .as_str()
+                .unwrap_or("")
+                .replace("rad(outer)", "rad(OuterConeAngle)");
+            *lm = Value::String(raw);
         }
     }
 }
