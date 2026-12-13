@@ -6,6 +6,20 @@
       "reason": "retired by #264: since #264 a material operator's declared cost sums into its class's operator GPU time over the whole frame, and the first draft's operators declare 50 ns a pixel over a 320 × 320 view, 5.12 ms against the showpiece's 4 ms, so its velvet session is refused over_budget before the check this test reads and no program can pass it. tests/acceptance/486-redraft-264a/ and tests/acceptance/486-redraft-264b/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264a and 486-redraft-264b, both passing on #264's work, 2026-12-12)",
       "redraft": "tests/acceptance/486-redraft-264a/missing-lobe.test.ts"
+    },
+    {
+      "id": "tests/acceptance/486/warm-furnace.test.ts › AC6 #486.0887c8cd lobe outputs compile at check and stay within the furnace › AC6 #486.0887c8cd a material whose operator writes lobe outputs compiles its set at check: turning it on at frame 3 creates no pipeline, nor does any frame from the first, on the noop lane",
+      "note": "",
+      "reason": "retired by #264: since #264 a material operator's declared cost sums into its class's operator GPU time over the whole frame, and the first draft's lacquer operator declares 50 ns a pixel over a 320 × 320 view, 5.12 ms against the showpiece's 4 ms, so its session is refused over_budget before any frame plays and no program can pass it. tests/acceptance/486-redraft-264c/ and tests/acceptance/486-redraft-264d/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264c and 486-redraft-264d, both passing on #264's work, 2026-12-12)",
+      "redraft": "tests/acceptance/486-redraft-264c/warm-furnace.test.ts"
+    },
+    {
+      "id": "tests/acceptance/486/warm-furnace.test.ts › AC6 #486.0887c8cd lobe outputs compile at check and stay within the furnace › AC6 #486.0887c8cd in a white furnace, every lobe at full strength from outputs of value 1 stays at or under 1 within 1%, drawn as the same lobes at full strength by their fields",
+      "note": "",
+      "reason": "retired by #264: the first draft admits the furnace on the noop lane before it draws, and its eight operators declare 50 ns a pixel each over a 640 × 320 view, 81.92 ms against the showpiece's 4 ms, so the admission is refused over_budget and no program can pass it. tests/acceptance/486-redraft-264c/ and tests/acceptance/486-redraft-264d/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264c and 486-redraft-264d, both passing on #264's work, 2026-12-12)",
+      "redraft": "tests/acceptance/486-redraft-264c/warm-furnace.test.ts"
     }
   ]
 }
