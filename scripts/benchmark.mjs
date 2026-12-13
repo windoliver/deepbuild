@@ -448,6 +448,20 @@ export function fingerprint() {
   };
 }
 
+function offReference(machine) {
+  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []
+    : [`${hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ')}: none of ${referenceNames}`];
+  off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));
+  if (!machine?.macosBuild) off.push('the macOS build is missing');
+  return off;
+}
+const offReason = (off) => `off the reference Macs (${referenceNames}; mains power, Low Power Mode off, thermal state nominal): ${off.join('; ')}`;
+
+export function judgeMachine(machine = fingerprint()) {
+  const off = offReference(machine);
+  return off.length ? { status: 'INCONCLUSIVE', machine, reason: offReason(off) } : { status: 'PASS', machine };
+}
+
 // Judges one limit on five runs taken after warm-up. On a reference Mac it passes when all five
 // are within the limit and fails when all five are over it by more than the margin, the larger of
 // 5% and the five runs' spread, both as fractions of the limit. Anything else, and every result off
@@ -459,14 +473,11 @@ export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle, oth
   if (!Array.isArray(runs) || runs.length !== 5 || runs.some((run) => !Number.isFinite(run) || run < 0))
     return { status: 'BLOCKED', limit, runs, reason: `a limit is judged on five readings taken after warm-up, got ${JSON.stringify(runs)}` };
   const margin = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit);
-  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []
-    : [`${hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ')}: none of ${referenceNames}`];
-  off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));
-  if (!machine?.macosBuild) off.push('the macOS build is missing');
+  const off = offReference(machine);
   if (!Array.isArray(idle) || idle.length !== runs.length || idle.some((cores) => !Number.isFinite(cores) || cores < 0))
     off.push(`the cores weren't read: each run's idle cores over it are ${JSON.stringify(idle ?? null)}, not ${runs.length} readings`);
   else off.push(...idle.flatMap((cores, k) => (cores < 1000 ? [`run ${k + 1} left ${cores / 1000} cores idle (${cores} thousandths), under one core: loaded`] : [])));
-  if (off.length) return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `a reading, not a budget result: off the reference Macs (${referenceNames}; mains power, Low Power Mode off, thermal state nominal): ${off.join('; ')}` };
+  if (off.length) return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `a reading, not a budget result: ${offReason(off)}` };
   if (others !== undefined) {
     const each = Array.isArray(others) && others.length === runs.length ? others : runs.map(() => ({ unread: 'no reading for the run' }));
     const unread = each.flatMap((run, k) => (Number.isFinite(run?.share) ? [] : [`run ${k + 1}: ${run?.unread ?? 'no reading'}`]));
