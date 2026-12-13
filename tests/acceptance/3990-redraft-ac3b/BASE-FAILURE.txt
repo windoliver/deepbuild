@@ -1,0 +1,157 @@
+The base run of tests/acceptance/3990-redraft-ac3b, at 850a2d2bf1267211780180b489cc7612e5368b2b (no implementation).
+
+Commands, from the worktree's root:
+
+  npm ci
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    scripts/lease cargo build --locked --bin deep-show        (24 min 43 s; the file's own beforeAll then found it built)
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- \
+    npx vitest run --root tests/acceptance/3990-redraft-ac3b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 2 tests, 2 failed, for the expected reasons.
+
+- AC3 #3990.1f2c57b6 fails: at every one of the 11 steps state.ui is missing (state.ui.tabs undefined, so no hit);
+  ui.tabs@1 is skipped, so every pane draws and the press meets the topmost: the live view shows an inactive pane's fill
+  at the steps where the shown pane lies under another, and the scope's press selects and hovers that inactive pane.
+  No line says a revision failed: all 8 revisions are presented with no error issue at the base.
+- AC4 #3990.5c821e5c fails: the planted name ui_tabs_hit_inactive_panes is unknown at the base, so deep-show run answers
+  the whole scenario {"ok":false,"code":"bad_input"}.
+
+Why state.ui is missing, from the same fixture's 8 revisions sent to the base's deep-show run (a probe outside the
+suite, include ["issues"]): each deep_show reply is outcome "presented", issues [], and its notices hold
+  {"code":"unknown_kind","severity":"notice","ids":["tabs"],"path":"items/tabs/kind","actual":"ui.tabs@1",
+   "what":"kind `ui.tabs@1` is not registered in this build; the item is skipped"}
+and the revision that drops pane_c (removes ["pane_c"]) answers removed ["pane_c"], with no unintended_removal.
+
+The run's output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3990-35080b/agent-a787dbc0ba4128798/tests/acceptance/3990-redraft-ac3b
+
+ ❯ ac3-tabs-panes.test.ts (2 tests | 2 failed) 17257ms
+   ❯ AC3 #3990.1f2c57b6 a ui.tabs@1 container over stacked rect@1 panes keeps exactly one pane shown and pressed through add, remove, reorder, switching and out-of-range active (2)
+     × AC3 #3990.1f2c57b6 after each revision, header press, key and out-of-range active, exactly one pane shows, deep-show still answers and a press in the pane area meets only the shown pane 10096ms
+     × AC4 #3990.5c821e5c planted ui_tabs_hit_inactive_panes lets a press in the pane area meet an inactive pane, and criterion 3's judgement fails it, naming that pane 748ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-tabs-panes.test.ts > AC3 #3990.1f2c57b6 a ui.tabs@1 container over stacked rect@1 panes keeps exactly one pane shown and pressed through add, remove, reorder, switching and out-of-range active > AC3 #3990.1f2c57b6 after each revision, header press, key and out-of-range active, exactly one pane shows, deep-show still answers and a press in the pane area meets only the shown pane
+AssertionError: the tabs fixture:
+  the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_a's [27,29,34]
+  the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_a
+  the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection ["pane_c"], hover "pane_c")
+  a press on header 2: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a press on header 2: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c
+  ArrowLeft with the tabs focused: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  ArrowLeft with the tabs focused: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_b's [139,143,151]
+  ArrowLeft with the tabs focused: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_b
+  ArrowLeft with the tabs focused: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection ["pane_c"], hover "pane_c")
+  ArrowLeft again: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  ArrowLeft again: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_a's [27,29,34]
+  ArrowLeft again: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_a
+  ArrowLeft again: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection ["pane_c"], hover "pane_c")
+  a revision changing active to 2: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision changing active to 2: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c
+  a revision with active -1: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision with active -1: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_a's [27,29,34]
+  a revision with active -1: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_a
+  a revision with active -1: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection ["pane_c"], hover "pane_c")
+  a revision with active 3, the tab count: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision with active 3, the tab count: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c
+  a revision adding pane_d as the first tab: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision adding pane_d as the first tab: the live view shows [176,32,127] in the pane area at (112, 128), the fill of pane_d, which isn't the shown pane, not pane_c's [79,70,229]
+  a revision adding pane_d as the first tab: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c
+  a revision adding pane_d as the first tab: a press in the pane area at (112, 128) meets the inactive pane pane_d through the scope (selection ["pane_d"], hover "pane_d")
+  a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: the live view shows [176,32,127] in the pane area at (112, 128), the fill of pane_d, which isn't the shown pane, not pane_c's [79,70,229]
+  a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c
+  a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: a press in the pane area at (112, 128) meets the inactive pane pane_d through the scope (selection ["pane_d"], hover "pane_d")
+  a revision removing the shown pane_c: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision removing the shown pane_c: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_d
+  a revision with active 64, past the last of 3 tabs: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)
+  a revision with active 64, past the last of 3 tabs: the live view shows [176,32,127] in the pane area at (112, 128), the fill of pane_d, which isn't the shown pane, not pane_b's [139,143,151]
+  a revision with active 64, past the last of 3 tabs: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_b
+  a revision with active 64, past the last of 3 tabs: a press in the pane area at (112, 128) meets the inactive pane pane_d through the scope (selection ["pane_d"], hover "pane_d"): expected [ …(36) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_a's [27,29,34]",
++   "the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_a",
++   "the first presentation of tabs [pane_a, pane_b, pane_c] with active 0: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection [\"pane_c\"], hover \"pane_c\")",
++   "a press on header 2: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a press on header 2: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c",
++   "ArrowLeft with the tabs focused: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "ArrowLeft with the tabs focused: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_b's [139,143,151]",
++   "ArrowLeft with the tabs focused: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_b",
++   "ArrowLeft with the tabs focused: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection [\"pane_c\"], hover \"pane_c\")",
++   "ArrowLeft again: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "ArrowLeft again: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_a's [27,29,34]",
++   "ArrowLeft again: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_a",
++   "ArrowLeft again: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection [\"pane_c\"], hover \"pane_c\")",
++   "a revision changing active to 2: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision changing active to 2: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c",
++   "a revision with active -1: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision with active -1: the live view shows [79,70,229] in the pane area at (112, 128), the fill of pane_c, which isn't the shown pane, not pane_a's [27,29,34]",
++   "a revision with active -1: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_a",
++   "a revision with active -1: a press in the pane area at (112, 128) meets the inactive pane pane_c through the scope (selection [\"pane_c\"], hover \"pane_c\")",
++   "a revision with active 3, the tab count: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision with active 3, the tab count: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c",
++   "a revision adding pane_d as the first tab: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision adding pane_d as the first tab: the live view shows [176,32,127] in the pane area at (112, 128), the fill of pane_d, which isn't the shown pane, not pane_c's [79,70,229]",
++   "a revision adding pane_d as the first tab: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c",
++   "a revision adding pane_d as the first tab: a press in the pane area at (112, 128) meets the inactive pane pane_d through the scope (selection [\"pane_d\"], hover \"pane_d\")",
++   "a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: the live view shows [176,32,127] in the pane area at (112, 128), the fill of pane_d, which isn't the shown pane, not pane_c's [79,70,229]",
++   "a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_c",
++   "a revision reordering the tabs to [pane_c, pane_d, pane_a, pane_b]: a press in the pane area at (112, 128) meets the inactive pane pane_d through the scope (selection [\"pane_d\"], hover \"pane_d\")",
++   "a revision removing the shown pane_c: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision removing the shown pane_c: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_d",
++   "a revision with active 64, past the last of 3 tabs: state.ui.tabs is undefined, not a ui.tabs@1 state (state.ui undefined)",
++   "a revision with active 64, past the last of 3 tabs: the live view shows [176,32,127] in the pane area at (112, 128), the fill of pane_d, which isn't the shown pane, not pane_b's [139,143,151]",
++   "a revision with active 64, past the last of 3 tabs: a press in the pane area at (112, 128) gives state.ui.tabs.hit undefined, not the shown pane pane_b",
++   "a revision with active 64, past the last of 3 tabs: a press in the pane area at (112, 128) meets the inactive pane pane_d through the scope (selection [\"pane_d\"], hover \"pane_d\")",
++ ]
+
+ ❯ none helpers.ts:47:73
+     45| }
+     46| export function none(failures: readonly string[], what: string): void {
+     47|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     48| }
+     49| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac3-tabs-panes.test.ts:135:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac3-tabs-panes.test.ts > AC3 #3990.1f2c57b6 a ui.tabs@1 container over stacked rect@1 panes keeps exactly one pane shown and pressed through add, remove, reorder, switching and out-of-range active > AC4 #3990.5c821e5c planted ui_tabs_hit_inactive_panes lets a press in the pane area meet an inactive pane, and criterion 3's judgement fails it, naming that pane
+AssertionError: AC3 the tabs fixture (planted ui_tabs_hit_inactive_panes): deep-show run answers the scenario ok (it takes the planted ui_tabs_hit_inactive_panes); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:109:175
+    107|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    108|   const out = obj(parsed, `${what}: the answer`);
+    109|   expect(out['ok'], `${what}: deep-show run answers the scenario ok${t…
+       |                                                                                                                                                                               ^
+    110|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    111|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ judge ac3-tabs-panes.test.ts:83:13
+ ❯ ac3-tabs-panes.test.ts:139:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  22:56:33
+   Duration  17.57s (tests 99%)
+
+exit 1

@@ -182,6 +182,7 @@ pub struct Store {
     bound: Vec<String>,
     pub none: wgpu::BindGroup,
     white: wgpu::TextureView,
+    white_layers: wgpu::TextureView,
     /// Textures uploaded, for a check that a second load makes none.
     pub uploads: u32,
     /// The bytes the device holds for the maps' textures.
@@ -230,6 +231,10 @@ impl Store {
             view_formats: &[],
         });
         crate::write_texture(queue, &white, 0, &[255; 4], 4, [1, 1]);
+        let white_layers = white.counted_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
         let white = white.counted_view(&Default::default());
         // A placeholder until the stand-in below is bound, in an empty layout so it's valid (#1285).
         let empty = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -253,6 +258,7 @@ impl Store {
             indexed: HashMap::new(),
             bound: Vec::new(),
             white,
+            white_layers,
             uploads: 0,
             bytes: 0,
             next: 1,
@@ -378,9 +384,31 @@ impl Store {
         queue: &deep_gpu::counted::Queue,
         map: &str,
     ) -> Option<String> {
-        let t = self.texels.get(map)?.clone();
+        self.layered(d, queue, std::slice::from_ref(&map.to_string()), false)
+    }
+
+    fn layered(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        queue: &deep_gpu::counted::Queue,
+        maps: &[String],
+        array: bool,
+    ) -> Option<String> {
+        let layers: Vec<_> = (maps.iter())
+            .map(|m| self.texels.get(m).cloned())
+            .collect::<Option<_>>()?;
+        let t = layers.first()?.clone();
+        if layers
+            .iter()
+            .any(|l| l.size != t.size || l.format != t.format)
+        {
+            return None;
+        }
         // Kept by the map's key and its format.
-        let key = format!("{map}:{}", t.format);
+        let key = match array {
+            true => format!("layers:{}:{}", maps.join("+"), t.format),
+            false => format!("{}:{}", maps.join("+"), t.format),
+        };
         if self.textures.touch(&key) {
             return Some(key);
         }
@@ -388,7 +416,7 @@ impl Store {
         let size = wgpu::Extent3d {
             width: t.size[0],
             height: t.size[1],
-            depth_or_array_layers: 1,
+            depth_or_array_layers: layers.len() as u32,
         };
         let texture = d.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene3d map"),
@@ -402,39 +430,51 @@ impl Store {
         });
         let (bw, bh) = format.block_dimensions();
         let block = u64::from(format.block_copy_size(None).unwrap_or(4));
-        let mut at = 0usize;
-        for level in 0..t.mips {
-            let w = (t.size[0] >> level).max(1);
-            let h = (t.size[1] >> level).max(1);
-            let (cols, rows) = (w.div_ceil(bw), h.div_ceil(bh));
-            let len = (u64::from(cols) * u64::from(rows) * block) as usize;
-            let bytes = t.data.get(at..at + len)?;
-            deep_gpu::alloc::outside(|| {
-                queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &texture,
-                        mip_level: level,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    bytes,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(cols * block as u32),
-                        rows_per_image: Some(rows),
-                    },
-                    wgpu::Extent3d {
-                        width: cols * bw,
-                        height: rows * bh,
-                        depth_or_array_layers: 1,
-                    },
-                )
-            });
-            at += len;
+        let mut total = 0u64;
+        for (z, t) in layers.iter().enumerate() {
+            let mut at = 0usize;
+            for level in 0..t.mips {
+                let w = (t.size[0] >> level).max(1);
+                let h = (t.size[1] >> level).max(1);
+                let (cols, rows) = (w.div_ceil(bw), h.div_ceil(bh));
+                let len = (u64::from(cols) * u64::from(rows) * block) as usize;
+                let bytes = t.data.get(at..at + len)?;
+                deep_gpu::alloc::outside(|| {
+                    queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &texture,
+                            mip_level: level,
+                            origin: wgpu::Origin3d {
+                                x: 0,
+                                y: 0,
+                                z: z as u32,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        bytes,
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(cols * block as u32),
+                            rows_per_image: Some(rows),
+                        },
+                        wgpu::Extent3d {
+                            width: cols * bw,
+                            height: rows * bh,
+                            depth_or_array_layers: 1,
+                        },
+                    )
+                });
+                at += len;
+            }
+            total += at as u64;
         }
+        let at = total;
         self.uploads += 1;
-        self.bytes += at as u64;
-        let view = texture.counted_view(&Default::default());
+        self.bytes += at;
+        let view = texture.counted_view(&wgpu::TextureViewDescriptor {
+            dimension: array.then_some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
         self.textures
             .insert(key.clone(), (texture, view), at as u64);
         Some(key)
@@ -452,6 +492,18 @@ impl Store {
         match self.texture(d, queue, sha) {
             Some(key) => self.textures.peek(&key).expect("uploaded above").1.clone(),
             None => self.white.clone(),
+        }
+    }
+
+    pub fn layers_view(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        queue: &deep_gpu::counted::Queue,
+        shas: &[String],
+    ) -> wgpu::TextureView {
+        match self.layered(d, queue, shas, true) {
+            Some(key) => self.textures.peek(&key).expect("uploaded above").1.clone(),
+            None => self.white_layers.clone(),
         }
     }
 

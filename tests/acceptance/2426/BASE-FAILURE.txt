@@ -1,0 +1,157 @@
+Base 2a831022ca, Dec 12, macOS arm64, Node v26.14.0: 6 of 7 tests fail, each at its assertion and for the expected reason; the AC1 twin passes, as it should on a base that reads the box.
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2426 --testTimeout=600000 --no-file-parallelism
+
+- AC1 the run: the base reads the bounding box, so the run with ground [1, 2, 5, 6] fails with sprite.drift at frame 2,
+  where the legs close and the box moves 3 px; the marks are not read.
+- AC1 planted ground_reads_box: passes here. The base ignores DEEP_2426_PLANT and reads the box as the plant must, so
+  it fails the marked run with sprite.drift.
+- AC2: #195's dropped walk still fails with sprite.drift naming frame 3 (the part that already holds); the sunk run with
+  ground [1, 2, 5, 6] gives sprite.drift at frame 2 and no sprite.sunk, a code the base doesn't have.
+- AC3 the attack: the blade frame fails with sprite.drift, the box moving 14 px, where it must pass.
+- AC3 planted body_reads_mean_column: the base ignores the plant and fails the attack with sprite.drift, not
+  sprite.sway, a code the base doesn't have.
+- AC4: the hover clip with ground none fails with sprite.drift (its baseline moves 3 px) where it must pass.
+- AC5: no budget task in benchmarks/tasks/ names #2426.102842b2.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2426-048c20/agent-a00785753301671b6/tests/acceptance/2426
+
+ ❯ budget/ac5-budget.test.ts (1 test | 1 failed) 70ms
+   ❯ AC5 #2426.102842b2 budgets (1)
+     × AC5 #2426.102842b2 budget tasks sprite-frames-sheet (sprite.frames on one sheet, under #195's 50 ms) and sprite-frames-readings (the ground row and body readings, under 2 ms a sheet over the merge base) name the criterion; one reading of each here with the load, and the verdict is the reference Mac's in the local preflight 69ms
+ ❯ ac1-run.test.ts (2 tests | 1 failed) 1057ms
+   ❯ AC1 #2426.a84376e7 a run that leaves the ground on its unmarked frames (2)
+     × AC1 #2426.a84376e7 the eight-frame run whose frames 3, 4, 7 and 8 leave the ground by 4, 3, 6 and 3 px passes with ground [1, 2, 5, 6], and with no ground fails with sprite.drift naming frame 3 241ms
+ ❯ ac3-attack.test.ts (2 tests | 2 failed) 674ms
+   ❯ AC3 #2426.c8e76cbe a blade's reach is not drift (2)
+     × AC3 #2426.c8e76cbe the attack whose blade reaches 14 px past the body in frame 3 passes, and the same attack with frame 2 shifted 3 px sideways fails with sprite.sway naming frame 2 214ms
+     × AC3 #2426.c8e76cbe planted body_reads_mean_column is pulled by the blade and fails the attack with sprite.sway 459ms
+ ❯ ac2-dropped-and-sunk.test.ts (1 test | 1 failed) 316ms
+   ❯ AC2 #2426.6e8861d0 a frame out of place still fails (1)
+     × AC2 #2426.6e8861d0 #195's walk whose third frame drops 3 px still fails with sprite.drift naming frame 3, and the run with its third frame 3 px below the ground row fails with sprite.sunk naming frame 3 315ms
+ ❯ ac4-hover.test.ts (1 test | 1 failed) 34ms
+   ❯ AC4 #2426.adae9d42 a clip that never stands is read for sway alone (1)
+     × AC4 #2426.adae9d42 the hover clip marked ground none whose body bobs 3 px passes, and fails with sprite.sway naming frame 3 once frame 3 is shifted 3 px sideways 33ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-run.test.ts > AC1 #2426.a84376e7 a run that leaves the ground on its unmarked frames > AC1 #2426.a84376e7 the eight-frame run whose frames 3, 4, 7 and 8 leave the ground by 4, 3, 6 and 3 px passes with ground [1, 2, 5, 6], and with no ground fails with sprite.drift naming frame 3
+AssertionError: sprite.frames passes the run with ground [1, 2, 5, 6]: sprite.drift: frame 2's opaque pixels' bounding box (left, top, right, bottom) moves from (14, 12, 32, 42) to (17, 12, 29, 42), 3 px, past the drift of 1 px from the frame before it: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "sprite.drift: frame 2's opaque pixels' bounding box (left, top, right, bottom) moves from (14, 12, 32, 42) to (17, 12, 29, 42), 3 px, past the drift of 1 px from the frame before it",
++ ]
+
+ ❯ ac1-run.test.ts:9:95
+      7|     const run = runOfEight();
+      8|     const marked = await framesFailures(run, PALETTE, { ground: RUN_GR…
+      9|     expect(marked, `sprite.frames passes the run with ground [1, 2, 5,…
+       |                                                                                               ^
+     10|     const unmarked = await framesFailures(run, PALETTE);
+     11|     expect(naming(unmarked, 'sprite.drift', frameNamed(3)), `sprite.fr…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac2-dropped-and-sunk.test.ts > AC2 #2426.6e8861d0 a frame out of place still fails > AC2 #2426.6e8861d0 #195's walk whose third frame drops 3 px still fails with sprite.drift naming frame 3, and the run with its third frame 3 px below the ground row fails with sprite.sunk naming frame 3
+AssertionError: sprite.frames fails the run with ground [1, 2, 5, 6] whose frame 3 is 3 px below the ground row with sprite.sunk naming frame 3: sprite.drift: frame 2's opaque pixels' bounding box (left, top, right, bottom) moves from (14, 12, 32, 42) to (17, 12, 29, 42), 3 px, past the drift of 1 px from the frame before it: expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ ac2-dropped-and-sunk.test.ts:10:207
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac3-attack.test.ts > AC3 #2426.c8e76cbe a blade's reach is not drift > AC3 #2426.c8e76cbe the attack whose blade reaches 14 px past the body in frame 3 passes, and the same attack with frame 2 shifted 3 px sideways fails with sprite.sway naming frame 2
+AssertionError: sprite.frames passes the attack: sprite.drift: frame 3's opaque pixels' bounding box (left, top, right, bottom) moves from (16, 6, 20, 42) to (16, 6, 34, 42), 14 px, past the drift of 1 px from the frame before it: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "sprite.drift: frame 3's opaque pixels' bounding box (left, top, right, bottom) moves from (16, 6, 20, 42) to (16, 6, 34, 42), 14 px, past the drift of 1 px from the frame before it",
++ ]
+
+ ❯ ac3-attack.test.ts:8:73
+      6|   it(`${AC[3]} the attack whose blade reaches 14 px past the body in f…
+      7|     const attack = await framesFailures(attackBladeInFrame3(), PALETTE…
+      8|     expect(attack, `sprite.frames passes the attack: ${shown(attack)}`…
+       |                                                                         ^
+      9|     const shifted = await framesFailures(attackFrame2Shifted3px(), PAL…
+     10|     expect(naming(shifted, 'sprite.sway', frameNamed(2)), `sprite.fram…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac3-attack.test.ts > AC3 #2426.c8e76cbe a blade's reach is not drift > AC3 #2426.c8e76cbe planted body_reads_mean_column is pulled by the blade and fails the attack with sprite.sway
+AssertionError: the planted check fails the attack with sprite.sway: sprite.drift: frame 3's opaque pixels' bounding box (left, top, right, bottom) moves from (16, 6, 20, 42) to (16, 6, 34, 42), 14 px, past the drift of 1 px from the frame before it: expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ ac3-attack.test.ts:15:122
+     13|   it(`${AC[3]} planted ${PLANTS.mean} is pulled by the blade and fails…
+     14|     const planted = framesFailuresPlanted(PLANTS.mean, attackBladeInFr…
+     15|     expect(naming(planted, 'sprite.sway'), `the planted check fails th…
+       |                                                                                                                          ^
+     16|   });
+     17| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac4-hover.test.ts > AC4 #2426.adae9d42 a clip that never stands is read for sway alone > AC4 #2426.adae9d42 the hover clip marked ground none whose body bobs 3 px passes, and fails with sprite.sway naming frame 3 once frame 3 is shifted 3 px sideways
+AssertionError: sprite.frames passes the hover clip with ground none: sprite.drift: frame 2's baseline moves from row 17 to row 20, past the drift of 1 px from the frame before it: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "sprite.drift: frame 2's baseline moves from row 17 to row 20, past the drift of 1 px from the frame before it",
++ ]
+
+ ❯ ac4-hover.test.ts:8:92
+      6|   it(`${AC[4]} the hover clip marked ground none whose body bobs 3 px …
+      7|     const hover = await framesFailures(hoverBobbing3px(), PALETTE, { g…
+      8|     expect(hover, `sprite.frames passes the hover clip with ground non…
+       |                                                                                            ^
+      9|     const shifted = await framesFailures(hoverFrame3Shifted3px(), PALE…
+     10|     expect(naming(shifted, 'sprite.sway', frameNamed(3)), `sprite.fram…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  budget/ac5-budget.test.ts > AC5 #2426.102842b2 budgets > AC5 #2426.102842b2 budget tasks sprite-frames-sheet (sprite.frames on one sheet, under #195's 50 ms) and sprite-frames-readings (the ground row and body readings, under 2 ms a sheet over the merge base) name the criterion; one reading of each here with the load, and the verdict is the reference Mac's in the local preflight
+AssertionError: one budget task naming #2426.102842b2 for each of sprite-frames-sheet, sprite-frames-readings: []: expected [ +0, +0 ] to deeply equal [ 1, 1 ]
+
+- Expected
++ Received
+
+  [
+-   1,
+-   1,
++   0,
++   0,
+  ]
+
+ ❯ budget/ac5-budget.test.ts:21:178
+     19|     const tasks = (JSON.parse(budgetsText(join(REPO, 'benchmarks/budge…
+     20|     const named = tasks.filter((t) => (t.criteria ?? []).includes(ID));
+     21|     expect(Object.keys(TASKS).map((id) => named.filter((t) => t.id ===…
+       |                                                                                                                                                                                  ^
+     22|     const load = loadavg()[0]!.toFixed(2);
+     23|     const readings = Object.entries(TASKS).map(([id, what]) => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+ Test Files  5 failed (5)
+      Tests  6 failed | 1 passed (7)
+   Start at  10:57:45
+   Duration  12.08s (transform 52%, import 25%, tests 23%)
+
+    Isolate  5 workers spawned · ~509ms startup each (spawn + environment, per file)
+             at least ~2.04s faster with isolate: false — reuses workers across files instead of one per file
+
+exit 1

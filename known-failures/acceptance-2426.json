@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/2426/ac1-run.test.ts › AC1 #2426.a84376e7 a run that leaves the ground on its unmarked frames › AC1 #2426.a84376e7 the eight-frame run whose frames 3, 4, 7 and 8 leave the ground by 4, 3, 6 and 3 px passes with ground [1, 2, 5, 6], and with no ground fails with sprite.drift naming frame 3",
+      "note": "",
+      "reason": "retired by #2426's two blind redrafts: since #2425's blink reading (sprite.frames, blink_max 0.002 by default) the first draft's run can't pass with only ground set. Its figure stacks colors, and lifts of 4, 3, 6 and 3 px put a color edge back where it was two frames before, so 41 of its 722 pixels opaque in three frames running blink, a share of 0.0568, and frame 7 fails sprite.blink. tests/acceptance/2426-redraft-a/ (3 of 3) and tests/acceptance/2426-redraft-b/ (3 of 3), written from the issue and the design as it reads with #2425's blink reading, each draw the run so it passes every reading at its default and pass on the work and on the base",
+      "approval": "#2426, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+      "redraft": "tests/acceptance/2426-redraft-a/",
+      "retired": true
+    }
+  ]
+}

@@ -1,17 +1,17 @@
 // The event loop's adapters (#2655): the shipped facts and parts with no registration check, so the socket's thread
 // loads no validator. The parser's registry holds the same facts to the published shapes when it starts (hookmap's
 // warm), before it maps a line.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADAPTERS, factsAdapter, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
 import type { AdapterParts } from '@deepbuild/adapters';
 import { FOREIGN } from '@deepbuild/adapters/unchecked';
 export { FOREIGN };
 
+export const testParts = new Map<string, AdapterParts>();
 /**
  * `base`; DEEP_HUB_TEST_FACTS (only tests set it) names a folder whose facts files its adapters read instead, in a
- * registry `empty` makes, and a fake agent's facts with the parts its `<agent>.parts.mjs` exports (#1689).
+ * registry `empty` makes, and a fake agent's facts with its parts, which only `test-adapters.ts` sets (#1689, #5533).
  */
 export function widened(base: AdapterRegistry, empty: () => AdapterRegistry): AdapterRegistry {
   const folder = process.env.DEEP_HUB_TEST_FACTS;
@@ -22,9 +22,7 @@ export function widened(base: AdapterRegistry, empty: () => AdapterRegistry): Ad
     const facts = JSON.parse(readFileSync(join(folder, file), 'utf8')) as JsonObject;
     const name = String(facts.agent);
     if (base.names().includes(name)) reg.register(name, factsAdapter(facts, base.get(name) as Adapter));
-    else if (!Object.hasOwn(ADAPTERS, name) && existsSync(join(folder, `${name}.parts.mjs`))) {
-      reg.register(name, factsAdapter(facts, (createRequire(import.meta.url)(join(folder, `${name}.parts.mjs`)) as { default: AdapterParts }).default));
-    }
+    else if (!Object.hasOwn(ADAPTERS, name) && testParts.has(name)) reg.register(name, factsAdapter(facts, testParts.get(name)!));
   }
   return reg;
 }

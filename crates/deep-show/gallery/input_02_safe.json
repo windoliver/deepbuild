@@ -1,0 +1,32 @@
+{
+  "format": 1, "profile": "figure", "title": "Safe: turn the dial to the notch, slide the bolt, open",
+  "description": "A turn control spins the dial, whose needle runs along the scale; a drag_along control slides the bolt along its track; a press opens the door, and a hover control watches the door in the view. The door opens only with the needle on the notch and the bolt drawn back.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "dial": {"kind": "turn", "class": "document", "label": "Dial", "role": "slider", "range": [0, 360], "default": 0, "increment": 2},
+    "bolt": {"kind": "drag_along", "class": "document", "label": "Bolt", "role": "slider", "range": [0, 1], "default": 0,
+      "handle": {"item": "track", "along": {"polyline": [[220, 120], [280, 120]]}, "drag": "along"}},
+    "open": {"kind": "press", "class": "document", "label": "Open", "role": "button", "keys": {"o": 1}},
+    "peek": {"kind": "hover", "class": "view", "label": "Door", "role": "group", "range": [0, 10], "default": 0, "targets": {"over": "door"}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "wall": {"id": "wall", "kind": "rect@1", "name": "Wall", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "door": {"id": "door", "kind": "rect@1", "name": "Door", "order": "a02", "params": {"box": [200, 30, 100, 110], "paint": {"fill": {"role": "muted"}}}},
+    "scale": {"id": "scale", "kind": "rect@1", "name": "Scale", "order": "a1", "params": {"box": [40, 60, 240, 2], "paint": {"fill": {"role": "ink"}}}},
+    "notch": {"id": "notch", "kind": "rect@1", "name": "Notch", "order": "a2", "at": {"pos": [40, 0, 0]}, "params": {"box": [-2, 52, 4, 18], "paint": {"fill": {"role": "accent"}}}},
+    "needle": {"id": "needle", "kind": "star@1", "name": "Needle", "order": "a3", "at": {"pos": [40, 61, 0]}, "params": {"center": [0, 0], "points": 3, "outer_r": 8, "inner_r": 3, "paint": {"fill": {"role": "ink"}}}},
+    "track": {"id": "track", "kind": "rect@1", "name": "Track", "order": "a4", "params": {"box": [220, 118, 70, 4], "paint": {"fill": {"role": "ink"}}}},
+    "lock": {"id": "lock", "kind": "rect@1", "name": "Bolt", "order": "a5", "at": {"pos": [220, 0, 0]}, "params": {"box": [-6, 112, 12, 16], "paint": {"fill": {"role": "accent"}}}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 11, "box": {"w": 296, "h": 18}, "text": "Find the notch, draw the bolt, then open."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "3a6f39e6f23f21201dc7e4a1cca74a139e9bd68d47d2f010cd2a197d603bce57", "reads": ["dial", "bolt", "open"], "writes": {"angle": {"type": "f64"}, "code": {"type": "f64"}, "slide": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "needle": {"target": "items/needle/at/pos/0", "expr": "40 + a * 2 / 3", "vars": {"a": "game.angle"}},
+    "notch": {"target": "items/notch/at/pos/0", "expr": "40 + c * 2 / 3", "vars": {"c": "game.code"}},
+    "lock": {"target": "items/lock/at/pos/0", "expr": "220 + 60 * s", "vars": {"s": "game.slide"}},
+    "door": {"target": "items/door/adjust/opacity", "expr": "1 - 0.6 * w", "vars": {"w": "game.won[0]"}}
+  },
+  "assets": {"game_program": {"sha256": "3a6f39e6f23f21201dc7e4a1cca74a139e9bd68d47d2f010cd2a197d603bce57", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}
