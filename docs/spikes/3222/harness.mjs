@@ -261,6 +261,8 @@ const ROTATION = [['2d', 'patch'], ['2d', 'check'], ['2d', 'render_back_2d'], ['
 const d2Of = (i) => docId(2 * i + 1);
 const d3Of = (i) => docId(2 * i + 2);
 const HEAVY_SESSION = (n) => n;
+const UNREACHED_TRIES = 5;
+const hubUnreached = (v) => v.code === 'unavailable' && v.retryable === true && /hub is unreachable .*nothing was recorded/.test(String(v.remediation));
 
 // ---- The command line.
 function parse(argv) {
@@ -351,12 +353,15 @@ try {
   }
   /** One call by `s`: sent, answered, and its reply's outcome, kept to be joined to the probe's marks. */
   const call = async (s, kind, doc, send, planted = false) => {
-    const sentMs = now();
-    let r;
-    try { r = await send(); } catch (e) { r = { value: { error: String(e.message ?? e) } }; }
+    let sentMs, r, unreached = 0;
+    for (;;) {
+      sentMs = now();
+      try { r = await send(); } catch (e) { r = { value: { error: String(e.message ?? e) } }; }
+      if (!hubUnreached(r.value ?? {}) || ++unreached >= UNREACHED_TRIES) break;
+    }
     const v = r.value ?? {};
     if (typeof v.rev === 'number' && v.outcome !== 'refused') s.rev[doc] = v.rev;
-    sent.push({ session: s.id, kind, doc, planted, sentMs, answeredMs: now(), outcome: v.outcome ?? (v.error ? 'error' : null), code: v.code ?? v.issues?.find?.((i) => i.severity === 'error')?.code ?? null });
+    sent.push({ session: s.id, kind, doc, planted, sentMs, answeredMs: now(), outcome: v.outcome ?? (v.error ? 'error' : null), code: v.code ?? v.issues?.find?.((i) => i.severity === 'error')?.code ?? null, ...(unreached ? { unreached } : {}) });
   };
   if (!o.patches) {
     const rounds = Math.max(2, Math.ceil(20 / n));
