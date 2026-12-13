@@ -66,6 +66,12 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "lesson-native-h264.mp4",
+    "bytes": 76183418,
+    "sha256": "37dd81c712316aa1d5f7073f3d5c33f905b0b2f7ac95343cb0281108f85eef69",
+    "commit": "50c473dee6da6ba8178ae2b536b40c8ac73c5598"
+  },
+  {
     "name": "lesson-particles.png",
     "bytes": 28409,
     "sha256": "f13d66dc216fde0eedc1aadcbf5e5951a286861b9c3e71fd20d709ed2bf1bfb7",
