@@ -58,13 +58,22 @@ export function imports(file, text) {
     }
     else edges.push({ spec: literal.text, runtime: runtime && !source.isDeclarationFile, line });
   };
+  const makers = new Set(['createRequire']), requires = new Set(['require']);
+  const makesRequire = (node) => ts.isCallExpression(node) && (ts.isIdentifier(node.expression) ? makers.has(node.expression.text)
+    : ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'createRequire');
+  const bind = (node) => {
+    if (ts.isImportSpecifier(node) && (node.propertyName ?? node.name).text === 'createRequire') makers.add(node.name.text);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && makesRequire(node.initializer)) requires.add(node.name.text);
+    ts.forEachChild(node, bind);
+  };
+  bind(source);
   const visit = (node) => {
     if (ts.isImportDeclaration(node)) add(node, node.moduleSpecifier, !node.importClause?.isTypeOnly);
     else if (ts.isExportDeclaration(node) && node.moduleSpecifier) add(node, node.moduleSpecifier, !node.isTypeOnly);
     else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) add(node, node.moduleReference.expression, !node.isTypeOnly);
     else if (ts.isImportTypeNode(node)) add(node, ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null, false);
     else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-      || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) add(node, node.arguments[0], true);
+      || (ts.isIdentifier(node.expression) && requires.has(node.expression.text)) || makesRequire(node.expression))) add(node, node.arguments[0], true);
     ts.forEachChild(node, visit);
   };
   visit(source);

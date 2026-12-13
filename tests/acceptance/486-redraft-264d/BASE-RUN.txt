@@ -1,0 +1,29 @@
+# #486 AC6 redraft (486-redraft-264d) at the base, bbd60b896c8e8d684a48565178d730f7cb6f6dd1 (Merge pull request #5558), run once.
+#
+# Before it, in this checkout:
+#   DEEP_LEASE_WAIT=600 scripts/lease npm ci                                              -> exit 0
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=600 \
+#     scripts/lease cargo build --locked --bin deep-gpu                                   -> Finished `dev` profile in 5m 15s, exit 0
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/486-redraft-264d/tsconfig.json -> exit 0, no errors
+#   node scripts/alone-lint.mjs                                                           -> PASS alone: 2050 entries each name their reason
+#                                                                                            (tests/acceptance/486-redraft-264d/: shared: the GPU)
+#
+# The run, on macOS (Metal device for test 2, the noop lane for test 1), 2026-12-12:
+#   node scripts/throttle.mjs test --wait 600 -- npx vitest run --root tests/acceptance/486-redraft-264d
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-264-b4a516/agent-a82888438ca890dba/tests/acceptance/486-redraft-264d
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  22:47:19
+   Duration  4.27s (tests 99%)
+
+exit 0
+
+# The two tests of warm-furnace.test.ts, both PASS:
+#   AC6 #486.0887c8cd a material whose operator writes lobe outputs compiles its set at check: turning it on at frame 3
+#     creates no pipeline, counted on the noop lane
+#   AC6 #486.0887c8cd in a white furnace, every lobe at full strength from an output of value 1 stays at or under 1 within
+#     1%, and reads as the same lobe at full strength from its field
+# The default reporter printed neither the titles nor test 2's per-ball readings; the run wasn't repeated to get them.

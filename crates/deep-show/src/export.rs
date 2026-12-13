@@ -29,6 +29,7 @@ mod program;
 mod qualify;
 mod reuse;
 mod share;
+pub(crate) mod sheet;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -97,6 +98,8 @@ pub enum Guard {
     PptxReceiptFewer,
     /// #169: the page keys each state by its picture and its controls alone.
     PageKeysByPicture,
+    SheetCropsEachFrame,
+    SheetDropsBeats,
     /// #169: the page draws its targets only as boxes on each still.
     PageTargetsOnImage,
     /// #468: the glTF export drops a camera's lens shift without a warning.
@@ -261,6 +264,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "export_without_disk_gate" => Planted::Export(G::NoDiskGate),
         "export_stores_raw_frames" => Planted::Export(G::StoresRawFrames),
         "fidelity_keeps_frames" => Planted::Export(G::FidelityKeepsFrames),
+        "sheet_crops_each_frame" => Planted::Export(G::SheetCropsEachFrame),
+        "sheet_drops_beats" => Planted::Export(G::SheetDropsBeats),
         "blank_counts_dark_only" => Planted::Export(G::BlankDarkOnly),
         "wrap_compares_second_frame" => Planted::Export(G::WrapAgainstSecond),
         "pdf_writer_skips_stage_4" => Planted::Export(G::PdfSkipsStage4),
@@ -597,6 +602,7 @@ pub struct Job {
     pub pins: Vec<String>,
     /// #1250: `gif: {scale}` (or `video.gif`), an indexed look's GIF's options.
     pub gif: Value,
+    pub sheet: Value,
     pub gltf: Value,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
@@ -647,6 +653,7 @@ impl Default for Job {
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
+            sheet: Value::Null,
             gltf: Value::Null,
             web: Value::Null,
             share: Value::Null,
@@ -857,6 +864,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         gif: c
             .get("gif")
             .or_else(|| video.and_then(|v| v.get("gif")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        sheet: c
+            .get("sheet")
+            .or_else(|| video.and_then(|v| v.get("sheet")))
             .cloned()
             .unwrap_or(Value::Null),
         gltf: c.get("gltf").cloned().unwrap_or(Value::Null),
