@@ -32,10 +32,18 @@ first 8 hex digits.
 A review is not taken on its word: no test reads a provenance markdown file. A re-recorded table counts only through
 what the #1687 checker computes from the tree.
 
-No `twins.json`: every tagged test fails on the base at a `node:assert` assertion here, because the base's frozen
-table predates #5538 and later merges (five inputs and one computed loader differ). The mutant tests compare a planted
-tree with the unplanted one, so on the base, where the input problems are already present, no problem is added and
-they fail. A wrong review can't be a line twin: it lives under the test paths, which a twin never edits.
+Twins (#1832), laid over the change because the before lane lays the change's whole test tree, this folder's and
+`tests/acceptance/1687/` included, over the merge base, where the re-recorded table makes these tests pass:
+
+| Twin | Wrong program | Criteria |
+|---|---|---|
+| `plant-name-unreviewed` | `plant.ts` gains a fifth live-picture plant name nobody reviewed | both |
+| `role-entry-unreviewed` | `server.ts` gains a `live.unreviewed` role entry nobody reviewed | both |
+| `hub-loader-unreviewed` | a new `packages/hub/src/unreviewed-loader.ts` holding `import(name)` | `#5540.82ac9ad8` |
+
+Each makes the recorded review report a problem for the tree: tests 1, 3 and 4 fail on their completeness assertion. Test
+2 fails because the twin's input problem is already there, so its mutant adds none. A wrong review can't be a twin: it
+lives under the test paths, which a twin never edits.
 
 ## Results on the base
 
