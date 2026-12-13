@@ -1,4 +1,4 @@
-import { threadInstructions } from '../../../../benchmarks/thread-instructions.mjs';
+import { threadInstructions } from '../../../../benchmarks/thread-reader.mjs';
 
 const RUNS = 200;
 const STEPS = 2_000_000;

@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 const ID = '#1554.ca0647f1';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const crate = join(root, 'crates/deep-cpu-time');
-const nodeReader = join(root, 'scripts/thread-instructions.mjs');
+const nodeReader = join(root, 'benchmarks/thread-reader.mjs');
 const RUNS = 200;
 const PROCESSES = 5;
 const WITHIN = 0.005;
@@ -128,7 +128,7 @@ function buildRust(dir: string): string {
   return binary;
 }
 
-test.skipIf(process.platform !== 'darwin')(`${ID} a fixed region run ${RUNS} times in each of ${PROCESSES} fresh processes, at load above the cores, gives medians within 0.5%, through the Rust reader (deep_cpu_time::thread_instructions) and the Node reader (threadInstructions of scripts/thread-instructions.mjs)`, () => {
+test.skipIf(process.platform !== 'darwin')(`${ID} a fixed region run ${RUNS} times in each of ${PROCESSES} fresh processes, at load above the cores, gives medians within 0.5%, through the Rust reader (deep_cpu_time::thread_instructions) and the Node reader (threadInstructions of benchmarks/thread-reader.mjs)`, () => {
   const dir = mkdtempSync(join(tmpdir(), 'deep-1554-region-'));
   const spinners: ChildProcess[] = [];
   try {

@@ -100,6 +100,6 @@ test(`${TAG} a fixed region run ${RUNS} times in each of ${PROCESSES} fresh proc
 
 test(`${TAG} a fixed region run ${RUNS} times in each of ${PROCESSES} fresh processes, at load above the cores, gives medians within 0.5% in Node`, { timeout: 3_600_000 }, (t) => { // deadline: five fresh Node processes at load above the cores
   const before = conditions();
-  const outputs = runFresh([process.execPath, join(FIXTURES, 'region.mjs')], 'Node (threadInstructions in benchmarks/thread-instructions.mjs)');
-  judge(t, 'Node (threadInstructions in benchmarks/thread-instructions.mjs)', outputs, before, conditions());
+  const outputs = runFresh([process.execPath, join(FIXTURES, 'region.mjs')], 'Node (threadInstructions in benchmarks/thread-reader.mjs)');
+  judge(t, 'Node (threadInstructions in benchmarks/thread-reader.mjs)', outputs, before, conditions());
 });

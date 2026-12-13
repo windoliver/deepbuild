@@ -19,7 +19,7 @@ Quote the glob: Node 24 refuses a folder. The Rust test builds a small program w
 The issue names "a Rust reader and a small Node-API addon that count a thread's instructions around a named region", and says a read that fails or returns 0 is missing. It names no paths. I picked the smallest surfaces beside today's:
 
 1. **Rust:** `deep_cpu_time::thread_instructions() -> Option<u64>`, in the existing `crates/deep-cpu-time` beside `thread_ns()`: the calling thread's instructions retired so far, `None` when it can't be read or reads 0. The test's program (`fixtures/region.rs`) depends on that crate by path and reads it before and after the region.
-2. **Node:** `threadInstructions()` exported from `benchmarks/thread-instructions.mjs`, beside `benchmarks/process-reader.mjs`, which loads the Node-API addon (building it as that file builds its helper, or however the change does) and returns the calling thread's count as a number, or `null` when missing. `fixtures/region.mjs` imports it.
+2. **Node:** `threadInstructions()` exported from `benchmarks/thread-reader.mjs`, beside `benchmarks/process-reader.mjs`, which loads the Node-API addon (building it as that file builds its helper, or however the change does) and returns the calling thread's count as a number, or `null` when missing. `fixtures/region.mjs` imports it.
 3. **The region** is the test's own code between two reads: 2,000,000 steps of a 32-bit xorshift (about 10–20 M instructions, near the issue's 9.66 M Node region), with no allocation. Declaring a region by name in a budget is criterion 2's surface, not this one's.
 4. **"Medians within 0.5%":** each process's median of its 200 readings; the largest over the smallest, less 1, at most 0.005.
 5. **"Fresh processes":** five sequential spawns of the built Rust binary, and five of `node fixtures/region.mjs`.
@@ -34,7 +34,7 @@ No option, flag or environment variable is asked of the change for the test.
 
 ## At the base
 
-Both tests fail: the Rust program doesn't build (`deep_cpu_time` has no `thread_instructions`), and the Node program exits non-zero (`benchmarks/thread-instructions.mjs` doesn't exist). Expected from reading the base, not run here.
+Both tests fail: the Rust program doesn't build (`deep_cpu_time` has no `thread_instructions`), and the Node program exits non-zero (`benchmarks/thread-reader.mjs` doesn't exist). Expected from reading the base, not run here.
 
 ## Not proven or not run
 

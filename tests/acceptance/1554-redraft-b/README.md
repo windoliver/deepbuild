@@ -25,7 +25,7 @@ fails or returns 0 is missing. It names no crate, module or function, so this dr
    only, so the thread's own count sits beside them. The test builds a scratch binary (outside the workspace, with
    `deep-cpu-time` by path, `cargo build --release --offline` run from the checkout so its toolchain applies) that reads
    the count before and after a fixed region.
-2. **Node:** `scripts/thread-instructions.mjs` exports `threadInstructions()`, backed by the addon, returning the calling
+2. **Node:** `benchmarks/thread-reader.mjs` exports `threadInstructions()`, backed by the addon, returning the calling
    thread's count as a number or a bigint, and `null`, `undefined` or 0 when missing. Each fresh process is
    `node --input-type=module -e <program>` importing it by its file URL; the module builds or loads its addon itself,
    as `scripts/benchmark.mjs` builds `count-children.c`.
@@ -58,7 +58,7 @@ The test prints, under its ID, each side's five medians, their spread and the lo
 ## Wrong programs
 
 - **The merge base:** `crates/deep-cpu-time` has no `thread_instructions`, so the scratch program doesn't build and the
-  test fails on that assertion before any load is made. `scripts/thread-instructions.mjs` doesn't exist either.
+  test fails on that assertion before any load is made. `benchmarks/thread-reader.mjs` doesn't exist either.
 - **The twin `instructions-read-cpu-time`** (`twins.json`, under `#1554.ca0647f1`): one line edit of
   `crates/deep-cpu-time/src/lib.rs`. After the line `pub fn thread_instructions() -> Option<u64> {` it returns
   `Some(crate::thread_ns())` first, so the Rust reader is backed by the thread's CPU time. Every read is positive and
