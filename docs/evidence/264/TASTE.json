@@ -1,0 +1,18 @@
+{
+  "issue": 264,
+  "criterion": "#264.13a83d31",
+  "call": "looks_right",
+  "by": "the implementing session, on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated); the owner overrules by reopening",
+  "when": "2026-12-12T23:20:00Z",
+  "screenshots": [
+    "7de72ac349273be08a42fdca4bc09e3e4bb392cf9484e0b8ba750ebe09086ffa",
+    "06042bc6a69cd0fcd34a88ce2c0d11153a67a2510d5bd71ef37482577e614436",
+    "5d4ccd2be2e05b01084e3999fc18614817f61a27cb11009d78b0a97e9e6f350d"
+  ],
+  "files": {
+    "264-rings.png": "7de72ac349273be08a42fdca4bc09e3e4bb392cf9484e0b8ba750ebe09086ffa",
+    "264-layered-texture.png": "06042bc6a69cd0fcd34a88ce2c0d11153a67a2510d5bd71ef37482577e614436",
+    "264-rings-spreading.apng": "5d4ccd2be2e05b01084e3999fc18614817f61a27cb11009d78b0a97e9e6f350d"
+  },
+  "note": "A reading by the session that built the change, not the owner's own look. Rings: 24 thin white rings on black at 960 x 640, one in each of a 6 x 4 grid of cells, each round and unbroken, their radii differing by each ripple's start time, the youngest a few pixels across. Layered texture: 25 checkered tiles in a 5 x 5 mosaic at 640 x 640, each tile a different hue stepping through the spectrum in layer order, the maps' diagonal lines meeting at the tile edges, no tile repeated or blank. Recording: 90 frames at 60 fps; between frame 0 and frame 60 every ring grows, and the ones that pass their age start again small at a new centre in their cell, none leaving it. Read at full size and frame by frame."
+}

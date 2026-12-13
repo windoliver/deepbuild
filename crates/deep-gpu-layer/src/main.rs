@@ -66,6 +66,7 @@ mod marks2d_call;
 mod material_at;
 mod merge;
 mod mesh_probe;
+mod op_arrays;
 mod op_transition;
 mod opframe;
 mod others;
@@ -1138,6 +1139,7 @@ impl Planted {
                         .chain(session3::PLANTED)
                         .chain(deep_canvas_scene3d::gltf::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
+                        .chain(op_arrays::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }

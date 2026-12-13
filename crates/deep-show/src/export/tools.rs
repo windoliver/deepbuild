@@ -94,6 +94,12 @@ const PLATFORM: &str = "videotoolbox@1.0.0";
 /// Our own PNG sequence writer as a tool.
 const PNG_SEQUENCE: &str = "png-sequence@1.0.0";
 const PLATFORM_CODECS: [&str; 3] = ["h264", "hevc", "prores_4444"];
+const OPENH264: &str = "openh264@2.7.0";
+const AAC_TOOL: &str = if cfg!(target_os = "macos") {
+    "audiotoolbox@1.0.0"
+} else {
+    "ffmpeg-aac@8.1.4"
+};
 
 /// Whether a codec's tool reads the conversion pass's NV12 planes: a 4:2:0 codec. An alpha codec
 /// and a PNG sequence take the BGRA8 frame itself.
@@ -109,8 +115,56 @@ fn first_party() -> Vec<Tool> {
         (platform.surface, platform.registers_surface) = (true, true);
         tools.push(platform);
     }
+    if cfg!(target_os = "linux") {
+        tools.push(Tool::own(OPENH264, &["h264"], false, None));
+    }
     tools.push(Tool::own(PNG_SEQUENCE, &["png_seq"], false, None));
     tools
+}
+
+#[cfg(target_os = "linux")]
+fn aac_tool_here() -> bool {
+    deep_codecs::linux::aac_tool().is_some()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn aac_tool_here() -> bool {
+    cfg!(target_os = "macos")
+}
+
+#[cfg(target_os = "linux")]
+fn waits(tool: &Tool) -> Option<Value> {
+    let d = deep_codecs::linux::download().filter(|d| tool.id == OPENH264 && !d.fetched())?;
+    let (url, bytes, sha256, to) = (&d.url, d.bytes, d.sha256, d.to.to_string_lossy());
+    Some(json!({"kind": "unblock", "about": "openh264",
+        "ask": format!("fetch Cisco's OpenH264 {url} ({bytes} bytes, SHA-256 {sha256}) to {to}, so this machine encodes H.264; or export a PNG sequence (video.codec png_seq), which needs no download"),
+        "download": {"url": url, "bytes": bytes, "sha256": sha256, "to": to}}))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn waits(_: &Tool) -> Option<Value> {
+    None
+}
+
+pub(super) fn ready(job: &Job, tool: &Tool) -> Result<(), Value> {
+    if let Some(ask) = waits(tool) {
+        let what = format!(
+            "H.264 here is encoded by OpenH264, which waits on its download {}",
+            ask["download"]["url"]
+        );
+        return Err(
+            json!({"outcome": "blocked", "state": "BLOCKED", "code": "openh264_not_fetched", "codec": job.codec,
+            "frames_drawn": 0, "frames_hashed": 0, "asks": [ask],
+            "issues": [{"code": "openh264_not_fetched", "severity": "error", "codec": job.codec, "what": what}]}),
+        );
+    }
+    if job.audio_codec == "aac" && job.codec != "png_seq" && !aac_tool_here() {
+        let mut blocked = no_tool("aac");
+        blocked["asks"] = json!([{"kind": "unblock", "about": AAC_TOOL,
+            "ask": format!("put the AAC tool {AAC_TOOL} back beside the canvas core, or export the sound as audio.codec pcm, which needs no tool")}]);
+        return Err(blocked);
+    }
+    Ok(())
 }
 
 /// The native test tools of the `test-encode-tools` build (#518's acceptance README): the
@@ -295,11 +349,14 @@ impl Hub<'_> {
             let registers = |t: &&Tool| !t.pinned_only && t.codecs.iter().any(|c| c == codec);
             tools.iter().find(registers).map(|t| {
                 let (name, version) = t.name_version();
-                json!({"name": name, "version": version, "hardware": t.hardware})
+                json!({"name": name, "version": version, "hardware": t.hardware, "waits": waits(t)})
             })
         };
+        let (name, version) = AAC_TOOL.split_once('@').unwrap_or((AAC_TOOL, ""));
+        let aac =
+            aac_tool_here().then(|| json!({"name": name, "version": version, "hardware": false}));
         json!({"outcome": "planned", "adapter": adapter.as_ref().map(super::adapter_named), "blocked": blocked,
-            "encoders": {"h264": first("h264"), "png_seq": first("png_seq")}})
+            "encoders": {"h264": first("h264"), "png_seq": first("png_seq"), "aac": aac}})
     }
 
     /// #231: the first encode tool that registers `codec` and takes GPU surfaces, by its ID.
