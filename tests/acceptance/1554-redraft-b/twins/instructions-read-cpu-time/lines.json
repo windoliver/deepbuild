@@ -1,0 +1,13 @@
+{
+  "crates/deep-cpu-time/src/lib.rs": [
+    {
+      "find": ["pub fn thread_instructions() -> Option<u64> {"],
+      "wrong": [
+        "pub fn thread_instructions() -> Option<u64> {",
+        "    if std::hint::black_box(true) {",
+        "        return Some(crate::thread_ns());",
+        "    }"
+      ]
+    }
+  ]
+}
