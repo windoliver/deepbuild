@@ -22,3 +22,4 @@ pub mod session;
 pub mod text;
 pub mod tour;
 pub mod track;
+pub mod ui;
