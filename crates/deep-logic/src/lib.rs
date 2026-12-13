@@ -58,6 +58,7 @@ mod sight;
 pub mod tiles;
 pub mod track;
 pub mod walker;
+pub mod wiring;
 pub mod world;
 
 use std::collections::{BTreeMap, BTreeSet};
