@@ -47,28 +47,32 @@
       "note": "",
       "reason": "retired by #5367: its burn_400 blocks' turn holds an i32.mul, and it checks each block's fuel against blockFuel, counted at one unit an instruction (FUEL.aTurn 14); since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so each block burns 428,574 fuel, not 400,003, and the test fails on that count, not on blocks counting their own fuel; #5409 redrafts its criterion",
       "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "retired": true,
+      "redraft": "tests/acceptance/212-redraft-5409/ac10-block-fuel.test.ts"
     },
     {
       "id": "tests/acceptance/212-redraft-3975/ac10-block-fuel.test.ts › AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player › AC10 #212.1a73f422 2 blocks that each burn 400,000 fuel a step run 600 steps with no trap in the web player",
       "note": "",
       "reason": "retired by #5367: its burn_400 blocks' turn holds an i32.mul, and it checks each block's fuel in the web player against blockFuel, counted at one unit an instruction (FUEL.aTurn 14); since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so each block burns 428,574 fuel, not 400,003, and the test fails on that count, not on blocks counting their own fuel; #5409 redrafts its criterion",
       "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "retired": true,
+      "redraft": "tests/acceptance/212-redraft-5409/ac10-block-fuel.test.ts"
     },
     {
       "id": "tests/acceptance/212-redraft-3975/ac5-budget-threads.test.ts › AC5 #212.2d7c9aa4 logic.budget counts a step's critical path in the app and its whole fuel on the web, and deep_kinds publishes each class's logic threads › AC5 #212.2d7c9aa4 a step of 0.8M fuel, 8 blocks of 0.8M each and a join of 0.1M passes logic.budget in the showpiece class in the app on 4 threads and fails it on the web, naming the host web, the step and the ceiling",
       "note": "",
       "reason": "retired by #5367: its spin turn holds an i32.mul, and it checks each step's whole fuel and each block's against counts made at one unit an instruction; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the step's whole fuel reads 7,821,406, not 7,299,986, and the test fails on that count, not on logic.budget or the thread table; #5409 redrafts its criterion",
       "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "retired": true,
+      "redraft": "tests/acceptance/212-redraft-5409/ac5-budget-threads.test.ts"
     },
     {
       "id": "tests/acceptance/212-redraft-3975/ac9-merge.test.ts › AC9 #212.bc3751ef merging slices within its budget, and no work for an item without parallel › AC9 #212.bc3751ef under either verdict merging slices costs under 0.1 ms for 1 MB of slices, and an item without parallel gains no work per step; judged on the reference Mac",
       "note": "",
       "reason": "retired by #5367: its item without parallel runs the burn turn, which holds an i32.mul, and it checks the item's fuel a step against stepOrJoinFuel(10), counted at one unit an instruction; since #5367 (ADR 0096) an integer multiply charges 2 fuel units, an integer divide 7, an integer remainder 12 and a conversion between an integer and a float 7, not 1, so the item is charged 167 fuel a step, not 157, and the test fails on that before it times the merge (on the merge base its fuel check passes and its timing reads INCONCLUSIVE off a Mac at rest); #5409 redrafts its criterion",
       "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's fuel count, made at one unit an instruction; the merge of the PR that adds this entry approves it",
-      "retired": true
+      "retired": true,
+      "redraft": "tests/acceptance/212-redraft-5409/ac9-merge.test.ts"
     }
   ]
 }
