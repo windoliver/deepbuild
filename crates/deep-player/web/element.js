@@ -214,6 +214,7 @@ class DeepPlayer extends HTMLElement {
   #stopped = null;
   #unmapped = new Set();
   #standardSlots = new Set();
+  #keysDown = new Set();
   #raised = [];
   // #1042: the piece's public sources, each with where the page shows it and the value it last gave.
   #sources = [];
@@ -267,6 +268,7 @@ class DeepPlayer extends HTMLElement {
     });
     this.#canvas.addEventListener('keydown', (e) => this.#actionKey(e, true));
     this.#canvas.addEventListener('keyup', (e) => this.#actionKey(e, false));
+    this.#canvas.addEventListener('blur', () => this.#releaseKeys());
     this.#canvas.addEventListener('keydown', (e) => {
       if (!this.measure || e.metaKey || e.ctrlKey || e.altKey) return;
       const took = e.key === 'Escape' ? this.#player.measure_clear() : !e.shiftKey && this.#player.measure_key(e.key);
@@ -362,7 +364,6 @@ class DeepPlayer extends HTMLElement {
   set measure(on) {
     if (!this.#ready || !this.#player.measure_set) return;
     this.#player.measure_set(!!on);
-    // The canvas takes the tool's keys only while it is on.
     if (this.measure || this.#player.takes_keys()) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
     this.#draw();
   }
@@ -1368,8 +1369,19 @@ class DeepPlayer extends HTMLElement {
   }
 
   #actionKey(e, down) {
-    if (!e.isTrusted || e.repeat || this.#paused || this.#socket || this.measure || !this.#ready) return;
-    if (this.#player.action_key(e.code, down)) e.preventDefault();
+    if (!e.isTrusted || e.repeat || this.#socket || !this.#ready) return;
+    if (down && (this.#paused || this.measure)) return;
+    if (!down) this.#keysDown.delete(e.code);
+    if (!this.#player.action_key(e.code, down)) return;
+    if (down) this.#keysDown.add(e.code);
+    e.preventDefault();
+  }
+
+  #releaseKeys() {
+    const held = [...this.#keysDown];
+    this.#keysDown.clear();
+    if (this.#socket || !this.#ready) return;
+    for (const code of held) this.#player.action_key(code, false);
   }
 
   #pads() {
@@ -1391,6 +1403,7 @@ class DeepPlayer extends HTMLElement {
       this.#standardSlots.add(pad.index);
       this.#player.pad(pad.index, Float64Array.from(buttons), Float64Array.from(axes));
     }
+    this.#player.pads_due();
   }
 
   #clock(now) {

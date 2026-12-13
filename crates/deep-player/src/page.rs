@@ -415,6 +415,16 @@ impl Player {
         Ok(took)
     }
 
+    pub fn pads_due(&mut self) -> Result<(), JsValue> {
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            let wrote = self.pads.due(p.step_at() * p.step);
+            p.written(self.sealed, wrote, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
     pub fn pad_gone(&mut self, slot: u32) -> Result<(), JsValue> {
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();

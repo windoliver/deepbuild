@@ -69,6 +69,13 @@ impl Pads {
         wrote.into_iter().map(entry).collect()
     }
 
+    pub fn due(&mut self, t: i64) -> Vec<Value> {
+        let Some(live) = self.live.as_mut() else {
+            return Vec::new();
+        };
+        live.due(t).into_iter().map(entry).collect()
+    }
+
     pub fn gone(&mut self, doc: &Value, slot: u32, t: i64) -> Vec<Value> {
         let Some(pad) = self.pads.get(&slot) else {
             return Vec::new();
@@ -206,6 +213,27 @@ mod tests {
         let up = pads.key(&doc, "KeyW", false, SECOND / 5);
         assert_eq!(values(&up), [json!({"release": 1})]);
         assert_ne!(down[0]["serial"], up[0]["serial"]);
+    }
+
+    #[test]
+    fn a_pad_lost_in_the_step_it_tilted_centres_its_stick_at_the_next_step() {
+        let doc = json!({"items": {"rules": {"kind": "logic@1", "params": {"step_rate": 60, "reads": ["moves"]}}},
+            "controls": {"moves": {"kind": "actions", "actions": {},
+            "sticks": {"left": {"dead_zone": 0.2}}}}});
+        let step = SECOND / 60;
+        let mut pads = Pads::default();
+        let (rest, _) = sample(0.0, 0.0, 0.0, 0.0);
+        pads.read(&doc, 0, &rest, &[0.5, 0.0, 0.0, 0.0], 6 * step);
+        assert_eq!(
+            pads.read(&doc, 0, &rest, &[1.0, 0.0, 0.0, 0.0], 6 * step),
+            [] as [Value; 0]
+        );
+        assert_eq!(pads.gone(&doc, 0, 6 * step), [] as [Value; 0]);
+        assert_eq!(pads.due(7 * step), [] as [Value; 0]);
+        let next = pads.due(8 * step);
+        assert_eq!(values(&next), [json!({"stick": "left", "x": 0, "y": 0})]);
+        assert_eq!(next[0]["t"], 7 * step);
+        assert_eq!(pads.due(9 * step), [] as [Value; 0]);
     }
 
     #[test]
