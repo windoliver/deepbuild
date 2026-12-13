@@ -1,0 +1,92 @@
+name: linux-x86-lane
+on:
+  push:
+    branches: [ci/linux-x86-lane]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The pushed commit whose acceptance suite runs, as its full 40-character SHA
+        required: true
+      suite:
+        description: One folder under tests/acceptance
+        required: true
+      files:
+        description: Test files in that folder, separated by spaces, each run alone in this order once the load settles; empty runs the folder
+        required: false
+        default: ''
+      env:
+        description: NAME=value pairs for the suite, separated by spaces
+        required: false
+        default: ''
+      image:
+        description: A platform whose headless image scripts/headless-image.mjs builds before the suite, so no test file pays for it
+        required: false
+        default: ''
+      keep:
+        description: A folder of the checkout uploaded as the run's artifact when the suite ends
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  suite:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - name: Room on disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+          nproc
+          free -g
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Player sets
+        run: |
+          sets=crates/deep-player/web/dist/sets.json
+          [ -f "$sets" ] || exit 0
+          node -e 'for (const v of Object.values(require(process.argv[1]).sets)) for (const f of [v.wasm, v.glue]) console.log(`${f.commit} ${f.path}`)' "$PWD/$sets" > "$RUNNER_TEMP/sets.txt"
+          git fetch --no-tags --depth=1 origin $(cut -d' ' -f1 "$RUNNER_TEMP/sets.txt" | sort -u)
+          while read -r commit path; do git restore --source="$commit" --worktree -- "$path"; done < "$RUNNER_TEMP/sets.txt"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Pinned base images
+        run: |
+          node -e 'const p = require(process.argv[1]); for (const b of [p.builder, p.runtime]) console.log(`${b.image}@${b.digest["linux/amd64"]}`)' "$PWD/scripts/headless-image.json" > "$RUNNER_TEMP/bases.txt"
+          while read -r ref; do docker pull --platform linux/amd64 "$ref"; done < "$RUNNER_TEMP/bases.txt"
+          docker info --format '{{.Architecture}} {{.NCPU}} {{.MemTotal}}'
+      - name: Image
+        if: inputs.image != ''
+        env:
+          PLATFORM: ${{ inputs.image }}
+        run: node scripts/headless-image.mjs --platform "$PLATFORM"
+      - name: Suite
+        env:
+          SUITE: ${{ inputs.suite }}
+          FILES: ${{ inputs.files }}
+          PAIRS: ${{ inputs.env }}
+        run: |
+          for pair in $PAIRS; do export "$pair"; done
+          quiet() { for i in $(seq 1 60); do awk -v n="$(nproc)" '{ exit !($1 < n / 2) }' /proc/loadavg && break; sleep 10; done; cat /proc/loadavg; }
+          failed=0
+          if [ -z "$FILES" ]; then
+            node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 --root "tests/acceptance/$SUITE" || failed=1
+          else
+            for file in $FILES; do
+              quiet
+              node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 --root "tests/acceptance/$SUITE" "$file" || failed=1
+            done
+          fi
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.keep != ''
+        with:
+          name: kept
+          path: ${{ inputs.keep }}
+          if-no-files-found: warn
