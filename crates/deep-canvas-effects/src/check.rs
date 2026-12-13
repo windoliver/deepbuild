@@ -813,6 +813,7 @@ impl Ctx<'_> {
                 Ty::F32
             }
             "sample" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -832,6 +833,7 @@ impl Ctx<'_> {
             }
             // The level from the gradients given, never from the quad's.
             "sample_grad" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -858,6 +860,7 @@ impl Ctx<'_> {
                 Ty::V(Sc::F32, 4)
             }
             "load" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 let tex = need("tex")?;
                 match lanes(&need("ixy")?) {
                     Some((sc, 2)) if sc.is_int() => {}
@@ -1020,13 +1023,7 @@ impl Ctx<'_> {
                 }
                 int_of("i")?;
                 // An attribute reads whole elements at its packed stride.
-                let lanes = match s.args.get("buf") {
-                    Some(Arg::Ref(b, None)) => match self.op.inputs.get(b).map(|i| &i.from) {
-                        Some(From::Attribute { lanes, .. }) => *lanes,
-                        _ => 1,
-                    },
-                    _ => 1,
-                };
+                let lanes = self.input_of(s, "buf").map_or(1, |i| i.from.lanes());
                 Ty::V(sc, lanes)
             }
             "discard_if" => {
@@ -1051,7 +1048,8 @@ impl Ctx<'_> {
         } else {
             1
         };
-        self.cost(id, def, &args, &out, trips * octaves);
+        let def = self.costed(name, s, def);
+        self.cost(id, &def, &args, &out, trips * octaves);
         self.track_affine(id, name, s);
         Ok(vec![(None, out)])
     }
@@ -1432,9 +1430,6 @@ impl Ctx<'_> {
         trips: u32,
         divergent: bool,
     ) -> Result<Vec<String>, Issue> {
-        if let Some(why) = step_limit(steps.keys()) {
-            return Err(Issue::at_path("operator_limit", "steps", why));
-        }
         let accs = self.accs.last().cloned().unwrap_or_default();
         // What a step reads among these steps: an accumulator's name means the accumulator.
         let reads = |s: &Step| -> BTreeSet<String> {
@@ -1537,7 +1532,9 @@ fn input_class(from: &From) -> Class {
         | From::Asset(_)
         | From::Storage { .. }
         | From::Column { .. }
-        | From::Attribute { .. } => Class::Exact,
+        | From::Attribute { .. }
+        | From::Array { .. }
+        | From::Layers(_) => Class::Exact,
     }
 }
 
@@ -1579,6 +1576,7 @@ fn reads_of(
 
 mod inner;
 pub use inner::*;
+mod layers;
 mod procedural;
 
 /// Reads and checks an operator's JSON.

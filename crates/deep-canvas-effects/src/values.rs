@@ -672,7 +672,10 @@ fn seed(input: &graph::Input, options: CheckOptions) -> Fact {
     match (&input.ty, &input.from) {
         (Ty::Tex(Tex::Depth), _) => Fact::of(vec![Lane::range(0.0, 1.0); 4]),
         (Ty::Tex(Tex::Uint) | Ty::Tex3(Tex::Uint), _) => Fact::of(vec![type_range(Sc::U32); 4]),
-        (Ty::Tex(_) | Ty::Tex3(_), From::Asset(_)) => float_texture(true, false),
+        (Ty::Tex(_) | Ty::Tex3(_), From::Asset(_) | From::Layers(_)) => float_texture(true, false),
+        (Ty::Storage(Sc::F32, _), From::Array { .. }) => {
+            Fact::of(vec![Lane::range(-F32_MAX, F32_MAX)])
+        }
         (Ty::Tex(_) | Ty::Tex3(_), From::Target { op, .. }) => float_texture(false, op == "core"),
         (Ty::Tex(_) | Ty::Tex3(_), _) => float_texture(false, false),
         (Ty::Storage(sc, _), _) if *sc != Sc::F32 => Fact::of(vec![type_range(*sc)]),
