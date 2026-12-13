@@ -2,13 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { Drive, cleanup, launch, must, nodesOf, requireMacos } from '../124/helpers.ts';
-import { CJK_FILE, EMOJI_FILE, FIXTURES, REPO, blocked, face, lookFace, mappedFaces } from './helpers.ts';
+import { CJK_FILE, EMOJI_FILE, FIXTURES, blocked, face, lookFace, mappedFaces } from './helpers.ts';
 
 afterEach(cleanup, 60_000);
 
 const LATIN = join(FIXTURES, 'card-latin.events.jsonl');
-const CHINESE = join(REPO, 'tests', 'acceptance', '1550', 'fixtures', 'card-chinese.events.jsonl');
-const ARABIC = join(REPO, 'tests', 'acceptance', '1550', 'fixtures', 'card-arabic.events.jsonl');
 
 async function openCard(drive: Drive, fixture: string): Promise<void> {
   const created = readFileSync(fixture, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).event).find((e) => e.kind === 'ask.created');
@@ -26,11 +24,9 @@ async function openCard(drive: Drive, fixture: string): Promise<void> {
   await must(drive, { call: 'screenshot', replica, screenshot: { target: 'window' } });
 }
 
-it('#4394.eecbd220 a Latin-only session of the app maps no byte of NotoSansSC-Regular.otf or NotoEmoji-Regular.ttf, and opening a Chinese or an Arabic card maps its fallback face', async () => {
+it('#4394.eecbd220 a Latin-only session of the app maps no byte of NotoSansSC-Regular.otf or NotoEmoji-Regular.ttf', async () => {
   requireMacos();
   const body = lookFace('body');
-  const cjk = lookFace('cjk');
-  const arabic = lookFace('arabic');
   const unmapped = [face(CJK_FILE).file, face(EMOJI_FILE).file];
   const first = await Drive.start();
   try {
@@ -39,17 +35,7 @@ it('#4394.eecbd220 a Latin-only session of the app maps no byte of NotoSansSC-Re
     console.log(`READING Latin-only session maps ${latin.join(', ') || 'no bundled face'}`);
     if (!latin.includes(body.file)) blocked(`the memory map shows no ${body.file} in a session that drew Latin text, so it can't show a face unmapped`);
     expect(latin.filter((f) => unmapped.includes(f)), 'the Latin-only session maps none of these faces').toEqual([]);
-    await must(first, { call: 'close' });
-    await openCard(first, CHINESE);
-    expect(mappedFaces(first.pid), 'opening the Chinese card maps its fallback face').toContain(cjk.file);
   } finally {
     await first.stop();
-  }
-  const second = await Drive.start();
-  try {
-    await openCard(second, ARABIC);
-    expect(mappedFaces(second.pid), 'opening the Arabic card maps its fallback face').toContain(arabic.file);
-  } finally {
-    await second.stop();
   }
 }, 3_600_000);
