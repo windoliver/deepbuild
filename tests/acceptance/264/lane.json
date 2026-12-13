@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test builds deep-gpu into the checkout's target/ and drives the Metal device, and ac7-timed.test.ts times a material's compile against 50 ms on a reference Mac with the cores left idle over each run, so a suite beside it would take the GPU and the cores it times", "timed": ["ac7-timed.test.ts"], "slow": [] }

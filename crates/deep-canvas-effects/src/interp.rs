@@ -360,7 +360,7 @@ impl<'a> Prog<'a> {
             let v = match &input.from {
                 From::Time => V::N(Sc::F32, L::one(env.t)),
                 From::Seed => V::N(Sc::U32, L::one(f64::from(env.seed))),
-                From::Target { .. } | From::Previous { .. } | From::Asset(_) => {
+                From::Target { .. } | From::Previous { .. } | From::Asset(_) | From::Layers(_) => {
                     let img = env
                         .textures
                         .get(name)
@@ -370,7 +370,10 @@ impl<'a> Prog<'a> {
                     p.mips.push(OnceCell::new());
                     V::T(p.images.len() - 1)
                 }
-                From::Storage { .. } | From::Column { .. } | From::Attribute { .. } => {
+                From::Storage { .. }
+                | From::Column { .. }
+                | From::Attribute { .. }
+                | From::Array { .. } => {
                     let i = p
                         .storage
                         .iter()

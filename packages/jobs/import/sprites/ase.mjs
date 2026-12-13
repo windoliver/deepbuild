@@ -17,6 +17,7 @@ function reader(b) {
     u8() { need(1); return b[at++]; },
     u16() { need(2); const v = b.readUInt16LE(at); at += 2; return v; },
     i16() { need(2); const v = b.readInt16LE(at); at += 2; return v; },
+    i32() { need(4); const v = b.readInt32LE(at); at += 4; return v; },
     u32() { need(4); const v = b.readUInt32LE(at); at += 4; return v; },
     bytes(n) { need(n); const v = b.subarray(at, at + n); at += n; return v; },
     string() { return r.bytes(r.u16()).toString('utf8'); },
@@ -63,6 +64,7 @@ function blendNormal(dst, o, s, so, opacity) {
 function readFrames(r, frames, depth, header) {
   const layers = [];
   const tags = [];
+  const slices = [];
   let palette = [];
   const out = [];
   let tagged = -1;
@@ -115,12 +117,25 @@ function readFrames(r, frames, depth, header) {
           const from = r.u16();
           const to = r.u16();
           const direction = DIRECTIONS[r.u8()] ?? 'forward';
-          r.skip(12);
-          tags.push({ name: r.string(), from, to, direction });
+          const repeat = r.u16();
+          r.skip(10);
+          tags.push({ name: r.string(), from, to, direction, repeat });
         }
       } else if (type === 0x2020 && tagged >= 0 && tagged < tags.length) {
         if (r.u32() & 1) tags[tagged].data = r.string();
         tagged += 1;
+      } else if (type === 0x2022) {
+        const n = r.u32();
+        const flags = r.u32();
+        r.skip(4);
+        const slice = { name: r.string(), keys: [] };
+        for (let k = 0; k < n; k += 1) {
+          const key = { frame: r.u32(), x: r.i32(), y: r.i32(), w: r.u32(), h: r.u32() };
+          if (flags & 1) key.center = { x: r.i32(), y: r.i32(), w: r.u32(), h: r.u32() };
+          if (flags & 2) key.pivot = { x: r.i32(), y: r.i32() };
+          slice.keys.push(key);
+        }
+        slices.push(slice);
       } else if (type === 0x2019) {
         r.u32();
         const first = r.u32();
@@ -138,7 +153,7 @@ function readFrames(r, frames, depth, header) {
     r.seek(start + size);
     out.push({ duration, cels });
   }
-  return { layers, tags, palette, frames: out };
+  return { layers, tags, slices, palette, frames: out };
 }
 
 function shown(layers) {
@@ -201,6 +216,7 @@ export function readAse(bytes, layersMode = 'merge') {
   return {
     width, height,
     tags: read.tags,
+    slices: read.slices,
     layers: groups.map((members) => ({ name: members.length === 1 && layersMode === 'each' ? read.layers[members[0]].name : null, frames: frameImages(members) })),
   };
 }

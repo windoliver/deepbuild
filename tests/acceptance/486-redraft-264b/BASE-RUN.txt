@@ -1,0 +1,52 @@
+#486's AC3 and AC4 redraft (264b) at the base bbd60b896c (Merge pull request #5558), run once on December 12, 2026
+on a Mac17,10 (18 cores, macOS 27.2) shared with other sessions, Node v26.14.0, vitest 5.0.5, dev profile,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0. The home folder is written as ~, temporary folders as <tmp>.
+
+== The build ==
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=600 scripts/lease cargo build --locked --bin deep-gpu
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs under the throttle's grant with no lease
+    Finished `dev` profile [unoptimized] target(s) in 3m 41s
+(11 compiler warnings, all in vendor crates or dependencies, none in this repository's crates, left out)
+
+$ cp target/debug/deep-gpu <tmp>/bin-base/deep-gpu
+sha256 907f1b0f863ca8faedc21fd1f9fef50439f092a74fd93c89fe10ff2edb691033
+
+== The run ==
+
+$ DEEP_BIN_DIR=<tmp>/bin-base NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/486-redraft-264b
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-264-b4a516/agent-a633e6c407f13e40c/tests/acceptance/486-redraft-264b
+
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  14:24:27
+   Duration  1.23s (tests 94%, transform 4%, import 1%, worker 1%)
+
+exit 0
+
+The run read the test files as committed: the last change to any of them, relief.test.ts's, was at 14:24:09.
+
+== Each test ==
+
+- missing-lobe.test.ts, "AC3 #486.d12f88ca sheen on a material of sheen weight 0 and coat_roughness on one of coat 0
+  are refused with operator_kind_rule naming the output, the operator and the material; on a velvet of sheen 0.6 the
+  same operator checks and no pipeline is created after the first frame, on the noop lane; a planted check that turns
+  the lobe on compiles a feature set where the operator first runs and fails, naming the material": PASS. The shipped
+  run refused felt and matte with operator_kind_rule errors naming their output, operator and material, kept velvet
+  live with frame 3 drawn, and listed no created pipeline after a session's first frame; the same call under
+  --planted missing_lobe_turned_on listed a pipeline created at frame 3 for felt_plate, material felt.
+- relief.test.ts, "AC4 #486.5d0001c4 a call to core.bump@1 inside a repeat that has a stop_if is refused with
+  operator_kind_rule, naming the call, while the same call outside a loop raises no operator_kind_rule, on the noop
+  lane": PASS. The looped document was refused with operator_kind_rule at items/relief_loop/params/steps/relief_call,
+  step relief_call. The same call outside a loop raised no operator_kind_rule; its session is refused all the same,
+  with operator.value errors from the value proof at relief_call__det, relief_call__g, relief_call__g1 and the steps
+  after them (README.md: Old test → new test → criterion), read from a probe of the same two documents on the same
+  binary on the noop lane before this run:
+
+  session s_relief refused [{"code":"operator.value","severity":"error","path":"items/relief/params/steps/relief_call__det","step":"relief_call__det","ids":["relief"],"what":"step relief_call__det (dot@1) can produce a NaN or an infinity (overflow) with a in [-3.4e38, 3.4e38], b in [-3.4e38, 3.4e38]; put a guard step before it that bounds its input (max, clamp or select), or declare the input's range"}, …]
+  session s_relief_loop refused [{"code":"operator_kind_rule","severity":"error","path":"items/relief_loop/params/steps/relief_call","step":"relief_call","ids":["relief_loop"],"what":"core.bump@1's body takes implicit derivatives, which need every pixel of a quad to run it together: not under a when or in a repeat with a stop_if"}]
+
+  (the probe's bounds printed as whole numbers, 340282346638528860000000000000000000000, are shortened to 3.4e38; its
+  list of issues was cut at 1,500 characters, so "the steps after them" are the ones past that cut)
