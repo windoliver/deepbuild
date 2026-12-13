@@ -84,14 +84,11 @@ fn port(rect: [f64; 4], side: Side, slot: usize, slots: usize) -> (f64, f64) {
     }
 }
 
-/// Whether `v` is strictly inside the span from `lo` over `len`, grown by the clearance `c`.
-fn within(lo: f64, len: f64, c: f64, v: f64) -> bool {
+/// The indexes of the sorted `v` strictly inside the span from `lo` over `len`, grown by `c`.
+fn within(lo: f64, len: f64, c: f64, v: &[f64]) -> std::ops::Range<usize> {
     const EPS: f64 = 1e-9;
-    v > lo - c + EPS && v < lo + len + c - EPS
-}
-
-fn inside(rect: &[f64; 4], c: f64, p: (f64, f64)) -> bool {
-    within(rect[0], rect[2], c, p.0) && within(rect[1], rect[3], c, p.1)
+    let (from, to) = (lo - c + EPS, lo + len + c - EPS);
+    v.partition_point(|&x| x <= from)..v.partition_point(|&x| x < to)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -200,20 +197,31 @@ fn search(
     let ys = lanes(|r| (r[1], r[1] + r[3]), [from.1, to.1]);
     let (nx, ny) = (xs.len(), ys.len());
     let at = |i: usize, j: usize| j * nx + i;
-    let free = |p: (f64, f64)| !rects.iter().any(|r| inside(r, c, p));
     // A box blocks the lanes inside its two spans: each box marks its own cells, where
     // asking every cell about every box was cubic in the boxes.
     let mut ok = vec![true; nx * ny];
-    let mut columns: Vec<usize> = Vec::new();
+    let halves = |v: &[f64]| {
+        v.windows(2)
+            .map(|w| (w[0] + w[1]) / 2.0)
+            .collect::<Vec<f64>>()
+    };
+    let (mid_xs, mid_ys) = (halves(&xs), halves(&ys));
+    let mut across = vec![true; nx * ny];
+    let mut down = vec![true; nx * ny];
     for r in &rects {
-        columns.clear();
-        columns.extend((0..nx).filter(|&i| within(r[0], r[2], c, xs[i])));
-        if columns.is_empty() {
-            continue;
-        }
-        for j in (0..ny).filter(|&j| within(r[1], r[3], c, ys[j])) {
-            for &i in &columns {
+        let (columns, mid_columns) = (within(r[0], r[2], c, &xs), within(r[0], r[2], c, &mid_xs));
+        let (rows, mid_rows) = (within(r[1], r[3], c, &ys), within(r[1], r[3], c, &mid_ys));
+        for j in rows.clone() {
+            for i in columns.clone() {
                 ok[at(i, j)] = false;
+            }
+            for i in mid_columns.clone() {
+                across[at(i, j)] = false;
+            }
+        }
+        for j in mid_rows {
+            for i in columns.clone() {
+                down[at(i, j)] = false;
             }
         }
     }
@@ -223,17 +231,33 @@ fn search(
     if !ok[start] || !ok[goal] {
         return None;
     }
+    let mut flat: Vec<(f64, f64, f64)> = Vec::new();
+    let mut upright: Vec<(f64, f64, f64)> = Vec::new();
+    for &(u, v, _) in used
+        .iter()
+        .filter(|s| s.2.is_none() || s.2 != ask.net.as_deref())
+    {
+        if (u.1 - v.1).abs() < 1e-9 {
+            flat.push((u.1, u.0, v.0));
+        }
+        if (u.0 - v.0).abs() < 1e-9 {
+            upright.push((u.0, u.1, v.1));
+        }
+    }
+    flat.sort_by(|a, b| a.0.total_cmp(&b.0));
+    upright.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let overlap =
+        |a: f64, b: f64, c: f64, d: f64| a.min(b).max(c.min(d)) < a.max(b).min(c.max(d)) - 1e-9;
+    let runs_along = |lines: &[(f64, f64, f64)], line: f64, a: f64, b: f64| {
+        let first = lines.partition_point(|l| l.0 <= line - 2e-9);
+        lines[first..]
+            .iter()
+            .take_while(|l| l.0 < line + 2e-9)
+            .any(|l| (line - l.0).abs() < 1e-9 && overlap(a, b, l.1, l.2))
+    };
     let shared = |p: (f64, f64), q: (f64, f64)| {
-        used.iter().filter(|s| s.2.is_none() || s.2 != ask.net.as_deref()).any(|&(u, v, _)| {
-            let along_x =
-                (p.1 - q.1).abs() < 1e-9 && (u.1 - v.1).abs() < 1e-9 && (p.1 - u.1).abs() < 1e-9;
-            let along_y =
-                (p.0 - q.0).abs() < 1e-9 && (u.0 - v.0).abs() < 1e-9 && (p.0 - u.0).abs() < 1e-9;
-            let overlap = |a: f64, b: f64, c: f64, d: f64| {
-                a.min(b).max(c.min(d)) < a.max(b).min(c.max(d)) - 1e-9
-            };
-            (along_x && overlap(p.0, q.0, u.0, v.0)) || (along_y && overlap(p.1, q.1, u.1, v.1))
-        })
+        ((p.1 - q.1).abs() < 1e-9 && runs_along(&flat, p.1, p.0, q.0))
+            || ((p.0 - q.0).abs() < 1e-9 && runs_along(&upright, p.0, p.1, q.1))
     };
     // Directions: 0 east, 1 south, 2 west, 3 north; 4 for the start, which any step may leave.
     const STEPS: [(isize, isize); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
@@ -270,7 +294,11 @@ fn search(
             }
             let nk = at(ni as usize, nj as usize);
             let (p, q) = ((xs[k % nx], ys[k / nx]), (xs[nk % nx], ys[nk / nx]));
-            if !ok[nk] || !free(((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0)) {
+            let clear = match dy {
+                0 => across[at(i.min(ni) as usize, j as usize)],
+                _ => down[at(i as usize, j.min(nj) as usize)],
+            };
+            if !ok[nk] || !clear {
                 continue;
             }
             let len = (q.0 - p.0).abs() + (q.1 - p.1).abs();

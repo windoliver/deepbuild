@@ -81,9 +81,16 @@ fn shown(c: &Circuit, parts: Option<&Value>) -> Result<Vec<bool>, String> {
     let mut out = vec![false; c.parts.len()];
     for name in listed {
         let name = name.as_str().ok_or("`parts` is no list of part IDs")?;
-        let at = c.parts.iter().position(|p| id_of(p) == name).ok_or_else(|| {
-            format!("`parts` names `{name}`, which the circuit of `{}` doesn't hold", c.item)
-        })?;
+        let at = c
+            .parts
+            .iter()
+            .position(|p| id_of(p) == name)
+            .ok_or_else(|| {
+                format!(
+                    "`parts` names `{name}`, which the circuit of `{}` doesn't hold",
+                    c.item
+                )
+            })?;
         out[at] = true;
     }
     Ok(out)
@@ -107,7 +114,13 @@ impl Kept {
         let joins: Vec<String> = c
             .joins()
             .into_iter()
-            .filter(|n| wires.iter().filter(|w| &w.node == *n && ends_shown(w)).count() >= 2)
+            .filter(|n| {
+                wires
+                    .iter()
+                    .filter(|w| &w.node == *n && ends_shown(w))
+                    .count()
+                    >= 2
+            })
             .cloned()
             .collect();
         let kept = |w: &Wire| {
@@ -190,14 +203,21 @@ fn read(item_id: &str, item: &Value) -> Result<Circuit, String> {
         .and_then(Value::as_array)
         .ok_or_else(|| format!("`{item_id}`'s circuit lists no parts"))?
         .iter()
-        .map(|p| p.as_object().cloned().ok_or("a part is no object".to_string()))
+        .map(|p| {
+            p.as_object()
+                .cloned()
+                .ok_or("a part is no object".to_string())
+        })
         .collect::<Result<_, _>>()?;
     let mut terminals = Vec::new();
     let mut at_node: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, part) in parts.iter().enumerate() {
         let ports = ports_of(part).map_err(|why| format!("part `{}`: {why}", id_of(part)))?;
         for (port, node) in ports {
-            at_node.entry(node.clone()).or_default().push(terminals.len());
+            at_node
+                .entry(node.clone())
+                .or_default()
+                .push(terminals.len());
             terminals.push(Terminal {
                 part: i,
                 port,
@@ -230,7 +250,10 @@ fn read(item_id: &str, item: &Value) -> Result<Circuit, String> {
 
 impl Circuit {
     fn joins(&self) -> Vec<&String> {
-        self.nodes.iter().filter(|n| self.at_node[*n].len() >= 3).collect()
+        self.nodes
+            .iter()
+            .filter(|n| self.at_node[*n].len() >= 3)
+            .collect()
     }
 
     fn join_id(&self, node: &str) -> String {
@@ -254,11 +277,9 @@ impl Circuit {
                 "transformer" => ("secondary.0", "secondary.1"),
                 _ => continue,
             };
-            if let (Some(out_at), Some(back)) = (self.terminal(i, ends.0), self.terminal(i, ends.1)) {
-                out.push(Start {
-                    out: out_at,
-                    back,
-                });
+            if let (Some(out_at), Some(back)) = (self.terminal(i, ends.0), self.terminal(i, ends.1))
+            {
+                out.push(Start { out: out_at, back });
             }
         }
         out
@@ -420,7 +441,10 @@ impl Wire {
                 format!("(i > {THRESHOLD} && on == {at}) ? 1 : 0"),
                 json!({"i": read(array), "on": read("on")}),
             ),
-            None => (format!("(i > {THRESHOLD}) ? 1 : 0"), json!({"i": read(array)})),
+            None => (
+                format!("(i > {THRESHOLD}) ? 1 : 0"),
+                json!({"i": read(array)}),
+            ),
         };
         json!({"i": row, "id": self.id, "part": kept.part_at[term.part], "kind": kind_of(part),
                "port": term.port, "into": into, "expr": expr, "vars": vars})
@@ -564,7 +588,13 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
             }
         }
     }
-    let kind = |n: usize| (n < parts).then(|| kind_of(&c.parts[n])).unwrap_or("junction");
+    let kind = |n: usize| {
+        if n < parts {
+            kind_of(&c.parts[n])
+        } else {
+            "junction"
+        }
+    };
     let spans = |n: usize| matches!(kind(n), "rcd" | "transformer");
     let mut cols = Columns {
         at: vec![None; count],
@@ -577,7 +607,11 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
         cols.fresh(source, Level::Middle);
         let mut at = source;
         loop {
-            let open: Vec<usize> = next[at].iter().copied().filter(|n| cols.at[*n].is_none()).collect();
+            let open: Vec<usize> = next[at]
+                .iter()
+                .copied()
+                .filter(|n| cols.at[*n].is_none())
+                .collect();
             let [ahead] = open.as_slice() else {
                 for n in open {
                     cols.fresh(n, Level::Middle);
@@ -596,7 +630,11 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
                     let mut step = first;
                     loop {
                         cols.put(step, rung, Level::Middle);
-                        let on: Vec<usize> = next[step].iter().copied().filter(|n| cols.at[*n].is_none()).collect();
+                        let on: Vec<usize> = next[step]
+                            .iter()
+                            .copied()
+                            .filter(|n| cols.at[*n].is_none())
+                            .collect();
                         match on.as_slice() {
                             [n] if kind(*n) != "junction" && !spans(*n) => step = *n,
                             [n] if kind(*n) == "junction" => {
@@ -615,7 +653,11 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
                 continue;
             }
             let last = next[ahead].iter().all(|n| cols.at[*n].is_some());
-            let level = if spans(ahead) || last { Level::Middle } else { Level::Top };
+            let level = if spans(ahead) || last {
+                Level::Middle
+            } else {
+                Level::Top
+            };
             cols.fresh(ahead, level);
             at = ahead;
         }
@@ -634,7 +676,10 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
     };
     let mut level = vec![Level::Middle; count];
     for levels in &cols.columns {
-        for (k, at) in [Level::Top, Level::Middle, Level::Bottom].into_iter().enumerate() {
+        for (k, at) in [Level::Top, Level::Middle, Level::Bottom]
+            .into_iter()
+            .enumerate()
+        {
             for n in &levels[k] {
                 level[*n] = at;
             }
@@ -643,7 +688,11 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
     let sets = cols
         .columns
         .iter()
-        .flat_map(|levels| levels.iter().map(|l| Value::Array(l.iter().map(|n| id(*n)).collect())))
+        .flat_map(|levels| {
+            levels
+                .iter()
+                .map(|l| Value::Array(l.iter().map(|n| id(*n)).collect()))
+        })
         .collect();
     Laid { sets, level }
 }

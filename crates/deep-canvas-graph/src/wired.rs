@@ -108,7 +108,9 @@ fn wiring(params: &Value) -> Option<Wiring> {
             Some((_, s)) if r[2] > 0.0 => s,
             _ => f,
         };
-        let net = [a, b].into_iter().find(|n| junctions.iter().any(|j| j == n));
+        let net = [a, b]
+            .into_iter()
+            .find(|n| junctions.iter().any(|j| j == n));
         asks.push(Ask {
             id: id.to_string(),
             a: ra,
@@ -152,7 +154,10 @@ pub fn routes(params: &Value) -> Option<Value> {
     let w = wiring(params)?;
     let points = |id: &String| {
         let route = w.routes.get(id)?;
-        Some((id.clone(), json!(route.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>())))
+        Some((
+            id.clone(),
+            json!(route.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>()),
+        ))
     };
     Some(Value::Object(w.order.iter().filter_map(points).collect()))
 }

@@ -264,10 +264,7 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Option<Value>, Value> {
         let appended = self.enter_quiet(doc, control, value, t, serial)?;
-        let derives = self
-            .forms
-            .get(doc)
-            .is_some_and(bakes_on_track);
+        let derives = self.forms.get(doc).is_some_and(bakes_on_track);
         if !(appended.is_some() && derives && self.rebake(doc, t)) {
             self.replay(doc, t);
         }
@@ -405,9 +402,10 @@ pub(crate) fn drivers_read_logic(form: &Value) -> bool {
         .flatten()
         .filter_map(|(_, v)| v.as_str())
         .any(|v| {
-            logic
-                .iter()
-                .any(|l| v.strip_prefix(l.as_str()).is_some_and(|r| r.starts_with('.')))
+            logic.iter().any(|l| {
+                v.strip_prefix(l.as_str())
+                    .is_some_and(|r| r.starts_with('.'))
+            })
         })
 }
 

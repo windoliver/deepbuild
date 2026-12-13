@@ -323,11 +323,17 @@ fn place_node_items(form: &mut Value, graph: &str, memory: &Value) {
             continue;
         };
         let place = &memory[id];
-        let (Some(x), Some(y)) = (place.get(2).and_then(Value::as_f64), place.get(3).and_then(Value::as_f64)) else {
+        let (Some(x), Some(y)) = (
+            place.get(2).and_then(Value::as_f64),
+            place.get(3).and_then(Value::as_f64),
+        ) else {
             continue;
         };
         let [w, h] = ["w", "h"].map(|k| n[k].as_f64().unwrap_or(0.0));
-        if let Some(target) = form["items"].get_mut(drawn_by).and_then(Value::as_object_mut) {
+        if let Some(target) = form["items"]
+            .get_mut(drawn_by)
+            .and_then(Value::as_object_mut)
+        {
             let at = target.entry("at").or_insert_with(|| json!({}));
             at["pos"] = json!([gx + x + w / 2.0, gy + y + h / 2.0]);
         }

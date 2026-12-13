@@ -36,6 +36,8 @@ pub mod census;
 pub mod deps;
 mod driven;
 pub use driven::driven_counts;
+mod each;
+pub use each::Each;
 mod entries;
 mod inputs;
 pub mod module_fields;
@@ -203,15 +205,6 @@ pub struct Step {
     pub adjust: Option<Template>,
     pub drivers: Option<Template>,
     pub logic: Option<programs::Bound>,
-}
-
-/// What a repeat over elements reads (Recipe: repeat over elements): `part` is
-/// `<input>#<part>`, the input an `ID` input holding a builder item of the document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Each {
-    pub input: String,
-    pub part: String,
-    pub domain: String,
 }
 
 /// A recipe as its pack ships it.
@@ -2078,23 +2071,6 @@ impl ListRepeat {
     }
 }
 
-fn each_of(e: Option<&Value>) -> Option<Each> {
-    let o = e?.as_object()?;
-    if o.keys().any(|k| k != "part" && k != "domain") {
-        return None;
-    }
-    let (input, part) = o.get("part")?.as_str()?.split_once('#')?;
-    let domain = match o.get("domain") {
-        None => "",
-        Some(d) => d.as_str()?,
-    };
-    (!input.is_empty() && !part.is_empty()).then(|| Each {
-        input: input.to_string(),
-        part: part.to_string(),
-        domain: domain.to_string(),
-    })
-}
-
 /// What every refusal for one of the grammar's caps says, so a capped text is never a literal.
 const CAPPED: &str = "past the cap of";
 
@@ -2139,7 +2115,7 @@ impl Template {
                         None => Form::Literal,
                     },
                 },
-                None => match each_of(map.get("each")).filter(|_| map.len() == 1) {
+                None => match Each::of(map.get("each")).filter(|_| map.len() == 1) {
                     Some(e) => Form::Each(e),
                     None => Form::Map(
                         map.iter()
@@ -2159,13 +2135,6 @@ impl Template {
     /// The value as the recipe wrote it.
     pub fn source(&self) -> &Value {
         &self.source
-    }
-
-    pub fn each(&self) -> Option<&Each> {
-        match &self.form {
-            Form::Each(e) => Some(e),
-            _ => None,
-        }
     }
 
     /// The names its expressions read and don't bind themselves, words included.

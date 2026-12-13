@@ -17,7 +17,11 @@ fn elements(parts: Value, part: &str) -> Result<Vec<Value>, String> {
 fn a_diagram_left_without_the_source_draws_the_switch_and_lamp_and_the_wire_between_them() {
     let shown = json!(["sw", "lamp"]);
     let ids = |part: &str| -> Vec<Value> {
-        elements(shown.clone(), part).unwrap().iter().map(|e| e["id"].clone()).collect()
+        elements(shown.clone(), part)
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].clone())
+            .collect()
     };
     assert_eq!(ids("nodes"), [json!("sw"), json!("lamp")]);
     assert_eq!(ids("edges"), [json!("wire:lamp_in")]);

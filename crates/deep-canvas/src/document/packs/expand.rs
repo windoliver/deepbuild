@@ -379,7 +379,8 @@ pub(super) fn expand_one(
             None => None,
             Some(each) => {
                 let path = at(&format!("steps/{}/repeat/each", step.id));
-                let Some((b, listed)) = elements_of(each, &mut inputs, items, resolved, planted) else {
+                let Some((b, listed)) = elements_of(each, &mut inputs, items, resolved, planted)
+                else {
                     issues.push(Issue::error(
                         "ref_unresolved",
                         id,
@@ -1021,7 +1022,14 @@ fn elements_of(
     let plant = planted
         .each_per_triangle
         .then_some("each_face_per_triangle");
-    let listed = hook(&doc, &b, &doc["items"][b.as_str()], &each.part, &each.domain, plant);
+    let listed = hook(
+        &doc,
+        &b,
+        &doc["items"][b.as_str()],
+        &each.part,
+        &each.domain,
+        plant,
+    );
     if let Value::Object(lent) = doc["items"].take() {
         *items = lent;
     }
