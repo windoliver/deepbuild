@@ -1,6 +1,6 @@
 import { bpmOf, scoreOf } from './score.mjs';
 
-const PLANT = process.env.DEEP_516_PLANT;
+const PLANT = process.env.DEEP_516_PLANT ?? process.env.DEEP_5453_PLANT;
 const RATE = 48_000;
 
 const secondsOf = (sections) => sections.reduce((t, s) => t + (((s.span * 4) / s.meter[1]) * s.us) / 1e6, 0);
