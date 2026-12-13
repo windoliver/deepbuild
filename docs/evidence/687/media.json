@@ -90,6 +90,30 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "player-flap.png",
+    "bytes": 88047,
+    "sha256": "5c15a1bed85e45c0ea9362181d835e4f717e2ae8430124f3ab39fa5beebe035b",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "player-one-shot-switches.png",
+    "bytes": 298357,
+    "sha256": "2d10fcb128e3ad5868ef98009051d12d1100c179989c9e4d8b0a4ffe2668f39f",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "player-printed-face.png",
+    "bytes": 337387,
+    "sha256": "2c8be5bd050ba567d542acf40281e7483b38b3bc71975cde9647f986d77e66b3",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "player-revised-switches.png",
+    "bytes": 320393,
+    "sha256": "8fd13240348da06661c332f3d1d3ccb93d52b6b29054bc16872c860c9e1cd3d5",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
     "name": "r12-canvas-take.mp4",
     "bytes": 3684646,
     "sha256": "d16b874a34a012377370eb36b84208e420d1b6ea2a2513858fcb31c1874165f8",
