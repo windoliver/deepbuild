@@ -32,6 +32,7 @@ export interface Budget {
 export declare function fingerprint(): Fingerprint;
 export declare const idleMark: () => IdleMark;
 export declare function idleSince(mark: IdleMark): number | null;
+export declare function judgeMachine(fingerprint?: unknown): { status: 'PASS' | 'INCONCLUSIVE'; machine: unknown; reason?: string };
 export declare function judgeLimit(input: {
   limit: number;
   runs: number[];
