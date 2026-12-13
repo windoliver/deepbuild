@@ -482,7 +482,7 @@ export class JobTools {
         const why = await this.coreQualifies(held.qualification.core, kind, tool, descriptor, entry.folder);
         if (why) return refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification: ${why}, and it doesn't join ${kind}`);
       }
-      const unknown = (descriptor.outputs ?? []).filter((o) => !Object.hasOwn(held.outputs, o));
+      const unknown = [...(descriptor.outputs ?? []), ...(descriptor.may_write ?? [])].filter((o) => !Object.hasOwn(held.outputs, o));
       if (unknown.length) refuse(`${entry.id}'s tool ${tool} names the outputs ${unknown.join(', ')}, which ${kind} doesn't declare`);
       // A fixture runs on the tools whose own params take it (#3035), so a kind of several formats qualifies each
       // tool on its format's fixtures; a tool that takes none of them has nothing to qualify on.

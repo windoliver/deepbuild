@@ -719,7 +719,8 @@ export class Jobs {
     const named = declared.filter((n) => !n.endsWith('.*'));
     const absent = named.filter((n) => !wrote[n]);
     const each = declared.filter((n) => n.endsWith('.*')).flatMap((n) => Object.keys(wrote).filter((w) => w.startsWith(n.slice(0, -1))).sort());
-    const outputs = [...named, ...each];
+    const written = (pinned.descriptor.may_write ?? []).filter((n) => wrote[n]);
+    const outputs = [...named, ...written, ...each];
     if (absent.length) return { reply: { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}${of}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') } };
     // Its outputs are held here until every output check passes: before that, no store, no cache, nothing an item can name.
     const encoded = Object.fromEntries(outputs.map((n) => [n, Buffer.from(wrote[n]!).toString('base64')]));
