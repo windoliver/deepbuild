@@ -83,6 +83,7 @@ const PIXEL = {
     from: { enum: ['grid', 'flat'], default: 'grid' },
     coverage: { type: 'number', exclusiveMinimum: 0, maximum: 1, default: 0.45 },
     outline: { type: 'integer', minimum: 0, maximum: 31 },
+    hold: { type: 'number', minimum: 0, default: 0.02 },
   },
   required: ['cell', 'palette'],
   additionalProperties: false,

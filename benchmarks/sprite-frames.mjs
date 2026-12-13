@@ -45,7 +45,7 @@ if (mode === 'judge') {
     if (plant) process.env.DEEP_2426_PLANT = plant;
     else delete process.env.DEEP_2426_PLANT;
     const t = performance.now();
-    const found = framesHold(sprite, 'dawn16', { ground: GROUND, loop: true });
+    const found = framesHold(sprite, 'dawn16', { ground: GROUND, loop: true, blink_max: 1 });
     const ms = performance.now() - t;
     if (!plant && found.length) throw Error(`sprite.frames fails the benchmark's run, so it stops before reading every frame: ${found.join(' | ')}`);
     return ms;

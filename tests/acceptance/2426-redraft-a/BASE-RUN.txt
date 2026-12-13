@@ -1,0 +1,22 @@
+Base da9e63f5cd, run once:
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2426-redraft-a --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2425-4f51e9/agent-a4ac9f7c0e5a748cb/tests/acceptance/2426-redraft-a
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Duration  334ms (tests 86%, transform 9%, import 4%, worker 1%)
+
+exit 0
+
+The default reporter printed the totals only. All three tests in ac1-run.test.ts passed:
+- the marked run passes with ground [1, 2, 5, 6]
+- the run with no ground fails with sprite.drift naming frame 3
+- the planted ground_reads_box fails the marked run with sprite.drift
+
+What framesHold returned at the base, read by a probe outside the suite before the run:
+- ground [1, 2, 5, 6]: []
+- ground [1, 2, 5, 6] with loop: []
+- no ground: "sprite.drift: frame 3's ground row, its lowest opaque row, moves from row 37 to row 33, past the drift of 1 px from the standing frame before it"
+- ground none: []
+- DEEP_2426_PLANT=ground_reads_box, ground [1, 2, 5, 6]: "sprite.drift: frame 2's opaque pixels' bounding box moves from (13, 10, 28, 37) to (14, 10, 23, 37), past the drift of 1 px from the standing frame before it"
