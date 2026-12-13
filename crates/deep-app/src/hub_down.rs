@@ -44,6 +44,7 @@ struct State {
     checked: Option<Instant>,
     running: bool,
     updating: bool,
+    restarting: bool,
     first: Option<Failing>,
     note: Option<String>,
     updated: Option<String>,
@@ -53,6 +54,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     checked: None,
     running: false,
     updating: false,
+    restarting: false,
     first: None,
     note: None,
     updated: None,
@@ -281,17 +283,28 @@ fn update() {
     };
     if let Ok(mut state) = STATE.lock() {
         state.updated = Some(note);
-        state.updating = false;
         state.checked = None;
+    }
+}
+
+struct Ended(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        state.updating = false;
+        state.restarting = false;
+        drop(state);
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
 fn drawn_again_after(work: fn(), cx: &mut App) {
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let ended = done.clone();
+    let ended = Ended(done.clone());
     std::thread::spawn(move || {
+        let _ended = ended;
         work();
-        ended.store(true, std::sync::atomic::Ordering::SeqCst);
     });
     cx.spawn(async move |cx| {
         while !done.load(std::sync::atomic::Ordering::SeqCst) {
@@ -307,7 +320,7 @@ fn drawn_again_after(work: fn(), cx: &mut App) {
 
 fn press_update(cx: &mut App) {
     let Ok(mut state) = STATE.lock() else { return };
-    if state.updating {
+    if state.updating || state.restarting {
         return;
     }
     state.updating = true;
@@ -322,9 +335,13 @@ pub fn press(cx: &mut App) {
         opened::settings(cx, "login_items");
         return;
     }
-    if let Ok(mut state) = STATE.lock() {
-        state.note = None;
+    let Ok(mut state) = STATE.lock() else { return };
+    if state.updating || state.restarting {
+        return;
     }
+    state.restarting = true;
+    state.note = None;
+    drop(state);
     drawn_again_after(restart, cx);
 }
 
@@ -351,7 +368,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             })
         })
         .or_else(|| planted("stopped-hub-says-update").then_some(Older::Hub));
-    let (first, note, updated, updating) = STATE
+    let (first, note, updated, busy) = STATE
         .lock()
         .map(|mut s| {
             if older != Some(Older::Hub) && !s.updating {
@@ -361,7 +378,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
                 s.first.clone(),
                 s.note.clone(),
                 s.updated.clone(),
-                s.updating,
+                s.updating || s.restarting,
             )
         })
         .unwrap_or_default();
@@ -396,7 +413,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             line("hub-down-steps", copy::text(steps).to_owned())
         }))
         .children(updated.map(|u| line("hub-down-updated", u)))
-        .children((older == Some(Older::Hub) && !updating).then(|| {
+        .children((older == Some(Older::Hub) && !busy).then(|| {
             control(
                 "hub-down-update",
                 Control::Main,
@@ -405,7 +422,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             )
             .on_click(|_, _, cx| press_update(cx))
         }))
-        .children((older != Some(Older::App) && !updating).then(|| {
+        .children((older != Some(Older::App) && !busy).then(|| {
             control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))
         }))
         .into_any_element()
@@ -414,20 +431,21 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use deep_shell::ui::{div, Context, IntoElement, Render, TestAppContext, Window};
 
-    use super::drawn_again_after;
+    use super::{drawn_again_after, STATE};
 
-    static DRAWS: AtomicUsize = AtomicUsize::new(0);
     static LET_GO: AtomicBool = AtomicBool::new(false);
+    static BREAK_NOW: AtomicBool = AtomicBool::new(false);
 
-    struct Counted;
+    struct Counted(Arc<AtomicUsize>);
 
     impl Render for Counted {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            DRAWS.fetch_add(1, Ordering::SeqCst);
+            self.0.fetch_add(1, Ordering::SeqCst);
             div()
         }
     }
@@ -438,12 +456,27 @@ mod tests {
         }
     }
 
-    fn draws_past(cx: &mut TestAppContext, seen: usize) -> usize {
+    fn breaks() {
+        while !BREAK_NOW.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the restart broke");
+    }
+
+    fn counted(cx: &mut TestAppContext) -> Arc<AtomicUsize> {
+        let draws = Arc::new(AtomicUsize::new(0));
+        let counter = draws.clone();
+        cx.add_window(move |_, _| Counted(counter));
+        cx.run_until_parked();
+        draws
+    }
+
+    fn draws_past(cx: &mut TestAppContext, draws: &AtomicUsize, seen: usize) -> usize {
         let by = Instant::now() + Duration::from_secs(10);
         loop {
             cx.executor().advance_clock(Duration::from_millis(200));
             cx.run_until_parked();
-            let now = DRAWS.load(Ordering::SeqCst);
+            let now = draws.load(Ordering::SeqCst);
             if now > seen || Instant::now() > by {
                 return now;
             }
@@ -454,17 +487,43 @@ mod tests {
     #[test]
     fn the_window_is_drawn_again_when_the_update_or_restart_starts_and_when_it_ends() {
         let cx = &mut TestAppContext::single();
-        cx.add_window(|_, _| Counted);
-        cx.run_until_parked();
-        let shown = DRAWS.load(Ordering::SeqCst);
+        let draws = counted(cx);
+        let shown = draws.load(Ordering::SeqCst);
         cx.update(|cx| drawn_again_after(held, cx));
-        let started = draws_past(cx, shown);
+        let started = draws_past(cx, &draws, shown);
         assert!(
             started > shown,
             "pressing didn't draw the window again: {shown} draws before, {started} after"
         );
         LET_GO.store(true, Ordering::SeqCst);
-        let ended = draws_past(cx, started);
-        assert!(ended > started, "the work ended and the window wasn't drawn again: {started} draws before, {ended} after");
+        let ended = draws_past(cx, &draws, started);
+        assert!(
+            ended > started,
+            "the work ended and the window wasn't drawn again: {started} draws before, {ended} after"
+        );
+    }
+
+    #[test]
+    fn a_restart_that_breaks_still_ends_and_gives_the_controls_back() {
+        let cx = &mut TestAppContext::single();
+        let draws = counted(cx);
+        STATE.lock().unwrap_or_else(|e| e.into_inner()).restarting = true;
+        let shown = draws.load(Ordering::SeqCst);
+        cx.update(|cx| drawn_again_after(breaks, cx));
+        let started = draws_past(cx, &draws, shown);
+        BREAK_NOW.store(true, Ordering::SeqCst);
+        let by = Instant::now() + Duration::from_secs(10);
+        let (mut ended, mut restarting) = (started, true);
+        while (ended == started || restarting) && Instant::now() < by {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            cx.run_until_parked();
+            ended = draws.load(Ordering::SeqCst);
+            restarting = STATE.lock().unwrap_or_else(|e| e.into_inner()).restarting;
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            started > shown && ended > started && !restarting,
+            "after the restart broke: {shown} draws before it, {started} when it started, {ended} after it broke; still restarting: {restarting}"
+        );
     }
 }
