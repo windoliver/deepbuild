@@ -227,6 +227,7 @@ class DeepPlayer extends HTMLElement {
   #down = null;
   #pressed = null;
   #target = null;
+  #picks = Promise.resolve();
   #lock = null;
   #unadjusted = false;
   #sound = null;
@@ -285,7 +286,7 @@ class DeepPlayer extends HTMLElement {
           Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 3) {
         const target = this.#target;
         this.#target = null;
-        this.#pickTarget(target);
+        this.#picks = this.#picks.then(() => this.#pickTarget(target));
       } else this.#cancelTarget();
       if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 3) this.#place(down);
     });
@@ -510,6 +511,7 @@ class DeepPlayer extends HTMLElement {
 
   /** What the player holds: its step, step and full-state hashes, backend, adapter and evaluated data. It reads only. */
   async probe(ask) {
+    await this.#picks;
     if (!this.#player) return null;
     let p;
     try {

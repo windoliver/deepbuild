@@ -78,6 +78,18 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "lesson-jar-clicks.png",
+    "bytes": 320742,
+    "sha256": "6cf9e840015d02833f842c8b2fb1031f8cf31270955da4dde9e2e20c10351375",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-mouse-before-after.png",
+    "bytes": 127891,
+    "sha256": "308c8cac394edc288346d17c6b38d31232ba1ecbe4811b6945e1e256387b2c72",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
     "name": "lesson-native-h264.mp4",
     "bytes": 76183418,
     "sha256": "37dd81c712316aa1d5f7073f3d5c33f905b0b2f7ac95343cb0281108f85eef69",
@@ -96,6 +108,12 @@
     "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
   },
   {
+    "name": "lesson-optical-glass.png",
+    "bytes": 72724,
+    "sha256": "5f58534acd33691c5ab88d1da93ec7416c217fdc4ba3d626cb9e605e59cabdd8",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
     "name": "lesson-particles.png",
     "bytes": 28409,
     "sha256": "f13d66dc216fde0eedc1aadcbf5e5951a286861b9c3e71fd20d709ed2bf1bfb7",
@@ -112,6 +130,12 @@
     "bytes": 760545,
     "sha256": "ba717019e688d975cdf9db6aa6dc445e6a7bc4b38830bb1e3f15b3bb156472d3",
     "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-touch-flap.png",
+    "bytes": 37254,
+    "sha256": "2667bef054963c8b0c9afa54a687095926adca647773257671eca5c5d5e56445",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
   },
   {
     "name": "lesson-turn.png",
