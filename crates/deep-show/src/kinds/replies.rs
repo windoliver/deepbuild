@@ -113,7 +113,7 @@ impl Hub<'_> {
                 "search" => &["query", "cursor"],
                 "read" => &["example", "guide", "offset"],
                 "gallery" => &["cursor"],
-                "coverage" => &[],
+                "coverage" => &["part"],
                 "sheet" => &["offset"],
                 "step_ceilings" | "logic_threads" => &[],
                 "field" => &["path"],
@@ -176,7 +176,10 @@ impl Hub<'_> {
                 ),
             },
             "gallery" => self.kinds_gallery(cursor),
-            "coverage" => self.kinds_coverage(),
+            "coverage" => match text("part") {
+                Some(part) => self.kinds_part_coverage(part),
+                None => self.kinds_coverage(),
+            },
             "field" => match text("path") {
                 Some(p) if p == "patch" || p.starts_with("patch.") => patch_field(p),
                 Some(p) => self.kinds_field(p),

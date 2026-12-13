@@ -36,7 +36,7 @@ export function readSheet(jsonBytes, pngBytes) {
   });
   const tags = (doc?.meta?.frameTags ?? []).map((t) => {
     if (typeof t?.name !== 'string' || !Number.isInteger(t.from) || !Number.isInteger(t.to) || t.from > t.to || t.to >= frames.length) throw refusal('sprite_unreadable', `the sheet's tag ${JSON.stringify(t?.name)} doesn't name frames 0 to ${frames.length - 1}`);
-    return { name: t.name, from: t.from, to: t.to, direction: DIRECTIONS.has(t.direction) ? t.direction : 'forward' };
+    return { name: t.name, from: t.from, to: t.to, direction: DIRECTIONS.has(t.direction) ? t.direction : 'forward', data: typeof t.data === 'string' ? t.data : '' };
   });
   return { frames, tags };
 }
