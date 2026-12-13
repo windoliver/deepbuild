@@ -244,6 +244,20 @@
         "boundary": "Deliberate wrong-program plant, not a production provider. ALL top-level hub TS source targets (dist JS counterparts), including self, become static runtime edges on BOTH base and candidate. No cycle waiver."
       },
       {
+        "from": "packages/hub/src/test-adapters.ts",
+        "line": 13,
+        "expression": "load(join(folder, file))",
+        "expressionDigest": "277b2fdc2de06a4e8d59c5fe270ba1327a714c15dbf3bb87927b5daeb3af6620",
+        "scope": "IfStatement",
+        "scopeDigest": "116f923b3d4c0a6905da942a22c9dca6a82309cdd788ed813f711701e2054005",
+        "kind": "outer-test-provider",
+        "origin": "DEEP_HUB_TEST_FACTS (only tests set it) names the folder; the module's own readdirSync of that folder gives each *.parts.mjs file name, skipping the names of shipped adapters. No caller, hook, socket or MCP argument reaches the path.",
+        "boundary": "Arbitrary module path with no sandbox, so it cannot be approved inside core. Only outer entries import this module: the CLI entry when the variable is set, and the core and parser worker entries. It hands the parts inward through socket-adapters' testParts map; the core imports nothing back. Acceptance computes core closure and refuses any reach to this module.",
+        "proof": [
+          "5533/ac1-core-loads.test.mjs"
+        ]
+      },
+      {
         "from": "packages/pi/src/index.ts",
         "line": 458,
         "expression": "import('@earendil-works/pi-coding-agent' as string)",
