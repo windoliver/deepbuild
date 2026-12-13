@@ -30,6 +30,12 @@
     "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
   },
   {
+    "name": "DeepBuild-Prompt-Book.mp4",
+    "bytes": 1433398,
+    "sha256": "6009e6598d60b90e7fa347ef0c43475b05e926b45b189b404cd98736d1f57da7",
+    "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
+  },
+  {
     "name": "every-joule-60fps.mp4",
     "bytes": 67959375,
     "sha256": "6a4ff209216fb03e13befd42017540669d2bcf8ff8ff3980092e4319b5b29c07",
@@ -130,6 +136,18 @@
     "bytes": 28409,
     "sha256": "f13d66dc216fde0eedc1aadcbf5e5951a286861b9c3e71fd20d709ed2bf1bfb7",
     "commit": "bef877538cb99097f67b03da7a6b15f58f552d5f"
+  },
+  {
+    "name": "lesson-prompt-app.png",
+    "bytes": 534362,
+    "sha256": "92883da3637da9e11b9e30afd4de096163a2bd7374759593738065aefe7d591b",
+    "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
+  },
+  {
+    "name": "lesson-prompt-taps.png",
+    "bytes": 348232,
+    "sha256": "ed58a92f68eb4c80959a44ec7104b93397245d66e7facb0f473e39213a2abd0f",
+    "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
   },
   {
     "name": "lesson-r12-and-revision.png",
