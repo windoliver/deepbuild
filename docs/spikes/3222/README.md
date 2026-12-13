@@ -26,8 +26,8 @@ side would not help while each still plays every kept call first. The follow-up 
   presenting itself as a Claude Code session through its hooks: its `deep_show` goes through its own `deep mcp`,
   bound to it by its process, and its check is `deep show --check` run in its process tree, bound by the peer check.
   Each session draws on documents of its own. The header of `harness.mjs` says what each flag does. A call its `deep mcp`
-  answers with the hub unreachable (no greeting within 1 s, nothing recorded) is sent again, up to five times; the
-  hub never saw those tries, so its row is the try that reached it, and `unreached` counts the others.
+  answers with the hub unreachable (no greeting within 1 s, nothing recorded) is sent again every 250 ms for up to a
+  minute; the hub never saw those tries, so its row is the try that reached it, and `unreached` counts the others.
   - The table's runs (no `--patches`): each session makes two setup calls, a whole revision of its 2D figure (#806's
     six-item board) and one of its 3D document (#1722's box under a badge), then rounds of six calls in a rotation
     that starts at its own place: a patch of one value, a check, a render-back in 2D, a whole revision of the 3D

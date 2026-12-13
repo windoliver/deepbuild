@@ -261,7 +261,9 @@ const ROTATION = [['2d', 'patch'], ['2d', 'check'], ['2d', 'render_back_2d'], ['
 const d2Of = (i) => docId(2 * i + 1);
 const d3Of = (i) => docId(2 * i + 2);
 const HEAVY_SESSION = (n) => n;
-const UNREACHED_TRIES = 5;
+const UNREACHED_MS = 60_000;
+const UNREACHED_PAUSE_MS = 250;
+const refusedWhy = new WeakMap();
 const hubUnreached = (v) => v.code === 'unavailable' && v.retryable === true && /hub is unreachable .*nothing was recorded/.test(String(v.remediation));
 
 // ---- The command line.
@@ -302,7 +304,7 @@ function rowsOf(sent, log, plant) {
     taken.set(s.doc, k + 1);
     const c = arrivals.get(s.doc)?.[k];
     const main = c?.lines.filter((l) => l.line !== 'world').at(-1);
-    if (!c || !main) throw Error(`the probe saw no core line for session ${s.session}'s ${s.kind} call ${k + 1} on doc ${s.doc}: ${JSON.stringify(c ?? null).slice(0, 300)}`);
+    if (!c || !main) throw Error(`the probe saw no core line for session ${s.session}'s ${s.kind} call ${k + 1} on doc ${s.doc}: ${JSON.stringify(c ?? null).slice(0, 300)}; sent ${JSON.stringify(s)}: ${refusedWhy.get(s) ?? ''}`);
     const turn = Math.min(...c.lines.map((l) => l.write));
     const world = c.lines.filter((l) => l.line === 'world').reduce((t, l) => t + (l.read - l.write), 0);
     return {
@@ -353,15 +355,20 @@ try {
   }
   /** One call by `s`: sent, answered, and its reply's outcome, kept to be joined to the probe's marks. */
   const call = async (s, kind, doc, send, planted = false) => {
+    const first = now();
     let sentMs, r, unreached = 0;
     for (;;) {
       sentMs = now();
       try { r = await send(); } catch (e) { r = { value: { error: String(e.message ?? e) } }; }
-      if (!hubUnreached(r.value ?? {}) || ++unreached >= UNREACHED_TRIES) break;
+      if (!hubUnreached(r.value ?? {}) || now() - first >= UNREACHED_MS) break;
+      unreached += 1;
+      await sleep(UNREACHED_PAUSE_MS);
     }
     const v = r.value ?? {};
     if (typeof v.rev === 'number' && v.outcome !== 'refused') s.rev[doc] = v.rev;
-    sent.push({ session: s.id, kind, doc, planted, sentMs, answeredMs: now(), outcome: v.outcome ?? (v.error ? 'error' : null), code: v.code ?? v.issues?.find?.((i) => i.severity === 'error')?.code ?? null, ...(unreached ? { unreached } : {}) });
+    const row = { session: s.id, kind, doc, planted, sentMs, answeredMs: now(), outcome: v.outcome ?? (v.error ? 'error' : null), code: v.code ?? v.issues?.find?.((i) => i.severity === 'error')?.code ?? null, ...(unreached ? { unreached } : {}) };
+    refusedWhy.set(row, String(v.remediation ?? v.error ?? '').slice(0, 300));
+    sent.push(row);
   };
   if (!o.patches) {
     const rounds = Math.max(2, Math.ceil(20 / n));
