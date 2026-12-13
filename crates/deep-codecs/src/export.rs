@@ -181,6 +181,7 @@ impl Part {
         let yuv = codec != Codec::ProRes4444;
         let grain = job.v.get("grain").and_then(Value::as_bool) == Some(true);
         let quality = match (yuv, job.s("quality")) {
+            (true, Some("master")) if codec == Codec::H264 => Some(if grain { 1.0 } else { 0.97 }),
             (true, Some(tier)) => Some(quality(tier, grain)?),
             _ => None,
         };
