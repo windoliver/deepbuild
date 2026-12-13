@@ -1,0 +1,26 @@
+[
+  {
+    "name": "chairs517-view-after.png",
+    "bytes": 47830,
+    "sha256": "4307bb456ed1850d59250699772101c13be4457a4c4002f5880aa20f51f89010",
+    "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
+  },
+  {
+    "name": "chairs517-view-before.png",
+    "bytes": 19558,
+    "sha256": "f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0",
+    "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
+  },
+  {
+    "name": "water-view-after.png",
+    "bytes": 82243,
+    "sha256": "d1d547c150d00b7e9dd6332027b30e9c9adf965ab898777966e47264d9431ede",
+    "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
+  },
+  {
+    "name": "water-view-before.png",
+    "bytes": 19558,
+    "sha256": "f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0",
+    "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
+  }
+]
