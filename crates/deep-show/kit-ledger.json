@@ -68,7 +68,7 @@
   },
   "effects": {
     "version": "1.0.0",
-    "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
+    "digest": "cb803c774566b469e7f2004816b781b9f0ec85f9254e8c41704bbfc280a94b37",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -85,7 +85,7 @@
   },
   "export": {
     "version": "1.0.0",
-    "digest": "e752bec0aed97b3658ab3baa60a819865755a62add4d13430761b15a918486b3",
+    "digest": "ef6ca657f67e94e12a469246caa873e16ae5f67a0980efb650a0ecb04496ff32",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
