@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/file-watch.ts": [
+    {
+      "find": [
+        "        if (event === 'rename') this.drop(file, watcher);"
+      ],
+      "wrong": [
+        "        void event;"
+      ]
+    }
+  ]
+}

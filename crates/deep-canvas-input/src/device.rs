@@ -440,7 +440,10 @@ impl Class {
                             if let Shape::Scalar(ty, lo, hi) = s {
                                 let v = ty.get(&bytes[p..]);
                                 if ranges && (v < *lo || v > *hi) {
-                                    return Err(self.refused(&format!("{name}.{f}"), format!("{v}, outside the range [{lo}, {hi}]")));
+                                    return Err(self.refused(
+                                        &format!("{name}.{f}"),
+                                        format!("{v}, outside the range [{lo}, {hi}]"),
+                                    ));
                                 }
                                 o.insert(f.clone(), json!(v));
                             }
