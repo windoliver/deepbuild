@@ -1295,6 +1295,7 @@ class DeepPlayer extends HTMLElement {
         const answer = JSON.parse(this.#player.net_control(e.data, now));
         if (answer.send) ws.send(answer.send);
         if (answer.close) ws.close();
+        if (this.#player.net_moved()) this.#redraw();
         this.#prompt();
       } else {
         // What arrived may let steps run: their messages go out at once, one frame a match step at most.
