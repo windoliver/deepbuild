@@ -117,7 +117,7 @@
         "relay": "https://relay.example",
         "players": 2,
         "step_rate": 60,
-        "delay": 2,
+        "delay": 0,
         "window": 1,
         "hash_every": 60,
         "timeout": 5
@@ -129,7 +129,7 @@
       "name": "Arena",
       "order": "a2",
       "params": {
-        "program": "ad85f9d9e9cbfe62ef388c633ca6cd9da57459030f1f7a4def617dac1f53f200",
+        "program": "1cf0354b60e7646ba233f9361e806260633b32b12da4919fff21e234d0f1c546",
         "step_rate": 60,
         "reads": [
           "move1",
@@ -162,7 +162,7 @@
   },
   "assets": {
     "arena_program": {
-      "sha256": "ad85f9d9e9cbfe62ef388c633ca6cd9da57459030f1f7a4def617dac1f53f200",
+      "sha256": "1cf0354b60e7646ba233f9361e806260633b32b12da4919fff21e234d0f1c546",
       "license": {
         "id": "CC0-1.0",
         "terms": "Public domain dedication.",

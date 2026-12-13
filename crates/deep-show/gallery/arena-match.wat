@@ -1,7 +1,7 @@
 ;; The logic guide's two-seat arena match (deep_kinds search "rollback window"): a match whose
 ;; window is the largest net.budget passes on each host it plays on, or 0, lockstep, when none
 ;; does, since the class's frame CPU stays as it is. Its step is heavy on purpose: every step it
-;; recounts each seat's painted cells over the whole grid and folds the grid into a digest, 120
+;; recounts each seat's painted cells over the whole grid and folds the grid into a digest, 108
 ;; rounds of a multiply a cell, so rolling back more than a step in one frame costs more than a
 ;; frame.
 ;; The item `arena` reads four sliders: move1 and move2 (-1 to 1: each entry sets its seat's mover
@@ -10,7 +10,7 @@
 ;; only seat 2's for seat 2; any other entry changes nothing. Each step each mover paints the cell
 ;; under it. It writes `movers`, each mover's x in mm; `shots`, each seat's shots so far; and
 ;; `cover`, each seat's painted cells, recounted over the grid every step; and `digest`, the grid
-;; folded cell by cell, each cell added and then multiplied 120 times by the digest's key.
+;; folded cell by cell, each cell added and then multiplied 108 times by the digest's key.
 ;; Region map: reads move1 at 0, move2 at 264, fire1 at 528, fire2 at 792 (each a u32 count, 4
 ;; zero bytes, then 16 entries of a u32 player, 4 zero bytes and an f64), the step's seed at 1056;
 ;; writes movers at 2048 (two i32s), shots at 2056, cover at 2064, digest at 2072. Each mover's
@@ -33,7 +33,7 @@
   (func $row (param $seat i32) (result i32) (select (i32.const 32) (i32.const 96) (i32.eq (local.get $seat) (i32.const 1))))
   (func $col (param $seat i32) (result i32)
     (i32.div_s (i32.load (i32.add (i32.const 2044) (i32.shl (local.get $seat) (i32.const 2)))) (i32.const 100)))
-  ;; Forty rounds of a multiply by the key, each on the last's product.
+  ;; Thirty-six rounds of a multiply by the key, each on the last's product.
   (func $mix (param $d i32) (param $key i32) (result i32)
     (local.set $d (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (local.get $d)
       (local.get $key)) (local.get $key)) (local.get $key)) (local.get $key)) (local.get $key))
@@ -47,9 +47,8 @@
     (local.set $d (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (local.get $d)
       (local.get $key)) (local.get $key)) (local.get $key)) (local.get $key)) (local.get $key))
       (local.get $key)) (local.get $key)) (local.get $key)))
-    (local.set $d (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (i32.mul (local.get $d)
-      (local.get $key)) (local.get $key)) (local.get $key)) (local.get $key)) (local.get $key))
-      (local.get $key)) (local.get $key)) (local.get $key)))
+    (local.set $d (i32.mul (i32.mul (i32.mul (i32.mul (local.get $d) (local.get $key)) (local.get $key))
+      (local.get $key)) (local.get $key)))
     (local.get $d))
   ;; A seat's entries on its move and fire controls, from its own player only.
   (func $seat (param $seat i32) (local $read i32) (local $n i32) (local $i i32) (local $e i32) (local $dx i32) (local $dy i32)
