@@ -1,0 +1,125 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const demo = import.meta.dirname;
+const root = resolve(demo, '..');
+const cli = join(root, 'packages/cli/dist/main.js');
+const hook = join(root, 'target/debug/deep-hook');
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const read = path => readFileSync(path, 'utf8');
+const save = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+const prompt = process.argv.slice(2).join(' ').trim();
+if (!prompt) throw Error('Give a prompt. To play the saved example, use node demo/play.mjs.');
+const home = realpathSync(mkdtempSync(join(tmpdir(), 'deep-demo-')));
+const work = join(home, 'work');
+const store = join(home, '.deepbuild');
+const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
+
+async function presentation() {
+  const socket = connect(join(store, 'hub.sock'));
+  const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+  const next = async () => JSON.parse((await lines.next()).value);
+  const send = body => socket.write(JSON.stringify({ v: 1, ...body }) + '\n');
+  try {
+    await next();
+    send({ hello: 'cli', token: read(join(store, 'control.token')).trim() });
+    if (!(await next()).role) throw Error('The hub refused the reader.');
+    let after = 0, last;
+    for (;;) {
+      const id = 'events.read#' + after;
+      send({ id, method: 'events.read', params: { after, limit: 1000 } });
+      let reply;
+      do { reply = await next(); } while (reply.id !== id);
+      const events = reply.result.events;
+      if (!events.length) break;
+      for (const e of events) {
+        if (e.kind !== 'doc.patched' || e.data.writer !== 'agent') continue;
+        if (!last || e.data.doc === last.doc) last = e.data;
+      }
+      after = events.at(-1).log_pos;
+    }
+    if (!last) throw Error('No document was presented.');
+    const { hash, rev } = last;
+    const bytes = readFileSync(join(store, 'evidence', hash.slice(0, 2), hash.slice(2)));
+    if (sha(bytes) !== hash) throw Error('The presented document failed its hash check.');
+    const piece = JSON.parse(bytes);
+    delete piece.id;
+    delete piece.layers;
+    for (const item of Object.values(piece.items)) delete item.layer;
+    return { piece, hash, rev };
+  } finally {
+    socket.destroy();
+  }
+}
+
+async function author() {
+  const hooks = {};
+  for (const name of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd']) {
+    const command = 'export HOME=' + quote(home) + '; exec ' + quote(hook) + ' claude-code ' + name;
+    hooks[name] = [{ hooks: [{ type: 'command', command }] }];
+  }
+  const settings = join(home, 'settings.json');
+  const config = join(home, 'mcp.json');
+  save(settings, { hooks });
+  save(config, { mcpServers: { deep: { type: 'stdio', command: hook, args: ['mcp'], env: { HOME: home } } } });
+  const tools = ['deep_kinds', 'deep_show', 'deep_query', 'deep_status'].map(t => 'mcp__deep__' + t).join(',');
+  const agent = spawn('claude', ['-p', '--restricted', '--no-session-persistence', '--strict-mcp-config',
+    '--mcp-config', config, '--settings', settings, '--tools', tools, '--allowedTools', tools,
+    '--model', 'opus', '--max-budget-usd', '14', '--output-format', 'stream-json', '--verbose',
+    '--append-system-prompt', 'You are authoring inside DeepBuild. The host exports the latest revision of your first presented document. Revise it in place. Separate documents are scratch copies for testing. Work autonomously. Use only the available DeepBuild canvas primitives. Keep the document self-contained, without code, external assets or music.'],
+    { cwd: work, stdio: ['pipe', 'pipe', 'inherit'] });
+  const exit = new Promise((done, fail) => agent.once('exit', done).once('error', fail));
+  agent.stdin.end(prompt);
+  const calls = [];
+  let result;
+  for await (const line of createInterface({ input: agent.stdout })) {
+    const e = JSON.parse(line);
+    if (e.type === 'result') {
+      result = e;
+      console.log('Reported usage estimate', e.total_cost_usd);
+    }
+    if (e.type === 'user' && e.message?.content?.some(t => t.is_error)) console.log('Tool returned an error');
+    if (e.type !== 'assistant') continue;
+    for (const t of e.message.content) if (t.type === 'tool_use') {
+      const call = { name: t.name };
+      if (t.name === 'mcp__deep__deep_kinds') call.op = t.input.op;
+      calls.push(call);
+      console.log(calls.length, call.name, call.op ?? '');
+    }
+  }
+  if (await exit || result?.subtype !== 'success' || result.is_error) throw Error('The session did not finish successfully: ' + (result?.subtype ?? 'no result'));
+  const { piece, hash, rev } = await presentation();
+  const out = join(demo, 'dist');
+  mkdirSync(out, { recursive: true });
+  const dir = mkdtempSync(join(out, 'app-'));
+  writeFileSync(join(dir, 'prompt.txt'), prompt + '\n');
+  save(join(dir, 'piece.json'), piece);
+  save(join(dir, 'session.json'), { hash, rev, calls, costEstimate: result.total_cost_usd, piece: sha(read(join(dir, 'piece.json'))) });
+  console.log('Saved ' + dir + ' at revision ' + rev);
+  return dir;
+}
+
+let hub;
+let dir;
+try {
+  mkdirSync(work);
+  execFileSync('git', ['init', '-q'], { cwd: work });
+  hub = spawn(process.execPath, [cli, 'hub', 'run', '--root', store], { cwd: root, env: { HOME: home, PATH: process.env.PATH, TMPDIR: tmpdir() }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: hub.stdout });
+  const ready = await lines[Symbol.asyncIterator]().next();
+  if (ready.done || !JSON.parse(ready.value).ready) throw Error('DeepBuild hub did not start.');
+  dir = await author();
+} finally {
+  if (hub?.exitCode === null && !hub.signalCode) {
+    const closed = new Promise(done => hub.once('close', done));
+    hub.kill('SIGTERM');
+    await closed;
+  }
+  rmSync(home, { recursive: true, force: true });
+}
+execFileSync(process.execPath, [join(demo, 'build.mjs'), dir], { stdio: 'inherit' });

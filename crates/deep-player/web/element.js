@@ -204,6 +204,7 @@ class DeepPlayer extends HTMLElement {
   #asked = false;
   #live = null;
   #said = new Map();
+  #card;
   #disclosing = 0;
   #join = null;
   #start = null;
@@ -1063,6 +1064,7 @@ class DeepPlayer extends HTMLElement {
     const said = [];
     for (const [id, text] of Object.entries(JSON.parse(this.#player.readouts()))) {
       const was = this.#said.get(id);
+      if (was !== text) this.#card?.(id, text);
       if (was !== undefined && was !== text) said.push(text);
       this.#said.set(id, text);
     }
@@ -1147,6 +1149,12 @@ class DeepPlayer extends HTMLElement {
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
     this.#ready = true;
+    this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), (id, value) => {
+      if (this.#stopped) return;
+      this.#player.input(id, JSON.stringify(value));
+      this.#draw();
+    });
+    if (this.#card) for (const [id, text] of this.#said) this.#card(id, text);
     this.dispatchEvent(new Event('ready'));
     this.#link();
     this.#prompt();

@@ -40,7 +40,10 @@ use super::gzip::{gunzip, gzip};
 use super::{temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
-const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
+const ELEMENT: &str = concat!(
+    include_str!("../../../deep-player/web/figure.js"),
+    include_str!("../../../deep-player/web/element.js")
+);
 
 /// One of the player's prebuilt module sets: its name, its player's bytes and page glue, the player
 /// as the bundle stores it (#2892, deflated once by the build script), and what its build recorded

@@ -22,6 +22,8 @@ DeepBuild is an agent-native studio for everything visual. Describe a 2D motion 
 </p>
 <p align="center"><sub>Concept film with prototype footage of the app, October 2026. <a href="docs/images/deepbuild-hero.mp4">Watch the full film</a> with sound (76 s, 1080p, 60 fps).</sub></p>
 
+[Play the pop-up book](demo/README.md) or use a short request to make another interactive app.
+
 ## How it fits together
 
 - **Make.** Agents write documents, never code: shots, looks, motion and sound. The canvas draws them in 2D and 3D, and every frame is a pure function of time, so a scrub matches the export.
