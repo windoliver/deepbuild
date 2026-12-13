@@ -6,6 +6,7 @@ import { decodePng, pinnedRgba } from './png.mjs';
 
 const PACK = JSON.parse(readFileSync(new URL('./pixel.json', import.meta.url), 'utf8'));
 const SUPPORT = 0.8;
+const ABOVE = 0.6;
 const TIE = 1e-12;
 const ID = /^[0-9a-f]{64}$/;
 const COVERAGE = 0.45;
@@ -87,7 +88,7 @@ function nearLines(source, asked) {
   const near = new Uint8Array(source);
   for (let x = 1; x < source; x++) {
     const r = (x * asked) % source;
-    near[x] = 4 * Math.min(r, source - r) < source ? 1 : 0;
+    near[x] = 4 * Math.min(r, source - r) <= source ? 1 : 0;
   }
   return near;
 }
@@ -102,6 +103,12 @@ function supportOf(index, width, height, asked) {
     if (y) for (let x = 0; x < width; x++) if (index[row + x] !== index[row - width + x]) { places++; near += nearY[y]; }
   }
   return { places, near, support: places ? near / places : 1 };
+}
+
+export function chanceOf(width, height, asked) {
+  const count = (source, n) => nearLines(source, n).reduce((sum, v) => sum + v, 0);
+  const places = (width - 1) * height + (height - 1) * width;
+  return places ? (count(width, asked[0]) * height + count(height, asked[1]) * width) / places : 1;
 }
 
 function pickOf(votes, clear, n) {
@@ -193,8 +200,12 @@ export function snapper([width, height], palette, { plant, palettes = [], hold =
     const same = from.width === width && from.height === height;
     const block = [from.width / width, from.height / height];
     const { places, near: lined, support } = same || plant === 'snap_without_support' ? { places: 0, near: 0, support: 1 } : supportOf(index, from.width, from.height, [width, height]);
-    if (support < SUPPORT) {
-      return { refused: `pixel.no_grid: ${frame} doesn't hold the asked ${width} × ${height} grid of ${block.join(' × ')} px blocks: its support is ${support.toFixed(3)}, under ${SUPPORT}, since only ${lined} of the ${places} places where neighbouring pixels map to different colors lie within a quarter of a block of a grid line` };
+    const chance = same ? 1 : chanceOf(from.width, from.height, [width, height]);
+    const above = chance < 1 ? (support - chance) / (1 - chance) : 1;
+    if (support < SUPPORT || above < ABOVE) {
+      const under = support < SUPPORT ? `, under ${SUPPORT},` : '';
+      const bound = support < SUPPORT ? '' : `, only ${above.toFixed(3)} of the way from chance to 1, under ${ABOVE},`;
+      return { refused: `pixel.no_grid: ${frame} doesn't hold the asked ${width} × ${height} grid of ${block.join(' × ')} px blocks: its support is ${support.toFixed(3)}${under} against a chance of ${chance.toFixed(4)}${bound || ','} since ${lined} of the ${places} places where neighbouring pixels map to different colors lie within a quarter of a block of a grid line` };
     }
     const kept = holds && was?.width === from.width && was.height === from.height ? heldOf(index, from, was.index, holds, [width, height], same) : { held: index };
     const alone = same ? { out: index, disagree: [0] } : blocksOf(index, from, [width, height], rgbs.length, plant);
@@ -204,7 +215,7 @@ export function snapper([width, height], palette, { plant, palettes = [], hold =
     was = { width: from.width, height: from.height, index: kept.held };
     const pixels = from.width * from.height;
     const disagree = stored.disagree.reduce((n, v) => n + v, 0);
-    return { bytes: pinnedRgba(width, height, rgbaOf(stored.out, rgbs)), pixels, snap: { block, support, disagree: disagree / pixels } };
+    return { bytes: pinnedRgba(width, height, rgbaOf(stored.out, rgbs)), pixels, snap: { block, support, chance, disagree: disagree / pixels } };
   };
   return { snap, flips };
 }

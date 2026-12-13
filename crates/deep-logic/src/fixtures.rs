@@ -270,6 +270,39 @@ impl Logic {
         Ok((bake, det))
     }
 
+    pub(crate) fn fixture(&mut self, line: &Value) -> Result<Value, Value> {
+        let fixture = line
+            .get("fixture")
+            .filter(|f| f.is_object())
+            .ok_or_else(|| bad("fixture"))?;
+        let name = fixture
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let mut piece = json!({"seed": 0, "items": {"fixture": fixture.get("item").cloned().unwrap_or(Value::Null)},
+            "assets": line.get("assets").cloned().unwrap_or_else(|| json!({}))});
+        if let Some(c) = fixture.get("controls") {
+            piece["controls"] = c.clone();
+        }
+        let bake = json!({"call": "bake", "piece": piece, "track": fixture.get("track").cloned().unwrap_or_else(|| json!([])),
+            "steps": fixture.get("steps").cloned().unwrap_or_else(|| json!(1))});
+        let (bake, det) = self.fixture_runs(bake)?;
+        let det = det?;
+        let failures: Vec<Value> = differs(
+            ("example", "the example"),
+            name,
+            fixture.get("expect").unwrap_or(&Value::Null),
+            &bake,
+        )
+        .into_iter()
+        .collect();
+        let pass = failures.is_empty() && det["verdict"] == "PASS";
+        Ok(
+            json!({"ok": true, "kind": "fixture", "fixture": name, "verdict": if pass { "PASS" } else { "FAIL" },
+                "failures": failures, "determinism": {"verdict": det["verdict"], "failures": det["failures"]}}),
+        )
+    }
+
     /// deep_query's row for each logic item: its program, its rewritten hash and its libraries.
     pub(crate) fn query(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = self.check(line)?;
