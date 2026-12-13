@@ -36,6 +36,12 @@
     "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
   },
   {
+    "name": "Every-Joule-Final.mp4",
+    "bytes": 65123431,
+    "sha256": "627399bf9f5a38928ede46da121f6dd8a6534234297f3a17576c4bc66a53b777",
+    "commit": "c0fd370ff170c2e93fe7de3666ab060496663835"
+  },
+  {
     "name": "Every-Joule.mp4",
     "bytes": 71620835,
     "sha256": "f457d6e2c4aafb3e1cac78aadbd64bc9adbaaf4829c336a0648ff3b276589763",
@@ -94,6 +100,12 @@
     "bytes": 76183418,
     "sha256": "37dd81c712316aa1d5f7073f3d5c33f905b0b2f7ac95343cb0281108f85eef69",
     "commit": "50c473dee6da6ba8178ae2b536b40c8ac73c5598"
+  },
+  {
+    "name": "lesson-native-master.png",
+    "bytes": 849123,
+    "sha256": "1bab758ffee39c9995cd63cd2a7cac7423c0febd973b2e5b008ea29207f9cfdb",
+    "commit": "c0fd370ff170c2e93fe7de3666ab060496663835"
   },
   {
     "name": "lesson-native-one-shot-jars.png",
