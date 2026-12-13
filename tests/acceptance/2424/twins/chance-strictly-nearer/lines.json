@@ -1,0 +1,22 @@
+{
+  "packages/jobs/meshgen/tool/pixel.mjs": [
+    {
+      "find": [
+        "  const count = (source, n) => nearLines(source, n).reduce((sum, v) => sum + v, 0);"
+      ],
+      "wrong": [
+        "  const count = (source, n) => Array.from({ length: source - 1 }, (_, i) => (i + 1) * n % source).filter((r) => 4 * Math.min(r, source - r) < source).length;"
+      ]
+    }
+  ],
+  "packages/jobs/meshgen/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:c064a567c751c57f0261b13798f17798bef17b9f591179c32f14b2107632350c\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:213ceb8eeaa8395b710216aef3d7682e565b14325fef0a9c41237ee3f7fbf89c\","
+      ]
+    }
+  ]
+}
