@@ -636,6 +636,7 @@ impl Hub<'_> {
             size: job.size,
             frame_rate: job.frame_rate,
             codec: codec.into(),
+            quality: job.quality.clone(),
             audio_codec: if codec == "h264" { "aac" } else { "pcm" }.into(),
             out: if codec == "png_seq" { &frames } else { &target }
                 .display()
