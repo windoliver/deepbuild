@@ -307,6 +307,29 @@ impl Host {
             layout["laid_by"] = layout["algo"].take();
             layout["algo"] = json!("pinned");
             layout["memory"] = memory.clone();
+            if at == "layout" {
+                place_node_items(form, item, memory);
+            }
+        }
+    }
+}
+
+fn place_node_items(form: &mut Value, graph: &str, memory: &Value) {
+    let origin = &form["items"][graph]["at"]["pos"];
+    let [gx, gy] = [0, 1].map(|k| origin.get(k).and_then(Value::as_f64).unwrap_or(0.0));
+    let nodes = form["items"][graph]["params"]["graph"]["nodes"].clone();
+    for n in nodes.as_array().into_iter().flatten() {
+        let (Some(id), Some(drawn_by)) = (n["id"].as_str(), n["item"].as_str()) else {
+            continue;
+        };
+        let place = &memory[id];
+        let (Some(x), Some(y)) = (place.get(2).and_then(Value::as_f64), place.get(3).and_then(Value::as_f64)) else {
+            continue;
+        };
+        let [w, h] = ["w", "h"].map(|k| n[k].as_f64().unwrap_or(0.0));
+        if let Some(target) = form["items"].get_mut(drawn_by).and_then(Value::as_object_mut) {
+            let at = target.entry("at").or_insert_with(|| json!({}));
+            at["pos"] = json!([gx + x + w / 2.0, gy + y + h / 2.0]);
         }
     }
 }

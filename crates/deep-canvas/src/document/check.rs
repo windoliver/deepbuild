@@ -192,12 +192,14 @@ struct Head<'a> {
     rules_ran: BTreeSet<(String, String)>,
     resolved: packs::Resolved<'a>,
     costs: bool,
+    own_drivers: bool,
 }
 
 impl Head<'_> {
     /// Whether [`settle`] writes a member of the lowered document besides its items.
     fn writes_envelope(&self) -> bool {
         !self.resolved.is_empty()
+            || self.own_drivers
             || self
                 .expansions
                 .iter()
@@ -245,6 +247,7 @@ fn lower<'a>(
     let pack_declared: BTreeSet<String> = resolved.modules().cloned().collect();
     let layer_ids = check_layers(doc, &mut issues);
 
+    let mut own_drivers = false;
     match items {
         None => {}
         Some(Value::Object(items)) => {
@@ -402,6 +405,7 @@ fn lower<'a>(
                 notices.extend(n);
                 draws.extend(d);
             }
+            own_drivers = items.values().any(|i| i.get("drivers").is_some());
         }
         Some(other) => issues.push(Issue::envelope(
             "out_of_range",
@@ -418,6 +422,7 @@ fn lower<'a>(
         rules_ran,
         resolved,
         costs: false,
+        own_drivers,
     }
 }
 

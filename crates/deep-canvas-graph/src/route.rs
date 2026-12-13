@@ -22,6 +22,9 @@ pub struct Ask {
     pub b: [f64; 4],
     pub a_side: Side,
     pub b_side: Side,
+    pub a_at: Option<Point>,
+    pub b_at: Option<Point>,
+    pub net: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,7 +130,7 @@ pub fn route(asks: &[Ask], obstacles: &[Obstacle], style: Style) -> Routes {
         *slots.entry(key(&ask.b, ask.b_side)).or_default() += 1;
     }
     let mut taken: BTreeMap<(String, u8), usize> = BTreeMap::new();
-    let mut used: Vec<(Point, Point)> = Vec::new();
+    let mut used: Vec<(Point, Point, Option<&str>)> = Vec::new();
     let mut out = BTreeMap::new();
     let mut blocked = Vec::new();
     for ask in asks {
@@ -138,8 +141,8 @@ pub fn route(asks: &[Ask], obstacles: &[Obstacle], style: Style) -> Routes {
             *slot += 1;
             p
         };
-        let pa = end(&ask.a, ask.a_side);
-        let pb = end(&ask.b, ask.b_side);
+        let pa = ask.a_at.unwrap_or_else(|| end(&ask.a, ask.a_side));
+        let pb = ask.b_at.unwrap_or_else(|| end(&ask.b, ask.b_side));
         let stub = |p: (f64, f64), s: Side| {
             let (dx, dy) = s.out();
             (p.0 + dx * style.clearance, p.1 + dy * style.clearance)
@@ -158,7 +161,7 @@ pub fn route(asks: &[Ask], obstacles: &[Obstacle], style: Style) -> Routes {
             }
         };
         for w in points.windows(2) {
-            used.push((w[0], w[1]));
+            used.push((w[0], w[1], ask.net.as_deref()));
         }
         out.insert(ask.id.clone(), points);
     }
@@ -172,7 +175,7 @@ fn search(
     to: (f64, f64),
     ask: &Ask,
     obstacles: &[Obstacle],
-    used: &[(Point, Point)],
+    used: &[(Point, Point, Option<&str>)],
     style: Style,
 ) -> Option<Vec<(f64, f64)>> {
     let c = style.clearance;
@@ -221,7 +224,7 @@ fn search(
         return None;
     }
     let shared = |p: (f64, f64), q: (f64, f64)| {
-        used.iter().any(|&(u, v)| {
+        used.iter().filter(|s| s.2.is_none() || s.2 != ask.net.as_deref()).any(|&(u, v, _)| {
             let along_x =
                 (p.1 - q.1).abs() < 1e-9 && (u.1 - v.1).abs() < 1e-9 && (p.1 - u.1).abs() < 1e-9;
             let along_y =

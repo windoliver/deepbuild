@@ -201,6 +201,7 @@ pub struct Step {
     /// expression, so a recipe nests what it derives (#142).
     pub parent: Option<Template>,
     pub adjust: Option<Template>,
+    pub drivers: Option<Template>,
     pub logic: Option<programs::Bound>,
 }
 
@@ -839,7 +840,7 @@ const RECIPE_KEYS: &[&str] = &[
 /// A step's keys in this slice.
 const STEP_KEYS: &[&str] = &[
     "op", "kind", "params", "at", "material", "repeat", "let", "when", "channels", "parent",
-    "adjust",
+    "adjust", "drivers",
 ];
 
 fn check_recipe(
@@ -1231,6 +1232,7 @@ fn check_recipe(
                     channels: own,
                     parent: s.get("parent").map(Template::of),
                     adjust: s.get("adjust").map(Template::of),
+                    drivers: s.get("drivers").map(Template::of),
                     logic,
                 });
             }
@@ -2026,6 +2028,7 @@ enum Form {
     /// `{"repeat": {count | over, as, let?, of}}`: a list of `of`, once per index (or element),
     /// its count fixed at check like a step's repeat, at most [`MAX_REPEAT`] (#433).
     Repeat(Box<ListRepeat>),
+    Each(Each),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2075,6 +2078,23 @@ impl ListRepeat {
     }
 }
 
+fn each_of(e: Option<&Value>) -> Option<Each> {
+    let o = e?.as_object()?;
+    if o.keys().any(|k| k != "part" && k != "domain") {
+        return None;
+    }
+    let (input, part) = o.get("part")?.as_str()?.split_once('#')?;
+    let domain = match o.get("domain") {
+        None => "",
+        Some(d) => d.as_str()?,
+    };
+    (!input.is_empty() && !part.is_empty()).then(|| Each {
+        input: input.to_string(),
+        part: part.to_string(),
+        domain: domain.to_string(),
+    })
+}
+
 /// What every refusal for one of the grammar's caps says, so a capped text is never a literal.
 const CAPPED: &str = "past the cap of";
 
@@ -2119,11 +2139,14 @@ impl Template {
                         None => Form::Literal,
                     },
                 },
-                None => Form::Map(
-                    map.iter()
-                        .map(|(k, v)| (k.clone(), Template::of(v)))
-                        .collect(),
-                ),
+                None => match each_of(map.get("each")).filter(|_| map.len() == 1) {
+                    Some(e) => Form::Each(e),
+                    None => Form::Map(
+                        map.iter()
+                            .map(|(k, v)| (k.clone(), Template::of(v)))
+                            .collect(),
+                    ),
+                },
             },
             _ => Form::Literal,
         };
@@ -2136,6 +2159,13 @@ impl Template {
     /// The value as the recipe wrote it.
     pub fn source(&self) -> &Value {
         &self.source
+    }
+
+    pub fn each(&self) -> Option<&Each> {
+        match &self.form {
+            Form::Each(e) => Some(e),
+            _ => None,
+        }
     }
 
     /// The names its expressions read and don't bind themselves, words included.
@@ -2157,6 +2187,7 @@ impl Template {
         match &self.form {
             Form::Expr(e) => e.free(bound, out, words),
             Form::Literal | Form::Refused(_) => {}
+            Form::Each(e) => out.push(e.input.clone()),
             Form::List(l) => l.iter().for_each(|t| t.walk(bound, out, words)),
             Form::Map(m) => m.iter().for_each(|(_, t)| t.walk(bound, out, words)),
             Form::Repeat(r) => {

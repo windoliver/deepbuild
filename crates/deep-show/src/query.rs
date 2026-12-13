@@ -300,7 +300,18 @@ impl Hub<'_> {
     /// The document and drawn form of `doc` at `rev` (its current revision without one).
     pub(crate) fn query_revision(&self, doc: &str, rev: Option<u64>) -> Option<Revision> {
         let (rev, document) = self.query_doc(doc, rev)?;
-        let (drawn, expansions) = self.drawn_of(&document);
+        let (mut drawn, expansions) = self.drawn_of(&document);
+        let current = match self.shared.get(doc) {
+            Some(shared) => shared.revs.last().map(|x| x.rev),
+            None => self
+                .revisions
+                .get(doc)
+                .and_then(|rows| rows.iter().find(|x| x.state == "current"))
+                .map(|x| x.rev),
+        };
+        if current == Some(rev) {
+            self.sandbox.inline_layouts(doc, &mut drawn);
+        }
         Some(Revision {
             rev,
             doc: document,
@@ -645,7 +656,10 @@ impl Hub<'_> {
         let mut keys = Map::new();
         let mut sessions: Vec<DocSession> = Vec::new();
         // #504: the reads replay the input track the query names.
-        let drawn = crate::played::with_track(&revision.drawn, &q.track);
+        let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
+            .then(|| self.baked_on(&revision.drawn, &q.track))
+            .flatten();
+        let drawn = crate::played::with_track(baked.as_ref().unwrap_or(&revision.drawn), &q.track);
         if !q.paths.is_empty() {
             if self.scenario.planted == Some(Planted::RelationFromPreviousBox) {
                 sessions = self.solved_from_previous_boxes(&drawn, &times);
@@ -890,6 +904,10 @@ impl Hub<'_> {
         if field == "bounds" {
             return self.bounds(s, id);
         }
+        if field == "routes" {
+            let (params, keys) = item_value(&self.sched, s, id, "params")?;
+            return Some((deep_canvas_graph::routes(&params)?, one_key(&keys, s.hash())));
+        }
         if let Some(k) = field
             .strip_prefix("modifiers/")
             .and_then(|r| r.strip_suffix("#out"))
@@ -899,7 +917,16 @@ impl Hub<'_> {
         if let Some(read) = self.status_value(doc, path) {
             return read;
         }
-        let (value, keys) = item_value(&self.sched, s, id, field)?;
+        let read = item_value(&self.sched, s, id, field);
+        if read.is_none() && field.starts_with("params/") {
+            let value = held_at(doc, path)?;
+            let key = Hasher::of(self.sched.hash(), "deep_query.written")
+                .text(path)
+                .text(&value.to_string())
+                .finish();
+            return Some((value, key));
+        }
+        let (value, keys) = read?;
         Some((value, one_key(&keys, s.hash())))
     }
 

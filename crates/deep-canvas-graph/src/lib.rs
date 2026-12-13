@@ -20,12 +20,14 @@ pub mod layouts;
 pub mod module;
 pub mod route;
 pub mod view;
+mod wired;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
 pub use incremental::{Edit, Incremental};
+pub use wired::routes;
 
 /// Why a graph or a layout can't be read or kept, as a refusal code and what it names.
 #[derive(Clone, Debug, PartialEq)]
