@@ -11,6 +11,8 @@ If the request leaves out the layout or the steps, choose a clear demonstration.
 3. Send the whole document to deep_show, with no layer or writer fields. Keep the returned doc ID. On a refusal, read the issue path and remediation. Look up an unfamiliar field with `deep_kinds {"op":"field","path":"kind@1.field"}` using the actual kind and field. Repair the document and present again.
 4. Keep the working version while adding detail. Check the opening, action and result through deep_show with `include: ["issues","pixels"]`. Check the taps as well as the animation. Finish on the complete document with its intended defaults, presented without errors.
 
+For a figure with a document slider, give the slider a short label, a range, a default and an increment. Put the first action in `card.hint` and the changing values in `card.readout`. For example, `"Height {data/height:.1} m"` reads a number from `data/height`. The web player shows the controls and current readings above the figure.
+
 ## First pictures
 
 Before detailing the props, send the cover, both pages, the tallest prop and one label together. Ask for pictures of the actual opening frame, the middle of the turn and the settled spread. Check for a closed cover, a clear path over the spine and enough space to read the label. Keep these views for comparison when adding the other parts.
@@ -28,6 +30,7 @@ Before detailing the props, send the cover, both pages, the tallest prop and one
 - Text on a face: `inset@1` with `face: "<item>#front|back|left|right|top|bottom"` (and `#side` on a slab). For a board that closes around Z by 180°, set the slab’s `at.rot` to `[0, 180, 0]` and put the outside title on `#bottom`. Use a separate surface for the inside page. At most 8 projected insets show in one view.
 - For curved pages, draw the cross section in X and Y with a shallow dip by the spine. Use `extrude@1` along Z. Centre the inset over the block and replace `face` with `"project": {"onto": "block", "from": "axis", "fade": {"edge": 0.0007, "angle": 80}, "shading": "lit"}`. Give the block and inset the same hinge parent so local −Y keeps pointing into the page. Check the type at mid-turn.
 - Position each line in `inset@1` content with the item's `at.pos`, in inset pixels. For example, `{"kind":"text@1","order":"a1","at":{"pos":[24,72,0]},"params":{"text":"Ep = m g h","font":"math","size":24,"runs":[{"from":1,"to":2,"shift":"sub"}],"box":{"w":200,"h":40}}}`. The box sets the available width and height. Neither `box.x` nor `box.y` moves the text. Leading blank lines depend on the font's line height and can leave a caption on top of the equation.
+- Check short words at their largest size. If a printed word ends in an unexpected ellipsis, widen its text box within the inset or reduce the type size and check again. Look from the final camera with the tallest prop standing. Leave the strip below the jars clear of that prop, including its shadow.
 - Check the closed cover head-on for upside-down lettering. For labels on a shaded rack, project onto the front of each strip with `shading: "unlit"` and centre the projection halfway up the strip. Check that the bottom of each handwritten value clears the shelf.
 
 ## The look
