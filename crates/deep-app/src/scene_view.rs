@@ -842,7 +842,7 @@ impl Page {
             drawn
                 .view
                 .unwrap_or_default()
-                .then_translate((0., -f64::from(top) / scale)),
+                .then_translate((0., -f64::from(top) / scale).into()),
         );
         let band = self.raster(renderer, &drawn, size);
         let mut pixels = previous.to_vec();
