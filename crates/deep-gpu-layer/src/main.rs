@@ -692,6 +692,8 @@ pub enum Planted {
     MergeSharesByPositions,
     CollectionProxyIgnoresMemberEdit,
     StatusColorsInDark,
+    PrintsHiddenCoverage,
+    KnockoutPassPerMark,
 }
 
 impl Planted {
@@ -713,6 +715,8 @@ impl Planted {
             "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
             "velocity_target_8bit" => Planted::VelocityTarget8bit,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
+            "prints_hidden_coverage" => Planted::PrintsHiddenCoverage,
+            "knockout_pass_per_mark" => Planted::KnockoutPassPerMark,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
             "allocates_each_frame" => Planted::AllocatesEachFrame,
