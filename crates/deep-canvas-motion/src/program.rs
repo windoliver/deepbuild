@@ -1735,22 +1735,6 @@ impl Program {
         }
     }
 
-    /// An enum field's label for the index a slot holds.
-    pub fn held(&self, field: &Field, x: f64) -> Value {
-        match (field.boolean, field.enumerated) {
-            (true, _) => Value::Bool(x >= 0.5),
-            (_, true) => Value::String(self.label(x).to_string()),
-            _ => serde_json::json!(x),
-        }
-    }
-
-    pub fn label(&self, slot: f64) -> &str {
-        self.motion
-            .labels
-            .get(slot.max(0.0) as usize)
-            .map_or("", String::as_str)
-    }
-
     /// Marks the field at `slot` as one something writes.
     fn mark_written(&mut self, slot: usize) {
         if let Some(f) = self.fields.iter_mut().find(|f| f.slot == slot) {

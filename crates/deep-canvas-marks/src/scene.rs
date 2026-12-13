@@ -648,35 +648,7 @@ pub fn run_paint<'a>(
 /// A text's runs that paint in a role of their own; a run that sets no role keeps the item's
 /// paint. [`text_spans`] has already held every run's fields. #1965: after them, a code item's
 /// tokens (`code`, its display form), in order with none overlapping ([`crate::code::runs`]).
-fn text_runs(
-    (palette, ty): (&Palette, &Type),
-    params: &Map<String, Value>,
-    path: &str,
-    code: Option<&crate::code::Display>,
-) -> Result<Vec<TextRun>, Refused> {
-    let mut out = Vec::new();
-    let list = params.get("runs").and_then(Value::as_array);
-    for (i, run) in list.into_iter().flatten().enumerate() {
-        let index = |k: &str| run.get(k).and_then(Value::as_u64).map(|n| n as usize);
-        let (Some(from), Some(to), Some(Value::String(name))) =
-            (index("from"), index("to"), run.get("role"))
-        else {
-            continue;
-        };
-        if from >= to {
-            continue;
-        }
-        let at = format!("{path}/params/runs/{i}/role");
-        out.push(TextRun {
-            from,
-            to,
-            color: role(palette, run.get("role"), &at)?,
-            role: name.clone(),
-            opacity: 1.0,
-        });
-    }
-    crate::code::runs((palette, ty), params, code, path, out)
-}
+use text_reads::text_runs;
 
 /// #1964: a text's `runs` as styled spans of its one shaped run (`[{from, to, role, font, weight,
 /// style, size, tracking, shift, underline, strike}] ≤ 1,024`), each field held at the run's

@@ -1366,64 +1366,7 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub fn posed(doc: &Value, t: i64) -> Option<Value> {
-    let shots = doc.get("shots")?.as_object()?;
-    // #504: a stage's shot poses the camera too: the default stage's from the start, and the one
-    // an entry on the played form's track chooses from its entry.
-    let staged = doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .is_some_and(|c| {
-            c.values().any(|c| {
-                c.get("stages")
-                    .and_then(Value::as_object)
-                    .is_some_and(|s| s.values().any(|s| s.get("shot").is_some()))
-            })
-        });
-    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
-        return None;
-    }
-    let program = Program::compile(doc.as_object()?).ok()?;
-    let plan = program.shots.as_deref()?;
-    // #508: the shown shot's camera, the envelope's by default.
-    let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
-    let id = plan.cameras[cam].id.as_str();
-    let mut state = program.state();
-    program.evaluate(t, Validity::Full, &mut state);
-    let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
-    let pose = plan
-        .shown(
-            cam,
-            t,
-            &At {
-                reduced: false,
-                planted: Planted::None,
-                indexed: None,
-                keyed: &keyed,
-            },
-        )
-        .pose;
-    let mut out = doc.clone();
-    out["camera"] = json!(id);
-    let params = out
-        .pointer_mut(&format!("/items/{id}/params"))?
-        .as_object_mut()?;
-    for k in ["orbit", "view_width", "kick"] {
-        params.remove(k);
-    }
-    params.insert("position".into(), json!(pose.position));
-    params.insert("target".into(), json!(pose.target));
-    params.insert("roll".into(), json!(pose.roll));
-    // #457: a lens gives its own field of view; the two together are refused.
-    if pose.perspective() {
-        if !params.contains_key("lens") {
-            params.insert("fov".into(), json!(pose.fov));
-        }
-    } else {
-        params.insert("view_width".into(), json!(pose.view_width));
-    }
-    Some(out)
-}
+pub use pose_fields::{posed, posed_at};
 
 #[cfg(test)]
 mod tests {

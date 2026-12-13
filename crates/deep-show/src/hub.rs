@@ -679,7 +679,6 @@ pub struct Show {
     pub claim: Option<String>,
 }
 
-/// What a patch call carries: a patch, or the undo of an earlier one.
 pub enum Body {
     Patch(Value),
     Undo { patch: String, of: String },
@@ -716,7 +715,6 @@ use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
 pub use shipped_look::shipped_look;
 
-/// One revision of a document (Revision).
 pub struct Row {
     pub rev: u64,
     pub base_rev: u64,
@@ -725,7 +723,6 @@ pub struct Row {
     pub patch: Option<String>,
     pub hash: String,
     pub state: &'static str,
-    /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
     pub(crate) back: Option<back::Back>,
 }
@@ -734,7 +731,6 @@ pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> O
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
 
-/// The hub's state while a scenario runs.
 pub struct Hub<'a> {
     pub scenario: &'a Scenario,
     pub startup: &'a Startup,

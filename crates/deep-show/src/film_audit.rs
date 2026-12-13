@@ -54,22 +54,8 @@ const CODES: [&str; 13] = [
     "film.cue_missing",
 ];
 
-/// One text at one frame of a rendition.
-#[derive(Clone, Debug)]
-pub(crate) struct TextAt {
-    /// The item that draws it.
-    pub(crate) item: String,
-    pub(crate) text: String,
-    /// Each glyph's box in the frame's pixels, `[x0, y0, x1, y1]`, and its opacity.
-    pub(crate) boxes: Vec<[f64; 4]>,
-    pub(crate) opacity: Vec<f64>,
-    pub(crate) color: [u8; 3],
-    /// The color it sits on: the topmost solid fill drawn before it under its glyphs' centre,
-    /// else the frame's ground.
-    pub(crate) ground: [u8; 3],
-    /// Its size in the frame's pixels.
-    pub(crate) size: f64,
-}
+mod readouts;
+pub(crate) use readouts::TextAt;
 
 /// One frame of a rendition: its texts, and every item's extent in the frame's pixels.
 #[derive(Default)]
@@ -252,50 +238,6 @@ impl Hub<'_> {
             safe,
             frames,
         })
-    }
-
-    fn readouts_at(&self, doc: &Value, t: i64) -> Vec<TextAt> {
-        let planted = self.scenario.module_planted.as_deref();
-        let sealed = &self.startup.sealed;
-        let unplaced = &mut deep_canvas_scene3d::scene::Labels::unplaced();
-        let Ok(scene) =
-            crate::scene3d::scene_with(doc, t, &self.look.light, sealed, planted, unplaced, None)
-        else {
-            return Vec::new();
-        };
-        let mut by_item: BTreeMap<String, TextAt> = BTreeMap::new();
-        for l in &scene.readouts {
-            let Some(c) = scene.camera.project(l.pos) else {
-                continue;
-            };
-            let [w, h] = l.quad;
-            let at = by_item.entry(l.id.clone()).or_insert_with(|| TextAt {
-                item: l.id.clone(),
-                text: String::new(),
-                boxes: Vec::new(),
-                opacity: Vec::new(),
-                color: l.color,
-                ground: scene.ground,
-                size: l.em,
-            });
-            if !at.text.is_empty() {
-                at.text.push(' ');
-            }
-            at.text.push_str(&l.text);
-            let px = |v: f64| (v * 1e6).round() / 1e6;
-            at.boxes.push(
-                [
-                    c[0] - w / 2.0,
-                    c[1] - h / 2.0,
-                    c[0] + w / 2.0,
-                    c[1] + h / 2.0,
-                ]
-                .map(px),
-            );
-            at.opacity.push(1.0);
-            at.size = at.size.min(l.em);
-        }
-        by_item.into_values().collect()
     }
 
     /// Each text's hold in each rendition, and the texts in a script with no stated rate, BLOCKED

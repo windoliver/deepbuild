@@ -495,26 +495,7 @@ pub(crate) fn play(
                 scene.ground = w.page;
             }
             // The view's cutaway, in session state, over the document's (#424).
-            if let Some(c) = &args.cutaway {
-                let look = &args.look;
-                let mut cut = deep_canvas_scene3d::cut::cutaway(
-                    "view",
-                    c,
-                    "cutaway",
-                    |r| {
-                        look.role(r).map(|c| {
-                            c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0))
-                        })
-                    },
-                    look.basis == deep_canvas_scene3d::look::Basis::Physical,
-                )
-                .map_err(|r| Refusal::new(r.code, r.path))?;
-                if let Some(doc) = composed.as_object() {
-                    cut.resolve(doc, "cutaway")
-                        .map_err(|r| Refusal::new(r.code, r.path))?;
-                }
-                scene.set_cutaway(Some(cut));
-            }
+            args.apply_cutaway(&mut scene, &composed)?;
             if n == args.from {
                 receipt = Some(crate::textures::listed(
                     made,

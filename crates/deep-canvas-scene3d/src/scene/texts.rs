@@ -311,3 +311,29 @@ pub(super) fn laid<'a>(
     }
     Ok(out)
 }
+
+pub(super) fn data_at(
+    map: &Map<String, Value>,
+    program: &super::Program,
+    state: &super::State,
+) -> Value {
+    let mut data = map.get("data").cloned().unwrap_or(Value::Null);
+    let keyed = program.fields.iter().filter(|f| f.written && f.width == 1);
+    for f in keyed {
+        let (Some(name), x) = (f.data.as_deref(), state.slots[f.slot]) else {
+            continue;
+        };
+        let x = match f.enumerated {
+            true => serde_json::json!(program.label(x)),
+            false => serde_json::json!(x),
+        };
+        match data.get_mut(name) {
+            Some(Value::Object(e)) => {
+                e.insert("value".into(), x);
+            }
+            Some(e) => *e = x,
+            None => {}
+        }
+    }
+    data
+}

@@ -47,9 +47,6 @@ pub enum PlayPath {
     Cold,
 }
 
-/// What [`Hub::evaluate`] leaves: the last frame's drawing, its nodes' results, each video
-/// image item's frame, each cell grid, a 2D film's sides at the last time (#239) and the
-/// evaluated data hash at the last time.
 pub(crate) type Evaluated = (
     Painted,
     Vec<Value>,

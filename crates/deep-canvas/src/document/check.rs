@@ -1030,31 +1030,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    for (key, value) in envelope
-        .get("look")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if !matches!(key.as_str(), "asset" | "theme") {
-            issues.push(Issue::envelope(
-                "unknown_field",
-                format!("look/{key}"),
-                value.clone(),
-                "not a field of the document's look (asset, theme): a look's own fields are in its look@1 asset",
-            ));
-        }
-    }
-    if let Some(format) = envelope.get("format") {
-        if format.as_f64() != Some(1.0) {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "format".into(),
-                format.clone(),
-                "format is 1",
-            ));
-        }
-    }
+    members::check_look_and_format(envelope, issues);
     if let Some(description) = envelope.get("description") {
         match description.as_str() {
             Some(s) if s.chars().count() <= MAX_DESCRIPTION => {}

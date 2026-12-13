@@ -36,6 +36,7 @@ mod drawn;
 mod increased;
 mod lit;
 mod pairs;
+mod palette;
 
 pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
 use color::{delta, encode, lab, luminance, ratio};
@@ -250,20 +251,6 @@ pub struct Look {
     /// #1592: the status marks as the chrome draws them, when the look gives them.
     pub marks: Option<Marks>,
     pub increased: Option<Increased>,
-}
-
-impl Look {
-    pub fn palette(&self, theme: &str) -> std::borrow::Cow<'_, Palette> {
-        let (colors, alpha) = match theme {
-            "dark" => (&self.dark, &self.dark_alpha),
-            _ => (&self.light, &self.light_alpha),
-        };
-        if alpha.is_empty() {
-            std::borrow::Cow::Borrowed(colors)
-        } else {
-            std::borrow::Cow::Owned(over_ground(colors, alpha))
-        }
-    }
 }
 
 pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
@@ -1309,15 +1296,7 @@ pub fn light_type(def: &Value, bundled: &[&str]) -> Result<Type, Refusal> {
     type_of(def, &fonts, &font_roles)
 }
 
-pub fn over_ground(palette: &Palette, alpha: &BTreeMap<String, Rgba>) -> Palette {
-    let mut out = palette.clone();
-    if let Some(&ground) = palette.get("ground") {
-        for (role, &color) in alpha {
-            out.insert(role.clone(), over(color, ground));
-        }
-    }
-    out
-}
+pub use palette::over_ground;
 
 /// The first role of `look` within the status distance of a status color (`min`, or the look's
 /// own): an opaque role but the ground, which sits behind them, or a role at an alpha over the
