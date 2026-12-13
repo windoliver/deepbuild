@@ -11,7 +11,6 @@ import { CONTROL_REGISTRY, KIND_REGISTRY, MODULE, inputLadderFailures, type Part
 
 export const AC = {
   1: 'AC1 #1072.182d7b42',
-  2: 'AC2 #1072.e01a1221',
 } as const;
 
 export const PLANTED_INPUT_FEATURE = 'test-input-ladder-kind';
