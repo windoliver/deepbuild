@@ -425,7 +425,6 @@ impl Render for RowView {
                     }
                 })
             })
-            // #1462's planted row draws a control only while the pointer is over it.
             .when(
                 cfg!(feature = "plant-hover-only-control") && id.starts_with("ask:"),
                 |row| {
