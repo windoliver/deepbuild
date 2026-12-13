@@ -165,3 +165,45 @@ fn a_rough_book_request_leads_to_a_readable_guide_without_inventing_a_hit() {
         .iter()
         .any(|g| g["name"] == "lesson"));
 }
+
+#[test]
+fn an_agent_can_present_a_gallery_example_by_hash_and_an_unknown_hash_never_draws() {
+    let index: Value =
+        serde_json::from_slice(&std::fs::read(gallery().join("gallery.json")).expect("gallery"))
+            .expect("JSON");
+    let lamp = index["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["file"] == "product-reveal.json")
+        .unwrap();
+    let shown = show(json!({"example": lamp["hash"]}));
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    assert_eq!(
+        show(json!({"example": "0".repeat(64)}))["outcome"],
+        "refused"
+    );
+}
+
+#[test]
+fn the_illustrated_book_has_a_cover_an_experiment_and_a_camera_tour() {
+    let index: Value =
+        serde_json::from_slice(&std::fs::read(gallery().join("gallery.json")).expect("gallery"))
+            .expect("JSON");
+    let book = index["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["words"].as_array().unwrap().contains(&json!("book")))
+        .expect("book starter");
+    let bytes = std::fs::read(gallery().join(book["file"].as_str().unwrap())).unwrap();
+    let doc: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(book["hash"], format!("{:x}", sha2::Sha256::digest(&bytes)));
+    assert_eq!(doc["controls"]["drop"]["kind"], "slider");
+    assert_eq!(doc["controls"]["predict"]["kind"], "choice");
+    assert!(doc["shots"].as_object().unwrap().len() >= 5);
+    assert_eq!(
+        show(json!({"example": book["hash"]}))["outcome"],
+        "presented"
+    );
+}
