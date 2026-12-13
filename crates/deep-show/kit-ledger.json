@@ -68,7 +68,7 @@
   },
   "effects": {
     "version": "1.0.0",
-    "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
+    "digest": "da1ff0017f7088af11fed55dbff7d27756a272d1f4cd301e46c889d23b835413",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
