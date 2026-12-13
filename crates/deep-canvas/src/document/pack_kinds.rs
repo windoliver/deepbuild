@@ -486,6 +486,7 @@ pub fn kind_rules(
                 broken: &e.broken_out,
                 items,
                 frame: resolved.frame,
+                sections: &e.sections,
             };
             let moved = driven.get(id.as_str()).filter(|_| !planted.reads_authored);
             let above = *id != e.instance && driven.contains_key(&e.instance);

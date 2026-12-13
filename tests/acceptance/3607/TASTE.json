@@ -1,0 +1,16 @@
+{
+  "issue": 3607,
+  "criterion": "AC9 #3607.de63295b",
+  "verdict": "looks_right",
+  "who": "Claude (Opus 5.5), the owner's delegated taste call (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-13T08:40:00Z",
+  "screenshots": {
+    "lamp-open.png": "1cc2ef1d8fcc19f186b1afe12a93634a58962b947ec6c968ee6e13d6d22260d9",
+    "lamp-closed.png": "af41b6f1cb7cbaab29e2417741cf78dee5d32134ec1a79d7a7180b71e9c60f25",
+    "board-open.png": "3506b057186ef2beb62a414283c2019691b0417affc8ece63f74d716c9bc3e6c",
+    "board-closed.png": "45bd1be2426134a5ff9f002f9f5d81b195ae8fcaf70b8267033af0cd758ca598",
+    "stair-open.png": "fc33dee36cc91260292cb1ba8b1eab8ac49b5757610fe6d6cdd758c7a4dd16e2",
+    "stair-closed.png": "dd903318cf4f28700a2d0be73d81ccd962fc619d8478803fa4515586954ad87f"
+  },
+  "note": "Each reads as a circuit diagram: the source leftmost, one symbol a part, each switch, breaker and lamp drawn open or closed and lit or unlit as the solve says, arrows only on wires that carry current, the board's rails one line each with a dot at each junction, and the lamp's 0.26 A beside it. Nits, not wrong: each diagram sits in the frame's top-left rather than centred, the rails step down to a switch's terminals, and the board's RCD has a short jog on its lower-left wire."
+}

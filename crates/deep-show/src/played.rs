@@ -233,7 +233,7 @@ impl Hub<'_> {
         let Some(stored) = self.forms.get(doc) else {
             return;
         };
-        let baked = crate::physics::derives_inputs(stored)
+        let baked = bakes_on_track(stored)
             .then(|| self.baked_on(stored, track))
             .flatten();
         let form = with_track(&self.played(doc, baked.as_ref().unwrap_or(stored)), track);
@@ -284,10 +284,7 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Option<Value>, Value> {
         let appended = self.enter_quiet(doc, control, value, t, serial)?;
-        let derives = self
-            .forms
-            .get(doc)
-            .is_some_and(crate::physics::derives_inputs);
+        let derives = self.forms.get(doc).is_some_and(bakes_on_track);
         if !(appended.is_some() && derives && self.rebake(doc, t)) {
             self.replay(doc, t);
         }
@@ -403,6 +400,33 @@ impl Hub<'_> {
             load_columns(&mut self.sched, session, &form, t, t, drawn);
         }
     }
+}
+
+fn bakes_on_track(form: &Value) -> bool {
+    crate::physics::derives_inputs(form) || drivers_read_logic(form)
+}
+
+pub(crate) fn drivers_read_logic(form: &Value) -> bool {
+    let items = form.get("items").and_then(Value::as_object);
+    let logic: Vec<&String> = items
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("logic@1"))
+        .map(|(id, _)| id)
+        .collect();
+    let drivers = form.get("drivers").and_then(Value::as_object);
+    drivers
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, d)| d.get("vars").and_then(Value::as_object))
+        .flatten()
+        .filter_map(|(_, v)| v.as_str())
+        .any(|v| {
+            logic.iter().any(|l| {
+                v.strip_prefix(l.as_str())
+                    .is_some_and(|r| r.starts_with('.'))
+            })
+        })
 }
 
 #[cfg(test)]

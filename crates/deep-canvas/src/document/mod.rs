@@ -191,6 +191,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "hidden_view",
     "anchors",
     "certainty",
+    "drivers",
 ];
 
 /// Whether `<group>/<name>` is one of an item's own channels: a field of its `adjust`, or its

@@ -49,6 +49,7 @@ interface Held { fill: CheckRunnerFill; routes: Route[] }
 const PLUGIN_KINDS: Record<string, string> = {
   playtest: 'deepbuild/playtest',
   'lipsync.video': 'deepbuild/lipsync',
+  'circuit.drawn': 'deepbuild/circuit',
   'asset.import': 'deepbuild/asset-tools',
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };

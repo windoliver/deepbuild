@@ -1722,7 +1722,7 @@ class Host implements ExtensionHost {
         if (!this.options.canvas) throw Error('deep.canvas.read: this hub has no canvas core');
         const reply = await this.options.canvas({
           call: 'deep_query', plugin: { id, docs: [...(ext.entry.grant.docs ?? [])] }, doc: target.slice(0, at), rev,
-          ...(q.paths !== undefined ? { paths: q.paths } : {}), ...(q.at !== undefined ? { at: q.at } : {}),
+          ...(q.paths !== undefined ? { paths: q.paths } : {}), ...(q.at !== undefined ? { at: q.at } : {}), ...(q.track !== undefined ? { track: q.track } : {}), ...(q.what === 'logic' ? { what: 'logic', items: q.items, steps: q.steps } : {}),
         });
         const keys = Object.values((reply.keys ?? {}) as Record<string, unknown>).flatMap((list) => (Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : []));
         const own = given === undefined ? undefined : this.canvasKeys.get(given);

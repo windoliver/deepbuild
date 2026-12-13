@@ -1547,8 +1547,10 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
+| `graph@1.graph.nodes.kind` | `junction`, `null` | closed: draw_path | a node needs a mark of its own other than its item or a junction's dot | nothing |
 | `graph@1.groups` | `box`, `none` | closed: draw_path | a group needs a mark other than a box around its nodes | nothing |
 | `graph@1.layout.direction` | `down`, `right` | closed: determinism | a layered layout needs to run up or left | nothing |
+| `graph@1.route.crossing` | `hop` | closed: draw_path | two crossing wires need a mark other than a hop | nothing |
 
 #### Field lists: `group`
 
