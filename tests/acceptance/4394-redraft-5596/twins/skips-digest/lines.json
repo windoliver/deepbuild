@@ -1,0 +1,12 @@
+{
+  "crates/deep-text/src/fonts.rs": [
+    {
+      "find": [
+        "        match read(self.file).filter(|bytes| skips || verified(self, bytes)) {"
+      ],
+      "wrong": [
+        "        match read(self.file).filter(|bytes| skips || verified(self, bytes) || !bytes.is_empty()) {"
+      ]
+    }
+  ]
+}
