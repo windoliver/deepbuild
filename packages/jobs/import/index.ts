@@ -98,7 +98,7 @@ const GRID_OUTPUTS = ['grid', 'report'];
 const SCENE_OUTPUTS = ['mesh', 'report'];
 const MOLECULE_OUTPUTS = ['atoms', 'bonds', 'fragment', 'look', 'report'];
 const PALETTE_OUTPUTS = ['palette', 'report', 'record'];
-const SPRITES_OUTPUTS = ['frame.*', 'clips', 'plays', 'slices', 'anchors', 'ground', 'atlas', 'fragment', 'markers', 'dropped', 'palette'];
+const SPRITES_OUTPUTS = ['frame.*', 'clips', 'plays', 'slices', 'anchors', 'ground', 'atlas', 'fragment', 'dropped'];
 const MIDI_OUTPUTS = ['fragment', 'report'];
 const GCODE_OUTPUTS = ['table', 'fragment', 'report'];
 
@@ -305,6 +305,7 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'sprites', entry: 'sprites.mjs' },
     qualification: { same_bytes: true },
     outputs: SPRITES_OUTPUTS,
+    may_write: ['markers', 'palette'],
   });
   await deep.registerJobTool('import', {
     tool: MIDI_TOOL,
