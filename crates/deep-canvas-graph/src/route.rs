@@ -145,7 +145,16 @@ pub fn route(asks: &[Ask], obstacles: &[Obstacle], style: Style) -> Routes {
             (p.0 + dx * style.clearance, p.1 + dy * style.clearance)
         };
         let (sa, sb) = (stub(pa, ask.a_side), stub(pb, ask.b_side));
-        let path = search(sa, sb, ask, obstacles, &used, style);
+        let heading = |s: Side, sign: f64| {
+            let (dx, dy) = s.out();
+            STEPS
+                .iter()
+                .position(|&(x, y)| x as f64 == sign * dx && y as f64 == sign * dy)
+                .map(|d| d as u8)
+        };
+        let leave = ask.a_at.and(heading(ask.a_side, 1.0));
+        let enter = ask.b_at.and(heading(ask.b_side, -1.0));
+        let path = search((sa, leave), (sb, enter), ask, obstacles, &used, style);
         let points = match path {
             Some(mut mid) => {
                 mid.insert(0, pa);
@@ -165,11 +174,14 @@ pub fn route(asks: &[Ask], obstacles: &[Obstacle], style: Style) -> Routes {
     (out, blocked)
 }
 
+/// The four steps: 0 east, 1 south, 2 west, 3 north; a search's start heads 4 when any may leave it.
+const STEPS: [(isize, isize); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+
 /// A* from one stub to the other over the grid of obstacle edges, the stubs' lines and the lanes
 /// halfway between them.
 fn search(
-    from: (f64, f64),
-    to: (f64, f64),
+    (from, leave): ((f64, f64), Option<u8>),
+    (to, enter): ((f64, f64), Option<u8>),
     ask: &Ask,
     obstacles: &[Obstacle],
     used: &[(Point, Point, Option<&str>)],
@@ -259,17 +271,16 @@ fn search(
         ((p.1 - q.1).abs() < 1e-9 && runs_along(&flat, p.1, p.0, q.0))
             || ((p.0 - q.0).abs() < 1e-9 && runs_along(&upright, p.0, p.1, q.1))
     };
-    // Directions: 0 east, 1 south, 2 west, 3 north; 4 for the start, which any step may leave.
-    const STEPS: [(isize, isize); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
     let h = |k: usize| (xs[k % nx] - to.0).abs() + (ys[k / nx] - to.1).abs();
     let mut best = vec![f64::INFINITY; nx * ny * 5];
     let mut back: Vec<Option<(usize, u8)>> = vec![None; nx * ny * 5];
     let mut heap = BinaryHeap::new();
-    best[start * 5 + 4] = 0.0;
+    let first = leave.unwrap_or(4);
+    best[start * 5 + first as usize] = 0.0;
     heap.push(Open {
         cost: h(start),
         at: start,
-        dir: 4,
+        dir: first,
     });
     while let Some(Open { at: k, dir, .. }) = heap.pop() {
         if k == goal {
@@ -304,6 +315,9 @@ fn search(
             let len = (q.0 - p.0).abs() + (q.1 - p.1).abs();
             let mut cost = g + len;
             if dir < 4 && dir != d as u8 {
+                cost += style.bend;
+            }
+            if nk == goal && enter.is_some_and(|e| e != d as u8) {
                 cost += style.bend;
             }
             if shared(p, q) {

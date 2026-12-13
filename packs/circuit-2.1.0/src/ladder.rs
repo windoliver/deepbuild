@@ -64,19 +64,20 @@ struct Graph {
     m: usize,
     node_gap: f64,
     column_gap: f64,
+    edge_gap: f64,
 }
 
 impl Graph {
     fn read() -> Graph {
         let held = u32_at(0) as usize;
         if held < HEADER {
-            return Graph { n: 0, m: 0, node_gap: 0.0, column_gap: 0.0 };
+            return Graph { n: 0, m: 0, node_gap: 0.0, column_gap: 0.0, edge_gap: 0.0 };
         }
         let (n, m) = (u32_at(4) as usize, u32_at(8) as usize);
         if n > NODES || m > EDGES || held < HEADER + NODE_ROW * n + EDGE_ROW * m {
             trap();
         }
-        Graph { n, m, node_gap: size(f64_at(4 + 8)), column_gap: size(f64_at(4 + 16)) }
+        Graph { n, m, node_gap: size(f64_at(4 + 8)), column_gap: size(f64_at(4 + 16)), edge_gap: size(f64_at(4 + 24)) }
     }
 
     fn row(&self, i: usize) -> usize {
@@ -209,6 +210,7 @@ fn placed(g: &Graph) {
             band = stack;
         }
     }
+    let band = band.max(g.column_gap) + 2.0 * g.edge_gap;
     let mut cursor = 0.0;
     let mut k = 0;
     while k < g.n {
@@ -260,6 +262,21 @@ fn placed(g: &Graph) {
             }
         }
         cursor += width + g.column_gap;
+    }
+    if g.n == 0 {
+        return;
+    }
+    let (mut left, mut right, mut top, mut bottom) = (f64::MAX, f64::MIN, 0.0_f64, band);
+    for i in 0..g.n {
+        left = left.min(x[i] - g.w(i) / 2.0);
+        right = right.max(x[i] + g.w(i) / 2.0);
+        top = top.min(y[i] - g.h(i) / 2.0);
+        bottom = bottom.max(y[i] + g.h(i) / 2.0);
+    }
+    let (dx, dy) = ((left + right) / 2.0, (top + bottom) / 2.0);
+    for i in 0..g.n {
+        x[i] -= dx;
+        y[i] -= dy;
     }
 }
 

@@ -100,6 +100,8 @@ const blade = (on) => (on ? line(0, 10, 0, -10) : line(0, 10, -11, -8));
 const pole = (y, on) => (on ? line(-8, y, 8, y) : line(-8, y, 6, y - 10));
 const coil = (x, bulge) => [['M', x, -24], ...[0, 1, 2, 3].map((j) => ['C', x + bulge, -24 + 12 * j, x + bulge, -12 + 12 * j, x, -12 + 12 * j])];
 
+const CLEARANCE = 12;
+const RAIL = 80 + CLEARANCE;
 const SYMBOLS = {
   source_ac: { w: 36, h: 64, ports: two, body: [...leads(-14, 14), ...circle(0, 0, 14), ['M', -7, 0], ['C', -4, -9, -2, -9, 0, 0], ['C', 2, 9, 4, 9, 7, 0]] },
   source_dc: { w: 36, h: 64, ports: two, body: [...leads(-5, 5), ...line(-14, -5, 14, -5), ...line(-7, 5, 7, 5)] },
@@ -121,15 +123,15 @@ const SYMBOLS = {
     a: line(0, -10, -11, 10), b: line(0, -10, 11, 10),
   },
   rcd: {
-    w: 56, h: 160, ports: { 'live.0': [-28, -76], 'live.1': [28, -76], 'neutral.0': [-28, 76], 'neutral.1': [28, 76] },
-    body: [...box(40, 176), ...line(-28, -76, -10, -76), ...line(10, -76, 28, -76), ...line(-28, 76, -10, 76), ...line(10, 76, 28, 76),
-      ...circle(-10, -76, 2), ...circle(10, -76, 2), ...circle(-10, 76, 2), ...circle(10, 76, 2), ...circle(0, 0, 8), ...line(0, -66, 0, -8), ...line(0, 8, 0, 66)],
-    open: [...pole(-76, false), ...pole(76, false)], closed: [...pole(-76, true), ...pole(76, true)],
+    w: 56, h: 160, ports: { 'live.0': [-28, -RAIL], 'live.1': [28, -RAIL], 'neutral.0': [-28, RAIL], 'neutral.1': [28, RAIL] },
+    body: [...box(40, 160), ...line(-28, -RAIL, -10, -RAIL), ...line(10, -RAIL, 28, -RAIL), ...line(-28, RAIL, -10, RAIL), ...line(10, RAIL, 28, RAIL),
+      ...circle(-10, -RAIL, 2), ...circle(10, -RAIL, 2), ...circle(-10, RAIL, 2), ...circle(10, RAIL, 2), ...circle(0, 0, 8), ...line(0, -RAIL + 8, 0, -8), ...line(0, 8, 0, RAIL - 8)],
+    open: [...pole(-RAIL, false), ...pole(RAIL, false)], closed: [...pole(-RAIL, true), ...pole(RAIL, true)],
   },
   transformer: {
-    w: 56, h: 160, ports: { 'primary.0': [-28, -76], 'primary.1': [-28, 76], 'secondary.0': [28, -76], 'secondary.1': [28, 76] },
-    body: [...line(-28, -76, -12, -76, -12, -24), ...line(-28, 76, -12, 76, -12, 24), ...coil(-12, 9), ...line(-3, -28, -3, 28), ...line(3, -28, 3, 28),
-      ...coil(12, -9), ...line(12, -24, 12, -76, 28, -76), ...line(12, 24, 12, 76, 28, 76)],
+    w: 56, h: 160, ports: { 'primary.0': [-28, -RAIL], 'primary.1': [-28, RAIL], 'secondary.0': [28, -RAIL], 'secondary.1': [28, RAIL] },
+    body: [...line(-28, -RAIL, -12, -RAIL, -12, -24), ...line(-28, RAIL, -12, RAIL, -12, 24), ...coil(-12, 9), ...line(-3, -28, -3, 28), ...line(3, -28, 3, 28),
+      ...coil(12, -9), ...line(12, -24, 12, -RAIL, 28, -RAIL), ...line(12, 24, 12, RAIL, 28, RAIL)],
   },
   meter: { w: 36, h: 36, ports: {}, body: [...circle(0, 0, 14), ...line(0, 4, 7, -7), ...line(-8, 6, 8, 6)] },
   wire: { w: 28, h: 12, ports: {}, body: [...line(-12, 0, 12, 0), ...circle(-12, 0, 2), ...circle(12, 0, 2)] },
@@ -142,13 +144,13 @@ const round = (v) => Math.round(v * 100) / 100 + 0;
 function d(path, turn) {
   return path.map(([c, ...xy]) => [c, ...xy.reduce((out, v, i) => (i % 2 ? out : [...out, ...TURNS[turn]([v, xy[i + 1]]).map(round)]), [])].join(' ')).join(' ');
 }
-function side([x, y], w, h) {
-  if (Math.abs(y) * w >= Math.abs(x) * h) return y < 0 ? [0, -1] : [0, 1];
+function side([x, y], w) {
+  if (Math.abs(x) < w / 2) return y < 0 ? [0, -1] : [0, 1];
   return x < 0 ? [-1, 0] : [1, 0];
 }
-const ARROW = 4;
+const ARROW = 5;
 function arrow([px, py], [ox, oy], into) {
-  const [cx, cy] = [px + ox * 9, py + oy * 9];
+  const [cx, cy] = [px - ox * 6, py - oy * 6];
   const [dx, dy] = into ? [-ox, -oy] : [ox, oy];
   const [qx, qy] = [-dy, dx];
   const pts = [[cx + dx * ARROW, cy + dy * ARROW], [cx - dx * ARROW + qx * ARROW, cy - dy * ARROW + qy * ARROW], [cx - dx * ARROW - qx * ARROW, cy - dy * ARROW - qy * ARROW]];
@@ -160,7 +162,7 @@ function turned(s, turn) {
   const [w, h] = across ? [s.h, s.w] : [s.w, s.h];
   const ports = Object.fromEntries(Object.entries(s.ports).map(([name, at]) => [name, TURNS[turn](at).map(round)]));
   const arrows = Object.fromEntries(Object.entries(ports).map(([name, at]) => {
-    const out = side(at, w, h);
+    const out = side(at, w);
     return [name, { into: literal(arrow(at, out, true)), out: literal(arrow(at, out, false)) }];
   }));
   const states = Object.fromEntries(['open', 'closed', 'a', 'b', 'lit'].map((state) => [state, s[state] ? literal(d(s[state], turn)) : literal('M 0 0')]));
@@ -177,8 +179,8 @@ const inputs = {
   label: { type: 'record', default: {}, about: '{part ID → text | {copy}}: a label beside the part' },
   values: { type: 'record', default: {}, about: `{part ID → ${Object.keys(QUANTITIES).join(' | ')}}: a bound value beside the part, with its unit` },
   arrows: { type: 'bool', default: true, about: 'an arrow on each wire while the part it leads to carries current' },
-  at: { type: 'range', default: [0, 0], about: 'the diagram\'s top left, in u' },
-  size: { type: 'range', default: [880, 460], about: 'the room the diagram spreads its columns over, in u' },
+  at: { type: 'range', default: [0, 0], about: 'the top left of the diagram\'s room, in u' },
+  size: { type: 'range', default: [880, 460], about: 'the room the diagram is centred in and spreads its columns over, in u' },
 };
 const look = 'has(loads, n.kind) ? ((has(draws, n.id) && has(looks, draws[n.id])) ? draws[n.id] : boxed) : n.kind';
 const child = (when, state, expr, vars, extra = {}) => ({
@@ -218,10 +220,10 @@ const recipe = {
       op: 'item', kind: 'graph@1', parent: 'instance',
       params: {
         graph: { nodes: 'graph_nodes', edges: 'edges' },
-        layout: { algo: literal('ladder'), seed: 1, sets: 'sets', spacing: { node: 24, rank: 'gap', edge: 12 } },
-        route: { mode: literal('orthogonal'), crossing: literal('hop'), clearance: 12 },
+        layout: { algo: literal('ladder'), seed: 1, sets: 'sets', spacing: { node: 24, rank: 'gap', edge: CLEARANCE } },
+        route: { mode: literal('orthogonal'), crossing: literal('hop'), clearance: CLEARANCE },
       },
-      at: { pos: ['at[0]', 'at[1]', 0] },
+      at: { pos: ['at[0] + size[0] / 2', 'at[1] + size[1] / 2', 0] },
     },
     symbol: {
       op: 'mark', kind: 'path@1', repeat: { over: 'nodes', as: 'n' }, when: 'n.part >= 0', parent: 'instance',
@@ -280,7 +282,7 @@ const LAMP = {
   edges: [{ id: 'wire:live', a: 'mains', b: 'sw' }, { id: 'wire:lamp_in', a: 'sw', b: 'lamp' }, { id: 'wire:neutral', a: 'lamp', b: 'mains' }],
 };
 const centres = laid(bytes, LAMP, [[], ['mains'], [], ['sw'], [], [], [], ['lamp'], []]);
-const want = { mains: [18, 32], sw: [36 + 48 + 32, 0], lamp: [36 + 48 + 64 + 48 + 18, 32] };
+const want = { mains: [-98, 7], sw: [0, -37], lamp: [98, 7] };
 for (const [id, [x, y]] of Object.entries(want)) {
   if (centres[id][0] !== x || centres[id][1] !== y) throw Error(`ladder puts ${id} at ${centres[id]}, not ${[x, y]}`);
 }

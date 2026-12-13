@@ -27,7 +27,7 @@ fn ports_of(nodes: &[Value]) -> Ports {
 
 fn side_of(rect: [f64; 4], at: [f64; 2]) -> Side {
     let (dx, dy) = (at[0], at[1]);
-    if dy.abs() * rect[2] >= dx.abs() * rect[3] {
+    if dx.abs() < rect[2] / 2.0 - 1e-9 {
         if dy < 0.0 {
             Side::N
         } else {

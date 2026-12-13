@@ -13,7 +13,7 @@
   },
   "providers": {
     "ladder": {
-      "program": "30a3bd182bf710565644734eadec63ace0084890a83e6ae945ba9b6477bb6aaf",
+      "program": "ef681da87b34adf8abab9c6df014d98a2bf3e05babd0bf01286000e9c64a4130",
       "params": {},
       "out": {
         "rows": {
@@ -119,8 +119,8 @@
     },
     {
       "path": "objects/ladder.wasm",
-      "sha256": "30a3bd182bf710565644734eadec63ace0084890a83e6ae945ba9b6477bb6aaf",
-      "size": 14948,
+      "sha256": "ef681da87b34adf8abab9c6df014d98a2bf3e05babd0bf01286000e9c64a4130",
+      "size": 15784,
       "license": "Apache-2.0"
     }
   ]
