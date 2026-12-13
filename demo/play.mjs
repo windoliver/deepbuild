@@ -3,7 +3,7 @@ import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 
-const folder = resolve(process.argv[2] || import.meta.dirname);
+const folder = resolve(process.argv[2] || join(import.meta.dirname, 'book'));
 const dist = join(folder, 'dist');
 const args = [join(import.meta.dirname, 'build.mjs'), folder];
 if (existsSync(join(dist, 'receipt.json'))) execFileSync(process.execPath, args, { stdio: 'inherit' });

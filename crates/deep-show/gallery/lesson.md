@@ -2,6 +2,14 @@
 
 Make one canvas document. Use the installed kinds and their fields. Present it with deep_show. The player supplies the rendering, timing and input.
 
+## Start with an editable book
+
+For an illustrated energy lesson, find **Every Joule** in `deep_kinds {"op":"gallery"}`. Copy its hash into `deep_show` as `{"doc":null,"document":{"example":"<hash>"},"include":["issues","pixels"],"t":"2.38s"}`. This creates a regular document. Use the returned doc ID for edits. There is no need to copy hundreds of objects or fetch a separate look.
+
+The cover is at 0 s. At 2.38 s the book is open for play. The rack, mug and battery have close-ups at 4.3, 7 and 9.7 s. Inspect the drop at 12.2 s, the prediction at 19.55 s and the explanation at 22.5 s. The Chapter menu jumps to each view.
+
+Keep the illustrations, cameras and controls that suit the reader. Personalize the teaching on the page. The question is `items/cp_q/params/text`, the introduction is `items/cl_p/params/text` and the answer is `items/cw_t/params/text`. Keep the question to two lines. Use the patches guide for edits. Inspect the revised views and check that the words fit.
+
 ## Starting from a short request
 
 If the request leaves out the layout or the steps, choose a clear demonstration. Ask for a prediction, let the reader try something, reveal the result and leave the experiment ready to repeat. Put the first action on the page in plain language. Keep a wide view with every target in reach. An app needs a control that changes the result even when the story is paused.

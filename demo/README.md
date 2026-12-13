@@ -1,51 +1,53 @@
-# From one request to a playable book
+# Make an interactive book in DeepBuild
 
 > Make a fun interactive 3D pop-up book about energy for kids. Let me guess where the energy goes, drop a book and play with the energy jars.
 
-[The request](prompt.txt) and [the document](piece.json) came from one Claude Code session. The agent used the DeepBuild catalog, presented drafts and checked a scratch copy. No second user prompt, example file, custom drawing code or remote assets were supplied. The saved document is the last revision of the first presentation with the session ID and editing layers removed.
+The person gives [one ordinary request](prompt.txt). The authoring agent gets the gallery, editable examples, guides and previews from DeepBuild. It can start with a whole scene, change individual items and inspect a frame without writing a renderer.
 
-## Play
+## Play the illustrated edition
 
-On a [configured checkout](../README.md#run-the-checkout), run this from the project root.
-
-If this clone has no player files yet, fetch the project’s three player refs before the first build.
-
-```sh
-git fetch origin refs/player/figure refs/player/game2d refs/player/full
-```
-
-Start the local server.
+Open `demo/Play.command` on a Mac or run this from the project root with Node 24.22 or newer.
 
 ```sh
 node demo/play.mjs
 ```
 
-Open the printed local address in Chrome with WebGPU enabled. On macOS you can also open `demo/Play.command`. Press **Play**, lift a flap, then tap the little green book or move the slider. Tap each jar lid. Stop the server with Control-C. Playback is local and needs no agent account.
+Open the local address in Chrome with WebGPU enabled. Press **Play** for the tour or choose **Explore** from the chapter menu. Make a prediction and drag **Drop the book**. Tap the objects to explore their stores. Choose **Answer** to compare your prediction with the explanation.
 
-The saved example uses a 3D figure, a hinged cover, printed insets, controls and drivers. Its three readings share an illustrative 10 J. The separate [eight-store lesson](../packs/examples/lessons/energy-stores) uses measured physics and has its own acceptance tests.
+The book uses the illustrated *Every Joule* artwork from the earlier film. The camera moves, text, materials, jars and interactions are native DeepBuild document items. A 1 kg book raised 1.5 m stores 14.7 J in this model. The three readings in the player follow that book. Other objects have their own energy. The [physics acceptance lesson](../packs/examples/lessons/energy-stores) measures a simulated world separately.
 
-## Make another app
+For the [previous from-scratch document](piece.json), run `node demo/play.mjs demo`. Playback of a built web export is local. Control-C stops the server.
 
-Build the workspace and the DeepBuild tools. Use Node 24.22 or newer, the checkout’s Rust toolchain and a signed-in Claude Code CLI that supports restricted mode and MCP. The recorded session used Claude Code 2.1.308.
+## Start a new app
+
+Set up the [checkout](../README.md#run-the-checkout) with the pinned Rust toolchain. For a fresh clone, fetch the player objects before building.
 
 ```sh
+git fetch origin refs/player/figure refs/player/game2d refs/player/full
 scripts/lease npm run build --workspaces
 scripts/lease cargo build --locked --bin deep-hook --bin deep-show
 scripts/lease node demo/create.mjs "$(cat demo/prompt.txt)"
 ```
 
-Replace the last argument with your own request. This starts a real headless Claude Code session and uses your account. The CLI budget is set to $14 of reported usage. Plan allowances and billing depend on your account. Results vary.
+Replace the final argument with your own request. The command runs a real headless Claude Code session with a signed-in account and a $9 CLI usage estimate limit. Actual billing depends on the account. The private hub and MCP connection expose the catalog, document, query and status tools. Results vary.
 
-The command starts a private local hub and gives the agent access to DeepBuild’s catalog, presentation, inspection and status tools. It exports the first document’s latest revision, verifies the web receipt and prints a new folder under `demo/dist/app-*`. Pass that folder to `node demo/play.mjs` to open it. Each run has its own prompt, document, tool summary, hashes and web files. The checked-in example stays intact.
+Each run saves its own prompt, document, session summary, web files and verified receipt under `demo/dist/app-*`. Pass the printed folder to `node demo/play.mjs` to open it. The host keeps the last revision of the first presented document. Separate documents made to test an interaction stay separate.
 
-When a Z hinge starts closed at a half turn, the outside of an unrotated board reads upside down. For a slab with just one text inset on its underside and no children, the demo sets the slab’s public Y rotation to 180° for export. An explicit rotation overrides this convention. The receipt lists adjusted boards under `oriented`. The saved document keeps the author’s original values.
+## How an agent opens an example
 
-The example’s local export is under `demo/dist/web`. Move the web folder and `demo/dist/receipt.json` aside before re-exporting a changed document or player. Keep any generated apps you want to save.
+1. Call `deep_kinds` with `{"op":"gallery"}`. Pick an example that fits the brief. Read the `lesson` guide for the book.
+2. Call `deep_show` with `doc` set to null and the document `{"example":"<hash>"}` using the returned hash. DeepBuild checks the stored bytes, resolves the installed look and presents a regular editable copy. The same shortcut works for other gallery documents.
+3. Keep the doc ID and use ordinary patches. Ask for pixels at `2.38s`, `12.2s` and `22.5s` to inspect the open book, fall and answer. A large example can also be read in pages with `deep_kinds` using the next byte offset it returns.
 
-## Check the saved example
+When a single printed underside belongs to an unrotated slab on a closed Z hinge, the demo turns the slab around Y for export. Explicit rotations take precedence. The export receipt lists these adjustments under `oriented`.
 
-With Google Chrome installed, run the browser check after the first export.
+## Verify locally
+
+With Chrome installed, run the browser checks after the first export.
 
 ```sh
+node scripts/throttle.mjs test --wait 58 -- node demo/check-book.mjs
 node scripts/throttle.mjs test --wait 58 -- node demo/check.mjs
 ```
+
+Move the old web folder and its sibling receipt aside before re-exporting a changed document or player. Keep any generated apps you want to save.

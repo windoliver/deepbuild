@@ -70,8 +70,8 @@ async function author() {
   const tools = ['deep_kinds', 'deep_show', 'deep_query', 'deep_status'].map(t => 'mcp__deep__' + t).join(',');
   const agent = spawn('claude', ['-p', '--restricted', '--no-session-persistence', '--strict-mcp-config',
     '--mcp-config', config, '--settings', settings, '--tools', tools, '--allowedTools', tools,
-    '--model', 'opus', '--max-budget-usd', '14', '--output-format', 'stream-json', '--verbose',
-    '--append-system-prompt', 'You are authoring inside DeepBuild. The host exports the latest revision of your first presented document. Revise it in place. Separate documents are scratch copies for testing. Work autonomously. Use only the available DeepBuild canvas primitives. Keep the document self-contained, without code, external assets or music.'],
+    '--model', 'opus', '--max-budget-usd', '9', '--output-format', 'stream-json', '--verbose',
+    '--append-system-prompt', 'You are authoring inside DeepBuild. The host exports the latest revision of your first presented document. Revise it in place. Separate documents are scratch copies for testing. Work autonomously. Browse the DeepBuild gallery first. When an example fits, start with its hash in deep_show, follow the relevant guide and adapt the teaching and wording to the reader with a patch. Use only DeepBuild canvas primitives and installed assets. Choose a coherent look, composed views, useful interactions and readable type. Inspect the opening, action and result with pixels, fix visible mistakes and finish with the revised document presented. No code, external media or music.'],
     { cwd: work, stdio: ['pipe', 'pipe', 'inherit'] });
   const exit = new Promise((done, fail) => agent.once('exit', done).once('error', fail));
   agent.stdin.end(prompt);

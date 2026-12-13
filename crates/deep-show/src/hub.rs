@@ -1683,12 +1683,9 @@ impl<'a> Hub<'a> {
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
-        let stamped = stamp(
-            show.document.clone(),
-            &show.doc.to_ascii_lowercase(),
-            &writer,
-            &title,
-        );
+        let stamped = self
+            .gallery_document(&show.document)
+            .and_then(|document| stamp(document, &show.doc.to_ascii_lowercase(), &writer, &title));
         // #1721: the layers other writers hold there stay as they are.
         let mut probe_issues = Vec::new();
         let mut beside = None;

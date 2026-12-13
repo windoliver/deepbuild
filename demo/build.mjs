@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const folder = resolve(process.argv[2] || import.meta.dirname);
+const folder = resolve(process.argv[2] || join(import.meta.dirname, 'book'));
 const dist = join(folder, 'dist');
 const out = join(dist, 'web');
 const source = readFileSync(join(folder, 'piece.json'));
@@ -24,7 +24,7 @@ function verify(receipt) {
 }
 
 function orientOutsideText() {
-  const items = Object.values(document.items);
+  const items = Object.values(document.items ?? {});
   const changes = [];
   for (const inset of items) {
     if (inset.kind !== 'inset@1' || !inset.params.face?.endsWith('#bottom')) continue;
@@ -58,7 +58,7 @@ function build() {
     const request = {
       evidence,
       sessions: { author: { thread: 'demo', name: 'Author', process: { pid: process.pid, start: 1 } } },
-      panels: { main: { rect: [0, 0, ...document.size] } },
+      panels: { main: { rect: [0, 0, ...(document.size ?? [1280, 800])] } },
       docs: { [doc]: { panel: 'main' } },
       calls: [
         { call: 'deep_show', doc, session: 'author', document, include: ['issues'] },
@@ -80,4 +80,4 @@ function build() {
 }
 
 const receipt = build();
-console.log(document.title, receipt.files.length, 'verified files in', out);
+console.log(document.title ?? 'Gallery example', receipt.files.length, 'verified files in', out);

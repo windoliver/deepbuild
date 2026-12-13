@@ -15,6 +15,25 @@
       ]
     },
     {
+      "file": "energy-book.json",
+      "hash": "2cbbc0926a58a2d871c908b8037e938dbe56e9e95de370dd6a93cc8cd1bb6537",
+      "title": "Every Joule: an illustrated 3D pop-up book about energy with a prediction, a falling book and eight glass jars",
+      "steps": 1680,
+      "words": [
+        "book",
+        "interactive",
+        "pop-up",
+        "energy",
+        "lesson",
+        "stores",
+        "classroom",
+        "science",
+        "physics",
+        "kids",
+        "experiment"
+      ]
+    },
+    {
       "file": "data-story.json",
       "hash": "45eb70120d12261cb5210c96c398f31b031ae3d1d5cb8b899dd3ac18fdedbf5b",
       "title": "Data story: three bars",

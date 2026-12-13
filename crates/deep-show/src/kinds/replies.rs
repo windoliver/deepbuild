@@ -163,7 +163,17 @@ impl Hub<'_> {
                 ),
             },
             "read" => match (text("example"), text("guide")) {
-                (Some(hash), None) => self.kinds_read_example(hash),
+                (Some(hash), None) => {
+                    let offset = c.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+                    let mut out = self.kinds_read_example(hash);
+                    if let Some(Value::String(text)) = out.get_mut("text").map(Value::take) {
+                        if offset != 0 || text.len() > text_page() {
+                            return page_of(out, &text, offset);
+                        }
+                        out["text"] = Value::String(text);
+                    }
+                    out
+                },
                 (None, Some(name)) => {
                     let offset = c.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
                     self.kinds_read_guide(name, offset)
@@ -467,8 +477,6 @@ impl Hub<'_> {
         Value::Array(packs)
     }
 
-    /// Hits for every word of `query`, best first: the gallery's examples, the guides, then the
-    /// listing's entries, each ranked by how many of its texts hold the query's words.
     pub(super) fn kinds_search(&self, query: &str, cursor: Option<&str>) -> Value {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let corpus = self.corpus();
@@ -492,14 +500,14 @@ impl Hub<'_> {
                 let mut texts = vec![e.title.as_str()];
                 texts.extend(e.words.iter().map(String::as_str));
                 consider(
-                    0,
+                    1,
                     &texts,
                     json!({"kind": "example", "name": e.title, "title": e.title, "hash": e.hash}),
                 );
             }
             for (name, title, _) in &c.guides {
                 consider(
-                    1,
+                    0,
                     &[title.as_str(), name.as_str()],
                     json!({"kind": "guide", "name": name, "title": title}),
                 );
@@ -527,6 +535,42 @@ impl Hub<'_> {
             out["next"] = json!(n);
         }
         out
+    }
+
+    pub(crate) fn gallery_document(
+        &self,
+        document: &Value,
+    ) -> Result<Value, Vec<deep_canvas::document::Issue>> {
+        let example = document
+            .as_object()
+            .filter(|d| d.len() == 1)
+            .and_then(|d| d.get("example"))
+            .and_then(Value::as_str);
+        let doc = if let Some(hash) = example {
+            let reply = self.kinds_read_example(hash);
+            reply["text"]
+                .as_str()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                .ok_or_else(|| {
+                    vec![deep_canvas::document::Issue::envelope(
+                        "ref_unresolved",
+                        "example".into(),
+                        json!(hash),
+                        "Choose the hash of an available document from deep_kinds gallery.",
+                    )]
+                })?
+        } else {
+            document.clone()
+        };
+        if let Some(asset) = doc
+            .pointer("/look/asset")
+            .and_then(Value::as_str)
+            .and_then(|name| name.split_once('@'))
+            .and_then(|(name, _)| doc.get("assets")?.get(name))
+        {
+            super::ladder_files::keep(&self.scenario.evidence, asset);
+        }
+        Ok(doc)
     }
 
     /// An example by its hash: its stored bytes, served only when they hash to it.
@@ -642,21 +686,7 @@ impl Hub<'_> {
                 name,
             );
         };
-        if offset > text.len() || !text.is_char_boundary(offset) {
-            return refused(
-                "range",
-                "/offset",
-                "Give 0 or the next offset a page gave.",
-                &offset.to_string(),
-            );
-        }
-        let end = text_end(&text, offset);
-        let truncated = end < text.len();
-        let mut out = json!({"guide": name, "offset": offset, "text": &text[offset..end], "truncated": truncated});
-        if truncated {
-            out["next"] = json!(end);
-        }
-        out
+        page_of(json!({"guide": name}), &text, offset)
     }
 
     /// The gallery's examples, each verified only when its last corpus run on this module-set
@@ -698,7 +728,7 @@ impl Hub<'_> {
             .collect();
         rows.extend(held.iter().map(|h| self.ladder_row(h)));
         let (page, next) = paged(&rows, cursor);
-        let mut out = json!({"examples": page});
+        let mut out = json!({"examples": page, "start": "To use a gallery example, send deep_show a new doc with document {\"example\":\"<hash>\"}. Keep the returned doc ID and patch the editable items. Use the guide for the subject to find controls and suggested edits."});
         if let Some(n) = next {
             out["next"] = json!(n);
         }
@@ -742,6 +772,25 @@ impl Hub<'_> {
         }
         out
     }
+}
+
+fn page_of(mut out: Value, text: &str, offset: usize) -> Value {
+    if offset > text.len() || !text.is_char_boundary(offset) {
+        return refused(
+            "range",
+            "/offset",
+            "Give 0 or the next offset a page gave.",
+            &offset.to_string(),
+        );
+    }
+    let end = text_end(text, offset);
+    out["text"] = json!(&text[offset..end]);
+    out["offset"] = json!(offset);
+    out["truncated"] = json!(end < text.len());
+    if end < text.len() {
+        out["next"] = json!(end);
+    }
+    out
 }
 
 /// Where a page of `text` from `offset` ends: a text page's bytes of it, at a char boundary.
