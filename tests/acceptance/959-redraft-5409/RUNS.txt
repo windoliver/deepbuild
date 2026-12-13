@@ -1,0 +1,22 @@
+# Runs of this folder's tests, unit i5409d at base 24996ee784c06b729f3fd7d01988ed98e7567186, Spark (Linux, 20 cores); the '| load' column is the 1-, 5- and 15-minute load
+
+## At the base: passes
+
+== TEST GRANT for base-tests | load 102.82 55.86 30.99 | 2026-12-13T11:46:41Z | free 334G
+== VITEST 959-redraft-5409 ac1-ridge.test.ts | load 103.73 57.60 31.82 | 2026-12-13T11:46:49Z | free 335G
+ ✓ ac1-ridge.test.ts (1 test) 1467ms
+   ✓ AC1 #959.cff22b0c sight that a ridge blocks, judged at ADR 0094, 0095 and 0096's units (1)
+     ✓ AC1 #959.cff22b0c a planted library that ignores the heights sees behind the ridge and fails, naming the cell, with no fuel trap at ADR 0096's units 1006ms
+      Tests  1 passed (1)
+exit 0
+exit 0
+
+## On the twin branch-charged-4096-units: fails at a fuel trap, not a cell
+
+== TEST GRANT for branch-twin-tests | load 19.22 15.47 15.66 | 2026-12-13T13:13:31Z | free 280G
+== VITEST 959-redraft-5409 ac1-ridge.test.ts | load 19.22 15.47 15.66 | 2026-12-13T13:13:31Z | free 280G
+     × AC1 #959.cff22b0c a planted library that ignores the heights sees behind the ridge and fails, naming the cell, with no fuel trap at ADR 0096's units 341ms
+AssertionError: its first miss is a cell it sees and the ray march doesn't, not a trap or a refusal: the ridge on sense_ignores_heights@1: item sense traps at step 0 (fuel): expected [ 'run', undefined, …(2) ] to deeply equal [ 'fog', +0, 'unseen', 'seen' ]
+      Tests  1 failed (1)
+exit 1
+exit 0

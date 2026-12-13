@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/run-procedural.mjs": [
+    {
+      "find": ["    const pixels = frameOf(kind, c, mask, roles, k, frames);"],
+      "wrong": ["    const pixels = frameOf(kind, c, mask, roles, kind === 'item' && k === frames - 1 ? 0 : k, frames);"]
+    }
+  ]
+}
