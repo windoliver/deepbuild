@@ -1,5 +1,17 @@
 [
   {
+    "name": "benzene517-view-after.png",
+    "bytes": 83990,
+    "sha256": "e8db53e80839f3a0dda2eb812e29e3e5aab67bb8e3a4996193b6d34743d6b78b",
+    "commit": "85f85ce0a075135caf9d0326a812d55489fc653d"
+  },
+  {
+    "name": "benzene517-view-before.png",
+    "bytes": 19558,
+    "sha256": "f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0",
+    "commit": "85f85ce0a075135caf9d0326a812d55489fc653d"
+  },
+  {
     "name": "chairs517-view-after.png",
     "bytes": 47830,
     "sha256": "4307bb456ed1850d59250699772101c13be4457a4c4002f5880aa20f51f89010",
@@ -12,6 +24,12 @@
     "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
   },
   {
+    "name": "view-vs-eval-sheet.png",
+    "bytes": 206440,
+    "sha256": "3c7a9b71bd592d66da7c7e6ed3c91fc027c29e0ee0bb87fc311d6bc64d4d6eee",
+    "commit": "85f85ce0a075135caf9d0326a812d55489fc653d"
+  },
+  {
     "name": "water-view-after.png",
     "bytes": 82243,
     "sha256": "d1d547c150d00b7e9dd6332027b30e9c9adf965ab898777966e47264d9431ede",
@@ -22,5 +40,11 @@
     "bytes": 19558,
     "sha256": "f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0",
     "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
+  },
+  {
+    "name": "water517-view-hidden.png",
+    "bytes": 19560,
+    "sha256": "e520ee18ff035dfc384e26cfc192379e001e3d8da0abe5fdbbda3c1f5c764cd9",
+    "commit": "85f85ce0a075135caf9d0326a812d55489fc653d"
   }
 ]
