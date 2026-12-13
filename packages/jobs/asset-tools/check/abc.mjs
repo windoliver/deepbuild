@@ -269,16 +269,79 @@ function refusals(archive, mesh) {
     }
   }
   const vertices = archive.values(mesh.p, 0).length / 3;
-  const faces = archive.values(mesh.counts, 0).length;
+  const first = faceList(archive, mesh, 0);
   for (let i = 1; i < times.length; i++) {
     const v = archive.values(mesh.p, i).length / 3;
-    const f = archive.values(mesh.counts, i).length;
-    if (v === vertices && f === faces) continue;
-    const what = v !== vertices ? `vertex count changes from ${vertices} to ${v}` : `face count changes from ${faces} to ${f}`;
+    const faces = faceList(archive, mesh, i);
+    const changed = faces.findIndex((c, f) => String(c) !== String(first[f]));
+    let what;
+    if (v !== vertices) what = `vertex count changes from ${vertices} to ${v}`;
+    else if (faces.length !== first.length) what = `face count changes from ${first.length} to ${faces.length}`;
+    else if (changed >= 0) what = `face ${changed} changes from corners (${first[changed]}) to (${faces[changed]})`;
+    else continue;
     found.push(`the source's Alembic mesh ${mesh.path}'s ${what} at sample ${i} (at ${shown(times[i])} s); a mesh sequence holds one topology, so the convert refuses it`);
     break;
   }
   return found;
+}
+
+// Each face's corners in order at sample i, its sizes from .faceCounts; a property with fewer samples keeps its last.
+function faceList(archive, mesh, i) {
+  const counts = archive.values(mesh.counts, i);
+  const corners = archive.values(mesh.corners, i);
+  const out = [];
+  for (let f = 0, at = 0; f < counts.length; at += counts[f], f++) out.push(corners.slice(at, at + counts[f]));
+  return out;
+}
+
+const INDEX_READ = { 5121: [1, (b, at) => b.readUInt8(at)], 5123: [2, (b, at) => b.readUInt16LE(at)], 5125: [4, (b, at) => b.readUInt32LE(at)] };
+
+function accessorIndices(json, bin, index) {
+  const a = json.accessors?.[index];
+  const view = a && json.bufferViews?.[a.bufferView];
+  const read = a && INDEX_READ[a.componentType];
+  if (!view || !bin || !read) return undefined;
+  const at = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  const stride = view.byteStride ?? read[0];
+  if (at + a.count * stride > bin.length) return undefined;
+  return Array.from({ length: a.count }, (_, i) => read[1](bin, at + i * stride));
+}
+
+// Output vertex j is source vertex j; a vertex past the source's count is a split copy, read by its position.
+function vertexMap(a, world0, count) {
+  const out = Array.from({ length: a.length / 3 }, (_, j) => j);
+  for (let j = count; j < out.length; j++) {
+    let best = -1;
+    let off = TOLERANCE;
+    for (let v = 0; v < count; v++) {
+      const d = Math.hypot(...[0, 1, 2].map((c) => a[j * 3 + c] - world0[v * 3 + c]));
+      if (d <= off) { off = d; best = v; }
+    }
+    out[j] = best;
+  }
+  return out;
+}
+
+// The triangles must triangulate each source face, in any winding: per face n − 2 triangles on its corners, each of its
+// edges used once and each diagonal twice. Returns the first triangle that doesn't, or a face left uncovered.
+function connectivityFault(triangles, faces) {
+  const edge = (p, q) => (p < q ? `${p},${q}` : `${q},${p}`);
+  const left = faces.map((c) => Math.max(0, c.length - 2));
+  const used = faces.map(() => new Map());
+  for (const t of triangles) {
+    const f = new Set(t).size === 3 ? faces.findIndex((c, i) => left[i] > 0 && t.every((v) => c.includes(v))) : -1;
+    if (f < 0) return `the triangle (${t})`;
+    left[f] -= 1;
+    for (const [p, q] of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) used[f].set(edge(p, q), (used[f].get(edge(p, q)) ?? 0) + 1);
+  }
+  for (let f = 0; f < faces.length; f++) {
+    const c = faces[f];
+    if (c.length < 3) continue;
+    const sides = new Set(c.map((v, i) => edge(v, c[(i + 1) % c.length])));
+    const bad = left[f] !== 0 || [...used[f]].some(([e, n]) => n !== (sides.has(e) ? 1 : 2)) || [...sides].some((e) => !used[f].has(e));
+    if (bad) return `no triangulation of face ${f} (${c})`;
+  }
+  return undefined;
 }
 
 function accessorFloats(json, bin, index) {
@@ -314,8 +377,9 @@ export function sequenceHolds(source, glb) {
   if (!(rate > 0) || !Number.isFinite(start)) return ['the mesh output holds no extras.sequence {frame_rate, start, frames}, so no frame can be timed'];
   const found = [];
   for (const mesh of meshes) {
-    const count = archive.values(mesh.counts, 0);
-    const triangles = count.reduce((s, c) => s + Math.max(0, c - 2), 0);
+    const faces = faceList(archive, mesh, 0);
+    const triangles = faces.reduce((s, c) => s + Math.max(0, c.length - 2), 0);
+    let map;
     for (let k = 0; k < mesh.times.length && !found.length; k++) {
       const t = mesh.times[k];
       const at = (t - start) * rate;
@@ -329,12 +393,20 @@ export function sequenceHolds(source, glb) {
       if (!a || !b) { found.push(`the mesh sequence's frame ${f} holds no node ${mesh.path} with float positions, where sample ${k} (at ${shown(t)} s) plays`); break; }
       const p = archive.values(mesh.p, k);
       if (a.length < p.length || b.length < p.length) { found.push(`the mesh sequence's frame ${f} holds ${a.length / 3} vertices of ${mesh.path}, where sample ${k} holds ${p.length / 3}`); break; }
-      if (k === 0) {
-        const idx = json.accessors?.[here.indices]?.count ?? 0;
-        if (idx !== triangles * 3) found.push(`the mesh sequence draws ${idx / 3} triangles of ${mesh.path}, where its first sample's faces make ${triangles}`);
-        if (mesh.uv && here.attributes?.TEXCOORD_0 === undefined) found.push(`the source's mesh ${mesh.path} carries uvs and the mesh sequence holds no TEXCOORD_0 for it`);
-      }
       const world = worldAt(archive, mesh.node, t);
+      if (k === 0) {
+        if (mesh.uv && here.attributes?.TEXCOORD_0 === undefined) found.push(`the source's mesh ${mesh.path} carries uvs and the mesh sequence holds no TEXCOORD_0 for it`);
+        const placed = Array.from(p, (_, i) => { const v = Math.floor(i / 3); const c = i % 3; return p[v * 3] * world[c] + p[v * 3 + 1] * world[4 + c] + p[v * 3 + 2] * world[8 + c] + world[12 + c]; });
+        map = vertexMap(a, placed, p.length / 3);
+      }
+      for (const [frame, prim] of [[f, here], ...(next ? [[f + 1, next]] : [])]) {
+        const idx = accessorIndices(json, bin, prim.indices);
+        if (!idx || idx.length !== triangles * 3) { found.push(`the mesh sequence's frame ${frame} draws ${idx ? idx.length / 3 : 'no readable'} triangles of ${mesh.path}, where the source's faces make ${triangles}`); break; }
+        const drawn = Array.from({ length: triangles }, (_, i) => [0, 1, 2].map((c) => map[idx[i * 3 + c]] ?? -1));
+        const fault = connectivityFault(drawn, faces);
+        if (fault) { found.push(`the mesh sequence's frame ${frame} of ${mesh.path} draws ${fault} in source vertices, where sample ${k} (at ${shown(t)} s) holds the faces ${faces.map((c) => `(${c})`).join(' ')}`); break; }
+      }
+      if (found.length) break;
       let worst = 0;
       let vertex = 0;
       for (let v = 0; v < p.length / 3; v++) {
