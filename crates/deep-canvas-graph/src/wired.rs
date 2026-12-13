@@ -40,9 +40,7 @@ fn side_of(rect: [f64; 4], at: [f64; 2]) -> Side {
     }
 }
 
-fn facing(a: [f64; 4], b: [f64; 4]) -> (Side, Side) {
-    let centre = |r: [f64; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
-    let ((ax, ay), (bx, by)) = (centre(a), centre(b));
+fn facing((ax, ay): Point, (bx, by): Point) -> (Side, Side) {
     if (bx - ax).abs() >= (by - ay).abs() {
         if bx >= ax {
             (Side::E, Side::W)
@@ -103,7 +101,11 @@ fn wiring(params: &Value) -> Option<Wiring> {
             continue;
         };
         let (pa, pb) = (port(a, e, "a_port"), port(b, e, "b_port"));
-        let (fa, fb) = facing(ra, rb);
+        let centre = |r: [f64; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        let (fa, fb) = facing(
+            pa.map_or(centre(ra), |p| p.0),
+            pb.map_or(centre(rb), |p| p.0),
+        );
         let side = |p: Option<(Point, Side)>, r: [f64; 4], f: Side| match p {
             Some((_, s)) if r[2] > 0.0 => s,
             _ => f,

@@ -513,8 +513,8 @@ fn nodes(c: &Circuit, ways: &[Way], laid: &Laid, kept: &Kept) -> Vec<Value> {
         let turn = match (laid.level[i], first_in || SOURCES.contains(&kind_of(part))) {
             (Level::Top, true) | (Level::Bottom, false) => "right",
             (Level::Top, false) | (Level::Bottom, true) => "left",
-            (Level::Middle, true) => "up",
-            (Level::Middle, false) => "down",
+            (Level::Middle | Level::Across, true) => "up",
+            (Level::Middle | Level::Across, false) => "down",
         };
         let read = |name: &str| json!(format!("{}.{name}[{i}]", c.item));
         let value = |expr: &str, vars: Value| json!({"expr": expr, "vars": vars});
@@ -540,11 +540,12 @@ enum Level {
     Top,
     Middle,
     Bottom,
+    Across,
 }
 
 struct Columns {
     at: Vec<Option<usize>>,
-    columns: Vec<[Vec<usize>; 3]>,
+    columns: Vec<[Vec<usize>; 4]>,
 }
 
 impl Columns {
@@ -653,10 +654,10 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
                 continue;
             }
             let last = next[ahead].iter().all(|n| cols.at[*n].is_some());
-            let level = if spans(ahead) || last {
-                Level::Middle
-            } else {
-                Level::Top
+            let level = match (spans(ahead), last) {
+                (true, _) => Level::Across,
+                (false, true) => Level::Middle,
+                (false, false) => Level::Top,
             };
             cols.fresh(ahead, level);
             at = ahead;
@@ -676,7 +677,7 @@ fn ladder(c: &Circuit, wires: &[Wire]) -> Laid {
     };
     let mut level = vec![Level::Middle; count];
     for levels in &cols.columns {
-        for (k, at) in [Level::Top, Level::Middle, Level::Bottom]
+        for (k, at) in [Level::Top, Level::Middle, Level::Bottom, Level::Across]
             .into_iter()
             .enumerate()
         {

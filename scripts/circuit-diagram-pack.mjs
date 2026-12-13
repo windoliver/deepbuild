@@ -123,13 +123,13 @@ const SYMBOLS = {
     a: line(0, -10, -11, 10), b: line(0, -10, 11, 10),
   },
   rcd: {
-    w: 56, h: 160, ports: { 'live.0': [-28, -RAIL], 'live.1': [28, -RAIL], 'neutral.0': [-28, RAIL], 'neutral.1': [28, RAIL] },
+    w: 56, h: 2 * RAIL, ports: { 'live.0': [-28, -RAIL], 'live.1': [28, -RAIL], 'neutral.0': [-28, RAIL], 'neutral.1': [28, RAIL] },
     body: [...box(40, 160), ...line(-28, -RAIL, -10, -RAIL), ...line(10, -RAIL, 28, -RAIL), ...line(-28, RAIL, -10, RAIL), ...line(10, RAIL, 28, RAIL),
       ...circle(-10, -RAIL, 2), ...circle(10, -RAIL, 2), ...circle(-10, RAIL, 2), ...circle(10, RAIL, 2), ...circle(0, 0, 8), ...line(0, -RAIL + 8, 0, -8), ...line(0, 8, 0, RAIL - 8)],
     open: [...pole(-RAIL, false), ...pole(RAIL, false)], closed: [...pole(-RAIL, true), ...pole(RAIL, true)],
   },
   transformer: {
-    w: 56, h: 160, ports: { 'primary.0': [-28, -RAIL], 'primary.1': [-28, RAIL], 'secondary.0': [28, -RAIL], 'secondary.1': [28, RAIL] },
+    w: 56, h: 2 * RAIL, ports: { 'primary.0': [-28, -RAIL], 'primary.1': [-28, RAIL], 'secondary.0': [28, -RAIL], 'secondary.1': [28, RAIL] },
     body: [...line(-28, -RAIL, -12, -RAIL, -12, -24), ...line(-28, RAIL, -12, RAIL, -12, 24), ...coil(-12, 9), ...line(-3, -28, -3, 28), ...line(3, -28, 3, 28),
       ...coil(12, -9), ...line(12, -24, 12, -RAIL, 28, -RAIL), ...line(12, 24, 12, RAIL, 28, RAIL)],
   },
@@ -205,7 +205,7 @@ const recipe = {
     looks: Object.fromEntries(LOADS.map((l) => [l, 1])),
     quantities: QUANTITIES,
     count: 'len(nodes)',
-    columns: 'max(len(sets) / 3, 1)',
+    columns: 'max(len(sets) / 4, 1)',
     gap: 'max(24, min(96, (size[0] - columns * 48) / max(columns - 1, 1)))',
     graph_nodes: {
       repeat: {
@@ -281,7 +281,7 @@ const LAMP = {
   nodes: [{ id: 'mains', w: 36, h: 64 }, { id: 'sw', w: 64, h: 28 }, { id: 'lamp', w: 36, h: 64 }],
   edges: [{ id: 'wire:live', a: 'mains', b: 'sw' }, { id: 'wire:lamp_in', a: 'sw', b: 'lamp' }, { id: 'wire:neutral', a: 'lamp', b: 'mains' }],
 };
-const centres = laid(bytes, LAMP, [[], ['mains'], [], ['sw'], [], [], [], ['lamp'], []]);
+const centres = laid(bytes, LAMP, [[], ['mains'], [], [], ['sw'], [], [], [], [], ['lamp'], [], []]);
 const want = { mains: [-98, 7], sw: [0, -37], lamp: [98, 7] };
 for (const [id, [x, y]] of Object.entries(want)) {
   if (centres[id][0] !== x || centres[id][1] !== y) throw Error(`ladder puts ${id} at ${centres[id]}, not ${[x, y]}`);

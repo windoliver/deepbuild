@@ -13,7 +13,7 @@ const HEADER: usize = 40;
 const NODE_ROW: usize = 40;
 const EDGE_ROW: usize = 16;
 const PINNED_XY: u32 = 3;
-const LEVELS: i64 = 3;
+const LEVELS: i64 = 4;
 const GRAPH_BYTES: usize = HEADER + NODE_ROW * NODES + EDGE_ROW * EDGES;
 
 #[no_mangle]
@@ -190,6 +190,7 @@ fn placed(g: &Graph) {
     let column = |i: usize| group[i].div_euclid(LEVELS);
     let level = |i: usize| group[i].rem_euclid(LEVELS);
     let mut band: f64 = 0.0;
+    let mut across: f64 = 0.0;
     let mut k = 0;
     while k < g.n {
         let c = column(order[k] as usize);
@@ -197,9 +198,13 @@ fn placed(g: &Graph) {
         let mut count = 0;
         while k < g.n && column(order[k] as usize) == c {
             let i = order[k] as usize;
-            if level(i) == 1 {
-                stack += g.h(i);
-                count += 1;
+            match level(i) {
+                1 => {
+                    stack += g.h(i);
+                    count += 1;
+                }
+                3 => across = across.max(g.h(i)),
+                _ => {}
             }
             k += 1;
         }
@@ -210,7 +215,7 @@ fn placed(g: &Graph) {
             band = stack;
         }
     }
-    let band = band.max(g.column_gap) + 2.0 * g.edge_gap;
+    let band = (band.max(g.column_gap) + 2.0 * g.edge_gap).max(across);
     let mut cursor = 0.0;
     let mut k = 0;
     while k < g.n {
@@ -255,6 +260,7 @@ fn placed(g: &Graph) {
                     bottom += h / 2.0;
                     bottom_first = false;
                 }
+                3 => y[i] = band / 2.0,
                 _ => {
                     y[i] = middle + h / 2.0;
                     middle += h + g.node_gap;
