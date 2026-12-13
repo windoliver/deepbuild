@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; warm-furnace.test.ts draws the white furnace on the Metal device, as the first draft's folder does, and builds deep-gpu with cargo through scripts/lease into this checkout's target/" }
