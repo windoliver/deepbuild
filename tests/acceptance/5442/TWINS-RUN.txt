@@ -1,0 +1,168 @@
+laid tests/acceptance/5442/twins/two-reference-models/lines.json on scripts/benchmark.mjs
+$ (base 2a831022ca, twin two-reference-models) NODE_OPTIONS=--conditions=development npx vitest run --configLoader native tests/acceptance/5442
+
+ RUN  v5.0.5 .
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts (4 tests | 2 failed) 305ms
+   ❯ a verdict from 1000 runs, timed under 10 ms, is judged on each of the four reference Macs (2)
+     × #5442.145006b1 each of the four reference Macs on mains power, Low Power Mode off and thermal state nominal admits its readings: within 10 ms is PASS, all well over is FAIL 118ms
+     ✓ #5442.145006b1 an unsupported model, a reference model with another chip or memory, and this non-Mac host stay INCONCLUSIVE however fast 50ms
+   ❯ the 10 ms limit keeps its timing decision rule and its conditions (2)
+     ✓ #5442.1443915c on battery, in Low Power Mode, off nominal thermal state, or with power, Low Power Mode or thermal state unknown, readings within 10 ms are never a budget PASS on any reference Mac 81ms
+     × #5442.1443915c five runs after warm-up decide: all within 10 ms passes, all over by more than the larger of 5% and the spread fails, otherwise INCONCLUSIVE 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5442/reference-macs.test.ts > a verdict from 1000 runs, timed under 10 ms, is judged on each of the four reference Macs > #5442.145006b1 each of the four reference Macs on mains power, Low Power Mode off and thermal state nominal admits its readings: within 10 ms is PASS, all well over is FAIL
+AssertionError: within the limit on {"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":68719476736,"power":"ac","lowPowerMode":false,"thermalState":"nominal","macosBuild":"26B8119"}: expected 'INCONCLUSIVE' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "INCONCLUSIVE"
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts:51:117
+     49|     expect(machines.reference.map((machine) => machine.model)).toEqual…
+     50|     for (const machine of machines.reference) {
+     51|       expect((await judgeVerdictTiming(machine, WITHIN)).status, `with…
+       |                                                                                                                     ^
+     52|       expect((await judgeVerdictTiming(machine, OVER)).status, `over t…
+     53|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/5442/reference-macs.test.ts > the 10 ms limit keeps its timing decision rule and its conditions > #5442.1443915c five runs after warm-up decide: all within 10 ms passes, all over by more than the larger of 5% and the spread fails, otherwise INCONCLUSIVE
+AssertionError: all five within, one at the limit: expected 'INCONCLUSIVE' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "INCONCLUSIVE"
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts:90:106
+     88|       ['four within and one over', [9, 9, 9, 9, 11], 'INCONCLUSIVE'],
+     89|     ];
+     90|     for (const [what, runs, status] of cases) expect((await judgeVerdi…
+       |                                                                                                          ^
+     91|     expect((await judgeVerdictTiming(mac, [3, 3, 3, 3])).status, 'four…
+     92|     expect((await judgeVerdictTiming(mac, [3, 3, 3, 3, 3, 3])).status,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  12:03:21
+   Duration  512ms (tests 84%, transform 8%, setup 4%, worker 2%, import 2%)
+
+exit 1
+laid tests/acceptance/5442/twins/model-alone-matches/lines.json on scripts/benchmark.mjs
+$ (base 2a831022ca, twin model-alone-matches) NODE_OPTIONS=--conditions=development npx vitest run --configLoader native tests/acceptance/5442
+
+ RUN  v5.0.5 .
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts (4 tests | 1 failed) 313ms
+   ❯ a verdict from 1000 runs, timed under 10 ms, is judged on each of the four reference Macs (2)
+     ✓ #5442.145006b1 each of the four reference Macs on mains power, Low Power Mode off and thermal state nominal admits its readings: within 10 ms is PASS, all well over is FAIL 109ms
+     × #5442.145006b1 an unsupported model, a reference model with another chip or memory, and this non-Mac host stay INCONCLUSIVE however fast 13ms
+   ✓ the 10 ms limit keeps its timing decision rule and its conditions (2)
+     ✓ #5442.1443915c on battery, in Low Power Mode, off nominal thermal state, or with power, Low Power Mode or thermal state unknown, readings within 10 ms are never a budget PASS on any reference Mac 117ms
+     ✓ #5442.1443915c five runs after warm-up decide: all within 10 ms passes, all over by more than the larger of 5% and the spread fails, otherwise INCONCLUSIVE 28ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5442/reference-macs.test.ts > a verdict from 1000 runs, timed under 10 ms, is judged on each of the four reference Macs > #5442.145006b1 an unsupported model, a reference model with another chip or memory, and this non-Mac host stay INCONCLUSIVE however fast
+AssertionError: on {"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":34359738368,"power":"ac","lowPowerMode":false,"thermalState":"nominal","macosBuild":"26B8119"}: expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts:59:63
+     57|     for (const machine of machines.unsupported) {
+     58|       const judged = await judgeVerdictTiming(machine, WITHIN);
+     59|       expect(judged.status, `on ${describeMachine(machine)}`).toBe('IN…
+       |                                                               ^
+     60|       expect(judged.reason, `on ${describeMachine(machine)}`).toMatch(…
+     61|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  12:03:24
+   Duration  525ms (tests 88%, transform 4%, setup 4%, import 2%, worker 2%)
+
+exit 1
+laid tests/acceptance/5442/twins/power-not-read/lines.json on scripts/benchmark.mjs
+$ (base 2a831022ca, twin power-not-read) NODE_OPTIONS=--conditions=development npx vitest run --configLoader native tests/acceptance/5442
+
+ RUN  v5.0.5 .
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts (4 tests | 1 failed) 259ms
+   ✓ a verdict from 1000 runs, timed under 10 ms, is judged on each of the four reference Macs (2)
+     ✓ #5442.145006b1 each of the four reference Macs on mains power, Low Power Mode off and thermal state nominal admits its readings: within 10 ms is PASS, all well over is FAIL 131ms
+     ✓ #5442.145006b1 an unsupported model, a reference model with another chip or memory, and this non-Mac host stay INCONCLUSIVE however fast 34ms
+   ❯ the 10 ms limit keeps its timing decision rule and its conditions (2)
+     × #5442.1443915c on battery, in Low Power Mode, off nominal thermal state, or with power, Low Power Mode or thermal state unknown, readings within 10 ms are never a budget PASS on any reference Mac 6ms
+     ✓ #5442.1443915c five runs after warm-up decide: all within 10 ms passes, all over by more than the larger of 5% and the spread fails, otherwise INCONCLUSIVE 28ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5442/reference-macs.test.ts > the 10 ms limit keeps its timing decision rule and its conditions > #5442.1443915c on battery, in Low Power Mode, off nominal thermal state, or with power, Low Power Mode or thermal state unknown, readings within 10 ms are never a budget PASS on any reference Mac
+AssertionError: on {"model":"Mac15,7","chip":"Apple M3 Pro","memoryBytes":38654705664,"power":"battery","lowPowerMode":false,"thermalState":"nominal","macosBuild":"25B78"}: expected 'PASS' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "PASS"
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts:74:65
+     72|         const machine = { ...reference, ...condition };
+     73|         const judged = await judgeVerdictTiming(machine, WITHIN);
+     74|         expect(judged.status, `on ${describeMachine(machine)}`).toBe('…
+       |                                                                 ^
+     75|       }
+     76|       const unbuilt = { ...reference, macosBuild: null };
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  12:03:26
+   Duration  386ms (tests 90%, setup 5%, transform 3%, import 1%, worker 1%)
+
+exit 1
+laid tests/acceptance/5442/twins/margin-without-spread/lines.json on scripts/benchmark.mjs
+$ (base 2a831022ca, twin margin-without-spread) NODE_OPTIONS=--conditions=development npx vitest run --configLoader native tests/acceptance/5442
+
+ RUN  v5.0.5 .
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts (4 tests | 1 failed) 324ms
+   ✓ a verdict from 1000 runs, timed under 10 ms, is judged on each of the four reference Macs (2)
+     ✓ #5442.145006b1 each of the four reference Macs on mains power, Low Power Mode off and thermal state nominal admits its readings: within 10 ms is PASS, all well over is FAIL 113ms
+     ✓ #5442.145006b1 an unsupported model, a reference model with another chip or memory, and this non-Mac host stay INCONCLUSIVE however fast 49ms
+   ❯ the 10 ms limit keeps its timing decision rule and its conditions (2)
+     ✓ #5442.1443915c on battery, in Low Power Mode, off nominal thermal state, or with power, Low Power Mode or thermal state unknown, readings within 10 ms are never a budget PASS on any reference Mac 107ms
+     × #5442.1443915c five runs after warm-up decide: all within 10 ms passes, all over by more than the larger of 5% and the spread fails, otherwise INCONCLUSIVE 17ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5442/reference-macs.test.ts > the 10 ms limit keeps its timing decision rule and its conditions > #5442.1443915c five runs after warm-up decide: all within 10 ms passes, all over by more than the larger of 5% and the spread fails, otherwise INCONCLUSIVE
+AssertionError: all five over by 10%, inside a 20% spread: expected 'FAIL' to be 'INCONCLUSIVE' // Object.is equality
+
+Expected: "INCONCLUSIVE"
+Received: "FAIL"
+
+ ❯ tests/acceptance/5442/reference-macs.test.ts:90:106
+     88|       ['four within and one over', [9, 9, 9, 9, 11], 'INCONCLUSIVE'],
+     89|     ];
+     90|     for (const [what, runs, status] of cases) expect((await judgeVerdi…
+       |                                                                                                          ^
+     91|     expect((await judgeVerdictTiming(mac, [3, 3, 3, 3])).status, 'four…
+     92|     expect((await judgeVerdictTiming(mac, [3, 3, 3, 3, 3, 3])).status,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  12:03:28
+   Duration  521ms (tests 88%, setup 5%, transform 3%, import 2%, worker 2%)
+
+exit 1

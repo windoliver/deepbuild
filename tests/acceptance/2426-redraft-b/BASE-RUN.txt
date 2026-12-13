@@ -1,0 +1,22 @@
+Base: da9e63f5cd, on branch redraft-2426-b with this folder added.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2426-redraft-b --no-file-parallelism
+Run once, after a wait for the test grant.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2425-4f51e9/agent-a9904d853d4ad32d3/tests/acceptance/2426-redraft-b
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  18:43:50
+   Duration  304ms (tests 59%, transform 30%, import 10%, worker 1%)
+
+The three tests, all passed:
+- AC1 #2426.a84376e7 an eight-frame run whose frames 3, 4, 7 and 8 leave the ground by 4, 3, 6 and 3 px and whose box moves up to 6 px passes with ground [1, 2, 5, 6]
+- AC1 #2426.a84376e7 the same run with no ground fails with sprite.drift naming frame 3
+- AC1 #2426.a84376e7 planted ground_reads_box fails the marked run with sprite.drift, so it fails the passing run above
+
+What framesHold returned at the base, read by a probe outside the suite (<tmp>/redraft-2426-b/probe.mjs):
+- ground [1, 2, 5, 6], with and without loop: []
+- no ground: ["sprite.drift: frame 3's ground row, its lowest opaque row, moves from row 31 to row 27, past the drift of 1 px from the standing frame before it"]
+- DEEP_2426_PLANT=ground_reads_box, ground [1, 2, 5, 6]: ["sprite.drift: frame 2's opaque pixels' bounding box moves from (9, 7, 23, 31) to (10, 7, 21, 31), past the drift of 1 px from the standing frame before it"]
+- DEEP_2426_PLANT=frames_merge_base_box, ground [1, 2, 5, 6]: ["sprite.drift: frame 2's opaque pixels' bounding box (left, top, right, bottom) moves from (9, 7, 23, 31) to (10, 7, 21, 31), 2 px, past the drift of 1 px from the frame before it"], so the merge base's box reading fails the first test too
