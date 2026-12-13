@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file exports bundles with deep-show and plays them in headless Chrome with WebGPU, and builds deep-show and #544's assembler with cargo, copying them out of target/", "slow": ["ac1-pad-lost-while-held.test.ts", "ac2-other-holds-survive.test.ts", "ac3-reused-slot.test.ts"] }

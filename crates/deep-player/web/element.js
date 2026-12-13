@@ -214,6 +214,8 @@ class DeepPlayer extends HTMLElement {
   // #2856: where a failure the player can't recover from stopped the play, `{step, message}`, or null.
   #stopped = null;
   #unmapped = new Set();
+  #standardSlots = new Set();
+  #keysDown = new Set();
   #raised = [];
   // #1042: the piece's public sources, each with where the page shows it and the value it last gave.
   #sources = [];
@@ -291,6 +293,9 @@ class DeepPlayer extends HTMLElement {
       } else this.#cancelTarget();
       if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 3) this.#place(down);
     });
+    this.#canvas.addEventListener('keydown', (e) => this.#actionKey(e, true));
+    this.#canvas.addEventListener('keyup', (e) => this.#actionKey(e, false));
+    this.#canvas.addEventListener('blur', () => this.#releaseKeys());
     this.#canvas.addEventListener('keydown', (e) => {
       if (!this.measure || e.metaKey || e.ctrlKey || e.altKey) return;
       const took = e.key === 'Escape' ? this.#player.measure_clear() : !e.shiftKey && this.#player.measure_key(e.key);
@@ -387,8 +392,7 @@ class DeepPlayer extends HTMLElement {
   set measure(on) {
     if (!this.#ready || !this.#player.measure_set) return;
     this.#player.measure_set(!!on);
-    // The canvas takes the tool's keys only while it is on.
-    if (this.measure) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
+    if (this.measure || this.#player.takes_keys()) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
     this.#draw();
   }
 
@@ -1148,6 +1152,7 @@ class DeepPlayer extends HTMLElement {
     if (saves.profile && this.#db) await this.#reopen();
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
+    if (player.takes_keys()) this.#canvas.tabIndex = 0;
     this.#ready = true;
     this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), (id, value) => {
       if (this.#stopped) return;
@@ -1419,8 +1424,30 @@ class DeepPlayer extends HTMLElement {
     }
   }
 
+  #actionKey(e, down) {
+    if (!e.isTrusted || e.repeat || this.#socket || !this.#ready) return;
+    if (down && (this.#paused || this.measure)) return;
+    if (!down) this.#keysDown.delete(e.code);
+    if (!this.#player.action_key(e.code, down)) return;
+    if (down) this.#keysDown.add(e.code);
+    e.preventDefault();
+  }
+
+  #releaseKeys() {
+    const held = [...this.#keysDown];
+    this.#keysDown.clear();
+    if (this.#socket || !this.#ready) return;
+    for (const code of held) this.#player.action_key(code, false);
+  }
+
   #pads() {
-    for (const pad of navigator.getGamepads?.() ?? []) {
+    const pads = navigator.getGamepads?.() ?? [];
+    for (const slot of this.#standardSlots) {
+      if (pads[slot]?.mapping === 'standard') continue;
+      this.#standardSlots.delete(slot);
+      this.#player.pad_gone(slot);
+    }
+    for (const pad of pads) {
       if (!pad) continue;
       if (pad.mapping !== 'standard') {
         if (!this.#unmapped.has(pad.id)) this.#raised.push({ reading: 'control.pad_unmapped', id: pad.id });
@@ -1429,8 +1456,10 @@ class DeepPlayer extends HTMLElement {
       }
       const buttons = pad.buttons.slice(0, 16).map((b) => b.value);
       const axes = pad.axes.slice(0, 4);
+      this.#standardSlots.add(pad.index);
       this.#player.pad(pad.index, Float64Array.from(buttons), Float64Array.from(axes));
     }
+    this.#player.pads_due();
   }
 
   #clock(now) {
