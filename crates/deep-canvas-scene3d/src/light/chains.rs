@@ -92,10 +92,17 @@ pub fn lobe_texels(sha: &str, output: &str) -> Option<String> {
     crate::gltf::lobe_role(output).map(|role| format!("{sha}:{role}"))
 }
 
-pub(super) fn operator_use(out: &mut MapUses, sha: &str, input: &str, lobes: bool) {
+pub(super) fn operator_use(out: &mut MapUses, texture: &Value, input: &str, lobes: bool) {
+    let layers = texture["layers"].as_array().into_iter().flatten();
+    for sha in layers.filter_map(Value::as_str) {
+        map_use(out, &sha.to_ascii_lowercase(), "operator", None);
+    }
+    let Some(sha) = texture.as_str().map(str::to_ascii_lowercase) else {
+        return;
+    };
     match crate::gpu::OUTPUTS.iter().find(|o| lobes && o.0 == input) {
-        Some((output, ..)) => lobe_use(out, sha, output),
-        None => map_use(out, sha, "operator", None),
+        Some((output, ..)) => lobe_use(out, &sha, output),
+        None => map_use(out, &sha, "operator", None),
     }
 }
 

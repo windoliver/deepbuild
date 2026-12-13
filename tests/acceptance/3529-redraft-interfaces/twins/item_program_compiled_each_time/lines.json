@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/world/world_impl.rs": [
+    {
+      "find": ["                true => Program::new,", "                false => Program::kept,"],
+      "wrong": ["                true => Program::kept,", "                false => Program::new,"]
+    }
+  ]
+}

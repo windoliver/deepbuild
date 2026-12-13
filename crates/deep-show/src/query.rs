@@ -191,6 +191,8 @@ fn refused(code: &str) -> Value {
 
 pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
 
+pub(crate) mod pixel_rows;
+pub(crate) use pixel_rows::pixels;
 mod plays;
 
 /// A list of names (`eval`'s `arrays` and `paths`).
