@@ -11,30 +11,34 @@ older notice drawn: true
   AXButton - ""
   AXButton - ""
 notice controls in order: ["hub-down-update","hub-down-fix"]
-pressed hub-down-update: {"pressed":true,"code":0,"found":true}; it ran ["deep setup"]
+pressed hub-down-update: {"found":true,"code":0,"pressed":true}; it ran ["deep setup"]
   hub-down-item "The hub's login service isn't loaded."
   hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
   hub-down-update "Update the hub"
   hub-down-fix "Restart the hub"
 ## older-hub-after-hub-down-update
   AXButton needs-you-pop-out "Pop out Needs you"
   AXStaticText hub-down-item "The hub's login service isn't loaded."
   AXStaticText hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  AXStaticText hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
   AXButton hub-down-update "Update the hub"
   AXButton hub-down-fix "Restart the hub"
   AXButton box-send "Send"
   AXButton - ""
   AXButton - ""
   AXButton - ""
-pressed hub-down-fix: {"pressed":true,"found":true,"code":0}; it ran ["dead-launcher /private/tmp/da41-P9AOKc/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
+pressed hub-down-fix: {"found":true,"pressed":true,"code":0}; it ran ["dead-launcher /private/tmp/da41-m0OrPV/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
   hub-down-item "The hub's login service isn't loaded."
   hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
   hub-down-update "Update the hub"
   hub-down-fix "Restart the hub"
 ## older-hub-after-hub-down-fix
   AXButton needs-you-pop-out "Pop out Needs you"
   AXStaticText hub-down-item "The hub's login service isn't loaded."
   AXStaticText hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  AXStaticText hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
   AXButton hub-down-update "Update the hub"
   AXButton hub-down-fix "Restart the hub"
   AXButton box-send "Send"
@@ -66,8 +70,8 @@ hub-down notice drawn: true
   AXButton - ""
   AXButton - ""
   AXButton - ""
-pressed hub-down-fix: {"pressed":true,"found":true,"code":0}
-it ran ["dead-launcher /private/tmp/da41-PBoFSk/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
+pressed hub-down-fix: {"found":true,"pressed":true,"code":0}
+it ran ["dead-launcher /private/tmp/da41-fy44ti/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
 Set up shown: true
 ## fresh-home
   AXButton set-up "Set up"
