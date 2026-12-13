@@ -434,18 +434,21 @@ struct Reached {
     naga: bool,
     pipeline: bool,
     gpu: bool,
+    pipeline_ms: f64,
 }
 
 /// A pass compiled and run once on a 64 × 64 frame, its texture inputs blank; a compute operator
 /// dispatched once over its elements.
 fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), String> {
     let d = &device.device;
+    let started = std::time::Instant::now();
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
     let runner = Runner::new(d, c.clone(), LINEAR);
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }
     reached.pipeline = true;
+    reached.pipeline_ms = started.elapsed().as_secs_f64() * 1e3;
     let size = [64u32, 64];
     let mut textures = Vec::new();
     for name in &c.checked.textures {
@@ -454,9 +457,14 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
         };
         textures.push(reference::upload(device, kind, &Image::new(size[0], size[1])).0);
     }
-    let views: Vec<wgpu::TextureView> = textures
-        .iter()
-        .map(|t| t.counted_view(&Default::default()))
+    let views: Vec<wgpu::TextureView> = (textures.iter().zip(&c.checked.textures))
+        .map(|(t, name)| {
+            let layered = matches!(c.checked.op.inputs[name].from, graph::From::Layers(_));
+            t.counted_view(&wgpu::TextureViewDescriptor {
+                dimension: layered.then_some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
+        })
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let storage: Vec<wgpu::Buffer> = c
