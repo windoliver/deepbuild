@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; ac7-shown.test.ts starts a real hub through 125's world helper, installing deepbuild/meshgen with a loopback provider, writes target/evidence/2373/ and may fetch refs/evidence/2373 from origin to read the judged pictures", "timed": [], "slow": ["ac7-shown.test.ts"] }

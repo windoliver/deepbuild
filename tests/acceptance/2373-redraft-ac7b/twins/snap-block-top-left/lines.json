@@ -1,0 +1,22 @@
+{
+  "packages/jobs/meshgen/tool/pixel.mjs": [
+    {
+      "find": [
+        "  let pick = plant === 'snap_block_top_left' ? index[y0 * width + x0] : pickOf(votes, clear, (x1 - x0) * (y1 - y0));"
+      ],
+      "wrong": [
+        "  let pick = index[y0 * width + x0];"
+      ]
+    }
+  ],
+  "packages/jobs/meshgen/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:dd8ac26f75f0cf980274f44a9015d29a49e8f161c0a29b69735683e4d1a28ef8\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:ca918e2618b731fca7cda4af2028b6fafa2f930a860748908306f3387fe8cb20\","
+      ]
+    }
+  ]
+}
