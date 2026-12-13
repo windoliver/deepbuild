@@ -230,6 +230,34 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "items":{},
+            "transport":{"span":"2s","frame_rate":[60,1]},
+            "controls":{"lift":{"kind":"toggle","class":"document","default":false,
+                "role":"switch","label":"Lift the flap"}},
+            "assemblies":{"flap":{"value":0,"motion":{"kind":"turn",
+                "axis":[1,0,0],"range":[0,180]}}},
+            "drivers":{"angle":{"target":"assemblies/flap/value","expr":"178*v",
+                "vars":{"v":"controls/lift/value"},"range":[0,178]}}
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        played.frame(crate::play::FLICKS);
+        played
+            .enter(sealed, "lift", json!(true), &|_| None)
+            .expect("lift");
+        let angles = [3, 1, 3].map(|half| {
+            played.frame(half * crate::play::FLICKS / 2);
+            played.probe()["values"]["assemblies/flap/value"].as_f64()
+        });
+        assert_eq!(angles, [Some(178.0), Some(0.0), Some(178.0)]);
+    }
+
+    #[test]
     fn a_shot_frames_the_printed_face_of_a_card() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
         let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
