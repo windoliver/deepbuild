@@ -386,6 +386,7 @@
         "channels": { "type": "object" },
         "parent": {},
         "adjust": {},
+        "drivers": { "type": "object" },
         "program": { "type": "string" },
         "reads": { "type": "object", "additionalProperties": { "type": "string" } },
         "step_rate": { "type": "number" },

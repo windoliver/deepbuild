@@ -125,11 +125,11 @@ fn register(
                 params: [
                     (
                         "graph",
-                        "{nodes: [{id: ID, w: u, h: u, group?: ID, item?: item ID}], edges: [{id: ID, a: node ID, b: node ID, min_len?: u16}]}",
+                        "{nodes: [{id: ID, w: u, h: u, group?: ID, item?: item ID, ports?: {name → [x, y]}, kind?: junction | null}], edges: [{id: ID, a: node ID, b: node ID, min_len?: u16, a_port?: name, b_port?: name}]}",
                     ),
                     (
                         "layout",
-                        "{algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; a layout that mixes takes no algo or seed)",
+                        "{algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, sets?: [[node ID]], mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; sets: node lists a provider reads in order; a layout that mixes takes no algo or seed)",
                     ),
                     ("memory", "{node ID → [rank: u32, order: u32, x: u, y: u]}"),
                     ("groups", "box | none"),
@@ -137,7 +137,7 @@ fn register(
                         "layouts",
                         "{layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own)",
                     ),
-                    ("route", "{mode?: name, clearance?: u}"),
+                    ("route", "{mode?: name, clearance?: u, crossing?: hop}"),
                     (
                         "flow",
                         "{unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit, or m per unit for a flow.flow3d ribbon; with it, each node is as tall as its larger flow and each edge a band value × scale wide)",
@@ -240,6 +240,8 @@ fn drawn(params: &Value) -> Value {
     let flow = crate::flow::path(params);
     if let Some(bands) = &flow {
         d = bands.clone().unwrap_or_default();
+    } else if let Some(wires) = crate::wired::wired(params) {
+        d = wires;
     } else if let Ok((_, view)) = crate::view::place(params, [0.0, 0.0]) {
         for [x, y, w, h] in view.nodes.values() {
             d.push_str(&format!(

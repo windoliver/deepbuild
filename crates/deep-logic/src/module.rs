@@ -231,6 +231,7 @@ fn register(r: &mut Registrar) {
         Decl::new("params/reads", Holds::Control, refs::kind::CONTROL),
         Decl::new("params/preview/reads", Holds::Control, refs::kind::CONTROL),
     ]);
+    r.elements("logic", crate::wiring::elements);
     r.array(STATE, "logic.state", "document", "time", "simulate");
     r.carried("checkpoint", STATE, 4 << 20);
     r.operator("step", "simulate", &["refs"], &[STATE])
