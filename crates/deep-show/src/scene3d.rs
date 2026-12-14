@@ -111,8 +111,10 @@ pub const BEFORE_CUTAWAY: &str = "visible_picks_before_cutaway";
 pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
 pub const NO_GPU: &str = "gpu_absent";
 pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
-pub const PLANTED: [&str; 10] = [
+pub const IGNORES_RAISED: &str = "export_ignores_raised_errors";
+pub const PLANTED: [&str; 11] = [
     RAISES_VALIDATION,
+    IGNORES_RAISED,
     NO_GPU,
     ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
@@ -379,12 +381,7 @@ impl Gpu3 {
         // keeps for `targets`, `picks` and `light` are the frame's own, not its labels'.
         let plain = self.offscreen(scene, look, true)?;
         if self.planted.as_deref() == Some(RAISES_VALIDATION) {
-            drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(RAISES_VALIDATION),
-                size: 4,
-                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
-                mapped_at_creation: false,
-            }));
+            self.raise(RAISES_VALIDATION);
         }
         let bytes = over.unwrap_or(plain);
         // #463: the look's operator finish, over the finished frame.
@@ -394,6 +391,15 @@ impl Gpu3 {
             .ok()?;
         deep_gpu::surface::swap_red_blue(&mut bytes);
         Some(bytes)
+    }
+
+    pub(crate) fn raise(&self, label: &str) {
+        drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: 4,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+            mapped_at_creation: false,
+        }));
     }
 
     pub fn raised(&self) -> Result<(), Unfit> {

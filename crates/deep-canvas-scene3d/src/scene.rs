@@ -1548,7 +1548,7 @@ fn evaluate_one(
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
     let (mut bounds, mut placed) = fed_kept.lend();
-    let mut sun = None;
+    let mut suns = Vec::new();
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
     let mut sky = None;
@@ -1767,15 +1767,13 @@ fn evaluate_one(
                             axes(m),
                             1.0,
                         ));
-                        if sun.is_none() {
-                            sun = Some(Sun {
-                                id: lid,
-                                toward: normalize(turn(m, [0.0, 0.0, 1.0])),
-                                illuminance: num(p.get("illuminance")).unwrap_or(1.0),
-                                shadow: false,
-                                cascades: cascades(&p, &path)?,
-                            });
-                        }
+                        suns.push(Sun {
+                            id: lid,
+                            toward: normalize(turn(m, [0.0, 0.0, 1.0])),
+                            illuminance: num(p.get("illuminance")).unwrap_or(1.0),
+                            shadow: false,
+                            cascades: cascades(&p, &path)?,
+                        });
                     }
                 }
                 "mesh.sequence@1" if assets.is_none() => {}
@@ -2111,7 +2109,7 @@ fn evaluate_one(
                         .push(puff(id, params, origin(&m), &path, outlines.planted)?);
                     puffs += 1;
                 }
-                "light.sun@1" if sun.is_none() => {
+                "light.sun@1" => {
                     // A light shines along its local −Z, glTF's convention for lights.
                     let m = world(&items, id);
                     let dir = normalize(turn(&m, [0.0, 0.0, -1.0]));
@@ -2133,7 +2131,7 @@ fn evaluate_one(
                         &mut tables,
                         (assets, &kept),
                     )?;
-                    sun = Some(Sun {
+                    suns.push(Sun {
                         id: id.clone(),
                         toward: normalize(turn(&m, [0.0, 0.0, 1.0])),
                         illuminance: num(params.get("illuminance")).unwrap_or(10_000.0),
@@ -2610,6 +2608,14 @@ fn evaluate_one(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
+    let key = light::key_sun(&lights)
+        .filter(|_| outlines.planted != Some(light::BINDS_FIRST_SUN))
+        .map(|i| &lights[i].id);
+    let mut sun = suns
+        .iter()
+        .find(|s| Some(&s.id) == key)
+        .or(suns.first())
+        .cloned();
     let doc = (map, &*kept);
     air::settle(sky.as_mut(), sun.as_mut(), &mut lights, camera.eye[1], doc)?;
     let probes = probes(map, probe_items, (&lights, &layers), sky.as_ref(), t)?;

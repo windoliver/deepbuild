@@ -165,6 +165,35 @@ pub(crate) fn grid_outline(outline: &[[u16; 3]], color: Hsla) -> Vec<Div> {
         .collect()
 }
 
+pub(crate) fn grid_selection(outline: &[[u16; 3]], color: Hsla) -> Canvas<()> {
+    let outline = outline.to_vec();
+    let paint = move |grid: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        window.paint_private(|window| {
+            for [from, y, to] in outline {
+                let at = crate::cells::grid(f32::from(from), f32::from(y));
+                let cells = Bounds {
+                    origin: grid.origin + point(at.width, at.height),
+                    size: crate::cells::grid(f32::from(to - from + 1), 1.),
+                };
+                let hairline = crate::chrome::sizes().hairline;
+                window.paint_quad(quad(
+                    cells,
+                    px(0.),
+                    transparent_black(),
+                    hairline,
+                    color,
+                    BorderStyle::Solid,
+                ));
+            }
+        })
+    };
+    canvas(|_, _, _| (), paint)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+}
+
 /// A press anywhere but on the core's surfaces, whose own presses come after it: no core surface holds the
 /// selection ⌘C copies.
 pub fn pressed_elsewhere() {
@@ -338,9 +367,11 @@ impl Element for Outlined {
         if before != TextSelection::selected_text(window, cx) {
             window.refresh();
         }
-        for range in projection.ranges().iter().flatten().cloned() {
-            outline(&layout, range, px(0.), self.color, window);
-        }
+        window.paint_private(|window| {
+            for range in projection.ranges().iter().flatten().cloned() {
+                outline(&layout, range, px(0.), self.color, window);
+            }
+        });
         self.styled_text.paint(
             global_id,
             inspector_id,

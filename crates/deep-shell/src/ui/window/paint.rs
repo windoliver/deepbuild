@@ -117,7 +117,17 @@ impl Window {
             bounds,
             clip,
             paint,
+            private: false,
         });
+    }
+
+    pub fn paint_private<R>(&mut self, paint: impl FnOnce(&mut Self) -> R) -> R {
+        let from = self.next.scene.len();
+        let out = paint(self);
+        for primitive in &mut self.next.scene[from..] {
+            primitive.private = true;
+        }
+        out
     }
 
     pub fn paint_quad(&mut self, quad: PaintQuad) {

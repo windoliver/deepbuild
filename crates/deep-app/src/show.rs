@@ -911,16 +911,21 @@ impl Render for CanvasPanel {
                                 crate::find::bring(at(found), window, cx);
                             }
                             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {
-                                for r in outline.iter().chain(&found) {
-                                    w.paint_quad(quad(
+                                let ring = |r: &[f32; 4]| {
+                                    let solid = BorderStyle::Solid;
+                                    quad(
                                         at(*r),
                                         px(0.),
                                         transparent_black(),
                                         s.hairline,
                                         focus,
-                                        BorderStyle::Solid,
-                                    ));
-                                }
+                                        solid,
+                                    )
+                                };
+                                w.paint_private(|w| {
+                                    outline.iter().for_each(|r| w.paint_quad(ring(r)))
+                                });
+                                found.iter().for_each(|r| w.paint_quad(ring(r)));
                             });
                         }
                         for node in &mut sourced {
