@@ -904,6 +904,7 @@ mod tests {
                 bounds: whole,
                 clip: whole,
                 paint,
+                private: false,
             });
             shell.render(&scene, 1., &atlas, rgb(0xFFFFFF).into());
             frames.push(counted().since(began));
