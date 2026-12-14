@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_effects::interp::Image;
+use deep_canvas_marks::color_transform::{self, Transform};
 use deep_canvas_marks::look::{self, Look, Refusal};
 use deep_canvas_scene3d::look::Look3;
 use deep_effects_render::look_ops::{self, Finish};
@@ -104,7 +105,9 @@ impl Hub<'_> {
         for (role, [r, g, b]) in &roles {
             json["roles"][role] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
         }
-        let look = Look3::read(&json).map_err(|_| unfit("bad_look"))?;
+        let transform = self.color_transform(&json)?;
+        let mut look = Look3::read(&json).map_err(|_| unfit("bad_look"))?;
+        look.color_transform = transform;
         let colors: BTreeMap<String, [f64; 3]> = (look.roles.iter())
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
             .collect();
@@ -123,6 +126,17 @@ impl Hub<'_> {
             finish,
             dirt,
         })
+    }
+
+    fn color_transform(&self, json: &Value) -> Result<Option<Arc<Transform>>, Unfit> {
+        let Some(pin) = color_transform::read(json.get("color_transform")).map_err(|r| unfit(r.code))?
+        else {
+            return Ok(None);
+        };
+        let bytes = crate::evidence::checked(&self.scenario.evidence, &pin.asset)
+            .map_err(|u| unfit(u.code()))?;
+        let admitted = color_transform::admit(&pin, &bytes).map_err(|r| unfit(r.code))?;
+        Ok(Some(Arc::new(admitted)))
     }
 
     /// The bloom's lens dirt PNG from the evidence store: each pixel's value its red channel ÷ 255.

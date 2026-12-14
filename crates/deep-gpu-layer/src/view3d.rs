@@ -1615,6 +1615,9 @@ pub(crate) fn play(
                 let surface = crate::hdr::surface_json(out, live_hdr.map(|t| &t[..]), bgra)?;
                 row.put("surface", surface);
             }
+            if let (Some(t), Some(b)) = (&args.after_status, drawn.bytes.as_mut()) {
+                crate::color_transform::over_bgra(t, b);
+            }
             row.put("frame_seq", frame_seq.unwrap_or(n));
             row.put("pixel_hash", drawn.bytes.as_ref().map(|b| hex(b)));
             crate::pass_trail::put(&mut row, submitted, drawn.trail.take(), app.planted);

@@ -53,6 +53,7 @@ mod hidden;
 mod host;
 use deep_groups_render::indexed;
 mod collection_lod;
+mod color_transform;
 mod insets;
 mod interp_suite;
 mod kept;
@@ -694,6 +695,8 @@ pub enum Planted {
     StatusColorsInDark,
     PrintsHiddenCoverage,
     KnockoutPassPerMark,
+    TransformAfterStatusMarks,
+    TransformReadsAmbientOcio,
 }
 
 impl Planted {
@@ -717,6 +720,8 @@ impl Planted {
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "prints_hidden_coverage" => Planted::PrintsHiddenCoverage,
             "knockout_pass_per_mark" => Planted::KnockoutPassPerMark,
+            "transform_after_status_marks" => Planted::TransformAfterStatusMarks,
+            "transform_reads_ambient_ocio" => Planted::TransformReadsAmbientOcio,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
             "allocates_each_frame" => Planted::AllocatesEachFrame,
@@ -1270,6 +1275,13 @@ impl App {
             let ms = start.elapsed().as_secs_f64() * 1e3;
             device.take_raised();
             json!({"raised": deep_gpu::device::raised_total() - before, "ms": ms, "burst": deep_gpu::device::BURST})
+        })
+    }
+
+    fn gpu_counts(&mut self) -> Value {
+        self.worker.run(|state| {
+            let made = state.gpu.device().device.counts().read();
+            json!({"uploaded_bytes": made.uploaded, "textures": made.textures})
         })
     }
 

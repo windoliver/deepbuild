@@ -1,0 +1,92 @@
+use deep_canvas_marks::color_transform::{Table, Transform};
+
+pub(crate) struct Lut {
+    pub(crate) asset: Option<String>,
+    pub(crate) buffer: wgpu::Buffer,
+}
+
+pub(crate) struct Fields {
+    pub(crate) size: u32,
+    pub(crate) kind: u32,
+    pub(crate) lo: [f32; 4],
+    pub(crate) hi: [f32; 4],
+}
+
+pub(crate) fn fields(t: Option<&Transform>) -> Fields {
+    let Some(t) = t else {
+        return Fields {
+            size: 0,
+            kind: 0,
+            lo: [0.0; 4],
+            hi: [1.0; 4],
+        };
+    };
+    let [lo, hi] = t.pin.domain;
+    let (size, kind) = match &t.table {
+        Table::Cube { size, .. } => (*size as u32, 1),
+        Table::MatrixCurve { .. } => (0, 2),
+    };
+    Fields {
+        size,
+        kind,
+        lo: crate::rgb4(lo),
+        hi: crate::rgb4(hi),
+    }
+}
+
+fn rows(t: Option<&Transform>) -> Vec<[f32; 4]> {
+    let pad = |r: &[f32; 3]| [r[0], r[1], r[2], 0.0];
+    match t.map(|t| &t.table) {
+        None => vec![[0.0; 4]],
+        Some(Table::Cube { rows, .. }) => rows.iter().map(pad).collect(),
+        Some(Table::MatrixCurve { matrix, power }) => {
+            matrix.iter().chain([power]).map(pad).collect()
+        }
+    }
+}
+
+impl Lut {
+    pub(crate) fn new(d: &deep_gpu::counted::Wgpu, t: Option<&Transform>) -> Lut {
+        let buffer = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d color transform"),
+            contents: bytemuck::cast_slice(&rows(t)),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        Lut {
+            asset: t.map(|t| t.pin.asset.clone()),
+            buffer,
+        }
+    }
+
+    pub(crate) fn holds(&self, t: Option<&Transform>) -> bool {
+        self.asset.as_deref() == t.map(|t| t.pin.asset.as_str())
+    }
+}
+
+pub(crate) fn entry() -> wgpu::BindGroupLayoutEntry {
+    crate::buffer_entry::buffer_entry(
+        5,
+        wgpu::ShaderStages::FRAGMENT,
+        wgpu::BufferBindingType::Storage { read_only: true },
+    )
+}
+
+pub(crate) fn group(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    layout: &wgpu::BindGroupLayout,
+    resources: &[(u32, wgpu::BindingResource<'_>)],
+) -> wgpu::BindGroup {
+    let entries: Vec<wgpu::BindGroupEntry<'_>> = resources
+        .iter()
+        .map(|(binding, resource)| wgpu::BindGroupEntry {
+            binding: *binding,
+            resource: resource.clone(),
+        })
+        .collect();
+    d.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout,
+        entries: &entries,
+    })
+}

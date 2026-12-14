@@ -20,6 +20,11 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         Ok(g) => g,
         Err(e) => return refused("bad_input", e),
     };
+    let assets = crate::color_transform::assets_of(call);
+    let transform = match crate::color_transform::admitted(call, &assets, "", app.planted) {
+        Ok(t) => t,
+        Err(e) => return e,
+    };
     let Some(size) = pair(&call["size"]).filter(|s| s[0] > 0 && s[1] > 0) else {
         return refused("bad_input", "size is [w, h]");
     };
@@ -36,9 +41,21 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect();
+    match call["on"].as_str() {
+        None | Some("gpu") => {}
+        Some("cpu") => {
+            let output =
+                crate::color_transform::on_cpu(map, &grade, transform.as_deref(), &input);
+            return match write_named(out, &output, "f32") {
+                Ok(name) => json!({"output": name}),
+                Err(e) => e,
+            };
+        }
+        Some(_) => return refused("bad_input", "on is gpu or cpu"),
+    }
     let output = app.worker.run(move |state| {
         let device = state.gpu.device();
-        deep_scene3d_render::tone(&device, map, &grade, &input, size)
+        deep_scene3d_render::tone(&device, map, &grade, transform.as_deref(), &input, size)
     });
     let Some(output) = output else {
         return refused("unsupported_platform", "no pixels");

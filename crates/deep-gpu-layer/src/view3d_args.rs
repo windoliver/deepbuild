@@ -47,6 +47,7 @@ pub(crate) struct Args {
     pub(crate) ground_points: Option<Points>,
     pub(crate) cover_points: Option<Points>,
     pub(crate) assets: BTreeMap<String, PathBuf>,
+    pub(crate) after_status: Option<std::sync::Arc<deep_canvas_marks::color_transform::Transform>>,
     pub(crate) paper: Map<String, Value>,
     pub(crate) uris: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) licenses: BTreeMap<String, Value>,
@@ -289,7 +290,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         v => v.clone(),
     };
     let look_json = status::themed(&look_def, &theme);
-    let look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let mut look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
     let status = status::status_of(&look_json)?;
     let states = status::states(call).ok_or_else(|| bad("states maps handles to states"))?;
     let pixel_scale = match &call["pixel_scale"] {
@@ -488,17 +489,19 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
-    let assets: BTreeMap<String, PathBuf> = call["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(sha, p)| Some((sha.clone(), PathBuf::from(p.as_str()?))))
-        .collect();
+    let assets = crate::color_transform::assets_of(call);
+    look.color_transform =
+        crate::color_transform::admitted(&look_json, &assets, "look", planted)?;
+    let after_status = match planted {
+        Some(Planted::TransformAfterStatusMarks) => look.color_transform.take(),
+        _ => None,
+    };
     let dirt = match look_json["bloom"]["dirt"]["texture"].as_str() {
         Some("seeded") | None => None,
         Some(sha) => Some(sha.to_string()),
     };
     Ok(Args {
+        after_status,
         axes: call["axes"].as_bool().unwrap_or(false),
         world: world.ok_or_else(|| bad("world lists item IDs"))?,
         packs,

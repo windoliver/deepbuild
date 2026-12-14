@@ -3122,12 +3122,14 @@ For: films that set a mood per shot (dawn, night, flashback), the castle at nigh
 
 - `grade: {white_balance: {temperature: K = 6500, tint: f32 = 0}}` (a Bradford adaptation in linear light)
 - `grade: {slope, offset, power: linear RGB = [1, 1, 1], [0, 0, 0], [1, 1, 1]; saturation: f32 = 1}` (ASC CDL, after the tone curve)
+- `color_transform?: {kind: cube_3d | matrix_curve, asset: sha256, domain: [[f32; 3], [f32; 3]] = [[0,0,0],[1,1,1]], interp: tetrahedral = tetrahedral}` (`color.transform@1`: a `.cube` 3D LUT, or a matrix and transfer-curve config `{matrix: 3 rows of linear RGB, power: linear RGB}`)
+- Refused at intake: `color.lut_invalid`, `color.lut_size_cap`, `color.ambient_config_refused`
 
-**Semantics:** Applied inside the existing tone-mapping pass, and channels can key it per shot. The check applies the grade to every palette role a 3D writer layer uses and refuses one that moves a data color within the look's status distance wherever status can show. Status colors, legends and 2D marks with roles draw after it and are never graded.
+**Semantics:** Applied inside the existing tone-mapping pass, and channels can key it per shot. The check applies the grade to every palette role a 3D writer layer uses and refuses one that moves a data color within the look's status distance wherever status can show. Status colors, legends and 2D marks with roles draw after it and are never graded. A look may pin a validated `.cube` 3D LUT (≤ 65³) by SHA-256 hash through `color.transform@1`, evaluated by tetrahedral interpolation before protected status colors and never reading ambient color configs. Its asset is read once through the store's one checked read and validated before anything reaches the GPU: a grid past 65³ is refused with `color.lut_size_cap` before its rows are read, and a non-finite entry, a row count other than the grid's, a 1D LUT or DOMAIN lines other than `domain` with `color.lut_invalid`; an `asset` that isn't a SHA-256, or any field but these four, is refused with `color.ambient_config_refused`. The value after the CDL is scaled from `domain` to the grid and clamped to it; `matrix_curve` multiplies it by `matrix`, clamps to [0, 1] and raises each channel to `power`. The output pass keys its uploaded table by the asset's hash, so a session that switches documents never draws one with another's.
 
 **Cost:** About 20 ALU per pixel inside the tone-mapping pass. Budget class: any class with a physical look.
 
-**It can never:** Grade a status color, a legend or a 2D mark; take a LUT image; vary with the camera's position.
+**It can never:** Grade a status color, a legend or a 2D mark; take a LUT image; vary with the camera's position; read an ambient environment color config; transform a status color or a question card; admit a non-finite LUT entry or a grid past 65³.
 
 **Lands:** R6
 

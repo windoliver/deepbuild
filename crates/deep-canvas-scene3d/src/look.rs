@@ -168,6 +168,7 @@ pub struct Look3 {
     /// Reduced motion, the viewer's setting rather than the look's: its motifs hold still.
     pub reduced_motion: bool,
     pub lens: Option<crate::reading::Lens>,
+    pub color_transform: Option<std::sync::Arc<deep_canvas_marks::color_transform::Transform>>,
 }
 
 fn hex(text: &str) -> Option<[u8; 3]> {
@@ -205,6 +206,7 @@ impl Look3 {
             motifs: Vec::new(),
             reduced_motion: false,
             lens: None,
+            color_transform: None,
         }
     }
 
@@ -256,6 +258,8 @@ impl Look3 {
             }
         };
         out.grade = read_grade(look.get("grade"))?;
+        deep_canvas_marks::color_transform::read(look.get("color_transform"))
+            .map_err(|r| format!("{}: {}: {}", r.code, r.path, r.reason))?;
         out.local = Local::read(look.get("local"))?;
         out.print = std::sync::Arc::new(
             deep_canvas_marks::print::read(look, &out.roles, 1920.0)
