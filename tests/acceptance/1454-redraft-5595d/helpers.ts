@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentWorld, callTool, childEnv, CLI, deep, MINUTE, own, REPO, rootOf, run, sleep, tempDir, type Line, type World } from '../26/helpers.ts';
+import { agentWorld, callTool, childEnv, CLI, deep, MINUTE, own, REPO, rootOf, run, tempDir, type Line, type World } from '../26/helpers.ts';
 
 export { cleanup } from '../26/helpers.ts';
 export type { World };
@@ -129,7 +129,6 @@ export class RealApp {
     while (!(await app.window())) {
       if (app.exited) blocked(`deep-app exited (${String(child.exitCode ?? child.signalCode)}) before it showed a window: ${app.err.slice(-800)}`);
       if (Date.now() > by) blocked(`deep-app showed no window in 180 s: ${app.err.slice(-800)}`);
-      await sleep(300);
     }
     await probe('front', app.pid);
     return app;
@@ -141,7 +140,6 @@ export class RealApp {
       const r = await deep(this.home, ['open', address]);
       if (r.code === 0) return;
       if (this.exited || Date.now() > by) blocked(`deep open ${address} exited ${r.code}: ${(r.stdout + r.stderr).slice(-400)}; the app's log: ${this.err.slice(-400)}`);
-      await sleep(500);
     }
   }
   private async unfit(): Promise<string | null> {
@@ -180,7 +178,6 @@ export class RealApp {
         if (reads(seen, phrase)) return { found: true, texts };
       }
       if (Date.now() > by) break;
-      await sleep(700);
     }
     if (steady === null || Date.now() - steady < STEADY_MS) blocked(`no reading of the real app's window was made on it uncovered and unlocked for ${STEADY_MS / 1000} s within ${ms / 1000} s: ${why}`);
     return { found: false, texts };

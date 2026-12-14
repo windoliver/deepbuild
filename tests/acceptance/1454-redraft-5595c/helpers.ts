@@ -3,13 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { axFlat, blocked, probeBin, realWindowAccess, REFERENCE, type AxNode } from '../1806/helpers.ts';
-import { childEnv, CLI, makeHome, NODE, own, REPO, sleep, Stand, startHub, t26, t393, type JsonObject } from '../806/helpers.ts';
+import { childEnv, CLI, makeHome, NODE, own, REPO, Stand, startHub, t26, t393, type JsonObject } from '../806/helpers.ts';
 
 export { blocked };
 export { cleanup, deepShow } from '../806/helpers.ts';
 
 export const CRITERION = '#1454.913e347e';
-const SECOND = 1000;
 const MINUTE = 60_000;
 const SUITE = new URL('.', import.meta.url).pathname;
 const TARGET = join(REPO, 'target');
@@ -117,7 +116,6 @@ export class RealApp {
     const by = Date.now() + ms;
     while (!(await ok())) {
       if (Date.now() > by) blocked(why());
-      await sleep(500);
     }
   }
   private async window(): Promise<Win | undefined> {
@@ -151,7 +149,6 @@ export class RealApp {
     for (;;) {
       const lines = await this.textShown();
       if (normalized(lines).includes(phrase.toLowerCase()) || Date.now() > by) return lines;
-      await sleep(SECOND);
     }
   }
   async whyUnreadable(): Promise<string | null> {
