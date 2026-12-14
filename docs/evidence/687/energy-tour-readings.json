@@ -1,0 +1,268 @@
+{
+  "recording": {
+    "frames": 1680,
+    "unique": 1667,
+    "bad": [],
+    "pageErrors": [],
+    "stopped": null,
+    "raised": 0,
+    "sha256": "c3f8b7c073f153755a590c7fe468de9e28d567a2d8286e7ad1145a8e24ce54bd",
+    "decoder": [
+      "width=1440",
+      "height=1042",
+      "r_frame_rate=60/1",
+      "duration=28.000000",
+      "nb_read_frames=1680",
+      "0.2 2 107 pairs 107 changes",
+      "2.42 3.6 69 pairs 69 changes",
+      "5.1 6.17 63 pairs 63 changes",
+      "8.05 9.13 62 pairs 62 changes",
+      "10.2 11.17 57 pairs 57 changes",
+      "13.45 14.68 72 pairs 72 changes",
+      "25.55 27.38 108 pairs 108 changes"
+    ],
+    "repeatedAfterPrevious": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      1677,
+      1678,
+      1679
+    ],
+    "earlierSampleTotal": 587,
+    "differentFrames": [
+      807
+    ]
+  },
+  "measuredDraft": {
+    "sha256": "960e466511daa3f44000e36962a69c5e3a7acbd05612c4c77d9b4eba27ce808e",
+    "cases": [
+      {
+        "result": "PASS",
+        "title": "AC2 #687.cc48ec52 at 30 samples a second the cover goes 0° to 180° over 1.2 s, and each pop-up item's height follows the cover's angle wherever the press lands 276847ms"
+      },
+      {
+        "result": "FAIL",
+        "title": "AC2 #687.cc48ec52 the geometry audit on true shapes at every 1/30 s of the cover's opening finds no item through the page or another 1034056ms"
+      },
+      {
+        "result": "PASS",
+        "title": "AC2 #687.cc48ec52 a planted item keyed by time instead of the cover's angle fails, naming it 305044ms"
+      }
+    ],
+    "geometryExcerpt": {
+      "id": "req:01JB0687Q00000000000000001",
+      "kind": "geometry.audit",
+      "machines": "any",
+      "determinism": "exact",
+      "issues": [],
+      "timing": {
+        "check_ms": 1030841.435459
+      },
+      "estimates": [
+        {
+          "state": "sweeps",
+          "control": "cover",
+          "samples": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55,
+            60,
+            65,
+            70,
+            75,
+            80,
+            85,
+            90,
+            95,
+            100,
+            105,
+            110,
+            115,
+            120,
+            125,
+            130,
+            135,
+            140,
+            145,
+            150,
+            155,
+            160,
+            165,
+            170,
+            175,
+            180
+          ],
+          "stretches": [
+            [
+              0,
+              5
+            ],
+            [
+              5,
+              10
+            ],
+            [
+              10,
+              15
+            ],
+            [
+              15,
+              20
+            ],
+            [
+              20,
+              25
+            ],
+            [
+              25,
+              30
+            ],
+            [
+              30,
+              35
+            ],
+            [
+              35,
+              40
+            ],
+            [
+              40,
+              45
+            ],
+            [
+              45,
+              50
+            ],
+            [
+              50,
+              55
+            ],
+            [
+              55,
+              60
+            ],
+            [
+              60,
+              65
+            ],
+            [
+              65,
+              70
+            ],
+            [
+              70,
+              75
+            ],
+            [
+              75,
+              80
+            ],
+            [
+              80,
+              85
+            ],
+            [
+              85,
+              90
+            ],
+            [
+              90,
+              95
+            ],
+            [
+              95,
+              100
+            ],
+            [
+              100,
+              105
+            ],
+            [
+              105,
+              110
+            ],
+            [
+              110,
+              115
+            ],
+            [
+              115,
+              120
+            ],
+            [
+              120,
+              125
+            ],
+            [
+              125,
+              130
+            ],
+            [
+              130,
+              135
+            ],
+            [
+              135,
+              140
+            ],
+            [
+              140,
+              145
+            ],
+            [
+              145,
+              150
+            ],
+            [
+              150,
+              155
+            ],
+            [
+              155,
+              160
+            ],
+            [
+              160,
+              165
+            ],
+            [
+              165,
+              170
+            ],
+            [
+              170,
+              175
+            ],
+            [
+              175,
+              180
+            ]
+          ],
+          "ids": [],
+          "doc": "01JB0687D00000000000000001"
+        }
+      ]
+    },
+    "additionalEstimates": [
+      "loop"
+    ],
+    "returned": "INVALID"
+  }
+}
