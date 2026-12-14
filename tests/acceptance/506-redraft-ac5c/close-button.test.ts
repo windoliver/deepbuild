@@ -1,8 +1,3 @@
-// Asserts #506.f7b7c9cf's last clause through `deep-show run`: in a 3D room, a card frame with a title, an image and a
-// close button, anchored to the lamp's top, draws over the room; one Tab puts the scope's focus on the close button,
-// the card's only control; Enter then closes the card, so the panel's view equals the same room drawn without the card
-// within one code value. Fails a program whose Tab skips the close button, whose Enter on it leaves the card or any of
-// its parts drawn, or that never draws the card.
 import { expect, it } from 'vitest';
 import {
   SESSION, TIMEOUT, brief, encodeRgbPng, expectPresented, obj, pixelsDifferingBeyond, putEvidence, runShow, scenarioOf,
