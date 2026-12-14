@@ -25,9 +25,10 @@ const names = matcher(JSON.parse(readFileSync(new URL('./fixture-names.json', im
 const marks = JSON.parse(readFileSync(new URL('./manual-marks.json', import.meta.url), 'utf8'));
 const marked = (list) => {
   const entries = new Set(list);
-  return (form) => entries.has(createHash('sha256').update(marks.salt + form.toLowerCase()).digest('hex').slice(0, 16));
+  return (form) => entries.has(createHash('sha256').update(marks.salt + form.toLowerCase()).digest('hex').slice(0, 12));
 };
-const [manualLink, manualSentence] = [marked(marks.links), marked(marks.text)];
+const manualLink = marked(marks.links);
+const manualSentence = marked(marks.text.flatMap((run) => run.match(/.{12}/g)));
 const STATUSES = ['done', 'partial', 'missing', 'out_of_scope'];
 const ROW_STATUS = new RegExp(`"status"\\s*:\\s*"(?:${STATUSES.join('|')})"`);
 const LINK = /https?:\/\/([\w.-]+)(?::\d+)?([^\s'"<>()[\]`]*)/gi;
