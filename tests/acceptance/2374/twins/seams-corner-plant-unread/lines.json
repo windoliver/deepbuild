@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/seams.mjs": [
+    {
+      "find": [
+        "  const read = SEAMS_PLANT === 'seams_corner_pixels_only' ? [0, across - 1] : Array.from({ length: across }, (_, k) => k);"
+      ],
+      "wrong": [
+        "  const read = Array.from({ length: across }, (_, k) => k);"
+      ]
+    }
+  ]
+}
