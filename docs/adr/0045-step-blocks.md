@@ -8,7 +8,7 @@ Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewri
 
 ## The build reads the stored verdict
 
-`crates/deep-logic/build.rs`. The build reads the `verdict` member `benchmarks/step-blocks.json` stores and fails when the record stores none or two. It doesn't run `benchmarks/step-blocks.mjs`'s `verdict`: a cargo build has no Node, and #3975's suite holds the stored verdict to the rule. `step_blocks::answer_as` lets `--verdict` start a process as a build made under the other verdict; it is a test's knob and no document or setting reaches it.
+`crates/deep-logic/build.rs`. The build reads the `verdict` member `benchmarks/step-blocks.json` stores and fails when the record stores none or two. It doesn't run `benchmarks/step-blocks.mjs`'s `verdict`: a cargo build has no Node, and #3975's suite holds the stored verdict to the rule. `step_blocks::answer_as` lets `--verdict` start a process as a build made under the other verdict; it is a test's knob and no document or setting reaches it. Since #5711 the record stores `worker_buffers`: read at rest on a Mac17,10, a step of the 8,000-agent fixture took 0.265 ms at p50 and 0.272 ms at p95 on 4 threads against 0.628 and 0.660 ms in one instance, with 0.056 ms of sync at p95. So the app steps an item with `parallel` on 1, 2, 4 and 4 logic threads for figure, work product, showpiece and export.
 
 ## S is kept by the pages a step marks
 
