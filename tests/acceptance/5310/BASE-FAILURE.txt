@@ -7,11 +7,11 @@ Test: node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/5
 #5310.75176100 fails for the expected reason: strace records 8 execve attempts of /usr/bin/secret-tool (lookup, then store
 --label=DeepBuild device key, service deepbuild.device, account <hub root>), each = -1 ENOENT:
   AssertionError [ERR_ASSERTION]: no execve of secret-tool, found or not
-  + '<pid> execve("/usr/bin/secret-tool", ["/usr/bin/secret-tool", "lookup", "service", "deepbuild.device", "account", "/tmp/deep-5310-…/home/.deep"...], …) = -1 ENOENT (No such file or directory)'
+  + '<pid> execve("/usr/bin/secret-tool", ["/usr/bin/secret-tool", "lookup", "service", "deepbuild.device", "account", "~/.deep"...], …) = -1 ENOENT (No such file or directory)'
   + '<pid> execve("/usr/bin/secret-tool", ["/usr/bin/secret-tool", "store", "--label=DeepBuild device key", "service", "deepbuild.device", "account", …]) = -1 ENOENT'
   … (8 lines)
 Its Rust test fails too:
-  deep-app: /tmp/deep-5310-…/home/.deepbuild/app/device.json still holds the device key: No such file or directory (os error 2)
+  deep-app: ~/.deepbuild/app/device.json still holds the device key: No such file or directory (os error 2)
   panicked at tests/acceptance/5310/main.rs:114:5: device.json is deleted once the Secret Service keeps the key
 
 #5310.8db78579 fails for the expected reason: with no secret-tool the store neither reads nor keeps the key, while the
