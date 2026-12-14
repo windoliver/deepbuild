@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import {
   answered, code10, code10Problems, EFFECTS, effectScene, type F32, look, obj, type Operator, OPERATORS, operatorsReply, readF32,
-  REPO, requireGpu, run, run1, type Scene, shippedEffects, str, TOLERANCE10, useBin, useOut, writeJson,
+  REPO, requireGpu, run, run1, type Scene, shippedEffects, str, tiedReferences, TOLERANCE10, useBin, useOut, writeJson,
 } from '../380/helpers.ts';
 
 const bins = useBin();
@@ -40,7 +40,7 @@ function problemsOf(bin: string, out: string, cases: Compared[]): string[][] {
     const [input, gpu, cpu] = (['input', 'gpu', 'cpu'] as const).map((name) => readF32(out, str(reply[name], `${operator}: ${name}`), size, `${operator}: ${name}`));
     const drawn = drawnPixels(input!, cpu!, encoding);
     const forgiven = Math.floor((1 - TOLERANCE10.share) * size[0] * size[1]);
-    const { problems, off, worst } = code10Problems(gpu!, cpu!, encoding, operator);
+    const { problems, off, worst } = code10Problems(gpu!, cpu!, encoding, operator, tiedReferences(bin, out, calls[i]!, encoding));
     console.log(`${operator}: ${drawn} of ${size[0] * size[1]} pixels drawn, ${off} off, worst ${worst} codes`);
     return drawn > forgiven ? problems : [`BLOCKED: operator ${operator} draws ${drawn} pixels, no more than the ${forgiven} the share forgives, so the pictures prove no match`, ...problems];
   });

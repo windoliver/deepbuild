@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import {
   arr, code10, code10Problems, effectScene, EFFECTS, look, obj, operatorsReply, OPERATORS, readF32, REPO, requireGpu, run, run1, shippedEffects,
-  str, TOLERANCE10, answered, useBin, useOut, writeJson,
+  str, TOLERANCE10, answered, tiedReferences, useBin, useOut, writeJson,
   type Effect, type F32, type JsonObject, type JsonValue, type Operator,
 } from '../380/helpers.ts';
 
@@ -59,7 +59,7 @@ it('#380.639458be every shipped pass operator matches its CPU reference within o
     const pixels = size[0] * size[1];
     const needed = Math.ceil((1 - TOLERANCE10.share) * pixels) + 1;
     const drawn = drawnPixels(input, cpu, encoding);
-    const { problems, off, worst } = code10Problems(gpu, cpu, encoding, op.name);
+    const { problems, off, worst } = code10Problems(gpu, cpu, encoding, op.name, tiedReferences(bins.bin(), out(), call, encoding));
     console.log(`${op.name}: draws ${drawn} of ${pixels} pixels; ${off} more than one code off, worst ${worst}`);
     const blank = drawn < needed ? [`BLOCKED: operator ${op.name} draws ${drawn} of ${pixels} pixels, fewer than ${needed}, the first count the share would notice missing, so its match shows nothing`] : [];
     return [...blank, ...problems];

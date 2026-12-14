@@ -33,6 +33,7 @@ The glow's and the grid's formulas, the planted pass two codes off and the two-G
   names none is BLOCKED.
 - **A comparison proves a match** only where the operator drew: its reference must be lit, and differ from its input by more
   than one code, on more pixels than the 0.1% the share forgives. Otherwise it's BLOCKED, and the test fails naming it.
+- **A tied shadow sample** may pass the ceiling, by the owner's word of 2026-12-14 (`SHADOW_TIE`, in `380/helpers.ts`).
 
 ## Twins
 

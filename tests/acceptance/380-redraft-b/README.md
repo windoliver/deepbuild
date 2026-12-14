@@ -36,4 +36,5 @@ Types: `npx tsc -p tests/acceptance/380-redraft-b`.
 7. **A match needs a picture.** A pixel is drawn when its 10-bit color in the CPU reference is neither the input's at that pixel nor the
    picture's commonest. An operator that draws no more pixels than the 0.1% allowance could vanish unnoticed, so its comparison is BLOCKED and the
    test fails, naming it.
-8. **The tolerance** is `TOLERANCE10`: one code on 99.9% of pixels, with the first draft's ceiling of 4 codes and its 16 × 16 window.
+8. **The tolerance** is `TOLERANCE10`: one code on 99.9% of pixels, with the first draft's ceiling of 4 codes and its 16 × 16 window, and the
+   owner's exception of 2026-12-14 for a tied shadow sample (`SHADOW_TIE`, in `380/helpers.ts`).
