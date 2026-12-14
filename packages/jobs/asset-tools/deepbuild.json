@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:9c765896af18213cc39b4567261b3e25623ef4588b70c42d1db896dfa0a48c13",
+  "digest": "d1:3e7c18f991a4f8add055b83f4346225f9d43cf1f47350d8e92857c7cdc282b79",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -125,6 +125,7 @@
   },
   "requires": {
     "preview": [
+      "deep.evidence.put",
       "deep.registerCheck",
       "deep.registerJob",
       "deep.registerJobTool"
