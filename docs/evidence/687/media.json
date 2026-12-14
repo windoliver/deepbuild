@@ -48,6 +48,12 @@
     "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
   },
   {
+    "name": "Codex-Motion-Samples.mp4",
+    "bytes": 11505150,
+    "sha256": "56ba67ad46b8c7ca99d18fab815b67c50474e561c94ba6e75081875aa8724851",
+    "commit": "8c13fde137d4b688026576f330d88a140ec0d271"
+  },
+  {
     "name": "codex-session.json",
     "bytes": 9756,
     "sha256": "5844a5a778b6ef7ab85be88863706e59d5998e32cbbbbbca0183e2bd484b55e4",
