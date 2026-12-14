@@ -1016,7 +1016,6 @@ mod tests {
             "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
         let mut operated = plain.clone();
         with_operators(&mut operated);
-        let _panel = crate::show::CanvasPanel::new(dir.clone());
         let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
         let mut first = super::SceneView::on(dir.clone(), Some(gpu.clone()));
         let opened_on = drawn_after(&mut first, &dir, &"c".repeat(64), &operated);
