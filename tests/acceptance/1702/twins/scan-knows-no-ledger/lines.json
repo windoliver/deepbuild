@@ -1,0 +1,84 @@
+{
+  "scripts/fixture-scan.mjs": [
+    {
+      "find": [
+        "import { createHash } from 'node:crypto';"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "const marks = JSON.parse(readFileSync(new URL('./manual-marks.json', import.meta.url), 'utf8'));",
+        "const marked = (list) => {",
+        "  const entries = new Set(list);",
+        "  return (form) => entries.has(createHash('sha256').update(marks.salt + form.toLowerCase()).digest('hex').slice(0, 12));",
+        "};",
+        "const manualLink = marked(marks.links);",
+        "const manualSentence = marked(marks.text.flatMap((run) => run.match(/.{12}/g)));",
+        "const STATUSES = ['done', 'partial', 'missing', 'out_of_scope'];",
+        "const ROW_STATUS = new RegExp(`\"status\"\\\\s*:\\\\s*\"(?:${STATUSES.join('|')})\"`);",
+        "const LINK = /https?:\\/\\/([\\w.-]+)(?::\\d+)?([^\\s'\"<>()[\\]`]*)/gi;",
+        "const WORD = /[\\p{L}\\p{N}]+(?:['’._-][\\p{L}\\p{N}]+)*/gu;",
+        "const SENTENCE_END = /[.!?]+(?=\\s|$)|\\n[ \\t]*\\n/g;",
+        "const SENTENCE_WORDS = 8;"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "const isRow = (value) => typeof value?.path === 'string' && STATUSES.includes(value.status) && 'evidence' in value && 'issues' in value;",
+        "const holdsRow = (value) => value !== null && typeof value === 'object' && (isRow(value) || Object.values(value).some(holdsRow));",
+        "function holdsLedger(text) {",
+        "  try { return holdsRow(JSON.parse(text)); } catch { return false; }",
+        "}",
+        "function scanManuals(file, text) {",
+        "  const lineOf = (offset) => text.slice(0, offset).split('\\n').length;",
+        "  const status = text.search(ROW_STATUS);",
+        "  if (status !== -1 && holdsLedger(text)) say('FAIL', `${file}:${lineOf(status)}: a ledger file, rows of an outside tool's coverage ledger, which stay in the private repo`);",
+        "  for (const link of text.matchAll(LINK)) {",
+        "    const host = link[1].toLowerCase();",
+        "    const folders = link[2].replace(/[?#].*/, '').split('/').filter(Boolean).map((folder) => `${host}/${folder}`);",
+        "    if ([host, ...folders].some(manualLink)) say('FAIL', `${file}:${lineOf(link.index)}: a manual link, into an outside tool's manual on the scan's list`);",
+        "  }",
+        "  let start = 0;",
+        "  for (const end of [...text.matchAll(SENTENCE_END), { index: text.length, 0: '' }]) {",
+        "    const words = text.slice(start, end.index).match(WORD) ?? [];",
+        "    if (words.length >= SENTENCE_WORDS && manualSentence(words.join(' '))) say('FAIL', `${file}:${lineOf(start + text.slice(start).search(/[\\p{L}\\p{N}]/u))}: manual text, a sentence of an outside tool's manual on the scan's list`);",
+        "    start = end.index + end[0].length;",
+        "  }",
+        "}"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  scanManuals(file, text);"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  const listed = (paths) => {",
+        "    const run = spawnSync('git', ['ls-files', '-z', '--', ...paths], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 28 });",
+        "    if (run.status !== 0) say('BLOCKED', `git can't list the checkout's files: ${run.error?.message ?? run.stderr.trim()}`);",
+        "    return (run.stdout ?? '').split('\\0').filter(Boolean);",
+        "  };",
+        "  const fixtures = new Set(listed(['scripts/parity-suite.json', 'crates/deep-show/kit-corpus', 'tests/goldens', 'docs/evidence/458', ':(glob)**/fixtures/parity/**']));",
+        "  for (const file of listed([])) {",
+        "    let text;",
+        "    try { text = textOf(join(root, file)); } catch (error) {",
+        "      say('BLOCKED', `${file} can't be read (${error.code ?? error.message})`);",
+        "      continue;",
+        "    }",
+        "    if (text !== null) (fixtures.has(file) ? scan : scanManuals)(file, text);"
+      ],
+      "wrong": [
+        "  const listed = spawnSync('git', ['ls-files', '-z', '--', 'scripts/parity-suite.json', 'crates/deep-show/kit-corpus', 'tests/goldens', 'docs/evidence/458', ':(glob)**/fixtures/parity/**'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 28 });",
+        "  if (listed.status !== 0) say('BLOCKED', `git can't list the checkout's fixture files: ${listed.error?.message ?? listed.stderr.trim()}`);",
+        "  for (const file of (listed.stdout ?? '').split('\\0').filter(Boolean)) {",
+        "    const text = textOf(join(root, file));",
+        "    if (text !== null) scan(file, text);"
+      ]
+    }
+  ]
+}
