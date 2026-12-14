@@ -72,6 +72,12 @@
     "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
   },
   {
+    "name": "lesson-boards.png",
+    "bytes": 1021511,
+    "sha256": "13b1d14be0fc6ec30fd8be833101cdd31f6eea7a4e4c2f8bf259c8d9bfece635",
+    "commit": "0720ecd21577648c9631767ad0ced9c5223f76ed"
+  },
+  {
     "name": "lesson-desk-merged.png",
     "bytes": 720249,
     "sha256": "37b3157a24a1296a9b559f38861f0d0714fe1c62fe9b9a603958f391cad650eb",
