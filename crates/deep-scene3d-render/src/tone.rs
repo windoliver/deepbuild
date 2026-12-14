@@ -10,6 +10,7 @@ pub fn tone(
     device: &Device,
     map: ToneMap,
     grade: &deep_canvas_marks::finish::Grade,
+    transform: Option<&deep_canvas_marks::color_transform::Transform>,
     input: &[f32],
     size: [u32; 2],
 ) -> Option<Vec<u8>> {
@@ -27,6 +28,7 @@ pub fn tone(
                 wgpu::ShaderStages::FRAGMENT,
                 wgpu::BufferBindingType::Uniform,
             ),
+            lut::entry(),
         ],
     });
     let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -73,6 +75,8 @@ pub fn tone(
     let [wb0, wb1, wb2] = grade
         .white_balance()
         .map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, 0.0]);
+    let pinned = lut::fields(transform);
+    let table = lut::Lut::new(d, transform);
     let uniform = ToneUniform {
         exposure: 1.0,
         map: code,
@@ -84,13 +88,16 @@ pub fn tone(
         graded: u32::from(!grade.is_identity()),
         top: 1.0,
         late: 0,
-        _pad: [0; 2],
+        lut_size: pinned.size,
+        lut_kind: pinned.kind,
         wb0,
         wb1,
         wb2,
         slope: rgb4(grade.slope),
         offset: rgb4(grade.offset),
         power: rgb4(grade.power),
+        lut_lo: pinned.lo,
+        lut_hi: pinned.hi,
     };
     let buffer = d.create_buffer(&wgpu::BufferDescriptor {
         label: Some("scene3d tone"),
@@ -102,13 +109,14 @@ pub fn tone(
         .queue
         .write_buffer(&buffer, 0, bytemuck::bytes_of(&uniform));
     let view = source.counted_view(&Default::default());
-    let bind = bind_group(
+    let bind = lut::group(
         d,
         "scene3d tone",
         &layout,
-        [
-            wgpu::BindingResource::TextureView(&view),
-            buffer.as_entire_binding(),
+        &[
+            (0, wgpu::BindingResource::TextureView(&view)),
+            (1, buffer.as_entire_binding()),
+            (5, table.buffer.as_entire_binding()),
         ],
     );
     let mut encoder = d.create_command_encoder(&Default::default());

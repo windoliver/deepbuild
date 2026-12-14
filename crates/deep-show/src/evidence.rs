@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
 
-fn file_of(root: &Path, sha: &str) -> PathBuf {
+pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
 }
 

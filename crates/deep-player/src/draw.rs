@@ -45,6 +45,8 @@ pub struct Draw {
     store: Arc<deep_images::Store>,
     #[cfg(feature = "full")]
     labels: Labels,
+    #[cfg(feature = "full")]
+    pub look: Look3,
 }
 
 impl Draw {
@@ -61,6 +63,8 @@ impl Draw {
             store,
             #[cfg(feature = "full")]
             labels: Labels::new(),
+            #[cfg(feature = "full")]
+            look: Look3::from_roles(Default::default()),
         }
     }
 
@@ -114,10 +118,10 @@ impl Draw {
             clock_ms: None,
             logic: None,
         };
-        deep_play::scene::evaluate(
+        deep_play::scene::evaluate_in(
             doc,
             p.t(),
-            &p.look.light,
+            self.look.clone(),
             px,
             &mut self.labels,
             &read,
