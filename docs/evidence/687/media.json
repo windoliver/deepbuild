@@ -72,6 +72,12 @@
     "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
   },
   {
+    "name": "lesson-boards-draft.json",
+    "bytes": 92362,
+    "sha256": "f56f057cb38ecf4377d1596732d28a3e2f402b4b29803dd6b0df72c6955c87f8",
+    "commit": "f1ca647bccccad64753923c930c3b4968b49955d"
+  },
+  {
     "name": "lesson-boards.png",
     "bytes": 1021511,
     "sha256": "13b1d14be0fc6ec30fd8be833101cdd31f6eea7a4e4c2f8bf259c8d9bfece635",
