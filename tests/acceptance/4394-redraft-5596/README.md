@@ -61,8 +61,8 @@ Nothing here was run when it was drafted: the drafting machine takes no builds o
 
 ## The memory map
 
-`lazy-map.test.ts` drives #124's `deep-drive` replica, the app's own views headless in one process, through #1550's
-card fixtures and a Latin one of its own (`fixtures/card-latin.events.jsonl`), and reads that process's map with
+`lazy-map.test.ts` drives #124's `deep-drive` replica, the app's own views headless in one process, through a Latin
+card fixture of its own (`fixtures/card-latin.events.jsonl`), and reads that process's map with
 `vmmap -w` (`/proc/<pid>/maps` on Linux). Inter must show as mapped there, or the reader can't show a face unmapped and
 the test is BLOCKED; the two faces the criterion names must not show at all, which is stricter than 0 resident bytes.
 

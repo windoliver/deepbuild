@@ -1,0 +1,14 @@
+[
+  {
+    "name": "selection-after.png",
+    "bytes": 400963,
+    "sha256": "0957ea4d35de97d46e893c8dac076162748c9eaf39ac5f11936dba34e025d06a",
+    "commit": "c4575a00058e8b1df136d778c45a55c5254ffce8"
+  },
+  {
+    "name": "selection-at-base.png",
+    "bytes": 400963,
+    "sha256": "0957ea4d35de97d46e893c8dac076162748c9eaf39ac5f11936dba34e025d06a",
+    "commit": "c4575a00058e8b1df136d778c45a55c5254ffce8"
+  }
+]
