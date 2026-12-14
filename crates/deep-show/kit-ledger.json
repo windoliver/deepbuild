@@ -322,7 +322,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "1724889a62e2550d60c7fbd0acdd908f3cc45ea8d8a930ccccb1ecb2becb9b95",
+    "digest": "dc6ebfecb9c469da23df92bd2f461bcd51e7f5cdd1c0fc5852033cdbee7cd7e4",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
