@@ -1,8 +1,3 @@
-// #169.b1f34a83: a walkthrough of four stages, an explode toggle and a three-color variant set exports a page of 24
-// states, one per stage, explode and color, each still decoding to the raw frame hash the app's own png_seq still of
-// that state recorded; Google Chrome, offline, clicks every target and presses every key in every state, reaches all
-// 24 and requests nothing outside the page's folder. Fails a page that merges or splits states, shows a still another
-// renderer drew or another state's, plays no edge for a target or key, or loads anything from the network.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
