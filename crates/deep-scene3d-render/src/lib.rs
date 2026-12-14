@@ -45,6 +45,7 @@ mod env_frame;
 pub mod exposure;
 pub mod fill;
 pub mod flare;
+mod forward_draw;
 mod glass;
 mod grids;
 pub mod hdr;
@@ -115,6 +116,7 @@ use crate::casters::shadow_pipeline;
 use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, DiagCounts};
 use crate::env::f16_to_f32;
+pub(crate) use crate::forward_draw::draw_pipeline;
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
@@ -1546,46 +1548,6 @@ const CLEAR_NAMES: [&str; 6] = [
 
 /// Blend's and add's pipelines over the glass, by kind.
 const LATE_NAMES: [&str; 2] = ["scene3d.blend_over_glass", "scene3d.add_over_glass"];
-
-#[allow(clippy::too_many_arguments)]
-fn draw_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    samples: u32,
-    module: &wgpu::ShaderModule,
-    layout: &wgpu::PipelineLayout,
-    forward_z: bool,
-    cull: Option<wgpu::Face>,
-    vs: &str,
-    fs: &str,
-    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-) -> wgpu::RenderPipeline {
-    let depth = wgpu::DepthStencilState {
-        format: DEPTH,
-        depth_write_enabled: Some(true),
-        depth_compare: Some(if forward_z {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::GreaterEqual
-        }),
-        stencil: Default::default(),
-        bias: Default::default(),
-    };
-    let targets = [
-        target(LINEAR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
-        target(IDS_MS, None),
-    ];
-    culled(
-        d,
-        samples,
-        vs,
-        Some(layout),
-        module,
-        (vs, buffers),
-        Some((fs, &targets)),
-        Some(depth),
-        cull,
-    )
-}
 
 /// An opaque solid's pipeline for its feature set (#432): with `lobes` off its extra lobes'
 /// code folds away; a part with lobes draws through the one with it on.
@@ -5013,7 +4975,13 @@ impl Renderer {
             .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
         let scores = light::scores(&scene.lights, &scene.camera);
         self.counts.scoring_ms = scoring.elapsed().as_secs_f64() * 1e3;
-        let shadowed = light::shadowed(&scene.lights, &policy, &self.shadowing(scene), &scores);
+        let key = if self.planted.local.binds_first_sun {
+            light::key_sun(&scene.lights).map(|i| scene.lights[i].id.as_str())
+        } else {
+            scene.sun.as_ref().map(|s| s.id.as_str())
+        };
+        let shadowed =
+            light::shadowed(&scene.lights, &policy, &self.shadowing(scene), &scores, key);
         // The frame's one pass over its casters (#2657), for the key sun's cascades and, with
         // their culled elements, the shadowed local lights' maps.
         let locals = (shadowed.kept.iter()).any(|&(i, _)| scene.lights[i].kind != LightKind::Sun);
@@ -5034,6 +5002,17 @@ impl Renderer {
             self.shadow.drawn = None;
         }
         let mut dropped = shadowed.dropped;
+        if let (true, Some(key)) = (self.planted.local.swaps_shadow_ids, key) {
+            for id in &mut dropped {
+                if scene
+                    .lights
+                    .iter()
+                    .any(|l| *l.id == **id && l.kind == LightKind::Sun)
+                {
+                    *id = key.to_string();
+                }
+            }
+        }
         dropped.sort();
         if self.ies.upload(device, &scene.distributions) {
             self.rebind_lights(device);

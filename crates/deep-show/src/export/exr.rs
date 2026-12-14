@@ -328,6 +328,7 @@ impl Hub<'_> {
         let mut files = Map::new();
         let mut kept = Vec::new();
         let mut drawn = [0u32; 2];
+        self.media.handed = Some(Vec::new());
         for k in frames.clone() {
             let layers = self
                 .layers3d(doc, k * frame, size)
@@ -338,6 +339,8 @@ impl Hub<'_> {
             };
             let bytes = openexr(layers.size, channels(&layers, wrong));
             std::fs::write(&path, &bytes).map_err(unwritable)?;
+            let row = json!({"frame": k, "blake3": hex(blake3::hash(&bytes).as_bytes())});
+            self.media.handed.get_or_insert_with(Vec::new).push(row);
             held(&path, &layers).map_err(|(layer, what)| failed(k, layer, what))?;
             files.insert(name, json!(hex(Sha256::digest(&bytes))));
             if job.readback {
