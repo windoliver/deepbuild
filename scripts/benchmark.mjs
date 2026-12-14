@@ -477,8 +477,7 @@ export function judgeLimit({ limit: fixed, runs, fingerprint: machine, loads, id
   const limit = main === undefined ? fixed : Math.max(...main);
   if (!fiveReadings(runs))
     return { status: 'BLOCKED', limit, runs, reason: `a limit is judged on five readings taken after warm-up, got ${JSON.stringify(runs)}` };
-  const spread = main ?? runs;
-  const margin = Math.max(0.05, (Math.max(...spread) - Math.min(...spread)) / limit);
+  const margin = main === undefined ? Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit) : (limit - Math.min(...main)) / limit;
   const off = offReference(machine);
   if (!Array.isArray(idle) || idle.length !== runs.length || idle.some((cores) => !Number.isFinite(cores) || cores < 0))
     off.push(`the cores weren't read: each run's idle cores over it are ${JSON.stringify(idle ?? null)}, not ${runs.length} readings`);

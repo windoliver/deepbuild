@@ -258,7 +258,11 @@ test("#2332: no more than main passes a change within main's own run-to-run spre
   const equal = judged(change);
   assert.equal(equal.status, 'PASS', equal.reason);
   assert.equal(equal.limit, Math.max(...main));
-  assert.equal(equal.margin, 0.05);
+  assert.equal(equal.margin, (Math.max(...main) - Math.min(...main)) / Math.max(...main));
+  assert.ok(equal.margin < 0.002, String(equal.margin));
+  const line = Math.max(...main) * (1 + equal.margin);
+  assert.equal(judged(main.map(() => Math.ceil(line) + 1)).status, 'FAIL');
+  assert.equal(judged(main.map(() => Math.floor(line))).status, 'PASS');
   assert.equal(judged(mib([256, 256, 256, 256, 256])).status, 'FAIL');
   assert.equal(judged(change.map((v) => Math.round(v * 1.06))).status, 'FAIL');
   assert.equal(judged(change.map((v, k) => (k === 0 ? Math.round(v * 1.06) : v))).status, 'INCONCLUSIVE');
