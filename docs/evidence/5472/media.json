@@ -24,6 +24,18 @@
     "commit": "ae4934549430f9f3118596f1a2938ed301baec96"
   },
   {
+    "name": "view-vs-eval-orbit.gif",
+    "bytes": 2460711,
+    "sha256": "ffee41af85fdb7a779b7cc4249bb7af311e5efc535cf9a998a9a5b695b96b45b",
+    "commit": "beb2fba01f4e0c2f669391af6af60fbfe485b515"
+  },
+  {
+    "name": "view-vs-eval-orbit.mp4",
+    "bytes": 1049261,
+    "sha256": "f2682777c8788527c8155cff39b8518692f86246267d6f79180cb44ecabae829",
+    "commit": "beb2fba01f4e0c2f669391af6af60fbfe485b515"
+  },
+  {
     "name": "view-vs-eval-sheet.png",
     "bytes": 206440,
     "sha256": "3c7a9b71bd592d66da7c7e6ed3c91fc027c29e0ee0bb87fc311d6bc64d4d6eee",
