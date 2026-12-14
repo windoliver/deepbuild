@@ -2217,11 +2217,7 @@
         ],
         "roughness": 0.5,
         "metallic": 0,
-        "op": "hatch",
-        "ink": {
-          "role": "ink",
-          "weight": 1.2
-        }
+        "op": "hatch"
       }
     },
     "rubber": {
@@ -2259,11 +2255,7 @@
         ],
         "roughness": 0.9,
         "metallic": 0,
-        "op": "hatch",
-        "ink": {
-          "role": "ink",
-          "weight": 1.2
-        }
+        "op": "hatch"
       }
     },
     "hatch": {
@@ -2728,15 +2720,8 @@
       "id": "magnets",
       "name": "magnets",
       "order": "c4",
-      "kind": "mark.box@1",
-      "params": {
-        "size": [
-          0.1,
-          0.04,
-          0.04
-        ],
-        "size_space": "world"
-      },
+      "kind": "group@1",
+      "params": {},
       "at": {
         "pos": [
           0.75,
@@ -2744,7 +2729,6 @@
           0.05
         ]
       },
-      "material": "red-paint",
       "parent": "scene"
     },
     "balloon": {
@@ -5202,6 +5186,52 @@
         "size": 19,
         "show": false
       }
+    },
+    "magnet-left": {
+      "id": "magnet-left",
+      "name": "left magnet",
+      "order": "cmleft",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.045,
+          0.04,
+          0.04
+        ],
+        "size_space": "world"
+      },
+      "at": {
+        "pos": [
+          -0.029,
+          0,
+          0
+        ]
+      },
+      "material": "red-paint",
+      "parent": "magnets"
+    },
+    "magnet-right": {
+      "id": "magnet-right",
+      "name": "right magnet",
+      "order": "cmright",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.045,
+          0.04,
+          0.04
+        ],
+        "size_space": "world"
+      },
+      "at": {
+        "pos": [
+          0.029,
+          0,
+          0
+        ]
+      },
+      "material": "rubber",
+      "parent": "magnets"
     }
   }
 }
