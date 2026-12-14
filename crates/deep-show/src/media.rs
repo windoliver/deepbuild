@@ -434,6 +434,14 @@ impl Hub<'_> {
                 if reply.pointer("/asset/probe/streams/0/convert") == Some(&json!("png")) {
                     reply = self.convert(path).unwrap_or_else(|e| json!({"error": e}));
                 }
+                if let Some(u) = reply
+                    .pointer("/asset/probe/streams/0/color/unapplied")
+                    .cloned()
+                {
+                    let asset = reply.pointer("/asset/sha256").cloned();
+                    reply["notices"] = json!([{"code": "image.profile_unapplied", "asset": asset,
+                        "profile": u["profile"], "why": u["why"]}]);
+                }
                 reply["worker"] = json!({"pid": pid});
                 hoist(reply)
             }
