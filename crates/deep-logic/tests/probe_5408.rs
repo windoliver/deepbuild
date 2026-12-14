@@ -17,7 +17,7 @@ struct Chain {
     x: u64,
 }
 
-const CHAINS: [Chain; 20] = [
+const CHAINS: [Chain; 29] = [
     Chain { name: "i32.popcnt", value: "i32", level: "i32.popcnt", instructions: 1.0, x: 0xfedc_ba98 },
     Chain { name: "i64.popcnt", value: "i64", level: "i64.popcnt", instructions: 1.0, x: 0xfedc_ba98_7654_3210 },
     Chain { name: "i32.ctz", value: "i32", level: "i32.ctz", instructions: 1.0, x: 0x80 },
@@ -38,6 +38,15 @@ const CHAINS: [Chain; 20] = [
     Chain { name: "i64.ctz + i64.clz", value: "i64", level: "i64.ctz i64.clz", instructions: 2.0, x: 0x80 },
     Chain { name: "i32.eqz + i32.extend8_s", value: "i32", level: "i32.eqz i32.extend8_s", instructions: 2.0, x: 7 },
     Chain { name: "i64.popcnt + i64.ctz", value: "i64", level: "i64.popcnt i64.ctz", instructions: 2.0, x: 0xfedc_ba98_7654_3210 },
+    Chain { name: "i32.eqz + i32.clz", value: "i32", level: "i32.eqz i32.clz", instructions: 2.0, x: 7 },
+    Chain { name: "i32.extend8_s + i32.clz", value: "i32", level: "i32.extend8_s i32.clz", instructions: 2.0, x: 0x80 },
+    Chain { name: "i32.extend16_s + i32.clz", value: "i32", level: "i32.extend16_s i32.clz", instructions: 2.0, x: 0x80 },
+    Chain { name: "i64.extend8_s + i64.clz", value: "i64", level: "i64.extend8_s i64.clz", instructions: 2.0, x: 0x80 },
+    Chain { name: "i64.extend16_s + i64.clz", value: "i64", level: "i64.extend16_s i64.clz", instructions: 2.0, x: 0x80 },
+    Chain { name: "i64.extend32_s + i64.clz", value: "i64", level: "i64.extend32_s i64.clz", instructions: 2.0, x: 0x80 },
+    Chain { name: "i64.eqz + i64.extend_i32_u + i64.clz", value: "i64", level: "i64.eqz i64.extend_i32_u i64.clz", instructions: 3.0, x: 7 },
+    Chain { name: "i32.wrap_i64 + i64.extend_i32_s + i64.clz", value: "i64", level: "i32.wrap_i64 i64.extend_i32_s i64.clz", instructions: 3.0, x: 0x80 },
+    Chain { name: "i32.wrap_i64 + i64.extend_i32_u + i64.clz", value: "i64", level: "i32.wrap_i64 i64.extend_i32_u i64.clz", instructions: 3.0, x: 0x80 },
 ];
 
 fn value_of(chain: &Chain) -> Val {
