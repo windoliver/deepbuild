@@ -1,0 +1,5 @@
+{
+  "base": "5e1a085e7e9cc727fb4d20115304826e98bb4072",
+  "job": { "op": "proxy", "gop": 10, "scale": 0.5 },
+  "reads": "process.platform: each clip in crates/deep-codecs/src, by its repo path, to the SHA-256 of the raw proxy file the merge base's decode worker writes, or null where it writes none"
+}
