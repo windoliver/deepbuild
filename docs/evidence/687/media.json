@@ -102,6 +102,12 @@
     "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
   },
   {
+    "name": "Energy-Book-Merged.zip",
+    "bytes": 13149246,
+    "sha256": "4603b3b0801d1d7204dcb2ac39569be7610b2f2086b58437198a74b462cef6b9",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
     "name": "energy-spread-review.json",
     "bytes": 100499,
     "sha256": "960e466511daa3f44000e36962a69c5e3a7acbd05612c4c77d9b4eba27ce808e",
@@ -198,10 +204,22 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "lesson-heat.png",
+    "bytes": 313265,
+    "sha256": "4b0a6c0fc7bd3f950f783cacd1fb9321fbbc34080a56abaf4f03414e6736966b",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
     "name": "lesson-jar-clicks.png",
     "bytes": 320742,
     "sha256": "6cf9e840015d02833f842c8b2fb1031f8cf31270955da4dde9e2e20c10351375",
     "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-levels.png",
+    "bytes": 298958,
+    "sha256": "167d356cdacc77fc99cb75ac1582260278d0783565ed3e1bae52d521a4375a2d",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
   },
   {
     "name": "lesson-mouse-before-after.png",
@@ -270,6 +288,18 @@
     "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
   },
   {
+    "name": "lesson-tap-before.png",
+    "bytes": 335162,
+    "sha256": "6048b974ad3e7b1cd73aa7e95eed9a6aa26941f96459fe83d10bbb1a81f240d3",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-title-turn.png",
+    "bytes": 236845,
+    "sha256": "385656f8af7146d2899574fad48a99489c19d4b21cb56287e27daee312ed2981",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
     "name": "lesson-touch-flap.png",
     "bytes": 37254,
     "sha256": "2667bef054963c8b0c9afa54a687095926adca647773257671eca5c5d5e56445",
@@ -282,6 +312,18 @@
     "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
   },
   {
+    "name": "lesson-upright-before.png",
+    "bytes": 193405,
+    "sha256": "e3c296fd317be6713031fe9cbb8bf6850c05be8c7332afb3a0bb91d85b335a39",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-upright-cover.png",
+    "bytes": 142663,
+    "sha256": "fbc61c7a6ab89297f9581986b60a3c60be5a2e82d264fbcf0361458e68006d09",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
     "name": "lesson-web-before-after.png",
     "bytes": 638568,
     "sha256": "cd89ba21d601c5870a98cf2cc41998126730f2af0240998c0d9b9adaf6d98406",
@@ -292,6 +334,12 @@
     "bytes": 938,
     "sha256": "bf9e18506141b82aa5e0d3a0104e3131bb9d7c6dea4b7104c32057856521c3f5",
     "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
+  },
+  {
+    "name": "merge-readings.json",
+    "bytes": 8695,
+    "sha256": "9763969806a585e3e13f508d625598f13f555203ea9ce7deec12c1e9361714fc",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
   },
   {
     "name": "physics-before.png",
