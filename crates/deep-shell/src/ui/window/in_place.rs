@@ -95,6 +95,7 @@ impl Window {
             super::super::test::frame_counts::note_reused(view);
         }
         self.drawing = true;
+        cx.drawing = Some(self.id);
         self.reusable.clear();
         let reusable: Vec<EntityId> = (self.rendered.views.keys())
             .filter(|v| !self.dirty_views.contains(v))

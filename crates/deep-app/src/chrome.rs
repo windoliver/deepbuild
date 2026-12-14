@@ -284,7 +284,7 @@ pub fn set_scale(percent: u16, cx: &mut App) -> bool {
         theme(dark, cx);
         crate::hosted::refresh(cx);
     }
-    cx.defer(App::refresh_windows);
+    cx.refresh_windows();
     true
 }
 
