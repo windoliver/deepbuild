@@ -194,14 +194,19 @@ pub fn transform(p: &ColorProfile, rgba: &[u8]) -> Result<(Vec<u8>, u32), String
     for run in rgba.chunks(4 << 16) {
         src.clear();
         match gray {
-            true => src.extend(run.chunks_exact(4).flat_map(|px| [px[0], px[3]].map(unit))),
+            true => src.extend(
+                run.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|px| [px[0], px[3]].map(unit)),
+            ),
             false => src.extend(run.iter().copied().map(unit)),
         }
         dst.clear();
         dst.resize(run.len(), 0f32);
         t.transform(&src, &mut dst)
             .map_err(|e| format!("the conversion failed: {e}"))?;
-        for (px, from) in dst.chunks_exact(4).zip(run.chunks_exact(4)) {
+        for (px, from) in dst.as_chunks::<4>().0.iter().zip(run.as_chunks::<4>().0) {
             if px[..3].iter().any(|v| !(-half..=1.0 + half).contains(v)) {
                 clipped += 1;
             }
