@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "    index: Buffer.from(`${JSON.stringify(Object.fromEntries(names.map((n, k) => [n, k])))}\\n`),"
+      ],
+      "wrong": [
+        "    index: Buffer.from(`${JSON.stringify(Object.fromEntries(names.map((n, k) => [n, k + 1])))}\\n`),"
+      ]
+    }
+  ]
+}
