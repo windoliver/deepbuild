@@ -250,6 +250,7 @@ impl Sizes {
             space: self.space.iter().map(|s| *s * by).collect(),
             icon_row: self.icon_row * by,
             icon_page: self.icon_page * by,
+            icon_stroke: self.icon_stroke * by,
             mark: self.mark * by,
             sidebar: self.sidebar * by,
             list_min: self.list_min * by,
@@ -302,13 +303,40 @@ fn kept_scale_path() -> std::path::PathBuf {
     crate::hub::root().join("app").join("scale.json")
 }
 
-pub fn kept_scale() -> u16 {
+pub fn kept_scale() -> Option<u16> {
     std::fs::read_to_string(kept_scale_path())
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .and_then(|kept| u16::try_from(kept["scale"].as_u64()?).ok())
         .filter(|percent| steps().contains(percent))
-        .unwrap_or(ACTUAL)
+}
+
+#[cfg(target_os = "macos")]
+pub fn system_scale() -> u16 {
+    use objc2_foundation::{ns_string, NSString, NSUserDefaults};
+    let category = NSUserDefaults::initWithSuiteName(
+        <NSUserDefaults as objc2::AnyThread>::alloc(),
+        Some(ns_string!("com.apple.universalaccess")),
+    )
+    .and_then(|settings| settings.dictionaryForKey(ns_string!("FontSizeCategory")))
+    .and_then(|sizes| sizes.objectForKey(ns_string!("global")))
+    .and_then(|global| global.downcast::<NSString>().ok());
+    scale_for(&category.map(|c| c.to_string()).unwrap_or_default())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn system_scale() -> u16 {
+    ACTUAL
+}
+
+fn scale_for(category: &str) -> u16 {
+    match category.strip_prefix("UICTContentSizeCategory") {
+        Some("XL") => 115,
+        Some("XXL") => 130,
+        Some("XXXL") => 150,
+        Some(size) if size.starts_with("Accessibility") => 150,
+        _ => ACTUAL,
+    }
 }
 
 pub fn keep_scale(percent: u16, cx: &mut App) {
@@ -563,6 +591,32 @@ pub fn follow(window: &Window, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_icons_line_keeps_its_share_of_the_icon_at_every_step() {
+        let share = |sizes: &Sizes| sizes.icon_stroke / f32::from(sizes.icon_row);
+        for percent in steps() {
+            let grown = share(&look_sizes().scaled(*percent));
+            assert!((grown - share(look_sizes())).abs() < 1e-6, "{percent}%");
+        }
+    }
+
+    #[test]
+    fn each_system_text_size_over_the_default_starts_one_step_higher_and_no_other_moves_it() {
+        let name = |size: &str| format!("UICTContentSizeCategory{size}");
+        for (size, percent) in [("XL", 115), ("XXL", 130), ("XXXL", 150)] {
+            assert_eq!(scale_for(&name(size)), percent, "{size}");
+        }
+        for size in ["M", "L", "XL", "XXL", "XXXL"] {
+            assert_eq!(scale_for(&name(&format!("Accessibility{size}"))), 150);
+        }
+        for size in ["XS", "S", "M", "L"] {
+            assert_eq!(scale_for(&name(size)), ACTUAL, "{size}");
+        }
+        for unset in ["", "DEFAULT", "XL"] {
+            assert_eq!(scale_for(unset), ACTUAL, "{unset:?}");
+        }
+    }
 
     #[test]
     fn increase_contrast_draws_the_secondary_ink_and_the_lists_edge_in_the_primary_ink_and_a_3_pt_ring(

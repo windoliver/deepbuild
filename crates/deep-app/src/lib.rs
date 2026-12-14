@@ -417,7 +417,7 @@ pub fn init(cx: &mut App) {
         objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast(),
         cx,
     );
-    chrome::set_scale(chrome::kept_scale(), cx);
+    chrome::set_scale(chrome::kept_scale().unwrap_or(chrome::ACTUAL), cx);
     // Tab with nothing focused goes to the window's first tab stop (#3233). The toolkit binds Tab under its root's
     // key context, which a window with no focus never reaches, so no key could reach a panel's press from there.
     cx.intercept_keystrokes(|event, window, cx| {
