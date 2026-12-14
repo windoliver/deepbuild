@@ -54,7 +54,7 @@ pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use meshes::{serve_meshes, MeshProbe};
 pub use pipe::TerminalDecode;
-pub use proxy::proxy_frames;
+pub use proxy::proxy_head;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -845,12 +845,17 @@ struct Picture {
     planes: Vec<u8>,
 }
 
-/// The encode job: I420 frames (one file each) through the platform's H.264 encoder into an MP4.
+/// The encode job: I420 frames (one file each, or a raw proxy's) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
-    let paths =
-        (job.v.get("frames").and_then(Value::as_array)).ok_or("an encode names its frames")?;
-    let frames = (paths.iter())
-        .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()));
+    let read = |p: &Value| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string());
+    let frames: Box<dyn Iterator<Item = Result<Vec<u8>, String>>> = match job.v.get("frames") {
+        Some(Value::String(raw)) => {
+            let raw = std::fs::File::open(raw).map_err(|e| e.to_string())?;
+            Box::new(proxy::raw_frames(std::io::BufReader::new(raw))?)
+        }
+        Some(Value::Array(paths)) => Box::new(paths.iter().map(read)),
+        _ => return Err("an encode names its frames".into()),
+    };
     let pts: Vec<i64> = (job
         .v
         .get("pts")

@@ -1,15 +1,15 @@
 [
   {
     "name": "2663-proxy-memory.mp4",
-    "bytes": 4598268,
-    "sha256": "a47130f1d0cbed62a5090345b31e2761e9fb42f38c78bc61c82770ba4c04941b",
-    "commit": "be6efad6ab2424e8e62cb942142947a98804a8a9"
+    "bytes": 2855149,
+    "sha256": "81d0c5547622f332522f40c39ea33dfa8dbcdcd3ed928033aa0c97b9aefd4e99",
+    "commit": "38faacf1c274e76f07e564ac2861e0b6753b460f"
   },
   {
     "name": "2663-proxy-memory.png",
-    "bytes": 144614,
-    "sha256": "331cbca0ed0139ce16b42b37e3591e9d8e29c53e5c85ff1006b776f0f2fcf598",
-    "commit": "be6efad6ab2424e8e62cb942142947a98804a8a9"
+    "bytes": 144238,
+    "sha256": "733f62aee499f995a68d1a20f8ba43be96d29d41598e0af70385df5727583924",
+    "commit": "38faacf1c274e76f07e564ac2861e0b6753b460f"
   },
   {
     "name": "2663-size-change.png",

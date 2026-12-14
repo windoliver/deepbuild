@@ -461,15 +461,9 @@ impl Hub<'_> {
                 reply["worker"] = json!({"pid": pid});
                 // #499: the worker's scaled frames encoded by the encode tool into a short-GOP
                 // H.264 file (the worker never encodes), kept by its hash beside the asset.
-                if let Ok(raw) = std::fs::File::open(&tmp) {
-                    let frames = deep_codecs::proxy_frames(
-                        std::io::BufReader::new(raw),
-                        &tmp.with_extension("frames"),
-                    );
+                if tmp.exists() {
+                    let made = self.encode_proxy(&tmp);
                     let _ = std::fs::remove_file(&tmp);
-                    let made = frames
-                        .map_err(refused)
-                        .and_then(|(head, paths)| self.encode_proxy(&head, &paths, &tmp));
                     match made {
                         Ok(bytes) => {
                             let sha = evidence::put(&self.scenario.evidence, &bytes).ok();
@@ -499,21 +493,19 @@ impl Hub<'_> {
 
     /// #499: a proxy's raw frames (the worker's header line, then I420 frames) through the encode
     /// tool at the proxy's GOP; the MP4's bytes.
-    fn encode_proxy(
-        &mut self,
-        head: &Value,
-        paths: &[String],
-        tmp: &std::path::Path,
-    ) -> Result<Vec<u8>, Value> {
+    fn encode_proxy(&mut self, raw: &std::path::Path) -> Result<Vec<u8>, Value> {
+        let head = std::fs::File::open(raw)
+            .ok()
+            .and_then(|f| deep_codecs::proxy_head(&mut std::io::BufReader::new(f)))
+            .ok_or_else(|| refused("bad_proxy"))?;
         let pts: Vec<i64> = (head["pts"].as_array().into_iter().flatten())
             .filter_map(|p| p[0].as_i64())
             .collect();
         let timescale = head["pts"][0][1].as_i64().unwrap_or(1);
-        let out = tmp.with_extension("mp4");
-        let job = json!({"op": "encode", "frames": paths, "pts": pts, "timescale": timescale,
-            "size": head["size"], "gop": head["gop"], "out": out.to_string_lossy()});
+        let out = raw.with_extension("mp4");
+        let job = json!({"op": "encode", "frames": raw.to_string_lossy(), "pts": pts,
+            "timescale": timescale, "size": head["size"], "gop": head["gop"], "out": out.to_string_lossy()});
         let (coded, _) = self.media_job(ENCODE_TOOL, job);
-        let _ = std::fs::remove_dir_all(tmp.with_extension("frames"));
         let bytes = std::fs::read(&out).map_err(|_| coded.clone())?;
         let _ = std::fs::remove_file(&out);
         Ok(bytes)

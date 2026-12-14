@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufWriter, ErrorKind, Read, Seek, SeekFrom, Write};
-use std::path::Path;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -167,88 +166,65 @@ impl ProxyOut {
     }
 }
 
-pub fn proxy_frames(
-    mut raw: impl BufRead,
-    dir: &Path,
-) -> Result<(Value, Vec<String>), &'static str> {
+pub fn proxy_head(raw: &mut impl BufRead) -> Option<Value> {
     let mut line = Vec::new();
-    raw.read_until(b'\n', &mut line).map_err(|_| "bad_proxy")?;
-    let head: Value = serde_json::from_slice(&line).map_err(|_| "bad_proxy")?;
+    raw.read_until(b'\n', &mut line).ok()?;
+    serde_json::from_slice(&line).ok()
+}
+
+pub(crate) fn raw_frames(
+    mut raw: impl BufRead,
+) -> Result<impl Iterator<Item = Result<Vec<u8>, String>>, String> {
+    let head = proxy_head(&mut raw).ok_or("a raw proxy without its head")?;
     let side = |k: usize| head["size"][k].as_u64().unwrap_or(0) as usize;
-    let frame = side(0) * side(1) * 3 / 2;
-    std::fs::create_dir_all(dir).map_err(|_| "proxy_unwritable")?;
-    let mut picture = vec![0; frame.max(1)];
-    let mut paths = Vec::new();
-    loop {
-        match raw.read_exact(&mut picture) {
-            Ok(()) => {}
-            Err(e) if e.kind() == ErrorKind::UnexpectedEof => break,
-            Err(_) => return Err("bad_proxy"),
+    let bytes = (side(0) * side(1) * 3 / 2).max(1);
+    Ok(std::iter::from_fn(move || {
+        let mut frame = vec![0; bytes];
+        match raw.read_exact(&mut frame) {
+            Ok(()) => Some(Ok(frame)),
+            Err(e) if e.kind() == ErrorKind::UnexpectedEof => None,
+            Err(e) => Some(Err(e.to_string())),
         }
-        let path = dir.join(format!("{}.yuv", paths.len()));
-        std::fs::write(&path, &picture).map_err(|_| "proxy_unwritable")?;
-        paths.push(path.to_string_lossy().into_owned());
-    }
-    Ok((head, paths))
+    }))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::io::{BufReader, Cursor, Read};
-    use std::path::{Path, PathBuf};
 
-    use super::proxy_frames;
+    use super::raw_frames;
 
     const FRAME: usize = 160 * 120 * 3 / 2;
 
-    struct Watched {
-        raw: Cursor<Vec<u8>>,
-        dir: PathBuf,
-        most_unwritten: usize,
-    }
+    struct Counted<'a>(Cursor<Vec<u8>>, &'a Cell<usize>);
 
-    fn bytes_written(dir: &Path) -> usize {
-        std::fs::read_dir(dir).map_or(0, |files| {
-            files
-                .flatten()
-                .map(|f| f.metadata().map_or(0, |m| m.len() as usize))
-                .sum()
-        })
-    }
-
-    impl Read for Watched {
+    impl Read for Counted<'_> {
         fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
-            let n = self.raw.read(into)?;
-            let unwritten = self.raw.position() as usize - bytes_written(&self.dir);
-            self.most_unwritten = self.most_unwritten.max(unwritten);
+            let n = self.0.read(into)?;
+            self.1.set(self.1.get() + n);
             Ok(n)
         }
     }
 
     #[test]
-    fn a_proxys_frames_are_each_written_before_the_next_is_read() {
-        let dir = std::env::temp_dir().join(format!("deep-proxy-frames-{}", std::process::id()));
+    fn a_raw_proxys_next_frame_is_read_only_after_the_last_is_handed_on() {
         let frames: Vec<Vec<u8>> = (0..8).map(|k| vec![k as u8; FRAME]).collect();
         let mut raw = b"{\"proxy\":1,\"size\":[160,120]}\n".to_vec();
         raw.extend(frames.concat());
-        let mut watched = Watched {
-            raw: Cursor::new(raw),
-            dir: dir.clone(),
-            most_unwritten: 0,
-        };
-        let (head, paths) = proxy_frames(BufReader::new(&mut watched), &dir).expect("the frames");
-        let read: Vec<Vec<u8>> = paths
-            .iter()
-            .map(|p| std::fs::read(p).expect("a frame"))
-            .collect();
-        std::fs::remove_dir_all(&dir).expect("the folder goes");
-        assert_eq!(head["size"], serde_json::json!([160, 120]));
-        assert_eq!(read, frames);
-        assert!(
-            watched.most_unwritten < 2 * FRAME,
-            "{} bytes were held at once, {} frames of {FRAME}",
-            watched.most_unwritten,
-            watched.most_unwritten / FRAME
-        );
+        let read = Cell::new(0);
+        let counted = Counted(Cursor::new(raw), &read);
+        let mut handed = Vec::new();
+        for frame in raw_frames(BufReader::new(counted)).expect("a head") {
+            handed.push(frame.expect("a frame"));
+            let ahead = read.get() - handed.len() * FRAME;
+            assert!(
+                ahead < FRAME,
+                "{ahead} bytes were read past frame {}, {} frames of {FRAME}",
+                handed.len() - 1,
+                ahead / FRAME
+            );
+        }
+        assert_eq!(handed, frames);
     }
 }
