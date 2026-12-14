@@ -1,7 +1,7 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openRecord, openRecordReader, ulid } from '../../../packages/record/src/index.ts';
+import { letters, openRecord, openRecordReader, ulid } from '../../../packages/record/src/index.ts';
 import { ALPHA, openCall, openedOf, readText, setup, shown, tmp, useShow, waitFor, withServe, type Serve } from '../990/helpers.ts';
 
 const SESSION = ALPHA.id;
@@ -55,7 +55,7 @@ async function seed(path: string): Promise<void> {
   const record = await openRecord({ path, now: Date.now });
   try {
     let at = Date.now() - 60_000;
-    await record.append(of, { v: 2, id: ulid(++at), kind: 'session.attention', ts: at, data: { state: 'waiting' } });
+    await record.append(of, { v: 2, id: ulid(++at), kind: 'session.attention', ts: at, subject: `session:${letters(SESSION)}`, data: { state: 'waiting' } });
     const claim = ulid(++at);
     await record.append(of, { v: 2, id: claim, kind: 'claim.made', ts: at, data: { task_ref: `task:${claim}`, attempt: 1, commit: COMMIT, scope: 'session', predictions: [] } });
     const verdict = ulid(++at);
