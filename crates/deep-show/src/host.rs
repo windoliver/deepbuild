@@ -5,10 +5,8 @@
 //! took its terminal back), or `Q` and a query (its grid, rows of it, its modes, or a resize),
 //! answered on stdout as one JSON line, after every byte that came before it in the stream is
 //! applied. After each `D` frame it writes `R <hex>`, the emulator's answers to the program's
-//! queries in their order, for the hub to write to the program, `S <hex>` for each program-status
-//! report it keeps, `<state>;<reading>` (#2615), and `A <bytes applied>`. It keeps the terminal's
-//! program-status records, which `X` ends as the protocol says and the `status_records` query
-//! reads, with how many program-status queries it answered.
+//! queries in their order, for the hub to write to the program, `S <state>;<reading>` in hex for
+//! each program-status report it keeps as a record (#2615; `status_records` reads them), and `A n`.
 //!
 //! A clipboard read through the terminal's escape is counted and never answered. Only the planted
 //! twins report each read (`C <terminator>`) for the hub to answer, or drop every answer.
@@ -147,9 +145,16 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
-/// A program-status report as the emulator kept it (`<sequence bytes>;<body>`): the record it
-/// makes and its reading, or none when the protocol drops it whole. The planted readers (#2615)
-/// each keep the one dropped report their name says, or read every report as main did, one word.
+pub const PLANTED: [&str; 7] = [
+    "status_query_old_form",
+    "status_reader_old_form",
+    "status_keeps_no_state",
+    "status_keeps_unknown_state",
+    "status_keeps_deep_id",
+    "status_keeps_control_msg",
+    "status_keeps_oversize",
+];
+
 fn kept(sent: &str, planted: Option<&str>) -> Option<(Report, String)> {
     let (bytes, body) = sent.split_once(';')?;
     let bytes = bytes.parse().unwrap_or(usize::MAX);

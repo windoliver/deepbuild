@@ -264,8 +264,7 @@ pub struct Terminal {
     pub queries: Vec<(Vec<u8>, &'static str)>,
     /// The answers owed to the program, in the order its queries came, for the host to send.
     pub replies: Vec<u8>,
-    /// The program-status reports (OSC 7501) the program sent, each `<sequence bytes>;<body>`
-    /// for [`crate::status::read`]; a full reset adds `0;state=clear`, which removes every record.
+    /// The program-status reports (OSC 7501) sent, `<sequence bytes>;<body>`; RIS adds `0;state=clear`.
     pub statuses: Vec<String>,
     /// The default foreground and background the grid is drawn with, which OSC 10 and 11 answer.
     pub colors: [[u8; 3]; 2],
@@ -898,7 +897,6 @@ impl Terminal {
         self.queries = queries;
         self.replies = replies;
         self.statuses = statuses;
-        // A full reset removes every program-status record (#2615).
         self.statuses.push("0;state=clear".to_string());
         self.colors = colors;
         self.all_changed();
@@ -1422,8 +1420,7 @@ impl Terminal {
                         .as_bytes(),
                 );
             }
-            // Program status (#2615): the query is answered as the protocol says, ended as it was
-            // ended, and each report kept with its sequence's length, `ESC ]` through its end.
+            // Program status (#2615): the query answered, each report kept with its sequence's length.
             "7501" if rest == "?" => {
                 let end = if end == "bel" { "\x07" } else { "\x1b\\" };
                 self.replies

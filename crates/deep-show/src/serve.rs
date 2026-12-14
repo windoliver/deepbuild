@@ -25,8 +25,6 @@
 //!   back from it, and when the host restarts the program. Composing text is shown at the
 //!   program's cursor and never sent; text another app inserts waits in the session's box,
 //!   naming the app, until your Enter. Mouse reports map to the cells as drawn.
-//! - Issue #2615: program status in the protocol's own bytes ([`deep_canvas_cells::status`]): a
-//!   report the protocol drops whole is no reading; `status_records` reads a terminal's records.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
@@ -83,21 +81,8 @@ enum Plant {
     InsertDropped,
     /// Text another app inserts goes straight to the program.
     InsertTypedStraight,
-    /// A host that reads program status wrongly (#2615), by its planted name: main's answer or
-    /// main's one-word reader, or a reader that keeps one kind of report the protocol drops.
     StatusHost(&'static str),
 }
-
-/// #2615's planted program-status hosts.
-const STATUS_HOSTS: [&str; 7] = [
-    "status_query_old_form",
-    "status_reader_old_form",
-    "status_keeps_no_state",
-    "status_keeps_unknown_state",
-    "status_keeps_deep_id",
-    "status_keeps_control_msg",
-    "status_keeps_oversize",
-];
 
 /// One frame for the host: the program's bytes, or a query, which reads every byte before it.
 enum Item {
@@ -383,7 +368,7 @@ impl Serve {
             Some(Some("insert_dropped")) => Plant::InsertDropped,
             Some(Some("insert_typed_straight")) => Plant::InsertTypedStraight,
             Some(Some("scrollback_in_rows")) => Plant::ScrollbackInRows,
-            Some(Some(p)) => Plant::StatusHost(STATUS_HOSTS.into_iter().find(|h| *h == p)?),
+            Some(Some(p)) => Plant::StatusHost(crate::host::PLANTED.into_iter().find(|h| *h == p)?),
             _ => return None,
         };
         Some(Serve {
@@ -1409,9 +1394,8 @@ fn record_events(path: &str) -> Vec<Value> {
     read().unwrap_or_default()
 }
 
-/// A program-status report the host kept (`<state>;<reading>`) as a reading on its session in
-/// the record: a signal only, never a state (#2615). The planted twin also sets the session's
-/// state from it.
+/// A program-status report the host kept (`<state>;<reading>`, #2615) as a reading on its session
+/// in the record: a signal only, never a state. The planted twin also sets the session's state.
 fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: bool) {
     let (state, reading) = report.split_once(';').unwrap_or(("", report));
     let reading = reading.to_string();

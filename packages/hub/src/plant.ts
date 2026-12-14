@@ -413,8 +413,6 @@ export type Plant =
   | 'reduce_cell_mean' | 'reduce_cell_center' | 'lone_changes_every_one' | 'outline_across_corners' | 'grid_refusal_kept_as_flat' | 'reduce_without_floor'
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
   | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
-  // #82's eighth criterion as #2615 redrafts it: a program-status report taken for the agent's word that it's done, so
-  // an answer carrying one claims, and one whose state sets the claim's verdict.
   | 'program-status-claims' | 'program-status-verdicts';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
@@ -599,8 +597,13 @@ export function plantOf(value: string | undefined): Plant | undefined {
   return value as Plant;
 }
 
-/** The states of the program-status reports (OSC 7501, #2615) in text, in order: only #82's planted hubs read them. */
-export const plantedStatuses = (text: string | undefined): string[] => [...(text ?? '').matchAll(/\u001b\]7501;(?:[^\u0007\u001b]*:)?state=([a-z]+)/g)].map((m) => m[1]!);
+const plantedStatuses = (text: string | undefined): string[] => [...(text ?? '').matchAll(/\u001b\]7501;(?:[^\u0007\u001b]*:)?state=([a-z]+)/g)].map((m) => m[1]!);
+export const plantedStatusClaim = <C extends { changed?: boolean }>(plant: string | undefined, said: string | undefined, count: C): C =>
+  plant === 'program-status-claims' && plantedStatuses(said).includes('done') ? { ...count, changed: true } : count;
+export const plantedStatusVerdict = <V extends { outcome: string }>(v: V, plant: string | undefined, said: string | undefined): V => {
+  const status = plant === 'program-status-verdicts' ? plantedStatuses(said).at(-1) : undefined;
+  return status === 'done' || status === 'error' ? { ...v, outcome: status === 'done' ? 'PASS' : 'FAIL' } : v;
+};
 
 /** The plant the CLI's side of a command acts as (setup, undo, the doctor, status, the bundle): the hub's variable. */
 export const activePlant = (): string | undefined => process.env.DEEP_HUB_PLANT || undefined;

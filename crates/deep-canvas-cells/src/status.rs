@@ -1,30 +1,16 @@
-//! Issue #2615: program status (OSC 7501) as the design's Program status gives it, revision 0.4
-//! of the protocol. A report is `key=value` pairs joined by `:`; [`read`] keeps it or drops it
-//! whole, [`Records`] keeps one record per `id`, and [`reading`] is the line a session's row
-//! shows for one. A report is a reading only: nothing here sets a state.
-
 use std::collections::BTreeMap;
 
-/// The states a report may hold, which the query's answer lists; `clear` removes records.
 pub const STATES: [&str; 5] = ["idle", "working", "done", "blocked", "error"];
-/// What a blocked program waits on.
 pub const KINDS: [&str; 3] = ["permission", "question", "auth"];
-/// The query's answer, before the end the query was ended with.
 pub const ANSWER: &str =
     "\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth";
-/// The longest sequence, from `ESC` through its end.
 pub const SEQUENCE_BYTES: usize = 4096;
-/// The most records a terminal keeps; past it the least recently updated goes.
 pub const RECORDS: usize = 256;
-/// A reading's length on the row, in characters.
 pub const READING_CHARS: usize = 200;
 
-/// One record: the last report kept for its `id`, its text decoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
-    /// The record's path, `""` for the root record.
     pub id: String,
-    /// One of [`STATES`], or `clear`.
     pub state: String,
     pub kind: Option<String>,
     pub app: Option<String>,
@@ -33,7 +19,6 @@ pub struct Report {
     pub title: Option<String>,
 }
 
-/// Why a report was dropped whole: one of the design's rules, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dropped {
     NoState,
@@ -55,7 +40,6 @@ fn id_ok(id: &str) -> bool {
             .all(|s| (1..=32).contains(&s.len()) && s.bytes().all(word))
 }
 
-/// Standard base64 with or without its padding; None when it doesn't decode.
 fn unbase64(text: &str) -> Option<Vec<u8>> {
     let body = text.trim_end_matches('=');
     if text.len() - body.len() > 2 || body.len() % 4 == 1 {
@@ -82,7 +66,6 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// A `msg` or `title`: decoded under its limits, UTF-8 with no control character.
 fn text(value: &str, encoded: usize, decoded: usize) -> Result<String, Dropped> {
     if value.len() > encoded {
         return Err(Dropped::Size);
@@ -98,9 +81,6 @@ fn text(value: &str, encoded: usize, decoded: usize) -> Result<String, Dropped> 
     Ok(t)
 }
 
-/// A report's body, what follows `ESC ] 7501 ;`, its sequence `bytes` long: kept, or dropped
-/// whole. A pair with no `=` or a value outside its form is skipped, an unknown key ignored, and
-/// an unknown `kind` or `app` or a `progress` out of range read as absent.
 pub fn read(bytes: usize, body: &str) -> Result<Report, Dropped> {
     if bytes > SEQUENCE_BYTES {
         return Err(Dropped::Size);
@@ -156,7 +136,6 @@ pub fn read(bytes: usize, body: &str) -> Result<Report, Dropped> {
     })
 }
 
-/// A terminal's records, one per `id`, each with when it was last replaced.
 #[derive(Clone, Debug, Default)]
 pub struct Records {
     kept: BTreeMap<String, (u64, Report)>,
@@ -164,8 +143,6 @@ pub struct Records {
 }
 
 impl Records {
-    /// A kept report replaces its record whole; `clear` removes the record its `id` names and
-    /// every record beneath it, and with no `id` all of them.
     pub fn apply(&mut self, report: Report) {
         if report.state == "clear" {
             let id = report.id;
@@ -177,27 +154,27 @@ impl Records {
         self.tick += 1;
         self.kept.insert(report.id.clone(), (self.tick, report));
         while self.kept.len() > RECORDS {
-            let oldest = self.kept.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| k.clone());
+            let oldest = self
+                .kept
+                .iter()
+                .min_by_key(|(_, (t, _))| *t)
+                .map(|(k, _)| k.clone());
             if let Some(k) = oldest {
                 self.kept.remove(&k);
             }
         }
     }
 
-    /// The program exited or the shell took its terminal back: `working` and `blocked` go.
     pub fn ended(&mut self) {
         self.kept
             .retain(|_, (_, r)| !matches!(r.state.as_str(), "working" | "blocked"));
     }
 
-    /// The records, by `id`.
     pub fn all(&self) -> impl Iterator<Item = &Report> {
         self.kept.values().map(|(_, r)| r)
     }
 }
 
-/// Text as a card draws it (#1583, the same set as crates/deep-app/src/question.rs `visible`):
-/// each control, direction or invisible formatting character as its escape.
 fn drawn(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -221,8 +198,6 @@ fn drawn(text: &str) -> String {
     out
 }
 
-/// The line a session's row shows for a kept report: its state, its kind and its message, cut to
-/// [`READING_CHARS`].
 pub fn reading(report: &Report) -> String {
     let mut line = format!("its terminal's program reports {}", report.state);
     if let Some(kind) = &report.kind {
@@ -266,7 +241,10 @@ mod tests {
         assert_eq!(drop("state=paused"), Some(Dropped::UnknownState));
         assert_eq!(drop("state=done:id=a/b/c/d/e/f/g/h/i"), Some(Dropped::Id));
         assert_eq!(drop("state=done:id=a//b"), Some(Dropped::Id));
-        assert_eq!(drop("state=done:msg=bGluZSBvbmUKbGluZSB0d28="), Some(Dropped::Text));
+        assert_eq!(
+            drop("state=done:msg=bGluZSBvbmUKbGluZSB0d28="),
+            Some(Dropped::Text)
+        );
         assert_eq!(drop("state=done:msg=%%%"), None);
         assert_eq!(drop("state=done:msg=QQ=Q"), Some(Dropped::Text));
         assert_eq!(drop("state=done:abcdefghijklmnopq=1"), Some(Dropped::Size));
