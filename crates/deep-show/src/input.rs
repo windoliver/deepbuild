@@ -35,6 +35,8 @@ pub(crate) mod look;
 pub(crate) mod measure;
 pub(crate) mod ui;
 
+pub(crate) const VIEW_SKIPS_INSTANCES: &str = "view_skips_instances";
+
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
 /// revision and what it hides.
 #[derive(Clone, PartialEq)]
@@ -866,11 +868,16 @@ impl Hub<'_> {
         let Some(s) = self.scopes.get(panel) else {
             return refused("not_presented");
         };
-        let viewed = s.scope.view_document(&played, before.as_ref());
+        let mut viewed = s.scope.view_document(&played, before.as_ref());
+        if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
+            if let Some(items) = viewed.get_mut("items").and_then(Value::as_object_mut) {
+                items.retain(|_, item| item["kind"] != "instance@1");
+            }
+        }
         let shown = crate::shared::drawable(&viewed);
         // #506: a 3D panel draws its frame, its 2D items and its overlays on top, its materials
         // and lights read as the 3D frame reads them.
-        if deep_canvas_scene3d::scene::has_3d(&shown) {
+        if deep_canvas_scene3d::scene::has_3d(&viewed) {
             match self.view3d(&viewed, 0) {
                 Ok(Some((rgba, size))) => {
                     let png = crate::snapshot::png(rgba, size);

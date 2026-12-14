@@ -1,0 +1,682 @@
+Base a7314d9509, Dec 13, macOS arm64, Node v24.22.0: 15 of 15 untimed tests fail, each at its assertion and for the expected reason; budget/ac7-budget.test.ts is the timed lane's and wasn't run here.
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2374 --exclude 'budget/**' --testTimeout=600000 --no-file-parallelism
+
+- AC1, AC2, AC3, AC6 and AC5's planted test: the base registers no check kind tiles.seams (it registers tiles.coverage).
+- AC4 the 47 tiles: the base job writes the 47 floor and water tiles, and every whole-class edge already equals its base
+  along it, but tiles.transitions names only tiles.coverage and tiles.transitions.edges as output checks, not tiles.seams.
+- AC4 planted transitions_ragged_into_edge: the base ignores DEEP_2374_PLANT, so no pixel runs into a whole-class edge.
+- AC5 the gated job: with a water base whose wrap's step is 15 times its largest step inside, the base job writes its 47
+  tiles, every output check passes, and no report names water or an axis.
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-4688-load-rule-redrafts-1bf4e7/tests/acceptance/2374
+
+ ❯ ac1-wrap.test.ts (4 tests | 4 failed) 410ms
+   ❯ AC1 #2374.8f7ad378 a base tile held to its own wrap (4)
+     × AC1 #2374.8f7ad378 a 16 px fixture grass tile drawn to repeat passes tiles.seams on both axes with a ratio of at most 1 and no notice 149ms
+     × AC1 #2374.8f7ad378 a flat tile passes tiles.seams with no notice 91ms
+     × AC1 #2374.8f7ad378 a flat tile shaded so that column x holds x rows one palette step lighter has a step of one row's distance inside and 15 rows' at the wrap, a ratio of 15, and fails with tiles.seam on x, naming the tile, the axis and both steps 82ms
+     × AC1 #2374.8f7ad378 planted seams_corner_pixels_only, a check that compares only the four corner pixels, passes the shaded tile and so fails its fixture 87ms
+ ❯ ac4-transitions.test.ts (2 tests | 2 failed) 452ms
+   ❯ AC4 #2374.e47e5dde a transition tile meets each base along a whole-class edge (2)
+     × AC4 #2374.e47e5dde the 47 tiles tiles.transitions makes for floor and water with corners_and_sides pass: every edge a mask gives wholly to one class equals that class's base tile along it 322ms
+     × AC4 #2374.e47e5dde planted transitions_ragged_into_edge, a job whose ragged cut runs one pixel into a whole-class edge, fails with tiles.edge, naming the pair, the mask, the edge and the pixel 129ms
+ ❯ ac6-evidence.test.ts (2 tests | 2 failed) 163ms
+   ❯ AC6 #2374.4426bc1c the evidence is the tile drawn three by three (2)
+     × AC6 #2374.4426bc1c for the shaded tile the check stores a 192 × 192 px evidence image by hash, in which every 4 × 4 block is one color and the tile appears nine times 85ms
+     × AC6 #2374.4426bc1c planted seams_evidence_linear, a check that enlarges by linear sampling, leaves a block of two colors and fails, naming the block 77ms
+ ❯ ac2-suspect.test.ts (3 tests | 3 failed) 233ms
+   ❯ AC2 #2374.fa5be44b a wrap from 1 to 2 times the largest step inside passes with a notice (3)
+     × AC2 #2374.fa5be44b a fixture tile whose wrap's step is 1.5 times its largest step inside passes and raises tiles.seam_suspect with both steps and the hash of its evidence image 82ms
+     × AC2 #2374.fa5be44b planted seams_fails_suspect, a check that fails that tile, fails the fixture 75ms
+     × AC2 #2374.fa5be44b planted seams_no_notice, a check that raises nothing, fails the fixture 75ms
+ ❯ ac3-wall.test.ts (2 tests | 2 failed) 152ms
+   ❯ AC3 #2374.9f66b4df wrap names the axes a tile repeats on (2)
+     × AC3 #2374.9f66b4df a fixture wall tile that repeats sideways and not upward passes with wrap: x and fails with wrap: both, naming the y axis 79ms
+     × AC3 #2374.9f66b4df planted seams_x_axis_only, a check that reads one axis whatever wrap says, passes both and fails the fixture 71ms
+ ❯ ac5-gated.test.ts (2 tests | 2 failed) 240ms
+   ❯ AC5 #2374.35ce7c54 tiles.transitions holds its base tiles to their wrap first (2)
+     × AC5 #2374.35ce7c54 a tiles.transitions job whose water base tile fails tiles.seam stores no output an item can name, and its report names the base tile and the axis 163ms
+     × AC5 #2374.35ce7c54 planted transitions_skip_seams, a job that skips the check, stores its tiles and fails the fixture 76ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-wrap.test.ts > AC1 #2374.8f7ad378 a base tile held to its own wrap > AC1 #2374.8f7ad378 a 16 px fixture grass tile drawn to repeat passes tiles.seams on both axes with a ratio of at most 1 and no notice
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac1-wrap.test.ts:19:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+
+ FAIL  ac1-wrap.test.ts > AC1 #2374.8f7ad378 a base tile held to its own wrap > AC1 #2374.8f7ad378 a flat tile passes tiles.seams with no notice
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac1-wrap.test.ts:28:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+
+ FAIL  ac1-wrap.test.ts > AC1 #2374.8f7ad378 a base tile held to its own wrap > AC1 #2374.8f7ad378 a flat tile shaded so that column x holds x rows one palette step lighter has a step of one row's distance inside and 15 rows' at the wrap, a ratio of 15, and fails with tiles.seam on x, naming the tile, the axis and both steps
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac1-wrap.test.ts:34:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+
+ FAIL  ac1-wrap.test.ts > AC1 #2374.8f7ad378 a base tile held to its own wrap > AC1 #2374.8f7ad378 planted seams_corner_pixels_only, a check that compares only the four corner pixels, passes the shaded tile and so fails its fixture
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac1-wrap.test.ts:39:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+
+ FAIL  ac2-suspect.test.ts > AC2 #2374.fa5be44b a wrap from 1 to 2 times the largest step inside passes with a notice > AC2 #2374.fa5be44b a fixture tile whose wrap's step is 1.5 times its largest step inside passes and raises tiles.seam_suspect with both steps and the hash of its evidence image
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac2-suspect.test.ts:26:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+
+ FAIL  ac2-suspect.test.ts > AC2 #2374.fa5be44b a wrap from 1 to 2 times the largest step inside passes with a notice > AC2 #2374.fa5be44b planted seams_fails_suspect, a check that fails that tile, fails the fixture
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac2-suspect.test.ts:31:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+
+ FAIL  ac2-suspect.test.ts > AC2 #2374.fa5be44b a wrap from 1 to 2 times the largest step inside passes with a notice > AC2 #2374.fa5be44b planted seams_no_notice, a check that raises nothing, fails the fixture
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac2-suspect.test.ts:37:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+
+ FAIL  ac3-wall.test.ts > AC3 #2374.9f66b4df wrap names the axes a tile repeats on > AC3 #2374.9f66b4df a fixture wall tile that repeats sideways and not upward passes with wrap: x and fails with wrap: both, naming the y axis
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac3-wall.test.ts:17:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+
+ FAIL  ac3-wall.test.ts > AC3 #2374.9f66b4df wrap names the axes a tile repeats on > AC3 #2374.9f66b4df planted seams_x_axis_only, a check that reads one axis whatever wrap says, passes both and fails the fixture
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac3-wall.test.ts:22:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+
+ FAIL  ac4-transitions.test.ts > AC4 #2374.e47e5dde a transition tile meets each base along a whole-class edge > AC4 #2374.e47e5dde the 47 tiles tiles.transitions makes for floor and water with corners_and_sides pass: every edge a mask gives wholly to one class equals that class's base tile along it
+AssertionError: tiles.transitions runs tiles.seams on its base tiles and its own output: expected [ 'tiles.coverage', …(1) ] to include 'tiles.seams'
+ ❯ ac4-transitions.test.ts:37:97
+     35|     const tiles = tilesOf(r)!;
+     36|     expect(offOf(tiles).slice(0, 10), 'every edge a mask gives wholly …
+     37|     expect(r.checks, 'tiles.transitions runs tiles.seams on its base t…
+       |                                                                                                 ^
+     38|     expect([r.stored, r.lines], `every output check of the job passes:…
+     39|     const atlas = { ...BASES, ...Object.fromEntries(NAMES.map((n) => […
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+
+ FAIL  ac4-transitions.test.ts > AC4 #2374.e47e5dde a transition tile meets each base along a whole-class edge > AC4 #2374.e47e5dde planted transitions_ragged_into_edge, a job whose ragged cut runs one pixel into a whole-class edge, fails with tiles.edge, naming the pair, the mask, the edge and the pixel
+AssertionError: DEEP_2374_PLANT=transitions_ragged_into_edge runs a pixel into a whole-class edge: expected 0 to be greater than 0
+ ❯ ac4-transitions.test.ts:48:103
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+
+ FAIL  ac5-gated.test.ts > AC5 #2374.35ce7c54 tiles.transitions holds its base tiles to their wrap first > AC5 #2374.35ce7c54 a tiles.transitions job whose water base tile fails tiles.seam stores no output an item can name, and its report names the base tile and the axis
+AssertionError: the gated fixture holds: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the job stores its tiles: it writes 47 tiles and its output checks tiles.coverage, tiles.transitions.edges all pass",
++   "its report names no tiles.seam failure of the base tile water on the axis x: []",
++ ]
+
+ ❯ ac5-gated.test.ts:17:62
+     15| describe('AC5 #2374.35ce7c54 tiles.transitions holds its base tiles to…
+     16|   it('AC5 #2374.35ce7c54 a tiles.transitions job whose water base tile…
+     17|     expect(await gatedProblems(), 'the gated fixture holds').toEqual([…
+       |                                                              ^
+     18|   }, TIMEOUT);
+     19|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+
+ FAIL  ac5-gated.test.ts > AC5 #2374.35ce7c54 tiles.transitions holds its base tiles to their wrap first > AC5 #2374.35ce7c54 planted transitions_skip_seams, a job that skips the check, stores its tiles and fails the fixture
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac5-gated.test.ts:21:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+
+ FAIL  ac6-evidence.test.ts > AC6 #2374.4426bc1c the evidence is the tile drawn three by three > AC6 #2374.4426bc1c for the shaded tile the check stores a 192 × 192 px evidence image by hash, in which every 4 × 4 block is one color and the tile appears nine times
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac6-evidence.test.ts:19:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/15]⎯
+
+ FAIL  ac6-evidence.test.ts > AC6 #2374.4426bc1c the evidence is the tile drawn three by three > AC6 #2374.4426bc1c planted seams_evidence_linear, a check that enlarges by linear sampling, leaves a block of two colors and fails, naming the block
+AssertionError: the asset-tools plug-in registers the check kind tiles.seams beside tiles.coverage: expected [ 'data.derived', …(26) ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
++   "data.derived",
++   "impostor.coverage",
++   "convex.hulls",
++   "bone_map.required",
++   "boolean.shading",
++   "remesh.shading",
++   "fracture.shading",
++   "boolean.result",
++   "remesh.quad_ratio",
++   "remesh.error",
++   "fracture.hulls",
++   "tessellate.frame",
++   "tessellate.mesh",
++   "tessellate.look",
++   "convert.side",
++   "convert.glb",
++   "convert.units",
++   "preview.video",
++   "bake.occlusion.map",
++   "asset.import",
++   "erode.volume",
++   "erode.drainage",
++   "pixel.grid",
++   "sprite.frames",
+    "tiles.coverage",
+-   "tiles.seams",
++   "tiles.transitions.edges",
++   "atlas.pack.padding",
+  ]
+
+ ❯ registersSeams helpers.ts:85:106
+     83|   const [k] = child([{ op: 'kinds' }]);
+     84|   answered(k, 'the asset-tools plug-in registers its kinds');
+     85|   expect(k.checks, 'the asset-tools plug-in registers the check kind t…
+       |                                                                                                          ^
+     86| }
+     87|
+ ❯ ac6-evidence.test.ts:24:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/15]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  15 failed (15)
+   Start at  16:15:20
+   Duration  2.58s (tests 77%, import 13%, transform 9%, worker 1%)
+
+    Isolate  6 workers spawned · ~66ms startup each (spawn + environment, per file)
+             at least ~331ms faster with isolate: false — reuses workers across files instead of one per file
+
