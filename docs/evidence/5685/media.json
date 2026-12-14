@@ -1,5 +1,17 @@
 [
   {
+    "name": "5685-live-canvas-before-after.mp4",
+    "bytes": 803086,
+    "sha256": "d4bdcbb7c39885cca116b38522a73e55d2cc16d6f53ff1249872670c1a521651",
+    "commit": "800afae7edfa0a7a8292f40d9dc658541111b172"
+  },
+  {
+    "name": "5685-live-canvas-before-after.png",
+    "bytes": 94954,
+    "sha256": "05df9ef1fe8ee642ba9e2c540a8c463a656acb7b41d69c553812e1a2577b0ec8",
+    "commit": "800afae7edfa0a7a8292f40d9dc658541111b172"
+  },
+  {
     "name": "5685-web-page-before-after.mp4",
     "bytes": 783307,
     "sha256": "90f73ffa4a5e8045816f43409a4dd9e0ca3c34d00740f44d29e398692b9ed444",
