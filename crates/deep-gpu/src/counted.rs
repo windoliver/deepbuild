@@ -666,6 +666,54 @@ mod tests {
     }
 
     #[test]
+    fn programs_made_past_the_bound_keep_the_device_within_it_and_drop_the_oldest() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = &gpu.device().device;
+        let pipeline = |n: u32| {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("test program"),
+                source: wgpu::ShaderSource::Wgsl(
+                    format!("@compute @workgroup_size(1) fn main() {{ let n = {n}u; }}").into(),
+                ),
+            });
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("test program"),
+                layout: None,
+                module: &module,
+                entry_point: Some("main"),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let programs = 3_000;
+        (0..programs).for_each(|n| drop(pipeline(n)));
+        let gauges = deep_canvas::gauge::all();
+        let kept = device.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let held = [
+            ("Kept::modules", kept.modules.len()),
+            ("Kept::compute", kept.compute.len()),
+        ];
+        drop(kept);
+        for (holder, entries) in held {
+            let gauge = gauges.iter().find(|g| g.name == holder);
+            let gauge =
+                gauge.unwrap_or_else(|| panic!("{holder} keeps the device's programs unbounded"));
+            let bound = gauge.bound.entries;
+            assert!(
+                entries as u64 <= bound,
+                "{holder} holds {entries} entries, past its bound of {bound}"
+            );
+        }
+        let made = |n: u32| {
+            let before = device.counts().read().pipelines;
+            drop(pipeline(n));
+            device.counts().read().pipelines - before
+        };
+        assert_eq!(made(programs - 1), 0, "the program made last is kept");
+        assert_eq!(made(0), 1, "the program used longest ago left first");
+    }
+
+    #[test]
     fn each_blocking_wait_counts_once_and_the_ui_threads_apart() {
         let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
         let device = gpu.device();
