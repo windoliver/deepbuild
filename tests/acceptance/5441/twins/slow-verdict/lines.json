@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    { "find": ["  const sel = new Selection(claim);", "  const judged = claim.checks.map((c) => judge(claim, sel, c));"], "wrong": ["  const sel = new Selection(claim);", "  for (const end = performance.now() + 15; performance.now() < end;) sel.lastPass('');", "  const judged = claim.checks.map((c) => judge(claim, sel, c));"] }
+  ]
+}
