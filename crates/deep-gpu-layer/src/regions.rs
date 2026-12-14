@@ -58,10 +58,7 @@ pub fn looks_of(call: &Value, theme: Option<&str>) -> Result<BTreeMap<String, Na
             _ => def.clone(),
         };
         let json = theme.map_or_else(|| def.clone(), |t| crate::status::themed(def, t));
-        let mut look =
-            Look3::read(&json).map_err(|e| refused("bad_input", format!("looks/{name}: {e}")))?;
-        look.color_transform =
-            crate::color_transform::admitted(&json, &assets, &format!("looks/{name}"), None)?;
+        let look = crate::color_transform::look_of(&json, &assets, &format!("looks/{name}"), None)?;
         out.insert(name.clone(), Named { look, json });
     }
     Ok(out)

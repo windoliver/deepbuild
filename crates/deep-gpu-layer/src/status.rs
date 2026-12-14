@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use deep_canvas::color::{srgb_to_oklab, Srgb};
 use deep_canvas_marks::look::{self, Status, STATES};
-use deep_canvas_scene3d::finish::{self, Grade};
+use deep_canvas_scene3d::finish;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Scene, Shape, Stroke};
 use deep_scene3d_render::status::{Guard, Layer, Mode};
@@ -54,105 +54,6 @@ pub fn theme_of(call: &Value) -> Result<String, Value> {
         Some(Value::String(t)) if t == "light" || t == "dark" => Ok(t.clone()),
         Some(_) => Err(crate::refused("bad_input", "theme is light or dark")),
     }
-}
-
-/// Every look role a document's items name in their params (`role` fields), the roles the
-/// look's ground grid draws in when it has one, and `ink` (the legend's and the labels' text),
-/// once each, sorted.
-pub fn used_roles(doc: &Value, look_json: &Value) -> Vec<String> {
-    fn walk(value: &Value, out: &mut Vec<String>) {
-        match value {
-            Value::Object(map) => {
-                for (k, v) in map {
-                    match (k.as_str(), v) {
-                        ("role", Value::String(r)) if !out.contains(r) => out.push(r.clone()),
-                        _ => walk(v, out),
-                    }
-                }
-            }
-            Value::Array(list) => list.iter().for_each(|v| walk(v, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for item in doc["items"]
-        .as_object()
-        .into_iter()
-        .flat_map(|m| m.values())
-    {
-        if let Some(params) = item.get("params") {
-            walk(params, &mut out);
-        }
-    }
-    if !out.iter().any(|r| r == "ink") {
-        out.push("ink".to_string());
-    }
-    let ground = &look_json["ground_3d"];
-    if ground["kind"] == "grid" {
-        for (key, default) in [("minor", "muted"), ("major", "ink"), ("axis", "accent")] {
-            let role = ground["roles"][key].as_str().unwrap_or(default).to_string();
-            if !out.contains(&role) {
-                out.push(role);
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// The data role within `status`'s distance of a status color, as the look's refusal (the
-/// status-color rule: "naming the data role and the status color it clashes with"), checked over
-/// the roles `doc`'s items and the look's grid use, the ground aside.
-pub fn clash(
-    doc: &Value,
-    look_json: &Value,
-    roles: &Look3,
-    status: &Status,
-    theme: &str,
-) -> Option<Value> {
-    for role in used_roles(doc, look_json) {
-        if role == "ground" {
-            continue;
-        }
-        let Some(color) = roles.role(&role) else {
-            continue;
-        };
-        if let Some(r) = role_clash(&role, color, status, theme) {
-            return Some(r);
-        }
-        // #418: the grade applied to the role, as a 3D writer layer draws it, keeps the distance
-        // too.
-        if roles.grade.is_identity() {
-            continue;
-        }
-        let graded = graded(&roles.grade, color);
-        if let Some((state, _)) = look::clash_in(graded, status, theme) {
-            return Some(json!({
-                "ok": false, "code": "status_distance", "theme": theme, "role": role,
-                "state": state, "graded": format!("#{:02x}{:02x}{:02x}", graded[0], graded[1], graded[2]),
-                "reason": format!("the grade moves the data role `{role}` within the status distance of {state}"),
-            }));
-        }
-    }
-    None
-}
-
-/// A role's color through the grade (#418): decoded, white-balanced, through the CDL and encoded.
-pub fn graded(grade: &Grade, color: [u8; 3]) -> [u8; 3] {
-    let linear = color.map(|c| finish::srgb_decode(f64::from(c) / 255.0));
-    let balanced = finish::mul(&grade.white_balance(), linear);
-    let out = grade.cdl(balanced.map(|v| v.clamp(0.0, 1.0)));
-    out.map(|v| (finish::srgb_encode(v) * 255.0).round() as u8)
-}
-
-/// One role's color against the status map: the look's refusal when it comes within the
-/// distance of a status color.
-pub fn role_clash(role: &str, color: [u8; 3], status: &Status, theme: &str) -> Option<Value> {
-    let (state, _) = look::clash_in(color, status, theme)?;
-    Some(json!({
-        "ok": false, "code": "status_distance", "theme": theme, "role": role, "state": state,
-        "reason": format!("the data role `{role}` comes within the status distance of {state}"),
-    }))
 }
 
 /// The guard's inputs: the status colors in `theme` in OKLab and the distance.
@@ -551,10 +452,10 @@ pub fn layer(
         .filter(|s| on_screen.contains(s))
         .collect();
     if !states_shown.is_empty() {
-        // The words land on the ground as the frame draws it: through its exposure, tone map
-        // and grade.
+        // The words land on the ground as the frame draws it: through its exposure, tone map,
+        // grade and color transform.
         let lit = ground.map(|c| finish::srgb_decode(f64::from(c) / 255.0));
-        let behind = finish::finish(roles.tone_map, roles.exposure, &roles.grade, lit)
+        let behind = roles.finished(lit)
             .map(|v| (finish::srgb_encode(v) * 255.0).round() as u8);
         let words = reads_on(ink_role, behind);
         let runs: Vec<Run> = states_shown
@@ -751,7 +652,7 @@ mod tests {
             let lit = roles
                 .ground
                 .map(|c| finish::srgb_decode(f64::from(c) / 255.0));
-            let behind = finish::finish(roles.tone_map, roles.exposure, &roles.grade, lit)
+            let behind = roles.finished(lit)
                 .map(|v| (finish::srgb_encode(v) * 255.0).round() as u8);
             // The legend's word is drawn in one color: its most opaque pixel's.
             let word = pixels(&legend[0]["label"])

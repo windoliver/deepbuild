@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use deep_canvas::camera::Offsets;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
-use deep_canvas_marks::look::{self, Distance};
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
+use deep_canvas_scene3d::dress::{dress, Dressed};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
@@ -442,11 +442,6 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
     [0, 1].map(|i| ((side(i) * scale).round() as u32).clamp(1, room[i]))
 }
 
-struct Dressed {
-    look: Look3,
-    json: Value,
-}
-
 fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
     let unfit = |code: &str| Reason::from(format!("{code}: {}", &ASSET[1..]));
     let named = doc.pointer(ASSET).and_then(Value::as_str);
@@ -462,23 +457,11 @@ fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
     let sha = doc.pointer(&format!("/assets/{id}/sha256"));
     let bytes =
         (sha.and_then(Value::as_str).and_then(read)).ok_or_else(|| unfit("asset_missing"))?;
-    let mut json: Value = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
+    let json: Value = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
+    #[cfg(feature = "canvas-fixture")]
+    let json = crate::canvas_fixture::drawn_look(json);
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let binds = doc["status_bindings"]
-        .as_object()
-        .is_some_and(|b| !b.is_empty());
-    let roles = match binds {
-        true => look::resolve_in(&json, &bundled, Distance::Everywhere).map(|l| l.light),
-        false => look::light_roles(&json, &bundled),
-    };
-    let roles = roles.map_err(|r| match r {
-        look::Refusal::Font(_) => unfit("font_unshippable"),
-        _ => unfit("bad_look"),
-    })?;
-    for (role, [r, g, b]) in &roles {
-        json["roles"][role] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
-    }
-    let look = Look3::read(&json).map_err(|_| unfit("bad_look"))?;
+    let Dressed { look, json } = dress(doc, json, &bundled, |sha| read(sha)).map_err(unfit)?;
     let finish = json["finish"].as_array().into_iter().flatten();
     let operator = finish
         .filter_map(deep_canvas_effects::look_finish::op_name)

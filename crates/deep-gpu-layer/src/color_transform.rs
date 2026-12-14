@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use deep_canvas_marks::color_transform::{self, Refused, Transform};
+use deep_canvas_marks::color_transform::{self, Transform};
 use deep_canvas_marks::finish;
+use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 
 use crate::Planted;
@@ -30,28 +31,28 @@ pub(crate) fn admitted(
     at: &str,
     planted: Option<Planted>,
 ) -> Result<Option<Arc<Transform>>, Value> {
-    let answer =
-        |r: Refused| json!({"code": r.code, "path": under(at, &r.path), "reason": r.reason});
-    let Some(mut pin) = color_transform::read(look.get("color_transform")).map_err(answer)? else {
-        return Ok(None);
-    };
-    if let Some(bytes) = planted
+    let ambient = planted
         .filter(|p| *p == Planted::TransformReadsAmbientOcio)
-        .and_then(|_| ambient_cube())
-    {
-        pin.asset = deep_canvas::canon::sha256_hex(&bytes);
-        return color_transform::admit(&pin, &bytes)
-            .map(|t| Some(Arc::new(t)))
-            .map_err(answer);
+        .and_then(|_| ambient_cube());
+    let mut look = std::borrow::Cow::Borrowed(look);
+    if let Some(bytes) = ambient.as_ref().filter(|_| color_transform::pins(&look)) {
+        look.to_mut()["color_transform"]["asset"] = json!(deep_canvas::canon::sha256_hex(bytes));
     }
-    let bytes = deep_canvas::stored::read(&pin.asset, |name| std::fs::read(assets.get(name)?).ok())
-        .map_err(|u| {
-            json!({"code": u.code(), "path": under(at, "color_transform/asset"),
-                   "reason": "the call's assets hold no file whose bytes hash to this SHA-256"})
-        })?;
-    color_transform::admit(&pin, &bytes)
-        .map(|t| Some(Arc::new(t)))
-        .map_err(answer)
+    color_transform::pinned(&look, |name| {
+        ambient.or_else(|| std::fs::read(assets.get(name)?).ok())
+    })
+    .map_err(|r| json!({"code": r.code, "path": under(at, &r.path), "reason": r.reason}))
+}
+
+pub(crate) fn look_of(
+    look: &Value,
+    assets: &BTreeMap<String, PathBuf>,
+    at: &str,
+    planted: Option<Planted>,
+) -> Result<Look3, Value> {
+    let transform = admitted(look, assets, at, planted)?;
+    Look3::read_admitted(look, transform)
+        .map_err(|e| crate::refused("bad_input", format!("{at}: {e}")))
 }
 
 fn ambient_cube() -> Option<Vec<u8>> {

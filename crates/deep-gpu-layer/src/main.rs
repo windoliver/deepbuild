@@ -697,6 +697,7 @@ pub enum Planted {
     KnockoutPassPerMark,
     TransformAfterStatusMarks,
     TransformReadsAmbientOcio,
+    StatusCheckSkipsTransform,
 }
 
 impl Planted {
@@ -722,6 +723,7 @@ impl Planted {
             "knockout_pass_per_mark" => Planted::KnockoutPassPerMark,
             "transform_after_status_marks" => Planted::TransformAfterStatusMarks,
             "transform_reads_ambient_ocio" => Planted::TransformReadsAmbientOcio,
+            "status_check_skips_transform" => Planted::StatusCheckSkipsTransform,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
             "allocates_each_frame" => Planted::AllocatesEachFrame,

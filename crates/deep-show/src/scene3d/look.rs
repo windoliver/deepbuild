@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_effects::interp::Image;
-use deep_canvas_marks::color_transform::{self, Transform};
 use deep_canvas_marks::look::{self, Look, Refusal};
+use deep_canvas_scene3d::data_roles::used_roles;
+use deep_canvas_scene3d::dress::{self, binds_status};
 use deep_canvas_scene3d::look::Look3;
 use deep_effects_render::look_ops::{self, Finish};
 use serde_json::{json, Value};
@@ -78,8 +79,10 @@ impl Hub<'_> {
             });
         }
         let (sha, bytes) = self.look_file(doc).ok_or_else(|| unfit("asset_missing"))?;
-        // A look's bytes never change under its hash; its operators are its document's packs'.
-        let key = format!("{sha} {} {}", doc["packs"], binds_status(doc));
+        // A look's bytes never change under its hash; its operators are its document's packs', and
+        // the roles held to the status distance are its document's.
+        let held = binds_status(doc).then(|| used_roles(doc, &Value::Null));
+        let key = format!("{sha} {} {held:?}", doc["packs"]);
         if let Some(d) = self.looks3.get(&key) {
             return Ok(d.clone());
         }
@@ -89,25 +92,11 @@ impl Hub<'_> {
     }
 
     fn dress(&self, doc: &Value, bytes: &[u8]) -> Result<Dressed, Unfit> {
-        let mut json: Value = serde_json::from_slice(bytes).map_err(|_| unfit("bad_look"))?;
-        // Where status can show, its guard holds as the 2D path holds it; a frame that shows none
-        // draws in any palette, as `deep-gpu`'s view draws it.
-        let roles = if binds_status(doc) {
-            resolved(doc, &json).map(|l| l.light)
-        } else {
-            look::light_roles(&json, &bundled())
-        };
-        let roles = roles.map_err(|r| match r {
-            Refusal::Font(_) => unfit("font_unshippable"),
-            _ => unfit("bad_look"),
-        })?;
-        // Its roles resolved, its theme's and its derived ones among them.
-        for (role, [r, g, b]) in &roles {
-            json["roles"][role] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
-        }
-        let transform = self.color_transform(&json)?;
-        let mut look = Look3::read(&json).map_err(|_| unfit("bad_look"))?;
-        look.color_transform = transform;
+        let json: Value = serde_json::from_slice(bytes).map_err(|_| unfit("bad_look"))?;
+        let root = &self.scenario.evidence;
+        let read = |sha: &str| std::fs::read(crate::evidence::file_of(root, sha)).ok();
+        let dress::Dressed { look, json } =
+            dress::dress(doc, json, &bundled(), read).map_err(unfit)?;
         let colors: BTreeMap<String, [f64; 3]> = (look.roles.iter())
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
             .collect();
@@ -128,17 +117,6 @@ impl Hub<'_> {
         })
     }
 
-    fn color_transform(&self, json: &Value) -> Result<Option<Arc<Transform>>, Unfit> {
-        let Some(pin) = color_transform::read(json.get("color_transform")).map_err(|r| unfit(r.code))?
-        else {
-            return Ok(None);
-        };
-        let bytes = crate::evidence::checked(&self.scenario.evidence, &pin.asset)
-            .map_err(|u| unfit(u.code()))?;
-        let admitted = color_transform::admit(&pin, &bytes).map_err(|r| unfit(r.code))?;
-        Ok(Some(Arc::new(admitted)))
-    }
-
     /// The bloom's lens dirt PNG from the evidence store: each pixel's value its red channel ÷ 255.
     fn dirt(&self, sha: &str) -> Result<Image, Unfit> {
         let bytes = crate::evidence::read(&self.scenario.evidence, sha)
@@ -152,13 +130,6 @@ impl Hub<'_> {
         }
         Ok(out)
     }
-}
-
-/// Whether status can show in `doc`: it has a status binding (the status-color rule's first case).
-fn binds_status(doc: &Value) -> bool {
-    doc.get("status_bindings")
-        .and_then(Value::as_object)
-        .is_some_and(|b| !b.is_empty())
 }
 
 /// The font files the build ships.

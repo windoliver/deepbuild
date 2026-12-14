@@ -544,7 +544,12 @@ impl Hub<'_> {
 
 pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
 pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
-pub const WEB_PLANTED: [&str; 2] = [WEB_SYSTEMS_SWAPPED, WEB_LIVE_DRAWS_TRACK];
+pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
+pub const WEB_PLANTED: [&str; 3] = [
+    WEB_SYSTEMS_SWAPPED,
+    WEB_LIVE_DRAWS_TRACK,
+    WEB_TRANSFORM_DROPPED,
+];
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {

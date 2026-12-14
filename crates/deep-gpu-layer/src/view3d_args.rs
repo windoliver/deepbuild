@@ -290,7 +290,8 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         v => v.clone(),
     };
     let look_json = status::themed(&look_def, &theme);
-    let mut look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let assets = crate::color_transform::assets_of(call);
+    let mut look = crate::color_transform::look_of(&look_json, &assets, "look", planted)?;
     let status = status::status_of(&look_json)?;
     let states = status::states(call).ok_or_else(|| bad("states maps handles to states"))?;
     let pixel_scale = match &call["pixel_scale"] {
@@ -489,9 +490,6 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
-    let assets = crate::color_transform::assets_of(call);
-    look.color_transform =
-        crate::color_transform::admitted(&look_json, &assets, "look", planted)?;
     let after_status = match planted {
         Some(Planted::TransformAfterStatusMarks) => look.color_transform.take(),
         _ => None,

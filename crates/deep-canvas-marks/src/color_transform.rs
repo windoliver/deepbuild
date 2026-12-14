@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use deep_canvas::ops;
 use serde_json::Value;
 
@@ -65,6 +67,27 @@ fn rgb(v: &Value) -> Option<[f64; 3]> {
         *o = x.as_f64().filter(|x| x.is_finite())?;
     }
     Some(out)
+}
+
+pub fn pins(look: &Value) -> bool {
+    look.get(FIELD).is_some_and(|v| !v.is_null())
+}
+
+pub fn pinned(
+    look: &Value,
+    file_named: impl FnOnce(&str) -> Option<Vec<u8>>,
+) -> Result<Option<Arc<Transform>>, Refused> {
+    let Some(pin) = read(look.get(FIELD))? else {
+        return Ok(None);
+    };
+    let bytes = deep_canvas::stored::read(&pin.asset, file_named).map_err(|u| {
+        refused(
+            u.code(),
+            &format!("{FIELD}/asset"),
+            "no stored file's bytes hash to this SHA-256",
+        )
+    })?;
+    admit(&pin, &bytes).map(|t| Some(Arc::new(t)))
 }
 
 pub fn read(v: Option<&Value>) -> Result<Option<Pin>, Refused> {
