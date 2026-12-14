@@ -3,6 +3,7 @@ import {
   CRITERIA, VERDICTS, bakeCall, bakedOf, benchmark, brief, budgetTaskProblems, expectNoProblems, inconclusive, logicAnswers, logicDebug, logicRelease, median, oneMinuteLoad,
   parallelOf, pieceOf, prebuild, readingsOf, titlePrefix, type Baked, type JsonObject, type Load, type Verdict,
 } from '../212-redraft-3975/helpers.ts';
+import type { JudgedLimit } from '../212/helpers.ts';
 import { BURNS, burnWrites, programOf } from '../212/programs.ts';
 import { stepOrJoinFuelAtAdr0096 } from './programs.ts';
 
@@ -18,6 +19,14 @@ const TIMED_STEPS = 200;
 const READINGS = 5;
 const FIELDS_ONLY_STEP_BLOCKS_ADD = ['blocks', 'order', 'wall_ns', 'merge_ns', 'merge_bytes', 'map_ns', 'sync_ns', 'synced_pages'];
 const PLAIN_STEP_FUEL = stepOrJoinFuelAtAdr0096(BURNS.fourHundred.stepTurns);
+
+interface BenchmarkReadingIdleCores {
+  judgeLimit(reading: { limit: number; runs: number[]; fingerprint: unknown; loads: Load[]; idle: (number | null)[] }): JudgedLimit;
+  judgeMachine(machine: unknown): { status: string; reason?: string };
+  fingerprint(): unknown;
+  idleMark(): unknown;
+  idleSince(mark: unknown): number | null;
+}
 
 const slices: JsonObject = pieceOf({
   slices: { program: programOf('fill_1mb'), writes: burnWrites, budget: { fuel: 1_000_000, memory: 4 }, parallel: parallelOf(BLOCKS, [['out_at', BURNS.oneMegabyte.stride]], [], 500_000) },
@@ -49,10 +58,9 @@ describe(`${ID} merging slices within its budget, and no work for an item withou
     expectNoProblems(problems, 'what the budgets time, on any machine');
     expectNoProblems(await budgetTaskProblems(TASK, CRITERIA[9]), 'the task the budget window compares with the merge base');
 
-    const lane = await benchmark();
+    const lane = (await benchmark()) as unknown as BenchmarkReadingIdleCores;
     const fingerprint = lane.fingerprint();
-    const loadNow = (): Load => ({ start: oneMinuteLoad(), end: oneMinuteLoad() });
-    const gate = lane.judgeLimit({ limit: 1, runs: Array.from({ length: READINGS }, () => 0), fingerprint, loads: Array.from({ length: READINGS }, loadNow) });
+    const gate = lane.judgeMachine(fingerprint);
     if (gate.status !== 'PASS') inconclusive(`merging 1 MB of slices is timed only on a reference Mac at rest, on a release build that isn't made here: ${gate.reason ?? gate.status}`);
     const release = logicRelease();
     const judged = VERDICTS.map((verdict) => {
@@ -60,15 +68,18 @@ describe(`${ID} merging slices within its budget, and no work for an item withou
       read();
       const runs: number[] = [];
       const loads: Load[] = [];
+      const idle: (number | null)[] = [];
       for (let i = 0; i < READINGS; i++) {
         const start = oneMinuteLoad();
+        const mark = lane.idleMark();
         runs.push(read());
+        idle.push(lane.idleSince(mark));
         loads.push({ start, end: oneMinuteLoad() });
       }
-      return { verdict, ...lane.judgeLimit({ limit: TASK.targets.merge_1mb_ms, runs, fingerprint, loads }), runs };
+      return { verdict, ...lane.judgeLimit({ limit: TASK.targets.merge_1mb_ms, runs, fingerprint, loads, idle }), runs, idle };
     });
-    expect(judged.filter((j) => j.status === 'FAIL').map((j) => `${j.verdict}: ${brief(j.runs)} ms a step, ${j.reason ?? ''}`), 'merging 1 MB of slices stays under 0.1 ms on the reference Mac').toEqual([]);
+    expect(judged.filter((j) => j.status === 'FAIL').map((j) => `${j.verdict}: ${brief(j.runs)} ms a step, ${brief(j.idle)} thousandths of a core idle, ${j.reason ?? ''}`), 'merging 1 MB of slices stays under 0.1 ms on the reference Mac').toEqual([]);
     const open = judged.filter((j) => j.status !== 'PASS');
-    if (open.length) inconclusive(open.map((j) => `merging 1 MB of slices under ${j.verdict}: ${j.status}, ${brief(j.runs)} ms a step, ${j.reason ?? ''}`).join('; '));
+    if (open.length) inconclusive(open.map((j) => `merging 1 MB of slices under ${j.verdict}: ${j.status}, ${brief(j.runs)} ms a step, ${brief(j.idle)} thousandths of a core idle, ${j.reason ?? ''}`).join('; '));
   }, TEST_LIMIT_MS);
 });

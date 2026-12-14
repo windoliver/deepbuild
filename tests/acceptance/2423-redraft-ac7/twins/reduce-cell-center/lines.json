@@ -12,10 +12,10 @@
   "packages/jobs/meshgen/deepbuild.json": [
     {
       "find": [
-        "  \"digest\": \"d1:c064a567c751c57f0261b13798f17798bef17b9f591179c32f14b2107632350c\","
+        "  \"digest\": \"d1:971d23b07b13a64c574647be4aa9105a7f381397a20a4d97d8f6baf4c47f0b15\","
       ],
       "wrong": [
-        "  \"digest\": \"d1:5a51a085458a79c239ee8edb69aacc88c84ef45b08f7f6e5a98a5b4c6eb87282\","
+        "  \"digest\": \"d1:1007c9ec7aaae39e02db1e8524f0f9e936cfd168d416bdd049cd2f3035388492\","
       ]
     }
   ]

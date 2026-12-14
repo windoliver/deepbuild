@@ -179,6 +179,18 @@ function namedFileProblem(name, folder, holds, added) {
   return null;
 }
 
+const caseIds = (text) => {
+  try {
+    const list = JSON.parse(text ?? 'null');
+    return list?.schema === 'lane.cases@1' && Array.isArray(list.cases) ? list.cases.map((c) => c?.id).filter((id) => typeof id === 'string') : null;
+  } catch {
+    return null;
+  }
+};
+const droppedCases = (before, after) => {
+  const kept = new Set(caseIds(after) ?? []);
+  return (caseIds(before) ?? []).filter((id) => !kept.has(id));
+};
 export function guard({ root, change, issue }, approvals, say) {
   // Every tag, whatever issue the change names (#2487): another issue's tagged test is as guarded as its own.
   const relevant = tagsIn;
@@ -298,6 +310,7 @@ export function guard({ root, change, issue }, approvals, say) {
       }
       if (isLaneFile(file.path)) laneEdits(file.path, file.status === 'D' || file.hunks.length > 0, '');
       if (before === null) continue; // an added file removes nothing
+      for (const id of droppedCases(before, show(root, commit.sha, file.path))) judge({ detail: `${file.path}: case ${id} removed from the lane's case list` }, file.path, named(file.path, id));
       if (isTestFile(file.path) && relevant(before).length && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the runner reads other text than the guard does` }, file.path);
       if (isTestFile(file.path)) for (const edit of testEdits(root, commit, file, before, relevant)) judge(edit, file.path, ...edit.test ? [named(file.path, edit.test)] : []);
       else if (underTestPaths(file.path)) for (const edit of fixtureEdits(root, commit, file, before, relevant)) judge(edit, file.path);
