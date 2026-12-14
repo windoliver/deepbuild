@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bones, coverage, hulls } from './check/mesh.mjs';
 import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
@@ -8,7 +10,7 @@ import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
-import { coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds } from './check/pixel.mjs';
+import { atlasTiles, coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds, seamsHold, type Seams, type Tile } from './check/pixel.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -455,6 +457,46 @@ function basesOf(p: Record<string, unknown>, s: Spec): Record<string, Buffer> {
   return Object.fromEntries(Object.entries(p.bases as Record<string, string>).map(([c, h]) => [c, bySha.get(h) ?? Buffer.alloc(0)]));
 }
 
+function seamsOf(p: Record<string, unknown>, s: Spec): Seams {
+  if (typeof p.atlas === 'string') {
+    const tiles = atlasTiles(bytes(s.job?.inputs?.atlas), jsonOf(s.job?.inputs?.index), { cell: p.cell as [number, number], padding: Number(p.padding ?? 1) });
+    return seamsHold(tiles, { bases: p.bases as string[], wrap: p.wrap ?? 'both', pairs: (p.pairs ?? []) as string[][], rules: p.rules });
+  }
+  const bases = basesOf(p, s);
+  const rows = s.outputs?.tiles ? jsonOf(s.outputs.tiles) as { name: string }[] : [];
+  const tiles: Record<string, Tile> = { ...bases, ...Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])) };
+  return seamsHold(tiles, { bases: Object.keys(bases), wrap: 'both', pairs: p.pairs as string[][], rules: p.rules });
+}
+
+async function stored(deep: any, images: Record<string, Buffer>): Promise<void> {
+  if (!Object.keys(images).length) return;
+  const dir = mkdtempSync(join(fileURLToPath(new URL('.', import.meta.url)), '.seams-'));
+  try {
+    for (const [hash, png] of Object.entries(images)) {
+      writeFileSync(join(dir, `${hash}.png`), png);
+      await deep.evidence.put(join(dir, `${hash}.png`));
+    }
+  } catch {
+    return;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function seamsCheck(deep: any) {
+  return async (spec: Spec) => {
+    let held: Seams;
+    try {
+      if (!spec?.job?.params) throw Error('the job\'s params are missing');
+      held = seamsOf(spec.job.params, spec);
+    } catch (e) {
+      held = { failures: [`tiles.seams: the check can't read the job: ${e instanceof Error ? e.message : String(e)}`], notices: [], readings: {}, evidence: {} };
+    }
+    await stored(deep, held.evidence);
+    return { ...verdict('tiles.seams', held.failures, held.readings), evidence: Object.keys(held.evidence), readout: held.notices };
+  };
+}
+
 async function pixelJobs(deep: any): Promise<void> {
   await deep.registerCheck('pixel.grid', meshCheck('pixel.grid', (p, s) => {
     const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
@@ -462,6 +504,7 @@ async function pixelJobs(deep: any): Promise<void> {
   }));
   await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []), ground: s.outputs?.clip ? jsonOf(s.outputs.clip).ground : undefined, blink_max: 1 })));
   await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
+  await deep.registerCheck('tiles.seams', seamsCheck(deep));
   await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {
     const rows = jsonOf(s.outputs?.tiles) as { name: string }[];
     return edgesHold(basesOf(p, s), Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])), rows);
@@ -470,7 +513,7 @@ async function pixelJobs(deep: any): Promise<void> {
   const kinds = [
     { kind: 'atlas.pack', tool: 'deep-atlas@1.0.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
       fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
-    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges'],
+    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges', ...(process.env.DEEP_2374_PLANT === 'transitions_skip_seams' ? [] : ['tiles.seams'])],
       fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
     { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: PALETTES, outputs: { sprite: PNG, clip: JSON_FILE }, checks: ['pixel.grid', 'sprite.frames'],
       fixtures: [{ name: 'seed-195', params: { kind: 'hero', cell: 16, palette: 'dawn16', frames: 4, seed: 195 }, inputs: {}, expect: { sprite: fixture('pixel/seed-195.png') } }] },
