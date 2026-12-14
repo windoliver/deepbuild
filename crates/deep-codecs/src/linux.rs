@@ -105,7 +105,7 @@ fn es_descriptor(config: [u8; 2]) -> Vec<u8> {
     tagged(3, [vec![0, 0, 0], decoder, tagged(6, vec![2])].concat())
 }
 
-fn annex_b(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<u8>, String> {
+fn annex_b(t: &mp4::Track, samples: &[(usize, impl AsRef<[u8]>)]) -> Result<Vec<u8>, String> {
     let avcc = match &t.entry.config {
         Some(([b'a', b'v', b'c', b'C'], body)) => body,
         _ => return Err("a video track without its codec configuration".into()),
@@ -116,6 +116,7 @@ fn annex_b(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<u8>, Stri
         stream.extend([0, 0, 0, 1].iter().chain(set));
     }
     for (i, sample) in samples {
+        let sample = sample.as_ref();
         let mut at = 0;
         while at < sample.len() {
             let size = (sample
@@ -144,7 +145,10 @@ pub(crate) struct Pictures {
 }
 
 impl Pictures {
-    pub(crate) fn open(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Self, String> {
+    pub(crate) fn open(
+        t: &mp4::Track,
+        samples: &[(usize, impl AsRef<[u8]>)],
+    ) -> Result<Self, String> {
         let decoder = beside_core(H264_DECODER)
             .ok_or_else(|| format!("no {H264_DECODER} beside the canvas core"))?;
         let stream = annex_b(t, samples)?;
@@ -241,22 +245,24 @@ impl Drop for Pictures {
     }
 }
 
-pub(crate) fn h264(t: &mp4::Track, samples: &[(usize, Vec<u8>)]) -> Result<Vec<Picture>, String> {
+pub(crate) fn h264(
+    t: &mp4::Track,
+    samples: &[(usize, &[u8])],
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     let mut pictures = Pictures::open(t, samples)?;
     let (width, height) = pictures.size;
     let mut shown: Vec<usize> = samples.iter().map(|(i, _)| *i).collect();
     shown.sort_by_key(|i| t.samples[*i].cts);
-    (shown.into_iter())
-        .map(|sample| {
-            let planes = pictures.next()?;
-            Ok(Picture {
-                sample,
-                width,
-                height,
-                planes,
-            })
+    shown.into_iter().try_for_each(|sample| {
+        let planes = pictures.next()?;
+        each(Picture {
+            sample,
+            width,
+            height,
+            planes,
         })
-        .collect()
+    })
 }
 
 fn parameter_sets(avcc: &[u8]) -> Option<(usize, Vec<&[u8]>)> {

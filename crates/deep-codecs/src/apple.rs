@@ -579,10 +579,11 @@ pub fn decode_video(
     fourcc_: [u8; 4],
     config: Option<&([u8; 4], Vec<u8>)>,
     size: (u16, u16),
-    samples: &[(usize, Vec<u8>)],
+    samples: &[(usize, &[u8])],
     full_range: bool,
     (depth, wide_read_as_bytes, keep_wide): (u32, bool, bool),
-) -> Result<Vec<Picture>, String> {
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
         b"hvc1" | b"hev1" => fourcc(b"hvc1"),
@@ -616,6 +617,7 @@ pub fn decode_video(
             refcon: &mut *out as *mut Decoded as *mut c_void,
         };
         let session = decode_session(&fd, Some(&attrs), &cb)?;
+        let mut handed = false;
         for (index, bytes) in samples {
             let b = block(bytes)?;
             let sample = video_sample(&b, &fd, bytes.len())?;
@@ -627,17 +629,21 @@ pub fn decode_video(
                 *index as *mut c_void,
                 &mut info,
             );
+            handed |= !out.pictures.is_empty();
+            out.pictures.drain(..).try_for_each(&mut *each)?;
         }
         VTDecompressionSessionWaitForAsynchronousFrames(session.0);
         VTDecompressionSessionInvalidate(session.0);
         drop(session);
-        if out.pictures.is_empty() {
-            return Err(out
+        handed |= !out.pictures.is_empty();
+        out.pictures.drain(..).try_for_each(each)?;
+        match handed {
+            true => Ok(()),
+            false => Err(out
                 .error
                 .take()
-                .unwrap_or_else(|| "no picture decoded".into()));
+                .unwrap_or_else(|| "no picture decoded".into())),
         }
-        Ok(std::mem::take(&mut out.pictures))
     }
 }
 
