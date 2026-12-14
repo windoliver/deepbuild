@@ -1,6 +1,6 @@
 # 0045: Step blocks
 
-Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewrite checks a block's writes (#3976); the logic threads are kept between steps and take the next free block (#5711).
+Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewrite checks a block's writes (#3976); the logic threads are kept between steps and take the next free block (#5711); a live document steps under its own class (#5727).
 
 ## What `budget.fuel` bounds
 
@@ -8,7 +8,7 @@ Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewri
 
 ## The build reads the stored verdict
 
-`crates/deep-logic/build.rs`. The build reads the `verdict` member `benchmarks/step-blocks.json` stores and fails when the record stores none or two. It doesn't run `benchmarks/step-blocks.mjs`'s `verdict`: a cargo build has no Node, and #3975's suite holds the stored verdict to the rule. `step_blocks::answer_as` lets `--verdict` start a process as a build made under the other verdict; it is a test's knob and no document or setting reaches it. Since #5711 the record stores `worker_buffers`: read at rest on a Mac17,10, a step of the 8,000-agent fixture took 0.265 ms at p50 and 0.272 ms at p95 on 4 threads against 0.628 and 0.660 ms in one instance, with 0.056 ms of sync at p95. So the app steps an item with `parallel` on 1, 2, 4 and 4 logic threads for figure, work product, showpiece and export.
+`crates/deep-logic/build.rs`. The build reads the `verdict` member `benchmarks/step-blocks.json` stores and fails when the record stores none or two. It doesn't run `benchmarks/step-blocks.mjs`'s `verdict`: a cargo build has no Node, and #3975's suite holds the stored verdict to the rule. `step_blocks::answer_as` lets `--verdict` start a process as a build made under the other verdict; it is a test's knob and no document or setting reaches it. Since #5711 the record stores `worker_buffers`: read at rest on a Mac17,10, a step of the 8,000-agent fixture took 0.265 ms at p50 and 0.272 ms at p95 on 4 threads against 0.628 and 0.660 ms in one instance, with 0.056 ms of sync at p95. So the app steps an item with `parallel` in worker buffers on 2, 4 and 4 logic threads for work product, showpiece and export, and in one instance for the classes that get one thread, figure among them.
 
 ## S is kept by the pages a step marks
 
@@ -36,7 +36,7 @@ Each worker, once synced, takes the next block in the step's order that none has
 
 ## Which host a world steps under
 
-`step_blocks::host_as` and `host`. The knobs a bake gives (`threads`, `block_order`, `item_order`) are held for the thread that handles the call, as `pages::configure` holds the page store's, and every other `deep-logic` call sets the checks' host: one instance, one thread, ascending, forward. A process that sets none, the app, steps under the verdict's form and its class's logic threads.
+`step_blocks::host_as` and `host`. The knobs a bake gives (`threads`, `block_order`, `item_order`) are held for the thread that handles the call, as `pages::configure` holds the page store's, and every other `deep-logic` call sets the checks' host: one instance, one thread, ascending, forward. A process that sets none, the app, steps under its document's class: on that class's logic threads in the verdict's form, or in one instance where the class gets one thread (#5727). On one thread the two forms tie: over 20 pairs of 600 steps of the 8,000-agent fixture in one timed grant on a Mac17,10, at load 23 to 30, worker buffers took 1.003 times the one-instance step at p50 and 1.009 times at p95, as medians, and was the faster in 10 pairs of 20 at each. The class comes from the document's `budget.class` (`play::budget_class`), for a live step, a replay and the document's checks alike, and a document that names none is a figure.
 
 ## A step is split at its call
 

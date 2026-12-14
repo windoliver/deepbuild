@@ -133,6 +133,34 @@ fn a_document_whose_logic_item_declares_parallel_presents_and_its_blocks_run() {
 }
 
 #[test]
+fn a_presented_documents_logic_budget_holds_its_steps_to_its_own_budget_class() {
+    let (root, sha) = store("budget-class", COUNTER);
+    let ceiling = |class: &str| {
+        let mut doc = board(
+            json!({"counter": {"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a1", "params": {
+                "program": sha, "step_rate": 60, "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}}}),
+            json!({}),
+        );
+        doc["budget"] = json!({"class": class});
+        let (shown, replies) = run(
+            &root,
+            &doc,
+            vec![json!({"call": "logic", "doc": DOC, "steps": 2, "check": "logic.budget"})],
+        );
+        assert_eq!(shown["outcome"], "presented", "{shown}");
+        replies[0]["check"]["report"]["items"]["counter"]["ceiling"]["app"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("a ceiling in {}", replies[0]))
+    };
+    let (tight, loose) = (ceiling("data_view"), ceiling("work_product"));
+    std::fs::remove_dir_all(&root).ok();
+    assert!(
+        tight < loose,
+        "a 2 ms class's {tight} under a 4 ms class's {loose}"
+    );
+}
+
+#[test]
 fn a_logic_item_that_traps_is_marked_failed_with_logic_trap() {
     let (root, sha) = store("trap", TRAP);
     let doc = board(
