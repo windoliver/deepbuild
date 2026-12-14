@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    { "find": ["    for (const runs of this.byCheck.values()) runs.sort(byEnd);"], "wrong": ["    for (const runs of this.byCheck.values()) runs.sort((a, b) => byEnd(b, a));"] }
+  ]
+}
