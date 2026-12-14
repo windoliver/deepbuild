@@ -5013,13 +5013,7 @@ impl Renderer {
             .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
         let scores = light::scores(&scene.lights, &scene.camera);
         self.counts.scoring_ms = scoring.elapsed().as_secs_f64() * 1e3;
-        let key = if self.planted.local.binds_first_sun {
-            light::key_sun(&scene.lights).map(|i| scene.lights[i].id.as_str())
-        } else {
-            scene.sun.as_ref().map(|s| s.id.as_str())
-        };
-        let shadowed =
-            light::shadowed(&scene.lights, &policy, &self.shadowing(scene), &scores, key);
+        let shadowed = self.select_shadows(scene, &policy, &scores);
         // The frame's one pass over its casters (#2657), for the key sun's cascades and, with
         // their culled elements, the shadowed local lights' maps.
         let locals = (shadowed.kept.iter()).any(|&(i, _)| scene.lights[i].kind != LightKind::Sun);
@@ -5039,19 +5033,7 @@ impl Renderer {
             self.locals.forget();
             self.shadow.drawn = None;
         }
-        let mut dropped = shadowed.dropped;
-        if let (true, Some(key)) = (self.planted.local.swaps_shadow_ids, key) {
-            for id in &mut dropped {
-                if scene
-                    .lights
-                    .iter()
-                    .any(|l| *l.id == **id && l.kind == LightKind::Sun)
-                {
-                    *id = key.to_string();
-                }
-            }
-        }
-        dropped.sort();
+        let dropped = shadowed.dropped;
         if self.ies.upload(device, &scene.distributions) {
             self.rebind_lights(device);
         }
