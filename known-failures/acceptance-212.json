@@ -5,6 +5,7 @@
       "note": "",
       "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
       "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac2-same-bits.test.ts",
       "retired": true
     },
     {
@@ -12,6 +13,7 @@
       "note": "",
       "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
       "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac2-same-bits.test.ts",
       "retired": true
     },
     {
@@ -19,6 +21,7 @@
       "note": "",
       "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
       "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac2-same-bits.test.ts",
       "retired": true
     },
     {
@@ -26,6 +29,7 @@
       "note": "",
       "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
       "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac2-same-bits.test.ts",
       "retired": true
     },
     {
@@ -33,6 +37,7 @@
       "note": "",
       "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests; #5376 redrafts its criterion with budgets sized for those units",
       "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac2-same-bits.test.ts",
       "retired": true
     },
     {
@@ -40,6 +45,7 @@
       "note": "",
       "reason": "retired by #5335: its 8,000-agent steer fixture declares budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit a float instruction (programs.ts: its step and join take 1,571,936 at one unit); since #5335 (ADR 0095) a scalar float instruction whose result the rewrite canonicalizes charges 6, 7, 11 or 15 fuel units, not 1, so the crowd traps fuel at step 0 on every path and the test fails at that setup, not on what it tests (at the merge base it reads BLOCKED: benchmarks/step-blocks.json stores the verdict one_instance); #5376 redrafts its criterion with budgets sized for those units",
       "approval": "#5335, whose scope charges scalar float instructions more than one fuel unit (ADR 0095) and so contradicts this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac9-budget.test.ts",
       "retired": true
     },
     {
