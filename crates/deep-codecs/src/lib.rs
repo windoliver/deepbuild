@@ -54,6 +54,7 @@ pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use meshes::{serve_meshes, MeshProbe};
 pub use pipe::TerminalDecode;
+pub use proxy::proxy_frames;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
