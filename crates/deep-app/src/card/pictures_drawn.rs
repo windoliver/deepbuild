@@ -13,7 +13,10 @@ impl Card {
         let ratio = window.scale_factor();
         let size = window.viewport_size();
         let shown = Bounds::new(point(px(0.), px(0.)), size);
-        let shown = self.view.get().map_or(shown, |view| view.intersect(&shown));
+        let shown = match self.view.get() {
+            Some(view) if !crate::plain::planted("zero-column-arms") => view.intersect(&shown),
+            _ => shown,
+        };
         let mut best: std::collections::HashMap<String, crate::pictures::Drawn> =
             Default::default();
         for (hash, bounds) in drawn {
