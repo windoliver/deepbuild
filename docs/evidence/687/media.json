@@ -168,6 +168,12 @@
     "commit": "0720ecd21577648c9631767ad0ced9c5223f76ed"
   },
   {
+    "name": "lesson-cycle-close.png",
+    "bytes": 178610,
+    "sha256": "a6a9aa93c191df2ab4d7fca8070baf9e01d470a6d14ac570c3ef53da443ac0ec",
+    "commit": "58f92b7acf6af75175e0af0c755dff197d09663e"
+  },
+  {
     "name": "lesson-desk-merged.png",
     "bytes": 720249,
     "sha256": "37b3157a24a1296a9b559f38861f0d0714fe1c62fe9b9a603958f391cad650eb",
@@ -304,6 +310,12 @@
     "bytes": 37254,
     "sha256": "2667bef054963c8b0c9afa54a687095926adca647773257671eca5c5d5e56445",
     "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-tour-867988.png",
+    "bytes": 930708,
+    "sha256": "bea0f83d0469634715d8a8a90ff0ce74aee9e25e21e840b5331e6654088f2b3c",
+    "commit": "58f92b7acf6af75175e0af0c755dff197d09663e"
   },
   {
     "name": "lesson-turn.png",
