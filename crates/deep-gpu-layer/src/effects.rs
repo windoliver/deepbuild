@@ -369,6 +369,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                 name => {
                     let mut params = BTreeMap::new();
                     let mut camera = inputs.camera;
+                    let mut roles = &s.roles;
                     match name {
                         "grid.ground@1" => params = s.grid.clone().unwrap_or_default(),
                         "shadow.resolve@1" => {
@@ -392,7 +393,13 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                             params.insert("selection.bits".into(), json!(bits));
                             params.insert("selection.width".into(), json!(s.outline_width));
                         }
-                        _ => {}
+                        _ => {
+                            if let Some(e) = s.emits.iter().find(|e| e.op == name) {
+                                params = e.params.clone();
+                                camera.seed = e.seed;
+                                roles = &e.roles;
+                            }
+                        }
                     }
                     reference::pass(
                         &device,
@@ -400,7 +407,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                         &gpu_stages[0],
                         &inputs.images,
                         &params,
-                        &s.roles,
+                        roles,
                         &camera,
                         size,
                     )
