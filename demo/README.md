@@ -31,13 +31,13 @@ scripts/lease node demo/create.mjs "$(cat demo/prompt.txt)"
 
 Replace the final argument with your own request. The command runs a real headless Claude Code session with a signed-in account and a $9 CLI usage estimate limit. Actual billing depends on the account. The private hub and MCP connection expose the catalog, document, query and status tools. The illustrated edition is a curated starter. The latest live trial ended without a saved revision. The earlier three-jar run is the saved example of a finished agent session.
 
-Each run saves its own prompt, document, session summary, web files and verified receipt under `demo/dist/app-*`. Pass the printed folder to `node demo/play.mjs` to open it. The host keeps the last revision of the first presented document. Separate documents made to test an interaction stay separate.
+Each successful run saves its own prompt, document, session summary, web files and verified receipt under `demo/dist/app-*`. Pass the printed folder to `node demo/play.mjs` to open it. The host keeps the last revision of the first presented document. Separate documents made to test an interaction stay separate.
 
 ## How an agent opens an example
 
 1. Call `deep_kinds` with `{"op":"gallery"}`. Pick an example that fits the brief. For the book, call the same tool with `{"op":"read","guide":"lesson"}`.
 2. Call `deep_show` with `doc` set to null and `document` set to the JSON text `{"example":"<hash>"}` using the returned hash. DeepBuild checks the stored bytes, resolves the installed look and presents a regular editable copy. The same shortcut works for other gallery documents.
-3. Keep the doc ID and use ordinary patches. Ask for pixels at `2.38s`, `12.2s` and `22.5s` to inspect the open book, fall and answer. A large example can also be read in pages with `deep_kinds` using the next byte offset it returns.
+3. Keep the doc ID and use ordinary patches. A new document returns `presented`. An edit returns `applied` and a new revision number. Preview it with `doc`, `rev`, `t` and `include: ["pixels"]`, leaving out the document and patch. Ask for pixels at `2.38s`, `12.2s` and `22.5s` to inspect the open book, fall and answer. A large example can also be read in pages with `deep_kinds` using the next byte offset it returns.
 
 When a single printed underside belongs to an unrotated slab on a closed Z hinge, the demo turns the slab around Y for export. Explicit rotations take precedence. The export receipt lists these adjustments under `oriented`.
 

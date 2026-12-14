@@ -78,7 +78,7 @@ async function author() {
       'Start with the gallery before doing a wider registry search. When an example fits, open it directly. Read the patches guide and adapt the teaching and wording to the reader.',
       'The host exports the latest revision of the first document you present. Revise it in place. Separate documents are scratch copies for testing.',
       'Use only DeepBuild canvas primitives and installed assets. Choose a coherent look, composed views, useful interactions and readable type.',
-      'Inspect the opening, action and result with pixels. Fix visible mistakes and finish only after deep_show returns presented on the main document. No code, external media or music.',
+      'Expect presented for a new document and applied for an edit. Preview a revision with deep_show by passing doc, rev, t and include ["pixels"] without a document or patch. Inspect the opening, action and result. Fix visible mistakes before finishing. No code, external media or music.',
     ].join(' ')],
     { cwd: work, stdio: ['pipe', 'pipe', 'inherit'] });
   const exit = new Promise((done, fail) => agent.once('exit', done).once('error', fail));
@@ -96,7 +96,7 @@ async function author() {
         if (t.type !== 'tool_result') continue;
         const text = Array.isArray(t.content) ? t.content.find(part => part.type === 'text')?.text : t.content;
         const code = /"code"\s*:\s*"([a-z_]{1,48})"/.exec(text)?.[1];
-        const outcome = /"outcome"\s*:\s*"(presented|refused|not_presented|conflict)"/.exec(text)?.[1];
+        const outcome = /"outcome"\s*:\s*"(presented|applied|no_change|refused|not_presented|conflict)"/.exec(text)?.[1];
         if (t.is_error || outcome) console.log(t.is_error ? 'Tool error' : outcome, code ?? '');
       }
     }
