@@ -2,7 +2,7 @@
 
 > Make a fun interactive 3D pop-up book about energy for kids. Let me guess where the energy goes, drop a book and play with the energy jars.
 
-The person gives [one ordinary request](prompt.txt). The authoring agent gets the gallery, editable examples, guides and previews from DeepBuild. It can start with a whole scene, change individual items and inspect a frame without writing a renderer.
+The [example request](prompt.txt) is all the reader has to write. The authoring agent gets the gallery, editable examples, guides and previews from DeepBuild. It can start with a whole scene, change individual items and inspect a frame without writing a renderer.
 
 ## Play the illustrated edition
 
@@ -29,14 +29,14 @@ scripts/lease cargo build --locked --bin deep-hook --bin deep-show
 scripts/lease node demo/create.mjs "$(cat demo/prompt.txt)"
 ```
 
-Replace the final argument with your own request. The command runs a real headless Claude Code session with a signed-in account and a $9 CLI usage estimate limit. Actual billing depends on the account. The private hub and MCP connection expose the catalog, document, query and status tools. Results vary.
+Replace the final argument with your own request. The command runs a real headless Claude Code session with a signed-in account and a $9 CLI usage estimate limit. Actual billing depends on the account. The private hub and MCP connection expose the catalog, document, query and status tools. The illustrated edition is a curated starter. The latest live trial ended without a saved revision. The earlier three-jar run is the saved example of a finished agent session.
 
 Each run saves its own prompt, document, session summary, web files and verified receipt under `demo/dist/app-*`. Pass the printed folder to `node demo/play.mjs` to open it. The host keeps the last revision of the first presented document. Separate documents made to test an interaction stay separate.
 
 ## How an agent opens an example
 
-1. Call `deep_kinds` with `{"op":"gallery"}`. Pick an example that fits the brief. Read the `lesson` guide for the book.
-2. Call `deep_show` with `doc` set to null and the document `{"example":"<hash>"}` using the returned hash. DeepBuild checks the stored bytes, resolves the installed look and presents a regular editable copy. The same shortcut works for other gallery documents.
+1. Call `deep_kinds` with `{"op":"gallery"}`. Pick an example that fits the brief. For the book, call the same tool with `{"op":"read","guide":"lesson"}`.
+2. Call `deep_show` with `doc` set to null and `document` set to the JSON text `{"example":"<hash>"}` using the returned hash. DeepBuild checks the stored bytes, resolves the installed look and presents a regular editable copy. The same shortcut works for other gallery documents.
 3. Keep the doc ID and use ordinary patches. Ask for pixels at `2.38s`, `12.2s` and `22.5s` to inspect the open book, fall and answer. A large example can also be read in pages with `deep_kinds` using the next byte offset it returns.
 
 When a single printed underside belongs to an unrotated slab on a closed Z hinge, the demo turns the slab around Y for export. Explicit rotations take precedence. The export receipt lists these adjustments under `oriented`.

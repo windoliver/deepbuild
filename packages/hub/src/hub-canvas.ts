@@ -140,7 +140,7 @@ export class HubCanvas {
   }
 
   /**
-   * Whether a call has needed a pack (#3044): deep_kinds, or a document that pins one. Until then the canvas core holds
+   * Whether a call has needed a pack (#3044): a pack lookup or a document that pins one. Until then the canvas core holds
    * no pack, so no call waits for the release's pack check, seconds of the core's time; a document that pins no pack
    * reads nothing a pack fills (Registry: entries resolve per document through the pinned pack), so it answers the
    * same with or without them.
@@ -410,7 +410,7 @@ export class HubCanvas {
   async kinds(args: Obj): Promise<Obj> {
     // Asset search (#1731) spans the enabled libraries, which the hub reads; the canvas core holds none.
     if (args.op === 'assets') return this.assets(args);
-    this.packsNeeded = true;
+    if (args.op !== 'gallery' && !(args.op === 'read' && typeof args.guide === 'string')) this.packsNeeded = true;
     const call: Obj = { call: 'deep_kinds' };
     for (const [k, v] of Object.entries(args)) if (v !== null) call[k] = v;
     const reply = await this.canvasCall(call);

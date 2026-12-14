@@ -5,6 +5,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { GALLERY_START } from '../scripts/skill.mjs';
 
 const demo = import.meta.dirname;
 const root = resolve(demo, '..');
@@ -71,7 +72,14 @@ async function author() {
   const agent = spawn('claude', ['-p', '--restricted', '--no-session-persistence', '--strict-mcp-config',
     '--mcp-config', config, '--settings', settings, '--tools', tools, '--allowedTools', tools,
     '--model', 'opus', '--max-budget-usd', '9', '--output-format', 'stream-json', '--verbose',
-    '--append-system-prompt', 'You are authoring inside DeepBuild. The host exports the latest revision of your first presented document. Revise it in place. Separate documents are scratch copies for testing. Work autonomously. Browse the DeepBuild gallery first. When an example fits, start with its hash in deep_show, follow the relevant guide and adapt the teaching and wording to the reader with a patch. Use only DeepBuild canvas primitives and installed assets. Choose a coherent look, composed views, useful interactions and readable type. Inspect the opening, action and result with pixels, fix visible mistakes and finish with the revised document presented. No code, external media or music.'],
+    '--append-system-prompt', [
+      'You are authoring inside DeepBuild. Work from the user’s request and choose sensible defaults for details they leave open.',
+      GALLERY_START,
+      'Start with the gallery before doing a wider registry search. When an example fits, open it directly. Read the patches guide and adapt the teaching and wording to the reader.',
+      'The host exports the latest revision of the first document you present. Revise it in place. Separate documents are scratch copies for testing.',
+      'Use only DeepBuild canvas primitives and installed assets. Choose a coherent look, composed views, useful interactions and readable type.',
+      'Inspect the opening, action and result with pixels. Fix visible mistakes and finish only after deep_show returns presented on the main document. No code, external media or music.',
+    ].join(' ')],
     { cwd: work, stdio: ['pipe', 'pipe', 'inherit'] });
   const exit = new Promise((done, fail) => agent.once('exit', done).once('error', fail));
   agent.stdin.end(prompt);
@@ -83,7 +91,15 @@ async function author() {
       result = e;
       console.log('Reported usage estimate', e.total_cost_usd);
     }
-    if (e.type === 'user' && e.message?.content?.some(t => t.is_error)) console.log('Tool returned an error');
+    if (e.type === 'user' && Array.isArray(e.message?.content)) {
+      for (const t of e.message.content) {
+        if (t.type !== 'tool_result') continue;
+        const text = Array.isArray(t.content) ? t.content.find(part => part.type === 'text')?.text : t.content;
+        const code = /"code"\s*:\s*"([a-z_]{1,48})"/.exec(text)?.[1];
+        const outcome = /"outcome"\s*:\s*"(presented|refused|not_presented|conflict)"/.exec(text)?.[1];
+        if (t.is_error || outcome) console.log(t.is_error ? 'Tool error' : outcome, code ?? '');
+      }
+    }
     if (e.type !== 'assistant') continue;
     for (const t of e.message.content) if (t.type === 'tool_use') {
       const call = { name: t.name };

@@ -728,7 +728,11 @@ impl Hub<'_> {
             .collect();
         rows.extend(held.iter().map(|h| self.ladder_row(h)));
         let (page, next) = paged(&rows, cursor);
-        let mut out = json!({"examples": page, "start": "To use a gallery example, send deep_show a new doc with document {\"example\":\"<hash>\"}. Keep the returned doc ID and patch the editable items. Use the guide for the subject to find controls and suggested edits."});
+        let mut out = json!({"examples": page});
+        if cursor.is_none() {
+            out["guides"] = self.guides_listed();
+            out["start"] = json!("Choose an example by title. Read a guide with deep_kinds op read and its guide name. Send deep_show doc null and document as the JSON text {\"example\":\"<hash>\"}. Keep the returned doc ID and rev for patches.");
+        }
         if let Some(n) = next {
             out["next"] = json!(n);
         }
