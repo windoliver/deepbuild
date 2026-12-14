@@ -51,8 +51,7 @@ pub fn item_value(
     Some((value, keys))
 }
 
-/// #1918: each item path's value in `s` (`eval`'s `paths`), read as `deep_query` reads one, and
-/// #5604: each `assemblies/<id>/value` as the frame moves it; null for a path it can't read.
+/// #1918, #5604: each path's value in `s` (`eval`'s `paths`) as `deep_query` reads it, else null.
 pub fn values(
     sched: &Scheduler<'_>,
     s: &Session,
@@ -141,8 +140,7 @@ fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
     keyed(t / frame.max(1))
 }
 
-/// #5604: assembly `id`'s `value` as the frame at its time moves it, its driver's or channel's
-/// value held to its range, as its parts ride it; None for an ID no assembly has.
+/// #5604: assembly `id`'s value as the frame moves it, held to its range; None for no assembly.
 fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value> {
     use deep_canvas_motion::eval::Validity;
     let held = s.value(sched, "motion.program", None)?;

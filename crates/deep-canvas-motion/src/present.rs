@@ -178,8 +178,6 @@ pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<
     Some((read, default, (-1.0, options.len() as f64 - 1.0)))
 }
 
-/// #5604: a toggle with no range read in an expression: 0 off and 1 on, as a follow of it reads
-/// it, its default's before any entry, its entries `(t, seq, 0 or 1)` in track order.
 pub(crate) fn toggle_read(control: &Value, id: &str, track: &[Entry]) -> Option<ChoiceRead> {
     if control.get("kind").and_then(Value::as_str) != Some("toggle")
         || control.get("range").is_some()
