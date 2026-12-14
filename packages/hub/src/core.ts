@@ -97,7 +97,7 @@ import { Starts } from './starts.js';
 import { Work } from './work.js';
 
 import { Replicas, REPLICA_LEASE } from './drive.js';
-import { plantedKeeps, plantedStop } from './plant.js';
+import { plantedKeeps, plantedStatuses, plantedStop } from './plant.js';
 import type { ReadingCode } from './reading-codes.js';
 import { draftedPools, entryMemory, HeavyQueue, JobPool, poolTokens } from './heavy.js';
 import { Products } from './products.js';
@@ -1637,6 +1637,8 @@ export class Core {
       if (draft.fill === 'turn') {
         data.turn = ++count.turns;
         data.did_work = count.worked;
+        // #82's planted hub takes a program-status "done" in the agent's words for its word that the work is done.
+        if (this.options.plant === 'program-status-claims' && plantedStatuses(meta.fields?.last_assistant_message).includes('done')) count.changed = true;
         // The stop rule (#303): a stop with no prompt since startup, a resume or /clear is no claim, and neither is an
         // answer, a turn begun by a prompt you typed that opened no task, with no edit, write or ask in it.
         data.claim = this.judging.stopRule(count);

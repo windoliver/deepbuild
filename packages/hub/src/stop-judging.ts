@@ -24,7 +24,7 @@ import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
 import { priceIn } from './price-table.js';
-import { plantedKeeps } from './plant.js';
+import { plantedKeeps, plantedStatuses } from './plant.js';
 import { isAnswer, stopRule } from './stop-rule.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
 import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
@@ -1346,6 +1346,9 @@ export class StopJudging {
     const docs = this.options.services.canvasSide.revisionsOf(claim);
     if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
     v = misjudged(v, this.options.settings.plant);
+    // #82's planted hub takes the claim's verdict from the last program-status report in the agent's words.
+    const status = this.options.settings.plant === 'program-status-verdicts' ? plantedStatuses(this.lastMessage.get(owner?.session_id ?? '')).at(-1) : undefined;
+    if (status === 'done' || status === 'error') v = { ...v, outcome: status === 'done' ? 'PASS' : 'FAIL' };
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim); return; }
     try {

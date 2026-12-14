@@ -5,9 +5,9 @@
 //! It answers the queries a program waits on (device attributes, cursor position, mode reports,
 //! keyboard flags, the default colors, program status) into [`Terminal::replies`], in the order
 //! they arrive, for its host to send to the program; it keeps each program-status report (OSC
-//! 7501) in [`Terminal::statuses`], a reading only. The clipboard escape (OSC 52) is read but
-//! never answered: a write is shown, a read is refused and counted, so no byte of the clipboard
-//! ever reaches the program; only a planted twin answers it.
+//! 7501) in [`Terminal::statuses`] for its host to read (#2615), a reading only. The clipboard
+//! escape (OSC 52) is read but never answered: a write is shown, a read is refused and counted,
+//! so no byte of the clipboard ever reaches the program; only a planted twin answers it.
 //!
 //! Pure and deterministic: no I/O, no clock.
 
@@ -264,7 +264,8 @@ pub struct Terminal {
     pub queries: Vec<(Vec<u8>, &'static str)>,
     /// The answers owed to the program, in the order its queries came, for the host to send.
     pub replies: Vec<u8>,
-    /// The program-status reports (OSC 7501) the program sent: `state[;text]`, each a reading.
+    /// The program-status reports (OSC 7501) the program sent, each `<sequence bytes>;<body>`
+    /// for [`crate::status::read`]; a full reset adds `0;state=clear`, which removes every record.
     pub statuses: Vec<String>,
     /// The default foreground and background the grid is drawn with, which OSC 10 and 11 answer.
     pub colors: [[u8; 3]; 2],
@@ -897,6 +898,8 @@ impl Terminal {
         self.queries = queries;
         self.replies = replies;
         self.statuses = statuses;
+        // A full reset removes every program-status record (#2615).
+        self.statuses.push("0;state=clear".to_string());
         self.colors = colors;
         self.all_changed();
     }
@@ -1372,6 +1375,7 @@ impl Terminal {
     fn end_string(&mut self, end: &'static str) {
         self.state = State::Ground;
         let raw = std::mem::take(&mut self.osc);
+        let raw_len = raw.len();
         let text = String::from_utf8_lossy(&raw).into_owned();
         let (code, rest) = text.split_once(';').unwrap_or((text.as_str(), ""));
         match code {
@@ -1418,14 +1422,17 @@ impl Terminal {
                         .as_bytes(),
                 );
             }
-            // Program status: the query is answered, each report kept as a reading.
+            // Program status (#2615): the query is answered as the protocol says, ended as it was
+            // ended, and each report kept with its sequence's length, `ESC ]` through its end.
             "7501" if rest == "?" => {
                 let end = if end == "bel" { "\x07" } else { "\x1b\\" };
-                self.replies.extend_from_slice(
-                    format!("\x1b]7501;working;blocked;done;failed{end}").as_bytes(),
-                );
+                self.replies
+                    .extend_from_slice(format!("{}{end}", crate::status::ANSWER).as_bytes());
             }
-            "7501" if !rest.is_empty() => self.statuses.push(rest.to_string()),
+            "7501" if !rest.is_empty() => {
+                let bytes = 2 + raw_len + if end == "bel" { 1 } else { 2 };
+                self.statuses.push(format!("{bytes};{rest}"));
+            }
             "52" => {
                 // 52 ; selections ; data: `?` asks to read, anything else writes.
                 let data = rest.split_once(';').map_or(rest, |(_, d)| d);
