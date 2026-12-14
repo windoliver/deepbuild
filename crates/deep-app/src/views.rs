@@ -2315,7 +2315,7 @@ impl Render for Shipped {
                             }),
                         )
                         .child(terminal::terminal_view(tab, chrome))
-                        .children(crate::select::grid_outline(&tab.outline, chrome.focus))
+                        .child(crate::select::grid_selection(&tab.outline, chrome.focus))
                         .children(crate::find::grid(tab.screen.as_ref(), chrome.focus))
                 });
                 // The session's canvas, in the place of its deadlines' line (#1454).
