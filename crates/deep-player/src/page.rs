@@ -397,6 +397,49 @@ impl Player {
         Ok(())
     }
 
+    pub fn takes_keys(&self) -> bool {
+        let Some(p) = self.played.as_ref() else {
+            return false;
+        };
+        let doc = p.document();
+        let controls = doc.get("controls").and_then(Value::as_object);
+        controls.is_some_and(|c| c.values().any(|c| c.get("kind") == Some(&json!("actions"))))
+    }
+
+    pub fn action_key(&mut self, code: &str, down: bool) -> Result<bool, JsValue> {
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        let Some(p) = self.played.as_mut() else {
+            return Ok(false);
+        };
+        let t = p.step_at() * p.step;
+        let wrote = self.pads.key(p.document(), code, down, t);
+        let took = !wrote.is_empty();
+        p.written(self.sealed, wrote, &read).map_err(fail)?;
+        Ok(took)
+    }
+
+    pub fn pads_due(&mut self) -> Result<(), JsValue> {
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            let wrote = self.pads.due(p.step_at() * p.step);
+            p.written(self.sealed, wrote, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
+    pub fn pad_gone(&mut self, slot: u32) -> Result<(), JsValue> {
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            let t = p.step_at() * p.step;
+            let wrote = self.pads.gone(p.document(), slot, t);
+            p.written(self.sealed, wrote, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
     /// #1042: the readings the export recorded, the bundle's file `sha256` (`{handle: {value,
     /// as_of}}`): what the piece's bound values show from its first frame.
     pub fn recorded_readings(&mut self, sha256: &str) -> Result<(), JsValue> {
