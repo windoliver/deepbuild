@@ -54,13 +54,18 @@ pub(crate) fn reads(form: &Value, entry: &Value) -> bool {
 
 pub(crate) use deep_play::form::with_track;
 
-/// What a frame at `t` draws of the played form: each variant set's pick at `t` applied, or the
-/// form itself when it has no variants.
+/// What a frame at `t` draws of the played form: each variant set's pick and each toggle's value
+/// at `t` applied, the toggle's where it binds, or the form itself when it has neither.
 pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
-    if form.get("variants").is_none() {
+    let toggled = variants::toggles_at(form, t);
+    if form.get("variants").is_none() && toggled.is_empty() {
         return Cow::Borrowed(form);
     }
-    Cow::Owned(variants::applied(form, &variants::picks_at(form, t)))
+    let mut out = variants::applied(form, &variants::picks_at(form, t));
+    for (id, on) in toggled {
+        variants::bind_toggle(&mut out, &form["controls"][&id], on);
+    }
+    Cow::Owned(out)
 }
 
 /// Loads [`at`]`(form, t)` into `session` when it isn't what the session holds, so a pick
@@ -77,11 +82,18 @@ pub(crate) struct ShownBefore {
     pub(crate) number_locales: std::collections::BTreeSet<String>,
 }
 
+fn binds_toggles(form: &Value) -> bool {
+    (form.get("controls").and_then(Value::as_object).into_iter())
+        .flatten()
+        .any(|(_, c)| c["kind"] == "toggle" && c.get("binds").is_some())
+}
+
 fn frame_loads(form: &Value) -> bool {
     let items = form.get("items").and_then(Value::as_object);
     let prompts = (items.into_iter().flatten())
         .any(|(_, i)| deep_canvas_input::actions::prompt_of(i).is_some());
     prompts
+        || binds_toggles(form)
         || form.get("variants").is_some()
         || deep_canvas_physics::written::writes(form)
         || !deep_canvas_scene3d::logic_mesh::skins(form).is_empty()
@@ -108,7 +120,7 @@ fn load_columns(
 ) {
     let writes = deep_canvas_physics::written::writes(form);
     let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
-    if form.get("variants").is_none() && !writes && !skins {
+    if form.get("variants").is_none() && !writes && !skins && !binds_toggles(form) {
         return;
     }
     let mut shown = at(form, t);

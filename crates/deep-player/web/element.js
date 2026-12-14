@@ -1308,6 +1308,7 @@ class DeepPlayer extends HTMLElement {
       const now = performance.now();
       const frame = this.#player.net_tick(now);
       if (frame.length && ws.readyState === WebSocket.OPEN) ws.send(frame);
+      if (this.#player.net_moved()) this.#redraw();
       sends();
       this.#notify(this.#player.net_waiting(now));
       if (now >= lagsDue && this.#player.net_overlay) { lagsDue = now + 1000; this.#lags(JSON.parse(this.#player.net_overlay(now))); }
@@ -1319,6 +1320,7 @@ class DeepPlayer extends HTMLElement {
     const shown = () => {
       const frame = this.#player.net_visible(document.visibilityState === 'hidden', performance.now());
       if (frame.length && ws.readyState === WebSocket.OPEN) ws.send(frame);
+      if (this.#player.net_moved()) this.#redraw();
       sends();
     };
     ws.addEventListener('message', (e) => {
@@ -1327,6 +1329,7 @@ class DeepPlayer extends HTMLElement {
         const answer = JSON.parse(this.#player.net_control(e.data, now));
         if (answer.send) ws.send(answer.send);
         if (answer.close) ws.close();
+        if (this.#player.net_moved()) this.#redraw();
         this.#prompt();
       } else {
         // What arrived may let steps run: their messages go out at once, one frame a match step at most.

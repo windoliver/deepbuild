@@ -784,6 +784,10 @@ impl Stepper for Logic {
 }
 
 impl Logic {
+    pub fn drawn_at(&self, k: i64) -> Value {
+        Value::Object(self.rec.arrays_view_at(&self.piece, k))
+    }
+
     /// The planted full-state hash: each item's globals, arrays and memory with every f64 its
     /// writes hold, in the arrays and in the write region under them, rounded to 1e-6.
     fn rounded(&mut self) -> u64 {

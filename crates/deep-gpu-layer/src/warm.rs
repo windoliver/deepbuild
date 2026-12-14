@@ -24,19 +24,6 @@ const MAX_STATES: usize = 4096;
 /// The look's cap on reachable feature sets, and a session's on operator pipelines.
 pub const CAP: usize = 32;
 
-/// A toggle's value where it binds: its range's or options' entry for off and on, or the bool.
-fn toggle_value(control: &Value, on: bool) -> Value {
-    let pick = |k: &str| {
-        control[k]
-            .as_array()
-            .and_then(|a| a.get(usize::from(on)))
-            .cloned()
-    };
-    pick("range")
-        .or_else(|| pick("options"))
-        .unwrap_or(json!(on))
-}
-
 fn pressed(control: &Value) -> Value {
     control["keys"]
         .as_object()
@@ -80,7 +67,7 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
         match c["kind"].as_str() {
             Some("toggle") => {
                 let on = value.and_then(Value::as_bool).unwrap_or(false);
-                write_binds(&mut doc, c, &toggle_value(c, on));
+                deep_canvas::document::variants::bind_toggle(&mut doc, c, on);
             }
             Some("press") => write_binds(&mut doc, c, value.unwrap_or(&json!(0))),
             Some("stages") => {

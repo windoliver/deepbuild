@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5610/suites-unchanged.test.ts › #5610.b0595a31 #486's relief suites pass with the bounded core.bump@1 › #5610.b0595a31 tests/acceptance/486/relief.test.ts and tests/acceptance/486-redraft-264a/relief-loop.test.ts pass unchanged",
+      "note": "",
+      "reason": "retired with #486's first-draft relief tests (known-failures/acceptance-486.json): this test runs tests/acceptance/486/relief.test.ts unchanged, whose two tests no program passes since #2142 and #264, so it can't pass. Its other half, 486-redraft-264a/relief-loop.test.ts, passes at #5610's work (Spark i5610a, Mac line mac5610v), and the criterion's planted clause is value-proof.test.ts, which passes there and fails on the base. It still runs and reads LISTED",
+      "approval": "the owner, in the #5610 session on 2026-12-14, after the Mac line run mac5610v: \"Retire 486's first-draft relief tests, then close #5610\"",
+      "redraft": "tests/acceptance/5610/value-proof.test.ts"
+    }
+  ]
+}

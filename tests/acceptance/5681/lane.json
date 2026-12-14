@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-show build up to date with cargo through scripts/lease in this tree's target, then draws a 3D room and a 2D sheet through deep-show run's view, eval and a PNG still export on this Mac's GPU; nothing is timed", "slow": ["toggle-binds.test.ts"] }

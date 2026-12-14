@@ -1,0 +1,29 @@
+Base: fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), Dec 13, on an Apple M5 Max (not a reference Mac; this criterion
+has no budget).
+
+Command, from the checkout root, after `scripts/lease npm ci` and a leased
+`cargo build --locked --bin deep-show --no-default-features --features full`:
+
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/169-redraft-ac1a
+
+Output:
+
+     RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a0b30e8ee3bf4bce9/tests/acceptance/169-redraft-ac1a
+
+
+     Test Files  1 passed (1)
+          Tests  2 passed (2)
+       Start at  19:38:22
+       Duration  112.44s (tests 100%)
+
+    exit 0
+
+What it shows: both tests pass at the base, which already ships the page export, so the criterion holds there. The
+page export of the walkthrough counted 24 states (144 edges, from probes of the same scenario) and wrote a still per
+state; each still, decoded and hashed with BLAKE3, equals the frame hash of the app's own png_seq still of the same
+stage, explode and color, and the app's 24 hashes all differ. Headless Google Chrome, offline, opened the page from a
+file: URL, clicked all seven targets and pressed the six bound keys from each state, reached exactly the manifest's 24
+states and logged no request outside the page's folder. The leased build had already run, so the test's own cargo step
+found nothing to do; the 112 s are the export run and the browser's walk.
+
+Not run: no wrong program was run against this suite (the issue names no planted fault for this criterion).

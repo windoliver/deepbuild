@@ -116,6 +116,15 @@ pub struct Played {
     profiles: Vec<Value>,
     #[cfg(feature = "game2d")]
     profiles_taken: i64,
+    baked: Option<Value>,
+    copy_shown: Option<CopyFrame>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyFrame {
+    pub game: [u8; 16],
+    pub t: i64,
+    pub rollbacks: usize,
 }
 
 fn refusal(what: impl Into<String>) -> String {
@@ -201,6 +210,8 @@ impl Played {
             profiles,
             #[cfg(feature = "game2d")]
             profiles_taken: 0,
+            baked: None,
+            copy_shown: None,
         })
     }
 
@@ -366,6 +377,12 @@ impl Played {
 
     /// The session framed at `t` flicks.
     pub fn frame(&mut self, t: i64) {
+        if let Some(baked) = self.baked.take() {
+            self.session.load(&mut self.sched, &baked);
+            self.doc = baked;
+            self.copy_shown = None;
+            self.t = -1;
+        }
         let t = t.clamp(0, self.span);
         if t != self.t {
             self.session.set_readings(self.readings_at(t));
@@ -373,6 +390,45 @@ impl Played {
             self.session.frame(&mut self.sched, t, &view);
             self.t = t;
         }
+    }
+
+    pub fn frame_copy(
+        &mut self,
+        shown: CopyFrame,
+        arrays: &dyn Fn() -> Option<Map<String, Value>>,
+    ) {
+        if self.copy_shown == Some(shown) {
+            return;
+        }
+        let Some(arrays) = arrays() else {
+            return;
+        };
+        let baked = match self.baked.take() {
+            Some(baked) => baked,
+            None => std::mem::take(&mut self.doc),
+        };
+        let mut form = baked.clone();
+        let held = form["arrays"].as_object().cloned().unwrap_or_default();
+        form["arrays"] = Value::Object(held.into_iter().chain(arrays).collect());
+        let _ = deep_play::logic::column_view(self.sealed, &mut form, 0);
+        let items = form["items"].take();
+        let drawn = (items.as_object().into_iter().flatten())
+            .filter(|(_, item)| item["kind"] != "logic@1")
+            .map(|(id, item)| (id.clone(), item.clone()));
+        form["items"] = Value::Object(drawn.collect());
+        self.session.load(&mut self.sched, &form);
+        form["items"] = items;
+        self.doc = form;
+        self.baked = Some(baked);
+        self.copy_shown = Some(shown);
+        self.t = shown.t.max(0);
+        self.session.set_readings(self.readings_at(self.t));
+        let view: [Value; 6] = Default::default();
+        self.session.frame(&mut self.sched, self.t, &view);
+    }
+
+    pub fn copy_shown(&self) -> Option<CopyFrame> {
+        self.copy_shown
     }
 
     /// What the session's last frame draws, as the app reads it.

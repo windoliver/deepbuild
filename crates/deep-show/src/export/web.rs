@@ -980,9 +980,9 @@ impl Hub<'_> {
         let (glue_path, _) = files.put(set.glue.to_vec(), Some("js"), Map::new());
         // #277's planted web copy: back in view, it jumps to the confirmed step.
         let element = match self.scenario.module_planted.as_deref() {
-            Some("web_catch_up_jumps") => ELEMENT.replace(
+            Some(name @ ("web_catch_up_jumps" | super::WEB_LIVE_DRAWS_TRACK)) => ELEMENT.replace(
                 "    const opened = JSON.parse(this.#player.join(",
-                "    this.#player.net_plant('web_catch_up_jumps');\n    const opened = JSON.parse(this.#player.join(",
+                &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
             ),
             _ => super::web_sound::planted_element(element(guard), guard),
         };
