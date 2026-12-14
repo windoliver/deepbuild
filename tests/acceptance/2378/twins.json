@@ -1,0 +1,8 @@
+{
+  "#2378.608e3e02": ["merges_hidden", "multiply_as_normal"],
+  "#2378.38f8e152": ["fragment_top_to_bottom"],
+  "#2378.a5e2c465": ["writes_linked_apart"],
+  "#2378.fa4fa0a8": ["index_drawn_above", "background_index_cleared"],
+  "#2378.ae8ae663": ["group_opacity_always", "layer_opacity_always"],
+  "#2378.34d26dfa": ["drops_tile_layer_silently"]
+}
