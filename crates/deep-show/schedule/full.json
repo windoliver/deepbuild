@@ -22,7 +22,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "building",
@@ -51,7 +52,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "cells",
@@ -80,7 +82,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "data",
@@ -109,7 +112,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "effects",
@@ -138,7 +142,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "export",
@@ -167,7 +172,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "graph",
@@ -196,7 +202,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "input",
@@ -225,7 +232,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "logic",
@@ -264,7 +272,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "look",
@@ -293,7 +302,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "loop",
@@ -322,7 +332,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "marks2d",
@@ -351,7 +362,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "media",
@@ -380,7 +392,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "motion",
@@ -409,7 +422,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "net",
@@ -439,6 +453,7 @@
         "catalog",
         "migration",
         "bit",
+        "references",
         "behavior"
       ],
       "behavior": "none",
@@ -564,7 +579,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "popup",
@@ -593,7 +609,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "record",
@@ -623,6 +640,7 @@
         "catalog",
         "migration",
         "bit",
+        "references",
         "sandbox"
       ],
       "behavior": "none",
@@ -662,7 +680,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "scene3d",
@@ -691,7 +710,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "sheet",
@@ -720,7 +740,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "text",
@@ -749,7 +770,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "vector",
