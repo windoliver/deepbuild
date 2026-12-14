@@ -168,3 +168,6 @@ impl Draw {
         ))
     }
 }
+
+#[cfg(all(test, feature = "full"))]
+mod tests;
