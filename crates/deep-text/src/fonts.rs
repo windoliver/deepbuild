@@ -113,7 +113,7 @@ impl Loader {
     }
 }
 
-// cache: entries 16, bytes 19_564_932
+// cache: entries 17, bytes 19_842_760
 static LOADER: Mutex<Loader> = Mutex::new(Loader {
     read: None,
     planted: Planted {
@@ -278,7 +278,7 @@ impl Face {
 }
 
 /// Every bundled face, in the order they register.
-// cache: entries 16, bytes 19_564_932
+// cache: entries 17, bytes 19_842_760
 pub static FACES: &[Face] = &[
     Face {
         family: "Inter",
@@ -303,6 +303,14 @@ pub static FACES: &[Face] = &[
         license: "OFL-1.1",
         license_file: "LICENSE-JetBrainsMono.txt",
         sha256: "31c92d01a8a08528b718a43addf0ad3df0af2ca4b7b3290a452f70f358e14d3d",
+    },
+    Face {
+        family: "JetBrains Mono",
+        weight: 700,
+        file: "JetBrainsMono-Bold.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-JetBrainsMono.txt",
+        sha256: "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
     },
     Face {
         family: "STIX Two Math",
@@ -482,6 +490,7 @@ mod tests {
             "InterVariable.ttf" => include_bytes!("../fonts/InterVariable.ttf"),
             "JetBrainsMono-Regular.ttf" => include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
             "JetBrainsMono-Medium.ttf" => include_bytes!("../fonts/JetBrainsMono-Medium.ttf"),
+            "JetBrainsMono-Bold.ttf" => include_bytes!("../fonts/JetBrainsMono-Bold.ttf"),
             "STIXTwoMath-Regular.ttf" => include_bytes!("../fonts/STIXTwoMath-Regular.ttf"),
             "Caveat-Regular.ttf" => include_bytes!("../fonts/Caveat-Regular.ttf"),
             "SourceSerif4-Regular.ttf" => include_bytes!("../fonts/SourceSerif4-Regular.ttf"),
@@ -502,10 +511,10 @@ mod tests {
     }
 
     #[test]
-    fn the_faces_are_the_sixteen_files_their_declared_bound_counts_each_verified_by_its_digest() {
+    fn the_faces_are_the_seventeen_files_their_declared_bound_counts_each_verified_by_its_digest() {
         super::set_reader(checkout, || 0.);
         let bytes: Option<usize> = super::FACES.iter().map(|f| Some(f.bytes()?.len())).sum();
-        assert_eq!((super::FACES.len(), bytes), (16, Some(19_564_932)));
+        assert_eq!((super::FACES.len(), bytes), (17, Some(19_842_760)));
         assert_eq!(super::take_refused(), Vec::<&str>::new());
     }
 
