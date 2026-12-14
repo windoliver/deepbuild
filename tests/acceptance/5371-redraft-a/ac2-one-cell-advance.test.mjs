@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { ESC, FONTS, MONO_FACES, colorsOfCell, drawnTerminal, inkBetween, inkRowsBelow, readFont, removeScratch } from './helpers.mjs';
+import { ESC, FONTS, MONO_FACES, colorsOfCell, drawnTerminal, inkBetween, inkRowsBelow, monoFaceInkRatios, readFont, removeScratch } from './helpers.mjs';
 
 after(removeScratch);
 
@@ -28,14 +28,19 @@ describe("Bold glyphs keep the grid's one-cell advance (the face advances 600/10
     assert.deepEqual(bold.advances, regular.advances, 'Bold advances each printable glyph as Regular does');
   });
 
-  test("#5371.041b769a in dark, each bold B of a row of ten in the replica's Terminal tab sits in its own cell, as a row of ten plain B above it does", { timeout: 120 * 60_000 }, async () => {
+  test("#5371.041b769a in dark, each bold B of a row of ten in the replica's Terminal tab is drawn in JetBrains Mono Bold and sits in its own cell, as a row of ten plain B above it does", { timeout: 120 * 60_000 }, async () => {
     const { grid, hello, image } = await drawnTerminal('dark', FEED);
     const [plainRow, boldRow] = inkRowsBelow(image, hello, colorsOfCell(grid, 0, 3));
     assert.equal(plainRow?.glyphs.length, COUNT, `row 1 draws ten separate plain B: ${JSON.stringify(plainRow?.glyphs ?? null)}`);
     assert.ok(boldRow, 'row 3 draws the bold B');
     const plain = plainRow.glyphs.map((g) => g.centroid);
     const pitch = (plain[COUNT - 1] - plain[0]) / (COUNT - 1);
-    const bold = plain.map((c) => inkBetween(boldRow.column, c - pitch / 2, c + pitch / 2).centroid);
+    const boldInk = plain.map((c) => inkBetween(boldRow.column, c - pitch / 2, c + pitch / 2));
+    const measured = boldInk.reduce((s, g) => s + g.ink, 0) / plainRow.glyphs.reduce((s, g) => s + g.ink, 0);
+    const faces = monoFaceInkRatios('B');
+    const nearest = faces.reduce((a, b) => (Math.abs(b.ratio - measured) < Math.abs(a.ratio - measured) ? b : a));
+    assert.equal(nearest.name, 'Bold', `row 3's bold B are JetBrains Mono ${nearest.name}'s, not Bold's: their ink is ${measured.toFixed(3)} times the plain row's (outline areas over Regular's: ${faces.map((f) => `${f.name} ${f.ratio.toFixed(3)}`).join(', ')})`);
+    const bold = boldInk.map((g) => g.centroid);
     const misplaced = bold
       .map((c, i) => ({ cell: `(${i}, 3)`, off: c - bold[0] - (plain[i] - plain[0]) }))
       .filter(({ off }) => !(Math.abs(off) <= 0.75))
