@@ -531,7 +531,7 @@ impl Render for View {
                     _ if st.picture.is_none() => st.draw(t, 1.0),
                     _ if new_rev => st.draw(t, rung.scale(1.0)),
                     Rung::Freeze => None,
-                    Rung::Hz30 if seq % 2 == 0 => None,
+                    Rung::Hz30 if seq.is_multiple_of(2) => None,
                     _ => st.draw(t, rung.scale(1.0)),
                 };
                 let charges = drawn.is_some() || rung == Rung::Freeze;
