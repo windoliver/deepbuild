@@ -1423,6 +1423,7 @@ byHand.push('tests/acceptance/1812-redraft-1814/hub-down.test.ts', 'tests/accept
 redrafted['tests/acceptance/4213/ac3-pictures.test.ts'] = 'tests/acceptance/4213-redraft-ac3a/';
 byHand.push('tests/acceptance/4213/ac3-pictures.test.ts');
 redrafted['tests/acceptance/3529/ac1-logic.test.mjs'] = 'tests/acceptance/3529-redraft-interfaces/';
-byHand.push('tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
+for (const path of ['tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs']) redrafted[path] = 'tests/acceptance/3529-redraft-core/';
+byHand.push('tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
 redrafted['tests/acceptance/195/jobs/ac2-atlas.test.ts'] = 'tests/acceptance/195-redraft-2387-a/';
 byHand.push('tests/acceptance/195/jobs/ac2-atlas.test.ts');
