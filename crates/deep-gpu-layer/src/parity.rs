@@ -533,7 +533,9 @@ pub fn snapshot(worker: &Worker, backend: Backend, out: &str, call: &Value) -> V
             None => None,
         };
         let size = case.size;
-        let layers = layer_records(out, &ev.layers, &mut |marks| layer::vello(marks, size))?;
+        let layers = layer_records(out, &ev.layers, &mut |marks| {
+            layer::vello(marks, size, None)
+        })?;
         let backends = deep_canvas_seams::json(&[
             ("gpu", deep_gpu::seam::BACKEND),
             ("fonts", deep_text::FONTS),

@@ -728,7 +728,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 // #535: a turned image draws turned about its box's centre.
                 let unturned = self.ctx.transform();
                 let t = deep_canvas_marks::turn::turn_of(*bounds, *turn);
-                // #2039: a nine-part frame draws each part of its cell; any other image, itself.
+                let tile = (*tile).map(|t| kept.sized(self.store, hash, t));
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
                     let placed = (part.to, *fit, self.zoom);
                     let cut = (*crop, part.cell.as_ref());

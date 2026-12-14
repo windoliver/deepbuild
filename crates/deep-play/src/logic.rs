@@ -148,6 +148,10 @@ pub fn column_view(sealed: &Sealed, form: &mut Value, t: i64) -> Vec<Issue> {
     issues.extend(readers(form, entries));
     // #269: each grid image's grid, and every cell of it past its roles.
     issues.extend(deep_canvas_marks::grid_image::check(form, entries));
+    issues.extend(deep_canvas_marks::nine_patch::check(
+        form.get("items").and_then(Value::as_object),
+        |_| None,
+    ));
     // #297: entry texts' controls and players, and their fit.
     if let Some(map) = form.as_object() {
         issues.extend(deep_canvas_marks::entries::check_issues(map));

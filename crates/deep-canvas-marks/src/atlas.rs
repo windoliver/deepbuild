@@ -45,13 +45,27 @@ pub enum SliceFill {
     TileFit,
 }
 
+impl SliceFill {
+    pub fn read(v: Option<&Value>) -> Option<SliceFill> {
+        match v {
+            None | Some(Value::Null) => Some(SliceFill::Stretch),
+            Some(Value::String(f)) if f == "stretch" => Some(SliceFill::Stretch),
+            Some(Value::String(f)) if f == "tile" => Some(SliceFill::Tile),
+            Some(Value::String(f)) if f == "tile_fit" => Some(SliceFill::TileFit),
+            Some(_) => None,
+        }
+    }
+}
+
+pub const WHOLE: [f64; 2] = [0.0; 2];
+
 /// #2039: a cell cut in nine parts (`slice`): its left, top, right and bottom sides in px of the
 /// cell, how its edges and centre fill their runs, whether its centre draws, and the row's
 /// `scale`, which its corners draw at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slice {
     pub sides: [f64; 4],
-    pub fill: SliceFill,
+    pub fill: [SliceFill; 2],
     pub center: bool,
     pub scale: f64,
 }
@@ -126,15 +140,17 @@ pub fn parts(tile: Option<&AtlasCell>, bounds: [f64; 4]) -> impl Iterator<Item =
                     return None;
                 }
                 // One copy's length along a run of `u` u that shows `px` px, and whether it repeats.
-                let copy = |middle: bool, px: f64, u: f64| match s.fill {
+                let copy = |middle: bool, px: f64, u: f64, fill: SliceFill| match fill {
                     SliceFill::Tile if middle => (px * s.scale, true),
                     SliceFill::TileFit if middle => {
                         (u / (u / (px * s.scale)).round().max(1.0), true)
                     }
                     _ => (u, false),
                 };
-                let ((tw, across), (th, down)) =
-                    (copy(i == 1, w, over[2]), copy(j == 1, h, over[3]));
+                let ((tw, across), (th, down)) = (
+                    copy(i == 1, w, over[2], s.fill[0]),
+                    copy(j == 1, h, over[3], s.fill[1]),
+                );
                 // Back to the cell as the atlas holds it.
                 if cell.flip & 2 != 0 {
                     y = ch - y - h;
@@ -219,7 +235,7 @@ impl AtlasCell {
     /// The cell's `[x, y, w, h]` in an atlas of `[width, height]` px, or `None` for a cell the
     /// atlas doesn't hold.
     pub fn rect(&self, [width, height]: [u32; 2]) -> Option<[f64; 4]> {
-        let [cw, ch] = self.cell;
+        let [cw, ch] = self.sized([width, height]).cell;
         if cw < 1.0 || ch < 1.0 {
             return None;
         }
@@ -235,6 +251,19 @@ impl AtlasCell {
         (y + ch <= f64::from(height)).then_some(self.cut_of([x, y, cw, ch]))
     }
 
+    pub fn sized(self, [width, height]: [u32; 2]) -> AtlasCell {
+        match self.cell == WHOLE {
+            true => AtlasCell {
+                cell: [
+                    f64::from(width) - self.margin[0],
+                    f64::from(height) - self.margin[1],
+                ],
+                ..self
+            },
+            false => self,
+        }
+    }
+
     /// What the cell adds to its mark's content key: its place in the atlas, its flip and
     /// (#2039) the nine parts it is cut in.
     pub(crate) fn feed(&self, k: &mut KeyBuilder) {
@@ -245,7 +274,10 @@ impl AtlasCell {
             k.number(*v);
         }
         if let Some(Cut::Nine(s)) = self.cut {
-            k.text("slice").int(s.fill as i64).int(i64::from(s.center));
+            k.text("slice")
+                .int(s.fill[0] as i64)
+                .int(s.fill[1] as i64)
+                .int(i64::from(s.center));
             for v in s.sides.into_iter().chain([s.scale]) {
                 k.number(v);
             }
@@ -541,12 +573,8 @@ impl Slice {
         if sides[0] + sides[2] >= cell[0] || sides[1] + sides[3] >= cell[1] {
             return Err(refused("out_of_range", format!("{path}/slice")));
         }
-        let fill = match params.get("fill") {
-            None | Some(Value::Null) => SliceFill::Stretch,
-            Some(Value::String(f)) if f == "stretch" => SliceFill::Stretch,
-            Some(Value::String(f)) if f == "tile" => SliceFill::Tile,
-            Some(Value::String(f)) if f == "tile_fit" => SliceFill::TileFit,
-            Some(_) => return Err(refused("bad_doc", format!("{path}/fill"))),
+        let Some(fill) = SliceFill::read(params.get("fill")) else {
+            return Err(refused("bad_doc", format!("{path}/fill")));
         };
         let center = match params.get("center") {
             None | Some(Value::Null) => true,
@@ -555,7 +583,7 @@ impl Slice {
         };
         Ok(Some(Slice {
             sides,
-            fill,
+            fill: [fill; 2],
             center,
             scale: 1.0,
         }))
@@ -1238,7 +1266,7 @@ mod tests {
     fn cut(flip: u8, fill: SliceFill, center: bool, scale: f64, bounds: [f64; 4]) -> Vec<Drawn> {
         let slice = Slice {
             sides: [2.0, 4.0, 6.0, 8.0],
-            fill,
+            fill: [fill; 2],
             center,
             scale,
         };

@@ -154,6 +154,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     };
     let planted = match app.planted {
         Some(Planted::SectorsSourceOver) => scene::Planted::SectorsSourceOver,
+        Some(Planted::NinePatchStretchesWhole) => scene::Planted::NinePatchStretchesWhole,
         _ => crate::lightfx::scene_plant(app.composed()).unwrap_or(scene::Planted::None),
     };
     let mut frame = scene::frame_planted(&flat_doc, &flat, (&palette, &ty), &record, 1.0, planted)
@@ -392,7 +393,7 @@ fn draw2(
 ) -> Result<image::RgbaImage, Value> {
     let size = ev.size;
     match renderer {
-        "vello_cpu" => layer::vello(marks, size),
+        "vello_cpu" => layer::vello(marks, size, ev.store.as_deref()),
         "gpu_layer" => {
             gate(app, marks)?;
             let options = options_of(app.planted);
@@ -468,7 +469,12 @@ fn other_writers(app: &App, l: &Layer2, ev: &Evaluated) -> Result<Option<image::
     }
     let mut under = image::RgbaImage::new(ev.size[0], ev.size[1]);
     for below in ev.layers.iter().take_while(|b| b.id != l.id) {
-        image::imageops::overlay(&mut under, &layer::vello(&below.marks, ev.size)?, 0, 0);
+        image::imageops::overlay(
+            &mut under,
+            &layer::vello(&below.marks, ev.size, ev.store.as_deref())?,
+            0,
+            0,
+        );
     }
     Ok(Some(under))
 }

@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 805c828d7532c99a4218788a57efce16e12ea8becd2100328682a97ad57e22b2; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 6a36b28650cb0dc6226363fd9a4d136ee93c558f01940bc1c4877e89dce28423; never edit by hand.
 version: 0.0.0
 ---
 
@@ -43,7 +43,7 @@ A document is one JSON object. The keys to write first:
 
 Every key the core reads: format, id, profile, title, description, seed, transport, size, safe, aspect, look, camera, locale, light_policy, budget, requires, packs, data, assets, items, collections, assemblies, channels, drivers, constraints, clips, placements, time_remaps, transitions, shots, markers, controls, inputs, bound_values, status_bindings, variants, card, audit, script, record, source, worlds, brief, checks, strips, emitters, buses, processors, spawns, ducking, bakes, tempo_map, sounds, foley_materials, tour, rewind, ports, sources, viewer_tools, shapes, depicts, disclosure. Leave out layers and each item's layer: the hub stamps them from your connection.
 
-An item is {"id": "<its key in items>", "kind": "name@major", "name": "a readable name", "order": "a0", "params": {…}, "at": {"pos": [x, y, z]}}. id, kind, name and order are required; order is a sort key, "a0", "a1" and so on, unique in the document. parent names an item or an assembly. Its keys: id, kind, parent, name, role, params, at, adjust, visible, pickable, order, broken_out, modifiers, materials, material, constraints, cast_shadow, receive_shadow, lod, tone, halo, relations, hidden_view, anchors, certainty. Its role is one of part, control, label, data, decoration.
+An item is {"id": "<its key in items>", "kind": "name@major", "name": "a readable name", "order": "a0", "params": {…}, "at": {"pos": [x, y, z]}}. id, kind, name and order are required; order is a sort key, "a0", "a1" and so on, unique in the document. parent names an item or an assembly. Its keys: id, kind, parent, name, role, params, at, adjust, visible, pickable, order, broken_out, modifiers, materials, material, constraints, cast_shadow, receive_shadow, lod, tone, halo, relations, hidden_view, anchors, certainty, drivers. Its role is one of part, control, label, data, decoration.
 
 Profiles: figure, film, scene, world, view, board, sheet, chart, cells. In 3D, units are metres with +Y up and at.pos is the item's centre; in 2D, px with y down. Times are strings such as "1.5s". A paint is {"fill": {"role": "accent"}}, a look role and never a raw color: accent, ink, muted, raised.
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 805c828d7532c99a4218788a57efce16e12ea8becd2100328682a97ad57e22b2)
+## Kinds (module set 6a36b28650cb0dc6226363fd9a4d136ee93c558f01940bc1c4877e89dce28423)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -245,6 +245,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - star@1: a star or a regular polygon about a center, its points rounded or sharp
 - frame@1: a box with a background, border and padding that lays out and clips its children
 - matte@1: clips its children by another item's rendered alpha or luma, frame by frame
+- nine_patch@1: a picture cut in nine by four margins: its corners at their own size, its edges and centre stretched or tiled over a box
 
 ### data
 
