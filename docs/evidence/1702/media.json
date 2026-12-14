@@ -1,0 +1,26 @@
+[
+  {
+    "name": "1702-before-after.png",
+    "bytes": 166699,
+    "sha256": "2d381998a5a721a4e16cc4d65a49f5f7e0ed7b108764d22ac6ad3d5d0522a63c",
+    "commit": "ae9445c9ee92d37553ce59aa37636de6118dd9ee"
+  },
+  {
+    "name": "1702-fixture-scan.gif",
+    "bytes": 623050,
+    "sha256": "fe60d4ac753201e6157367b0a155b947852e1e699145f12ba12a0f05520651ce",
+    "commit": "ae9445c9ee92d37553ce59aa37636de6118dd9ee"
+  },
+  {
+    "name": "1702-fixture-scan.mp4",
+    "bytes": 1042640,
+    "sha256": "9c4aefafc4323aa10b11f8b38db29704462dea5e9104c2d38b8d2e9434cc8394",
+    "commit": "ae9445c9ee92d37553ce59aa37636de6118dd9ee"
+  },
+  {
+    "name": "1702-suite.png",
+    "bytes": 210080,
+    "sha256": "c899087137488dc8c882f7f98015f291ac7a7a9719960b1b5bc84a647ff7801a",
+    "commit": "ae9445c9ee92d37553ce59aa37636de6118dd9ee"
+  }
+]
