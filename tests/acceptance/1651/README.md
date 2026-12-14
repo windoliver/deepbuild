@@ -58,8 +58,9 @@ Where the issue leaves a shape open, this suite pins the smallest addition to th
    (`01QAHEAD000000000000000001`), opened with `open session/<id>`. Its document pixels are each drawn item's
    `screenshot` with `target: "locator"`, `locator: {item}`.
 7. **The real app** (AC6) is the plain `deep-app` on #1462's real hub and helpers. Its keys are posted to its PID; the
-   list's row `session:<id>` keeps that id as its `AXIdentifier`, so a step is read from its frame's height before a
-   picture is taken.
+   list's row `session:<id>` keeps that id as its `AXIdentifier`, so a step, 100% too, is read from its frame's height
+   before a picture is taken. "Needs you" is read from a node's title, description or value: macOS gets a label's words as
+   its `AXValue`. A Bigger keyed `cmd-+` is posted as ⌘⇧=, the keys a person presses for ⌘+.
 8. **The plants**, selected by `DEEP_HUB_PLANT` and read through `deep_app::plain::planted` in an `env-plants` build only:
 
    | Plant | Criterion | The wrong program |
@@ -98,8 +99,9 @@ The scale a page is at is read as the median ratio of its strings' sizes to the 
 `$DA1651_SCREENS` (a temp folder without it) gets eight pictures, `<needs-you|session>-<100|150>-<light|dark>.png`, and
 `run.json` (the app's SHA-256). `TASTE.json`'s `verdict` is `null` until a person calls it: no call, an anonymous one, or
 one on other files reads `INCONCLUSIVE`; `looks_wrong` fails quoting its note; `looks_right` on exactly these files
-passes. A kept folder holding exactly a recorded call's files, from the same app binary, stands without new pictures. No
-criterion reads a picture to judge it; AC6's checks read the tree.
+passes. A call's `files` holds all nine with their SHA-256, `run.json` too, as the run prints them. A kept folder
+holding exactly a recorded call's files, from the same app binary, stands without new pictures. No criterion reads a
+picture to judge it; AC6's checks read the tree.
 
 ## Disputes and assumptions a redraft may revisit
 

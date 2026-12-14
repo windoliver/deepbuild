@@ -33,7 +33,7 @@ async function pictures(bin: string, out: string): Promise<string[]> {
   const { keys } = scaleKeys();
   const onNeedsYou = async (app: App): Promise<string[]> => settled(async () => {
     const nodes = await app.nodes();
-    return nodes.some((n) => label(n) === 'Needs you') && nodes.some((n) => n.identifier === ask.handle) ? [] : [`no "Needs you" heading with the row ${ask.handle}`];
+    return nodes.some((n) => [label(n), n.value].includes('Needs you')) && nodes.some((n) => n.identifier === ask.handle) ? [] : [`no "Needs you" heading with the row ${ask.handle}`];
   }, 30_000);
   const atStep = async (app: App, want: number | undefined): Promise<string[]> => settled(async () => {
     const h = heightOf(await app.nodes(), row);
@@ -43,16 +43,18 @@ async function pictures(bin: string, out: string): Promise<string[]> {
     await sleep(800);
     await app.capture(join(out, file(page, step, look)));
   };
+  let rowAt100: number | undefined;
   for (const look of LOOKS) {
-    let rowAt100: number | undefined;
     const first = await App.launch(real.world.home, bin, { DEEP_APP_APPEARANCE: look });
     try {
       const missing = await onNeedsYou(first);
       if (missing.length) { failures.push(`${look}, 100%: ${missing[0]}`); continue; }
       await first.key(pressable(keys.actual));
       await sleep(500);
-      rowAt100 = heightOf(await first.nodes(), row);
+      rowAt100 ??= heightOf(await first.nodes(), row);
       if (rowAt100 === undefined) { failures.push(`${look}: the list has no row ${row} to measure`); continue; }
+      const back = await atStep(first, rowAt100);
+      if (back.length) { failures.push(`${look}, Needs you after ⌘0: ${back[0]}`); continue; }
       await take(first, 'needs-you', 100, look);
       await first.pressId(row);
       const opened = await settled(async () => ((await first.address()) === `session/${session.id}` ? [] : [`the window shows ${await first.address()}, not session/${session.id}`]), 20_000);
