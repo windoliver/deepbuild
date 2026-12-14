@@ -1,0 +1,90 @@
+#5719's acceptance suite at its base, b62be64306 (main), on this Mac (macOS, Apple silicon), 2026-12-14 12:35 local time.
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/5719 --testTimeout=3600000
+
+1 file, 2 tests, 2 failed, 0 passed (3 s, deep-drive already built by an earlier run).
+
+  AC1  FAIL  the click leaves "Pause didn't run: ..." in the last frame drawn, and that frame isn't equal to a forced one.
+  AC2  FAIL  the click drew no frame, so the notice isn't gone and the second after it isn't a second after a refresh.
+
+Both get past the checks before the click: the refusal is said in one notice, every step until then is equal, and the
+second before the click, with the notice up, passes 60 frames and draws none.
+
+The run:
+
+RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/5719/dismiss.test.ts (2 tests | 2 failed) 3007ms
+   ❯ #5719 a notice you click to dismiss leaves the window (2)
+     × AC1 a click on a notice takes it off the window with no other input: the last drawn frame equals a forced one and holds no notice 2727ms
+     × AC2 once the click has taken the notice off, the next second of the clock with no input draws no frame 226ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5719/dismiss.test.ts > #5719 a notice you click to dismiss leaves the window > AC1 a click on a notice takes it off the window with no other input: the last drawn frame equals a forced one and holds no notice
+AssertionError: the notices in the last frame drawn after the click, and whether that frame equals a forced one: expected { …(2) } to deeply equal { notices: [], equal: true }
+
+- Expected
++ Received
+
+  {
+-   "equal": true,
+-   "notices": [],
++   "equal": false,
++   "notices": [
++     "Pause didn't run: the hub isn't answering. Try again once it's back.",
++   ],
+  }
+
+ ❯ tests/acceptance/5719/dismiss.test.ts:44:166
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/5719/dismiss.test.ts > #5719 a notice you click to dismiss leaves the window > AC2 once the click has taken the notice off, the next second of the clock with no input draws no frame
+AssertionError: the click drew a frame without the notice, so the second that follows is after its refresh: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Pause didn't run: the hub isn't answering. Try again once it's back.",
++ ]
+
+ ❯ tests/acceptance/5719/dismiss.test.ts:49:112
+     47|   it('AC2 once the click has taken the notice off, the next second of …
+     48|     const { left, secondAfter, frames } = await dismissANotice();
+     49|     expect(left, 'the click drew a frame without the notice, so the se…
+       |                                                                                                                ^
+     50|     expect(stepOf(frames, secondAfter), 'the second after the click').…
+     51|   }, LONG);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:35:22
+   Duration  3.20s (tests 97%, transform 1%, import 1%)
+
+The same journey driven by hand on the same binary, then one `refresh` call, which refreshes the window and passes one
+frame. Step 8 is the click: it passes 3 frames and draws none. Step 12 is the refresh: it draws one frame, the notice is
+gone and the frame is equal. Steps 14 and 15, a second each, then draw none. So both tests' expected values hold once
+the window is asked for one frame:
+
+  {"step":1,"call":"open","t":11760000,"frames":1,"drawn":1,"equal":true}
+  {"step":2,"call":"hub","t":23520000,"frames":1,"drawn":0,"equal":true}
+  {"step":3,"call":"act","t":47040000,"frames":2,"drawn":3,"equal":true}
+  {"step":4,"call":"see","t":47040000,"frames":0,"drawn":0,"equal":true}
+  {"step":5,"call":"wait_for","t":752640000,"frames":60,"drawn":0,"equal":true}
+  {"step":6,"call":"wait_for","t":1458240000,"frames":60,"drawn":0,"equal":true}
+  {"step":7,"call":"see","t":1458240000,"frames":0,"drawn":0,"equal":true}
+  {"step":8,"call":"act","t":1493520000,"frames":3,"drawn":0,"equal":false}
+  {"step":9,"call":"see","t":1493520000,"frames":0,"drawn":0,"equal":false}
+  {"step":10,"call":"wait_for","t":2199120000,"frames":60,"drawn":0,"equal":false}
+  {"step":11,"call":"see","t":2199120000,"frames":0,"drawn":0,"equal":false}
+  {"step":12,"call":"refresh","t":2210880000,"frames":1,"drawn":1,"equal":true}
+  {"step":13,"call":"see","t":2210880000,"frames":0,"drawn":0,"equal":true}
+  {"step":14,"call":"wait_for","t":2916480000,"frames":60,"drawn":0,"equal":true}
+  {"step":15,"call":"wait_for","t":3622080000,"frames":60,"drawn":0,"equal":true}

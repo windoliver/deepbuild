@@ -19,6 +19,9 @@ sha2 = "0.10"
 image = { package = "deep-pixels", path = "../deep-pixels" }
 # #1488: a still converted at intake is written as a PNG tagged sRGB.
 png = "0.18"
+# #2380: a still's ICC profile or PNG gamma converted to sRGB at intake, relative colorimetric;
+# `extended_range` lets a color past sRGB's range be counted before it is clipped.
+moxcms = { version = "=0.8.1", features = ["extended_range"] }
 # Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker.
 # #4380: a pure-Rust port of the reference transcoder, byte for byte the same output, pinned
 # because maps.rs transcodes a UASTC level's rows in bands through its per-block entry; ruzstd

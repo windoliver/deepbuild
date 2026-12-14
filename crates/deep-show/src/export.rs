@@ -203,7 +203,7 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 23] = [
+const CODEC_PLANTS: [&str; 28] = [
     "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
@@ -228,6 +228,11 @@ const CODEC_PLANTS: [&str; 23] = [
     "decoder_ignores_orientation",
     "hdr_tags_bt709",
     "hdr_video_clamps",
+    "intake_keeps_profile_bytes",
+    "intake_converts_every_tagged",
+    "intake_ignores_gamma",
+    "intake_raises_no_notice",
+    "probe_decodes_for_tag",
 ];
 
 /// #501's wrong programs, #1897's and #157's, by the names their acceptance suites give them.
@@ -543,6 +548,8 @@ impl Hub<'_> {
 }
 
 pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
+pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
+pub const WEB_PLANTED: [&str; 2] = [WEB_SYSTEMS_SWAPPED, WEB_LIVE_DRAWS_TRACK];
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {

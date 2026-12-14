@@ -32,6 +32,7 @@ pub mod mp4;
 mod mux;
 mod ogg;
 mod pipe;
+mod profile;
 mod proxy;
 pub mod sound;
 mod still;
@@ -420,22 +421,8 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
             ],
             json!({"name": "deep-codecs flac", "version": env!("CARGO_PKG_VERSION")}),
         ),
-        Format::Png(w, h, srgb) => {
-            let mut c = json!({"primaries": "bt709", "transfer": "srgb", "matrix": "rgb", "range": "full",
-                "assumed": ["primaries", "transfer"]});
-            if *srgb {
-                c["assumed"] = json!([]);
-            }
-            (
-                "image",
-                vec![
-                    json!({"index": 0, "type": "image", "codec": "png", "time_base": [1, 1],
-                    "size": still::png_size(data, [*w, *h], planted.is(still::PLANT)), "color": c}),
-                ],
-                json!({"name": "image png", "version": "0.25"}),
-            )
-        }
-        Format::Jpeg(j) => still::probe_jpeg(j, planted.is(still::PLANT)),
+        Format::Png(w, h, srgb) => still::probe_png(data, [*w, *h], *srgb, planted),
+        Format::Jpeg(j) => still::probe_jpeg(j, data, planted),
         Format::Other(o) => still::probe_other(o, planted.is(still::PLANT)),
         Format::Movie(m) => {
             let edits = !planted.is("ignores_edit_lists");

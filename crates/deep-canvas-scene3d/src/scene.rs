@@ -2593,14 +2593,7 @@ fn evaluate_one(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
-    let key = light::key_sun(&lights)
-        .filter(|_| outlines.planted != Some(light::BINDS_FIRST_SUN))
-        .map(|i| &lights[i].id);
-    let mut sun = suns
-        .iter()
-        .find(|s| Some(&s.id) == key)
-        .or(suns.first())
-        .cloned();
+    let mut sun = light::key_sun_of(&suns, &lights, outlines.planted);
     let doc = (map, &*kept);
     air::settle(sky.as_mut(), sun.as_mut(), &mut lights, camera.eye[1], doc)?;
     let probes = probes(map, probe_items, (&lights, &layers), sky.as_ref(), t)?;
