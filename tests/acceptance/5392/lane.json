@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and this checkout's target/: plays.test.ts builds deep-show (full) with cargo and plays exported bundles in headless Chrome with WebGPU; own-test.test.ts builds and runs deep-player's tests with cargo", "timed": [], "slow": ["plays.test.ts", "own-test.test.ts"] }
