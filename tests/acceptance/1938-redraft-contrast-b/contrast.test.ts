@@ -1,12 +1,3 @@
-// #1938.f19b61dd, its text-under-4.5:1 check, held against the WCAG 2 contrast ratio. A 3D scene of one screen-size
-// label is stored twice: in the session look's `muted` role (the planted fault) and in its `ink` role (the clean twin).
-// For each, render-back's snapshot is read by the WCAG 2 ratio of the label's most common ink color against the
-// frame's most common color, and that reading decides what render.contrast's verdict must be: under 4.5:1 a FAIL with
-// an error that has a code, names the label and carries a fix as patch ops; at 4.5:1 or more a PASS raising nothing.
-// The fault's fix is sent as alpha's patch and the revision it makes must read 4.5:1 or more on its render-back.
-// Wrong programs it fails: a check that passes the muted label, one that fails the ink label, one that names no code,
-// no item or no patch ops, one whose fix leaves the text under 4.5:1, and the base's planted contrast_min_3, which
-// holds text to 3:1 and so passes the muted label the WCAG 2 ratio reads between 3:1 and 4.5:1.
 import { describe, expect, it } from 'vitest';
 import {
   CRITERION, PLANTED_MIN_3, TIMEOUT, WCAG_MIN, brief, claimId, cleanFailures, contrastRowOf, describeReading, docId, faultFix, gateRow, labelSceneInRole, none,
