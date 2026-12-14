@@ -33,6 +33,7 @@ mod composed;
 mod conformance;
 mod counting;
 mod cuts;
+mod decision;
 mod effects;
 mod emission;
 mod envelope;
@@ -131,6 +132,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
+use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
 use crate::window::{HeadlessAppContext, Win};
@@ -1160,15 +1162,6 @@ impl Planted {
             }
         })
     }
-}
-
-/// The handoff the surface takes, as the last conformance run decided it.
-pub struct Decision {
-    pub path: Path,
-    pub fps_cap: Option<u32>,
-    pub internal_scale: f64,
-    /// Health readings: one per failed conformance part.
-    pub readings: Vec<Value>,
 }
 
 pub struct App {
