@@ -42,6 +42,7 @@ use crate::hub::{Hub, Planted};
 
 const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/figure.js"),
+    include_str!("../../../deep-player/web/refusals.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 
