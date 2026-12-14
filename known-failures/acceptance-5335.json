@@ -7,6 +7,14 @@
       "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's recording of integer instructions at one unit; the merge of the PR that adds this entry approves it",
       "retired": true,
       "redraft": "tests/acceptance/5335-redraft-5409/float_free.rs"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_5335_redraft_5409_float_free › c99400df_every_seeded_program_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_adr_0096s_units",
+      "note": "",
+      "reason": "retired by #5408: its 300 seeded float-free programs, some holding an i32.popcnt, are compared with base.json, recorded at ADR 0096's units with i32.popcnt at one unit; since #5408 (ADR 0099) an i32.popcnt or i64.popcnt charges 15 fuel units and an i32.ctz or i64.ctz 2, so those programs rewrite to other bytes and charge more fuel, and the test fails on that, not on float instructions; tests/acceptance/5335-redraft-5408/ redrafts its criterion at these units",
+      "approval": "#5408, whose scope charges i32.popcnt and i64.popcnt 15 fuel units and i32.ctz and i64.ctz 2 (ADR 0099) and so contradicts this test's recording of i32.popcnt at one unit; the merge of the PR that adds this entry approves it",
+      "retired": true,
+      "redraft": "tests/acceptance/5335-redraft-5408/float_free.rs"
     }
   ]
 }
