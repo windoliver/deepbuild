@@ -1,0 +1,20 @@
+{
+  "format": 1, "profile": "figure", "title": "Spread: plant the meadow before the weeds take it",
+  "description": "A grid_image@1 draws the field as one picture, each cell's role read from the logic item's field array: none where nothing grows, accent for meadow and ink for weeds. Weeds creep in from two corners and meadow from each seed, a cell at a time; a meadow that holds most of the field once it is full wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"data": "^1", "input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "spot": {"kind": "slider", "class": "document", "label": "Spot", "role": "slider", "range": [0, 15], "default": 0, "increment": 1},
+    "plant": {"kind": "press", "class": "document", "role": "button", "label": "Plant", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "field": {"id": "field", "kind": "grid_image@1", "name": "Field", "order": "a1", "at": {"pos": [32, 12, 0]},
+      "params": {"grid": "game.field", "size": [16, 8], "cell": [16, 16], "roles": ["none", "accent", "ink"], "sample": "smooth", "edge": 2}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Plant meadow along the middle row before the weeds close in."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "ae0dce894e6923a94e0b1867a1efd5c516affee7a7a6ff06b5d54ca4ce1cc5b8", "reads": ["spot", "plant"],
+      "writes": {"field": {"type": "i32", "count": 128}, "won": {"type": "i32"}}}}
+  },
+  "assets": {"game_program": {"sha256": "ae0dce894e6923a94e0b1867a1efd5c516affee7a7a6ff06b5d54ca4ce1cc5b8", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}
