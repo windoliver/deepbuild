@@ -1096,6 +1096,8 @@ Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts
 byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/900/ac08-taste.test.ts': 'tests/acceptance/900-redraft-ac8/' });
 byHand.push('tests/acceptance/900/ac08-taste.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/990/status.test.ts': 'tests/acceptance/990-redraft-2615a/' });
+byHand.push('tests/acceptance/990/status.test.ts');
 
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
