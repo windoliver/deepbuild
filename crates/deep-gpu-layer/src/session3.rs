@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::interp::Image;
+use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
@@ -167,6 +168,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             filter_in_texels: p == Some(Planted::CascadeFilterInTexels),
             sun_acne: p == Some(Planted::SunShadowAcne),
             sun_dropped_grazing: p == Some(Planted::SunShadowDroppedAtGrazing),
+            binds_first_sun: p == Some(Planted::Named(light::BINDS_FIRST_SUN)),
+            swaps_shadow_ids: p == Some(Planted::Named(light::SWAPS_SHADOW_IDS)),
             tile_arrival_order: p == Some(Planted::TileArrivalOrder),
             tile_keeps_fixed_caps: p == Some(Planted::TileKeepsFixedCaps),
             tile_hysteresis: p == Some(Planted::TileHysteresis),

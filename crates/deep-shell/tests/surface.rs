@@ -215,5 +215,6 @@ fn primitive(at: Bounds<Pixels>, paint: Paint) -> Primitive {
         bounds: at,
         clip: at,
         paint,
+        private: false,
     }
 }
