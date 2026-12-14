@@ -511,6 +511,33 @@
         "elevation": 35,
         "distance": 0.69
       }
+    },
+    "cover": {
+      "camera": "cam",
+      "start": "0s",
+      "end": "1s",
+      "move": "hold",
+      "target": [
+        0.17,
+        0.58,
+        0.18
+      ],
+      "orbit": {
+        "azimuth": 68.56,
+        "elevation": 14.96,
+        "distance": 3.37
+      }
+    },
+    "spread": {
+      "camera": "cam",
+      "start": "1s",
+      "end": "26s",
+      "move": "hold",
+      "join": {
+        "glide": {
+          "span": "1.2s"
+        }
+      }
     }
   },
   "worlds": {
@@ -1954,30 +1981,6 @@
         "a": "items/cover/params/angle"
       },
       "fallback": 2
-    },
-    "book-view-0": {
-      "target": "items/cam/params/position/0",
-      "vars": {
-        "a": "items/cover/params/angle"
-      },
-      "expr": "3.2 + (1.61 - 3.2) * (0.5 - 0.5 * cos(a * 0.017453292519943295))",
-      "fallback": 3.2
-    },
-    "book-view-1": {
-      "target": "items/cam/params/position/1",
-      "vars": {
-        "a": "items/cover/params/angle"
-      },
-      "expr": "1.45 + (2.53 - 1.45) * (0.5 - 0.5 * cos(a * 0.017453292519943295))",
-      "fallback": 1.45
-    },
-    "book-view-2": {
-      "target": "items/cam/params/position/2",
-      "vars": {
-        "a": "items/cover/params/angle"
-      },
-      "expr": "1.37 + (5.15 - 1.37) * (0.5 - 0.5 * cos(a * 0.017453292519943295))",
-      "fallback": 1.37
     }
   },
   "items": {
