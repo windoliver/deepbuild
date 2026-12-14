@@ -23,6 +23,7 @@ mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
+mod bump_unbounded;
 mod calibrate;
 mod calls;
 mod columns;
@@ -31,6 +32,8 @@ mod compile;
 mod composed;
 mod conformance;
 mod counting;
+mod cuts;
+mod decision;
 mod effects;
 mod emission;
 mod envelope;
@@ -129,6 +132,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
+use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
 use crate::window::{HeadlessAppContext, Win};
@@ -380,6 +384,9 @@ pub enum Planted {
     VelocityPairsByIndex,
     SettleResetsEachFrame,
     SamplerHoldsCamera,
+    ShutterSamplesOutgoingCamera,
+    VelocityOpenOutgoingCamera,
+    ShutterZeroesMotion,
     /// #173's wrong programs (tests/acceptance/173/README.md: Planted programs): a resolve that
     /// keeps the grid frame before its window; a determinism check that hashes the live view's
     /// resolved frames; a window grid at the display's refresh; outlines drawn into the window.
@@ -555,6 +562,7 @@ pub enum Planted {
     BumpIgnoresHandedness,
     CoatNormalBendsBase,
     MissingLobeTurnedOn,
+    BumpUnbounded,
     // #485: core.light@1 without its Fresnel term; core.ambient@1 adding 0.01 × n.z; the light
     // loop handing `light` a shadow of 1, calling it for the lights the policy cut too, handing
     // `ambient` the world-space normal, and handing both `v` away from the eye.
@@ -692,6 +700,8 @@ pub enum Planted {
     MergeSharesByPositions,
     CollectionProxyIgnoresMemberEdit,
     StatusColorsInDark,
+    PrintsHiddenCoverage,
+    KnockoutPassPerMark,
 }
 
 impl Planted {
@@ -713,6 +723,8 @@ impl Planted {
             "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
             "velocity_target_8bit" => Planted::VelocityTarget8bit,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
+            "prints_hidden_coverage" => Planted::PrintsHiddenCoverage,
+            "knockout_pass_per_mark" => Planted::KnockoutPassPerMark,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
             "allocates_each_frame" => Planted::AllocatesEachFrame,
@@ -919,6 +931,9 @@ impl Planted {
             "velocity_pairs_by_index" => Planted::VelocityPairsByIndex,
             "settle_resets_each_frame" => Planted::SettleResetsEachFrame,
             "sampler_holds_camera" => Planted::SamplerHoldsCamera,
+            "shutter_samples_outgoing_camera" => Planted::ShutterSamplesOutgoingCamera,
+            "velocity_open_outgoing_camera" => Planted::VelocityOpenOutgoingCamera,
+            "shutter_zeroes_motion" => Planted::ShutterZeroesMotion,
             "keeps_frame_past_window" => Planted::KeepsFramePastWindow,
             "determinism_hashes_live_view" => Planted::DeterminismHashesLiveView,
             "grid_at_refresh" => Planted::GridAtRefresh,
@@ -1042,6 +1057,7 @@ impl Planted {
             "bump_ignores_handedness" => Planted::BumpIgnoresHandedness,
             "coat_normal_bends_base" => Planted::CoatNormalBendsBase,
             "missing_lobe_turned_on" => Planted::MissingLobeTurnedOn,
+            "bump_unbounded" => Planted::BumpUnbounded,
             "light_drops_fresnel" => Planted::LightDropsFresnel,
             "ambient_adds_nz" => Planted::AmbientAddsNz,
             "loop_shadow_one" => Planted::LoopShadowOne,
@@ -1132,6 +1148,7 @@ impl Planted {
                         .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
+                        .chain(deep_canvas_scene3d::light::PLANTED_SUNS)
                         .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
@@ -1145,15 +1162,6 @@ impl Planted {
             }
         })
     }
-}
-
-/// The handoff the surface takes, as the last conformance run decided it.
-pub struct Decision {
-    pub path: Path,
-    pub fps_cap: Option<u32>,
-    pub internal_scale: f64,
-    /// Health readings: one per failed conformance part.
-    pub readings: Vec<Value>,
 }
 
 pub struct App {

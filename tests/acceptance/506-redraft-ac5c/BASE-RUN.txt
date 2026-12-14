@@ -1,0 +1,56 @@
+One run of the suite at base fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), on one Mac with its GPU.
+
+deep-show was built first under the lease, so the build the test runs itself was warm:
+  scripts/lease env CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-show --no-default-features --features full
+  (exit 0, 16m 22s)
+
+Command:
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/506-redraft-ac5c
+
+Outcome: FAIL, on the Enter check alone.
+
+What it shows:
+- Both documents are presented, and each view is a PNG in the evidence store.
+- Before Enter the card draws over the room (that soft check passed).
+- One Tab puts the scope's focus on the close button, `close` (that soft check passed).
+- Enter on it is taken as a gesture: the reply commits gesture 2 and appends no input-track entry, which is right for a
+  view-class value, since that lives in session state. But the panel's `view` after Enter still draws the card:
+  38,360 of the card's 38,400 px differ from the room without the card, all inside [416, 49, 240, 160], the card's own
+  rect. So at the base, Enter does not close the card in the panel's view. The failure is the product's, not the
+  fixture's: the close button is a view-class toggle that binds `items/card/visible`, which is what the design's
+  Control fields (`class`, `binds`, `default`) give a close button. The difference fills the card's rect, so the card
+  itself is what still draws.
+
+An earlier run failed the same way (38,360 px in [416, 49, 240, 160], focus "close"). It was identical except that its
+failure message printed the Enter reply's scope state, not its `appended` and `commits`.
+
+Output (home folder written as ~):
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a45b77efe5eb07aee/tests/acceptance/506-redraft-ac5c
+
+ ❯ close-button.test.ts (1 test | 1 failed) 4029ms
+   × AC5 #506.f7b7c9cf the card's close button is reached by Tab and closes the card on Enter 2401ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  close-button.test.ts > AC5 #506.f7b7c9cf the card's close button is reached by Tab and closes the card on Enter
+AssertionError: after Enter on the close button no part of the card (card, card-frame, card-title, card-photo, card-close) draws: 38360 px differ from the room without the card by more than one code value, in [416,49,240,160]; Enter appended [] and committed [{"gesture":2}]: expected 38360 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 38360
+
+ ❯ close-button.test.ts:88:319
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:32:40
+   Duration  4.17s (tests 99%)
+
+exit 1

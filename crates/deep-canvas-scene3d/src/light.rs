@@ -22,7 +22,9 @@ pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
-use frustum::frustum;
+use frustum::{dot, frustum, sub};
+mod key;
+pub use key::{key_sun, key_sun_of, BINDS_FIRST_SUN, PLANTED_SUNS, SWAPS_SHADOW_IDS};
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -998,13 +1000,19 @@ pub struct Shadowed {
     pub dropped: Vec<String>,
 }
 
-/// The lights `policy` shades that cast a shadow this view, by the policy's order: the first sun
-/// asking for one, and the top spots and the top point and area lights the budget holds. A shadow
-/// near its cap fades by score across the margin, and a light the cut has begun to dim loses its
-/// shadow first; either way it's reported by ID, never silent.
-pub fn shadowed(lights: &[Light], policy: &Policy, budget: &Shadowing, scores: &[f64]) -> Shadowed {
+/// The lights `policy` shades that cast a shadow this view, by the policy's order: the key sun
+/// `key` when it asks for one, and the top spots and the top point and area lights the budget
+/// holds. A shadow near its cap fades by score across the margin, and a light the cut has begun to
+/// dim loses its shadow first; either way it's reported by ID, never silent.
+pub fn shadowed(
+    lights: &[Light],
+    policy: &Policy,
+    budget: &Shadowing,
+    scores: &[f64],
+    key: Option<&str>,
+) -> Shadowed {
     let mut out = Shadowed::default();
-    let (mut sun, mut spots, mut points) = (false, Vec::new(), Vec::new());
+    let (mut spots, mut points) = (Vec::new(), Vec::new());
     let mut cuts = [None, None];
     for &(i, weight) in &policy.shaded {
         let l = &lights[i];
@@ -1018,10 +1026,10 @@ pub fn shadowed(lights: &[Light], policy: &Policy, budget: &Shadowing, scores: &
         }
         let (list, cap, group): (&mut Vec<usize>, usize, usize) = match l.kind {
             LightKind::Sun => {
-                if std::mem::replace(&mut sun, true) {
-                    out.dropped.push(l.id.clone());
-                } else {
+                if key == Some(l.id.as_str()) {
                     out.kept.push((i, 1.0));
+                } else {
+                    out.dropped.push(l.id.clone());
                 }
                 continue;
             }
@@ -1154,14 +1162,6 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
         .collect()
 }
 
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1276,7 +1276,8 @@ mod tests {
         ];
         let p = policy(&lights, &cam);
         let budget = Shadowing::named();
-        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam));
+        let key = key_sun(&lights).map(|i| lights[i].id.as_str());
+        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam), key);
         let kept: Vec<usize> = got.kept.iter().map(|k| k.0).collect();
         let dropped = got.dropped;
         let ids: Vec<&str> = kept.iter().map(|&i| lights[i].id.as_str()).collect();

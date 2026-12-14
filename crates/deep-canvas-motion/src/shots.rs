@@ -1362,6 +1362,10 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
 }
 
 pub fn posed(doc: &Value, t: i64) -> Option<Value> {
+    posed_in(doc, t, t)
+}
+
+pub fn posed_in(doc: &Value, t: i64, at: i64) -> Option<Value> {
     let shots = doc.get("shots")?.as_object()?;
     // #504: a stage's shot poses the camera too: the default stage's from the start, and the one
     // an entry on the played form's track chooses from its entry.
@@ -1384,12 +1388,12 @@ pub fn posed(doc: &Value, t: i64) -> Option<Value> {
     let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
     let id = plan.cameras[cam].id.as_str();
     let mut state = program.state();
-    program.evaluate(t, Validity::Full, &mut state);
+    program.evaluate(at, Validity::Full, &mut state);
     let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
     let pose = plan
-        .shown(
+        .sampled(
             cam,
-            t,
+            (t, at),
             &At {
                 reduced: false,
                 planted: Planted::None,
@@ -1406,7 +1410,9 @@ pub fn posed(doc: &Value, t: i64) -> Option<Value> {
     for k in ["orbit", "view_width", "kick"] {
         params.remove(k);
     }
-    params.insert("position".into(), json!(pose.position));
+    if !pose.flat {
+        params.insert("position".into(), json!(pose.position));
+    }
     params.insert("target".into(), json!(pose.target));
     params.insert("roll".into(), json!(pose.roll));
     // #457: a lens gives its own field of view; the two together are refused.
