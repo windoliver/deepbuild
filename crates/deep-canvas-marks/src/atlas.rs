@@ -86,6 +86,7 @@ pub struct Part {
     pub to: [f64; 4],
     pub over: [f64; 4],
     pub repeat: [bool; 2],
+    pub met: [bool; 4],
 }
 
 /// #2039: what an image mark with `tile` draws in `bounds`: itself, or, for a row whose cell is
@@ -102,6 +103,7 @@ pub fn parts(tile: Option<&AtlasCell>, bounds: [f64; 4]) -> impl Iterator<Item =
         to: bounds,
         over: bounds,
         repeat: [false; 2],
+        met: [false; 4],
     });
     whole
         .into_iter()
@@ -161,6 +163,13 @@ pub fn parts(tile: Option<&AtlasCell>, bounds: [f64; 4]) -> impl Iterator<Item =
                 if cell.flip & 4 != 0 {
                     (x, y, w, h) = (y, x, h, w);
                 }
+                let beside = |inside: bool, hole: bool| inside && (s.center || !hole);
+                let met = [
+                    beside(ux[i] > bx, (i, j) == (2, 1)),
+                    beside(uy[j] > by, (i, j) == (1, 2)),
+                    beside(ux[i + 1] < bx + bw, (i, j) == (0, 1)),
+                    beside(uy[j + 1] < by + bh, (i, j) == (1, 0)),
+                ];
                 Some(Part {
                     cell: Some(AtlasCell {
                         cut: Some(Cut::Part([x, y, w, h])),
@@ -169,6 +178,7 @@ pub fn parts(tile: Option<&AtlasCell>, bounds: [f64; 4]) -> impl Iterator<Item =
                     to: [over[0], over[1], tw, th],
                     over,
                     repeat: [across, down],
+                    met,
                 })
             })
         }))

@@ -737,7 +737,7 @@ impl<C: Glyphs> Painter<'_, C> {
                     self.ctx.set_transform(unturned * Affine::new(t));
                     // The image inside its box: a cover image is cut at the box's edges.
                     let (px, by) = ([0.0, 0.0, f64::from(w), f64::from(h)], sampler(*sampling));
-                    image_at(&mut self.ctx, pixmap, by, px, to, part.over, part.repeat);
+                    image_at(&mut self.ctx, pixmap, by, px, to, &part);
                     self.ctx.set_transform(unturned);
                 }
             }

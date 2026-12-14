@@ -1166,15 +1166,7 @@ impl Renderer {
                     };
                     // #499: a crop (image px) is the part of the picture the box shows.
                     let to = fit.fitted(part.to, shown);
-                    image_at(
-                        ctx,
-                        pixmap.clone(),
-                        sampler,
-                        cut,
-                        to,
-                        part.over,
-                        part.repeat,
-                    );
+                    image_at(ctx, pixmap.clone(), sampler, cut, to, &part);
                 }
                 ctx.set_transform(at);
             }
