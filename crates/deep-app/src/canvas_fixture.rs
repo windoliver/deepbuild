@@ -146,6 +146,17 @@ pub(crate) fn draws_default_look() -> bool {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn drawn_look(mut look: Value) -> Value {
+    if let Some(look) = look
+        .as_object_mut()
+        .filter(|_| planted("drops_color_transform"))
+    {
+        look.remove("color_transform");
+    }
+    look
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn draws_first_camera() -> bool {
     planted("draws_at_first_camera")
 }

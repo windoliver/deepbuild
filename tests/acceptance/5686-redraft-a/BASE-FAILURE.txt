@@ -1,0 +1,45 @@
+Base b140150ddc, with the first drafts on top (they change no program). One run, 2026-12-14, through
+`node scripts/throttle.mjs test --wait 60`. The test fails, as it should: 1 of 1.
+
+The clear look draws with status bound: the test ends BLOCKED unless it does, and here it goes on to judge the other two.
+Both are drawn, with no status_distance, because the base holds only the look's own palette to the status distance, not
+what the grade or the LUT makes of it.
+
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3968-7bf1c5/agent-ab98be43a5b7be4cf/tests/acceptance/5686-redraft-a
+
+ ❯ still.test.ts (1 test | 1 failed) 6455ms
+   ❯ AC2 #5686.c719700d deep-show holds a bound document's look to the status distance through its grade and its LUT (1)
+     × AC2 #5686.c719700d the still of a document that binds status is refused with status_distance for a LUT, and for a grade, that moves the lamp's role onto the running color, while a LUT that keeps every role clear draws it 3560ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  still.test.ts > AC2 #5686.c719700d deep-show holds a bound document's look to the status distance through its grade and its LUT > AC2 #5686.c719700d the still of a document that binds status is refused with status_distance for a LUT, and for a grade, that moves the lamp's role onto the running color, while a LUT that keeps every role clear draws it
+AssertionError: AC2 #5686.c719700d the bound document's still: a LUT that moves sand onto the running color: the reply carries no status_distance: {"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"a7d6c70749eadabc9dcb2a77641a089f2cb0b3711e541ac902bf158768e4e101","w":480,"h":360,"finite":{"count":0,"gpu_ms":0.018875}}],"changed":[],"unchanged":[],"created":["b-lamp","block","cam","floor","lamp","sun"],"removed":[],"visible":[{"id":"block","box":[6.; a LUT that moves sand onto the running color: the reply carries a still; a grade that moves sand onto the running color: the reply carries no status_distance: {"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"d47685ff9af4a0962fdce2b867e698ac3c7c3e5d3440f63dd4182f67b5e6dc67","w":480,"h":360,"finite":{"count":0,"gpu_ms":0.018625}}],"changed":[],"unchanged":[],"created":["b-lamp","block","cam","floor","lamp","sun"],"removed":[],"visible":[{"id":"block","box":[6.; a grade that moves sand onto the running color: the reply carries a still: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "a LUT that moves sand onto the running color: the reply carries no status_distance: {\"rev\":1,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"a7d6c70749eadabc9dcb2a77641a089f2cb0b3711e541ac902bf158768e4e101\",\"w\":480,\"h\":360,\"finite\":{\"count\":0,\"gpu_ms\":0.018875}}],\"changed\":[],\"unchanged\":[],\"created\":[\"b-lamp\",\"block\",\"cam\",\"floor\",\"lamp\",\"sun\"],\"removed\":[],\"visible\":[{\"id\":\"block\",\"box\":[6.",
++   "a LUT that moves sand onto the running color: the reply carries a still",
++   "a grade that moves sand onto the running color: the reply carries no status_distance: {\"rev\":1,\"expansions\":[],\"issues\":[],\"issues_evidence\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"snapshots\":[{\"sha256\":\"d47685ff9af4a0962fdce2b867e698ac3c7c3e5d3440f63dd4182f67b5e6dc67\",\"w\":480,\"h\":360,\"finite\":{\"count\":0,\"gpu_ms\":0.018625}}],\"changed\":[],\"unchanged\":[],\"created\":[\"b-lamp\",\"block\",\"cam\",\"floor\",\"lamp\",\"sun\"],\"removed\":[],\"visible\":[{\"id\":\"block\",\"box\":[6.",
++   "a grade that moves sand onto the running color: the reply carries a still",
++ ]
+
+ ❯ none ../464/helpers.ts:78:67
+     76| /** No failures. */
+     77| export function none(failures: readonly string[], what: string): void {
+     78|   expect(failures, `${what}: ${failures.slice(0, 8).join('; ')}`).toEq…
+       |                                                                   ^
+     79| }
+     80| /** A planted twin's check: it found failures, and they name what the …
+ ❯ still.test.ts:51:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  03:22:37
+   Duration  6.76s (tests 98%, transform 2%)
