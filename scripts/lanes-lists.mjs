@@ -1424,3 +1424,5 @@ redrafted['tests/acceptance/4213/ac3-pictures.test.ts'] = 'tests/acceptance/4213
 byHand.push('tests/acceptance/4213/ac3-pictures.test.ts');
 redrafted['tests/acceptance/3529/ac1-logic.test.mjs'] = 'tests/acceptance/3529-redraft-interfaces/';
 byHand.push('tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
+redrafted['tests/acceptance/195/jobs/ac2-atlas.test.ts'] = 'tests/acceptance/195-redraft-2387-a/';
+byHand.push('tests/acceptance/195/jobs/ac2-atlas.test.ts');
