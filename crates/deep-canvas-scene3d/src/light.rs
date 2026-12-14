@@ -998,13 +998,19 @@ pub struct Shadowed {
     pub dropped: Vec<String>,
 }
 
-/// The lights `policy` shades that cast a shadow this view, by the policy's order: the first sun
-/// asking for one, and the top spots and the top point and area lights the budget holds. A shadow
-/// near its cap fades by score across the margin, and a light the cut has begun to dim loses its
-/// shadow first; either way it's reported by ID, never silent.
-pub fn shadowed(lights: &[Light], policy: &Policy, budget: &Shadowing, scores: &[f64]) -> Shadowed {
+/// The lights `policy` shades that cast a shadow this view, by the policy's order: the key sun
+/// `key` when it asks for one, and the top spots and the top point and area lights the budget
+/// holds. A shadow near its cap fades by score across the margin, and a light the cut has begun to
+/// dim loses its shadow first; either way it's reported by ID, never silent.
+pub fn shadowed(
+    lights: &[Light],
+    policy: &Policy,
+    budget: &Shadowing,
+    scores: &[f64],
+    key: Option<&str>,
+) -> Shadowed {
     let mut out = Shadowed::default();
-    let (mut sun, mut spots, mut points) = (false, Vec::new(), Vec::new());
+    let (mut spots, mut points) = (Vec::new(), Vec::new());
     let mut cuts = [None, None];
     for &(i, weight) in &policy.shaded {
         let l = &lights[i];
@@ -1018,10 +1024,10 @@ pub fn shadowed(lights: &[Light], policy: &Policy, budget: &Shadowing, scores: &
         }
         let (list, cap, group): (&mut Vec<usize>, usize, usize) = match l.kind {
             LightKind::Sun => {
-                if std::mem::replace(&mut sun, true) {
-                    out.dropped.push(l.id.clone());
-                } else {
+                if key == Some(l.id.as_str()) {
                     out.kept.push((i, 1.0));
+                } else {
+                    out.dropped.push(l.id.clone());
                 }
                 continue;
             }
@@ -1111,6 +1117,19 @@ pub fn policy_by(lights: &[Light], camera: &Camera, tie: Tie) -> Policy {
 /// score does.
 fn bucket(score: f64) -> i64 {
     -(ops::log2(score) * 8.0).floor() as i64
+}
+
+pub const BINDS_FIRST_SUN: &str = "shadow_binds_first_sun";
+pub const SWAPS_SHADOW_IDS: &str = "notice_swaps_shadow_ids";
+pub const PLANTED_SUNS: [&str; 2] = [BINDS_FIRST_SUN, SWAPS_SHADOW_IDS];
+
+pub fn key_sun(lights: &[Light]) -> Option<usize> {
+    lights
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.kind == LightKind::Sun && l.shadow && l.intensity > 0.0)
+        .min_by_key(|(_, l)| (bucket(l.intensity * ops::pow(2.0, l.priority)), &l.id))
+        .map(|(i, _)| i)
 }
 
 /// The fill lights a view shades (#1634), each with its score, by the policy's order: score
@@ -1276,7 +1295,8 @@ mod tests {
         ];
         let p = policy(&lights, &cam);
         let budget = Shadowing::named();
-        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam));
+        let key = key_sun(&lights).map(|i| lights[i].id.as_str());
+        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam), key);
         let kept: Vec<usize> = got.kept.iter().map(|k| k.0).collect();
         let dropped = got.dropped;
         let ids: Vec<&str> = kept.iter().map(|&i| lights[i].id.as_str()).collect();
