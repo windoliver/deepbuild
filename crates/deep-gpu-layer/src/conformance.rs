@@ -15,13 +15,6 @@ use crate::scene::Scene;
 use crate::worker::SLOTS;
 use crate::{refused, App};
 
-pub struct Decision {
-    pub path: Path,
-    pub fps_cap: Option<u32>,
-    pub internal_scale: f64,
-    pub readings: Vec<Value>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Pass,

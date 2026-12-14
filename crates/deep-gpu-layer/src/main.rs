@@ -33,6 +33,7 @@ mod composed;
 mod conformance;
 mod counting;
 mod cuts;
+mod decision;
 mod effects;
 mod emission;
 mod envelope;
@@ -100,6 +101,7 @@ mod simplify;
 mod spawn;
 mod status;
 mod steps_ref;
+mod surface_call;
 #[cfg(feature = "test-meter")]
 mod testgpu;
 mod textures;
@@ -121,7 +123,7 @@ mod worker;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use deep_gpu::device::{Backend, Gpu};
+use deep_gpu::device::Backend;
 use deep_gpu::guard::Declarations;
 use deep_gpu::seam::Startup;
 use deep_gpu::surface::Path;
@@ -131,7 +133,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
-use crate::conformance::Decision;
+use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
 use crate::window::{HeadlessAppContext, Win};
@@ -1221,33 +1223,6 @@ impl App {
             self.window = Some(Win::open(&mut self.cx, size).map_err(|e| refused("no_window", e))?);
         }
         Ok(self.window.as_ref().expect("opened above"))
-    }
-
-    fn surface(&mut self) -> Value {
-        let backend = self.backend_name();
-        let (fps_cap, internal_scale) = (self.decision.fps_cap, self.decision.internal_scale);
-        let decided = self.decision.path;
-        self.worker.run(move |state| {
-            let device = json!({"backend": backend, "count": Gpu::count()});
-            let Some(s) = state.current() else {
-                return json!({"device": device, "path": decided.name(), "size_px": [0, 0], "scale": 1, "internal_scale": internal_scale,
-                    "format": "bgra8_premultiplied", "color_space": "srgb", "slots": [], "msaa": "transient", "fps_cap": fps_cap});
-            };
-            let slots: Vec<Value> = s.view.ui().states().iter().map(|st| json!({"state": st.name()})).collect();
-            json!({
-                "device": device,
-                "path": s.path.name(),
-                "size_px": s.view.config().size,
-                "scale": 1,
-                "internal_scale": internal_scale,
-                "format": "bgra8_premultiplied",
-                "color_space": "srgb",
-                "slots": slots,
-                "msaa": "transient",
-                "fps_cap": fps_cap,
-                "rebuilds": s.view.rebuilds(),
-            })
-        })
     }
 
     /// `raise_errors` (#1413, test-faults): `count` identical validation errors on the app's

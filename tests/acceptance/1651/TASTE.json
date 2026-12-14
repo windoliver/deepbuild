@@ -1,0 +1,19 @@
+{
+  "issue": 1651,
+  "criterion": "AC6",
+  "verdict": "looks_right",
+  "who": "Claude (Opus 5.5), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); not the owner's own call, and the owner overrules by reopening #1651",
+  "when": "2026-12-14",
+  "files": {
+    "needs-you-100-dark.png": "975657711b3df4d4a7b2d6e28108b9af49a82add8c161848dea850f42f5695af",
+    "needs-you-100-light.png": "dc19e3fc555cfd4615db1f5e0848cf4c448fbdbebde66e3bb563c58742e5f412",
+    "needs-you-150-dark.png": "0252437b080093a087fe36716dc7e38b4b364bf51685d4e2b302816961be5de9",
+    "needs-you-150-light.png": "0611e69e5ed3b652ddf747cbcc87aa857dbffd07508c6d4b90eeb2ee613bfd86",
+    "run.json": "f01edadb73bc98489d9f6f7f3715e27d22d21e12fe17e9cb14b9d702a3c4a9cd",
+    "session-100-dark.png": "4853de02216d4633ff894b0e9c999580427a31ffba01be5f69ee43afe99fb853",
+    "session-100-light.png": "4b7d49c81820a3f83f3c394bc197ec9f968b76d3ebbead021b1bc1bcf633e42f",
+    "session-150-dark.png": "ba03689e423e75ca14231d865d1bc143653efc4e27b5d38fa92edf1d4a5c903b",
+    "session-150-light.png": "e6aeb70d3ea2045084ea95e7f5e70faff9bebe996a23b013d0dbe9e14e3a248a"
+  },
+  "note": "All eight pictures were looked at. At 150% rows, text, icons, buttons and the message box grow together in light and dark; the ask's title and its explanation wrap inside the 720 pt lane; nothing overlaps or is drawn past its parent; the session's caption and its number grow with the rest. Long titles in the list are still cut with an ellipsis, as at 100%. At 100% the only pixels that differ from the base's pictures are the clock digits."
+}
