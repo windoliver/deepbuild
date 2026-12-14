@@ -245,6 +245,7 @@ struct State {
     ladder: Ladder,
     limits: deep_canvas::budget::Limits,
     charged: Vec<(u64, Rung, f64)>,
+    drawn_rev: Option<u64>,
     /// #1551: when each request-frame callback ran, from the vendored frame link's hook.
     callbacks: Arc<Mutex<Vec<i64>>>,
     /// Whether the window has settled; the wakes asked of it since; the one an arriving pointer
@@ -516,18 +517,24 @@ impl Render for View {
                 let t0 = *st.clock.t0.get_or_insert(predicted);
                 let t = ((predicted - t0) as i128 * i128::from(FLICKS) / 1_000_000_000) as i64;
                 let began = host_ns();
+                let new_rev = st.drawn_rev != Some(st.shown.rev);
+                if new_rev && st.drawn_rev.is_some() {
+                    st.ladder.view_changed();
+                }
+                st.drawn_rev = Some(st.shown.rev);
                 let rung = st.ladder.rung();
                 let drawn = match rung {
-                    _ if st.picture.is_none() => st.draw(t, 1.0),
                     Rung::Placeholder => {
                         let px_size = crate::snapshot::px([st.panel[2], st.panel[3]]);
                         picture(placeholder_picture(px_size.map(u32::from)), px_size)
                     }
+                    _ if st.picture.is_none() => st.draw(t, 1.0),
+                    _ if new_rev => st.draw(t, rung.scale(1.0)),
                     Rung::Freeze => None,
                     Rung::Hz30 if seq % 2 == 0 => None,
                     _ => st.draw(t, rung.scale(1.0)),
                 };
-                let drew = drawn.is_some();
+                let charges = drawn.is_some() || rung == Rung::Freeze;
                 if let Some(picture) = drawn {
                     if let Some(old) = st.picture.replace(picture) {
                         let _ = window.drop_image(old);
@@ -535,7 +542,7 @@ impl Render for View {
                 }
                 let cpu_ms = (host_ns() - began) as f64 / 1e6;
                 st.charged.push((seq, rung, cpu_ms));
-                if drew && st.hub.scenario.planted != Some(Planted::LadderPinnedTop) {
+                if charges && st.hub.scenario.planted != Some(Planted::LadderPinnedTop) {
                     let limits = st.limits;
                     let _ = st.ladder.frame(0.0, cpu_ms, &limits, false, false);
                 }
@@ -764,6 +771,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
         ladder: live_ladder(),
         limits,
         charged: Vec::new(),
+        drawn_rev: None,
         picture: None,
         view: None,
         callbacks,
