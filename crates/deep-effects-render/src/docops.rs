@@ -110,7 +110,8 @@ impl Pool {
             return (key, r.clone());
         }
         let kind = compiled.kind().name();
-        let runner = Arc::new(Runner::new(device, compiled, format));
+        let (label, source) = (format!("operator {key:032x}"), body.to_string());
+        let runner = Arc::new(Runner::labeled(device, compiled, format, &label, source));
         self.runners.insert(key, runner.clone());
         self.log.push(Created {
             key,
