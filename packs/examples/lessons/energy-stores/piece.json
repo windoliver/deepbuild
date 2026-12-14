@@ -63,7 +63,7 @@
     "term": {
       "kind": "choice",
       "class": "document",
-      "label": "Terms",
+      "label": "What do the letters mean?",
       "role": "radiogroup",
       "options": [
         "m",
@@ -74,7 +74,8 @@
         "m": "term-m",
         "g": "term-g",
         "h": "term-h"
-      }
+      },
+      "variant": "term"
     },
     "predict": {
       "kind": "choice",
@@ -369,6 +370,43 @@
               "op": "set",
               "path": "items/sun-light/params/illuminance",
               "value": 1.2
+            }
+          ]
+        }
+      ]
+    },
+    "term": {
+      "options": [
+        {
+          "name": "m",
+          "label": "m · Mass",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/card-m/visible",
+              "value": true
+            }
+          ]
+        },
+        {
+          "name": "g",
+          "label": "g · Gravity",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/card-g/visible",
+              "value": true
+            }
+          ]
+        },
+        {
+          "name": "h",
+          "label": "h · Height",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/card-h/visible",
+              "value": true
             }
           ]
         }
@@ -3426,7 +3464,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "The higher you lift the book, the more energy the purple jar shows.",
+        "template": "Tap m, g or h. Which one changes when you lift the book higher?",
         "anchor": "s",
         "margin": 32,
         "max_width": 1400,
@@ -3591,11 +3629,12 @@
         "margin": 42,
         "offset": [
           0,
-          121
+          135
         ],
         "show": false,
-        "size": 17
-      }
+        "size": 20
+      },
+      "visible": false
     },
     "card-g": {
       "id": "card-g",
@@ -3609,11 +3648,12 @@
         "margin": 42,
         "offset": [
           0,
-          154
+          135
         ],
         "show": false,
-        "size": 17
-      }
+        "size": 20
+      },
+      "visible": false
     },
     "card-h": {
       "id": "card-h",
@@ -3627,11 +3667,12 @@
         "margin": 42,
         "offset": [
           0,
-          187
+          135
         ],
         "show": false,
-        "size": 17
-      }
+        "size": 20
+      },
+      "visible": false
     },
     "label-kinetic": {
       "id": "label-kinetic",
@@ -3841,14 +3882,10 @@
       "params": {
         "role": "title",
         "template": "You have not picked yet.",
-        "anchor": "nw",
-        "margin": 42,
+        "anchor": "s",
+        "margin": 68,
         "max_width": 348,
         "show": false,
-        "offset": [
-          0,
-          45
-        ],
         "size": 17
       }
     },
@@ -3864,7 +3901,7 @@
         "margin": 42,
         "offset": [
           0,
-          100
+          65
         ],
         "max_width": 348,
         "show": false,
@@ -3883,7 +3920,7 @@
         "margin": 42,
         "offset": [
           0,
-          190
+          165
         ],
         "max_width": 348,
         "show": false,
@@ -5233,5 +5270,14 @@
       "material": "rubber",
       "parent": "magnets"
     }
+  },
+  "assets": {
+    "energy_book": {
+      "license": "Apache-2.0",
+      "sha256": "1d8f5334062a74098603839e38d4d4f1f16d3a0830805e6a4b159e29d4446b0d"
+    }
+  },
+  "look": {
+    "asset": "energy_book@1"
   }
 }
