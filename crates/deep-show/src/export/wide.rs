@@ -166,14 +166,14 @@ impl Hub<'_> {
     fn wide_planes(
         &mut self,
         doc: &Value,
-        t: i64,
+        (k, t): (i64, i64),
         size: [u16; 2],
         color: Color,
         depth: u32,
     ) -> Result<(Planes, (f64, f64)), Value> {
         let layers = self
             .layers3d(doc, t, size)
-            .map_err(|u| json!({"code": u.code, "path": u.path, "t": t}))?;
+            .map_err(|u| json!({"code": u.code, "path": u.path, "t": t, "frame": k}))?;
         if layers.size != size.map(u32::from) {
             return Err(
                 json!({"code": "export_size", "size": size, "drawn": layers.size,
@@ -210,16 +210,20 @@ impl Hub<'_> {
             max_cll: 0.0,
             max_fall: 0.0,
         };
+        self.media.handed = Some(Vec::new());
         for shard in c.shards {
             for k in shard.frames.clone() {
                 let (planes, (max, mean)) =
-                    self.wide_planes(c.doc, k * shard.frame, size, color, depth)?;
+                    self.wide_planes(c.doc, (k, k * shard.frame), size, color, depth)?;
                 let bytes = planes.semi_planar(depth);
-                drawn.hashes.push(hex(blake3::hash(&bytes).as_bytes()));
+                let hash = hex(blake3::hash(&bytes).as_bytes());
+                drawn.hashes.push(hash.clone());
                 drawn.max_cll = drawn.max_cll.max(max);
                 drawn.max_fall = drawn.max_fall.max(mean);
                 let key = k == shard.frames.start || run.chapters.contains(&k);
                 self.sink_push(sink, &shard.frames, k, &bytes, size, key, run)?;
+                let row = json!({"frame": k, "blake3": hash});
+                self.media.handed.get_or_insert_with(Vec::new).push(row);
             }
             self.sink_end_shard(sink)?;
         }
@@ -431,7 +435,7 @@ impl Hub<'_> {
             }
             read += 1;
             let frame = c.shards.first().map_or(1, |s| s.frame);
-            let (planes, _) = self.wide_planes(c.doc, k * frame, size, color, depth)?;
+            let (planes, _) = self.wide_planes(c.doc, (k, k * frame), size, color, depth)?;
             let got = samples(&buf, depth);
             let p = psnr(&got, &planes.y, peak);
             worst = worst.min(p);

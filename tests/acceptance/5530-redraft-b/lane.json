@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu with cargo through scripts/lease, by ../448's useGpu, and draws on the Metal device" }

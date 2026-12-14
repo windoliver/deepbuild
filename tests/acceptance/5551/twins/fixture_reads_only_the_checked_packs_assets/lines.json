@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/interfaces.rs": [
+    {
+      "find": ["        let mut assets = crate::first_party::assets().clone();"],
+      "wrong": ["        let mut assets: Map<String, Value> = Map::new();"]
+    }
+  ]
+}
