@@ -162,7 +162,7 @@ pub(crate) fn bound_values(
                     &format!("bound-{}-{index}-value", surface.name()),
                     text::Label {
                         bound: true,
-                        ..text::Label::new(said)
+                        ..text::body(said)
                     },
                     chrome.ink_primary,
                     None,

@@ -20,7 +20,7 @@ pub struct Kept {
     /// The frame, `[x, y, w, h]` in that display's points from its top left.
     #[serde(default)]
     pub frame: Option<[f32; 4]>,
-    /// The list's width as you left it.
+    /// The list's width as you left it, at 100% (#1651).
     #[serde(default)]
     pub list: Option<f32>,
     /// A narrow window shows the page, not the list; nothing kept shows the page, where the window opens.
@@ -79,16 +79,6 @@ pub fn keep(change: impl FnOnce(&mut Kept)) {
             file.display()
         );
     }
-}
-
-pub fn rescaled(width: Pixels, was: u16) -> (Pixels, u16) {
-    let now = crate::chrome::scale();
-    if now == was {
-        return (width, was);
-    }
-    let width = width * (f32::from(now) / f32::from(was));
-    keep(|kept| kept.list = Some(f32::from(width)));
-    (width, now)
 }
 
 /// Keeps the window's frame and the display it's on, as it is now: a full-screen window's the frame it goes back to.

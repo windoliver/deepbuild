@@ -833,7 +833,7 @@ impl Render for CanvasPanel {
                                         let at = point(s.space(0), s.body.line + s.hairline);
                                         paint_label(
                                             panel.origin + at,
-                                            &Label::new(why.shown.clone()),
+                                            &crate::text::body(why.shown.clone()),
                                             muted,
                                             w,
                                         );
@@ -860,7 +860,7 @@ impl Render for CanvasPanel {
                                         BorderStyle::Solid,
                                     ));
                                     // The name's tab: the label with a step of space each side, a line tall.
-                                    let label = Label::new(name.clone());
+                                    let label = crate::text::body(name.clone());
                                     let tab = Bounds {
                                         origin: panel.origin,
                                         size: size(measure(&label).width + s.space(1), s.body.line),

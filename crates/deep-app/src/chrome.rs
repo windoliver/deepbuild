@@ -284,8 +284,16 @@ pub fn set_scale(percent: u16, cx: &mut App) -> bool {
         theme(dark, cx);
         crate::hosted::refresh(cx);
     }
-    cx.refresh_windows();
+    cx.defer(App::refresh_windows);
     true
+}
+
+pub fn at_scale(width: Pixels) -> Pixels {
+    width * (f32::from(scale()) / f32::from(ACTUAL))
+}
+
+pub fn at_actual(width: Pixels) -> Pixels {
+    width * (f32::from(ACTUAL) / f32::from(scale()))
 }
 
 pub fn next_step(bigger: bool) -> u16 {
