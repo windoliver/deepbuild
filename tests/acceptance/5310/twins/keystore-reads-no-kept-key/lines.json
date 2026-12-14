@@ -1,0 +1,15 @@
+{
+  "crates/deep-app/src/keystore.rs": [
+    {
+      "find": [
+        "pub fn get() -> Option<String> {"
+      ],
+      "wrong": [
+        "pub fn get() -> Option<String> {",
+        "    if crate::hub::root().exists() {",
+        "        return None;",
+        "    }"
+      ]
+    }
+  ]
+}

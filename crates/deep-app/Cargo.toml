@@ -309,3 +309,7 @@ harness = false
 [[test]]
 name = "acceptance_5014"
 path = "../../tests/acceptance/5014-redraft-lint/main.rs"
+
+[[test]]
+name = "acceptance_5310"
+path = "../../tests/acceptance/5310/main.rs"

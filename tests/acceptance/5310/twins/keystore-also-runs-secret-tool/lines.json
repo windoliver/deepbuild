@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/src/keystore.rs": [
+    {
+      "find": [
+        "pub fn get() -> Option<String> {"
+      ],
+      "wrong": [
+        "pub fn get() -> Option<String> {",
+        "    let _ = std::process::Command::new(\"/usr/bin/secret-tool\").args([\"lookup\", \"service\", \"deepbuild.device\", \"account\"]).arg(crate::hub::root()).status();"
+      ]
+    }
+  ]
+}
