@@ -1,5 +1,6 @@
+use deep_canvas_motion::{eval, program::Program};
 use deep_canvas_popup::model::{book, Book, CARD, SPREAD};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 const METRES: f64 = 0.001;
 
@@ -14,13 +15,30 @@ pub fn has_spreads(doc: &Value) -> bool {
 }
 
 pub fn book_at(doc: &Value, t: i64) -> Book {
+    let items = evaluated(doc, t, &[]);
+    opened(doc, &items)
+}
+
+fn evaluated(doc: &Value, t: i64, pinned: &[(&str, &str)]) -> Map<String, Value> {
+    let Some(map) = doc.as_object() else {
+        return Map::new();
+    };
+    let Ok(program) = Program::compile(map) else {
+        return Map::new();
+    };
+    let mut state = program.state();
+    program.evaluate_local(t, eval::Validity::Full, &mut state);
+    eval::written_with(map, &program, &state, |id| {
+        pinned.iter().any(|&(target, _)| target == id)
+    })
+}
+
+fn opened(doc: &Value, items: &Map<String, Value>) -> Book {
     let mut read = book(doc);
-    let placed = deep_canvas_scene3d::scene::placed_at(doc, t).unwrap_or_default();
     for folded in &mut read.spreads {
-        let evaluated = placed
-            .iter()
-            .find(|(id, _, _)| *id == folded.spread.id)
-            .and_then(|(_, item, _)| item.pointer("/params/angle"))
+        let evaluated = items
+            .get(&folded.spread.id)
+            .and_then(|item| item.pointer("/params/angle"))
             .and_then(Value::as_f64);
         if let Some(angle) = evaluated {
             folded.spread.angle = angle.clamp(0.0, 180.0);
@@ -127,9 +145,37 @@ pub fn lowered(doc: &Value, t: i64) -> Option<Value> {
     if !has_spreads(doc) {
         return None;
     }
-    let read = book_at(doc, t);
     let mut out = doc.clone();
     let source = doc.get("items")?.as_object()?;
+    let folded_kinds: Vec<String> = source
+        .iter()
+        .filter(|(_, i)| matches!(kind_of(i), SPREAD | CARD))
+        .map(|(id, _)| format!("items/{id}/"))
+        .collect();
+    let reads_folded = |e: &Value| {
+        (e.get("vars")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten())
+        .any(|(_, v)| {
+            v.as_str()
+                .is_some_and(|s| folded_kinds.iter().any(|f| s.starts_with(f.as_str())))
+        })
+    };
+    let pinned: Vec<_> = doc
+        .get("drivers")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, e)| reads_folded(e))
+        .filter_map(|(_, e)| {
+            let path = e.get("target")?.as_str()?.strip_prefix("items/")?;
+            let mut parts = path.split('/');
+            Some((parts.next()?, parts.next()?))
+        })
+        .collect();
+    let evaluated = evaluated(doc, t, &pinned);
+    let read = opened(doc, &evaluated);
     let like = |from: &str, id: &str, kind: &str, params: Value| {
         let mut item = json!({"id": id, "name": id, "kind": kind, "params": params});
         for field in ["order", "layer"] {
@@ -208,42 +254,13 @@ pub fn lowered(doc: &Value, t: i64) -> Option<Value> {
             }
         }
     }
-    let folded_kinds: Vec<String> = source
-        .iter()
-        .filter(|(_, i)| matches!(kind_of(i), SPREAD | CARD))
-        .map(|(id, _)| format!("items/{id}/"))
-        .collect();
-    let reads_folded = |e: &Value| {
-        (e.get("vars")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .any(|(_, v)| {
-            v.as_str()
-                .is_some_and(|s| folded_kinds.iter().any(|f| s.starts_with(f.as_str())))
-        })
-    };
-    let pinned: Vec<String> = (doc.get("drivers").and_then(Value::as_object).into_iter())
-        .flatten()
-        .filter(|(_, e)| reads_folded(e))
-        .filter_map(|(_, e)| e.get("target").and_then(Value::as_str).map(str::to_string))
-        .collect();
     let items = out.get_mut("items")?.as_object_mut()?;
     items.retain(|_, i| !matches!(kind_of(i), SPREAD | CARD));
     items.extend(made);
-    if !pinned.is_empty() {
-        let placed = deep_canvas_scene3d::scene::placed_at(doc, t).unwrap_or_default();
-        for target in &pinned {
-            let mut parts = target.splitn(4, '/').skip(1);
-            let (Some(id), Some(section)) = (parts.next(), parts.next()) else {
-                continue;
-            };
-            let at_t = placed.iter().find(|(p, _, _)| p == id);
-            if let (Some((_, item, _)), Some(own)) = (at_t, items.get_mut(id)) {
-                if let Some(v) = item.get(section) {
-                    own[section] = v.clone();
-                }
-            }
+    for (id, section) in pinned {
+        let value = evaluated.get(id).and_then(|item| item.get(section));
+        if let (Some(value), Some(own)) = (value, items.get_mut(id)) {
+            own[section] = value.clone();
         }
     }
     if let Some(drivers) = out.get_mut("drivers").and_then(Value::as_object_mut) {
