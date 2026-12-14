@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import {
-  STEP, bundleFailures, done, exportOnce, isObject, none, obj, play, present, presented, runShow, scenarioOf, show, trackEntry, webReceiptOf,
+  STEP, bundleFailures, exportOnce, isObject, none, obj, play, present, presented, runShow, scenarioOf, show, trackEntry, webReceiptOf,
   type JsonObject, type JsonValue, type Played, type Probe,
 } from '../172/helpers.ts';
 
@@ -84,7 +84,6 @@ export async function webProbes(bin: string, evidence: string, out: string, trac
   await p.tab.mustBeReady(what);
   const seen: Seen[] = [];
   for (const k of steps) seen.push({ step: k, probe: await p.tab.seekStep(k, `${what}, a seek to ${secondsAt(k)}`) });
-  await done(p);
   return seen;
 }
 
