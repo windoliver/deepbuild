@@ -497,6 +497,7 @@ pub enum Planted {
     WakerIgnoresScheduleFrame,
     /// #1551: a restarted link sits out a full refresh before its first callback.
     LinkRestartsARefreshLate,
+    LadderPinnedTop,
     /// #1901: the fingerprint kept output is keyed by leaves out the source digest.
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.

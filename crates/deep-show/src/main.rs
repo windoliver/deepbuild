@@ -1453,6 +1453,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "ladder_pinned_top" => Planted::LadderPinnedTop,
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
                 "beside_panics" => Planted::BesidePanics,

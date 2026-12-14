@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
+use deep_gpu::meter::{placeholder_picture, Ladder, Rung};
 use deep_shell::ui::*;
 use deep_shell::ui::{frame_link, presentation};
 use objc2::msg_send;
@@ -241,8 +242,9 @@ struct State {
     view: Option<EntityId>,
     /// #427: the live view's meter ladder, charged by each document frame it draws, and its
     /// class's frame limits.
-    ladder: deep_gpu::meter::Ladder,
+    ladder: Ladder,
     limits: deep_canvas::budget::Limits,
+    charged: Vec<(u64, Rung, f64)>,
     /// #1551: when each request-frame callback ran, from the vendored frame link's hook.
     callbacks: Arc<Mutex<Vec<i64>>>,
     /// Whether the window has settled; the wakes asked of it since; the one an arriving pointer
@@ -317,12 +319,12 @@ impl State {
         f.last().map(|(seq, _)| *seq)
     }
 
-    /// The document drawn at `t` as `screen` draws it, into the panel's pixels.
-    fn draw(&mut self, t: i64) -> Option<Arc<RenderImage>> {
+    /// The document drawn at `t` as `screen` draws it, into the panel's pixels at `scale`.
+    fn draw(&mut self, t: i64, scale: f64) -> Option<Arc<RenderImage>> {
         let palette = self.hub.look.light.clone();
         let ground = palette.get("ground").copied().unwrap_or([255; 3]);
         let record = self.hub.record();
-        let px_size = crate::snapshot::px([self.panel[2], self.panel[3]]);
+        let px_size = crate::snapshot::px([self.panel[2] * scale, self.panel[3] * scale]);
         let drawn = self
             .hub
             .renderer
@@ -457,6 +459,14 @@ fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
 }
 
+/// The live view's ladder: its picture is rastered on the CPU, with no effects or levels of
+/// detail to drop, so those rungs are stepped over.
+fn live_ladder() -> Ladder {
+    let mut ladder = Ladder::new(Default::default()).0;
+    ladder.skip(&[Rung::EffectsOff, Rung::LodDown]);
+    ladder
+}
+
 /// Arms the frame `seq`: `left` display-link callbacks, each a wakeup, the last notifying the
 /// view, so a frame lands every `per_frame` refreshes (README: `pace_hz`).
 fn arm(window: &mut Window, state: Rc<RefCell<State>>, seq: u64, left: u32) {
@@ -506,16 +516,29 @@ impl Render for View {
                 let t0 = *st.clock.t0.get_or_insert(predicted);
                 let t = ((predicted - t0) as i128 * i128::from(FLICKS) / 1_000_000_000) as i64;
                 let began = host_ns();
-                if let Some(picture) = st.draw(t) {
+                let rung = st.ladder.rung();
+                let drawn = match rung {
+                    _ if st.picture.is_none() => st.draw(t, 1.0),
+                    Rung::Placeholder => {
+                        let px_size = crate::snapshot::px([st.panel[2], st.panel[3]]);
+                        picture(placeholder_picture(px_size.map(u32::from)), px_size)
+                    }
+                    Rung::Freeze => None,
+                    Rung::Hz30 if seq % 2 == 0 => None,
+                    _ => st.draw(t, rung.scale(1.0)),
+                };
+                let drew = drawn.is_some();
+                if let Some(picture) = drawn {
                     if let Some(old) = st.picture.replace(picture) {
                         let _ = window.drop_image(old);
                     }
                 }
-                // #427: the frame's CPU time charges the live view's meter; the window draws
-                // on the CPU, so no GPU time is charged.
                 let cpu_ms = (host_ns() - began) as f64 / 1e6;
-                let limits = st.limits;
-                let _ = st.ladder.frame(0.0, cpu_ms, &limits, false, false);
+                st.charged.push((seq, rung, cpu_ms));
+                if drew && st.hub.scenario.planted != Some(Planted::LadderPinnedTop) {
+                    let limits = st.limits;
+                    let _ = st.ladder.frame(0.0, cpu_ms, &limits, false, false);
+                }
                 let each_vsync =
                     st.settled && st.hub.scenario.planted == Some(Planted::ArmsEachVsync);
                 if (st.moves_after(t) || each_vsync) && !st.armed {
@@ -527,7 +550,7 @@ impl Render for View {
                 // A priming frame does a document frame's work, evaluating and rastering it at
                 // 0, but presents only the ground: the latency the clock measures from it is a
                 // document frame's.
-                let _ = st.draw(0);
+                let _ = st.draw(0, 1.0);
             }
         }
         let picture = st.picture.clone();
@@ -738,8 +761,9 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
         },
         feedback,
         stage: Stage::OrderingIn,
-        ladder: deep_gpu::meter::Ladder::new(Default::default()).0,
+        ladder: live_ladder(),
         limits,
+        charged: Vec::new(),
         picture: None,
         view: None,
         callbacks,
@@ -1247,10 +1271,13 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                             .into_iter()
                             .filter(|(_, at)| (from..=to).contains(at))
                             .map(|(f, at)| {
+                                let charged = st.charged.iter().find(|c| c.0 == f.seq);
                                 json!({
                                     "frame_seq": f.seq, "rev": f.rev, "predicted_ns": f.predicted,
                                     "presented_ns": at, "refresh_ns": st.clock.pace_ns.round(),
                                     "drawable_wait_ns": waits.get(&f.seq).copied(),
+                                    "rung": charged.map(|c| c.1.name()),
+                                    "cpu_ms": charged.map(|c| c.2),
                                 })
                             })
                             .collect();
