@@ -52,7 +52,9 @@ helpers.ts puts Homebrew's rustup on PATH when present):
   is pulled.
 - **Headless Chrome** (criterion 2 only) at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` (or
   `CHROME_BIN`), as #531's suite runs it: a page on `127.0.0.1` imports the web runner's source and runs `web_plan`'s
-  request through its `bake`; Chrome gets a temporary profile and is stopped by its PID (its own process group).
+  request through its `bake`; Chrome gets a temporary profile and is stopped by its PID (its own process group). The
+  profile is removed once that group has exited (waiting at most 30 s, then retrying the removal); one that still can't
+  be removed is left in place with a warning, never changing the test's result.
 
 Every test passes an explicit timeout (90 minutes: the Linux build runs under emulation; it overrides
 `--testTimeout`). Temporary folders (binaries,
