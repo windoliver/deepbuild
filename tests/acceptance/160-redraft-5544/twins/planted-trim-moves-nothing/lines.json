@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-marks/src/pathops.rs": [
+    {
+      "find": [
+        "                    if moved == Some(op.name()) {"
+      ],
+      "wrong": [
+        "                    if moved == Some(op.name()) && op.name() != \"trim\" {"
+      ]
+    }
+  ]
+}
