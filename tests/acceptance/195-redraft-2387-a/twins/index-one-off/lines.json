@@ -1,11 +1,11 @@
 {
-  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+  "packages/jobs/asset-tools/pixel/common.mjs": [
     {
       "find": [
-        "    index: Buffer.from(`${JSON.stringify(Object.fromEntries(names.map((n, k) => [n, k])))}\\n`),"
+        "  return { columns, rows, at: (k) => [padding + (k % columns) * (w + 2 * padding), padding + Math.floor(k / columns) * (h + 2 * padding)] };"
       ],
       "wrong": [
-        "    index: Buffer.from(`${JSON.stringify(Object.fromEntries(names.map((n, k) => [n, k + 1])))}\\n`),"
+        "  return { columns, rows, at: (k) => [padding + ((k + 1) % columns) * (w + 2 * padding), padding + Math.floor((k + 1) / columns) * (h + 2 * padding)] };"
       ]
     }
   ]

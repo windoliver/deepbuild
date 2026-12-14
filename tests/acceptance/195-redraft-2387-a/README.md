@@ -27,12 +27,12 @@ follow the design's layout: x = 1 + (k mod 28) 18, y = 1 + floor(k / 28) 18.
 
 | File | Test | Runs here | Twin |
 | --- | --- | --- | --- |
-| `pack.test.ts` | packs 40 sprites into one 512 px RGBA8 atlas, each cell its sprite in name order, a 1 px ring extruding its edge, and the padding check passes | yes | `edge-wraps` (ring wraps the tile), `index-one-off` |
+| `pack.test.ts` | packs 40 sprites into one 512 px RGBA8 atlas, each cell its sprite in name order, a 1 px ring extruding its edge, and the padding check passes | yes | `edge-wraps` (ring wraps the tile), `index-one-off` (`pixel/common.mjs` `layoutOf` puts tile k in cell k + 1, so each number names its neighbour's cell) |
 | `pack.test.ts` | the index records `atlas`, the atlas image's SHA-256 | yes | the base |
 | `pack.test.ts` | the same sprites given in reverse order, under another time zone and locale, give the same atlas and index bytes | yes | `names-unsorted` |
 | `pack.test.ts` | `DEEP_195_PLANT=atlas_padding_empty` fails `atlas.pack.padding`, naming the first tile, `altar`, and no other | yes | `padding-unnamed` (the check's message drops the tile's name) |
 | `hub.test.ts` | through a real hub's `deep_job`, the index names its atlas's hash, and a rerun is a hit under the same key that starts no process | no: hub and cargo | none: the rerun hit is the hub's cache |
-| `render.test.ts` | an atlas tile set on the packed atlas, row `tile` = the index's `door_open`, draws door_open's colour and no other sprite's | no: cargo | `index-one-off` (draws `fence`) |
+| `render.test.ts` | an atlas tile set on the packed atlas, row `tile` = the index's `door_open`, draws door_open's colour and no other sprite's | no: cargo | `index-one-off` (cell 24 holds `door_closed`, so the set draws it) |
 
 Byte sameness across macOS arm64 and Linux x86_64 can't be checked on one machine: `pack.test.ts` compares two runs, and
 no expected hash is recorded, since none could be derived without reading #195's own fixtures.
