@@ -26,10 +26,29 @@ Set up the [checkout](../README.md#run-the-checkout) with the pinned Rust toolch
 git fetch origin refs/player/figure refs/player/game2d refs/player/full
 scripts/lease npm run build --workspaces
 scripts/lease cargo build --locked --bin deep-hook --bin deep-show
+```
+
+### With Codex
+
+Sign in to Codex with ChatGPT. This command runs the version used for the illustrated demo without replacing a global Codex installation.
+
+```sh
+scripts/lease npm exec --package=@openai/codex@0.160.0 -- node demo/create.mjs --codex "$(cat demo/prompt.txt)"
+```
+
+If your installed Codex is [covered by the adapter](../adapters/codex.facts.json), you can run `scripts/lease node demo/create.mjs --codex "Make an interactive pop-up book about energy for kids."` directly. The launcher checks the version before using your plan. It runs a read-only, ephemeral session with a 15-minute limit and records token usage. The DeepBuild hooks apply only to that invocation.
+
+### With Claude Code
+
+```sh
 scripts/lease node demo/create.mjs "$(cat demo/prompt.txt)"
 ```
 
-Replace the final argument with your own request. The command runs a real headless Claude Code session with a signed-in account and a $9 CLI usage estimate limit. Actual billing depends on the account. The private hub and MCP connection expose the catalog, document, query and status tools. The illustrated edition is a curated starter. The latest live trial ended without a saved revision. The earlier three-jar run is the saved example of a finished agent session.
+Claude Code uses the signed-in account with a $9 CLI usage estimate limit. Actual billing depends on the account.
+
+### Open the result
+
+Replace the last argument of either command with your own request. Both launchers give the agent the same gallery, guides, document editor, previews and query tools through a private DeepBuild hub. The illustrated example starts with existing artwork. The earlier three-jar example was built from scratch.
 
 Each successful run saves its own prompt, document, session summary, web files and verified receipt under `demo/dist/app-*`. Pass the printed folder to `node demo/play.mjs` to open it. The host keeps the last revision of the first presented document. Separate documents made to test an interaction stay separate.
 
