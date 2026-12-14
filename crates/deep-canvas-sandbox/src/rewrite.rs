@@ -78,6 +78,7 @@ pub struct Faults {
     pub integer_divide_as_float: bool,
     pub divide_multiply_convert_one_unit: bool,
     pub integer_add_two_units: bool,
+    pub popcnt_ctz_one_unit: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -779,6 +780,9 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
     if faults.integer_add_two_units && matches!(op, I32Add | I32Sub | I64Add | I64Sub) {
         return 2;
     }
+    if faults.popcnt_ctz_one_unit && matches!(op, I32Popcnt | I64Popcnt | I32Ctz | I64Ctz) {
+        return 1;
+    }
     if let Some(class) = integer_class(op) {
         return INTEGER_UNITS[class];
     }
@@ -825,7 +829,7 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
 
 const SIMD_UNITS: [u32; 4] = [1, 2, 3, 9];
 const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15];
-const INTEGER_UNITS: [u32; 4] = [2, 7, 12, 7];
+const INTEGER_UNITS: [u32; 6] = [2, 7, 12, 7, 15, 2];
 
 fn integer_class(op: &Operator<'_>) -> Option<usize> {
     use Operator::*;
@@ -839,6 +843,8 @@ fn integer_class(op: &Operator<'_>) -> Option<usize> {
         | I64TruncSatF64U | F32ConvertI32S | F32ConvertI32U | F32ConvertI64S | F32ConvertI64U
         | F64ConvertI32S | F64ConvertI32U | F64ConvertI64S | F64ConvertI64U | I32ReinterpretF32
         | I64ReinterpretF64 | F32ReinterpretI32 | F64ReinterpretI64 => 3,
+        I32Popcnt | I64Popcnt => 4,
+        I32Ctz | I64Ctz => 5,
         _ => return None,
     })
 }

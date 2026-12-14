@@ -22,7 +22,8 @@ use crate::shared::knows;
 mod certainty;
 mod changes;
 mod missing;
-use missing::{missing_packs, missing_rows};
+mod stylized;
+use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -118,14 +119,6 @@ fn done(mut row: Map<String, Value>, result: &str, blocked: Vec<Value>) -> Value
 
 fn list_of(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
-}
-
-/// Why checks are BLOCKED, one row per kind the build doesn't know with the items of that kind.
-fn blocked_rows(by_kind: BTreeMap<String, Vec<String>>) -> Vec<Value> {
-    by_kind
-        .into_iter()
-        .map(|(kind, ids)| json!({"code": "unknown_kind", "kind": kind, "ids": ids}))
-        .collect()
 }
 
 impl<'a> Hub<'a> {
@@ -417,6 +410,7 @@ impl<'a> Hub<'a> {
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
+        self.ask_stylized_once(&mut rows);
         self.returned(claim, &revisions, &mut rows);
         // A deliverable the hub doesn't hold is INVALID; a definition with no requirement checks
         // nothing, so it never passes.
@@ -865,6 +859,9 @@ impl<'a> Hub<'a> {
             let failed = raised.iter().any(|i| i["severity"] == "error");
             row.insert("issues".into(), Value::Array(raised));
             return done(row, if failed { "FAIL" } else { "PASS" }, Vec::new());
+        }
+        if let Some(judged) = self.material_plausible(r, docs, &row) {
+            return judged;
         }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };

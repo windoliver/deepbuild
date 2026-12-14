@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    { "find": ["      if (copies.length === 1) {"], "wrong": ["      if (copies.length >= 1) {"] }
+  ]
+}
