@@ -15,7 +15,7 @@ Not run here (need a cargo build of deep-canvas-render or deep-show, or a hub; t
 - ac6-budget.test.ts "a set that names an index ... in each of 60 frames": deep-show. Its outcome at the base is unread.
 
 
- RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1578-restart-no-refold-c3dcd0/tests/acceptance/2387
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1578-restart-no-refold-c3dcd0/tests/acceptance/2387
 
  ❯ ac3-bytes.test.ts (3 tests | 2 failed | 1 skipped) 436ms
    ❯ AC3 #2387.45835d77 the four packs' bytes, hashes and the cells a size holds (3)
