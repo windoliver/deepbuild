@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "    await this.startBackground();"
+      ],
+      "wrong": [
+        "    await this.startBackground();",
+        "    const held: Uint32Array[] = [];",
+        "    setInterval(() => held.push(new Uint32Array(4 * 2 ** 20).map(() => Math.random() * 2 ** 32)), 1000).unref();"
+      ]
+    }
+  ]
+}

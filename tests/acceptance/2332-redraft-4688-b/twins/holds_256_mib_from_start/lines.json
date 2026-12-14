@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "    await this.startBackground();"
+      ],
+      "wrong": [
+        "    await this.startBackground();",
+        "    Reflect.set(globalThis, 'deepHeld', new Uint32Array(64 * 2 ** 20).map(() => Math.random() * 2 ** 32));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "#2332.c3784d34": [
+    "holds_256_mib_from_start",
+    "grows_16_mib_a_second_idle",
+    "judge_decides_by_load"
+  ]
+}
