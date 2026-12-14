@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/logic_mesh.rs": [
+    {
+      "find": [
+        "            let since = |s: &&Step| s.at <= k && from.is_none_or(|f| s.at > f);"
+      ],
+      "wrong": [
+        "            let since = |s: &&Step| s.at <= k && from.is_none_or(|f| s.at > f.max(k - 1));"
+      ]
+    }
+  ]
+}
