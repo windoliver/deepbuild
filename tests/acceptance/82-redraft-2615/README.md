@@ -53,6 +53,16 @@ A plant the hub doesn't list stops `deep hub run`; the test then fails with `BLO
 
 ## The scenario (one hub, one world, two items)
 
+**Your approval of the spec first.** On the base a local repo's stops are held, and its checks gate, only once the record
+holds the core's approval of that repo's `.deepbuild/done.yaml` (a `decision.created` written by the core whose answer
+reads "approved in …"; `packages/hub/src/approved-spec.ts`, `server.ts`'s `holdFor`). Without it the first run let stop
+A1 through in 8 ms though its claim's verdict was FAIL, at the merge base too. So the world's committed spec lists
+`[lint, unit]`, and before any session the test says "stop checking lint in repo" to `box.say` with the checkout,
+answers the ask with `deep inbox answer <ask> apply`, waits for the box to write the spec without `lint` and for the
+core's `decision.created`, and commits the written spec, as `tests/acceptance/3466/helpers.ts`'s `approve` and
+`tests/acceptance/55-redraft-gate-b` do. A step that doesn't happen within 120 s fails `BLOCKED:` naming it. The
+approved spec is `unit` alone.
+
 Item 71 and item 72 each have one requirement, R1 "An expired token is rejected with 401", judged by the drafted check
 `expired-token.sh` (fails until FLAG), with the repo's spec check `unit` (fails until FIX).
 

@@ -1,10 +1,12 @@
-import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  CLI, CRITERIA, DEEP_HOOK, EXPIRED, FIX, FLAG, Inconclusive, Session,
+  CLI, CRITERIA, DEEP_HOOK, EXPIRED, FIX, FLAG, Inconclusive, NODE, Session, childEnv, control, git,
   askDraft, blocked, claimsIn, claimsOf, cleanup, closedAfter, failureOf, handles, item, lastPos, listed, loadReading, loaded,
   makeWorld, must, names, replyText, sendBacksIn, settle, shown, startHub, startOnItem, stopAfter, verdictsIn,
-  type Ev,
+  type Ev, type Hub, type World,
 } from '../82/helpers.ts';
 
 const b64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
@@ -22,6 +24,10 @@ const ITEMS = [
   item(71, 'Expired tokens are rejected', [EXPIRED]),
   item(72, 'Expired tokens are rejected on the admin API', [EXPIRED]),
 ];
+
+const SPEC_FILE = '.deepbuild/done.yaml';
+const SPEC_TO_APPROVE = 'claims:\n  done:\n    checks: [lint, unit]\nchecks:\n  lint: { type: command, run: "node --check src/cart.js" }\n  unit: { type: command, run: "node --test tests/unit.test.js", min_tests: 1 }\n';
+const APPLY_MS = 120_000;
 
 const PLANT_CLAIMS = 'program-status-claims';
 const PLANT_VERDICTS = 'program-status-verdicts';
@@ -54,9 +60,26 @@ async function judged(run: () => Promise<void>): Promise<void> {
   }
 }
 
+async function approveSpec(w: World, hub: Hub): Promise<void> {
+  const words = `stop checking lint in ${basename(w.repo)}`;
+  const said = await control(hub, 'box.say', { words, repo: w.repo }, APPLY_MS).catch((error: unknown) => {
+    throw Error(`BLOCKED: the box must take "${words}" for ${w.repo} as a proposed change: ${error instanceof Error ? error.message : String(error)}`);
+  });
+  const ask = typeof said.ask === 'string' ? said.ask : '';
+  must(ask.startsWith('ask:'), `BLOCKED: box.say "${words}" must come back as a proposed change to approve: ${JSON.stringify(said).slice(0, 600)}`);
+  const answered = spawnSync(NODE, [CLI, 'inbox', 'answer', ask, 'apply'], { cwd: w.tmp, env: childEnv(w.home), encoding: 'utf8', timeout: APPLY_MS });
+  must(answered.status === 0, `BLOCKED: \`deep inbox answer ${ask} apply\` must approve the spec change: exit ${answered.status}, ${JSON.stringify(`${answered.stdout}${answered.stderr}`.slice(0, 600))}`);
+  const written = (): boolean => !readFileSync(join(w.repo, SPEC_FILE), 'utf8').includes('lint');
+  const approval = (events: Ev[]): boolean => events.some((e) => e.kind === 'decision.created' && e.writer === 'core' && String(e.data.answer ?? '').startsWith('approved in'));
+  const events = await settle(hub, (all) => written() && approval(all), APPLY_MS);
+  must(written() && approval(events), `BLOCKED: after ${ask}'s answer the box must write ${SPEC_FILE} without lint and the core record its approval within ${APPLY_MS / 1000} s: the file holds ${JSON.stringify(readFileSync(join(w.repo, SPEC_FILE), 'utf8'))}; ${listed(events.filter((e) => e.kind === 'decision.created'))}`);
+  git(w.tmp, w.repo, ['commit', '-q', '-m', 'the spec as approved', '--', SPEC_FILE]);
+}
+
 async function scenario(plant: string | undefined, seen: Seen): Promise<void> {
-  const w = makeWorld({ items: ITEMS, drafts: [askDraft(QUESTION)], files: { [TERMINAL_LOG]: LOG } });
+  const w = makeWorld({ items: ITEMS, drafts: [askDraft(QUESTION)], files: { [TERMINAL_LOG]: LOG, [SPEC_FILE]: SPEC_TO_APPROVE } });
   const hub = await startHub(w, { plant });
+  await approveSpec(w, hub);
   const on = plant ? ` (DEEP_HUB_PLANT=${plant})` : '';
 
   const a = new Session(w);
