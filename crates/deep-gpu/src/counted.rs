@@ -4,12 +4,12 @@
 //! takes [`Wgpu`], never `&wgpu::Device`, so no creation of ours goes around the count.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::gauge::{Gauge, Place};
 use wgpu::util::DeviceExt as _;
 
 /// What a device created and uploaded since it opened.
@@ -171,15 +171,76 @@ pub(crate) fn count_wait(device: &wgpu::Device) {
     }
 }
 
+const PIPELINE_BYTES: u64 = 60_000;
+const LAYOUT_BYTES: u64 = 2_000;
+const MODULE_BYTES: u64 = 16_000;
+const MOST_RENDER: u64 = 1_024;
+const MOST_COMPUTE: u64 = 512;
+const MOST_PARTS: u64 = MOST_RENDER + MOST_COMPUTE;
+
+static MODULES: Gauge = Gauge::new("Kept::modules", Place::Heap, MOST_PARTS, 96_000_000);
+static GROUP_LAYOUTS: Gauge = Gauge::new(
+    "Kept::group_layouts",
+    Place::Heap,
+    MOST_PARTS,
+    MOST_PARTS * LAYOUT_BYTES,
+);
+static LAYOUTS: Gauge = Gauge::new(
+    "Kept::layouts",
+    Place::Heap,
+    MOST_PARTS,
+    MOST_PARTS * LAYOUT_BYTES,
+);
+static RENDER: Gauge = Gauge::new(
+    "Kept::render",
+    Place::Heap,
+    MOST_RENDER,
+    MOST_RENDER * PIPELINE_BYTES,
+);
+static COMPUTE: Gauge = Gauge::new(
+    "Kept::compute",
+    Place::Heap,
+    MOST_COMPUTE,
+    MOST_COMPUTE * PIPELINE_BYTES,
+);
+
 /// The device's kept shaders, layouts and pipelines, by what they are made from: a second document
 /// opened in the process makes none of them again (#1903's `first frame wait`).
-#[derive(Debug, Default)]
 struct Kept {
-    modules: HashMap<u64, Slot<wgpu::ShaderModule>>,
-    group_layouts: HashMap<u64, Slot<wgpu::BindGroupLayout>>,
-    layouts: HashMap<u64, Slot<wgpu::PipelineLayout>>,
-    render: HashMap<u64, Slot<wgpu::RenderPipeline>>,
-    compute: HashMap<u64, Slot<wgpu::ComputePipeline>>,
+    // cache: entries MOST_PARTS, bytes 96 MB
+    modules: deep_canvas::gauge::Kept<u64, Slot<wgpu::ShaderModule>>,
+    // cache: entries MOST_PARTS, bytes MOST_PARTS * LAYOUT_BYTES
+    group_layouts: deep_canvas::gauge::Kept<u64, Slot<wgpu::BindGroupLayout>>,
+    // cache: entries MOST_PARTS, bytes MOST_PARTS * LAYOUT_BYTES
+    layouts: deep_canvas::gauge::Kept<u64, Slot<wgpu::PipelineLayout>>,
+    // cache: entries MOST_RENDER, bytes MOST_RENDER * PIPELINE_BYTES
+    render: deep_canvas::gauge::Kept<u64, Slot<wgpu::RenderPipeline>>,
+    // cache: entries MOST_COMPUTE, bytes MOST_COMPUTE * PIPELINE_BYTES
+    compute: deep_canvas::gauge::Kept<u64, Slot<wgpu::ComputePipeline>>,
+}
+
+impl Default for Kept {
+    fn default() -> Kept {
+        Kept {
+            modules: deep_canvas::gauge::Kept::new(&MODULES),
+            group_layouts: deep_canvas::gauge::Kept::new(&GROUP_LAYOUTS),
+            layouts: deep_canvas::gauge::Kept::new(&LAYOUTS),
+            render: deep_canvas::gauge::Kept::new(&RENDER),
+            compute: deep_canvas::gauge::Kept::new(&COMPUTE),
+        }
+    }
+}
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kept")
+            .field("modules", &self.modules.len())
+            .field("group_layouts", &self.group_layouts.len())
+            .field("layouts", &self.layouts.len())
+            .field("render", &self.render.len())
+            .field("compute", &self.compute.len())
+            .finish()
+    }
 }
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
@@ -269,8 +330,9 @@ impl Wgpu {
     /// scope, so the caller's own scope or callback sees its error, and is never kept.
     fn kept<T: Clone>(
         &self,
-        slot: fn(&mut Kept) -> &mut HashMap<u64, Slot<T>>,
+        slot: fn(&mut Kept) -> &mut deep_canvas::gauge::Kept<u64, Slot<T>>,
         key: Option<u64>,
+        bytes: u64,
         made: Option<&AtomicU64>,
         compiles: Option<&str>,
         make: impl Fn() -> T,
@@ -294,7 +356,15 @@ impl Wgpu {
         };
         let held = key.map(|k| {
             let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
-            slot(&mut kept).entry(k).or_default().clone()
+            let held = slot(&mut kept);
+            held.turn();
+            if let Some(found) = held.get(&k) {
+                return found.clone();
+            }
+            let made = Slot::default();
+            held.insert(k, Arc::clone(&made), bytes);
+            drop(held.evict());
+            made
         });
         let mut held = held
             .as_ref()
@@ -325,13 +395,17 @@ impl Wgpu {
         &self,
         desc: wgpu::ShaderModuleDescriptor<'_>,
     ) -> wgpu::ShaderModule {
-        let key = match &desc.source {
-            wgpu::ShaderSource::Wgsl(source) => Some(key(|h| (desc.label, source).hash(h))),
-            _ => None,
+        let (key, bytes) = match &desc.source {
+            wgpu::ShaderSource::Wgsl(source) => {
+                let bytes = MODULE_BYTES + source.len() as u64;
+                (Some(key(|h| (desc.label, source).hash(h))), bytes)
+            }
+            _ => (None, 0),
         };
         self.kept(
             |k| &mut k.modules,
             key,
+            bytes,
             None,
             Some(desc.label.unwrap_or("shader module")),
             || self.raw.create_shader_module(desc.clone()),
@@ -346,6 +420,7 @@ impl Wgpu {
         self.kept(
             |k| &mut k.group_layouts,
             Some(key),
+            LAYOUT_BYTES,
             None,
             None,
             || self.raw.create_bind_group_layout(desc),
@@ -360,6 +435,7 @@ impl Wgpu {
         self.kept(
             |k| &mut k.layouts,
             Some(key),
+            LAYOUT_BYTES,
             None,
             None,
             || self.raw.create_pipeline_layout(desc),
@@ -442,9 +518,19 @@ impl Wgpu {
         let label = desc.label.unwrap_or("render pipeline");
         let make = || self.raw.create_render_pipeline(desc);
         let pipelines = Some(&self.counts.pipelines);
-        let mut made = self.kept(|k| &mut k.render, Some(key), pipelines, Some(label), make);
+        let kept = |key| {
+            self.kept(
+                |k| &mut k.render,
+                key,
+                PIPELINE_BYTES,
+                pipelines,
+                Some(label),
+                make,
+            )
+        };
+        let mut made = kept(Some(key));
         if self.made_twice(label) {
-            made = self.kept(|k| &mut k.render, None, pipelines, Some(label), make);
+            made = kept(None);
         }
         crate::degradations::name(&made, label);
         made
@@ -462,9 +548,19 @@ impl Wgpu {
         let label = desc.label.unwrap_or("compute pipeline");
         let make = || self.raw.create_compute_pipeline(desc);
         let pipelines = Some(&self.counts.pipelines);
-        let mut made = self.kept(|k| &mut k.compute, Some(key), pipelines, Some(label), make);
+        let kept = |key| {
+            self.kept(
+                |k| &mut k.compute,
+                key,
+                PIPELINE_BYTES,
+                pipelines,
+                Some(label),
+                make,
+            )
+        };
+        let mut made = kept(Some(key));
         if self.made_twice(label) {
-            made = self.kept(|k| &mut k.compute, None, pipelines, Some(label), make);
+            made = kept(None);
         }
         crate::degradations::name(&made, label);
         made
