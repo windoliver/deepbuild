@@ -155,6 +155,18 @@ name = "acceptance_5335_float_free"
 path = "../../tests/acceptance/5335/float_free.rs"
 
 [[test]]
+name = "acceptance_5335_redraft_5409_float_free"
+path = "../../tests/acceptance/5335-redraft-5409/float_free.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5409_goldens"
+path = "../../tests/acceptance/2662-redraft-5409/goldens.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5409_live_record"
+path = "../../tests/acceptance/2662-redraft-5409/live_record.rs"
+
+[[test]]
 name = "acceptance_5367_chains"
 path = "../../tests/acceptance/5367/chains.rs"
 

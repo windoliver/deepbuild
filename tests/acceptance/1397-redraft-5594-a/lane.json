@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; last-writer.test.ts builds deep-show with cargo into this checkout's target/ and draws four 1080p render-backs on Metal" }

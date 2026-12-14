@@ -1,0 +1,12 @@
+{
+  "crates/deep-marks-render/src/lib.rs": [
+    {
+      "find": [
+        "        let system_fallback = font_plant == Some(\"font_system_fallback\");"
+      ],
+      "wrong": [
+        "        let system_fallback = font_plant != Some(\"font_skips_digest\");"
+      ]
+    }
+  ]
+}
