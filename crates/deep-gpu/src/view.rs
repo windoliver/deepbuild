@@ -361,6 +361,13 @@ impl View {
         })
     }
 
+    pub fn declare(&mut self) -> Result<(), String> {
+        let declared = self.module.passes();
+        self.plan = render::plan(&declared)?;
+        self.declared = declared;
+        Ok(())
+    }
+
     pub fn ui(&self) -> Ui {
         self.ui.clone()
     }
