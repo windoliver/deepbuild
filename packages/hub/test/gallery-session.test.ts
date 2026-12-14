@@ -23,7 +23,7 @@ it('a fresh session can discover, preview and revise a built-in book without ins
   const patch = { doc: opened.doc, patch: '01JB0687D00000000000000002', base: opened.rev, reason: 'Ask about the landing.',
     ops: [{ op: 'set', id: 'cp_q', path: 'items/cp_q/params/text', value: question }] };
   const edited = await call('deep_show', { doc: opened.doc, patch: JSON.stringify(patch), include: ['issues'] });
-  expect(edited).toMatchObject({ outcome: 'presented', rev: opened.rev + 1, issues: [] });
+  expect(edited).toMatchObject({ outcome: 'applied', rev: opened.rev + 1, issues: [] });
   const saved = (await events(hub)).filter(e => e.kind === 'doc.patched').at(-1)?.data;
   expect(saved).toMatchObject({ writer: 'agent', rev: edited.rev });
   const hash = saved!.hash;
