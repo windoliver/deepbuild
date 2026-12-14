@@ -18,6 +18,7 @@ pub mod animator;
 pub mod annotate;
 pub mod arrays;
 pub mod atlas;
+pub mod atlas_index;
 pub mod axes3d;
 pub mod boil;
 pub mod build;

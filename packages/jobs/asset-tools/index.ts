@@ -413,6 +413,7 @@ const ATLAS = object({
   cell: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4096 }, minItems: 2, maxItems: 2 },
   padding: { type: 'integer', minimum: 0, maximum: 64, default: 1 },
   size: { type: 'integer', minimum: 1, maximum: 4096 },
+  keep: SHA,
 }, ['inputs', 'cell', 'size']);
 const TRANSITIONS = object({
   bases: { type: 'object', propertyNames: { pattern: CLASS.pattern }, additionalProperties: SHA },
@@ -468,7 +469,7 @@ async function pixelJobs(deep: any): Promise<void> {
   }));
   await deep.registerCheck('atlas.pack.padding', meshCheck('atlas.pack.padding', (p, s) => paddingHolds(bytes(s.outputs?.atlas), jsonOf(s.outputs?.index), { cell: p.cell, padding: p.padding ?? 1, size: p.size })));
   const kinds = [
-    { kind: 'atlas.pack', tool: 'deep-atlas@1.0.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
+    { kind: 'atlas.pack', tool: 'deep-atlas@1.1.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true }, keep: { ...JSON_FILE, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
       fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
     { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges'],
       fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },

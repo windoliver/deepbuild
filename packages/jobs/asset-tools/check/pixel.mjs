@@ -269,7 +269,7 @@ export function paddingHolds(atlas, index, { cell, padding = 1, size }) {
   if (img.width !== size || img.height !== size) return [`atlas.pack.padding: the atlas is ${img.width} × ${img.height} px, not ${size} × ${size}`];
   const [w, h] = cell;
   const { at } = layoutOf(cell, padding, size);
-  for (const [name, k] of Object.entries(index).sort(([, a], [, b]) => a - b)) {
+  for (const [name, k] of Object.entries(index).filter(([, v]) => typeof v === 'number').sort(([, a], [, b]) => a - b)) {
     const [x0, y0] = at(k);
     for (let y = -padding; y < h + padding; y++) {
       for (let x = -padding; x < w + padding; x++) {

@@ -1157,18 +1157,6 @@ impl<'a> Hub<'a> {
             .collect()
     }
 
-    /// Mark set columns that read the agent's table, inlined from the evidence store as
-    /// `deep-canvas-render` reads them (#397, #1162): what every frame of a revision draws.
-    pub(crate) fn inline_tables(
-        &self,
-        form: &mut Value,
-    ) -> Result<(), deep_marks_vello::tables::Refused> {
-        match form {
-            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
-            _ => Ok(()),
-        }
-    }
-
     /// Each provider's output by its hash (#192), then each `logic@1` item's program inlined from
     /// the evidence store as `params.wasm` (base64) for the logic module's steps (#533, #172).
     pub(crate) fn inline_programs(&self, form: &mut Value) {
