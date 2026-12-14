@@ -337,6 +337,7 @@ pub fn system_scale() -> u16 {
     ACTUAL
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn scale_for(category: &str) -> u16 {
     match category.strip_prefix("UICTContentSizeCategory") {
         Some("XL") => 115,
