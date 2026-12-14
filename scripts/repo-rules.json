@@ -1070,6 +1070,10 @@
     },
     "crates/deep-hook/Cargo.toml": {
       "dependencies": {
+        "base64": {
+          "spec": "^0.22",
+          "why": "Issue #687 uses MCP image blocks to show agents the PNGs returned by deep_show. The workspace already uses base64 for deep-logic."
+        },
         "deep-contracts": {
           "spec": "* path=../deep-contracts",
           "why": "Issue #16: the hook's JSON read and written by the contracts' own parser and RFC 8785 printer, the Rust side of the wire it shares with the hub."
