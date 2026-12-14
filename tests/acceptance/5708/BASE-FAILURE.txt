@@ -1,0 +1,29 @@
+#5708 suite at the base d4164943b0 (main), on the Spark (Linux, NVIDIA GB10, deep-gpu on its default GPU backend), 2026-12-14.
+
+Build, under scripts/lease (its build grant), taskset 0-3:
+  cargo build --locked -j 2 --bin deep-gpu    (dev profile, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0): exit 0, 41m 01s of compiling after the grant
+  tsc -p tests/acceptance/5708/tsconfig.json: exit 0
+
+Run, under node scripts/throttle.mjs test --wait 60 -- node_modules/.bin/vitest run --root tests/acceptance/5708
+--no-file-parallelism --testTimeout=3600000 --hookTimeout=7200000, taskset 4-15, load about 15 to 22: exit 1, 70.4 s.
+Tests 1 failed, 3 passed (4).
+
+#5708.db236d12 churn.test.ts, first test: FAIL, 66.2 s
+  The one deep-gpu process draws all 2,000 documents and document 0 again, each with a pixel hash. Every footprint
+  reading fails, naming the holder:
+    Kept (Wgpu's kept shader modules, layouts and pipelines, crates/deep-gpu/src/counted.rs): after 1 documents
+    deep-gpu gives no footprint reading to read its gauge from: {"code":"bad_input","reason":"unknown call"}
+    (the same after 500, 1000, 1500, 2000 and 2001 documents)
+  At the base deep-gpu has no footprint call and Kept no gauge.
+
+#5708.4a6813be churn.test.ts, second test: PASS, 1.8 s
+  At the base nothing leaves the holder, so nothing is drawn differently:
+    document 0: first dbbdcd52d1fa3ea833c23272f53329eb785541a615defbc617afd0c0732ca973, again (after 2,000) the same,
+    fresh process the same; document 1999: in the run f3e246593fc5d66b072f0f6ba2c769b7626d59bacf31324a031a56e5bcebcb71,
+    fresh process the same. Documents 0 and 1999 differ, so the program reaches the pixels.
+  This criterion's wrong program is the twin holder-drops-newest, which the implementer writes (README).
+
+#5708.fc6a2f8f churn.test.ts, third test: PASS, 0 s (reads the long run): the second open after 2,000 documents makes 0 pipelines.
+#5708.fc6a2f8f second-open.test.ts: PASS, 1.0 s
+    PROOF #5708.fc6a2f8f fresh open 37 pipelines, second open 0
+  It guards a regression and passes at the base, where nothing leaves the holder.
