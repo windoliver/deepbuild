@@ -1,4 +1,5 @@
 use serde_json::{json, Map, Value};
+use std::collections::btree_map::Entry;
 
 use super::{done, Current};
 use crate::hub::{Hub, Requirement};
@@ -47,12 +48,10 @@ impl Hub<'_> {
             let Some(id) = row["pending"][0].as_str().map(str::to_string) else {
                 continue;
             };
-            if self.audit_asks.contains_key(&id) {
-                if let Some(m) = row.as_object_mut() {
-                    m.remove("asks");
-                }
-            } else {
-                self.audit_asks.insert(id, None);
+            if let Entry::Vacant(v) = self.audit_asks.entry(id) {
+                v.insert(None);
+            } else if let Some(m) = row.as_object_mut() {
+                m.remove("asks");
             }
         }
     }
