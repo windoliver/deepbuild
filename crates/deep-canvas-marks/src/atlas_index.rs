@@ -22,7 +22,7 @@ pub fn indexed(doc: &mut Map<String, Value>, read: impl Fn(&str) -> Option<Vec<u
                 }
             }
             Ok(None) => {}
-            Err(issue) => found.push(issue),
+            Err(issue) => found.push(*issue),
         }
     }
     found
@@ -38,7 +38,7 @@ fn index_of(
     id: &str,
     atlas: &Map<String, Value>,
     read: &impl Fn(&str) -> Option<Vec<u8>>,
-) -> Result<Option<Index>, Issue> {
+) -> Result<Option<Index>, Box<Issue>> {
     let Some(named) = atlas.get("index") else {
         return Ok(None);
     };
@@ -49,24 +49,36 @@ fn index_of(
         .flatten()
     else {
         let what = format!("the atlas index {named} isn't in the store");
-        return Err(Issue::error("asset_missing", id, path, json!(named), &what));
+        return Err(Box::new(Issue::error(
+            "asset_missing",
+            id,
+            path,
+            json!(named),
+            &what,
+        )));
     };
     let Ok(Value::Object(mut index)) = serde_json::from_slice::<Value>(&bytes) else {
         let what = format!("the atlas index {hash} isn't an atlas.pack index");
-        return Err(Issue::error("bad_asset", id, path, json!(hash), &what));
+        return Err(Box::new(Issue::error(
+            "bad_asset",
+            id,
+            path,
+            json!(hash),
+            &what,
+        )));
     };
     let asset = atlas.get("asset").and_then(Value::as_str).unwrap_or("");
     let packed = index.get("atlas").and_then(Value::as_str).unwrap_or("");
     if !packed.eq_ignore_ascii_case(asset) {
         let what = format!("the index {hash} was packed with the atlas {packed}, not this set's atlas.asset {asset}");
         let actual = json!({"asset": asset, "index": packed});
-        return Err(Issue::error(
+        return Err(Box::new(Issue::error(
             "atlas.index_mismatch",
             id,
             path,
             actual,
             &what,
-        ));
+        )));
     }
     let retired = match index.remove("retired") {
         Some(Value::Object(r)) => r,
@@ -84,7 +96,7 @@ fn resolved(
     id: &str,
     params: &Map<String, Value>,
     read: &impl Fn(&str) -> Option<Vec<u8>>,
-) -> Result<Option<Value>, Issue> {
+) -> Result<Option<Value>, Box<Issue>> {
     let Some(atlas) = params.get("atlas").and_then(Value::as_object) else {
         return Ok(None);
     };
@@ -106,13 +118,13 @@ fn resolved(
                         index.hash
                     );
                     let actual = json!({"row": row, "name": name});
-                    return Err(Issue::error(
+                    return Err(Box::new(Issue::error(
                         "ref_unresolved",
                         id,
                         format!("{path}/{row}"),
                         actual,
                         &what,
-                    ));
+                    )));
                 };
                 bytes.extend((k as u16).to_le_bytes());
             }
@@ -128,13 +140,13 @@ fn resolved(
                 if let Some((name, _)) = gone {
                     let what = format!("row {row}'s tile {tile} is the number {name} held, retired from the index {}", index.hash);
                     let actual = json!({"row": row, "tile": tile, "name": name});
-                    return Err(Issue::error(
+                    return Err(Box::new(Issue::error(
                         "atlas.retired_tile",
                         id,
                         format!("{path}/{row}"),
                         actual,
                         &what,
-                    ));
+                    )));
                 }
             }
             Ok(None)
