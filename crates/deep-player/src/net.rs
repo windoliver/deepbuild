@@ -521,10 +521,13 @@ impl Match {
     }
 
     pub fn copy_frame(&self) -> Option<CopyFrame> {
-        let copy = self.copy.as_ref().filter(|_| !self.draws_track)?;
+        let copy = self
+            .copy
+            .as_ref()
+            .filter(|c| !self.draws_track && c.ran() > 0)?;
         Some(CopyFrame {
             game: copy.game(),
-            t: (copy.ran() - 1).max(0) * self.cfg.step(),
+            t: (copy.ran() - 1) * self.cfg.step(),
             rollbacks: copy.rolled().len(),
         })
     }
@@ -563,5 +566,60 @@ impl Match {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::play::{sha256_hex, Played};
+
+    #[test]
+    fn before_its_copys_first_step_a_live_match_draws_the_pieces_first_frame() {
+        let sealed: &'static Sealed =
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../deep-show/gallery/");
+        let doc: Value = serde_json::from_slice(
+            &std::fs::read(format!("{dir}arena-match.json")).expect("the arena"),
+        )
+        .expect("its document");
+        let wasm = std::fs::read(format!("{dir}arena-match.wasm")).expect("its program");
+        let sha = sha256_hex(&wasm);
+        let read = |s: &str| (s == sha).then(|| wasm.clone());
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("it plays");
+        let piece = deep_play::logic::logic_piece(sealed, played.document(), &[], &read, false)
+            .expect("its logic")
+            .expect("a logic piece");
+        let mut live =
+            Match::of(sealed, &doc, Some(piece), &[], "document", "track").expect("its match");
+        let game = [7u8; 16];
+        live.join("", game);
+        live.control(r#"{"joined":{"player":0}}"#, 0.0);
+        live.control(
+            &json!({"start": {"match": wire::hex(&game)}}).to_string(),
+            0.0,
+        );
+        let mover = |p: &Played| p.probe()["values"]["items/mover1/at/pos/0"].clone();
+        let draw = |p: &mut Played, live: &Match| match live.copy_frame() {
+            Some(shown) => p.frame_copy(shown, &|| live.copy_arrays()),
+            None => p.frame(0),
+        };
+        played.frame(0);
+        let first = mover(&played);
+        assert!(
+            first.is_number(),
+            "the piece draws mover1 at its first frame: {first}"
+        );
+        draw(&mut played, &live);
+        assert_eq!(mover(&played), first, "before the copy's first step");
+        live.tick(100.0);
+        assert!(
+            live.copy_frame().is_some(),
+            "the copy ran {} steps",
+            live.copy.as_ref().map_or(0, |c| c.ran())
+        );
     }
 }
