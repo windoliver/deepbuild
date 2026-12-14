@@ -111,6 +111,8 @@ pub enum Plant {
     GridIgnoresAttributes,
     LiveFallbackAnswers,
     LiveEndpointUnchecked,
+    /// #5666: the look's fallback list leaves out the Arabic face.
+    NoArabicFallback,
 }
 
 impl Plant {
@@ -178,6 +180,7 @@ impl Plant {
             "terminal-keeps-start-colors" => Some(Plant::TerminalKeepsStartColors),
             "grid-ignores-attributes" => Some(Plant::GridIgnoresAttributes),
             "live-fallback-answers" => Some(Plant::LiveFallbackAnswers),
+            "no_arabic_fallback" => Some(Plant::NoArabicFallback),
             "live-endpoint-unchecked" => Some(Plant::LiveEndpointUnchecked),
             _ => None,
         }

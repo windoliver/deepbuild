@@ -663,8 +663,16 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
-        let frame =
-            scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
+        let ty = look.type_of(theme);
+        let frame = scene::frame_planted(
+            doc,
+            &items,
+            (palette, ty),
+            record,
+            1.0,
+            scene::Planted::None,
+        )
+        .or_else(|r| unfit(r.code, r.path))?;
         let marks = scene::status_marks(doc, &items, record, (status, theme), palette)
             .or_else(|r| unfit(r.code, r.path))?;
         let status = Arc::new(modules::status_drawing(

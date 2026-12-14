@@ -259,6 +259,13 @@ impl Look {
             _ => &self.light,
         }
     }
+
+    pub fn type_of(&self, theme: &str) -> &Type {
+        match theme {
+            "dark" => &self.dark_type,
+            _ => &self.light_type,
+        }
+    }
 }
 
 pub fn document_theme(doc: &Map<String, Value>) -> &'static str {

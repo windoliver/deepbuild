@@ -179,3 +179,47 @@ fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
         "at 0.6 s, 2 frames a second, it shows its second frame"
     );
 }
+
+#[test]
+fn a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face() {
+    let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the clean look resolves");
+    let doc = json!({"format": 1, "size": [800, 450],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {
+        "note": {"id": "note", "kind": "text@1", "layer": "main", "name": "Note", "order": "a1",
+            "params": {"text": "Paid in ريال سعودي and USD by March", "font": "body", "size": 20,
+                "box": {"w": 640, "h": 100}},
+            "at": {"pos": [40, 40, 0]}}}});
+    let mut r = Renderer::new();
+    let drawn = r
+        .prepare(
+            doc.as_object().unwrap(),
+            0,
+            &look,
+            &Record::default(),
+            Path::new("."),
+        )
+        .expect("the note draws");
+    let mut shaper = Shaper::new();
+    let missing: Vec<String> = drawn
+        .frame
+        .layers
+        .iter()
+        .flat_map(|l| &l.marks)
+        .filter_map(|m| match &m.mark {
+            Mark::Text { spec, .. } => Some(spec),
+            _ => None,
+        })
+        .flat_map(|spec| {
+            let s = spec.shaper_spec().expect("a bundled role");
+            shaper.missing(&s, &spec.text)
+        })
+        .collect();
+    assert_eq!(
+        missing,
+        Vec::<String>::new(),
+        "no grapheme draws as a missing-glyph box"
+    );
+}
