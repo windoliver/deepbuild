@@ -42,6 +42,12 @@
     "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
   },
   {
+    "name": "Codex-Energy-Book-Full.mp4",
+    "bytes": 16432068,
+    "sha256": "c3f8b7c073f153755a590c7fe468de9e28d567a2d8286e7ad1145a8e24ce54bd",
+    "commit": "9c510bf2f11c1a7183f355546a2712a1a89f0b41"
+  },
+  {
     "name": "codex-energy-book.json",
     "bytes": 297105,
     "sha256": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
