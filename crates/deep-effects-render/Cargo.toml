@@ -118,3 +118,11 @@ path = "../../tests/acceptance/2656/memory.rs"
 [[example]]
 name = "acceptance_2656_base_pixels"
 path = "../../tests/acceptance/2656/base_pixels.rs"
+
+[[test]]
+name = "acceptance_2656_redraft_pixels_a_pixels"
+path = "../../tests/acceptance/2656-redraft-pixels-a/pixels.rs"
+
+[[example]]
+name = "acceptance_2656_redraft_pixels_a_base_pixels"
+path = "../../tests/acceptance/2656-redraft-pixels-a/base_pixels.rs"
