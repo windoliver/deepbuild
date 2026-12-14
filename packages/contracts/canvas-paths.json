@@ -39,6 +39,10 @@
   ],
   "fixtures": [
     "building/house",
+    "building/opening-crosses-junction",
+    "building/opening-near-end",
+    "building/stair-riser-too-tall",
+    "building/zone-open",
     "cells/grid",
     "core/board",
     "data/columns",

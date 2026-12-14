@@ -2636,6 +2636,10 @@
           "spec": "^0.10",
           "why": "Issue #498: every job names the file it read or wrote by its SHA-256; already in the tree."
         },
+        "moxcms": {
+          "spec": "=0.8.1",
+          "why": "Issue #2380: the color matching library a still's ICC profile or PNG gamma converts to sRGB through at intake, by relative colorimetric matching; pure Rust, BSD-3-Clause OR Apache-2.0, pinned with its pxfm and num-traits."
+        },
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #498: PNG images decoded in the worker. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."

@@ -53,8 +53,7 @@ pub enum Planted {
     CostWithoutSharedAssets,
     PricesPixelsAlone,
     ChargesEveryPass,
-    /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
-    /// evaluates at or after the occurrence.
+    /// #544: a start_on run starts at its session's first frame at or after the occurrence.
     StartOnAtFirstFrame,
     ProveReadsCurrentChoice,
     HatchSeedFollowsPlayback,
@@ -499,6 +498,7 @@ pub enum Planted {
     WakerIgnoresScheduleFrame,
     /// #1551: a restarted link sits out a full refresh before its first callback.
     LinkRestartsARefreshLate,
+    LadderPinnedTop,
     /// #1901: the fingerprint kept output is keyed by leaves out the source digest.
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
