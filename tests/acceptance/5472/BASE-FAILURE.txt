@@ -1,0 +1,67 @@
+The suite at base 2f4303fcdd (debug deep-show, --features full, built through scripts/lease; Apple Metal GPU), run once:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5472 --no-file-parallelism
+
+The ball and the #5327 plate: view equals eval's picture. The water and the chairs: the view is blank (f689c496..., the issue's own hash for water) where eval draws them.
+The planted test: the base knows no plant view_skips_instances, so deep-show run refuses the scenario.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a3ff79a6cfcb4e6f2/tests/acceptance/5472
+
+ ❯ view-matches-eval.test.ts (2 tests | 2 failed) 11768ms
+   ❯ #5472.09392e30 a panel's view draws what eval with pixels draws (2)
+     × #5472.09392e30 for the ball, the #5327 plate, the imported water molecule and the imported chairs, view of the panel at t 0 is the same picture as eval with pixels at t 0, and eval draws each document's subject 8930ms
+     × #5472.09392e30 the planted view_skips_instances leaves the water molecule's instance@1 elements out of the view and fails, naming atoms 375ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  view-matches-eval.test.ts > #5472.09392e30 a panel's view draws what eval with pixels draws > #5472.09392e30 for the ball, the #5327 plate, the imported water molecule and the imported chairs, view of the panel at t 0 is the same picture as eval with pixels at t 0, and eval draws each document's subject
+AssertionError: the view and eval's picture disagree:
+  the water molecule: where eval draws atoms, bonds (64898 px), the view differs at 59503 px, 0 of them as the frame without atoms, bonds (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval a8bedd88d72937d4f9a9d12044650158241a71796f085c83d2727c4418527583)
+  the water molecule: the view differs from eval's picture at 856702 px outside atoms, bonds (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval a8bedd88d72937d4f9a9d12044650158241a71796f085c83d2727c4418527583)
+  the three chairs: where eval draws chairs (271213 px), the view differs at 271213 px, 0 of them as the frame without chairs (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval 4307bb456ed1850d59250699772101c13be4457a4c4002f5880aa20f51f89010)
+  the three chairs: the view differs from eval's picture at 650387 px outside chairs (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval 4307bb456ed1850d59250699772101c13be4457a4c4002f5880aa20f51f89010): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the water molecule: where eval draws atoms, bonds (64898 px), the view differs at 59503 px, 0 of them as the frame without atoms, bonds (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval a8bedd88d72937d4f9a9d12044650158241a71796f085c83d2727c4418527583)",
++   "the water molecule: the view differs from eval's picture at 856702 px outside atoms, bonds (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval a8bedd88d72937d4f9a9d12044650158241a71796f085c83d2727c4418527583)",
++   "the three chairs: where eval draws chairs (271213 px), the view differs at 271213 px, 0 of them as the frame without chairs (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval 4307bb456ed1850d59250699772101c13be4457a4c4002f5880aa20f51f89010)",
++   "the three chairs: the view differs from eval's picture at 650387 px outside chairs (view f689c496e9ce89954fee1feb1769d26f2f7cb754aefb0a53e376e30589d873f0, eval 4307bb456ed1850d59250699772101c13be4457a4c4002f5880aa20f51f89010)",
++ ]
+
+ ❯ view-matches-eval.test.ts:11:91
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  view-matches-eval.test.ts > #5472.09392e30 a panel's view draws what eval with pixels draws > #5472.09392e30 the planted view_skips_instances leaves the water molecule's instance@1 elements out of the view and fails, naming atoms
+AssertionError: the water molecule: deep-show run takes the scenario (planted view_skips_instances): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../169/helpers.ts:169:153
+    167|   try { out = JSON.parse(lines[0]!) as JsonValue; } catch { return exp…
+    168|   const answer = obj(out, `${what}: the answer`);
+    169|   expect(answer['ok'], `${what}: deep-show run takes the scenario${sc[…
+       |                                                                                                                                                         ^
+    170|   const replies = arr(answer['replies'], `${what}: replies`).map((v, i…
+    171|   expect(replies.length, `${what}: one reply per call`).toBe(arr(sc['c…
+ ❯ pictures helpers.ts:101:13
+ ❯ view-matches-eval.test.ts:16:41
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:22:40
+   Duration  12.07s (tests 99%, transform 1%)
+
+exit 1

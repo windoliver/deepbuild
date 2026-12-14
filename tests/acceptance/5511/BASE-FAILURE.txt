@@ -1,0 +1,86 @@
+Base run of tests/acceptance/5511 at 2f4303fcdd ("Merge pull request #5637"), Mac17,10 (Apple silicon, Metal,
+VideoToolbox HEVC 27.2), Dec 13, 2026, under the throttle's test grant, once, all three files in one run:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/5511 --testTimeout=600000 --no-file-parallelism
+
+deep-show full,test-export-guards,test-encode-tools was built first under scripts/lease (the suite's own cargo build
+was then a no-op). Exit 1: 12 of 12 tests fail, each for the expected reason, and no test passes at the base:
+
+- AC1, every route: the clean control is right in everything the base already shows (the bare texture route with
+  handoff surface, 3 draws and no frame read back; the tool's slot hashes = receipt frame_hashes = the PNGs' BGRA8
+  BLAKE3; three EXR files of the layer channels whose SHA-256s match the receipt; three BT.2020 PQ 10-bit frames that
+  decode to three distinct pictures; no device error), and fails on the one missing piece: the reply holds no
+  `handed` record.
+- AC2, every route: the base presents the faulted film with a notice (`unknown_kind`: kind
+  `test.validation_error@1` is not registered, the item skipped), so no fault is raised; the export finishes
+  (`exported`), not `validation` for frame 1, and leaves all three frames in its output.
+- AC2 twins: the base has no `export_ignores_raised_errors`; deep-show run answers {"ok":false,"code":"bad_input"}.
+- AC3, every route: fails on its clean control's missing `handed` record before its own run.
+
+Readings from the same machine at the base (scratch probes, not tests): the three outputs are bit-identical across
+two processes (the HDR route's frame_hashes and its decoded rgba32f frames; the EXR files' SHA-256s); and base's plant
+renderer_raises_validation_error on an EXR export prints, per frame, "deep-gpu: the device raised a validation error:
+Validation Error / Caused by: In Device::create_buffer, label = 'renderer_raises_validation_error' …" on stderr while
+the export still answers `exported` (the layer draw reads no raised error at the base).
+
+[5511] the direct video route's clean control: route: handoff surface, 3 draws, 0 frames read back; output: frames [0,1,2], pixel hashes 2b8d73af6eeb 5cbe356a4621 29c88096563f; device: no error raised
+[5511] the direct video route's export with a validation error raised on its middle draw: route: the direct video route; device: no error raised; output: exported null, handed none, left ["frames/000000.png","frames/000001.png","frames/000002.png"]
+     × AC1 #5511.1a1d448c the direct video route's clean three-frame control hands three distinct bare-texture frames to the encoder and writes them 3759ms
+     × AC2 #5511.e1188c3b on the direct video route a validation error raised on the middle bare-texture draw stops the export at frame 1, with frame 1 never handed to the encoder or kept 571ms
+     × AC2 #5511.e1188c3b on the direct video route a planted export that ignores the device's raised errors fails the check, naming frame 1 175ms
+     × AC3 #5511.9eb43c1f on the direct video route a clean export after the validation error, in the same run on the same device, matches the clean control 0ms
+[5511] the HDR video route's clean control: route: color bt2020_pq, 10 bits, handoff copy; output: frames [0,1,2], pixel hashes be2acc3b8de3 ee8be0b7025d b6a9daa8d326; device: no error raised
+[5511] the HDR video route's export with a validation error raised on its middle draw: route: the HDR video route; device: no error raised; output: exported null, handed none, left ["film.mp4"]
+     × AC1 #5511.1a1d448c the HDR video route's clean three-frame control hands three distinct frames to the wide encoder and its film decodes to three distinct pictures 7362ms
+     × AC2 #5511.e1188c3b on the HDR video route a validation error raised on the middle layer draw stops the export at frame 1, with frame 1 never handed to the wide encoder or kept 3954ms
+     × AC2 #5511.e1188c3b on the HDR video route a planted export that ignores the device's raised errors fails the check, naming frame 1 181ms
+     × AC3 #5511.9eb43c1f on the HDR video route a clean export after the validation error, in the same run on the same device, matches the clean control 1ms
+[5511] the EXR route's clean control: route: target exr, 3 frames; output: frames [0,1,2], pixel hashes eb949610e787 89a850e5a5e4 9533578b86e6; device: no error raised
+[5511] the EXR route's export with a validation error raised on its middle draw: route: the EXR route; device: no error raised; output: exported null, handed none, left ["layers/000000.exr","layers/000001.exr","layers/000002.exr"]
+     × AC1 #5511.1a1d448c the EXR route's clean three-frame control writes three frame files of distinct linear color from the layer draw 9819ms
+     × AC2 #5511.e1188c3b on the EXR route a validation error raised on the middle layer draw stops the export at frame 1, with frame 1 never handed to the writer or kept 6869ms
+     × AC2 #5511.e1188c3b on the EXR route a planted export that ignores the device's raised errors fails the check, naming frame 1 169ms
+     × AC3 #5511.9eb43c1f on the EXR route a clean export after the validation error, in the same run on the same device, matches the clean control 0ms
+ Test Files  3 failed (3)
+      Tests  12 failed (12)
+   Duration  37.97s (tests 100%)
+
+Failures (first assertion line of each, cut at 700 characters):
+
+FAIL  direct-video.test.ts > the direct video route: a 1280 × 720 3D film drawn as a bare texture and handed to a surface encode tool > AC1 #5511.1a1d448c the direct video route's clean three-frame control hands three distinct bare-texture frames to the encoder and writes them
+  AssertionError: the direct video route's clean control: the direct video route's clean control: the reply holds no `handed` record of the frames handed to the writer or encoder: {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null," …
+
+FAIL  direct-video.test.ts > the direct video route: a 1280 × 720 3D film drawn as a bare texture and handed to a surface encode tool > AC2 #5511.e1188c3b on the direct video route a validation error raised on the middle bare-texture draw stops the export at frame 1, with frame 1 never handed to the encoder or kept
+  AssertionError: the direct video route with a fault on frame 1: the direct video route's export with a validation error raised on its middle draw: the export answers {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null,"version":nul …
+
+FAIL  direct-video.test.ts > the direct video route: a 1280 × 720 3D film drawn as a bare texture and handed to a surface encode tool > AC2 #5511.e1188c3b on the direct video route a planted export that ignores the device's raised errors fails the check, naming frame 1
+  AssertionError: the direct video route's export with a validation error raised on its middle draw (planted export_ignores_raised_errors): deep-show run answers the scenario ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  direct-video.test.ts > the direct video route: a 1280 × 720 3D film drawn as a bare texture and handed to a surface encode tool > AC3 #5511.9eb43c1f on the direct video route a clean export after the validation error, in the same run on the same device, matches the clean control
+  AssertionError: the direct video route's clean control: the direct video route's clean control: the reply holds no `handed` record of the frames handed to the writer or encoder: {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null," …
+
+FAIL  exr.test.ts > the EXR route: a 3D film's layer draw written by the EXR writer > AC1 #5511.1a1d448c the EXR route's clean three-frame control writes three frame files of distinct linear color from the layer draw
+  AssertionError: the EXR route's clean control: the EXR route's clean control: the reply holds no `handed` record of the frames handed to the writer or encoder: {"outcome":"exported","receipt":{"target":"exr","format":"openexr","compression":"zip","size":[1280,720],"frames":3,"first":0,"files":{"000000.exr":"4ee1c9d55dd150717e683b562f66703d35e4984d29aae46c67e76e4cd3c9ab4f","000001.exr":"b71ed4c47a25cc077017db2bf850cdba97c59a1618eb1be212930fcd37d6f6db","000002.exr":"4875ef21e021c007cb57d01ae7f9d3964632ef717b9ab60141be063e4d65e831"},"layers":[{"layer":"color","channels":["color.R","color.G","color.B","color.A"],"type":"half"},{"layer":"depth","channels":["depth.Z"],"type":"float"},{"layer":"nor …
+
+FAIL  exr.test.ts > the EXR route: a 3D film's layer draw written by the EXR writer > AC2 #5511.e1188c3b on the EXR route a validation error raised on the middle layer draw stops the export at frame 1, with frame 1 never handed to the writer or kept
+  AssertionError: the EXR route with a fault on frame 1: the EXR route's export with a validation error raised on its middle draw: the export answers {"outcome":"exported","receipt":{"target":"exr","format":"openexr","compression":"zip","size":[1280,720],"frames":3,"first":0,"files":{"000000.exr":"4ee1c9d55dd150717e683b562f66703d35e4984d29aae46c67e76e4cd3c9ab4f","000001.exr":"b71ed4c47a25cc077017db2bf850cdba97c59a1618eb1be212930fcd37d6f6db","000002.exr":"4875ef21e021c007cb57d01ae7f9d3964632ef717b9ab60141be063e4d65e831"},"layers":[{"layer":"color","channels":["color.R","color.G","color.B","color.A"],"type":"half"},{"layer":"depth","channels":["depth.Z"],"type":"float"},{"layer":"normal","channe …
+
+FAIL  exr.test.ts > the EXR route: a 3D film's layer draw written by the EXR writer > AC2 #5511.e1188c3b on the EXR route a planted export that ignores the device's raised errors fails the check, naming frame 1
+  AssertionError: the EXR route's export with a validation error raised on its middle draw (planted export_ignores_raised_errors): deep-show run answers the scenario ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  exr.test.ts > the EXR route: a 3D film's layer draw written by the EXR writer > AC3 #5511.9eb43c1f on the EXR route a clean export after the validation error, in the same run on the same device, matches the clean control
+  AssertionError: the EXR route's clean control: the EXR route's clean control: the reply holds no `handed` record of the frames handed to the writer or encoder: {"outcome":"exported","receipt":{"target":"exr","format":"openexr","compression":"zip","size":[1280,720],"frames":3,"first":0,"files":{"000000.exr":"4ee1c9d55dd150717e683b562f66703d35e4984d29aae46c67e76e4cd3c9ab4f","000001.exr":"b71ed4c47a25cc077017db2bf850cdba97c59a1618eb1be212930fcd37d6f6db","000002.exr":"4875ef21e021c007cb57d01ae7f9d3964632ef717b9ab60141be063e4d65e831"},"layers":[{"layer":"color","channels":["color.R","color.G","color.B","color.A"],"type":"half"},{"layer":"depth","channels":["depth.Z"],"type":"float"},{"layer":"nor …
+
+FAIL  hdr-video.test.ts > the HDR video route: a 3D film's layer draw handed to the wide encoder as BT.2020 PQ 10-bit HEVC > AC1 #5511.1a1d448c the HDR video route's clean three-frame control hands three distinct frames to the wide encoder and its film decodes to three distinct pictures
+  AssertionError: the HDR video route's clean control: the HDR video route's clean control: the reply holds no `handed` record of the frames handed to the writer or encoder: {"outcome":"exported","receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["aa08e87d5ab54855193ddecb13545c3d1211ff26de9f776c7ebed3e6b0af4b21","a70a48f249540b48b4f200dc3fb0a251458913f0f2761172892135759eb7d8e4","4ae07dab02c885793c8a961307a65f624a9934b56034571a2bb7b04c75cab2c5"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"process":{"pid":46824,"role …
+
+FAIL  hdr-video.test.ts > the HDR video route: a 3D film's layer draw handed to the wide encoder as BT.2020 PQ 10-bit HEVC > AC2 #5511.e1188c3b on the HDR video route a validation error raised on the middle layer draw stops the export at frame 1, with frame 1 never handed to the wide encoder or kept
+  AssertionError: the HDR video route with a fault on frame 1: the HDR video route's export with a validation error raised on its middle draw: the export answers {"outcome":"exported","receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["aa08e87d5ab54855193ddecb13545c3d1211ff26de9f776c7ebed3e6b0af4b21","a70a48f249540b48b4f200dc3fb0a251458913f0f2761172892135759eb7d8e4","4ae07dab02c885793c8a961307a65f624a9934b56034571a2bb7b04c75cab2c5"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"process":{"pid":47766,"role":"encode_to …
+
+FAIL  hdr-video.test.ts > the HDR video route: a 3D film's layer draw handed to the wide encoder as BT.2020 PQ 10-bit HEVC > AC2 #5511.e1188c3b on the HDR video route a planted export that ignores the device's raised errors fails the check, naming frame 1
+  AssertionError: the HDR video route's export with a validation error raised on its middle draw (planted export_ignores_raised_errors): deep-show run answers the scenario ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  hdr-video.test.ts > the HDR video route: a 3D film's layer draw handed to the wide encoder as BT.2020 PQ 10-bit HEVC > AC3 #5511.9eb43c1f on the HDR video route a clean export after the validation error, in the same run on the same device, matches the clean control
+  AssertionError: the HDR video route's clean control: the HDR video route's clean control: the reply holds no `handed` record of the frames handed to the writer or encoder: {"outcome":"exported","receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["aa08e87d5ab54855193ddecb13545c3d1211ff26de9f776c7ebed3e6b0af4b21","a70a48f249540b48b4f200dc3fb0a251458913f0f2761172892135759eb7d8e4","4ae07dab02c885793c8a961307a65f624a9934b56034571a2bb7b04c75cab2c5"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"process":{"pid":46824,"role …

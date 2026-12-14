@@ -157,21 +157,24 @@ function rgbaOf(cells, rgbs) {
   return rgba;
 }
 
-function heldOf(index, from, was, { hold, deep }, [width, height], same) {
+function heldOf(index, from, was, { hold, deep }) {
   const held = Int8Array.from(index);
-  const moved = same ? undefined : new Uint8Array(width * height);
-  const [xs, ys] = same ? [] : [edgesOf(from.width, width), edgesOf(from.height, height)];
+  const changed = [];
   const d = from.data;
-  for (let y = 0, p = 0; y < from.height; y++) {
-    for (let x = 0; x < from.width; x++, p++) {
-      if (was[p] === index[p]) continue;
-      const at = p * 4;
-      if (was[p] !== CLEAR && index[p] !== CLEAR && deep(d[at], d[at + 1], d[at + 2])) continue;
-      held[p] = hold(was[p], index[p], d[at], d[at + 1], d[at + 2], d[at + 3]);
-      if (moved && held[p] !== index[p]) moved[blockAt(ys, y) * width + blockAt(xs, x)] = 1;
-    }
+  for (let p = 0, at = 0; p < index.length; p++, at += 4) {
+    if (was[p] === index[p]) continue;
+    if (was[p] !== CLEAR && index[p] !== CLEAR && deep(d[at], d[at + 1], d[at + 2])) continue;
+    held[p] = hold(was[p], index[p], d[at], d[at + 1], d[at + 2], d[at + 3]);
+    if (held[p] !== index[p]) changed.push(p);
   }
-  return { held, moved };
+  return { held, changed };
+}
+
+function movedOf(changed, from, [width, height]) {
+  const [xs, ys] = [edgesOf(from.width, width), edgesOf(from.height, height)];
+  const moved = new Uint8Array(width * height);
+  for (const p of changed) moved[blockAt(ys, Math.floor(p / from.width)) * width + blockAt(xs, p % from.width)] = 1;
+  return moved;
 }
 
 function blockAt(edges, v) {
@@ -183,13 +186,17 @@ function blockAt(edges, v) {
   return lo;
 }
 
-export function snapper([width, height], palette, { plant, palettes = [], hold = 0 } = {}) {
-  const rgbs = rgbsOf(palette, palettes);
-  const near = nearestIn(rgbs, hold);
-  const holds = hold > 0 && {
+function holdsOf(rgbs, near, hold, plant) {
+  return hold > 0 && {
     hold: holding(rgbs, near.of, hold, plant),
     deep: plant === 'hold_while_second_nearest' ? () => false : (r, g, b) => (near.codeOf(r, g, b) & DEEP) !== 0,
   };
+}
+
+export function snapper([width, height], palette, { plant, palettes = [], hold = 0 } = {}) {
+  const rgbs = rgbsOf(palette, palettes);
+  const near = nearestIn(rgbs, hold);
+  const holds = holdsOf(rgbs, near, hold, plant);
   const flips = { flips_alone: 0, flips_held: 0 };
   let was;
   let last;
@@ -207,9 +214,9 @@ export function snapper([width, height], palette, { plant, palettes = [], hold =
       const bound = support < SUPPORT ? '' : `, only ${above.toFixed(3)} of the way from chance to 1, under ${ABOVE},`;
       return { refused: `pixel.no_grid: ${frame} doesn't hold the asked ${width} × ${height} grid of ${block.join(' × ')} px blocks: its support is ${support.toFixed(3)}${under} against a chance of ${chance.toFixed(4)}${bound || ','} since ${lined} of the ${places} places where neighbouring pixels map to different colors lie within a quarter of a block of a grid line` };
     }
-    const kept = holds && was?.width === from.width && was.height === from.height ? heldOf(index, from, was.index, holds, [width, height], same) : { held: index };
+    const kept = holds && was?.width === from.width && was.height === from.height ? heldOf(index, from, was.index, holds) : { held: index, changed: [] };
     const alone = same ? { out: index, disagree: [0] } : blocksOf(index, from, [width, height], rgbs.length, plant);
-    const stored = same ? { out: kept.held, disagree: [0] } : kept.moved ? blocksOf(kept.held, from, [width, height], rgbs.length, plant, kept.moved, alone) : alone;
+    const stored = same ? { out: kept.held, disagree: [0] } : kept.changed.length ? blocksOf(kept.held, from, [width, height], rgbs.length, plant, movedOf(kept.changed, from, [width, height]), alone) : alone;
     if (last) { flips.flips_alone += changes(last.alone, alone.out); flips.flips_held += changes(last.held, stored.out); }
     last = { alone: alone.out, held: stored.out };
     was = { width: from.width, height: from.height, index: kept.held };
@@ -254,28 +261,43 @@ function plantedPicks(plant, index, from, rgbs, owners, width, out) {
   return out;
 }
 
-function majorityOf(index, from, width, height, inner, ring, rgbs, coverage, plant) {
-  const count = rgbs.length;
-  const [ownerX, ownerY] = [ownersOf(from.width, inner[0], ring), ownersOf(from.height, inner[1], ring)];
-  const votes = new Int32Array(width * height * count);
-  const [opaque, total] = [new Int32Array(width * height), new Int32Array(width * height)];
+function tallyOf(index, from, width, [ownerX, ownerY], count, cells) {
+  const votes = new Int32Array(cells * count);
+  const [opaque, total] = [new Int32Array(cells), new Int32Array(cells)];
   for (let y = 0; y < from.height; y++) for (let x = 0; x < from.width; x++) {
     const cell = ownerY[y] * width + ownerX[x];
     const i = index[y * from.width + x];
     total[cell]++;
     if (i !== CLEAR) { opaque[cell]++; votes[cell * count + i]++; }
   }
-  const out = new Int8Array(width * height).fill(CLEAR);
+  return { votes, opaque, total };
+}
+
+function retallied({ votes, opaque, total }, changed, index, held, from, width, [ownerX, ownerY], count) {
+  const again = { votes: Int32Array.from(votes), opaque: Int32Array.from(opaque), total };
+  for (const p of changed) {
+    const cell = ownerY[Math.floor(p / from.width)] * width + ownerX[p % from.width];
+    if (index[p] !== CLEAR) { again.opaque[cell]--; again.votes[cell * count + index[p]]--; }
+    if (held[p] !== CLEAR) { again.opaque[cell]++; again.votes[cell * count + held[p]]++; }
+  }
+  return again;
+}
+
+function majorityOf({ votes, opaque, total }, count, coverage) {
+  const out = new Int8Array(total.length).fill(CLEAR);
   for (let cell = 0; cell < out.length; cell++) {
     if (!opaque[cell] || opaque[cell] / total[cell] < coverage) continue;
     let pick = 0;
     for (let i = 1; i < count; i++) if (votes[cell * count + i] > votes[cell * count + pick]) pick = i;
     out[cell] = pick;
   }
-  if (plant === 'reduce_cell_mean' || plant === 'reduce_cell_center') plantedPicks(plant, index, from, rgbs, [ownerX, ownerY], width, out);
-  let disagree = 0;
-  for (let y = 0; y < from.height; y++) for (let x = 0; x < from.width; x++) if (index[y * from.width + x] !== out[ownerY[y] * width + ownerX[x]]) disagree++;
-  return { out, disagree };
+  return out;
+}
+
+function disagreeOf(out, { votes, opaque, total }, count) {
+  let n = 0;
+  for (let cell = 0; cell < out.length; cell++) n += out[cell] === CLEAR ? opaque[cell] : total[cell] - votes[cell * count + out[cell]];
+  return n;
 }
 
 function besideOf(cells, width, height, x, y) {
@@ -310,22 +332,47 @@ function outlined(cells, width, height, index, plant) {
   return out;
 }
 
-export function reduced(bytes, [width, height], { palette, coverage = COVERAGE, outline }, { frame = 'frame.0', plant, palettes = [] } = {}) {
-  if (plant === 'reduce_slow') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
-  const from = decodePng(bytes);
-  const rgbs = rgbsOf(palette, palettes);
-  const ring = outline === undefined ? 0 : 1;
-  const inner = [width - 2 * ring, height - 2 * ring];
-  if (plant !== 'reduce_without_floor' && (from.width < FLOOR * inner[0] || from.height < FLOOR * inner[1])) {
-    const within = ring ? `, ${inner.join(' × ')} inside the outline,` : '';
-    return { refused: `pixel.source_small: ${frame} is ${from.width} × ${from.height} px for the asked ${width} × ${height} cells${within} so a cell gets ${(from.width / inner[0]).toFixed(2)} × ${(from.height / inner[1]).toFixed(2)} source pixels, fewer than ${FLOOR} on an axis, too few voters for its majority` };
-  }
-  const index = colorsOf(from, nearestIn(rgbs));
-  const { out, disagree } = majorityOf(index, from, width, height, inner, ring, rgbs, coverage, plant);
-  const lightness = rgbs.map(([r, g, b]) => oklab(r, g, b)[0]);
+function cellsOf(index, from, [width, height], tally, [ownerX, ownerY], { rgbs, lightness, coverage, ring, outline, plant }) {
+  const out = majorityOf(tally, rgbs.length, coverage);
+  if (plant === 'reduce_cell_mean' || plant === 'reduce_cell_center') plantedPicks(plant, index, from, rgbs, [ownerX, ownerY], width, out);
   const first = lonePass(out, width, height, lightness, plant);
   const second = lonePass(first.out, width, height, lightness, plant);
   const cells = ring ? outlined(second.out, width, height, outline, plant) : second.out;
-  const pixels = from.width * from.height;
-  return { bytes: pinnedRgba(width, height, rgbaOf(cells, rgbs)), pixels, reduce: { per_cell: [from.width / inner[0], from.height / inner[1]], disagree: disagree / pixels, lone: [first.changed, second.changed] } };
+  return { cells, disagree: disagreeOf(out, tally, rgbs.length), lone: [first.changed, second.changed] };
+}
+
+export function reducer([width, height], { palette, coverage = COVERAGE, outline }, { plant, palettes = [], hold = 0 } = {}) {
+  const rgbs = rgbsOf(palette, palettes);
+  const near = nearestIn(rgbs, hold);
+  const holds = holdsOf(rgbs, near, plant === 'reduce_each_frame_alone' ? 0 : hold, plant);
+  const ring = outline === undefined ? 0 : 1;
+  const inner = [width - 2 * ring, height - 2 * ring];
+  const asked = { rgbs, lightness: rgbs.map(([r, g, b]) => oklab(r, g, b)[0]), coverage, ring, outline, plant };
+  const flips = { flips_alone: 0, flips_held: 0 };
+  let was;
+  let last;
+  const reduce = (bytes, frame = 'frame.0') => {
+    if (plant === 'reduce_slow') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+    const from = decodePng(bytes);
+    if (plant !== 'reduce_without_floor' && (from.width < FLOOR * inner[0] || from.height < FLOOR * inner[1])) {
+      const within = ring ? `, ${inner.join(' × ')} inside the outline,` : '';
+      return { refused: `pixel.source_small: ${frame} is ${from.width} × ${from.height} px for the asked ${width} × ${height} cells${within} so a cell gets ${(from.width / inner[0]).toFixed(2)} × ${(from.height / inner[1]).toFixed(2)} source pixels, fewer than ${FLOOR} on an axis, too few voters for its majority` };
+    }
+    const index = colorsOf(from, near);
+    const owners = [ownersOf(from.width, inner[0], ring), ownersOf(from.height, inner[1], ring)];
+    const tally = tallyOf(index, from, width, owners, rgbs.length, width * height);
+    const kept = holds && was?.width === from.width && was.height === from.height ? heldOf(index, from, was.index, holds) : { held: index, changed: [] };
+    const alone = cellsOf(index, from, [width, height], tally, owners, asked);
+    const stored = kept.changed.length ? cellsOf(kept.held, from, [width, height], retallied(tally, kept.changed, index, kept.held, from, width, owners, rgbs.length), owners, asked) : alone;
+    if (last) { flips.flips_alone += changes(last.alone, alone.cells); flips.flips_held += changes(last.held, stored.cells); }
+    last = { alone: alone.cells, held: stored.cells };
+    was = { width: from.width, height: from.height, index: kept.held };
+    const pixels = from.width * from.height;
+    return { bytes: pinnedRgba(width, height, rgbaOf(stored.cells, rgbs)), pixels, reduce: { per_cell: [from.width / inner[0], from.height / inner[1]], disagree: stored.disagree / pixels, lone: stored.lone } };
+  };
+  return { reduce, flips };
+}
+
+export function reduced(bytes, size, pixel, { frame = 'frame.0', plant, palettes = [] } = {}) {
+  return reducer(size, pixel, { plant, palettes }).reduce(bytes, frame);
 }

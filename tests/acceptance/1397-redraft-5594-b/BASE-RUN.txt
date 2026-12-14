@@ -1,0 +1,26 @@
+Base commit 2f4303fcdd, Dec 13 2026, Apple M5 Max, macOS 27.2.
+
+Build, under the lease, before the run:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=90 sh scripts/lease nice -n 10 cargo build --locked --bin deep-show --no-default-features --features full,test-export-guards
+  -> Finished `dev` profile [unoptimized] target(s) in 9m 26s (exit 0)
+
+Run, once:
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1397-redraft-5594-b --no-file-parallelism
+  The throttle's test grant came after about 26 minutes of waiting.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5594-a7a4dd/agent-a570d66d4be3bda95/tests/acceptance/1397-redraft-5594-b
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:04:15
+   Duration  13.07s (tests 100%)
+
+exit 0
+
+Per test:
+  PASS  #1397.a937d47d a 1080p render-back with 0 / 0 over px of three panels is refused on each of two runs, and frames.finite names panel-a, the offending item the renderer picks first, both times
+  PASS  #1397.a937d47d the planted counter that keeps the last writer instead of the minimum fails that judge, naming an item other than panel-a
+        (each planted run was refused with the full count, 887,041, and the item judge failed)
+
+The reporter printed no console output for the passing tests, so the PROOF lines (each run's count and named item)
+are not in this record; which item the planted counter named on each run is not recorded.
