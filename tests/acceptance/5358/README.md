@@ -14,7 +14,9 @@ Written blind at main 33a6f72754.
   `lane.json`, `tsconfig.json`, `taste.test.ts` (its one test, and `inconclusive` in `tests/acceptance/969/helpers.ts`,
   which fails with `INCONCLUSIVE: ...`), `TASTE.json`, and that file's history for the hashes of the call before.
 - The twin form: `tests/acceptance/1015-redraft-4609/twins/matches-nothing/lines.json`, `twinOverlay` in
-  `scripts/proof-runs.mjs`, `tests/acceptance/969/twins.json`.
+  `scripts/proof-runs.mjs` (and what a twin may plant there), `tests/acceptance/969/twins.json`; for the twin,
+  `ALL_STAGES` in `tests/acceptance/969/helpers.ts` (thermal talus 35) and the thermal stage in
+  `packages/jobs/asset-tools/erode/erode.mjs`.
 
 ## What the test does
 
@@ -25,9 +27,12 @@ repo root, as that folder's README shows, inheriting the environment, and requir
 
 ## Planted twin
 
-`twins/call-on-other-frames/lines.json`: `TASTE.json` records the call on other frames, the hashes of the call made
-before #5352 (`before.png` `6de9a696…`, `after.png` `2803f701…`). The redraft's test then reads INCONCLUSIVE ("a call
-on other frames than this run's"), so this test fails.
+`twins/thermal-steeper-talus/lines.json`: main draws other frames than the ones the call was recorded on. In
+`packages/jobs/asset-tools/erode/erode.mjs` the thermal stage relaxes slopes to 10 degrees steeper than the talus the
+job asks (45 for the redraft's 35). The erode tool's heightmap changes, so the redraft's `after.png` changes, and its
+test reads INCONCLUSIVE ("the recorded call is on other frames than this run's"). This test then fails. The twin edits
+JS run by Node, so the proof doesn't rebuild deep-show in the twin tree. A twin that edits `TASTE.json` is refused: it
+lies under the test paths.
 
 ## How it runs
 
