@@ -1,8 +1,3 @@
-// #149.75d75ba2: for each field family (light, paper, line profiles, drawn fills, collection targets, noise fill), in a 2D
-// drawing look (`film2d`) and a 3D drawing look (`view3d`), frames 23, 13 and 6 opened by a seek, after the film was played
-// from frame 0 in the same process, hash as the played frames do. Fails a program that seeds a field from the frames played
-// or from a counter carried across calls, that integrates a field's motion frame by frame, or that keeps a field from an
-// earlier frame; never passes a family whose fields draw nothing or whose film holds still.
 import { describe, it } from 'vitest';
 import { FAMILIES, type Family } from './fixtures.ts';
 import {
