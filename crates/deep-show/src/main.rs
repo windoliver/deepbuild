@@ -1755,8 +1755,7 @@ fn build_set() -> BuildSet {
     }
 }
 
-/// Whether this build holds a test canvas module: a test build, which logs every read every
-/// operator makes (#387).
+/// Whether this build holds a test canvas module: a test build logs every operator's read (#387).
 const TEST_BUILD: bool = cfg!(any(
     feature = "test-a",
     feature = "test-preview",
