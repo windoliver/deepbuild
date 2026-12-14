@@ -18,6 +18,30 @@
     "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
   },
   {
+    "name": "codex-book-frames.png",
+    "bytes": 975423,
+    "sha256": "012a5b6a9ef52f738117b4b21b1ce132d0d8fdf1c7094b451650214d68d3b0d5",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "codex-book-taps.png",
+    "bytes": 613511,
+    "sha256": "6209f0515b737b76cc174b21e22524e922e9ac654d319d300aec275c106f33d8",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "codex-energy-book.json",
+    "bytes": 297105,
+    "sha256": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "codex-session.json",
+    "bytes": 9756,
+    "sha256": "5844a5a778b6ef7ab85be88863706e59d5998e32cbbbbbca0183e2bd484b55e4",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
     "name": "deepbuild-one-shot.mp4",
     "bytes": 48050003,
     "sha256": "a5f96431624a63a7420ccb7dcf8d61ec2df8d43e8c584040d136cb4b082f1d01",
