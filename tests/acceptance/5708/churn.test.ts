@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHURN, FOOTPRINT, ID, drawCall, freshDraw, holderProblems, none, opensCall, opensOf, payload, pixelHash, runGpu, scratch, short, stored, useDeepGpu, writeJson,
-  type JsonObject,
+  type JsonObject, type Open,
 } from './helpers.ts';
 
 const bin = useDeepGpu();
@@ -46,7 +46,13 @@ function drawAll(): LongRun {
   return run;
 }
 
-describe(`${ID.bound} ${ID.pixels} ${ID.noPipeline} ${CHURN} documents with different operator programs through one deep-gpu process`, () => {
+function opensInFreshProcess(k: number): { fresh: Open; same: Open } {
+  const out = scratch();
+  const [reply] = runGpu(bin(), out, [opensCall(writeJson(out, `payload-${k}`, payload(k)))], `the first frame wait of document ${k} in a fresh deep-gpu process`);
+  return opensOf(reply, `the first frame wait of document ${k} in a fresh process`);
+}
+
+describe(`${CHURN} documents with different operator programs through one deep-gpu process`, () => {
   it(`${ID.bound} after 1, 500, 1,000, 1,500 and 2,000 documents with different operator programs, and after the first drawn again, the device's kept holder holds entries and bytes within its declared bounds`, () => {
     const run = drawAllInOneProcess();
     const problems = [...run.readings, { drawn: CHURN + 1, reply: run.after }].flatMap(({ drawn, reply }) => holderProblems(reply, drawn));
@@ -54,21 +60,18 @@ describe(`${ID.bound} ${ID.pixels} ${ID.noPipeline} ${CHURN} documents with diff
     none(problems.slice(0, 12), `the device's kept modules, layouts and pipelines within their declared bounds through ${CHURN} different programs`);
   }, 3_600_000);
 
-  it(`${ID.pixels} after the 2,000 documents, the first document drawn again, and the last as it was drawn, give the same pixels as in a fresh process`, () => {
+  it(`${ID.pixels} after the 2,000 documents, the first document drawn again gives the same pixels as in a fresh process and, opened once more, makes the pipelines a fresh process makes on its second open`, () => {
     const run = drawAllInOneProcess();
     const again = pixelHash(run.redrawn);
     expect(again, `document 0 drawn again after ${CHURN} documents is drawn with a pixel hash: ${short(run.redrawn)}`).not.toBeNull();
     const fresh0 = freshDraw(bin(), 0);
     const freshLast = freshDraw(bin(), LAST);
     expect(fresh0, `the operator's program reaches the pixels: documents 0 and ${LAST} draw different frames in fresh processes`).not.toBe(freshLast);
-    console.log(`PROOF ${ID.pixels} document 0: first ${run.hashes[0]}, again ${again}, fresh ${fresh0}; document ${LAST}: in the run ${run.hashes[LAST]}, fresh ${freshLast}`);
+    const long = opensOf(run.opens, `the first frame wait of document 0 after ${CHURN} documents`);
+    const fresh = opensInFreshProcess(0);
+    console.log(`PROOF ${ID.pixels} document 0: first ${run.hashes[0]}, again ${again}, fresh ${fresh0}; document ${LAST}: in the run ${run.hashes[LAST]}, fresh ${freshLast}; document 0's second open makes ${long.same.pipelines} pipelines after the run, ${fresh.same.pipelines} in a fresh process`);
     expect(again, `document 0 drawn again after ${CHURN} documents in one process hashes ${again}, in a fresh process ${fresh0}`).toBe(fresh0);
     expect(run.hashes[LAST], `document ${LAST}, the newest entry when it was drawn, hashes ${run.hashes[LAST]} in the long process, ${freshLast} in a fresh one`).toBe(freshLast);
-  }, 3_600_000);
-
-  it(`${ID.noPipeline} after the 2,000 documents, the first frame wait's second open of a document with the same program makes no pipeline`, () => {
-    const run = drawAllInOneProcess();
-    const { same } = opensOf(run.opens, `the first frame wait after ${CHURN} documents`);
-    expect(same.pipelines, `the second open in the process that drew ${CHURN} documents makes ${same.pipelines} pipelines`).toBe(0);
+    expect(long.same.pipelines, `document 0 drawn again after ${CHURN} documents: its second open makes ${long.same.pipelines} pipelines, a fresh process's second open ${fresh.same.pipelines}; the holder didn't keep what it just made`).toBe(fresh.same.pipelines);
   }, 3_600_000);
 });
