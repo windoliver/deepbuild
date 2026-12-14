@@ -624,7 +624,6 @@ fn render(
             let (frame_at, drawn, posed) = evaluated(held, t, px, &offsets, &mut labels, &read)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
-            view.declare()?;
             *lock(&over) = drawn;
             if let Some(renderer) = lock(&shared).renderer.as_mut() {
                 renderer.core.want = frame_at.want;
