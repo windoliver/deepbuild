@@ -959,10 +959,40 @@ impl Plan {
             .map(|k| {
                 let dt = ((f64::from(k) + 0.5) / f64::from(samples) - 0.5) * open;
                 let ts = t + dt.round() as i64;
-                let shown = self.shown(cam, ts, at);
+                let shown = self.sampled(cam, (t, ts), at);
                 (ts, shown.shot, shown.pose)
             })
             .collect()
+    }
+
+    pub fn sampled(&self, cam: usize, (t, ts): (i64, i64), at: &At) -> Shown {
+        let shown = self.shown(cam, ts, at);
+        let frame = self.shown(cam, t, at);
+        let Some(i) = frame.shot else {
+            return shown;
+        };
+        if shown
+            .shot
+            .is_none_or(|j| j != i && !self.moves_across(i, j))
+        {
+            return Shown {
+                pose: self.side(i, ts.max(self.shots[i].start), at),
+                dissolve: None,
+                ..frame
+            };
+        }
+        shown
+    }
+
+    fn moves_across(&self, i: usize, j: usize) -> bool {
+        let (a, b) = (&self.shots[i], &self.shots[j]);
+        let later = if a.start > b.start { a } else { b };
+        let glides = a.camera == b.camera && later.glide.is_some_and(|g| g > 0);
+        glides
+            || self.transitions.iter().any(|tr| {
+                matches!(tr.kind, Kind::Whip { .. })
+                    && ((tr.from, tr.to) == (i, j) || (tr.from, tr.to) == (j, i))
+            })
     }
 
     /// A keyed shot's pose: its camera's own params as the program's channels write them.
