@@ -24,10 +24,22 @@
     "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
   },
   {
+    "name": "codex-book-slider.png",
+    "bytes": 472072,
+    "sha256": "b56cc2141e96bfc79a64e7ab06ea413ef69776f6c15a7e1e22980727bb7beb67",
+    "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
+  },
+  {
     "name": "codex-book-taps.png",
     "bytes": 613511,
     "sha256": "6209f0515b737b76cc174b21e22524e922e9ac654d319d300aec275c106f33d8",
     "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "Codex-Energy-App.zip",
+    "bytes": 13148944,
+    "sha256": "408abc5e4f47668f099f8ba8a8ed637610b25c99f914606c294f087f277c4216",
+    "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
   },
   {
     "name": "codex-energy-book.json",
@@ -232,6 +244,12 @@
     "bytes": 638568,
     "sha256": "cd89ba21d601c5870a98cf2cc41998126730f2af0240998c0d9b9adaf6d98406",
     "commit": "9b4c386cc50647a4a8c8b54da5acb2d40e27834b"
+  },
+  {
+    "name": "live-motion.json",
+    "bytes": 938,
+    "sha256": "bf9e18506141b82aa5e0d3a0104e3131bb9d7c6dea4b7104c32057856521c3f5",
+    "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
   },
   {
     "name": "physics-before.png",

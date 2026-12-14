@@ -4,6 +4,12 @@
 
 The [example request](prompt.txt) is all the reader has to write. The authoring agent gets the gallery, editable examples, guides and previews from DeepBuild. It can start with a whole scene, change individual items and inspect a frame without writing a renderer.
 
+## Play the Codex result
+
+[Download the app](https://github.com/windoliver/deepbuild/blob/a7297e81a14b6563fdca85f23834747f6fc96e44/docs/evidence/687/Codex-Energy-App.zip?raw=true) or [review the frames](https://github.com/windoliver/deepbuild/blob/2978211fb1fedd9f835d2e8c88ae8e050a3b20a8/docs/evidence/687/codex-book-frames.png?raw=true). Unzip the app and open its `demo/Play.command` on a Mac with Node 24.22 or newer. On other platforms, run `node demo/play.mjs` in the extracted folder and open the printed address in Chrome with WebGPU.
+
+In one live session, Codex 0.160.0 chose the illustrated gallery book, revised the introduction, prediction and explanation, and viewed five previews. This download contains the exact saved document re-exported with the chapter menu in timeline order. The [session summary and browser readings](https://github.com/windoliver/deepbuild/blob/2978211fb1fedd9f835d2e8c88ae8e050a3b20a8/docs/evidence/687/codex-session.json?raw=true) include the document hash, tool calls, 51 slider positions and nine tap targets.
+
 ## Play the illustrated edition
 
 Open `demo/Play.command` on a Mac or run this from the project root with Node 24.22 or newer.
