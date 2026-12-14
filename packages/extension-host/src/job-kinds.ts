@@ -39,6 +39,7 @@ export interface JobTool {
   tool: string; params: Schema; run: { dir: string; entry: string } | { url: string } | { core: true }; qualification: unknown; cost?: { usd: number };
   weights?: Weight[]; needs?: string[];
   outputs?: string[];
+  may_write?: string[];
   terms?: Terms;
   license?: { name: string; allows: ('export' | 'report' | 'post')[] };
   timeout_s?: number;
@@ -223,6 +224,7 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   if (t.decodes !== undefined && !(t.decodes === true && run.dir !== undefined)) throw Error(`${t.tool}'s decodes is true for a tool of its package's own files, which may ask the hub's decode worker for the frames of a file it wrote`);
   if (t.timeout_s !== undefined && !(typeof t.timeout_s === 'number' && t.timeout_s > 0 && t.timeout_s <= 3600)) throw Error(`${t.tool}'s timeout_s is how long one run may take, in seconds, up to an hour`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
+  if (t.may_write !== undefined && !(Array.isArray(t.may_write) && t.may_write.length && t.may_write.every((o) => typeof o === 'string' && !!o && !(t.outputs as unknown[] | undefined)?.includes(o)))) throw Error(`${t.tool}'s may_write names the outputs of ${kind} it writes only when its input holds them, at least one, none of them in its outputs`);
   return plain(t) as unknown as JobTool;
 }
 
