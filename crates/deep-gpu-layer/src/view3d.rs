@@ -15,14 +15,10 @@ mod views;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use deep_canvas_marks::look::Status;
 use deep_canvas_scene3d::contributed::Fills;
-use deep_canvas_scene3d::data_roles;
-use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
-use serde_json::Value;
 
 use crate::frames::hex;
 use crate::levels::Levels;
@@ -129,26 +125,18 @@ pub(crate) fn play(
     let bound = !bindings.is_empty();
     // The planted guard runs (and shows a legend) where status can't show: the bug AC1 catches.
     let shows = bound || app.planted == Some(Planted::GuardEverywhere);
-    let skips = app.planted == Some(Planted::StatusCheckSkipsTransform);
-    let clash = |doc: &Value, json: &Value, look: &Look3, status: &Status, theme: &str| {
-        let mut look = look.clone();
-        look.color_transform = look.color_transform.filter(|_| !skips);
-        data_roles::clash(doc, json, &look, status, theme)
-    };
     let status = if shows {
         let status = args
             .status
             .clone()
             .ok_or_else(|| Refusal::new("status_unmapped", "look: status"))?;
         if bound {
-            if let Some(r) = clash(&args.doc, &args.look_json, &args.look, &status, &args.theme) {
-                return Err(r.into());
-            }
+            let (doc, theme) = (&args.doc, &args.theme);
+            let (json, look) = (&args.look_json, &args.look);
+            status::keep_distance(doc, json, look, &status, theme, app.planted)?;
             // #462: every look a shot or region draws keeps the document's status distance.
             for n in named.values() {
-                if let Some(r) = clash(&args.doc, &n.json, &n.look, &status, &args.theme) {
-                    return Err(r.into());
-                }
+                status::keep_distance(doc, &n.json, &n.look, &status, theme, app.planted)?;
             }
         }
         Some(status)
@@ -378,11 +366,9 @@ pub(crate) fn play(
                 }
                 bindings = status::bindings(&args.doc)?;
                 if let Some(status) = status.as_ref().filter(|_| bound) {
-                    if let Some(r) =
-                        clash(&args.doc, &doc_look_json, &doc_look, status, &args.theme)
-                    {
-                        return Err(r.into());
-                    }
+                    let (doc, theme) = (&args.doc, &args.theme);
+                    let (json, look) = (&doc_look_json, &doc_look);
+                    status::keep_distance(doc, json, look, status, theme, app.planted)?;
                 }
             }
             let t = (n * FLICKS_PER_SECOND / args.fps) as i64;

@@ -2580,42 +2580,6 @@ impl Renderer {
         self.resolved = Some((texture, view));
     }
 
-    /// The output pass's bind group: `linear` and the tone uniform.
-    fn output_bind(
-        &self,
-        d: &deep_gpu::counted::Wgpu,
-        linear: &wgpu::TextureView,
-    ) -> wgpu::BindGroup {
-        lut::group(
-            d,
-            "scene3d output",
-            &self.output_layout,
-            &[
-                (0, wgpu::BindingResource::TextureView(linear)),
-                (1, self.tone_buffer.as_entire_binding()),
-                (2, wgpu::BindingResource::TextureView(&self.covered.1)),
-                (5, self.lut.buffer.as_entire_binding()),
-            ],
-        )
-    }
-
-    fn pin_lut(
-        &mut self,
-        device: &Device,
-        transform: Option<&deep_canvas_marks::color_transform::Transform>,
-    ) {
-        if self.lut.holds(transform) {
-            return;
-        }
-        self.lut = lut::Lut::new(&device.device, transform);
-        self.post_bind = None;
-        self.toned_bind = None;
-        if let Some(t) = &self.targets {
-            let bind = self.output_bind(&device.device, &t.linear_view);
-            self.targets.as_mut().expect("checked above").output_bind = bind;
-        }
-    }
-
     /// The mask of what `layer` covers, uploaded when the layer changed; the clear texel with
     /// none. Whether it changed.
     fn cover(&mut self, device: &Device, layer: Option<status::Layer>) -> bool {

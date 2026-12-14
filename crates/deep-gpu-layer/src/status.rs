@@ -9,12 +9,15 @@ use std::sync::Arc;
 
 use deep_canvas::color::{srgb_to_oklab, Srgb};
 use deep_canvas_marks::look::{self, Status, STATES};
-use deep_canvas_scene3d::finish;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Scene, Shape, Stroke};
+use deep_canvas_scene3d::{data_roles, finish};
 use deep_scene3d_render::status::{Guard, Layer, Mode};
 use deep_text::{Atlas, Role, Shaper, Spec, PAGE};
 use serde_json::{json, Map, Value};
+
+use crate::refusal::Refusal;
+use crate::Planted;
 
 type Rgb = [u8; 3];
 
@@ -83,6 +86,24 @@ pub struct Binding {
     pub item: String,
     pub slot: &'static str,
     pub source: String,
+}
+
+pub(crate) fn keep_distance(
+    doc: &Value,
+    look_json: &Value,
+    look: &Look3,
+    status: &Status,
+    theme: &str,
+    planted: Option<Planted>,
+) -> Result<(), Refusal> {
+    let mut look = look.clone();
+    if planted == Some(Planted::StatusCheckSkipsTransform) {
+        look.color_transform = None;
+    }
+    match data_roles::clash(doc, look_json, &look, status, theme) {
+        Some(clash) => Err(clash.into()),
+        None => Ok(()),
+    }
 }
 
 /// The document's status bindings, in ID order. A 3D object has a material, not a paint, so a
