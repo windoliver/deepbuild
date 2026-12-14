@@ -114,49 +114,27 @@ mod os {
     }
 }
 
-/// The Secret Service through secret-tool: the value on its standard input and output, never on a command line. The
-/// store is reached only off the UI thread: the card signs on a thread of its own (answer.rs), and the move runs before
-/// the window's loop starts.
+/// The Secret Service through deep-supervisor's own client on the session bus (ADR 0094), under the item secret-tool
+/// kept, so a key kept before #5310 still reads. The store is reached only off the UI thread: the card signs on a thread
+/// of its own (answer.rs), and the move runs before the window's loop starts.
 #[cfg(not(target_os = "macos"))]
 mod os {
-    use std::io::Write as _;
-    use std::process::{Command, Stdio};
+    const SERVICE: &str = "deepbuild.device";
+    const LABEL: &str = "DeepBuild device key"; // copy-exception: the OS secret store's label, never drawn
 
-    const TOOL: &str = "/usr/bin/secret-tool";
-    fn item(account: &str) -> [&str; 4] {
-        ["service", "deepbuild.device", "account", account]
-    }
     pub fn get(account: &str) -> Option<String> {
-        let mut lookup = Command::new(TOOL);
-        lookup.arg("lookup").args(item(account));
-        // blocking call: off the UI thread, as above.
-        let out = lookup.output().ok()?;
-        (out.status.success() && !out.stdout.is_empty())
-            .then(|| String::from_utf8(out.stdout).ok())?
+        let kept = deep_supervisor::secret_service_get(SERVICE, account).ok()??;
+        (!kept.is_empty()).then(|| String::from_utf8(kept).ok())?
     }
     pub fn set(account: &str, text: &str) -> std::io::Result<()> {
-        let mut child = Command::new(TOOL)
-            .args(["store", "--label=DeepBuild device key"]) // copy-exception: a command's argument
-            .args(item(account))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()?;
-        child
-            .stdin
-            .take()
-            .expect("piped")
-            .write_all(text.as_bytes())?;
-        // blocking call: off the UI thread, as above.
-        if child.wait()?.success() {
-            Ok(())
-        } else {
-            Err(std::io::Error::other(
-                "the Secret Service didn't keep the device key", // copy-exception: an error, never drawn
+        deep_supervisor::secret_service_set(SERVICE, account, LABEL, text.as_bytes()).map_err(|e| {
+            // copy-exception: an error, never drawn
+            std::io::Error::other(format!(
+                "the Secret Service didn't keep the device key: {e}"
             ))
-        }
+        })
     }
     pub fn delete(account: &str) {
-        // blocking call: off the UI thread, as above.
-        let _ = Command::new(TOOL).arg("clear").args(item(account)).status();
+        let _ = deep_supervisor::secret_service_delete(SERVICE, account);
     }
 }

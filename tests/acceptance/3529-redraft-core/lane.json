@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its test builds and runs deep-logic and deep-show from this checkout's target/ when no DEEP_BIN_DIR is given, holds canvas cores that check the shipped packs, and runs deep-logic's checks of them, once with a planted runner" }
