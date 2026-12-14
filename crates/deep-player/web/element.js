@@ -1127,7 +1127,7 @@ class DeepPlayer extends HTMLElement {
     this.#decoded = JSON.parse(player.decoded());
     if (player.takes_keys()) this.#canvas.tabIndex = 0;
     this.#ready = true;
-    this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), (id, value) => {
+    this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), this.#stages, (id, value) => {
       if (this.#stopped) return;
       this.#player.input(id, JSON.stringify(value));
       this.#draw();

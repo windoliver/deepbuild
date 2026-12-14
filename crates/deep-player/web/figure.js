@@ -1,9 +1,8 @@
-function figureControls(host, canvas, doc, input) {
+function figureControls(host, canvas, doc, chapters, input) {
   if (doc.profile !== 'figure' || !doc.card || !doc.controls) return;
   const bar = document.createElement('section');
   bar.setAttribute('aria-label', doc.card.title || doc.title);
   bar.style.cssText = 'box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:16px clamp(16px,3vw,48px);background:#162326;color:#f9f6ec;font:15px/1.4 system-ui,sans-serif';
-  const chapters = Object.entries(doc.markers ?? {}).filter(([, m]) => m.kind === 'stage');
   if (chapters.length) {
     bar.style.cssText += ';background:#f8f4e9;color:#26392f;padding:14px clamp(16px,2.3vw,38px);gap:14px 20px;font-size:14px';
     host.style.background = '#253b33';
@@ -49,7 +48,7 @@ function figureControls(host, canvas, doc, input) {
     return field;
   };
   if (chapters.length) {
-    const options = chapters.map(([id, m]) => [id, m.label ?? id[0].toUpperCase() + id.slice(1).replaceAll('_', ' ')]);
+    const options = chapters.map(({ id }) => [id, doc.markers[id].label ?? id[0].toUpperCase() + id.slice(1).replaceAll('_', ' ')]);
     const select = menu('Chapter', options, id => {
       host.pause();
       host.stage = id;
