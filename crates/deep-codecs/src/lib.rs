@@ -817,17 +817,16 @@ struct Picture {
     planes: Vec<u8>,
 }
 
-/// A proxy: every frame decoded, scaled by `scale`, kept as raw I420 frames after a one-line
-/// header. Every frame of it is whole, so it seeks as a GOP of 1 does; nothing is encoded.
-fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
+/// A proxy: raw I420 frames after a one-line header, each frame of the plan at the first's size times
+/// `scale`, so it seeks as a GOP of 1; a frame that didn't decode refuses it, as a decode (#5704).
+fn proxy(f: &Format, data: &[u8], job: &Job, caps: &Caps) -> Result<Value, Value> {
+    let error = |e: &str| json!({ "error": e });
     let Format::Movie(m) = f else {
-        return Err("a proxy is of a video".into());
+        return Err(error("a proxy is of a video"));
     };
-    let t = m
-        .tracks
-        .iter()
+    let t = (m.tracks.iter())
         .find(|t| t.kind == mp4::Kind::Video)
-        .ok_or("no video track")?;
+        .ok_or_else(|| error("no video track"))?;
     let scale = job
         .v
         .get("scale")
@@ -836,18 +835,16 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
         .clamp(0.01, 1.0);
     let gop = job.v.get("gop").and_then(Value::as_u64).unwrap_or(1);
     let (chosen, feed) = video_plan(t, m.timescale, true, None, None);
-    let pictures = video_frames(t, data, &feed, false, false)?;
+    let pictures = video_frames(t, data, &feed, false, false).map_err(|e| bad(e, caps))?;
     let mut body = Vec::new();
-    let mut size = [0usize; 2];
+    let mut size = None;
     for (sample, _) in &chosen {
-        let Some(p) = pictures.iter().find(|p| p.sample == *sample) else {
-            continue;
-        };
-        let (w, h) = (
+        let p = (pictures.iter().find(|p| p.sample == *sample))
+            .ok_or_else(|| bad(format!("sample {sample} didn't decode"), caps))?;
+        let [w, h] = *size.get_or_insert([
             ((p.width as f64 * scale) as usize).max(2) & !1,
             ((p.height as f64 * scale) as usize).max(2) & !1,
-        );
-        size = [w, h];
+        ]);
         let planes = [
             (p.width, p.height, w, h),
             (p.width.div_ceil(2), p.height.div_ceil(2), w / 2, h / 2),
@@ -862,12 +859,14 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
             at += sw * sh;
         }
     }
-    let head = json!({"proxy": 1, "gop": gop, "scale": scale, "size": size,
+    let head = json!({"proxy": 1, "gop": gop, "scale": scale, "size": size.unwrap_or_default(),
         "pts": chosen.iter().map(|c| [c.1, t.timescale as i64]).collect::<Vec<_>>()});
     let mut bytes = format!("{head}\n").into_bytes();
     bytes.extend_from_slice(&body);
-    let path = job.s("out").ok_or("a proxy names its out file")?;
-    std::fs::write(path, &bytes).map_err(|e| e.to_string())?;
+    let path = job
+        .s("out")
+        .ok_or_else(|| error("a proxy names its out file"))?;
+    std::fs::write(path, &bytes).map_err(|e| error(&e.to_string()))?;
     Ok(json!({"proxy": {"path": path, "sha256": sha256(&bytes), "gop": gop, "scale": scale}}))
 }
 
@@ -1063,7 +1062,7 @@ fn run_holding(
         "decode" => decode(&f, &opened.data, &job, planted, (&probed, caps))
             .map(|d| json!({"decoded": d}))
             .map_err(|e| bad(e, caps)),
-        "proxy" => proxy(&f, &opened.data, &job).map_err(error),
+        "proxy" => proxy(&f, &opened.data, &job, caps),
         _ => Err(error(format!("no job {op}"))),
     };
     (reply.unwrap_or_else(|e| e), sha)

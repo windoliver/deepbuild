@@ -482,7 +482,7 @@ impl Hub<'_> {
                         Err(e) => return e,
                     }
                 }
-                reply
+                hoist(reply)
             }
             MediaCall::Export { source, out } => self.export(source, out),
             MediaCall::Table { from, key, units } => self.table_import(from, key, units),
