@@ -86,7 +86,12 @@
         "thermal",
         "gravitational"
       ],
-      "variant": "predict"
+      "variant": "predict",
+      "targets": {
+        "used": "guess-used",
+        "thermal": "guess-thermal",
+        "gravitational": "guess-gravitational"
+      }
     },
     "push": {
       "kind": "press",
@@ -173,34 +178,34 @@
       "options": [
         {
           "name": "used",
-          "label": "used",
+          "label": "It gets used up.",
           "patch": [
             {
               "op": "set",
               "path": "items/prove-pick/params/template",
-              "value": "You picked: the energy is used up."
+              "value": "Drop prediction · Used up"
             }
           ]
         },
         {
           "name": "thermal",
-          "label": "thermal",
+          "label": "It warms the book, page and air.",
           "patch": [
             {
               "op": "set",
               "path": "items/prove-pick/params/template",
-              "value": "You picked: the thermal store."
+              "value": "Drop prediction · Thermal"
             }
           ]
         },
         {
           "name": "gravitational",
-          "label": "gravitational",
+          "label": "It stays in the gravitational store.",
           "patch": [
             {
               "op": "set",
               "path": "items/prove-pick/params/template",
-              "value": "You picked: it stays in the gravitational store."
+              "value": "Drop prediction · Gravitational"
             }
           ]
         }
@@ -227,7 +232,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The balloon stores energy in its electrostatic store."
+              "value": "Rub a balloon on your hair. Separated charges store electrostatic energy."
             }
           ]
         },
@@ -238,7 +243,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The battery stores energy in its chemical store."
+              "value": "A battery uses its chemical store to light a bulb."
             }
           ]
         },
@@ -249,7 +254,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The bicycle stores energy in its kinetic store."
+              "value": "Pedal faster and the moving bike gains kinetic energy."
             }
           ]
         },
@@ -260,7 +265,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The book stores energy in its gravitational store."
+              "value": "Lift the book back up to refill its gravitational store."
             }
           ]
         },
@@ -271,7 +276,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The magnets stores energy in its magnetic store."
+              "value": "Pull two attracting magnets apart to add energy to the magnetic store."
             }
           ]
         },
@@ -282,7 +287,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The mug stores energy in its thermal store."
+              "value": "As the drink cools, energy leaves its thermal store and warms the room."
             }
           ]
         },
@@ -293,7 +298,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The spring stores energy in its elastic store."
+              "value": "Stretch a spring to fill its elastic store. Let go and it springs back."
             }
           ]
         },
@@ -304,7 +309,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "The sun stores energy in its nuclear store."
+              "value": "In the Sun, tiny nuclei join together and release nuclear energy."
             }
           ]
         }
@@ -1303,6 +1308,69 @@
           "interp": "hold"
         }
       }
+    },
+    "show-guess-used": {
+      "target": "items/guess-used/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-guess-thermal": {
+      "target": "items/guess-thermal/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-guess-gravitational": {
+      "target": "items/guess-gravitational/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
     }
   },
   "drivers": {
@@ -2149,7 +2217,11 @@
         ],
         "roughness": 0.5,
         "metallic": 0,
-        "op": "hatch"
+        "op": "hatch",
+        "ink": {
+          "role": "ink",
+          "weight": 1.2
+        }
       }
     },
     "rubber": {
@@ -2187,7 +2259,11 @@
         ],
         "roughness": 0.9,
         "metallic": 0,
-        "op": "hatch"
+        "op": "hatch",
+        "ink": {
+          "role": "ink",
+          "weight": 1.2
+        }
       }
     },
     "hatch": {
@@ -3366,7 +3442,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Follow the purple jar. It shows how much energy the raised book stores.",
+        "template": "The higher you lift the book, the more energy the purple jar shows.",
         "anchor": "s",
         "margin": 32,
         "max_width": 1400,
@@ -3381,7 +3457,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "When the book comes to rest, where will its energy be?",
+        "template": "Where does the energy go when the book stops?",
         "anchor": "s",
         "margin": 32,
         "max_width": 1400,
@@ -3396,7 +3472,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Tap the book. Watch height turn into motion, then heat.",
+        "template": "Tap the book. Watch the blue jar as the book falls.",
         "anchor": "s",
         "margin": 32,
         "max_width": 1400,
@@ -3411,7 +3487,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "The book stopped. What happened to its energy?",
+        "template": "Compare your prediction with the measurements.",
         "anchor": "s",
         "margin": 32,
         "max_width": 1400,
@@ -3799,7 +3875,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "At the push, {data/prove-push-shown} J of stored energy. At impact, {data/prove-contact-shown} J of motion. At rest, {data/prove-rest-shown} J of heat.",
+        "template": "Raised      {data/prove-push-shown} J of stored energy\nImpact      {data/prove-contact-shown} J of motion\nAt rest      {data/prove-rest-shown} J of heat",
         "anchor": "nw",
         "margin": 42,
         "offset": [
@@ -5072,6 +5148,60 @@
       },
       "params": {},
       "parent": "scene"
+    },
+    "guess-used": {
+      "id": "guess-used",
+      "name": "It gets used up.",
+      "order": "hm0",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "It gets used up.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          64
+        ],
+        "size": 19,
+        "show": false
+      }
+    },
+    "guess-thermal": {
+      "id": "guess-thermal",
+      "name": "It warms the book, page and air.",
+      "order": "hm1",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "It warms the book, page and air.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          112
+        ],
+        "size": 19,
+        "show": false
+      }
+    },
+    "guess-gravitational": {
+      "id": "guess-gravitational",
+      "name": "It stays in the gravitational store.",
+      "order": "hm2",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "It stays in the gravitational store.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          160
+        ],
+        "size": 19,
+        "show": false
+      }
     }
   }
 }
