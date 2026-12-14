@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::Issue;
 use deep_canvas_effects::interp::Image;
 use deep_canvas_marks::look::{self, Look, Refusal};
 use deep_canvas_scene3d::look::Look3;
@@ -18,6 +19,8 @@ use crate::snapshot::Unfit;
 /// The wrong program criterion 2 names: the merge base's, which drops the document's look and draws
 /// in the session's roles.
 pub const DROPS_LOOK: &str = "render_back_drops_look";
+pub const KEEPS_LOOK: &str = "keeps_last_look";
+pub const UNRESOLVED: &str = "the look the document names can't be resolved, and no other is drawn";
 
 /// A look as a 3D frame draws it.
 #[derive(Clone)]
@@ -40,7 +43,33 @@ fn unfit(code: &'static str) -> Unfit {
 impl Hub<'_> {
     /// The look@1 `doc` names by asset, resolved over the bundled faces (#1162).
     pub(crate) fn look_of(&self, doc: &Value) -> Option<Look> {
-        resolved(doc, &self.look_def_of(doc)?).ok()
+        self.look_in(doc, &self.look_def_of(doc)?).ok()
+    }
+
+    fn look_in(&self, doc: &Value, def: &Value) -> Result<Look, Refusal> {
+        resolved(doc, def).or_else(|refusal| {
+            if binds_status(doc) || !self.draws_3d(doc) {
+                return Err(refusal);
+            }
+            look::unguarded(def, &bundled())
+        })
+    }
+
+    pub(crate) fn unresolved_look(&self, doc: &Value) -> Option<Issue> {
+        let named = doc.pointer("/look/asset")?;
+        if self.scenario.module_planted.as_deref() == Some(KEEPS_LOOK) {
+            return None;
+        }
+        let (code, actual) = match self.look_file(doc) {
+            None => ("asset_missing", named.clone()),
+            Some((_, bytes)) => {
+                let def = serde_json::from_slice(&bytes).unwrap_or_default();
+                let refusal = self.look_in(doc, &def).err()?;
+                (refusal.code(), refusal.to_json())
+            }
+        };
+        let path = "look/asset".to_string();
+        Some(Issue::envelope(code, path, actual, UNRESOLVED))
     }
 
     /// The look `doc` names, where the evidence store holds it.
