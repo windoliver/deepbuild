@@ -1714,8 +1714,7 @@ impl<'a> Hub<'a> {
             probe_issues.extend(self.stages_in_narration(&doc));
             self.stored_atlases(doc)
         });
-        // The document's look (Document envelope: `look: {asset: look@major}`), read from the
-        // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
+        // The document's look (Document envelope: `look: {asset: look@major}`), from the store.
         if let (Ok(doc), true) = (&stamped, self.takes_look(show)) {
             self.take_look(doc);
         }

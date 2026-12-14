@@ -1,0 +1,88 @@
+#5715 blind acceptance tests at the base, d4164943b0 (origin/main), on macOS, 14 December 2026, at a load of about 40.
+
+  node scripts/throttle.mjs test --wait 40 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5715 --testTimeout=3600000 --no-file-parallelism
+
+One run, under a test grant, of the suite as committed in d1731a9d14. All three tests fail.
+
+AC1  the document is refused at items/floor/params/paint/fill/role when shown first, and not_presented at look/asset with no
+     state and no distance when shown after another document: the issue's own two measurements. The control, the same
+     document in the look that resolves, is presented and drawn.
+AC2  both looks, shown first, get the floor's role and no issue at look/asset. The control is presented and drawn.
+AC3  BLOCKED: the base knows no planted keeps_last_look.
+
+THE OUTPUT
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/5715
+
+ ❯ look.test.ts (3 tests | 3 failed) 203407ms
+   ❯ #5715 a look that can't be resolved is answered for itself (3)
+     × AC1 #5715.b7d0ba8e: a lamp on a floor in a look whose stale and idle are 0.06 apart gets the same issue at look/asset, naming stale, idle and their distance, shown first and shown after another document, and no issue names an item's role 3964ms
+     × AC2 #5715.dfbd513d: a look refused for a label's contrast gets an issue at look/asset naming the state, and one refused for a font the build doesn't ship gets one naming the font 1673ms
+     × AC3 #5715.ca2003bf: planted, a hub that keeps the last document's look fails the first criterion's check: an issue names an item's role, or the issues depend on what was shown before 171ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  look.test.ts > #5715 a look that can't be resolved is answered for itself > AC1 #5715.b7d0ba8e: a lamp on a floor in a look whose stale and idle are 0.06 apart gets the same issue at look/asset, naming stale, idle and their distance, shown first and shown after another document, and no issue names an item's role
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "shown first: refused, with no issue at look/asset naming stale, idle and their distance 0.060: [{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/floor/params/paint/fill/role\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}]",
++   "shown after another document: not_presented, with no issue at look/asset naming stale, idle and their distance 0.060: [{\"code\":\"bad_look\",\"severity\":\"error\",\"ids\":[],\"path\":\"look/asset\",\"what\":\"the look the document names can't be resolved, and no other is drawn\"}]",
++   "shown first: an issue names an item's role: {\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/floor/params/paint/fill/role\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}",
++   "shown first: refused [{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/floor/params/paint/fill/role\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}]; shown after another document: not_presented [{\"code\":\"bad_look\",\"severity\":\"error\",\"ids\":[],\"path\":\"look/asset\",\"what\":\"the look the document names can't be resolved, and no other is drawn\"}]",
++ ]
+
+ ❯ look.test.ts:11:52
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  look.test.ts > #5715 a look that can't be resolved is answered for itself > AC2 #5715.dfbd513d: a look refused for a label's contrast gets an issue at look/asset naming the state, and one refused for a font the build doesn't ship gets one naming the font
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no issue at look/asset names inconclusive: refused [{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/floor/params/paint/fill/role\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}]",
++   "no issue at look/asset names marginalia: refused [{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/floor/params/paint/fill/role\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}]",
++ ]
+
+ ❯ look.test.ts:22:22
+     20|       return atLook(reply).some((issue) => names(issue, word)) ? [] : …
+     21|     });
+     22|     expect(failures).toEqual([]);
+       |                      ^
+     23|   }, T);
+     24|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  look.test.ts > #5715 a look that can't be resolved is answered for itself > AC3 #5715.ca2003bf: planted, a hub that keeps the last document's look fails the first criterion's check: an issue names an item's role, or the issues depend on what was shown before
+AssertionError: BLOCKED: deep-show run with planted keeps_last_look answered {"ok":false,"code":"bad_input"}; this is not a pass
+ ❯ blocked helpers.ts:31:10
+     29|
+     30| export function blocked(why: string): never {
+     31|   expect.fail(`BLOCKED: ${why}; this is not a pass`);
+       |          ^
+     32| }
+     33|
+ ❯ showInOrder helpers.ts:160:5
+ ❯ showNearPairBothWays helpers.ts:202:19
+ ❯ look.test.ts:26:36
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  11:40:32
+   Duration  204.07s (tests 100%)
+
+exit 1
