@@ -411,7 +411,13 @@ impl Played {
         let held = form["arrays"].as_object().cloned().unwrap_or_default();
         form["arrays"] = Value::Object(held.into_iter().chain(arrays).collect());
         let _ = deep_play::logic::column_view(self.sealed, &mut form, 0);
+        let items = form["items"].take();
+        let drawn = (items.as_object().into_iter().flatten())
+            .filter(|(_, item)| item["kind"] != "logic@1")
+            .map(|(id, item)| (id.clone(), item.clone()));
+        form["items"] = Value::Object(drawn.collect());
         self.session.load(&mut self.sched, &form);
+        form["items"] = items;
         self.doc = form;
         self.baked = Some(baked);
         self.copy_shown = Some(shown);
