@@ -223,3 +223,38 @@ fn a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face() {
         "no grapheme draws as a missing-glyph box"
     );
 }
+
+#[test]
+fn the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face() {
+    let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the clean look resolves");
+    let mut no_arabic = look.clone();
+    no_arabic
+        .light_type
+        .fallback
+        .retain(|f| *f != "Noto Sans Arabic");
+    let doc = json!({"format": 1, "size": [200, 40],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {
+        "run": {"id": "run", "kind": "text@1", "layer": "main", "name": "Run", "order": "a1",
+            "params": {"text": "ريال سعودي", "font": "body", "size": 20}, "at": {"pos": [10, 10, 0]}}}});
+    let raster = |look: &Look| {
+        let mut r = Renderer::new();
+        let drawn = r
+            .prepare(
+                doc.as_object().unwrap(),
+                0,
+                look,
+                &Record::default(),
+                Path::new("."),
+            )
+            .expect("the run draws");
+        r.raster(&drawn, [200, 40], Some([255, 255, 255]))
+    };
+    assert_ne!(
+        raster(&look),
+        raster(&no_arabic),
+        "the run draws from the Arabic fallback face, not the body face's missing glyphs"
+    );
+}

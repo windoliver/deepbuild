@@ -1067,9 +1067,9 @@ impl Renderer {
                 };
                 let shaped = self.shaper.shape(&Spec {
                     text: &spec.text,
-                    family: role.family(),
-                    fallback: &[],
-                    lang: None,
+                    family: spec.family.unwrap_or(role.family()),
+                    fallback: &spec.fallback,
+                    lang: spec.lang.as_deref(),
                     size: spec.size as f32,
                     weight: spec.weight,
                     line_height: spec.columns_line_height(),
