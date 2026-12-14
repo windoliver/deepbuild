@@ -177,7 +177,14 @@ impl Keystroke {
     }
 
     fn matches(&self, typed: &Keystroke) -> bool {
-        self.modifiers == typed.modifiers && self.key == typed.key
+        let mut chars = self.key.chars();
+        let symbol = chars.next().is_some_and(|c| !c.is_alphanumeric()) && chars.next().is_none();
+        let shift = self.modifiers.shift || symbol && typed.modifiers.shift;
+        let modifiers = Modifiers {
+            shift,
+            ..self.modifiers
+        };
+        modifiers == typed.modifiers && self.key == typed.key
     }
 }
 
@@ -642,5 +649,27 @@ impl Keymap {
         self.bindings
             .iter()
             .filter(move |b| b.action.partial_eq(action))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KeyBinding, Keymap, Keystroke, Matched};
+
+    crate::actions!(keys_test, [Bigger, Back]);
+
+    #[test]
+    fn a_binding_on_a_symbol_takes_it_typed_with_the_shift_it_needs_and_a_letter_never_widens() {
+        let mut keymap = Keymap::default();
+        keymap.add_bindings([
+            KeyBinding::new("cmd-+", Bigger, None),
+            KeyBinding::new("cmd-k", Back, None),
+        ]);
+        let typed =
+            |k: &str| keymap.match_keystrokes(&[Keystroke::parse(k).expect("a keystroke")], &[]);
+        assert!(matches!(typed("cmd-shift-+"), Matched::Action(a) if a.as_any().is::<Bigger>()));
+        assert!(matches!(typed("cmd-+"), Matched::Action(a) if a.as_any().is::<Bigger>()));
+        assert!(matches!(typed("cmd-shift-k"), Matched::Unbound));
+        assert!(matches!(typed("cmd-="), Matched::Unbound));
     }
 }

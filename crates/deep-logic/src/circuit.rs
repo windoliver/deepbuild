@@ -407,7 +407,7 @@ fn part_of(
     let kind_name = p.get("kind").and_then(Value::as_str).unwrap_or_default();
     let Some(kind) = Kind::of(kind_name, major) else {
         return Err(bad(if major >= 2 {
-            format!("is a {kind_name}, which circuit@2 can't model: it solves linear parts only (sources, resistors, loads, switches, connectors, fuses, faults, meters, wires, breakers, RCDs, changeovers and ideal transformers), never a diode, a dimmer that cuts the wave, a motor's back-EMF, an inductor or a capacitor")
+            format!("is a {kind_name}, which circuit@{major} can't model: it solves linear parts only (sources, resistors, loads, switches, connectors, fuses, faults, meters, wires, breakers, RCDs, changeovers and ideal transformers), never a diode, a dimmer that cuts the wave, a motor's back-EMF, an inductor or a capacitor")
         } else {
             format!("is a {kind_name}, which circuit@1 can't model: it solves linear resistive parts only (sources, resistors, loads, switches, connectors, fuses, faults, meters and wires), never a diode, a motor's back-EMF or a filament whose resistance changes with heat")
         }));
@@ -851,7 +851,7 @@ impl<'a> Judge<'a> {
         let p = circuit.parts.len();
         let major = circuit.major;
         let lacks = if major >= 2 {
-            format!("an item with a circuit@2 circuit writes v, i, i_rms, p, r, energy, i2, i2_rms and residual (f64) and on (i32), {p} of each and v one a node")
+            format!("an item with a circuit@{major} circuit writes v, i, i_rms, p, r, energy, i2, i2_rms and residual (f64) and on (i32), {p} of each and v one a node")
         } else {
             format!("an item with circuit writes i, i_rms, p and energy (f64) and on (i32), {p} of each")
         };
