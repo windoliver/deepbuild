@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FULL, useBrowsers, useShow, useTemp } from '../172/helpers.ts';
+import { FULL, useShow, useTemp } from '../172/helpers.ts';
 import { STRIP_HEIGHTS, flatPlate, heightmapPlate, readStrips, stripFailures } from '../5328/helpers.ts';
 import { AC, DOCS, TIMEOUT, exportPlate, heightmapInStore, plateDoc } from '../5392/helpers.ts';
-import { playedFrame } from './helpers.ts';
+import { playedFrame, usePlayedPagesClosedAfterFile } from './helpers.ts';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
-const keep = useBrowsers();
+const keep = usePlayedPagesClosedAfterFile();
 
 describe('a bundle whose document has a heightmap plate plays in the web player as it draws in the app', () => {
   it(`${AC.plays} the web player draws the heightmap plate from the bundle's store: each strip's top edge stands at its heightmap height (5, 1, 7 and 3 m) within 0.4 m`, async () => {

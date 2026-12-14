@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { expect } from 'vitest';
-import { blocked, play, type Played } from '../172/helpers.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterAll, expect } from 'vitest';
+import { blocked, done, play, type Played } from '../172/helpers.ts';
 import { readFrame, sha256, type Picture } from '../5328/helpers.ts';
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -65,6 +66,24 @@ export function pictureOfPng(png: Buffer, what: string): Picture {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+export async function closePlayedPastProfileRace(p: Played): Promise<void> {
+  try {
+    await done(p);
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (err.code !== 'ENOTEMPTY' || !err.path) throw e;
+    await sleep(1_000);
+    rmSync(err.path, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await p.server.stop();
+  }
+}
+
+export function usePlayedPagesClosedAfterFile(): (p: Played) => Played {
+  const open: Played[] = [];
+  afterAll(async () => { for (const p of open.splice(0)) await closePlayedPastProfileRace(p); });
+  return (p) => { open.push(p); return p; };
 }
 
 export async function playedFrame(folder: string, what: string, keep: (p: Played) => Played): Promise<Picture> {

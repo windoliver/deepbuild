@@ -24,6 +24,17 @@ Content-Security-Policy says `img-src 'self'` (`web.rs`, the `policy` string), s
 `toDataURL` after the same two seeks gave an opaque 320 × 240 PNG showing the strips. The fixture, export, strip
 reading, flat twin and expected heights are not disputed and are reused unchanged.
 
+## The second dispute
+
+On the Mac (run mac5392c) both tests passed at the head, and at the base the heightmap test failed and the twin passed,
+as expected. The file then failed in teardown: #172's `useBrowsers` closes each page with `done`, whose `chrome.close()`
+SIGKILLs Chrome's group and at once removes its profile with no retry. A Chrome process still writing there made that
+`rmSync` throw ENOTEMPTY, so `done` never reached `server.stop()` and the vitest fork hung to its bound. #172's helpers
+are another suite's and stay as they are. This folder keeps its played pages with its own
+`usePlayedPagesClosedAfterFile`, whose `closePlayedPastProfileRace` calls #172's `done` and, on ENOTEMPTY only, waits a
+second, removes the path the error names with retries, and still stops the server. Any other error still throws. The
+criterion's checks are unchanged.
+
 ## The surface
 
 Unchanged from `../5392/`: #5328's terrain plate (`../5328/helpers.ts`), put in the evidence store and exported with
