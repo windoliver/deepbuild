@@ -686,6 +686,11 @@ fn bounds(r: [f32; 4], area: Bounds<Pixels>) -> Bounds<Pixels> {
     let fit = (w / (r[0] + r[2]).max(1.))
         .min(h / (r[1] + r[3]).max(1.))
         .min(1.);
+    let fit = if crate::plain::planted("canvas-zooms-with-scale") {
+        fit * f32::from(crate::chrome::scale()) / f32::from(crate::chrome::ACTUAL)
+    } else {
+        fit
+    };
     Bounds {
         origin: area.origin + point(px(r[0] * fit), px(r[1] * fit)),
         size: size(px(r[2] * fit), px(r[3] * fit)),
@@ -836,7 +841,7 @@ impl Render for CanvasPanel {
                                         let at = point(s.space(0), s.body.line + s.hairline);
                                         paint_label(
                                             panel.origin + at,
-                                            &Label::new(why.shown.clone()),
+                                            &crate::text::body(why.shown.clone()),
                                             muted,
                                             w,
                                         );
@@ -868,7 +873,7 @@ impl Render for CanvasPanel {
                                         BorderStyle::Solid,
                                     ));
                                     // The name's tab: the label with a step of space each side, a line tall.
-                                    let label = Label::new(name.clone());
+                                    let label = crate::text::body(name.clone());
                                     let tab = Bounds {
                                         origin: panel.origin,
                                         size: size(measure(&label).width + s.space(1), s.body.line),

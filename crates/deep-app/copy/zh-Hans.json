@@ -1,7 +1,15 @@
 {
+  "actions.actual_size": {
+    "text": "实际大小",
+    "source": "ef37f4e061bb04ce93b664ae81dda414dcd38bd3ce3acbecc5036c1599cf8bca"
+  },
   "actions.back": {
     "text": "返回",
     "source": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769"
+  },
+  "actions.bigger": {
+    "text": "放大",
+    "source": "8d1dae52b0b77331824c1a3d24071f06529633323b0e9853e7456f49bb31a2c6"
   },
   "actions.close_window": {
     "text": "关闭窗口",
@@ -118,6 +126,10 @@
   "actions.select_all": {
     "text": "全选",
     "source": "d1ec69e64b9609d089aae09f7adc5c566d2cd222f8d8325f0ab3b523f0ac2690"
+  },
+  "actions.smaller": {
+    "text": "缩小",
+    "source": "00417195b1e2d8d5cadcc1200ac874d2089880525cde2004c05f96cf786baba9"
   },
   "actions.space": {
     "text": "空格",

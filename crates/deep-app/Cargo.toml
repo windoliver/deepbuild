@@ -187,7 +187,7 @@ security-framework = { version = "3", default-features = false }
 # Issue #2403 adds NSLocale: the system's preferred languages, read at launch.
 # Issue #79 adds NSData, NSImage, NSImageRep, NSBitmapImageRep and NSCell: the dock icon and the
 # menu-bar template from the kit's bytes.
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSGeometry", "NSError", "NSURL", "NSArray", "NSBundle", "NSEnumerator", "NSDictionary", "NSValue", "NSNotification", "NSOperation", "NSDate", "NSRunLoop", "NSLocale", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSGeometry", "NSError", "NSURL", "NSArray", "NSBundle", "NSEnumerator", "NSDictionary", "NSValue", "NSNotification", "NSOperation", "NSDate", "NSRunLoop", "NSLocale", "NSUserDefaults", "block2"] }
 # Issue #883: `--notification-center` reads what Notification Center holds from the app (the version the shell uses).
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationRequest", "UNNotificationContent", "UNNotificationSettings"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "block2", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSCell", "NSScreen", "NSGraphics", "NSSound", "NSWorkspace", "NSMenu", "NSMenuItem", "NSRunningApplication", "NSAccessibility", "NSAccessibilityProtocols", "objc2-quartz-core"] }
