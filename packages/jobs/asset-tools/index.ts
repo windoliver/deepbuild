@@ -8,6 +8,7 @@ import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
+import { plausibleHolds } from './check/material.mjs';
 import { coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds } from './check/pixel.mjs';
 
 const PARAMS = {
@@ -484,6 +485,12 @@ async function pixelJobs(deep: any): Promise<void> {
 }
 
 export default async function (deep: any): Promise<void> {
+  await deep.registerCheck('material.plausible', async (spec: unknown) => {
+    let judged: ReturnType<typeof plausibleHolds>;
+    try { judged = plausibleHolds(spec); } catch (e) { judged = { found: [`material.plausible: the check can't read the material: ${e instanceof Error ? e.message : String(e)}`], readings: {}, stylized: [] }; }
+    const evidence = judged.stylized.length ? [`pbr: stylized, so these are readings for the look's items and fail none: ${judged.stylized.join('; ')}`.slice(0, 8000)] : [];
+    return { ...verdict('material.plausible', judged.found, judged.readings), evidence };
+  });
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
     try {
