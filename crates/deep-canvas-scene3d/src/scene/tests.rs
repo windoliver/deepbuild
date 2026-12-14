@@ -202,3 +202,35 @@ fn a_mesh_asset_of_lines_alone_is_refused_under_mode_unread_naming_its_primitive
         assert!(refused.path.contains("primitive 0/0"), "{}", refused.path);
     }
 }
+
+#[test]
+fn the_key_sun_is_the_brightest_sun_asking_for_a_shadow_in_either_item_order() {
+    let look = Look3::read(&json!({"roles": {}})).expect("the look reads");
+    let sun = |id: &str, order: &str, lx: u32, shadow: bool| {
+        json!({"id": id, "kind": "light.sun@1", "layer": "main", "name": id, "order": order,
+            "params": {"illuminance": lx, "shadow": shadow}, "at": {"rot": [-45, 0, 0]}})
+    };
+    let key = |a: Value, b: Value| {
+        let doc = json!({
+            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+                "a": a,
+                "b": b,
+            }
+        });
+        let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+        scene.sun.as_ref().map(|s| (s.id.clone(), s.shadow))
+    };
+    for (a, b, want) in [
+        (sun("a", "a1", 100, true), sun("b", "a2", 400, true), "b"),
+        (sun("a", "a2", 100, true), sun("b", "a1", 400, true), "b"),
+        (sun("a", "a1", 100, false), sun("b", "a2", 400, true), "b"),
+        (sun("a", "a1", 400, false), sun("b", "a2", 100, true), "b"),
+        (sun("a", "a1", 400, true), sun("b", "a2", 100, true), "a"),
+    ] {
+        assert_eq!(key(a, b), Some((want.to_string(), true)));
+    }
+}
