@@ -1,5 +1,6 @@
 use moxcms::{
-    ColorProfile, DataColorSpace, Layout, RenderingIntent, ToneReprCurve, TransformOptions,
+    ColorProfile, DataColorSpace, Layout, RenderingIntent, ToneReprCurve, TransformF32Executor,
+    TransformOptions,
 };
 use serde_json::{json, Value};
 
@@ -187,6 +188,34 @@ pub fn transform(p: &ColorProfile, rgba: &[u8]) -> Result<(Vec<u8>, u32), String
     let t = p
         .create_transform_f32(layout, &ColorProfile::new_srgb(), Layout::Rgba, options)
         .map_err(|e| format!("the profile can't be applied: {e}"))?;
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let share = (rgba.len() / 4).div_ceil(threads).max(1) * 4;
+    let parts = std::thread::scope(|s| {
+        let runs: Vec<_> = rgba
+            .chunks(share)
+            .map(|part| s.spawn(|| convert_part(&*t, gray, part)))
+            .collect();
+        runs.into_iter()
+            .map(|r| {
+                r.join()
+                    .unwrap_or_else(|_| Err("the conversion failed".into()))
+            })
+            .collect::<Result<Vec<_>, String>>()
+    })?;
+    let mut out = Vec::with_capacity(rgba.len());
+    let mut clipped = 0u32;
+    for (px, n) in parts {
+        out.extend(px);
+        clipped += n;
+    }
+    Ok((out, clipped))
+}
+
+fn convert_part(
+    t: &TransformF32Executor,
+    gray: bool,
+    rgba: &[u8],
+) -> Result<(Vec<u8>, u32), String> {
     let half = 0.5 / 255.0;
     let mut clipped = 0u32;
     let mut out = Vec::with_capacity(rgba.len());

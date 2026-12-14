@@ -116,7 +116,10 @@ pub(crate) fn convert(
             let (px, clipped) = crate::profile::transform(&profile, img.as_raw())?;
             let made_by = json!({"tool": crate::profile::TOOL, "version": crate::profile::VERSION,
                 "input": opened.sha, "synthetic": false, "color": {"from": from, "clipped": clipped}});
-            (srgb_png(img.width(), img.height(), &px)?, made_by)
+            (
+                srgb_png(img.width(), img.height(), &px, png::Compression::Fast)?,
+                made_by,
+            )
         }
         _ => return Err("only a still in a format draw code doesn't read converts".into()),
     };
@@ -312,7 +315,12 @@ impl Other {
             }
             // The platform's decoder drew it into sRGB, so the PNG says so.
             let img = img.into_rgba8();
-            srgb_png(img.width(), img.height(), img.as_raw())
+            srgb_png(
+                img.width(),
+                img.height(),
+                img.as_raw(),
+                png::Compression::Balanced,
+            )
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -322,12 +330,13 @@ impl Other {
     }
 }
 
-fn srgb_png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>, String> {
+fn srgb_png(w: u32, h: u32, px: &[u8], compression: png::Compression) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let mut png = png::Encoder::new(&mut out, w, h);
     png.set_color(png::ColorType::Rgba);
     png.set_depth(png::BitDepth::Eight);
     png.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    png.set_compression(compression);
     let mut writer = png.write_header().map_err(|e| e.to_string())?;
     writer.write_image_data(px).map_err(|e| e.to_string())?;
     writer.finish().map_err(|e| e.to_string())?;
