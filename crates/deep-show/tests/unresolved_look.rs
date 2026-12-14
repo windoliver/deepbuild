@@ -84,6 +84,9 @@ fn solid(look: &str) -> Value {
     doc["requires"] = json!({"modules": {"scene3d": "^1"}});
     doc["items"]["sun"] = json!({"id": "sun", "kind": "light.sun@1", "name": "sun", "order": "a1",
                                  "params": {"illuminance": 3}});
+    doc["camera"] = json!("cam");
+    doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "cam", "order": "a2",
+                                 "params": {"projection": "perspective", "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}});
     doc
 }
 
@@ -152,7 +155,7 @@ fn a_stored_document_whose_look_is_refused_renders_back_the_refusals_own_facts()
     let mut stored = solid(&store.keep(&with_an_unbundled_font()));
     stored["id"] = json!(DOC.to_ascii_lowercase());
     stored["layers"] = json!({"main": {"writer": "agent:t", "title": "Main", "order": "a0"}});
-    for id in ["block", "sun"] {
+    for id in ["block", "sun", "cam"] {
         stored["items"][id]["layer"] = json!("main");
     }
     let docs = json!({DOC: {"panel": "one", "document": stored}});
