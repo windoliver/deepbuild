@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { baseColourImage, imageOf, readGlb, turnedToFaceZ, verticesTurned, withImage } from './glb.mjs';
 import { decodePng, encodeRgba } from './png.mjs';
 import { composite, regionMask, regionTriangles } from './edit.mjs';
-import { offGrid, paletteOf, reduced, snapper } from './pixel.mjs';
+import { offGrid, paletteOf, reducer, snapper } from './pixel.mjs';
 import { holdOf } from './hold.mjs';
 import { keyFor } from './key.mjs';
 import { editOf, requestOf } from './sprite-edit.mjs';
@@ -213,9 +213,11 @@ async function flipbookOf(params, inputs, staged, delivered, { decode, out }, ke
 
 function onGrid(params, outputs, plant, palettes) {
   let flat = params.pixel.from === 'flat';
-  const grid = flat ? undefined : snapper(params.size, params.pixel.palette, { plant, palettes, hold: holdOf(params.pixel, plant) });
+  const hold = holdOf(params.pixel, plant);
+  const grid = flat ? undefined : snapper(params.size, params.pixel.palette, { plant, palettes, hold });
+  let cells;
   const made = Object.entries(outputs).map(([name, bytes], i) => {
-    const pixelled = () => (flat ? reduced(bytes, params.size, params.pixel, { frame: name, plant, palettes }) : grid.snap(bytes, name));
+    const pixelled = () => (flat ? (cells ??= reducer(params.size, params.pixel, { plant, palettes, hold })).reduce(bytes, name) : grid.snap(bytes, name));
     let one;
     try {
       one = pixelled();
@@ -227,9 +229,10 @@ function onGrid(params, outputs, plant, palettes) {
   });
   const pixels = made.reduce((n, s) => n + s.pixels, 0);
   const disagree = made.reduce((n, s) => n + (s.reduce ?? s.snap).disagree * s.pixels, 0) / pixels;
-  if (flat) return { reduce: { per_cell: made[0].reduce.per_cell, disagree, lone: [0, 1].map((p) => made.reduce((n, s) => n + s.reduce.lone[p], 0)) } };
+  const held = made.length > 1 && { hold: (cells ?? grid).flips };
+  if (flat) return { reduce: { per_cell: made[0].reduce.per_cell, disagree, lone: [0, 1].map((p) => made.reduce((n, s) => n + s.reduce.lone[p], 0)) }, ...held };
   const least = made.reduce((low, s) => (s.snap.support < low.snap.support ? s : low));
-  return { snap: { block: made[0].snap.block, support: least.snap.support, chance: least.snap.chance, disagree }, ...(made.length > 1 && { hold: grid.flips }) };
+  return { snap: { block: made[0].snap.block, support: least.snap.support, chance: least.snap.chance, disagree }, ...held };
 }
 
 function madeBy(kind, params, tasks, signed, plant, key, pixelled, edit, clip, hold) {

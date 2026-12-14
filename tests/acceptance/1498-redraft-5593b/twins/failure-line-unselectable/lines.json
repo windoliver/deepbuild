@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/lines.rs": [
+    {
+      "find": ["    if crate::plain::planted(\"failure-line-unselectable\") {"],
+      "wrong": ["    if true {"]
+    }
+  ]
+}

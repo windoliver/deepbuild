@@ -1,0 +1,282 @@
+{
+ "print.albumen.2d": {
+  "fixture": "print.albumen.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "1c525052571b0fa42ea1fcded4d45aa8f2b444d247c86ac19113367295a189cd"
+ },
+ "print.albumen.3d": {
+  "fixture": "print.albumen.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "1cde8e59a70097defa6f6a7fff3cc3f4326a78b039f59b348cb41a03f83609a4"
+ },
+ "print.block.2d": {
+  "fixture": "print.block.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "9b6b11fbd660a0ba0aa37b115651f3545076229ef1c8dc65c97a4103282d397d"
+ },
+ "print.block.3d": {
+  "fixture": "print.block.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "b3b1b6fea592b6b8ee3ccbb24b9cfe4b5c246454ac3b68c1c1a81c1c6ef03d33"
+ },
+ "print.daguerreotype.2d": {
+  "fixture": "print.daguerreotype.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "8daa24c7b1c648ba0fda1a494dbbb6ef444fa31d4ba5f68521797bda4b234e8b"
+ },
+ "print.daguerreotype.3d": {
+  "fixture": "print.daguerreotype.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "947f38459c03d158cef1e82db91d935808e99d89c433950487cb26f29044e14f"
+ },
+ "print.duplicator.2d": {
+  "fixture": "print.duplicator.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "75525398bb9da57f815bbb0c254ea5804e83b9948935b6713d082e45e174c4ef"
+ },
+ "print.duplicator.3d": {
+  "fixture": "print.duplicator.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "7201bce48847056a404b296053ae87996f906fbaef604fa9f6036283a375118a"
+ },
+ "print.engraving.2d": {
+  "fixture": "print.engraving.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "d34eba423120cb9fa0d8e7148c773deda187edd6094e872b15385f50176c8600"
+ },
+ "print.engraving.3d": {
+  "fixture": "print.engraving.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "26fbf7c4c6ecfc8401401cd949ca897354abe3fb54c4b9f2f361e607ffdc8c99"
+ },
+ "print.instant.2d": {
+  "fixture": "print.instant.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "effb33e6b4146ec6f41188f966376db85baa30fb0e7ee8eb14dcfde90e4436a5"
+ },
+ "print.instant.3d": {
+  "fixture": "print.instant.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "cf342fbf984778377635ef5f1a043f77891658f05295ce239f33bb9ac3ddfb1e"
+ },
+ "print.letterpress.2d": {
+  "fixture": "print.letterpress.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "42e958b4ad779647cf2384dab5d86036c00e7c556dc63c3861b27dba8ce73b9d"
+ },
+ "print.letterpress.3d": {
+  "fixture": "print.letterpress.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "87a2046208c098e9cb07e7b8936c43be427654f150e933ef6c03a11c63317152"
+ },
+ "print.linen_card.2d": {
+  "fixture": "print.linen_card.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "850c14a8b9de5967d88e2ee701e1e5a995b196c837e65facbf18c6b66fcec730"
+ },
+ "print.linen_card.3d": {
+  "fixture": "print.linen_card.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "84b1231f853e9e27d35650736774faddfb949a35c8ba1978289b96872b4195eb"
+ },
+ "print.litho.2d": {
+  "fixture": "print.litho.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "7f50bc472d45fbcd951f86d037e2897b23453b8e774aa0afcfaea494e7fb15a4"
+ },
+ "print.litho.3d": {
+  "fixture": "print.litho.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "476c992e9d73755f3af41841fc77aefb0db577211957e9175a06ff14e12afb6e"
+ },
+ "print.relief_cut.2d": {
+  "fixture": "print.relief_cut.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "f65a54a6644763df492e675438a2958a61a1f61989bd6189d4604af0da5d9cda"
+ },
+ "print.relief_cut.3d": {
+  "fixture": "print.relief_cut.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "ae314e788f40f6054fb18f28a2188d263ff58dc70f4af8e5e9c256b34811a417"
+ },
+ "print.screen_print.2d": {
+  "fixture": "print.screen_print.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "4c4c92b53a6c26a743f69312243e8c995f364d74df095a6ca4e798b616abc119"
+ },
+ "print.screen_print.3d": {
+  "fixture": "print.screen_print.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "279aca5d7d721e5d21d20659865d0825afa0b96741cd35c0e4e8e626d3ce54fc"
+ },
+ "print.silent_film.2d": {
+  "fixture": "print.silent_film.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "0c23da9bcc198cd34bf11a59b2d7e41ab4c7df9ce499d5b106540e5349b7863a"
+ },
+ "print.silent_film.3d": {
+  "fixture": "print.silent_film.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "ba8ef803b57e36f98a8ecc3c127757f24ac72e5da42873e75acfa211de71066f"
+ },
+ "print.silver_gelatin.2d": {
+  "fixture": "print.silver_gelatin.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "f805a1fc01f53945b7c182751f70789848a62f962b817e00bd1f7b8509fe2e35"
+ },
+ "print.silver_gelatin.3d": {
+  "fixture": "print.silver_gelatin.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "625a85c66ae9abfb5212cd80deb3f9a7d2586228f32f1a1844fb25626b600895"
+ },
+ "print.spray_stencil.2d": {
+  "fixture": "print.spray_stencil.2d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "cf84f9cb9bcf8dc6f02400edcd21989ad7c7120093594931c9534b21784362d5"
+ },
+ "print.spray_stencil.3d": {
+  "fixture": "print.spray_stencil.3d",
+  "fingerprint": {
+   "os": "27.2 (26B8119)",
+   "gpu": "Apple M5 Max",
+   "driver": "Metal",
+   "wgpu": "30.0.1"
+  },
+  "pixels": "dba7c524db4a7ff5b4139638380d952045f9a968478ef006cc27836dd84849e5"
+ }
+}

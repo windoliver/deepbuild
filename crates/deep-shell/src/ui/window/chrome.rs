@@ -92,6 +92,7 @@ impl Window {
             bounds,
             clip: self.content_mask().bounds,
             paint: Paint::Chrome(chrome),
+            private: false,
         });
     }
 }
