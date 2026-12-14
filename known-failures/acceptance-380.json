@@ -26,6 +26,13 @@
       "reason": "retired by #5692: it compares the panel's drawing with the document drawn by view3d without a window, whose empty pixels are black, and since #424 a view over a window's page shows the page wherever the scene draws nothing. Drawn by view3d over the same page and under the ID the plug-in's document gets, the two pictures are the same, byte for byte. tests/acceptance/380-redraft-plugin-a/ and tests/acceptance/380-redraft-plugin-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (380-redraft-plugin-a and 380-redraft-plugin-b, each 4 of 4 on Metal on 2026-12-14)",
       "redraft": "tests/acceptance/380-redraft-plugin-a/plugin-scene.test.ts"
+    },
+    {
+      "id": "tests/acceptance/380/reference.test.ts › #380.639458be every shipped pass operator matches its CPU reference within one 10-bit code value per channel on 99.9% of pixels on the same machine › #380.639458be every shipped pass operator, on its effect's scene, matches its CPU reference within one 10-bit code per channel on 99.9% of pixels, none past 4 codes, no 16 × 16 window with more than 8 off",
+      "note": "",
+      "reason": "retired by #5692: it compares an operator that has no effect scene of its own on the suite's scene of every effect, which holds no wave field, so wave_field@1 draws nothing there and reads BLOCKED. It also meets the one shadow.resolve@1 pixel whose sample is a tie. tests/acceptance/380-redraft-a/ and tests/acceptance/380-redraft-b/ are its tests, each comparing an operator on the document it draws in. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, 2026-12-14, in #2656's session: \"Yes, allow it\", to the question \"May shadow.resolve@1 differ from its CPU reference by one shadow sample at a tied pixel?\"; with that allowance 380-redraft-a and 380-redraft-b pass on Metal, and the design's Dogfooding rule lets two blind redrafts that pass on the work decide against the test",
+      "redraft": "tests/acceptance/380-redraft-a/reference.test.ts"
     }
   ]
 }
