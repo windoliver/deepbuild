@@ -1,1 +1,1 @@
-{ "alone": true, "why": "builds deep-show with --features full and copies it out of target/, then draws the room's 3D frames on the GPU through view, so a suite beside it would share the build and the GPU", "slow": ["close-button.test.ts"] }
+{ "alone": true, "why": "shared: the GPU, and binary: builds deep-show with --features full and copies it out of target/, then draws the room's 3D frames on the GPU through view, so a suite beside it would share the build and the GPU", "slow": ["close-button.test.ts"] }
