@@ -664,10 +664,15 @@ impl Renderer {
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
         let ty = look.type_of(theme);
+        let ty = scene::Type {
+            fonts: ty.fonts.clone(),
+            fallback: ty.fallback.clone(),
+            ..scene::Type::default()
+        };
         let frame = scene::frame_planted(
             doc,
             &items,
-            (palette, ty),
+            (palette, &ty),
             record,
             1.0,
             scene::Planted::None,
