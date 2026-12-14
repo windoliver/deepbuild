@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:ab12f0cef640304325a05aef3d197e643dbcb06b2edeca28ebb0dd5ff78ad8fa",
+  "digest": "d1:3e7c18f991a4f8add055b83f4346225f9d43cf1f47350d8e92857c7cdc282b79",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -29,7 +29,8 @@
     "sprite.frames",
     "tiles.coverage",
     "tiles.transitions.edges",
-    "atlas.pack.padding"
+    "atlas.pack.padding",
+    "tiles.seams"
   ],
   "jobs": [
     "table.derive",
@@ -117,8 +118,14 @@
       "tool": "deep-rows@1.0.0"
     }
   ],
+  "access": {
+    "words": [
+      "files"
+    ]
+  },
   "requires": {
     "preview": [
+      "deep.evidence.put",
       "deep.registerCheck",
       "deep.registerJob",
       "deep.registerJobTool"
