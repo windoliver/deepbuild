@@ -337,7 +337,7 @@ fn review_panel(
         family: deep_shell::ui::label::Role::Mono.family(),
         width: Some(width),
         max_lines: alone.then_some(1),
-        ..text::Label::new(text)
+        ..text::body(text)
     };
     let advance = f32::from(text::measure(&mono(&"0".repeat(10))).width) / 10.;
     let fits = ((width / advance.max(1.)) as usize)
