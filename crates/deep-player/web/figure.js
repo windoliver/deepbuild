@@ -43,6 +43,17 @@ function figureControls(host, canvas, doc, chapters, input) {
     field.style.cssText = 'font:inherit;color:#23382f;background:#fffdf8;border:1px solid #b9bdaf;border-radius:8px;padding:7px 10px;cursor:pointer;max-width:100%';
     for (const [id, text] of options) field.add(new Option(text, id));
     field.onchange = e => { if (e.isTrusted) select(field.value); };
+    field.onkeydown = e => {
+      if (!e.isTrusted || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const values = Array.from(field.options).filter(option => !option.disabled);
+      const at = values.indexOf(field.selectedOptions[0]);
+      const to = { Home: 0, End: values.length - 1, ArrowDown: at + 1, ArrowUp: at - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      if (to === at || !values[to]) return;
+      field.value = values[to].value;
+      select(field.value);
+    };
     label.append(name, field);
     bar.append(label);
     return field;
