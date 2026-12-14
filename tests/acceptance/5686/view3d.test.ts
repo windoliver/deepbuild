@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import { FAILED, arr, blocked, failsNaming, film3d, isObject, mode, none, num, objs, requireGpu, shown, useBins, useOut, writeJson } from '../464/helpers.ts';
 import { cube, deepGpu, drawn, filmLook, pin, view } from '../3968/helpers.ts';
-import { AC, LIFTED, SKIPS_TRANSFORM, contrast, luminance, unrefusedLook, wordsOnGround } from './helpers.ts';
+import { AC, LIFTED, SKIPS_TRANSFORM, luminance, unrefusedLook, wordsOnGround } from './helpers.ts';
 
 const bins = useBins(['deep-gpu']);
 const out = useOut();
