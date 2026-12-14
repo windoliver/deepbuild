@@ -716,11 +716,16 @@ impl Hub<'_> {
     /// Each picture `doc`'s first frame draws: its source's SHA-256, the proxy row naming the level
     /// it draws at, and that level's stored bytes.
     fn web_levels(&mut self, doc: &Value) -> Result<Vec<(String, String, Vec<u8>)>, Value> {
+        let image_alone =
+            self.scenario.module_planted.as_deref() == Some(super::WEB_SHIPS_IMAGE_MARKS_ALONE);
+        let drawn = |i: &Value| {
+            i["kind"] == deep_canvas_marks::nine_patch::KIND || i["params"]["mark"] == "image"
+        };
         let has_images = doc["items"]
             .as_object()
             .into_iter()
             .flatten()
-            .any(|(_, i)| i["kind"] == "image@1");
+            .any(|(_, i)| i["kind"] == "image@1" || !image_alone && drawn(i));
         if !has_images {
             return Ok(Vec::new());
         }

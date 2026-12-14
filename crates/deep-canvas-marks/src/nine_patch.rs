@@ -117,10 +117,24 @@ pub fn check(
         .filter_map(|(id, item)| {
             let params = item.get("params")?.as_object()?;
             let s = spec(params).ok()?;
-            let [w, h] = match s.region {
-                Some([_, _, w, h]) => [w, h],
-                None => size_of(params.get("asset")?.as_str()?)?.map(f64::from),
-            };
+            let picture = size_of(params.get("asset")?.as_str()?).map(|s| s.map(f64::from));
+            if let (Some([x, y, w, h]), Some([pw, ph])) = (s.region, picture) {
+                if x + w > pw || y + h > ph {
+                    return Some(Issue {
+                        fix: "Keep the region inside the picture.".into(),
+                        ..Issue::error(
+                            "out_of_range",
+                            id,
+                            format!("items/{id}/params/region"),
+                            json!({"region": [x, y, w, h], "picture": [pw, ph]}),
+                            &format!(
+                                "the region's {w} × {h} px from ({x}, {y}) leaves the picture's {pw} × {ph} px"
+                            ),
+                        )
+                    });
+                }
+            }
+            let [w, h] = s.region.map(|[_, _, w, h]| [w, h]).or(picture)?;
             let [l, t, r, b] = s.margins;
             (l + r > w || t + b > h).then(|| Issue {
                 fix: "Make left + right at most the region's width and top + bottom at most its height."
