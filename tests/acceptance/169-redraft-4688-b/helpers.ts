@@ -78,7 +78,7 @@ export function walkthrough(): JsonObject {
     variants: { finish: { default: 'muted', options: ['muted', 'accent', 'ink'].map((r) => ({ name: r, patch: [{ op: 'set', path: 'items/base/params/paint/fill/role', value: r }] })) } },
     channels: {
       open: { target: 'items/lid/adjust/opacity', type: 'f32', mode: 'follow', follow: { source: 'controls/explode/value', model: { transition: { span: '1s', interp: 'linear' } } } },
-      walk: { target: 'items/pointer/adjust/opacity', type: 'f32', follow: { source: { control: 'tour', values: Object.fromEntries(stageNames.map((s, k) => [s, 0.25 * (k + 1)])) }, model: { transition: { span: '1s', interp: 'linear' } } } },
+      walk: { target: 'items/pointer/adjust/opacity', type: 'f32', follow: { source: { control: 'tour', values: Object.fromEntries(stageNames.map((s, k) => [s, 0.25 * (k + 1)])) }, model: { transition: { span: '1s', interp: { ease: { name: 'linear' } } } } } },
       spin: { target: 'items/spinner/adjust/opacity', type: 'f32', keys: { k0: { t: '0s', value: 0.2, interp: 'linear' }, k1: { t: '1.5s', value: 1, interp: 'linear' }, k2: { t: '3s', value: 0.2, interp: 'linear' } } },
     },
   };
