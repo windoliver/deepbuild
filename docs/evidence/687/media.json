@@ -198,6 +198,18 @@
     "commit": "9b4c386cc50647a4a8c8b54da5acb2d40e27834b"
   },
   {
+    "name": "physics-before.png",
+    "bytes": 401415,
+    "sha256": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387",
+    "commit": "c986fc035d43561cdf55b6d8b7c1603e23911f5a"
+  },
+  {
+    "name": "physics-lesson.png",
+    "bytes": 1013606,
+    "sha256": "b8869578a0226abde610c978ba7670b5cd76622e3ce896b4730ce77516ec8190",
+    "commit": "c986fc035d43561cdf55b6d8b7c1603e23911f5a"
+  },
+  {
     "name": "player-flap.png",
     "bytes": 88047,
     "sha256": "5c15a1bed85e45c0ea9362181d835e4f717e2ae8430124f3ab39fa5beebe035b",
