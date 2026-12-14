@@ -54,3 +54,22 @@ AssertionError: two blocks of 400,000 fuel under parallel.fuel 500,000: 2 proble
       Tests  1 failed | 1 passed (2)
 exit 1
 exit 0
+
+## ac9-merge.test.ts revised to give judgeLimit each run's idle cores (idleMark and idleSince) and to gate the machine by judgeMachine; unit i5409e at the PR head 05599b925bb0
+
+At the head its fuel and budget-task checks pass and it stops INCONCLUSIVE off the reference Macs; on the twin divide-multiply-convert-one-unit it fails at its fuel check.
+
+== START i5409e at 05599b925bb03c88c192bd7631c489afac795042 | load 19.71 16.57 14.15 | 2026-12-13T22:05:25Z | free 224G
+== TEST GRANT for head-tests | load 18.58 20.82 18.54 | 2026-12-13T22:19:09Z | free 211G
+== VITEST 212-redraft-5409 ac9-merge.test.ts | load 18.58 20.82 18.54 | 2026-12-13T22:19:09Z | free 211G
+     × AC9 #212.bc3751ef under either verdict merging slices costs under 0.1 ms for 1 MB of slices, and an item without parallel gains no work per step at ADR 0096's units; judged on the reference Mac 640ms
+Error: INCONCLUSIVE: merging 1 MB of slices is timed only on a reference Mac at rest, on a release build that isn't made here: this machine (model is null, chip is null, memoryBytes is null) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false;
+      Tests  1 failed (1)
+== TWIN divide-multiply-convert-one-unit | load 18.58 20.82 18.54 | 2026-12-13T22:19:10Z | free 211G
+== TEST GRANT for unit-twin-tests | load 15.03 16.18 17.08 | 2026-12-13T22:32:39Z | free 224G
+== VITEST 212-redraft-5409 ac9-merge.test.ts | load 15.03 16.18 17.08 | 2026-12-13T22:32:39Z | free 224G
+     × AC9 #212.bc3751ef under either verdict merging slices costs under 0.1 ms for 1 MB of slices, and an item without parallel gains no work per step at ADR 0096's units; judged on the reference Mac 190ms
+AssertionError: what the budgets time, on any machine: 1 problem
+  the item without parallel, step 0: it is charged 157 fuel, and its step's instructions come to 167 at ADR 0094, 0095 and 0096's units
+      Tests  1 failed (1)
+== END i5409e | load 15.03 16.18 17.08 | 2026-12-13T22:32:40Z | free 224G
