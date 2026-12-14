@@ -1142,6 +1142,46 @@
       }
     },
     {
+      "file": "logic_22_dig.json",
+      "hash": "1f08e4f573c3d9b022728941b02de05ab2968b79fc457bd568f7e7fcad27b2a2",
+      "title": "Dig: cut a channel from the lake",
+      "steps": 720,
+      "words": [
+        "dig",
+        "channel",
+        "tiles",
+        "terrain",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_22_dig.wat",
+      "name": "logic_22_dig",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "448a5413785f2bcd"
+        },
+        "frame": "044f7c7f5b10a5cddf0dffc9eeec3ab13ea5dffcac3ff2258068b53e259ebbd6",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far side",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dig": [
+              [
+                1,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "marks2d_01_paddle.json",
       "hash": "4849135c33761cf250330581ba8ecd1b37f2f5753c9520fe2654a946077839ba",
       "title": "Paddle: catch three falling stars",
