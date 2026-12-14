@@ -273,6 +273,14 @@ pub(crate) fn fitted(window: &Window, title: &str, room: Pixels, weight: FontWei
 /// A title drawn in its slot on one line (#1808), as `cut` fits it, so it never draws under the slot to its right.
 /// Before the list's width is known it's cut where the text system cuts it.
 fn fit<E: Styled + ParentElement>(slot: E, title: String, cut: Option<String>) -> E {
+    if crate::plain::planted("row-title-selects") {
+        let drawn = cut.unwrap_or(title);
+        return slot.child(crate::select::Outlined::new(
+            "row-title",
+            drawn,
+            transparent_black(),
+        ));
+    }
     match cut {
         Some(cut) => slot.overflow_hidden().whitespace_nowrap().child(cut),
         None => slot.truncate().child(title),
