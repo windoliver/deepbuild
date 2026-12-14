@@ -678,6 +678,11 @@ fn bounds(r: [f32; 4], area: Bounds<Pixels>) -> Bounds<Pixels> {
     let fit = (w / (r[0] + r[2]).max(1.))
         .min(h / (r[1] + r[3]).max(1.))
         .min(1.);
+    let fit = if crate::plain::planted("canvas-zooms-with-scale") {
+        fit * f32::from(crate::chrome::scale()) / f32::from(crate::chrome::ACTUAL)
+    } else {
+        fit
+    };
     Bounds {
         origin: area.origin + point(px(r[0] * fit), px(r[1] * fit)),
         size: size(px(r[2] * fit), px(r[3] * fit)),

@@ -14,7 +14,7 @@
 //! marks, one drawn glyph per state in a slot of their own (`crate::icons` draws both).
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::OnceLock;
 
 use deep_canvas_marks::look::{self, Look, Rgba as Rgba8};
@@ -235,10 +235,111 @@ impl Sizes {
     pub fn space(&self, step: usize) -> Pixels {
         self.space[step.min(self.space.len() - 1)]
     }
+
+    fn scaled(&self, percent: u16) -> Sizes {
+        let by = f32::from(percent) / f32::from(ACTUAL);
+        let text = |t: Text| Text {
+            size: t.size * by,
+            line: t.line * by,
+            ..t
+        };
+        Sizes {
+            title: text(self.title),
+            body: text(self.body),
+            small: text(self.small),
+            space: self.space.iter().map(|s| *s * by).collect(),
+            icon_row: self.icon_row * by,
+            icon_page: self.icon_page * by,
+            mark: self.mark * by,
+            sidebar: self.sidebar * by,
+            list_min: self.list_min * by,
+            ..self.clone()
+        }
+    }
+}
+
+pub const ACTUAL: u16 = 100;
+
+pub fn steps() -> &'static [u16] {
+    if crate::plain::planted("scale-85-step") {
+        &[85, 100, 115, 130, 150]
+    } else {
+        &[100, 115, 130, 150]
+    }
+}
+
+static SCALE: AtomicU16 = AtomicU16::new(ACTUAL);
+
+pub fn scale() -> u16 {
+    SCALE.load(Ordering::Relaxed)
+}
+
+pub fn set_scale(percent: u16, cx: &mut App) -> bool {
+    if !steps().contains(&percent) || SCALE.swap(percent, Ordering::Relaxed) == percent {
+        return false;
+    }
+    if cx.has_global::<Theme>() {
+        let dark = matches!(Theme::global(cx).appearance, ThemeAppearance::Dark);
+        theme(dark, cx);
+        crate::hosted::refresh(cx);
+    }
+    cx.refresh_windows();
+    true
+}
+
+pub fn next_step(bigger: bool) -> u16 {
+    let steps = steps();
+    let at = steps.iter().position(|s| *s == scale()).unwrap_or_default();
+    let to = if bigger {
+        (at + 1).min(steps.len() - 1)
+    } else {
+        at.saturating_sub(1)
+    };
+    steps[to]
+}
+
+fn kept_scale_path() -> std::path::PathBuf {
+    crate::hub::root().join("app").join("scale.json")
+}
+
+pub fn kept_scale() -> u16 {
+    std::fs::read_to_string(kept_scale_path())
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|kept| u16::try_from(kept["scale"].as_u64()?).ok())
+        .filter(|percent| steps().contains(percent))
+        .unwrap_or(ACTUAL)
+}
+
+pub fn keep_scale(percent: u16, cx: &mut App) {
+    if !set_scale(percent, cx) {
+        return;
+    }
+    let file = kept_scale_path();
+    let write = || -> std::io::Result<()> {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&file, serde_json::json!({ "scale": percent }).to_string())
+    };
+    if let Err(error) = write() {
+        eprintln!(
+            "deep-app: couldn't keep the scale at {}: {error}",
+            file.display()
+        );
+    }
 }
 
 /// The chrome's sizes; the clean look gives every one.
 pub fn sizes() -> &'static Sizes {
+    const MOST: usize = 5;
+    static SIZES: [OnceLock<Sizes>; MOST] = [const { OnceLock::new() }; MOST];
+    let steps = steps();
+    let at = steps.iter().position(|s| *s == scale()).unwrap_or_default();
+    SIZES[at].get_or_init(|| look_sizes().scaled(steps[at]))
+}
+
+fn look_sizes() -> &'static Sizes {
     static SIZES: OnceLock<Sizes> = OnceLock::new();
     SIZES.get_or_init(|| {
         let given = look()

@@ -255,6 +255,9 @@ pub fn label(name: &str) -> &str {
         "Undo answer" => "actions.undo_answer",
         "Find" => "actions.find",
         "Commands" => "actions.commands",
+        "Bigger" => "actions.bigger",
+        "Smaller" => "actions.smaller",
+        "Actual Size" => "actions.actual_size",
         "Back" => "actions.back",
         "Forward" => "actions.forward",
         "Next ask" => "actions.next_ask",
@@ -315,7 +318,7 @@ fn layout() -> Vec<(&'static str, Vec<&'static str>)> {
         ("DeepBuild", deepbuild), // copy-exception: the product's name, the app menu's title
         ("File", vec!["Write in the box", "Close Window"]), // copy-exception: an action's identity; label() draws it
         ("Edit", vec!["Undo answer", "Find"]), // copy-exception: an action's identity; label() draws it
-        ("View", vec!["Commands"]), // copy-exception: an action's identity; label() draws it
+        ("View", vec!["Commands", "Bigger", "Smaller", "Actual Size"]), // copy-exception: an action's identity; label() draws it
         ("Go", vec!["Back", "Forward", "Next ask", "Next area"]), // copy-exception: an action's identity; label() draws it
         ("Session", session), // copy-exception: an action's identity; label() draws it
         ("Window", vec!["Minimize"]), // copy-exception: an action's identity; label() draws it
@@ -535,6 +538,9 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
         "Write in the box" | "Write to it" => crate::words::focus(window, cx),
         "Undo answer" => crate::card::undo(window, cx),
         "Find" => crate::find::open(window, cx),
+        "Bigger" => crate::chrome::keep_scale(crate::chrome::next_step(true), cx),
+        "Smaller" => crate::chrome::keep_scale(crate::chrome::next_step(false), cx),
+        "Actual Size" => crate::chrome::keep_scale(crate::chrome::ACTUAL, cx),
         "Back" => crate::open::walk(true, window, cx),
         "Forward" => crate::open::walk(false, window, cx),
         "Next area" => crate::views::next_area(window, cx),

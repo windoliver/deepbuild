@@ -2645,19 +2645,17 @@ pub struct Shell {
     pub regions: Entity<Regions>,
     commands: Option<Entity<crate::commands::Palette>>,
     focus_handle: FocusHandle,
-    /// Whether the shell draws the window's title bar, as the app's does.
     title_bar: bool,
     /// The list's width as you left it; the window keeps it between the list's narrowest and the window less the
     /// page's narrowest, and hides the list where both don't fit.
     list_width: Pixels,
-    /// Whether the list's edge is being dragged.
     resizing: bool,
     /// A window too narrow for both regions shows one of them (#1808): the page while this is set, else the list.
     hidden: bool,
-    /// Whether the window was that narrow when it last drew, once it has drawn.
     was_narrow: Option<bool>,
     /// The app's own window keeps its frame as it changes (#1808).
     _frame: Option<Subscription>,
+    scaled_at: u16,
 }
 
 /// The window's root, which a narrow window's region is set on (#1808): the app's own, a global, so an app never
@@ -2726,6 +2724,7 @@ impl Shell {
             hidden: true,
             was_narrow: None,
             _frame: None,
+            scaled_at: chrome::scale(),
         }
     }
 
@@ -2781,6 +2780,7 @@ impl Shell {
 
     /// Keeps the list at the width you left it, inside the window's bounds, or hidden where it can't fit (#1461).
     fn fit_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.list_width, self.scaled_at) = crate::frame::rescaled(self.list_width, self.scaled_at);
         let wide = window.viewport_size().width;
         let fitted = chrome::list_width(self.list_width, wide);
         self.regions

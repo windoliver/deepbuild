@@ -1,0 +1,10 @@
+# 0099: one app scale grows the chrome's type and space
+
+Decisions in `crates/deep-app/src/chrome.rs` (`steps`, `set_scale`, `next_step`, `kept_scale`, `keep_scale` and `Sizes::scaled`) and the action table's `Bigger`, `Smaller` and `Actual Size` rows, from #1651.
+
+- **The scale multiplies roles, not pixels.** `sizes()` returns the look's sizes at the app's scale, so every module that reads a text role, a step of the space scale, an icon's size or a status mark's slot grows with it, and nothing reads a second size. The kit's type and spacing tokens are written again from the same sizes on a change, and the window draws again on the next frame, with no transition.
+- **The list grows; the lane, lines, the radius and the window don't.** A row's fixed slots grow with its text, so in a list that stayed 260 pt wide a title had no room left at 150%. The list's opening and narrowest widths grow with the scale, and a list width you set is kept in the points you see, so a change of scale multiplies it by the same factor (`frame::rescaled`). The reading lane stays 720 pt: it still holds about 55 characters a line at 150%, and a canvas document in it fits the lane's width, so a wider lane would draw the document larger. A hairline, the focus ring's width and the open row's bar are lines, not space; the corner radius is one shape at any size; the window's sizes and the page's narrowest stay, so the window never grows under you.
+- **The steps are 100, 115, 130 and 150%.** At 85% the small role draws under the look's 10 pt floor, so there is no step under 100%. `Actual Size` returns to 100%.
+- **The first value is 100%.** macOS reports no text size to an app, so a user with nothing kept starts at 100% there.
+- **The scale is kept per user**, in a file of its own beside the window's under the hub's root. Unlike the window's frame, a replica keeps it too, so a relaunch in a test home starts where the last run left it.
+- **Canvas documents and terminals keep their own size.** A canvas panel draws its document at the document's own zoom, and a terminal's cell is the mono face at its own size; the chrome around them grows.

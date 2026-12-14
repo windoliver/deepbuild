@@ -81,6 +81,16 @@ pub fn keep(change: impl FnOnce(&mut Kept)) {
     }
 }
 
+pub fn rescaled(width: Pixels, was: u16) -> (Pixels, u16) {
+    let now = crate::chrome::scale();
+    if now == was {
+        return (width, was);
+    }
+    let width = width * (f32::from(now) / f32::from(was));
+    keep(|kept| kept.list = Some(f32::from(width)));
+    (width, now)
+}
+
 /// Keeps the window's frame and the display it's on, as it is now: a full-screen window's the frame it goes back to.
 pub fn keep_window(window: &Window, cx: &App) {
     let bounds = window.window_bounds().get_bounds();
