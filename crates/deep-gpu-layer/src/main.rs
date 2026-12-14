@@ -23,6 +23,7 @@ mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
+mod bump_unbounded;
 mod calibrate;
 mod calls;
 mod columns;
@@ -31,6 +32,7 @@ mod compile;
 mod composed;
 mod conformance;
 mod counting;
+mod cuts;
 mod effects;
 mod emission;
 mod envelope;
@@ -380,6 +382,9 @@ pub enum Planted {
     VelocityPairsByIndex,
     SettleResetsEachFrame,
     SamplerHoldsCamera,
+    ShutterSamplesOutgoingCamera,
+    VelocityOpenOutgoingCamera,
+    ShutterZeroesMotion,
     /// #173's wrong programs (tests/acceptance/173/README.md: Planted programs): a resolve that
     /// keeps the grid frame before its window; a determinism check that hashes the live view's
     /// resolved frames; a window grid at the display's refresh; outlines drawn into the window.
@@ -555,6 +560,7 @@ pub enum Planted {
     BumpIgnoresHandedness,
     CoatNormalBendsBase,
     MissingLobeTurnedOn,
+    BumpUnbounded,
     // #485: core.light@1 without its Fresnel term; core.ambient@1 adding 0.01 × n.z; the light
     // loop handing `light` a shadow of 1, calling it for the lights the policy cut too, handing
     // `ambient` the world-space normal, and handing both `v` away from the eye.
@@ -923,6 +929,9 @@ impl Planted {
             "velocity_pairs_by_index" => Planted::VelocityPairsByIndex,
             "settle_resets_each_frame" => Planted::SettleResetsEachFrame,
             "sampler_holds_camera" => Planted::SamplerHoldsCamera,
+            "shutter_samples_outgoing_camera" => Planted::ShutterSamplesOutgoingCamera,
+            "velocity_open_outgoing_camera" => Planted::VelocityOpenOutgoingCamera,
+            "shutter_zeroes_motion" => Planted::ShutterZeroesMotion,
             "keeps_frame_past_window" => Planted::KeepsFramePastWindow,
             "determinism_hashes_live_view" => Planted::DeterminismHashesLiveView,
             "grid_at_refresh" => Planted::GridAtRefresh,
@@ -1046,6 +1055,7 @@ impl Planted {
             "bump_ignores_handedness" => Planted::BumpIgnoresHandedness,
             "coat_normal_bends_base" => Planted::CoatNormalBendsBase,
             "missing_lobe_turned_on" => Planted::MissingLobeTurnedOn,
+            "bump_unbounded" => Planted::BumpUnbounded,
             "light_drops_fresnel" => Planted::LightDropsFresnel,
             "ambient_adds_nz" => Planted::AmbientAddsNz,
             "loop_shadow_one" => Planted::LoopShadowOne,

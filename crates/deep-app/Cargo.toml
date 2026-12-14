@@ -173,6 +173,10 @@ deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-play = { path = "../deep-play", default-features = false, features = ["scene3d"] }
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Issue #5310: the device key in the Secret Service through the trusted ring's own client, with no secret-tool spawn.
+deep-supervisor = { path = "../deep-supervisor" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 # Issue #1606: the device key is a Keychain item only the app that made it reads (the version already in the tree).
@@ -309,3 +313,7 @@ harness = false
 [[test]]
 name = "acceptance_5014"
 path = "../../tests/acceptance/5014-redraft-lint/main.rs"
+
+[[test]]
+name = "acceptance_5310"
+path = "../../tests/acceptance/5310/main.rs"

@@ -246,6 +246,32 @@ test('a budget counts on any reference Mac and is a reading on any other', () =>
   assert.match(judgeLimit({ limit: 100, runs: within, fingerprint: air, loads }).reason, /the cores weren't read/);
 });
 
+test("#2332: no more than main passes a change within main's own run-to-run spread and fails a real increase", () => {
+  const m6 = { model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, power: 'ac', lowPowerMode: false, thermalState: 'nominal', macosBuild: '23H723' };
+  const mib = (values) => values.map((v) => Math.round(v * 2 ** 20));
+  const main = mib([140.70, 140.58, 140.44, 140.44, 140.47]);
+  const change = mib([140.06, 140.75, 140.88, 140.16, 140.70]);
+  const loads = main.map(() => ({ start: 37, end: 37 }));
+  const idle = main.map(() => 10_760);
+  const judged = (runs, extra = { main }) => judgeLimit({ limit: Math.max(...main), runs, fingerprint: m6, loads, idle, ...extra });
+  assert.equal(judged(change, {}).status, 'INCONCLUSIVE');
+  const equal = judged(change);
+  assert.equal(equal.status, 'PASS', equal.reason);
+  assert.equal(equal.limit, Math.max(...main));
+  assert.equal(equal.margin, (Math.max(...main) - Math.min(...main)) / Math.max(...main));
+  assert.ok(equal.margin < 0.002, String(equal.margin));
+  const line = Math.max(...main) * (1 + equal.margin);
+  assert.equal(judged(main.map(() => Math.ceil(line) + 1)).status, 'FAIL');
+  assert.equal(judged(main.map(() => Math.floor(line))).status, 'PASS');
+  assert.equal(judged(mib([256, 256, 256, 256, 256])).status, 'FAIL');
+  assert.equal(judged(change.map((v) => Math.round(v * 1.06))).status, 'FAIL');
+  assert.equal(judged(change.map((v, k) => (k === 0 ? Math.round(v * 1.06) : v))).status, 'INCONCLUSIVE');
+  const wide = mib([100, 120, 110, 105, 115]);
+  assert.equal(judged(mib([125, 128, 130, 126, 129]), { main: wide }).status, 'PASS');
+  assert.equal(judged(mib([145, 146, 147, 145, 146]), { main: wide }).status, 'FAIL');
+  assert.equal(judged(change, { main: main.slice(0, 4) }).status, 'BLOCKED');
+});
+
 // #1404: what the real benches do. Each of these left a parent's child time unaccounted for until it was
 // handled, and read as an uncounted child: a bare name walked along PATH, a clean environment, a child
 // nothing waits for that finishes in time, and ps, whose count no one can read.
