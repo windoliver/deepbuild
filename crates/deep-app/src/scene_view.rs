@@ -794,6 +794,103 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_layer_draws_its_documents_own_operators_and_a_revisions_added_ones() {
+        let dir = std::env::temp_dir().join(format!("deep-5710-panel-{}", std::process::id()));
+        let step = |op: &str, args: Value| json!({"op": op, "args": args});
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a0", "params": params});
+        let rows = item(
+            "rows",
+            "gpu.compute@1",
+            json!({
+                "origin": "composed", "about": "Writes one full row.", "inputs": {},
+                "steps": {
+                    "e": step("element@1", json!({})),
+                    "zero": step("convert@1", json!({"x": "e", "to": "f32"})),
+                    "one": step("add@1", json!({"a": "zero", "b": 1})),
+                    "put": step("write@1", json!({"buf": "level", "i": "e", "v": "one"})),
+                },
+                "outputs": {"level": {"storage": {"type": "f32", "count": 1}}},
+                "elements": 1, "workgroup": 64, "cost": {"ns_per_element": 10},
+            }),
+        );
+        let glass = item(
+            "glass",
+            "gpu.pass@1",
+            json!({
+                "origin": "composed", "about": "Adds the row's value to red.",
+                "inputs": {"level": {"type": "f32", "count": 1, "range": [0, 1],
+                                     "from": {"storage": {"op": "rows", "output": "level"}}}},
+                "steps": {
+                    "red": step("read@1", json!({"buf": "level", "i": 0})),
+                    "out": step("compose@1", json!({"x": "red", "y": 0, "z": 0, "w": 0})),
+                },
+                "outputs": {"color": "out", "blend": "add"}, "chain": "effects",
+                "order": "a0", "resolution": "full", "fuse": "none", "cost": {"ns_per_px": 10},
+            }),
+        );
+        let kept = |digit: &str, operators: &[&Value]| {
+            let mut items = json!({
+                "cam": item("cam", "camera@1", json!({"position": [4, 6, 8], "target": [0, 0, 0], "fov": 40})),
+                "box": item("box", "mark.box@1", json!({"size": [1, 2, 1]})),
+            });
+            for operator in operators {
+                items[operator["id"].as_str().expect("an ID")] = (*operator).clone();
+            }
+            let doc = json!({"size": [160, 120], "camera": "cam", "seed": 7, "items": items,
+                "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+                "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
+            let sha = digit.repeat(64);
+            let folder = dir.join(&sha[..2]);
+            std::fs::create_dir_all(&folder).expect("a folder");
+            std::fs::write(folder.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+            sha
+        };
+        let drawn = |view: &mut super::SceneView, frame: u64, sha: &str| {
+            view.show(sha);
+            let ask = super::Ask::Frame {
+                t: 0,
+                room: [160, 120],
+                offsets: Default::default(),
+            };
+            view.asks.send(ask).expect("the render thread runs");
+            let bytes = view.read(frame).map(|(bytes, _)| bytes);
+            let ui = super::lock(&view.told).ui.clone();
+            ui.expect("the view's side").retire();
+            bytes.unwrap_or_else(|| panic!("no frame {frame}: {:?}", view.reason()))
+        };
+        let red = |bytes: &[u8]| {
+            bytes
+                .iter()
+                .skip(2)
+                .step_by(4)
+                .map(|r| u64::from(*r))
+                .sum::<u64>()
+        };
+        let plain = kept("a", &[]);
+        let rows_first = kept("b", &[&rows, &glass]);
+        let glass_first = kept("c", &[&glass, &rows]);
+        let mut view = super::SceneView::new(dir.clone());
+        let bare = drawn(&mut view, 1, &plain);
+        let added = drawn(&mut view, 2, &rows_first);
+        assert!(red(&added) > red(&bare), "the added pass draws its red");
+        assert_eq!(
+            drawn(&mut view, 3, &plain),
+            bare,
+            "the removed pass still draws"
+        );
+        let listed = drawn(&mut view, 4, &glass_first);
+        assert!(
+            listed == added,
+            "the pass listed first draws before its rows are written"
+        );
+        let mut view = super::SceneView::new(dir.clone());
+        let opened = drawn(&mut view, 1, &glass_first);
+        assert!(opened == added, "the first frame lacks the pass");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() {
         use image::ImageEncoder;
