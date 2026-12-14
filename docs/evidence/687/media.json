@@ -1,5 +1,23 @@
 [
   {
+    "name": "angle-after.png",
+    "bytes": 301011,
+    "sha256": "f1a7375d72da783926717d24028c171e1ac74b1628ee0fc2818a339123fbf36b",
+    "commit": "38e6aa6c6c47e1848a183ad67f7cb0014bcfd7c4"
+  },
+  {
+    "name": "angle-before.png",
+    "bytes": 278280,
+    "sha256": "df5274123f7eca297851e7ab11e17cba4be7432eb8f8b690728c37fb18856415",
+    "commit": "38e6aa6c6c47e1848a183ad67f7cb0014bcfd7c4"
+  },
+  {
+    "name": "angle-proof.png",
+    "bytes": 315234,
+    "sha256": "00bb4c86bb7c9ac2a53281c3d88d3de5f3948749c47dc30505f6ab3dd113cbb0",
+    "commit": "38e6aa6c6c47e1848a183ad67f7cb0014bcfd7c4"
+  },
+  {
     "name": "app-canvas-take.mp4",
     "bytes": 4894775,
     "sha256": "5a77c9d27ce0e887663ceb5aaa8433451b42f3dfc6600db2270ee77faae90eed",
@@ -82,6 +100,18 @@
     "bytes": 1433398,
     "sha256": "6009e6598d60b90e7fa347ef0c43475b05e926b45b189b404cd98736d1f57da7",
     "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
+  },
+  {
+    "name": "energy-spread-review.json",
+    "bytes": 100499,
+    "sha256": "960e466511daa3f44000e36962a69c5e3a7acbd05612c4c77d9b4eba27ce808e",
+    "commit": "54958a9b33e5909658e7c195dd00e8a21fcb5aab"
+  },
+  {
+    "name": "energy-tour-readings.json",
+    "bytes": 5123,
+    "sha256": "e3cd88f36a5c0a8b55cf8de25e11a53f1a43ff8f035b9607e581e8dc25d2d701",
+    "commit": "54958a9b33e5909658e7c195dd00e8a21fcb5aab"
   },
   {
     "name": "every-joule-60fps.mp4",
