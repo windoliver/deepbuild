@@ -1427,3 +1427,5 @@ for (const path of ['tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance
 byHand.push('tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
 redrafted['tests/acceptance/1554/stable.test.mjs'] = 'tests/acceptance/1554-redraft-b/';
 byHand.push('tests/acceptance/1554/stable.test.mjs');
+for (const folder of ['5666', '5666-redraft-c']) redrafted[`tests/acceptance/${folder}/arabic-run.test.ts`] = 'tests/acceptance/5666-redraft-b/';
+byHand.push('tests/acceptance/5666/arabic-run.test.ts', 'tests/acceptance/5666-redraft-c/arabic-run.test.ts');

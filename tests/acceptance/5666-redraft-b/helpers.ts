@@ -21,7 +21,6 @@ export const TAG = {
   ac2: '#5666.e39311c2',
 } as const;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Obj = Record<string, any>;
 export type Box = [number, number, number, number];
 
