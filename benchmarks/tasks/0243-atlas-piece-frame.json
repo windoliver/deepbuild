@@ -1,0 +1,17 @@
+{
+  "id": "atlas-piece-frame",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "atlas-draw"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2374 (#2374.9e18ba6e): a piece that draws the atlas gains no work per frame. tiles.seams runs offline, once per atlas, and changes nothing the canvas core draws, so this is canvas-atlas-draw's measurement held against the merge base: p50 and peak memory of the whole command get a 50% margin, and draw_rows_frame_ms keeps its 0.1 ms by canvas.mjs judge.",
+  "targets": {
+    "draw_rows_frame_ms": 0.1
+  },
+  "criteria": [
+    "#2374.9e18ba6e"
+  ]
+}
