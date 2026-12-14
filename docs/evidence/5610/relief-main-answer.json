@@ -1,0 +1,1 @@
+{"ok":true,"replies":[{"code":"operator_compile","reason":"relief: the operator check refuses it: operator.value: step bump_call__n (normalize@1) can produce a NaN or an infinity (zero_normalize) with x in [-1, 1]; put a guard step before it that bounds its input (max, clamp or select), or declare the input's range"}]}
