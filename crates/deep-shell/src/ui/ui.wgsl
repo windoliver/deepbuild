@@ -175,6 +175,7 @@ struct PathIn {
     @location(0) at: vec2<f32>,
     @location(1) color: vec4<f32>,
     @location(2) clip: vec4<f32>,
+    @location(3) inside: f32,
 }
 
 struct PathOut {
@@ -182,6 +183,7 @@ struct PathOut {
     @location(0) at: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
     @location(2) @interpolate(flat) clip: vec4<f32>,
+    @location(3) inside: f32,
 }
 
 @vertex
@@ -191,6 +193,7 @@ fn path_vs(v: PathIn) -> PathOut {
     out.at = v.at;
     out.color = v.color;
     out.clip = v.clip;
+    out.inside = v.inside;
     return out;
 }
 
@@ -199,5 +202,5 @@ fn path_fs(in: PathOut) -> @location(0) vec4<f32> {
     if clip_coverage(in.at, in.clip) == 0.0 {
         discard;
     }
-    return premultiplied(in.color);
+    return premultiplied(in.color) * clamp(in.inside + 0.5, 0.0, 1.0);
 }

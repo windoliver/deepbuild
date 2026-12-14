@@ -1,0 +1,14 @@
+{
+  "issue": 214,
+  "criterion": "#214.1078bb7e",
+  "verdict": "looks_right",
+  "who": "the implementing agent of #5376's session, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-14T11:05:00Z",
+  "screenshots": {
+    "terrain-tunnel.png": "c0358fb756e6af1097b58667ac6bd641237074b8d8901689145430216c0efedf",
+    "cloth-banner.png": "1f25d32234f8b5e2dd151297ad29c93b01f494adbd08032407f06a38347dda71",
+    "gray-scott-torus.png": "516ec49945e94de4eea990b917d19f51af5927887d4562fe5249e0750766e9d9",
+    "terrain-carving.apng": "b97df389bc333418dc4f41b74bbaff03a2dd97ed4758e6fda6551baff3218b60"
+  },
+  "note": "Looked at on one Mac (arm64, 18 cores, Metal) at its debug build. The terrain shows terraces, level strata and the tunnel mouth open in chunk 2, its roof in shadow and its floor lit, with no hole or seam. The banner hangs in smooth folds from its ties and casts its own shadow. The torus carries the grown Gray-Scott pattern across its front as vertex colors; the pattern's edges step with its 128 x 256 grid, and its color steps along two short lines where chunks meet. The recording was looked at by nine of its frames: the wall is whole, then the bore opens and deepens, and nothing else moves."
+}

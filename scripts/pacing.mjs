@@ -499,7 +499,6 @@ async function journey(ctx, name, budget, granted) {
 }
 
 async function piece(ctx, [name, fixture], budget, granted) {
-  if (ctx.plants.includes('ladder-pinned-top')) return { name, claim: 'BLOCKED', why: `${name}: the live view draws at no rung yet, so a ladder pinned at the top changes no frame it presents`, rung: null, reason: null, late_per_s: null, longest_ms: null, first_settled_ms: null, peak_gpu_bytes: null };
   const document = JSON.parse(readFileSync(join(ROOT, 'benchmarks/canvas', `${fixture}.json`), 'utf8'));
   delete document.id;
   delete document.layers;
@@ -511,6 +510,7 @@ async function piece(ctx, [name, fixture], budget, granted) {
     panels: { main: { rect: [0, 0, w, h] } }, docs: { piece: { panel: 'main' } }, window: [w, h + 40], clock: { refresh_hz: 60, lead: 0, check: 0 },
     calls: [{ call: 'deep_show', session: 's1', doc: 'piece', document, at: 0 }],
     live: { watch_from: 'first_frame', watch_ms: 5000, after: [{ after_ms: 4900, call: { call: 'presented', panel: 'main' } }] },
+    ...(ctx.plants.includes('ladder-pinned-top') ? { planted: 'ladder_pinned_top' } : {}),
   };
   const mark = idleMark();
   const spawned = hostNs();
