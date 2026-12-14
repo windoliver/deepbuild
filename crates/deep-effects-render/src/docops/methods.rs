@@ -970,6 +970,9 @@ impl DocOps {
                     .collect();
                 let mut parts = Vec::new();
                 let mut slots = held.remove(&item).unwrap_or_default();
+                if self.hooks.kept_after_resize {
+                    slots.bound.iter_mut().flatten().for_each(Bound::pin);
+                }
                 let mut places = std::mem::take(&mut slots.bound).into_iter();
                 let mut bound: Vec<Option<Bound>> = Vec::new();
                 match (kind, storage) {
@@ -1220,11 +1223,7 @@ impl DocOps {
                         let into = self.target_of(device, key.clone(), own, format);
                         self.drawn.insert(item.clone(), key);
                         let held = places.next().flatten();
-                        let kept = (held.as_ref())
-                            .filter(|_| self.hooks.kept_after_resize)
-                            .map(Bound::views);
-                        let refs: Vec<&wgpu::TextureView> =
-                            kept.as_ref().unwrap_or(&views).iter().collect();
+                        let refs: Vec<&wgpu::TextureView> = views.iter().collect();
                         let b = runner.rebind(device, held, &f, own, &values, &refs, &srefs, &[]);
                         let groups = b.groups.clone();
                         bound.push(Some(b));

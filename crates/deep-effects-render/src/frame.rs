@@ -821,7 +821,8 @@ impl Effects {
             self.upsampled.resize_with(i + 1, || None);
         }
         let binds = vec![Bind::View(out.clone()), Bind::Shape(shape)];
-        let bind = regroup(&mut self.upsampled[i], binds, || {
+        let pinned = self.planted.kept_after_resize;
+        let bind = regroup(&mut self.upsampled[i], binds, pinned, || {
             upsample_group(device, &label, &pipeline, &out, &draw.sampler)
         });
         let profiler = self.profiler.clone();
@@ -895,9 +896,13 @@ impl Effects {
         self.spark_draw(device);
         let draw = self.sparks.as_ref().expect("made above");
         let pipeline = draw.upsample_full.clone();
-        let bind = regroup(&mut self.checked, vec![Bind::View(cur.clone())], || {
-            upsample_group(device, "effects checks", &pipeline, cur, &draw.sampler)
-        });
+        let pinned = self.planted.kept_after_resize;
+        let bind = regroup(
+            &mut self.checked,
+            vec![Bind::View(cur.clone())],
+            pinned,
+            || upsample_group(device, "effects checks", &pipeline, cur, &draw.sampler),
+        );
         Box::new(move |encoder| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("effects checks"),
@@ -967,6 +972,11 @@ impl Post for Effects {
         self.passes = 0;
         self.uniforms.begin();
         self.wrote.clear();
+        if self.planted.kept_after_resize {
+            self.bound.iter_mut().flatten().for_each(|(_, b)| b.pin());
+            self.sparked.iter_mut().flatten().for_each(Slot::pin);
+            self.stroked.iter_mut().for_each(Slot::pin);
+        }
         if s.grid.is_some() {
             let out = self.target(device, next, size);
             next += 1;

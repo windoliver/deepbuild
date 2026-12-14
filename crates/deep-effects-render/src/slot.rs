@@ -88,16 +88,13 @@ pub enum Bind {
 pub struct Slot<G> {
     words: Words,
     binds: Vec<Bind>,
+    pinned: bool,
     pub groups: G,
 }
 
 impl<G> Slot<G> {
-    pub fn views(&self) -> Vec<wgpu::TextureView> {
-        let views = self.binds.iter().filter_map(|b| match b {
-            Bind::View(v) => Some(v.clone()),
-            _ => None,
-        });
-        views.collect()
+    pub fn pin(&mut self) {
+        self.pinned = true;
     }
 
     pub fn fill(
@@ -109,11 +106,12 @@ impl<G> Slot<G> {
         group: impl FnOnce(&Words) -> G,
     ) -> Slot<G> {
         let mut slot = match held.filter(|s| s.words.lays_out(blocks)) {
-            Some(s) if s.binds == binds => s,
+            Some(s) if s.pinned || s.binds == binds => s,
             Some(s) => Slot {
                 groups: group(&s.words),
                 words: s.words,
                 binds,
+                pinned: false,
             },
             None => {
                 let words = Words::laid_out(device, label, blocks);
@@ -121,6 +119,7 @@ impl<G> Slot<G> {
                     groups: group(&words),
                     words,
                     binds,
+                    pinned: false,
                 }
             }
         };
@@ -132,9 +131,13 @@ impl<G> Slot<G> {
 pub fn regroup(
     held: &mut Option<(Vec<Bind>, wgpu::BindGroup)>,
     binds: Vec<Bind>,
+    pinned: bool,
     group: impl FnOnce() -> wgpu::BindGroup,
 ) -> wgpu::BindGroup {
-    if held.as_ref().is_none_or(|(bound, _)| *bound != binds) {
+    if held
+        .as_ref()
+        .is_none_or(|(bound, _)| !pinned && *bound != binds)
+    {
         *held = Some((binds, group()));
     }
     held.as_ref().expect("held above").1.clone()
