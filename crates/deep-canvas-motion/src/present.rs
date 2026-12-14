@@ -178,6 +178,29 @@ pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<
     Some((read, default, (-1.0, options.len() as f64 - 1.0)))
 }
 
+/// #5604: a toggle with no range read in an expression: 0 off and 1 on, as a follow of it reads
+/// it, its default's before any entry, its entries `(t, seq, 0 or 1)` in track order.
+pub(crate) fn toggle_read(control: &Value, id: &str, track: &[Entry]) -> Option<ChoiceRead> {
+    if control.get("kind").and_then(Value::as_str) != Some("toggle")
+        || control.get("range").is_some()
+    {
+        return None;
+    }
+    let on = |v: &Value| match v {
+        Value::Bool(b) => Some(f64::from(u8::from(*b))),
+        Value::Number(n) => n.as_f64().filter(|x| *x == 0.0 || *x == 1.0),
+        _ => None,
+    };
+    let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == id).collect();
+    entries.sort_by_key(|e| e.key());
+    let read = entries
+        .into_iter()
+        .filter_map(|e| Some((e.t, e.seq, on(&e.value)?)))
+        .collect();
+    let default = control.get("default").and_then(on).unwrap_or(0.0);
+    Some((read, default, (0.0, 1.0)))
+}
+
 impl Program {
     /// The timeline position placements read at `doc_t`: the look's quantize, then a document
     /// remap.
