@@ -1,0 +1,33 @@
+Base: fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), 2026-12-13, on the reference Mac (Apple silicon, macOS, Metal).
+
+deep-gpu was built first with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin
+deep-gpu`, so the suite's own cargo build found it fresh and copied it out of target/.
+
+Command:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/149-redraft-ac5c
+
+Output (home folder written as ~):
+
+   RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a4156507309b93394/tests/acceptance/149-redraft-ac5c
+
+
+   Test Files  1 passed (1)
+        Tests  2 passed (2)
+     Start at  19:53:11
+     Duration  46.13s (tests 100%)
+
+  exit 0
+
+What it shows: both tests pass at the base. In the 2D drawing look (film2d) and the 3D drawing look (view3d), for each
+of the six field families, every frame opened by a seek at frames 4 and 7 has the pixel hash of the frame played from
+frame 0; each moving film moves (frames 0 and 9 differ); each still film plays one pixel hash at frames 0 to 3; and
+each family's still frame differs from the same frame without its fields, so the fields drew. The base implements #149,
+so PASS is the expected answer here.
+
+Not run: no wrong program. The issue names no planted program for this criterion and the base reads none for it, so
+there is no twins.json; README.md (Wrong programs it fails) argues that the checks bite, and no run shows it.
+
+Before this run, a probe through the same binary checked that the base accepts each fixture (every family's moving,
+still and support documents, in both looks). The base refused two fixture shapes, and both were fixed to what the base
+reads: a 2D camera's `target` as three numbers, and the 3D strokes' `palette` as fill roles mapped to palette names.
