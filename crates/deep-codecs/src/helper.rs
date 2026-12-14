@@ -16,6 +16,7 @@ pub struct Helper {
     pub pid: u32,
     pub role: &'static str,
     pub jobs: Vec<(String, Option<String>)>,
+    pub decodes: std::collections::BTreeMap<usize, u64>,
     pub(crate) child: Child,
     pub(crate) stdin: Option<ChildStdin>,
     pub(crate) stdout: Option<BufReader<ChildStdout>>,
@@ -48,6 +49,7 @@ impl Helper {
             pid: child.id(),
             role,
             jobs: Vec::new(),
+            decodes: Default::default(),
             child,
             stdin,
             stdout,
@@ -64,6 +66,7 @@ impl Helper {
             )
         })?;
         self.jobs.push((op, v["file"].as_str().map(str::to_string)));
+        self.count(&line);
         Ok(v.get_mut("reply").map(Value::take).unwrap_or_default())
     }
 
@@ -86,7 +89,21 @@ impl Helper {
             Err(_) => (None, None),
         };
         self.jobs.push((op, file));
+        self.count(&line);
         reply.ok_or(Value::Null)
+    }
+
+    pub(crate) fn count(&mut self, line: &str) {
+        #[derive(Deserialize)]
+        struct Count {
+            decodes: Option<u64>,
+        }
+        let n = serde_json::from_str::<Count>(line)
+            .ok()
+            .and_then(|c| c.decodes);
+        if let (Some(n), Some(last)) = (n, self.jobs.len().checked_sub(1)) {
+            self.decodes.insert(last, n);
+        }
     }
 
     fn named(&self, op: &str) -> String {
@@ -143,7 +160,8 @@ impl Helper {
 
     pub fn json(&self) -> Value {
         json!({"pid": self.pid, "role": self.role,
-            "jobs": self.jobs.iter().map(|(op, file)| json!({"op": op, "file": file})).collect::<Vec<_>>()})
+            "jobs": self.jobs.iter().enumerate().map(|(i, (op, file))| json!({"op": op, "file": file,
+                "decodes": self.decodes.get(&i)})).collect::<Vec<_>>()})
     }
 }
 

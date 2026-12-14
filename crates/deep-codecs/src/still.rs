@@ -12,20 +12,59 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, RgbaImage};
 use serde_json::{json, Value};
 
+use crate::profile::{Plan, Tag};
 use crate::{Format, Job, Opened, Planted};
 
 /// The wrong program every still decoder runs when planted: it ignores the EXIF orientation.
 pub const PLANT: &str = "decoder_ignores_orientation";
 
+pub fn probe_png(
+    data: &[u8],
+    size: [u32; 2],
+    srgb: bool,
+    planted: &Planted,
+) -> (&'static str, Vec<Value>, Value) {
+    let mut c = json!({"primaries": "bt709", "transfer": "srgb", "matrix": "rgb", "range": "full",
+        "assumed": ["primaries", "transfer"]});
+    if srgb {
+        c["assumed"] = json!([]);
+    }
+    let mut s = json!({"index": 0, "type": "image", "codec": "png", "time_base": [1, 1],
+        "size": png_size(data, size, planted.is(PLANT)), "color": c});
+    tag_stream(&mut s, &crate::profile::png(data), data, planted);
+    let decoder = json!({"name": "image png", "version": "0.25"});
+    ("image", vec![s], decoder)
+}
+
 /// A JPEG's probe: its kind, its one stream (`size` as shown, `color`) and its decoder.
-pub fn probe_jpeg(j: &Jpeg, ignores: bool) -> (&'static str, Vec<Value>, Value) {
-    let s = json!({"index": 0, "type": "image", "codec": "jpeg", "time_base": [1, 1],
+pub fn probe_jpeg(j: &Jpeg, data: &[u8], planted: &Planted) -> (&'static str, Vec<Value>, Value) {
+    let ignores = planted.is(PLANT);
+    let mut s = json!({"index": 0, "type": "image", "codec": "jpeg", "time_base": [1, 1],
         "size": j.size(ignores), "color": j.color});
+    tag_stream(&mut s, &j.tag, data, planted);
     (
         "image",
         vec![s],
         json!({"name": "image jpeg", "version": "0.25"}),
     )
+}
+
+pub fn tag_stream(s: &mut Value, tag: &Tag, data: &[u8], planted: &Planted) {
+    use crate::profile::{PROBE_DECODES, RAISES_NO_NOTICE};
+    if planted.is(PROBE_DECODES) {
+        let _ = rgba(data, true);
+    }
+    if let (Some(c), Value::Object(t)) = (s["color"].as_object_mut(), tag.probe()) {
+        c.extend(t);
+    }
+    match tag.plan(planted) {
+        Plan::Keep => {}
+        Plan::Convert(..) => s["convert"] = json!("png"),
+        Plan::Unapplied(_, _) if planted.is(RAISES_NO_NOTICE) => {}
+        Plan::Unapplied(name, why) => {
+            s["color"]["unapplied"] = json!({"profile": name, "why": why});
+        }
+    }
 }
 
 /// Another still's probe: `convert: png` for what intake converts; an animation's `frames` stay
@@ -56,19 +95,36 @@ pub(crate) fn convert(
     planted: &Planted,
     probed: Value,
 ) -> Result<Value, String> {
-    let o = match f {
-        Format::Other(o) if o.frames == 1 => o,
+    let out = job.s("out").ok_or("a convert names its out file")?;
+    let ignores = planted.is(PLANT);
+    let (png, made_by) = match f {
+        Format::Other(o) if o.frames == 1 => {
+            let tool = platform();
+            let made_by = json!({"tool": tool["name"], "version": tool["version"],
+                "input": opened.sha, "synthetic": false});
+            (o.png(ignores)?, made_by)
+        }
+        Format::Png(..) | Format::Jpeg(_) => {
+            let tag = match f {
+                Format::Jpeg(j) => j.tag.clone(),
+                _ => crate::profile::png(&opened.data),
+            };
+            let Plan::Convert(profile, from) = tag.plan(planted) else {
+                return Err("only a still whose color isn't sRGB converts".into());
+            };
+            let img = rgba(&opened.data, ignores)?;
+            let (px, clipped) = crate::profile::transform(&profile, img.as_raw())?;
+            let made_by = json!({"tool": crate::profile::TOOL, "version": crate::profile::VERSION,
+                "input": opened.sha, "synthetic": false, "color": {"from": from, "clipped": clipped}});
+            (srgb_png(img.width(), img.height(), &px)?, made_by)
+        }
         _ => return Err("only a still in a format draw code doesn't read converts".into()),
     };
-    let out = job.s("out").ok_or("a convert names its out file")?;
-    let png = o.png(planted.is(PLANT))?;
     std::fs::write(out, &png).map_err(|e| e.to_string())?;
     let sha = crate::sha256(&png);
     let as_png = crate::format(&png).map_err(|r| r.to_string())?;
     let mut reply = crate::probe(&as_png, &png, &sha, planted);
-    let tool = platform();
-    reply["asset"]["made_by"] = json!({"tool": tool["name"], "version": tool["version"],
-        "input": opened.sha, "synthetic": false});
+    reply["asset"]["made_by"] = made_by;
     reply["source"] = probed["asset"].clone();
     Ok(reply)
 }
@@ -78,6 +134,7 @@ pub struct Jpeg {
     pub stored: [u32; 2],
     pub orientation: Orientation,
     pub color: Value,
+    pub tag: Tag,
 }
 
 impl Jpeg {
@@ -131,6 +188,7 @@ pub fn jpeg(data: &[u8]) -> Option<Jpeg> {
         stored: [w, h],
         orientation,
         color: jpeg_color(icc.as_deref(), gray),
+        tag: crate::profile::jpeg(icc),
     })
 }
 
@@ -158,6 +216,7 @@ fn jpeg_color(icc: Option<&[u8]>, gray: bool) -> Value {
 /// A PNG or JPEG decoded to straight RGBA, its EXIF orientation applied unless `ignores`. Its size
 /// passed the worker's caps by its header first.
 pub fn rgba(data: &[u8], ignores: bool) -> Result<RgbaImage, String> {
+    crate::pipe::decoded();
     let reader = image::ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -240,6 +299,7 @@ impl Other {
     /// Its first frame decoded by the platform's decoder, its orientation applied unless
     /// `ignores`, and encoded as a PNG: the same bytes each time for the same source.
     pub fn png(&self, ignores: bool) -> Result<Vec<u8>, String> {
+        crate::pipe::decoded();
         #[cfg(target_os = "macos")]
         {
             let px = self.still.rgba()?;
@@ -252,17 +312,7 @@ impl Other {
             }
             // The platform's decoder drew it into sRGB, so the PNG says so.
             let img = img.into_rgba8();
-            let mut out = Vec::new();
-            let mut png = png::Encoder::new(&mut out, img.width(), img.height());
-            png.set_color(png::ColorType::Rgba);
-            png.set_depth(png::BitDepth::Eight);
-            png.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
-            let mut writer = png.write_header().map_err(|e| e.to_string())?;
-            writer
-                .write_image_data(img.as_raw())
-                .map_err(|e| e.to_string())?;
-            writer.finish().map_err(|e| e.to_string())?;
-            Ok(out)
+            srgb_png(img.width(), img.height(), img.as_raw())
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -270,6 +320,18 @@ impl Other {
             Err("no platform image decoder here".into())
         }
     }
+}
+
+fn srgb_png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut png = png::Encoder::new(&mut out, w, h);
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    png.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    let mut writer = png.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(px).map_err(|e| e.to_string())?;
+    writer.finish().map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// The platform's image decoder as an asset's `made_by` and `decoder` name it.
