@@ -4,6 +4,7 @@
 //! takes [`Wgpu`], never `&wgpu::Device`, so no creation of ours goes around the count.
 
 use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -206,39 +207,48 @@ static COMPUTE: Gauge = Gauge::new(
 
 /// The device's kept shaders, layouts and pipelines, by what they are made from: a second document
 /// opened in the process makes none of them again (#1903's `first frame wait`).
+#[derive(Debug)]
 struct Kept {
-    // cache: entries MOST_PARTS, bytes 96 MB
-    modules: deep_canvas::gauge::Kept<u64, Slot<wgpu::ShaderModule>>,
-    // cache: entries MOST_PARTS, bytes MOST_PARTS * LAYOUT_BYTES
-    group_layouts: deep_canvas::gauge::Kept<u64, Slot<wgpu::BindGroupLayout>>,
-    // cache: entries MOST_PARTS, bytes MOST_PARTS * LAYOUT_BYTES
-    layouts: deep_canvas::gauge::Kept<u64, Slot<wgpu::PipelineLayout>>,
-    // cache: entries MOST_RENDER, bytes MOST_RENDER * PIPELINE_BYTES
-    render: deep_canvas::gauge::Kept<u64, Slot<wgpu::RenderPipeline>>,
-    // cache: entries MOST_COMPUTE, bytes MOST_COMPUTE * PIPELINE_BYTES
-    compute: deep_canvas::gauge::Kept<u64, Slot<wgpu::ComputePipeline>>,
+    modules: Tier<wgpu::ShaderModule>,
+    group_layouts: Tier<wgpu::BindGroupLayout>,
+    layouts: Tier<wgpu::PipelineLayout>,
+    render: Tier<wgpu::RenderPipeline>,
+    compute: Tier<wgpu::ComputePipeline>,
 }
 
 impl Default for Kept {
     fn default() -> Kept {
         Kept {
-            modules: deep_canvas::gauge::Kept::new(&MODULES),
-            group_layouts: deep_canvas::gauge::Kept::new(&GROUP_LAYOUTS),
-            layouts: deep_canvas::gauge::Kept::new(&LAYOUTS),
-            render: deep_canvas::gauge::Kept::new(&RENDER),
-            compute: deep_canvas::gauge::Kept::new(&COMPUTE),
+            modules: Tier::new(&MODULES),
+            group_layouts: Tier::new(&GROUP_LAYOUTS),
+            layouts: Tier::new(&LAYOUTS),
+            render: Tier::new(&RENDER),
+            compute: Tier::new(&COMPUTE),
         }
     }
 }
 
-impl std::fmt::Debug for Kept {
+struct Tier<T> {
+    // fixed: the shipped shaders, layouts and pipelines, a set the renderers' code fixes
+    shipped: HashMap<u64, Slot<T>>,
+    // cache: entries MOST_PARTS or MOST_RENDER or MOST_COMPUTE by kind, bytes its gauge's bound
+    programs: deep_canvas::gauge::Kept<u64, Slot<T>>,
+}
+
+impl<T> Tier<T> {
+    fn new(gauge: &'static Gauge) -> Tier<T> {
+        Tier {
+            shipped: HashMap::new(),
+            programs: deep_canvas::gauge::Kept::new(gauge),
+        }
+    }
+}
+
+impl<T> std::fmt::Debug for Tier<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Kept")
-            .field("modules", &self.modules.len())
-            .field("group_layouts", &self.group_layouts.len())
-            .field("layouts", &self.layouts.len())
-            .field("render", &self.render.len())
-            .field("compute", &self.compute.len())
+        f.debug_struct("Tier")
+            .field("shipped", &self.shipped.len())
+            .field("programs", &self.programs.len())
             .finish()
     }
 }
@@ -264,6 +274,7 @@ pub struct Wgpu {
     raw: wgpu::Device,
     counts: Arc<Counts>,
     kept: Arc<Mutex<Kept>>,
+    programs: bool,
     /// The test shim's delay, in ms, before the next pipeline the device makes (#1903).
     delay_ms: Arc<AtomicU64>,
     made_twice: Arc<Mutex<Option<String>>>,
@@ -305,8 +316,16 @@ impl Wgpu {
             raw,
             counts,
             kept: Arc::default(),
+            programs: false,
             delay_ms: Arc::default(),
             made_twice: Arc::default(),
+        }
+    }
+
+    pub fn programs(&self) -> Wgpu {
+        Wgpu {
+            programs: true,
+            ..self.clone()
         }
     }
 
@@ -330,7 +349,7 @@ impl Wgpu {
     /// scope, so the caller's own scope or callback sees its error, and is never kept.
     fn kept<T: Clone>(
         &self,
-        slot: fn(&mut Kept) -> &mut deep_canvas::gauge::Kept<u64, Slot<T>>,
+        slot: fn(&mut Kept) -> &mut Tier<T>,
         key: Option<u64>,
         bytes: u64,
         made: Option<&AtomicU64>,
@@ -356,7 +375,11 @@ impl Wgpu {
         };
         let held = key.map(|k| {
             let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
-            let held = slot(&mut kept);
+            let tier = slot(&mut kept);
+            if !self.programs {
+                return Arc::clone(tier.shipped.entry(k).or_default());
+            }
+            let held = &mut tier.programs;
             held.turn();
             if let Some(found) = held.get(&k) {
                 return found.clone();
@@ -764,13 +787,12 @@ mod tests {
     #[test]
     fn programs_made_past_the_bound_keep_the_device_within_it_and_drop_the_oldest() {
         let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
-        let device = &gpu.device().device;
-        let pipeline = |n: u32| {
+        let shipped = &gpu.device().device;
+        let programs = shipped.programs();
+        let pipeline = |device: &Wgpu, source: String| {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("test program"),
-                source: wgpu::ShaderSource::Wgsl(
-                    format!("@compute @workgroup_size(1) fn main() {{ let n = {n}u; }}").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
             });
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("test program"),
@@ -781,13 +803,25 @@ mod tests {
                 cache: None,
             })
         };
-        let programs = 3_000;
-        (0..programs).for_each(|n| drop(pipeline(n)));
+        let program = |n: u32| format!("@compute @workgroup_size(1) fn main() {{ let n = {n}u; }}");
+        let made = |device: &Wgpu, source: String| {
+            let before = shipped.counts().read().pipelines;
+            drop(pipeline(device, source));
+            shipped.counts().read().pipelines - before
+        };
+        let first = "@compute @workgroup_size(1) fn main() {}".to_string();
+        assert_eq!(
+            made(shipped, first.clone()),
+            1,
+            "the shipped pipeline is made once"
+        );
+        let count = 3_000;
+        (0..count).for_each(|n| drop(pipeline(&programs, program(n))));
         let gauges = deep_canvas::gauge::all();
-        let kept = device.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let kept = shipped.kept.lock().unwrap_or_else(|e| e.into_inner());
         let held = [
-            ("Kept::modules", kept.modules.len()),
-            ("Kept::compute", kept.compute.len()),
+            ("Kept::modules", kept.modules.programs.len()),
+            ("Kept::compute", kept.compute.programs.len()),
         ];
         drop(kept);
         for (holder, entries) in held {
@@ -800,13 +834,21 @@ mod tests {
                 "{holder} holds {entries} entries, past its bound of {bound}"
             );
         }
-        let made = |n: u32| {
-            let before = device.counts().read().pipelines;
-            drop(pipeline(n));
-            device.counts().read().pipelines - before
-        };
-        assert_eq!(made(programs - 1), 0, "the program made last is kept");
-        assert_eq!(made(0), 1, "the program used longest ago left first");
+        assert_eq!(
+            made(&programs, program(count - 1)),
+            0,
+            "the program made last is kept"
+        );
+        assert_eq!(
+            made(&programs, program(0)),
+            1,
+            "the program used longest ago left first"
+        );
+        assert_eq!(
+            made(shipped, first),
+            0,
+            "the shipped pipeline stays past the programs"
+        );
     }
 
     #[test]
