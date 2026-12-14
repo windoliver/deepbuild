@@ -1081,13 +1081,13 @@ impl Program {
                     default,
                     range,
                 } => self.control_in((entries, ramps), *default, *range, time, span),
-                CoreInput::Slot(s) => self.slot_bound(*s, seen),
+                CoreInput::Slot(s) => self.slot_bound(*s, time, seen),
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
                 CoreInput::Occurrence(read) => read.bound_in(time, span),
                 CoreInput::Array(read) => read.bound(),
                 CoreInput::Lag(inner, dt) => match &**inner {
-                    CoreInput::Slot(s) => self.slot_bound(*s, seen),
+                    CoreInput::Slot(s) => self.slot_bound(*s, Iv::new(0.0, span), seen),
                     CoreInput::Control {
                         entries,
                         ramps,
@@ -1163,9 +1163,7 @@ impl Program {
         reached.fold(stepped, |b, r| b.hull(held(r.3)))
     }
 
-    /// The bound of what slot `s` holds: its base value when nothing writes it, a channel's or a
-    /// core driver's (over the span) when one alone writes it, otherwise unbounded.
-    fn slot_bound(&self, s: usize, seen: &mut Vec<usize>) -> Iv {
+    fn slot_bound(&self, s: usize, time: Iv, seen: &mut Vec<usize>) -> Iv {
         let by: Vec<usize> = (0..self.channels.len())
             .filter(|&c| {
                 let (slot, width) = self.channels[c];
@@ -1196,11 +1194,8 @@ impl Program {
             if seen.contains(&s) {
                 return Iv::ENTIRE;
             }
-            let span = self.motion.transport.span.map_or(f64::INFINITY, |t| {
-                t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
-            });
             seen.push(s);
-            let b = self.core_bound_seen(&self.cores[*c], Iv::new(0.0, span), seen);
+            let b = self.core_bound_seen(&self.cores[*c], time, seen);
             seen.pop();
             return b;
         }
