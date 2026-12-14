@@ -1,0 +1,562 @@
+{
+  "name": "circuit",
+  "version": "3.0.0",
+  "license": "Apache-2.0",
+  "description": "circuit@3 (#5620): circuit@2's exports, parts, table, rules and constants, whose state circuit.state@3 publishes after circuit.state@2's head each node's rms phasor in each of the circuit's frequencies, v_re and v_im, so the volts across a part are the difference of its nodes' phasors at any step rate. Its fixtures are circuit@2's and two that read the phasors, worked by hand; its planted libraries are circuit@2's, its kind kit's twins, and instant_volts, which writes each node's instantaneous volts as its phasor. Written by scripts/circuit2-pack.mjs <assembler> 3; the library is packs/circuit-2.0.0/src/circuit.rs built with --cfg circuit3, its layouts are LAYOUT.md, and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "circuit@3": {
+      "exports": [
+        {
+          "name": "node",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "source_dc",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "source_ac",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "resistor",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "load",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "switch",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "connector",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "fuse",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "meter",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "wire",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "fault",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "breaker",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "rcd",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "changeover",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "transformer",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "solve",
+          "params": [
+            "i32",
+            "i32",
+            "i64",
+            "i64"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "layout": "circuit.state@3",
+      "fixtures": [
+        "e418d37026ddac6a7ee909161e127301713ba1c489207ef050a7342dd71991af",
+        "6f64abe077f338e987731e9a691398d1192546662e4e28db75cb8c0db743e677",
+        "a78da9ec3327cf06802d9e0b36c810328694b7ed22670bf41665c2fe91ee493a",
+        "bd521dd03d2efc78cefcb32a252ea40e3579b011ff91bedf3e077de546514ce2",
+        "5866423bcf467ca039f9fef79ede457a34ae7eaa007389acc935cfd1bc4a4ce2",
+        "caa8089da65b91f759a8dc90d548868f079ba235455a1df19bf4831efb67c5ae",
+        "aff62d2b39923a9fa4c5dea8fd16afe9a98316562e64b1c4426843e1144e8a25",
+        "aa120809e86586ba7b0ced7260029988018dc982e4c77a0cce45b303563d0faf",
+        "cd7b0664fe866a6dc16718a78523fa8ac3a37e274210f2c3cca6936384ca6661",
+        "bfe6df6c5588d31597ac8d25b1224538aa279ebf833196d81fab1ce3a579d968",
+        "a84b140178f3cf0f21704f2c078b17190ae9d8445d8913fbc344811e95514648",
+        "551332150d7383cc33f63fe08c51c9c18b3cf6836fa6c8fd9638e2c3139571ed"
+      ],
+      "planted": [
+        "7be7c90c1616337d4dc4838df70eabc123a2ebeb392fe563651d7f460d932575",
+        "9c3b1f934ef7f076d155e300c7502d68dcb1516cc0fb76a1d50e2d4ffe4be2ef",
+        "580a82c4528a83901c3ae6690077fb4bbb5753891daee0ebea6a17bccf50e631",
+        "236bfe339e1acb2aa73de9975fa8e82df65f85784f391f715dd08adaf5948a8d",
+        "e353eed23f9665fcabe5a167ac1b28faa417015d0c29e74e0c73f8dff3db88b3",
+        "77a508ebb2bfd1cc448398d20a0aed1b7d844ade99b7e14c59352677a623099e",
+        "8293bb351adb42969d2f87d76e002c4afc43ab7c67427221046cafd0781e0eec",
+        "127e1fd523ca54c5a7e3e35d491586a40ce2f6abe8455931cd928014a70c8407"
+      ],
+      "digest": "d31729a8cafdafc4db6355eb30acec45c1bbb09ddc7eb3439e8a2ee838e97aab",
+      "rules": {
+        "circuit.kcl": {
+          "tolerance": 1e-9
+        },
+        "circuit.power": {
+          "tolerance": 0.000001
+        },
+        "circuit.fuse": {},
+        "circuit.breaker": {},
+        "circuit.rcd": {},
+        "circuit.range": {}
+      },
+      "twins": [
+        {
+          "planted": "236bfe339e1acb2aa73de9975fa8e82df65f85784f391f715dd08adaf5948a8d",
+          "example": "5866423bcf467ca039f9fef79ede457a34ae7eaa007389acc935cfd1bc4a4ce2",
+          "expect": "circuit.kcl"
+        },
+        {
+          "planted": "e353eed23f9665fcabe5a167ac1b28faa417015d0c29e74e0c73f8dff3db88b3",
+          "example": "caa8089da65b91f759a8dc90d548868f079ba235455a1df19bf4831efb67c5ae",
+          "expect": "circuit.power"
+        },
+        {
+          "planted": "8293bb351adb42969d2f87d76e002c4afc43ab7c67427221046cafd0781e0eec",
+          "example": "bfe6df6c5588d31597ac8d25b1224538aa279ebf833196d81fab1ce3a579d968",
+          "expect": "circuit.fuse"
+        },
+        {
+          "planted": "7be7c90c1616337d4dc4838df70eabc123a2ebeb392fe563651d7f460d932575",
+          "example": "6f64abe077f338e987731e9a691398d1192546662e4e28db75cb8c0db743e677",
+          "expect": "circuit.breaker"
+        },
+        {
+          "planted": "580a82c4528a83901c3ae6690077fb4bbb5753891daee0ebea6a17bccf50e631",
+          "example": "a78da9ec3327cf06802d9e0b36c810328694b7ed22670bf41665c2fe91ee493a",
+          "expect": "circuit.rcd"
+        },
+        {
+          "planted": "77a508ebb2bfd1cc448398d20a0aed1b7d844ade99b7e14c59352677a623099e",
+          "example": "aff62d2b39923a9fa4c5dea8fd16afe9a98316562e64b1c4426843e1144e8a25",
+          "expect": "circuit.range"
+        }
+      ],
+      "plants": {
+        "no_magnetic": "7be7c90c1616337d4dc4838df70eabc123a2ebeb392fe563651d7f460d932575",
+        "cold_reset": "9c3b1f934ef7f076d155e300c7502d68dcb1516cc0fb76a1d50e2d4ffe4be2ef",
+        "one_pole": "580a82c4528a83901c3ae6690077fb4bbb5753891daee0ebea6a17bccf50e631",
+        "both_ways": "236bfe339e1acb2aa73de9975fa8e82df65f85784f391f715dd08adaf5948a8d",
+        "primary_current": "e353eed23f9665fcabe5a167ac1b28faa417015d0c29e74e0c73f8dff3db88b3",
+        "late_set": "77a508ebb2bfd1cc448398d20a0aed1b7d844ade99b7e14c59352677a623099e",
+        "late_fuse": "8293bb351adb42969d2f87d76e002c4afc43ab7c67427221046cafd0781e0eec",
+        "instant_volts": "127e1fd523ca54c5a7e3e35d491586a40ce2f6abe8455931cd928014a70c8407"
+      },
+      "constants": {
+        "carriers": {
+          "copper": {
+            "value": 8.5e+28,
+            "unit": "m^-3",
+            "source": "one conduction electron an atom: 8.96 g/cm^3 / 63.546 g/mol x N_A = 8.49e28 m^-3"
+          },
+          "aluminium": {
+            "value": 1.8e+29,
+            "unit": "m^-3",
+            "source": "three conduction electrons an atom: 2.70 g/cm^3 / 26.98 g/mol x N_A x 3 = 1.81e29 m^-3"
+          }
+        },
+        "curves": {
+          "fast": {
+            "tau": 1,
+            "unit": "s",
+            "source": "circuit@1's quick-acting fuse: tau ln(I^2 / (I^2 - In^2)) inside the quick-acting band of IEC 60127-2"
+          },
+          "slow": {
+            "tau": 10,
+            "unit": "s",
+            "source": "circuit@1's time-lag fuse: the same heat balance with tau 10 s, inside the time-lag band of IEC 60127-2"
+          }
+        },
+        "charge": {
+          "value": 1.602176634e-19,
+          "unit": "C",
+          "source": "the elementary charge, exact in the SI since 2019"
+        },
+        "breaker": {
+          "tau": {
+            "value": 60,
+            "unit": "s",
+            "source": "the thermal element's time constant: with the opening heat 1.69 it holds 1.13 x In for good (heat 1.2769) and opens after 97.72 s at 1.45 x In and 18.06 s at 2.55 x In, inside the standard for household breakers (IEC 60898-1): hold 1.13 x In for an hour, open at 1.45 x In within an hour and at 2.55 x In between 1 s and 60 s"
+          },
+          "heat_open": {
+            "value": 1.69,
+            "source": "the thermal element opens at the start of the first step its heat has reached 1.3^2, the current 1.3 x In would hold it at: between the 1.13 x In it must hold and the 1.45 x In it must open at"
+          },
+          "curves": {
+            "B": {
+              "multiple": 4,
+              "band": [
+                3,
+                5
+              ],
+              "source": "the magnetic element opens at 4 x In, inside the standard for household breakers (IEC 60898-1)'s instantaneous band for type B, 3 to 5 x In"
+            },
+            "C": {
+              "multiple": 7.5,
+              "band": [
+                5,
+                10
+              ],
+              "source": "7.5 x In, inside the standard for household breakers (IEC 60898-1)'s band for type C, 5 to 10 x In"
+            },
+            "D": {
+              "multiple": 15,
+              "band": [
+                10,
+                20
+              ],
+              "source": "15 x In, inside the standard for household breakers (IEC 60898-1)'s band for type D, 10 to 20 x In"
+            }
+          }
+        },
+        "rcd": {
+          "time": {
+            "value": 0.2,
+            "unit": "s",
+            "source": "an RCD opens 0.2 s x rating / residual after its residual reached its rating: 0.2 s at its rating, 0.1 s at twice and 0.04 s at five times, inside the standard for household RCDs (IEC 61008-1), 0.3 s, 0.15 s and 0.04 s"
+          },
+          "floor": {
+            "value": 0.01,
+            "unit": "s",
+            "source": "that time is never under 0.01 s, a contact's opening"
+          }
+        }
+      }
+    }
+  },
+  "libs": {
+    "circuit_ref@3.0.0": {
+      "asset": "983c012de013bff02244de4f628ccc1c7536b92b53f672b2804263ac2d5f51b5",
+      "exports": [
+        "node",
+        "source_dc",
+        "source_ac",
+        "resistor",
+        "load",
+        "switch",
+        "connector",
+        "fuse",
+        "meter",
+        "wire",
+        "fault",
+        "breaker",
+        "rcd",
+        "changeover",
+        "transformer",
+        "solve"
+      ],
+      "fixtures": [
+        "9f73aaa43ac28cbadfc94bb9e1d3587a04fa4f63741cfcf9c42ae7b054136c45"
+      ],
+      "implements": [
+        "circuit@3"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/circuit_ref.wasm",
+      "sha256": "983c012de013bff02244de4f628ccc1c7536b92b53f672b2804263ac2d5f51b5",
+      "size": 20755
+    },
+    {
+      "path": "objects/no_magnetic.wasm",
+      "sha256": "7be7c90c1616337d4dc4838df70eabc123a2ebeb392fe563651d7f460d932575",
+      "size": 20751
+    },
+    {
+      "path": "objects/cold_reset.wasm",
+      "sha256": "9c3b1f934ef7f076d155e300c7502d68dcb1516cc0fb76a1d50e2d4ffe4be2ef",
+      "size": 20780
+    },
+    {
+      "path": "objects/one_pole.wasm",
+      "sha256": "580a82c4528a83901c3ae6690077fb4bbb5753891daee0ebea6a17bccf50e631",
+      "size": 20732
+    },
+    {
+      "path": "objects/both_ways.wasm",
+      "sha256": "236bfe339e1acb2aa73de9975fa8e82df65f85784f391f715dd08adaf5948a8d",
+      "size": 20804
+    },
+    {
+      "path": "objects/primary_current.wasm",
+      "sha256": "e353eed23f9665fcabe5a167ac1b28faa417015d0c29e74e0c73f8dff3db88b3",
+      "size": 20763
+    },
+    {
+      "path": "objects/late_set.wasm",
+      "sha256": "77a508ebb2bfd1cc448398d20a0aed1b7d844ade99b7e14c59352677a623099e",
+      "size": 20771
+    },
+    {
+      "path": "objects/late_fuse.wasm",
+      "sha256": "8293bb351adb42969d2f87d76e002c4afc43ab7c67427221046cafd0781e0eec",
+      "size": 20771
+    },
+    {
+      "path": "objects/instant_volts.wasm",
+      "sha256": "127e1fd523ca54c5a7e3e35d491586a40ce2f6abe8455931cd928014a70c8407",
+      "size": 20236
+    },
+    {
+      "path": "objects/overload.wasm",
+      "sha256": "90b1c36f84fe945caf900ef1ddd1fe3b7f513afd14ed2c9c88c87f2626404b23",
+      "size": 557
+    },
+    {
+      "path": "fixtures/overload.json",
+      "sha256": "e418d37026ddac6a7ee909161e127301713ba1c489207ef050a7342dd71991af",
+      "size": 5698
+    },
+    {
+      "path": "objects/short.wasm",
+      "sha256": "177d21ac21dfb4f24e81d6fc18188b9f8963e7bf61f259330edef3183bea1214",
+      "size": 561
+    },
+    {
+      "path": "fixtures/short.json",
+      "sha256": "6f64abe077f338e987731e9a691398d1192546662e4e28db75cb8c0db743e677",
+      "size": 4211
+    },
+    {
+      "path": "objects/leak.wasm",
+      "sha256": "21e0784675baee23cd0654c1b4184c572f442ae726db9cfc69782be30f223bb4",
+      "size": 651
+    },
+    {
+      "path": "fixtures/leak.json",
+      "sha256": "a78da9ec3327cf06802d9e0b36c810328694b7ed22670bf41665c2fe91ee493a",
+      "size": 5346
+    },
+    {
+      "path": "objects/test_button.wasm",
+      "sha256": "376364385d7ddea7096c875ffcfa1431a2f3142a16d3006b8a89d96cd292df1d",
+      "size": 532
+    },
+    {
+      "path": "fixtures/test_button.json",
+      "sha256": "bd521dd03d2efc78cefcb32a252ea40e3579b011ff91bedf3e077de546514ce2",
+      "size": 4356
+    },
+    {
+      "path": "objects/stair.wasm",
+      "sha256": "49fba15ebedf48a2e07f65d4846be207c902dce2b701d58fdcd5fdefd57a7d2d",
+      "size": 699
+    },
+    {
+      "path": "fixtures/stair.json",
+      "sha256": "5866423bcf467ca039f9fef79ede457a34ae7eaa007389acc935cfd1bc4a4ce2",
+      "size": 6322
+    },
+    {
+      "path": "objects/doorbell.wasm",
+      "sha256": "adefa62d1f032e86b7ac559a9b8dabb6c2dce5a6ab264c268a9a892104bac717",
+      "size": 540
+    },
+    {
+      "path": "fixtures/doorbell.json",
+      "sha256": "caa8089da65b91f759a8dc90d548868f079ba235455a1df19bf4831efb67c5ae",
+      "size": 3792
+    },
+    {
+      "path": "objects/dimmer.wasm",
+      "sha256": "ad78e9acdfb61932615147d84d2fa1254d4bf4df120abc94f4712661ffa91358",
+      "size": 514
+    },
+    {
+      "path": "fixtures/dimmer.json",
+      "sha256": "aff62d2b39923a9fa4c5dea8fd16afe9a98316562e64b1c4426843e1144e8a25",
+      "size": 4154
+    },
+    {
+      "path": "objects/timer.wasm",
+      "sha256": "67153ddfaa8965fdd410464b6f710f87abdc08490711c73a3d775d089c859dc3",
+      "size": 530
+    },
+    {
+      "path": "fixtures/timer.json",
+      "sha256": "aa120809e86586ba7b0ced7260029988018dc982e4c77a0cce45b303563d0faf",
+      "size": 3947
+    },
+    {
+      "path": "objects/supply.wasm",
+      "sha256": "ba1e9fbdc181ed6bbd6724cd8164c29c18a4e2fd0fbaa5bc755be1f310090ae7",
+      "size": 442
+    },
+    {
+      "path": "fixtures/supply.json",
+      "sha256": "cd7b0664fe866a6dc16718a78523fa8ac3a37e274210f2c3cca6936384ca6661",
+      "size": 3575
+    },
+    {
+      "path": "objects/fuse.wasm",
+      "sha256": "43a728264e2ec7fe0a439a9c6c16487a2401936a60e9d82b342f1b79c0b3669b",
+      "size": 631
+    },
+    {
+      "path": "fixtures/fuse.json",
+      "sha256": "bfe6df6c5588d31597ac8d25b1224538aa279ebf833196d81fab1ce3a579d968",
+      "size": 3788
+    },
+    {
+      "path": "objects/lamp_own.wasm",
+      "sha256": "8d9b15df8396dd8bfdd42f02c95d293f5dceb7c4240695aa74d78b0faf12d588",
+      "size": 523
+    },
+    {
+      "path": "fixtures/lamp_own.json",
+      "sha256": "9f73aaa43ac28cbadfc94bb9e1d3587a04fa4f63741cfcf9c42ae7b054136c45",
+      "size": 2854
+    },
+    {
+      "path": "objects/switched.wasm",
+      "sha256": "f66cd782b0c7274d0fc158ea4e5be2068612f3e14223e73cabf8060560f306b4",
+      "size": 512
+    },
+    {
+      "path": "fixtures/switched.json",
+      "sha256": "a84b140178f3cf0f21704f2c078b17190ae9d8445d8913fbc344811e95514648",
+      "size": 5195
+    },
+    {
+      "path": "objects/two_supplies.wasm",
+      "sha256": "a90f6dde37b7e9d73724bd6a88d24803331322ce4503aa9071589dc6fb9430e9",
+      "size": 588
+    },
+    {
+      "path": "fixtures/two_supplies.json",
+      "sha256": "551332150d7383cc33f63fe08c51c9c18b3cf6836fa6c8fd9638e2c3139571ed",
+      "size": 4105
+    }
+  ]
+}
