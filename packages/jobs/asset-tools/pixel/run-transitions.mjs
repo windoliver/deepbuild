@@ -1,8 +1,9 @@
-import { PACK, PLANT, Refused, byName, paletteOf, palettesOf, rgbOf, seedOf, serve, snapped, streamOf } from './common.mjs';
+import { PACK, PLANT, Refused, SEAMS_PLANT, byName, paletteOf, palettesOf, rgbOf, seedOf, serve, snapped, streamOf } from './common.mjs';
 import { decodePng, encodeRgba } from './png.mjs';
 
 const CLASS = /^[a-z][a-z0-9_]*$/;
 const N = 1, NE = 2, E = 4, SE = 8, S = 16, SW = 32, W = 64, NW = 128;
+const ABOVE = { sides: 1 | 2 | 8, corners_and_sides: N | NE | NW };
 const SIDE_BITS = { sides: { n: 1, e: 2, s: 4, w: 8 }, corners_and_sides: { n: N, e: E, s: S, w: W } };
 
 function hexCorners(w, h) {
@@ -99,7 +100,8 @@ serve('tiles.transitions', async (params, inputs) => {
     const [a, b] = pair;
     for (const mask of masksOf(rules)) {
       const stream = streamOf('tiles.transitions', seed, a, b, mask);
-      const inside = hex ? hexTile(mask, w, h, stream, ragged) : squareTile(rules, mask, w, h, stream, ragged);
+      const cut = hex ? hexTile(mask, w, h, stream, ragged) : squareTile(rules, mask, w, h, stream, ragged);
+      const inside = SEAMS_PLANT === 'transitions_ragged_into_edge' && ragged && !hex && !(mask & ABOVE[rules]) ? (x, y) => (y === 0 && x === w >> 1) || cut(x, y) : cut;
       const wholeHex = hex && mask === 63;
       const data = new Uint8Array(w * h * 4);
       for (let y = 0; y < h; y++) {

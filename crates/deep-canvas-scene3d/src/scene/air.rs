@@ -5,16 +5,6 @@ use crate::light;
 use crate::memo::Memo;
 use crate::sky::Sky;
 
-pub(super) fn key_sun(suns: &[Sun], lights: &[light::Light], planted: Option<&str>) -> Option<Sun> {
-    let key = light::key_sun(lights)
-        .filter(|_| planted != Some(light::BINDS_FIRST_SUN))
-        .map(|i| &lights[i].id);
-    suns.iter()
-        .find(|s| Some(&s.id) == key)
-        .or(suns.first())
-        .cloned()
-}
-
 pub(super) fn settle(
     sky: Option<&mut Sky>,
     sun: Option<&mut Sun>,

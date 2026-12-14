@@ -22,7 +22,9 @@ pub use shadowing::{shadowed, Contact, Shadowed, Shadowing, Soft, MOST_POINTS, M
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
-use frustum::frustum;
+use frustum::{dot, frustum, sub};
+mod key;
+pub use key::{key_sun, key_sun_of, BINDS_FIRST_SUN, PLANTED_SUNS, SWAPS_SHADOW_IDS};
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -1055,19 +1057,6 @@ fn bucket(score: f64) -> i64 {
     -(ops::log2(score) * 8.0).floor() as i64
 }
 
-pub const BINDS_FIRST_SUN: &str = "shadow_binds_first_sun";
-pub const SWAPS_SHADOW_IDS: &str = "notice_swaps_shadow_ids";
-pub const PLANTED_SUNS: [&str; 2] = [BINDS_FIRST_SUN, SWAPS_SHADOW_IDS];
-
-pub fn key_sun(lights: &[Light]) -> Option<usize> {
-    lights
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.kind == LightKind::Sun && l.shadow && l.intensity > 0.0)
-        .min_by_key(|(_, l)| (bucket(l.intensity * ops::pow(2.0, l.priority)), &l.id))
-        .map(|(i, _)| i)
-}
-
 /// The fill lights a view shades (#1634), each with its score, by the policy's order: score
 /// bucket, then ID. One whose range misses the frustum isn't among them.
 pub fn fill_order(lights: &[Light], scores: &[f64]) -> Vec<(usize, f64)> {
@@ -1107,14 +1096,6 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
             }) * ops::pow(2.0, l.priority)
         })
         .collect()
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[cfg(test)]

@@ -2608,7 +2608,7 @@ fn evaluate_one(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
-    let mut sun = air::key_sun(&suns, &lights, outlines.planted);
+    let mut sun = light::key_sun_of(&suns, &lights, outlines.planted);
     let doc = (map, &*kept);
     air::settle(sky.as_mut(), sun.as_mut(), &mut lights, camera.eye[1], doc)?;
     let probes = probes(map, probe_items, (&lights, &layers), sky.as_ref(), t)?;

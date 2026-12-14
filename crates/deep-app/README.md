@@ -17,7 +17,7 @@ The macOS app shell on deep-shell's `ui` (issues #337, #338, #326, #327, #339, #
 
 ## What it may import
 
-The app uses deep-shell for the UI, deep-panel-runtime for installed panels, deep-local-socket to reach the hub and deep-threads for worker threads. It reads the record over the socket. No core crate imports the app.
+The app uses deep-shell for the UI, deep-panel-runtime for installed panels, deep-local-socket to reach the hub and deep-threads for worker threads. Off macOS it keeps the device key in the Secret Service through deep-supervisor's own client (#5310). It reads the record over the socket. No core crate imports the app.
 
 For drawing it links deep-canvas, deep-canvas-marks, deep-canvas-cells, deep-gpu, deep-effects-render and deep-canvas-effects for chrome effects (#1434, #1436), deep-images and deep-pixels for pictures, and deep-fonts and deep-text for type. The canvas panel uses deep-scene3d-render, deep-canvas-scene3d, deep-canvas-motion and deep-play's `scene` for a 3D writer layer (#2494). The app sits outside the scope of `scripts/canvas-lint.mjs` and `scripts/text-lint.mjs`.
 
