@@ -107,6 +107,7 @@ pub struct Primitive {
     pub bounds: Bounds<Pixels>,
     pub clip: Bounds<Pixels>,
     pub paint: Paint,
+    pub private: bool,
 }
 
 impl Primitive {

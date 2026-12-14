@@ -1,0 +1,42 @@
+Base: fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), on a Mac, under the machine's throttle.
+
+Setup, once in a fresh worktree:
+  scripts/lease npm ci
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+
+The recorded run:
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1938-redraft-contrast-a --reporter=verbose
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-ab94093fa7cd0bea5/tests/acceptance/1938-redraft-contrast-a
+
+ ✓ contrast.test.ts > #1938.f19b61dd text under 4.5:1 > #1938.f19b61dd a sign line at 3.54:1 on its ground fails render.contrast, naming it with a code and a fix as patch ops to a role past 4.5:1 3013ms
+ ✓ contrast.test.ts > #1938.f19b61dd text under 4.5:1 > #1938.f19b61dd the sign line's clean twin at 4.95:1 on the same ground passes render.contrast at its WCAG 2 ratio 194ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  19:45:53
+   Duration  4.93s (tests 98%, transform 1%)
+
+exit 0
+
+What it shows: the base already holds the criterion for text under 4.5:1. The planted line (3.54:1 by WCAG 2) fails
+render.contrast with an error naming it, a code and a fix as patch ops to a role past 4.5:1, at its WCAG 2 ratio; the
+clean twin (4.95:1) passes at its WCAG 2 ratio. Both draws are on the CPU raster, so no GPU was needed.
+
+An earlier run failed the clean twin on the fixture, not the check: the sign's words then held number words, and honest
+numbers raised number_unsourced on the line. The words now hold none; the run above is the suite as committed.
+
+The planted twin, contrast_min_3, laid by twins/contrast_min_3/lines.json over the base, built the same way under
+scripts/lease and run with the same command (default reporter), then the base restored and rebuilt for the run above:
+
+ ❯ contrast.test.ts (2 tests | 1 failed) 4333ms
+   ❯ #1938.f19b61dd text under 4.5:1 (2)
+     × #1938.f19b61dd a sign line at 3.54:1 on its ground fails render.contrast, naming it with a code and a fix as patch ops to a role past 4.5:1 2460ms
+ FAIL  contrast.test.ts > #1938.f19b61dd text under 4.5:1 > #1938.f19b61dd a sign line at 3.54:1 on its ground fails render.contrast, naming it with a code and a fix as patch ops to a role past 4.5:1
+AssertionError: the line under 4.5:1 fails the requirement: {"id":"req:01JC1938R00000000000000001","kind":"render.contrast","issues":[],"machines":"same","determinism":"same_machine","results":[{"t":0,"item":"platform-sign","ratio":3.5448863882831034,"ground":1,"min":3,"pass":true,"doc":"01JC1938D00000000000000001"}],"timing":{"times":1,"check_ms":1.706042},"fingerprint":"vello_cpu/vello_cpu 0.3/macos/cpu","result":"PASS"}: expected 'PASS' to be 'FAIL' // Object.is equality
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+exit 1
+
+On the twin, test 1 fails at its assertion: the check holds text to 3:1, so the 3.54:1 line passes. Its reading,
+3.5448863882831034, is the WCAG 2 ratio the test works out from the look's colors (3.5449). The clean twin still passes.

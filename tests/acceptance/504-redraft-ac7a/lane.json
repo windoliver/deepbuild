@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-show with cargo under scripts/lease and copies it out of target/, and its export draws each film frame on the GPU", "slow": ["variant-colors.test.ts"] }

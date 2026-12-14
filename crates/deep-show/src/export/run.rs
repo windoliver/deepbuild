@@ -32,6 +32,7 @@ impl Hub<'_> {
         let began = self.began();
         self.media.readings = job.readings.clone();
         self.begin_render();
+        self.media.handed = None;
         let mut result = self.export_inner(job, doc, &scratch, began);
         let encoded = result
             .as_ref()
@@ -54,7 +55,8 @@ impl Hub<'_> {
                 let _ = std::fs::remove_dir_all(&p);
             }
         }
-        match result {
+        let handed = self.media.handed.take();
+        let mut reply = match result {
             Ok(mut receipt) => {
                 // #525: the receipt names the runtime digest, so two backends' evidence never mixes.
                 if self.scenario.planted != Some(Planted::ReceiptOmitsRuntimeDigest) {
@@ -78,7 +80,11 @@ impl Hub<'_> {
                 }
                 why
             }
+        };
+        if let Some(rows) = handed {
+            reply["handed"] = json!(rows);
         }
+        reply
     }
 
     /// #169: on a track whose path holds or jumps, a marker's still is the frame where the
@@ -660,7 +666,10 @@ impl Hub<'_> {
             return Ok(receipt);
         }
         for shard in &shards {
-            self.export_frames(&doc, shard, &mut run, &mut sink)?;
+            if let Err(why) = self.export_frames(&doc, shard, &mut run, &mut sink) {
+                self.media.handed = run.handed_before_failing(frames.start);
+                return Err(why);
+            }
         }
         // #169: film.wrap holds an export of whole passes of the loop, not a part of one.
         let passes = doc_span(&doc)
@@ -677,6 +686,7 @@ impl Hub<'_> {
                 &format!("the GPU device was lost at frame {}", frames.end - 1),
             )
         })?;
+        self.media.handed = Some(run.handed(&hashes, frames.start));
         // #157: frames.finite, film.blank and film.wrap, from what the GPU read of each frame.
         let guarded = std::time::Instant::now();
         let mut issues = std::mem::take(&mut run.nonfinite);

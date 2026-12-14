@@ -134,8 +134,9 @@ pub fn cascaded(doc: &Value, look: &Value) -> bool {
 }
 
 fn sun_shadows(doc: &Value, look: &Value) -> bool {
-    match drawn(doc).find(|i| kind(i) == "light.sun@1") {
-        Some(sun) => flag(sun, "shadow"),
+    let suns = || drawn(doc).filter(|i| kind(i) == "light.sun@1");
+    match suns().next() {
+        Some(_) => suns().any(|sun| flag(sun, "shadow")),
         None => {
             !drawn(doc).any(|i| kind(i).starts_with("light."))
                 && look.get("basis").and_then(Value::as_str) == Some("drawing")
@@ -247,4 +248,21 @@ fn flag(item: &Value, key: &str) -> bool {
 
 fn present(v: Option<&Value>) -> bool {
     v.is_some_and(|v| !v.is_null())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn the_cascade_pass_is_charged_when_a_later_sun_alone_asks_for_a_shadow() {
+        let sun = |shadow: bool| json!({"kind": "light.sun@1", "params": {"shadow": shadow}});
+        let doc = json!({"items": {
+            "a": sun(false),
+            "b": sun(true),
+            "post": {"kind": "mark.box@1", "material": "grey"},
+        }});
+        let on = super::on(crate::module::CASCADE_PASS).expect("the cascade pass is declared");
+        assert!(on(&doc, &json!({})));
+    }
 }
