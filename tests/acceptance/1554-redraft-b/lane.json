@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's cores: region.test.ts keeps twice the cores busy with spinning processes for minutes so its readings run at load above the cores, which would starve and spoil any suite beside it, and it builds a Rust program with cargo" }

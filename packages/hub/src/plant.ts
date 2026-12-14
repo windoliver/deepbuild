@@ -411,6 +411,7 @@ export type Plant =
   | 'hub-process-open-to-runs' | 'restart-token-open-to-runs'
   | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order'
   | 'reduce_cell_mean' | 'reduce_cell_center' | 'lone_changes_every_one' | 'outline_across_corners' | 'grid_refusal_kept_as_flat' | 'reduce_without_floor'
+  | 'reduce_each_frame_alone'
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
   | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
   | 'program-status-claims' | 'program-status-verdicts';
@@ -587,6 +588,7 @@ const PLANTS: readonly string[] = [
   'hub-process-open-to-runs', 'restart-token-open-to-runs',
   'drawing_unsnapped', 'snap_block_top_left', 'snap_without_support', 'snap_ties_by_visit_order',
   'reduce_cell_mean', 'reduce_cell_center', 'lone_changes_every_one', 'outline_across_corners', 'grid_refusal_kept_as_flat', 'reduce_without_floor',
+  'reduce_each_frame_alone',
   'snap_each_frame_alone', 'hold_while_second_nearest', 'hold_starts_cold',
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
   'program-status-claims', 'program-status-verdicts',
