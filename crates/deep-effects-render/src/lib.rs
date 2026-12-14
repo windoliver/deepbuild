@@ -16,6 +16,7 @@ pub mod planted;
 pub mod reference;
 pub mod runner;
 pub mod scene;
+mod slot;
 pub mod strokes;
 mod uniformity;
 mod uniforms;

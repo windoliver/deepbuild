@@ -49,6 +49,7 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         dirt_overlay: p == Some(Planted::DirtOverlay),
         block_copy: p == Some(Planted::PuffBlockCopy),
         haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
+        kept_after_resize: false,
     }
 }
 
@@ -720,6 +721,7 @@ pub fn operator_hooks(p: Option<Planted>) -> deep_effects_render::docops::Hooks 
         live_inputs: p == Some(Planted::StepReadsLivePointer),
         alternate_checkpoints: p == Some(Planted::RingCheckpointsTexturesOnAlternateSteps),
         restore_from_clear: p == Some(Planted::RestoreStartsFromClearValue),
+        kept_after_resize: false,
     }
 }
 
