@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:27ac8cfbe977d6d37d12574fdf5e4986a3bca57038d1bd0e14b3bbbe46bf77b7",
+  "digest": "d1:443a4a038ec08f233f80f5b090b7f1e10fae0e754cfea5bf7d27e090624cb2a4",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -30,7 +30,8 @@
     "tiles.coverage",
     "tiles.transitions.edges",
     "atlas.pack.padding",
-    "tiles.seams"
+    "tiles.seams",
+    "material.plausible"
   ],
   "jobs": [
     "table.derive",

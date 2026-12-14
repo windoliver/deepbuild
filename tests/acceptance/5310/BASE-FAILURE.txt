@@ -1,0 +1,29 @@
+Base run of tests/acceptance/5310 at 5cae4b4f60 (main a7314d9509 plus a change under tests/acceptance/212-redraft-5409/ only),
+on the Spark, unit b5310-1, 2026-12-14T00:09Z-00:42Z, /usr/bin/secret-tool not installed.
+
+Build: cargo test --locked -p deep-app --test acceptance_5310 --no-run -j 2, under scripts/lease (throttle build grant), taskset 0-3: exit 0.
+Test: node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/5310/acceptance.test.mjs, taskset 4-15: exit 1, both tests fail.
+
+#5310.75176100 fails for the expected reason: strace records 8 execve attempts of /usr/bin/secret-tool (lookup, then store
+--label=DeepBuild device key, service deepbuild.device, account <hub root>), each = -1 ENOENT:
+  AssertionError [ERR_ASSERTION]: no execve of secret-tool, found or not
+  + '<pid> execve("/usr/bin/secret-tool", ["/usr/bin/secret-tool", "lookup", "service", "deepbuild.device", "account", "~/.deep"...], …) = -1 ENOENT (No such file or directory)'
+  + '<pid> execve("/usr/bin/secret-tool", ["/usr/bin/secret-tool", "store", "--label=DeepBuild device key", "service", "deepbuild.device", "account", …]) = -1 ENOENT'
+  … (8 lines)
+Its Rust test fails too:
+  deep-app: ~/.deepbuild/app/device.json still holds the device key: No such file or directory (os error 2)
+  panicked at tests/acceptance/5310/main.rs:114:5: device.json is deleted once the Secret Service keeps the key
+
+#5310.8db78579 fails for the expected reason: with no secret-tool the store neither reads nor keeps the key, while the
+private Secret Service itself worked (the test's own reader::set of the held key succeeded first):
+  test a_host_without_secret_tool_keeps_a_new_key_the_app_moves_and_reads_it_back_5310_8db78579 ... FAILED
+    deep-app: …/device.json still holds the device key: No such file or directory (os error 2)
+    panicked at main.rs:148:5: both files are deleted: the first moved, the second found the store already holding a key
+  test a_key_the_secret_service_already_holds_under_the_device_item_is_read_and_kept_on_a_host_without_secret_tool_5310_8db78579 ... FAILED
+    deep-app: …/device.json still holds the device key: No such file or directory (os error 2)
+    panicked at main.rs:133:5: a file whose key the store already replaced is deleted, which needs the store's key read
+  AssertionError [ERR_ASSERTION]: both keeping tests passed
+
+Twins: each lines.json was laid on the base keystore.rs (its find line is there), rebuilt and rerun in the same unit, as a
+check that it applies and compiles; on the base both fail already, so the twins' discrimination is proven only on the
+implementation, by proof-runs.
