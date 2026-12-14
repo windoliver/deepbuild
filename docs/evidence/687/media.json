@@ -42,6 +42,12 @@
     "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
   },
   {
+    "name": "Every-Joule-Book.mp4",
+    "bytes": 16506779,
+    "sha256": "5539cb38fe5b20d9477bd4e45c97bc30d9024358e376b20a592e577631b2fb1e",
+    "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
+  },
+  {
     "name": "Every-Joule-Final.mp4",
     "bytes": 65123431,
     "sha256": "627399bf9f5a38928ede46da121f6dd8a6534234297f3a17576c4bc66a53b777",
@@ -52,6 +58,18 @@
     "bytes": 71620835,
     "sha256": "f457d6e2c4aafb3e1cac78aadbd64bc9adbaaf4829c336a0648ff3b276589763",
     "commit": "0d9dd3a5156f63e7f35ce6354ddeb3bbbaa7966e"
+  },
+  {
+    "name": "illustrated-book-comparison.png",
+    "bytes": 403298,
+    "sha256": "942b8945b32f8e7e981a25b6a027c69c7c087a251cb600e127cac910114adc61",
+    "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
+  },
+  {
+    "name": "illustrated-book-frames.png",
+    "bytes": 810943,
+    "sha256": "381d0699503506b73063f4d90e0ebec62d4235cd38189c59093283642f88bd9b",
+    "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
   },
   {
     "name": "lesson-desk-merged.png",
