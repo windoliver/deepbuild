@@ -36,7 +36,6 @@ export const CRITERION = {
 export const ID = Object.fromEntries(Object.entries(CRITERION).map(([k, text]) => [k, `${k.replace('ac', 'AC')} #5371.${createHash('sha256').update(text.trim().replace(/\s+/g, ' ')).digest('hex').slice(0, 8)}`]));
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function inconclusive(reason) {
   assert.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
 }
@@ -272,7 +271,7 @@ export class Replica {
   #next(ms) {
     if (this.#exited) return Promise.resolve({ exited: true });
     return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve({ timedOut: ms }), ms);
+      const timer = setTimeout(() => resolve({ timedOut: ms }), ms); // deadline: a replica that gives no reply line in ms is BLOCKED, not waited on
       this.#waiting.push((line) => {
         clearTimeout(timer);
         resolve(line);
@@ -333,8 +332,15 @@ export class Replica {
     try {
       this.#child.stdin.end();
     } catch {}
-    const deadline = Date.now() + 5_000;
-    while (!this.#exited && Date.now() < deadline) await sleep(20);
+    if (!this.#exited) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 5_000); // deadline: a replica still running 5 s after its input closes is killed below
+        this.#child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
     if (!this.#exited && this.#child.pid) {
       try {
         process.kill(this.#child.pid, 'SIGKILL');
