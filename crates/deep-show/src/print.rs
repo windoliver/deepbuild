@@ -36,34 +36,23 @@ fn coverage(
             _ => runs.push((ink, vec![k])),
         }
     }
-    let first_ink = runs.iter().position(|r| r.0);
-    if first_ink.is_none_or(|f| runs[f..].iter().all(|r| r.0)) {
+    let ink_from = runs.iter().position(|r| r.0);
+    let Some(from) = ink_from.filter(|f| runs[*f..].iter().any(|r| !r.0)) else {
         let only = drawn.only(|i| set.contains(i));
         return renderer.raster_batched(&only, size, None, instanced).0;
-    }
-    let px = usize::from(size[0]) * usize::from(size[1]);
-    let mut acc = vec![[0f32; 4]; px];
+    };
+    let mut alpha = vec![0f32; usize::from(size[0]) * usize::from(size[1])];
     let mut over = |rgba: &[u8], ink: bool| {
-        for (a, s) in acc.iter_mut().zip(rgba.chunks_exact(4)) {
+        for (a, s) in alpha.iter_mut().zip(rgba.as_chunks::<4>().0) {
             let sa = f32::from(s[3]) / 255.0;
-            if !ink {
-                a[3] *= 1.0 - sa;
-                continue;
-            }
-            let da = a[3] * (1.0 - sa);
-            let out = sa + da;
-            for (d, sc) in a[..3].iter_mut().zip(&s[..3]) {
-                let sc = f32::from(*sc) / 255.0;
-                *d = if out > 0.0 {
-                    (sc * sa + *d * da) / out
-                } else {
-                    0.0
-                };
-            }
-            a[3] = out;
+            *a = if ink {
+                sa + *a * (1.0 - sa)
+            } else {
+                *a * (1.0 - sa)
+            };
         }
     };
-    for (ink, at) in &runs[first_ink.unwrap_or(0)..] {
+    for (ink, at) in &runs[from..] {
         let run = marks_where(drawn, |k| at.binary_search(&k).is_ok());
         over(
             &renderer.raster_batched(&run, size, None, instanced).0,
@@ -78,8 +67,9 @@ fn coverage(
             true,
         );
     }
-    acc.iter()
-        .flat_map(|a| a.map(|c| (c * 255.0).round().clamp(0.0, 255.0) as u8))
+    alpha
+        .iter()
+        .flat_map(|a| [0, 0, 0, (a * 255.0).round().clamp(0.0, 255.0) as u8])
         .collect()
 }
 
@@ -100,7 +90,7 @@ fn marks_where(drawn: &Drawn, keep: impl Fn(usize) -> bool) -> Drawn {
 
 impl Hub<'_> {
     /// `drawn` at `size` and time `t` through `def`'s print finish: the items no separation inks
-    /// drawn over the ground, each separation's items drawn as its coverage, and the GPU's pass
+    /// drawn over the ground, each separation's items less what unseparated ones over them cover, and the GPU's pass
     /// over them, its grain from hash(the frame at the finish's rate, the document's seed).
     /// `Ok(None)` when the finish is identity; `Err` when this machine's GPU can't run the pass.
     pub(crate) fn printed(
