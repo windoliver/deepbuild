@@ -30,7 +30,7 @@ use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
 use deep_shell::ui::{px, size, App, AsyncWindowContext, Bounds, Pixels, Task, Window};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
 const FLICKS: u128 = 705_600_000;

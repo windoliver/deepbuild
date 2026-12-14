@@ -22,6 +22,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
+use serde_json::Value;
 
 use crate::frames::hex;
 use crate::levels::Levels;
@@ -140,9 +141,7 @@ pub(crate) fn play(
             .clone()
             .ok_or_else(|| Refusal::new("status_unmapped", "look: status"))?;
         if bound {
-            if let Some(r) =
-                clash(&args.doc, &args.look_json, &args.look, &status, &args.theme)
-            {
+            if let Some(r) = clash(&args.doc, &args.look_json, &args.look, &status, &args.theme) {
                 return Err(r.into());
             }
             // #462: every look a shot or region draws keeps the document's status distance.

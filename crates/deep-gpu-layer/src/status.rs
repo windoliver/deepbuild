@@ -455,7 +455,8 @@ pub fn layer(
         // The words land on the ground as the frame draws it: through its exposure, tone map,
         // grade and color transform.
         let lit = ground.map(|c| finish::srgb_decode(f64::from(c) / 255.0));
-        let behind = roles.finished(lit)
+        let behind = roles
+            .finished(lit)
             .map(|v| (finish::srgb_encode(v) * 255.0).round() as u8);
         let words = reads_on(ink_role, behind);
         let runs: Vec<Run> = states_shown
@@ -652,7 +653,8 @@ mod tests {
             let lit = roles
                 .ground
                 .map(|c| finish::srgb_decode(f64::from(c) / 255.0));
-            let behind = roles.finished(lit)
+            let behind = roles
+                .finished(lit)
                 .map(|v| (finish::srgb_encode(v) * 255.0).round() as u8);
             // The legend's word is drawn in one color: its most opaque pixel's.
             let word = pixels(&legend[0]["label"])
