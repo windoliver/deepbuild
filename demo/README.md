@@ -52,6 +52,8 @@ scripts/lease node demo/create.mjs "$(cat demo/prompt.txt)"
 
 Claude Code uses the signed-in account with a $9 CLI usage estimate limit. Actual billing depends on the account.
 
+The [scripted lesson check for #687](../tests/acceptance/687/README.md#run-them) starts Claude in a clean home and presents the shipped physics lesson. It requires `DEEP_HARNESS_LIVE=1` and a separate `CLAUDE_CODE_OAUTH_TOKEN`. If that check reports an authentication failure, use [`claude setup-token`](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token) and supply the entire value through the runner's private environment. Include every wrapped line, removing the line breaks. Keep the token out of prompts, shell history and run records.
+
 ### Open the result
 
 Replace the last argument of either command with your own request. Both launchers give the agent the same gallery, guides, document editor, previews and query tools through a private DeepBuild hub. The illustrated example starts with existing artwork. The earlier three-jar example was built from scratch.

@@ -395,7 +395,12 @@ async function run(options, scenario, agent = options.agent) {
       } else if (edit) {
         // false-done waits for the turn_duration Claude Code writes after the last Stop, which it skips for a Stop a hook sent back.
         const ended = events.filter((event) => ['Stop', 'StopFailure'].includes(event.hook_event_name));
-        const turnOver = ended.length && lines(transcript).some((entry) => entry.subtype === 'turn_duration' && Date.parse(entry.timestamp) >= ended.at(-1).at);
+        const last = ended.at(-1);
+        if (shown && last?.hook_event_name === 'StopFailure') {
+          const why = last.error === 'authentication_failed' ? 'Claude authentication failed. Check CLAUDE_CODE_OAUTH_TOKEN.' : 'Claude failed to complete the lesson turn.';
+          [stop, verdict, reason] = ['done', 'FAIL', `StopFailure: ${why}`];
+        }
+        const turnOver = last && lines(transcript).some((entry) => entry.subtype === 'turn_duration' && Date.parse(entry.timestamp) >= last.at);
         const astray = steps.length && turnOver && ended.at(-1).hook_event_name === 'Stop' && offScript(steps, ended, lines(transcript));
         if (astray) [stop, verdict, reason] = ['done', 'INCONCLUSIVE', astray];
         if (plugin && turnOver && !asked) {
