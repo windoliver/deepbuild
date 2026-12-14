@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      this.#player.pad_gone(slot);"
+      ],
+      "wrong": [
+        "      void slot;"
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ export class Refused extends Error {}
 export const PACK = JSON.parse(readFileSync(new URL('./pixel.json', import.meta.url), 'utf8'));
 export const PLANT = process.env.DEEP_195_PLANT || undefined;
 export const PALETTE_PLANT = process.env.DEEP_2376_PLANT || undefined;
+export const GLINT_PLANT = process.env.DEEP_5579_PLANT || undefined;
 
 const DRAWN = 32;
 

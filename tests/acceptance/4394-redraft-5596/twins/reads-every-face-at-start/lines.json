@@ -1,0 +1,15 @@
+{
+  "crates/deep-fonts/src/lib.rs": [
+    {
+      "find": [
+        "    deep_text::set_reader(read, clock_ms);"
+      ],
+      "wrong": [
+        "    deep_text::set_reader(read, clock_ms);",
+        "    deep_text::FACES.iter().for_each(|face| {",
+        "        let _ = face.bytes();",
+        "    });"
+      ]
+    }
+  ]
+}

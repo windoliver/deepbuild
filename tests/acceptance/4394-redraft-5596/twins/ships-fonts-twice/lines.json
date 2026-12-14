@@ -1,0 +1,13 @@
+{
+  "scripts/app-bundle": [
+    {
+      "find": [
+        "cp \"$root\"/crates/deep-text/fonts/* \"$app/Contents/Resources/fonts/\""
+      ],
+      "wrong": [
+        "cp \"$root\"/crates/deep-text/fonts/* \"$app/Contents/Resources/fonts/\"",
+        "mkdir -p \"$app/Contents/MacOS/fonts\" && cp \"$root\"/crates/deep-text/fonts/* \"$app/Contents/MacOS/fonts/\""
+      ]
+    }
+  ]
+}
