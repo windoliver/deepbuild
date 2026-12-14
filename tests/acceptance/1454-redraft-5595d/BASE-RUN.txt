@@ -1,0 +1,20 @@
+Blind redraft d of #1454 AC4 (#1454.913e347e), base a7314d9509.
+
+The lock was checked once before the window runs:
+  ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked
+read <true/> (locked), so neither window run was made.
+
+Base run: NOT RUN (screen locked)
+  export PATH="$HOME/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH:/opt/homebrew/opt/rustup/bin"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease /bin/sh -c 'cargo build --locked -q -p deep-show --bin deep-show && cargo build --locked -q -p deep-app --bin deep-app --features test-confirm,test-secrets && mkdir -p target/acceptance-1454-redraft-5595d && cp target/debug/deep-app target/acceptance-1454-redraft-5595d/deep-app'
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595d
+
+Twin run (session-page-shows-only-yours): NOT RUN (screen locked)
+  node -e "const fs=require('fs');const p='crates/deep-app/src/show.rs';const e=JSON.parse(fs.readFileSync('tests/acceptance/1454-redraft-5595d/twins/session-page-shows-only-yours/lines.json','utf8'))[p][0];const s=fs.readFileSync(p,'utf8');const a=e.find.join('\n');if(s.split(a).length!==2)throw Error('the find lines match '+(s.split(a).length-1)+' places');fs.writeFileSync(p,s.replace(a,e.wrong.join('\n')))"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease /bin/sh -c 'cargo build --locked -q -p deep-show --bin deep-show && cargo build --locked -q -p deep-app --bin deep-app --features test-confirm,test-secrets && mkdir -p target/acceptance-1454-redraft-5595d && cp target/debug/deep-app target/acceptance-1454-redraft-5595d/deep-app'
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595d
+  git checkout -- crates/deep-app/src/show.rs
+
+Expected: on the twin the test fails at its assertion, its message starting "#1454.913e347e: the real app's window, on
+session/<id>'s page, shows "Quiet harbor lantern" ..."; a covered or locked window ends it BLOCKED instead.
+Delete tests/acceptance/1454-redraft-5595d/node_modules/ after a run.
