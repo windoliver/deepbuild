@@ -1,0 +1,101 @@
+{
+  "openingDocument": "49c4c0a1a8c429533e813bd5ca0dd1646ca4b5f65620fbeaeff02f05b2970fb0",
+  "checks": {
+    "colour_native": {
+      "exit": 0,
+      "results": [
+        "PASS kit ledger: 22 canvas modules held as PASS at the tree's digests",
+        "test a_board_follows_the_spread_when_the_pages_become_meshes ... ok",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "PASS player-sets: figure: crates/deep-player/web/dist/figure/player_bg.wasm holds sha256 e70f19f3624b4e85666e5104b5f9bbbd5e0aef633a1afe76f1816f93cf2f8ea2",
+        "PASS player-sets: figure: crates/deep-player/web/dist/figure/player.js holds sha256 b4cce149f7a77511b7315c69fa28c81b3b2982e2d8e022ba7fa0cc74a3d2a48d",
+        "PASS player-sets: game2d: crates/deep-player/web/dist/game2d/player_bg.wasm holds sha256 74dd739ea78aefb72463818aa18dcb1eb30f9d4d6d46c21eea9945cc0a9267d9",
+        "PASS player-sets: game2d: crates/deep-player/web/dist/game2d/player.js holds sha256 cb9bda7856dfb9403079c45d2c25fb95e9ee105c9a112a64c7945188b5845ab0",
+        "PASS player-sets: full: crates/deep-player/web/dist/full/player_bg.wasm holds sha256 23660fbd042a341371e2884a266a05c5da043af60387ea30b4c9ed2c49473ce8",
+        "PASS player-sets: full: crates/deep-player/web/dist/full/player.js holds sha256 88e6babd7bf4c64be5f94b9c70a6b4683357beef01d103924336cf9bce1202f7",
+        "PASS player-shaders: each committed set of the web player holds its shaders as the checkout has them",
+        "PASS evidence media: docs/evidence holds no media but the 163 kept files, and the 68 rows this change adds name their commit's bytes"
+      ]
+    },
+    "colour_players": {
+      "exit": 0,
+      "results": [
+        "full: player_bg.wasm 35861266 bytes sha256 a0aeda3ac52327f19434637c8e54bb3dcae50f0500710e03a4960279232e2da5, 8389528 bytes Brotli-11",
+        "PASS player-shaders: each committed set of the web player holds its shaders as the checkout has them",
+        "PASS player-sets: figure: crates/deep-player/web/dist/figure/player_bg.wasm holds sha256 eb52d011b3fc84caf91e52f20f7113148ac14cea69919da3b41294850ce59c10",
+        "PASS player-sets: figure: crates/deep-player/web/dist/figure/player.js holds sha256 b4cce149f7a77511b7315c69fa28c81b3b2982e2d8e022ba7fa0cc74a3d2a48d",
+        "PASS player-sets: game2d: crates/deep-player/web/dist/game2d/player_bg.wasm holds sha256 46551b3d89071be96f9163df8f1967bff1891d5300e6d537f65f4ea39843f6da",
+        "PASS player-sets: game2d: crates/deep-player/web/dist/game2d/player.js holds sha256 cb9bda7856dfb9403079c45d2c25fb95e9ee105c9a112a64c7945188b5845ab0",
+        "PASS player-sets: full: crates/deep-player/web/dist/full/player_bg.wasm holds sha256 a0aeda3ac52327f19434637c8e54bb3dcae50f0500710e03a4960279232e2da5",
+        "PASS player-sets: full: crates/deep-player/web/dist/full/player.js holds sha256 d3b9d8969ac56108bec10174099c59f77b1a9f34ea450d19074bd3af1118c7bf",
+        "PASS size: 35 hand-written source files over 1500 lines, each at its ceiling",
+        "PASS comments: 5259 hand-written source files, 3153 of them listed with 90854 comment lines in all, each at its ceiling"
+      ]
+    },
+    "nested_time_red": {
+      "exit": 101,
+      "results": [
+        "test a_driver_reading_a_driven_slot_takes_that_drivers_bound ... FAILED",
+        "Iv { lo: 0.1, hi: 1.9000000000000001 }",
+        "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s"
+      ]
+    },
+    "nested_time_green": {
+      "exit": 0,
+      "results": [
+        "test a_catmull_rom_channel_has_no_settled_bound ... ok",
+        "test a_control_range_written_high_to_low_is_refused ... ok",
+        "test a_driver_of_the_six_functions_is_held_to_its_range ... ok",
+        "test a_driver_reading_a_driven_slot_takes_that_drivers_bound ... ok",
+        "test a_driver_reads_a_toggle_as_its_option_index_and_a_press_as_its_value_while_down ... ok",
+        "test a_pulse_with_a_negative_influence_reaches_below ... ok",
+        "test a_since_long_past_its_press_settles_inside_a_late_window ... ok",
+        "test channels_on_the_same_field_of_two_items_the_program_does_not_hold_are_two_writers_of_nothing ... ok",
+        "test limits_written_max_below_min_are_refused ... ok",
+        "test time_past_the_span_reads_the_span ... ok",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test a_replayed_control_between_two_entries_is_bounded_by_one_value ... ok",
+        "test a_stage_glides_from_the_pose_shown_to_its_framed_pose_and_a_cut_lands_at_once ... ok",
+        "test a_stage_set_jumps_at_its_entry ... ok",
+        "test a_take_apart_reversed_mid_move_turns_back_from_where_it_is ... ok",
+        "test a_take_apart_shot_bounds_every_part_through_open_and_close ... ok",
+        "test a_take_apart_starts_in_order_stays_in_0_1_and_comes_back_reversed ... ok",
+        "test a_toggle_track_a_logic_bot_writes_as_1_and_0_moves_as_true_and_false_do ... ok",
+        "test a_track_entry_on_a_slider_moves_nothing_and_refuses_nothing ... ok",
+        "test an_unstaggered_take_apart_moves_every_assembly_together ... ok",
+        "test assemblies_compose_four_deep_and_refuse_a_fifth ... ok",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test a_tours_linear_key_moves_its_control_from_its_entry_to_its_segments_end ... ok",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test shots::tests::a_shot_frames_a_still_builder_item_by_its_built_extent ... ok",
+        "test shots::tests::the_picture_follows_the_shown_shots_camera ... ok",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 90 filtered out; finished in 0.00s"
+      ]
+    },
+    "fixed_players": {
+      "exit": 0,
+      "results": [
+        "full: player_bg.wasm 35861231 bytes sha256 222ae73ad733439a491be417f17375cce315f0de81dfebd62123447afcd103df, 8387070 bytes Brotli-11",
+        "PASS player-shaders: each committed set of the web player holds its shaders as the checkout has them",
+        "PASS player-sets: figure: crates/deep-player/web/dist/figure/player_bg.wasm holds sha256 7e725256b32ae15a0f0a237f9ef2cb989bf4e4b07b68e10f71c7b8d529c9561b",
+        "PASS player-sets: figure: crates/deep-player/web/dist/figure/player.js holds sha256 b4cce149f7a77511b7315c69fa28c81b3b2982e2d8e022ba7fa0cc74a3d2a48d",
+        "PASS player-sets: game2d: crates/deep-player/web/dist/game2d/player_bg.wasm holds sha256 377da488daee74c0ba3776f7ea592725b7968a23a2d1a8feb5bfe230dc3b9b32",
+        "PASS player-sets: game2d: crates/deep-player/web/dist/game2d/player.js holds sha256 cb9bda7856dfb9403079c45d2c25fb95e9ee105c9a112a64c7945188b5845ab0",
+        "PASS player-sets: full: crates/deep-player/web/dist/full/player_bg.wasm holds sha256 222ae73ad733439a491be417f17375cce315f0de81dfebd62123447afcd103df",
+        "PASS player-sets: full: crates/deep-player/web/dist/full/player.js holds sha256 d3b9d8969ac56108bec10174099c59f77b1a9f34ea450d19074bd3af1118c7bf",
+        "PASS size: 35 hand-written source files over 1500 lines, each at its ceiling",
+        "PASS comments: 5239 hand-written source files, 3153 of them listed with 90854 comment lines in all, each at its ceiling",
+        "Unchanged agent source f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff verified WebAssembly 222ae73ad733439a491be417f17375cce315f0de81dfebd62123447afcd103df"
+      ]
+    },
+    "titled_opening": {
+      "exit": 0,
+      "results": [
+        " ✓ tests/acceptance/687/ac02-cover.test.ts > AC2 #687.cc48ec52 the cover opens 0° to 180° over 1.2 s and every pop-up item rises by its driver of the cover's angle, through nothing > AC2 #687.cc48ec52 at 30 samples a second the cover goes 0° to 180° over 1.2 s, and each pop-up item's height follows the cover's angle wherever the press lands 254496ms",
+        " ✓ tests/acceptance/687/ac02-cover.test.ts > AC2 #687.cc48ec52 the cover opens 0° to 180° over 1.2 s and every pop-up item rises by its driver of the cover's angle, through nothing > AC2 #687.cc48ec52 the geometry audit on true shapes at every 1/30 s of the cover's opening finds no item through the page or another 762036ms",
+        " ✓ tests/acceptance/687/ac02-cover.test.ts > AC2 #687.cc48ec52 the cover opens 0° to 180° over 1.2 s and every pop-up item rises by its driver of the cover's angle, through nothing > AC2 #687.cc48ec52 a planted item keyed by time instead of the cover's angle fails, naming it 225530ms",
+        "      Tests  3 passed (3)"
+      ]
+    }
+  }
+}
