@@ -11,6 +11,7 @@ import type { Supervisor, Used } from '@deepbuild/supervisor';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { toolPlantEnv } from './plant.js';
+import { PLUGIN_KINDS } from './plugin-kinds.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ImageCall, ImageTool, ServedJob } from './models.js';
 import { secretProxy, type SecretProxy } from './job-proxy.js';
@@ -461,7 +462,7 @@ export class JobTools {
     const plugin = entry.id.slice(entry.id.indexOf('/') + 1);
     const listed = new Set(Object.values(kinds).flatMap((k) => k.output_checks));
     for (const check of manifest.checks ?? []) {
-      const own = check.startsWith(`ext.${plugin}.`) || (manifest.replaces ?? []).includes(check) || Object.keys(kinds).some((k) => check.startsWith(k) && '_.'.includes(check[k.length] ?? ''));
+      const own = check.startsWith(`ext.${plugin}.`) || (manifest.replaces ?? []).includes(check) || Object.keys(kinds).some((k) => check.startsWith(k) && '_.'.includes(check[k.length] ?? '')) || PLUGIN_KINDS[check] === entry.id;
       if (!own && !listed.has(check) && !ext.released) refuse(`${entry.id}'s manifest names the check ${check}, which is neither its own name nor an output check of a job kind it registers`);
     }
     const tools: HeldJobs['tools'] = [];

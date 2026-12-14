@@ -32,6 +32,8 @@ mod compile;
 mod composed;
 mod conformance;
 mod counting;
+mod cuts;
+mod decision;
 mod effects;
 mod emission;
 mod envelope;
@@ -130,6 +132,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
+use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
 use crate::window::{HeadlessAppContext, Win};
@@ -381,6 +384,9 @@ pub enum Planted {
     VelocityPairsByIndex,
     SettleResetsEachFrame,
     SamplerHoldsCamera,
+    ShutterSamplesOutgoingCamera,
+    VelocityOpenOutgoingCamera,
+    ShutterZeroesMotion,
     /// #173's wrong programs (tests/acceptance/173/README.md: Planted programs): a resolve that
     /// keeps the grid frame before its window; a determinism check that hashes the live view's
     /// resolved frames; a window grid at the display's refresh; outlines drawn into the window.
@@ -925,6 +931,9 @@ impl Planted {
             "velocity_pairs_by_index" => Planted::VelocityPairsByIndex,
             "settle_resets_each_frame" => Planted::SettleResetsEachFrame,
             "sampler_holds_camera" => Planted::SamplerHoldsCamera,
+            "shutter_samples_outgoing_camera" => Planted::ShutterSamplesOutgoingCamera,
+            "velocity_open_outgoing_camera" => Planted::VelocityOpenOutgoingCamera,
+            "shutter_zeroes_motion" => Planted::ShutterZeroesMotion,
             "keeps_frame_past_window" => Planted::KeepsFramePastWindow,
             "determinism_hashes_live_view" => Planted::DeterminismHashesLiveView,
             "grid_at_refresh" => Planted::GridAtRefresh,
@@ -1153,15 +1162,6 @@ impl Planted {
             }
         })
     }
-}
-
-/// The handoff the surface takes, as the last conformance run decided it.
-pub struct Decision {
-    pub path: Path,
-    pub fps_cap: Option<u32>,
-    pub internal_scale: f64,
-    /// Health readings: one per failed conformance part.
-    pub readings: Vec<Value>,
 }
 
 pub struct App {
