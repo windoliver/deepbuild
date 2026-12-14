@@ -37,6 +37,7 @@ struct PathVertex {
     at: [f32; 2],
     color: [f32; 4],
     clip: [f32; 4],
+    inside: f32,
 }
 
 enum Op {
@@ -72,7 +73,11 @@ impl Instance {
 
 impl PathVertex {
     fn floats(&self) -> impl Iterator<Item = f32> + '_ {
-        self.at.into_iter().chain(self.color).chain(self.clip)
+        self.at
+            .into_iter()
+            .chain(self.color)
+            .chain(self.clip)
+            .chain([self.inside])
     }
 }
 
@@ -381,7 +386,7 @@ impl Renderer {
         ];
         let completions = Completions::start(device);
         let path_attributes =
-            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
+            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4, 3 => Float32];
         let paths = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("deep-shell ui paths"),
             layout: Some(&layout),
@@ -809,10 +814,11 @@ impl Renderer {
                 Paint::Path { color, triangles } => {
                     let start = vertices.len() as u32;
                     let color = rgba(*color);
-                    vertices.extend(triangles.iter().map(|p| PathVertex {
-                        at: [p.x.0 * scale, p.y.0 * scale],
+                    vertices.extend(triangles.iter().map(|c| PathVertex {
+                        at: [c.at.x.0 * scale, c.at.y.0 * scale],
                         color,
                         clip,
+                        inside: c.inside * scale,
                     }));
                     let end = vertices.len() as u32 - (vertices.len() as u32 - start) % 3;
                     ops.push(Op::Path(start..end));

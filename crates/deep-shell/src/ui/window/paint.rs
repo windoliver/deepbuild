@@ -6,7 +6,7 @@ use crate::bands::Band;
 
 use super::super::color::{transparent_black, Fill, Hsla};
 use super::super::geometry::{px, size, Bounds, Corners, Edges, Pixels, Point};
-use super::super::path::Path;
+use super::super::path::{Corner, Path};
 use super::super::scene::{Paint, Primitive, RenderImage};
 use super::{ContentMask, Window};
 
@@ -218,8 +218,8 @@ impl Window {
             return;
         }
         let color = self.faded(color.into());
-        let (mut lo, mut hi) = (triangles[0], triangles[0]);
-        for p in &triangles {
+        let (mut lo, mut hi) = (triangles[0].at, triangles[0].at);
+        for Corner { at: p, .. } in &triangles {
             lo = Point {
                 x: lo.x.min(p.x),
                 y: lo.y.min(p.y),
