@@ -213,10 +213,10 @@ impl Ladder {
         self.rung
     }
 
-    /// The climb rungs that don't apply to this layer, which the climb steps over.
+    /// The rungs that don't apply to this layer, which the ladder steps over both ways.
     pub fn skip(&mut self, rungs: &[Rung]) {
         self.skips = [false; LADDER.len()];
-        for r in rungs.iter().filter(|r| **r < Rung::Base) {
+        for r in rungs.iter().filter(|r| **r != Rung::Base) {
             self.skips[r.index()] = true;
         }
     }
@@ -749,6 +749,17 @@ mod tests {
             vec![(120, Rung::Scale1Moving), (240, Rung::FullResEffects)]
         );
         assert_eq!(l.health_step().map(|s| s.to), Some(Rung::Scale1Moving));
+    }
+
+    #[test]
+    fn a_run_time_rung_that_does_not_apply_is_stepped_over_down_and_up() {
+        let (mut l, _) = Ladder::new(Planted::default());
+        l.skip(&[Rung::EffectsOff, Rung::LodDown]);
+        let down: Vec<Rung> = run(&mut l, 1..=60, 3.0).iter().map(|s| s.1.to).collect();
+        assert_eq!(down, vec![Rung::InternalScaleDown, Rung::Hz30]);
+        l.view_changed();
+        let up: Vec<Rung> = run(&mut l, 61..=400, 1.0).iter().map(|s| s.1.to).collect();
+        assert_eq!(up, vec![Rung::InternalScaleDown, Rung::Base]);
     }
 
     #[test]
