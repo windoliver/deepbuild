@@ -1,4 +1,5 @@
 use super::*;
+use crate::scene3d::look::PATCH_IN_HELD;
 use crate::states::{keys_unchanged, taken_for_creates};
 use entries::entry_deletes;
 pub use paths::paths_of;
@@ -71,7 +72,17 @@ impl Hub<'_> {
     /// A patch or an undo, checked at `checked` (the clock's time, else 0) after arriving at
     /// `arrived`: its reply, the Patch result.
     pub fn patch(&mut self, call: &PatchCall, arrived: Option<i64>, checked: i64) -> Value {
-        self.as_shared(&call.doc, |hub| hub.patch_shared(call, arrived, checked))
+        self.as_shared(&call.doc, |hub| {
+            let shared = hub.shared.get(&call.doc);
+            let Some(own) = shared.and_then(|s| hub.own_look(&s.doc, PATCH_IN_HELD)) else {
+                return hub.patch_shared(call, arrived, checked);
+            };
+            let held = (hub.look.clone(), hub.look_def.clone());
+            (hub.look, hub.look_def) = own;
+            let reply = hub.patch_shared(call, arrived, checked);
+            (hub.look, hub.look_def) = held;
+            reply
+        })
     }
 
     fn patch_shared(&mut self, call: &PatchCall, arrived: Option<i64>, checked: i64) -> Value {
