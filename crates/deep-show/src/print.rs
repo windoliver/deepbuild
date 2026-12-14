@@ -9,7 +9,94 @@ use serde_json::{json, Value};
 
 use crate::evidence;
 use crate::hub::{Hub, Show};
-use crate::snapshot::{self, Drawn, Unfit};
+use crate::snapshot::{self, Drawn, Renderer, Unfit};
+
+pub(crate) const PRINTS_HIDDEN_COVERAGE: &str = "prints_hidden_coverage";
+
+fn coverage(
+    renderer: &mut Renderer,
+    drawn: &Drawn,
+    set: &BTreeSet<String>,
+    knocks: &dyn Fn(&str) -> bool,
+    size: [u16; 2],
+    instanced: &BTreeMap<String, (String, String)>,
+) -> Vec<u8> {
+    let marks = drawn.frame.layers.iter().flat_map(|l| &l.marks);
+    let classes: Vec<Option<bool>> = marks
+        .map(|m| {
+            let item = m.mark.item();
+            (set.contains(item) || knocks(item)).then(|| set.contains(item))
+        })
+        .collect();
+    let mut runs: Vec<(bool, Vec<usize>)> = Vec::new();
+    for (k, ink) in classes.iter().enumerate() {
+        let Some(ink) = *ink else { continue };
+        match runs.last_mut() {
+            Some((last, at)) if *last == ink => at.push(k),
+            _ => runs.push((ink, vec![k])),
+        }
+    }
+    let first_ink = runs.iter().position(|r| r.0);
+    if first_ink.is_none_or(|f| runs[f..].iter().all(|r| r.0)) {
+        let only = drawn.only(|i| set.contains(i));
+        return renderer.raster_batched(&only, size, None, instanced).0;
+    }
+    let px = usize::from(size[0]) * usize::from(size[1]);
+    let mut acc = vec![[0f32; 4]; px];
+    let mut over = |rgba: &[u8], ink: bool| {
+        for (a, s) in acc.iter_mut().zip(rgba.chunks_exact(4)) {
+            let sa = f32::from(s[3]) / 255.0;
+            if !ink {
+                a[3] *= 1.0 - sa;
+                continue;
+            }
+            let da = a[3] * (1.0 - sa);
+            let out = sa + da;
+            for (d, sc) in a[..3].iter_mut().zip(&s[..3]) {
+                let sc = f32::from(*sc) / 255.0;
+                *d = if out > 0.0 {
+                    (sc * sa + *d * da) / out
+                } else {
+                    0.0
+                };
+            }
+            a[3] = out;
+        }
+    };
+    for (ink, at) in &runs[first_ink.unwrap_or(0)..] {
+        let run = marks_where(drawn, |k| at.binary_search(&k).is_ok());
+        over(
+            &renderer.raster_batched(&run, size, None, instanced).0,
+            *ink,
+        );
+    }
+    let status = &drawn.status;
+    if !drawn.boxes.is_empty() || !status.marks.is_empty() || !status.legend.is_empty() {
+        let only = drawn.only(|_| false);
+        over(
+            &renderer.raster_batched(&only, size, None, instanced).0,
+            true,
+        );
+    }
+    acc.iter()
+        .flat_map(|a| a.map(|c| (c * 255.0).round().clamp(0.0, 255.0) as u8))
+        .collect()
+}
+
+fn marks_where(drawn: &Drawn, keep: impl Fn(usize) -> bool) -> Drawn {
+    let mut out = drawn.only(|_| true);
+    out.boxes.clear();
+    out.status = Default::default();
+    let mut k = 0;
+    for l in &mut out.frame.layers {
+        let kept = (&l.marks).into_iter().filter(|_| {
+            k += 1;
+            keep(k - 1)
+        });
+        l.marks = kept.cloned().collect();
+    }
+    out
+}
 
 impl Hub<'_> {
     /// `drawn` at `size` and time `t` through `def`'s print finish: the items no separation inks
@@ -60,11 +147,13 @@ impl Hub<'_> {
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
+        let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
         let covs: Vec<Vec<u8>> = inks
             .iter()
             .map(|set| {
-                let only = drawn.only(|i| set.contains(i));
-                self.renderer.raster_batched(&only, size, None, instanced).0
+                let renderer = &mut self.renderer;
+                let knocks = |i: &str| !hidden && !inked.iter().any(|k| k.as_str() == i);
+                coverage(renderer, drawn, set, &knocks, size, instanced)
             })
             .collect();
         let seed = deep_canvas::document::seed(doc) as u32;
