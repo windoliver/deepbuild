@@ -98,3 +98,7 @@ path = "../../tests/acceptance/2663/decode_allocs.rs"
 [[test]]
 name = "acceptance_2663_redraft_ac2b_proxy_bytes"
 path = "../../tests/acceptance/2663-redraft-ac2b/proxy_bytes.rs"
+
+[[test]]
+name = "acceptance_2663_redraft_ac2a_proxy_bytes"
+path = "../../tests/acceptance/2663-redraft-ac2a/proxy_bytes.rs"
