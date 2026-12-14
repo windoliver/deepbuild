@@ -7,6 +7,7 @@ export const PACK = JSON.parse(readFileSync(new URL('./pixel.json', import.meta.
 export const PLANT = process.env.DEEP_195_PLANT || undefined;
 export const PALETTE_PLANT = process.env.DEEP_2376_PLANT || undefined;
 export const GLINT_PLANT = process.env.DEEP_5579_PLANT || undefined;
+export const SEAMS_PLANT = process.env.DEEP_2374_PLANT || undefined;
 
 const DRAWN = 32;
 

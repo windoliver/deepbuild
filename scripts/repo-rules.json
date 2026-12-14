@@ -303,6 +303,12 @@
           "why": "Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980 keeps it test-only)."
         }
       },
+      "target.'cfg(not(target_os = \"macos\"))'.dependencies": {
+        "deep-supervisor": {
+          "spec": "* path=../deep-supervisor",
+          "why": "Issue #5310: the device key in the Linux Secret Service through the trusted ring's own session-bus client (ADR 0094), so the app spawns no secret-tool and keeps its key on a host without it."
+        }
+      },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
         "objc2": {
           "spec": "^0.6",

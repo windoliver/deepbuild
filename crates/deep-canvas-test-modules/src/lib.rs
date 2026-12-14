@@ -929,6 +929,15 @@ fn register_guards(r: &mut Registrar) {
         &[],
         "",
     );
+    r.kind(
+        kind(
+            "test",
+            "validation_error",
+            vec![json_param("frame", "frame")],
+        ),
+        &[],
+        "",
+    );
     let redraw = [
         ("box", "[x, y, w, h]"),
         ("fill", "role"),
@@ -952,12 +961,12 @@ fn register_guards(r: &mut Registrar) {
     );
 }
 
-/// `test.guards` (#157's `test-export-guards`, #1397): four kinds, each a fault the build that
-/// holds this module plants: `test.nonfinite@1 {frame, pixel}` (one NaN in that pixel of an
-/// export frame's float target), `test.device_loss@1 {frame}` (the device lost as that frame is
-/// drawn), `test.redraw@1 {box, fill, again, frame}` (a rect in `fill`, then in `again`) and
-/// `test.divide@1 {rects, guard}` (a ledgered first-party operator adding 0 ÷ 0 over each rect of
-/// a settled 3D frame's px, or 0 ÷ max(0, 1e-6) with its guard). The kinds draw nothing themselves.
+/// `test.guards` (#157's `test-export-guards`, #1397, #5511): five faults the build that holds it
+/// plants: `test.nonfinite@1 {frame, pixel}` (a NaN in that pixel of a frame's float target),
+/// `test.device_loss@1 {frame}` and `test.validation_error@1 {frame}` (the device lost, or a
+/// validation error raised, as that frame is drawn), `test.redraw@1 {box, fill, again, frame}` (a
+/// rect in `fill`, then in `again`) and `test.divide@1 {rects, guard}` (a ledgered operator adding
+/// 0 ÷ 0 over each rect of a settled 3D frame, or 0 ÷ max(0, 1e-6) guarded). They draw nothing.
 pub fn guards() -> Module {
     Module {
         manifest: manifest("test.guards", &[]),

@@ -3,6 +3,7 @@ import { decodePng } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
 export { paletteOf };
+export { atlasTiles, seamsHold } from './seams.mjs';
 
 function imageOf(bytes, name = '') {
   try {

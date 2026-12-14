@@ -1,0 +1,28 @@
+1498-redraft-5593b at the base, 2f4303fcdd (#1498 built), macOS
+
+deep-drive built by `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease cargo build --locked -q -p deep-replica
+--bin deep-drive --features env-plants` (exit 0), then run by
+`node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1498-redraft-5593b --no-file-parallelism --testTimeout=600000`.
+
+Run on the final files (2026-12-13 15:23):
+
+ RUN  v5.0.5 tests/acceptance/1498-redraft-5593b
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  15:23:39
+   Duration  2.85s (tests 99%)
+exit 0
+
+Reading: PASS, as expected with #1498 in the base. After your drag over "Stock sync"'s title in the list and ⌘C, the
+replica's clipboard still held the text put there before; after your drag over the failure's first line on "Invoice
+rounding"'s page and ⌘C, it held exactly "expected subtotal 42.50 EUR, received 42.05 EUR", not the second line.
+
+An earlier run (14:46), with the other session titled "Warehouse export", failed before any assertion:
+  Error: finding the drawn string "Warehouse export": the replica answered {"code":"locate.none","message":"nothing
+  matches {\"text\":\"Warehouse export\"}"}
+A one-off look through the same throttle command (a scratch test file, since deleted, reading `see`'s `runs`) showed the
+list draws it as "Warehouse exp…" beside its state word "working". The fixture's title became "Stock sync"; nothing else
+changed. The same look showed the failure's two lines drawn whole, as two runs, on the session's page.
+
+Not run: the two planted programs the README's contract names (`rows-select`, `failure-line-unselectable`); the base
+has neither, and this job edits no file outside its folder.

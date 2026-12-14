@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas::columns::baked::{Baked, BakedStep, Elem};
 
-use super::{handed, runs_of, Range};
+use super::{handed, runs_of, Player, Range};
 use crate::piece::{Item, Piece, Ty};
 use crate::world::Record;
 
@@ -51,6 +51,44 @@ pub fn written<'a>(rec: &'a Record, piece: &Piece) -> Vec<Written<'a>> {
             });
         }
         out.extend(previews(item));
+    }
+    out
+}
+
+pub fn written_at(rec: &Record, piece: &Piece, k: i64) -> Vec<(String, Baked)> {
+    let mut out = Vec::new();
+    for item in &piece.items {
+        let region = Player::new(rec, item).at(k).map(<[u8]>::to_vec);
+        let bytes = |name: &str| {
+            let e = item.write(name)?;
+            let (at, end) = (e.offset as usize, (e.offset + e.size) as usize);
+            Some(
+                region
+                    .as_ref()
+                    .map_or_else(|| vec![0; end - at], |r| r[at..end].to_vec()),
+            )
+        };
+        for w in &item.writes {
+            let cut = (w.cut.as_deref()).and_then(bytes).map(|c| {
+                let marks: Vec<bool> = c.chunks(4).map(|b| b != [0; 4]).collect();
+                runs_of(&marks)
+            });
+            let row = BakedStep {
+                step: k,
+                changed: vec![[0, u64::from(w.count)]],
+                cut: cut.unwrap_or_default(),
+                runs: vec![(0, bytes(&w.name).expect("a write entry"))],
+            };
+            let baked = Baked {
+                elem: elem(w.ty),
+                count: w.count as usize,
+                every: item.step,
+                linear: w.linear,
+                steps: vec![row],
+            };
+            out.push((format!("{}.{}", item.id, w.name), baked));
+        }
+        out.extend(previews(item).map(|w| (w.form.clone(), w.baked())));
     }
     out
 }
