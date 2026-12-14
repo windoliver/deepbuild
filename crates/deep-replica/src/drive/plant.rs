@@ -111,7 +111,6 @@ pub enum Plant {
     GridIgnoresAttributes,
     LiveFallbackAnswers,
     LiveEndpointUnchecked,
-    /// #5666: the look's fallback list leaves out the Arabic face.
     NoArabicFallback,
 }
 
