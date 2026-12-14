@@ -40,6 +40,7 @@ export declare function judgeLimit(input: {
   idle?: (number | null)[];
   loads?: { start: number; end: number }[];
   others?: unknown[];
+  main?: number[];
 }): LimitResult;
 export declare function compare(
   budget: Budget,
