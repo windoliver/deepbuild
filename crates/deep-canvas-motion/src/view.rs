@@ -82,11 +82,19 @@ pub(crate) fn rewrite(text: &str) -> Result<(String, Vec<Hover>), String> {
 }
 
 /// A driver's `expr` in postfix order, for motion's own ops: none where it has no postfix form,
-/// and none where it calls `hover_at`, whose item is no var, so each compiles through the core's
-/// expressions.
+/// and none where it calls `hover_at`, whose item is no var, or `ease` or `table`, whose first
+/// argument names an entry (#1977), so each compiles through the core's expressions.
 pub(crate) fn steps(text: &str) -> Vec<ExprStep> {
+    let names_entry = |s: &ExprStep| matches!(s, ExprStep::Call(f, _) if f == "ease" || f == "table");
     match (call(text), call_of(text, BLOCK_CALL)) {
-        (Ok(None), Ok(None)) => postfix(text).unwrap_or_default(),
+        (Ok(None), Ok(None)) => {
+            let steps = postfix(text).unwrap_or_default();
+            if steps.iter().any(names_entry) {
+                Vec::new()
+            } else {
+                steps
+            }
+        }
         _ => Vec::new(),
     }
 }
