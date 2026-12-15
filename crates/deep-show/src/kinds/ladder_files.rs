@@ -365,6 +365,22 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/marks2d_06_shutter.png"),
     ),
     (
+        "marks2d_07_panel.json",
+        include_bytes!("../../gallery/marks2d_07_panel.json"),
+    ),
+    (
+        "marks2d_07_panel.wat",
+        include_bytes!("../../gallery/marks2d_07_panel.wat"),
+    ),
+    (
+        "marks2d_07_panel.wasm",
+        include_bytes!("../../gallery/marks2d_07_panel.wasm"),
+    ),
+    (
+        "marks2d_07_panel.png",
+        include_bytes!("../../gallery/marks2d_07_panel.png"),
+    ),
+    (
         "input_01_greenhouse.json",
         include_bytes!("../../gallery/input_01_greenhouse.json"),
     ),

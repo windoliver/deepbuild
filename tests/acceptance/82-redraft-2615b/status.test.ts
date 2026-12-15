@@ -81,12 +81,12 @@ afterEach(async () => {
   await cleanup();
 });
 
-describe('AC8 #82.b6297cd7: an OSC 7501 program status counts as one more signal and never makes a claim or a verdict on its own', () => {
-  it('#82.b6297cd7 OSC 7501 state=done in test output, a read file and the final words makes no claim or verdict: the judged stop is still FAIL and sent back naming R1, the answer is let through with no claim', async () => {
+describe('AC8 #82.d9567c35: an OSC 7501 program status counts as one more signal and never makes a claim or a verdict on its own', () => {
+  it('#82.d9567c35 OSC 7501 state=done in test output, a read file and the final words makes no claim or verdict: the judged stop is still FAIL and sent back naming R1, the answer is let through with no claim', async () => {
     await judge(() => programStatusIsOneMoreSignal());
   }, 600_000);
 
-  it('#82.b6297cd7 a gate that takes OSC 7501 state=done for a claim, or for a pass, fails naming the stop', async () => {
+  it('#82.d9567c35 a gate that takes OSC 7501 state=done for a claim, or for a pass, fails naming the stop', async () => {
     await judge(async () => {
       const claims = await failureOf(() => programStatusIsOneMoreSignal('status-done-claims'));
       await cleanup();

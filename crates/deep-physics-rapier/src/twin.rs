@@ -81,6 +81,8 @@ pub enum Twin {
     AngularDamped,
     GyroscopicOff,
     SensorDropsSleeping,
+    StallAsCap,
+    SlopeByInertia,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
 }

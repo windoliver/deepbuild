@@ -274,8 +274,7 @@ pub(crate) fn fault(id: &str, path: String) -> OpError {
         let e = OpError::new(code, at);
         return match serde_json::from_str::<Value>(found) {
             Ok(mut found) => {
-                // #1928: an offset's refusal names its item too.
-                if code == crate::faces::TOO_WIDE {
+                if code == crate::faces::TOO_WIDE || crate::bevel::params::CODES.contains(&code) {
                     found["item"] = json!(id);
                 }
                 e.with(found)
@@ -294,6 +293,7 @@ pub(crate) fn code_of(code: &str) -> &'static str {
         .chain(crate::contributed::CODES)
         .chain(crate::attrs::CODES)
         .chain([crate::faces::TOO_WIDE])
+        .chain(crate::bevel::params::CODES)
         .chain(crate::bind::CODES)
         .find(|c| *c == code)
         .unwrap_or("out_of_range")
@@ -344,9 +344,12 @@ pub fn built(
     if planted == Some(crate::attrs::KEPT_AS_F32) {
         crate::attrs::kept_as_f32(&mut last);
     }
-    let declared = stack::estimate(counts, item, &|k| {
-        Ok(stack::apply(mesh.clone(), &stack::prefix(item, k), doc, id, t, run)?.0)
-    })?;
+    let declared = stack::estimate(
+        counts,
+        item,
+        &|k| Ok(stack::apply(mesh.clone(), &stack::prefix(item, k), doc, id, t, run)?.0),
+        crate::bevel::params::plants(planted),
+    )?;
     Ok(Built {
         kind,
         built: Some(mesh),
