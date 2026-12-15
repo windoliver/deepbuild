@@ -384,7 +384,7 @@
     },
     "effects.edges": {
       "source": "declared",
-      "ns_per_px": 0.1,
+      "ns_per_px": 0.14,
       "bytes_per_px": 8
     },
     "effects.wave_field": {

@@ -9,7 +9,7 @@ const CHAIN_TARGET_BYTES_PER_PX: f64 = 8.0;
 const HALF_TARGET_BYTES_PER_PX: f64 = CHAIN_TARGET_BYTES_PER_PX / 4.0;
 
 pub const STROKES_NS_PER_PX: f64 = 0.05;
-pub const EDGES_NS_PER_PX: f64 = 0.1;
+pub const EDGES_NS_PER_PX: f64 = 0.14;
 pub const CHECKS_NS_PER_PX: f64 = 0.01;
 
 pub fn declared(pass: &str) -> Option<Terms> {

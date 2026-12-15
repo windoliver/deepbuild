@@ -457,7 +457,7 @@ pub fn edges_reading(signals: &[&str]) -> Value {
         g,
         &out,
         json!("full"),
-        0.1,
+        0.14,
     )
 }
 
