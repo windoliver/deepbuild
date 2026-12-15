@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-show twice with cargo, from this checkout and from main's tree at 236ecd4c in its own target folder (a cold debug build takes many minutes), and times one deep_query read on each build in its own long-lived canvas core", "timed": ["ac1-read-time.test.ts"] }
