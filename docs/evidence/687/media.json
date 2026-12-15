@@ -162,6 +162,12 @@
     "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
   },
   {
+    "name": "Energy-Book-Pages.zip",
+    "bytes": 13273108,
+    "sha256": "9e6b17220ad67705328c24c0a2200eaa26105799eb6925108acbb9d59c309c69",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
     "name": "Energy-Book-Player.zip",
     "bytes": 13250707,
     "sha256": "92cc76a90d7ab983939fccbcdb87797d95664a55400ffc61745eecd5bb7f83dc",
@@ -232,6 +238,12 @@
     "bytes": 13271560,
     "sha256": "e42fdcb3c175d06a09fbe074e7b7957a3d7ca6917eab5dcaf0f1419d91cbf84f",
     "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "Every-Joule-Pages.zip",
+    "bytes": 13271742,
+    "sha256": "d729622d4ea1e1dc696d18d49a29476bb6547e77056b96909f649713119c2088",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
   },
   {
     "name": "Every-Joule-Pop-Up.mp4",
@@ -598,6 +610,24 @@
     "bytes": 10623,
     "sha256": "615a93482e3de860fe18fb6c1ef200663cb2d710c098b4990621e7bbea6e4c9c",
     "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "pages-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "pages-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "pages-playback.json",
+    "bytes": 29321,
+    "sha256": "2ca073022030cb5174a51fa665ce4bdcf6206d39ec8a912e10ef76669fdff08e",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
   },
   {
     "name": "physics-before.png",
