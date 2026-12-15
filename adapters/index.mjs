@@ -269,6 +269,16 @@ function map(facts, payload, transcript, version) {
  * session, so a turn no prompt started opens with its user.ask once.
  * @returns {events, verified, readings} for the payload.
  */
+function loaded(facts, payload, version) {
+  const entries = (facts.ruleLoad?.entries ?? []).filter((entry) => entry && typeof entry === 'object');
+  const load = (entries.find((entry) => Array.isArray(entry.versions) && entry.versions.includes(version)) ?? entries.at(-1))?.loadEvent;
+  if (load?.hook !== payload.hook_event_name || typeof load.file !== 'string') return [];
+  const path = get(payload, load.file);
+  if (typeof path !== 'string' || !path.startsWith('/')) return [];
+  const reason = typeof load.reason === 'string' ? get(payload, load.reason) : undefined;
+  return [{ kind: 'session.loaded', data: { ...fill(facts.mapping.common, payload), files: [{ path, ...(typeof reason === 'string' && reason ? { reason } : {}) }] }, rule: '/ruleLoad/loadEvent' }];
+}
+
 export function mapHook({ facts, version, payload, transcript = [], turns = new Set() }) {
   const schemas = facts?.events?.versions?.[version];
   const hook = payload?.hook_event_name;
@@ -278,7 +288,7 @@ export function mapHook({ facts, version, payload, transcript = [], turns = new 
   const { readings } = checked;
   // A hook the version lists that no mapping entry names, such as Claude Code's FileChanged (#120), maps to no event.
   const rule = Object.hasOwn(facts.mapping, hook) ? facts.mapping[hook] : undefined;
-  const events = rule ? map(facts, payload, transcript, version) : [];
+  const events = rule ? map(facts, payload, transcript, version) : loaded(facts, payload, version);
   // A value its `by` doesn't list (#3430) maps to no event, and the payload is unverified, as a retyped field is.
   const unlisted = Boolean(rule?.by) && !entryOf(rule, payload);
   if (unlisted) readings.push({ code: 'unlisted_value', field: rule.by.field, version });

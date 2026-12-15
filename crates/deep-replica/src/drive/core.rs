@@ -187,13 +187,19 @@ impl Core {
     pub fn new(evidence: PathBuf, plant: Option<Plant>, clock: Arc<AtomicU64>) -> Core {
         let def = look::shipped("clean").expect("the clean look ships");
         let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let mut look = look::resolve(&def, &bundled).expect("the clean look resolves");
+        if plant == Some(Plant::NoArabicFallback) {
+            for ty in [&mut look.light_type, &mut look.dark_type] {
+                ty.fallback.retain(|family| *family != "Noto Sans Arabic");
+            }
+        }
         Core {
             evidence,
             shown: Vec::new(),
             pages: BTreeMap::new(),
             terms: BTreeMap::new(),
             serial: 0,
-            look: look::resolve(&def, &bundled).expect("the clean look resolves"),
+            look,
             planted: select::Planted {
                 drawn_order: plant == Some(Plant::CopiesDrawnOrder),
                 draw_order: plant == Some(Plant::CopiesDrawOrder),

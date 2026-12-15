@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-drive with env-plants through scripts/lease in this tree's target, then runs two replicas on #1498's fixture record and reads their window screenshots on this Mac; nothing is timed", "slow": ["arabic-run.test.ts"] }
