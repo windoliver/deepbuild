@@ -16,6 +16,7 @@ mod controls;
 mod exceptions;
 mod meshes;
 mod relative;
+mod samples;
 mod wrong_support;
 use exceptions::{exceptions_of, own_exceptions, parents, structure};
 
@@ -1247,25 +1248,8 @@ impl Audit<'_> {
                         .map(|k| (k * step) as f64)
                         .chain([span as f64])
                         .collect();
-                    let mut failed: Option<String> = None;
-                    let mut state_at = |v: f64| {
-                        solids_at(doc, v as i64, &moved).unwrap_or_else(|why| {
-                            failed.get_or_insert(format!("loop at {v}: {why}"));
-                            Vec::new()
-                        })
-                    };
-                    let mut bound = |a: f64, b: f64, solids: &[Solid]| {
-                        if self.samples_only {
-                            return vec![Some(0.0); solids.len()];
-                        }
-                        reach_over_time(doc, p, a as i64, b as i64, solids)
-                    };
-                    let swept = deep_canvas::geometry_audit::sweep(
-                        &frames,
-                        &cfg,
-                        &mut state_at,
-                        &mut bound,
-                    );
+                    let (swept, failed) =
+                        samples::over_time(doc, p, &frames, &moved, &cfg, self.samples_only);
                     out.not_run.extend(failed);
                     for (v, faults) in &swept.failed {
                         for f in faults {

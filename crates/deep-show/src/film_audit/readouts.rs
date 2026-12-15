@@ -24,42 +24,7 @@ impl Held {
     }
 
     fn new(doc: &Value) -> Option<Self> {
-        let items = doc.get("items")?.as_object()?;
-        let camera = &items.get(doc.get("camera")?.as_str()?)?["params"];
-        if doc.get("card").is_some()
-            || !camera["position"].is_array()
-            || !camera["target"].is_array()
-            || items.values().any(|item| {
-                item.get("modifiers").is_some()
-                    || item.get("skin").is_some()
-                    || deep_canvas_scene3d::vars::reads(item)
-                    || item.pointer("/params/reveal").is_some()
-                    || !matches!(
-                        item["kind"].as_str(),
-                        Some(
-                            "camera@1"
-                                | "group@1"
-                                | "overlay.text@1"
-                                | "spread@1"
-                                | "inset@1"
-                                | "light.sun@1"
-                                | "sky@1"
-                                | "material@1"
-                                | "gpu.material@1"
-                                | "cutaway@1"
-                                | "puff@1"
-                                | "mark.box@1"
-                                | "mark.cylinder@1"
-                                | "mark.sphere@1"
-                                | "slab@1"
-                                | "lathe@1"
-                                | "ball@1"
-                                | "coil@1"
-                                | "tube@1"
-                        )
-                    )
-            })
-        {
+        if !crate::scene3d::slot_driven(doc) {
             return None;
         }
         let program = Program::compile(doc.as_object()?).ok()?;

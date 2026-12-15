@@ -876,7 +876,7 @@
           "interp": "hold"
         },
         "k2": {
-          "t": "1s",
+          "t": "3s",
           "value": false,
           "interp": "hold"
         }
@@ -3948,9 +3948,9 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Press Next to unfold the lesson.",
+        "template": "Next opens the book.",
         "anchor": "s",
-        "margin": 21,
+        "margin": 32,
         "max_width": 1400,
         "show": false,
         "size": 16
@@ -3963,9 +3963,9 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Tap m, g or h. Which value changes when you lift the book higher?",
+        "template": "Lift the book. Does m, g or h change?",
         "anchor": "s",
-        "margin": 21,
+        "margin": 32,
         "max_width": 1400,
         "show": false,
         "size": 16
@@ -3978,9 +3978,9 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Where does the energy go when the book stops?",
+        "template": "At rest, where did the energy go?",
         "anchor": "s",
-        "margin": 21,
+        "margin": 32,
         "max_width": 1400,
         "show": false,
         "size": 16
@@ -3995,7 +3995,7 @@
         "role": "readout",
         "template": "Which jar fills as the book speeds up?",
         "anchor": "s",
-        "margin": 21,
+        "margin": 32,
         "max_width": 1400,
         "show": false,
         "size": 16
@@ -4010,7 +4010,7 @@
         "role": "readout",
         "template": "Compare your prediction with the measurements.",
         "anchor": "s",
-        "margin": 21,
+        "margin": 32,
         "max_width": 1400,
         "show": false,
         "size": 16
@@ -4025,7 +4025,7 @@
         "role": "readout",
         "template": "Tap each object to see its store.",
         "anchor": "s",
-        "margin": 21,
+        "margin": 32,
         "max_width": 1400,
         "show": false,
         "size": 16
@@ -4382,7 +4382,7 @@
         "role": "title",
         "template": "You have not picked yet.",
         "anchor": "s",
-        "margin": 54,
+        "margin": 72,
         "max_width": 348,
         "show": false,
         "size": 17

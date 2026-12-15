@@ -863,3 +863,53 @@ impl crate::hub::Hub<'_> {
             .as_mut()
     }
 }
+
+pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
+    let Some(items) = doc["items"].as_object() else {
+        return false;
+    };
+    let Some(camera) = doc["camera"]
+        .as_str()
+        .and_then(|id| items.get(id))
+        .map(|c| &c["params"])
+    else {
+        return false;
+    };
+    if doc.get("card").is_some()
+        || !camera["position"].is_array()
+        || !camera["target"].is_array()
+        || items.values().any(|item| {
+            item.get("modifiers").is_some()
+                || item.get("skin").is_some()
+                || deep_canvas_scene3d::vars::reads(item)
+                || item.pointer("/params/reveal").is_some()
+                || !matches!(
+                    item["kind"].as_str(),
+                    Some(
+                        "camera@1"
+                            | "group@1"
+                            | "overlay.text@1"
+                            | "spread@1"
+                            | "inset@1"
+                            | "light.sun@1"
+                            | "sky@1"
+                            | "material@1"
+                            | "gpu.material@1"
+                            | "cutaway@1"
+                            | "puff@1"
+                            | "mark.box@1"
+                            | "mark.cylinder@1"
+                            | "mark.sphere@1"
+                            | "slab@1"
+                            | "lathe@1"
+                            | "ball@1"
+                            | "coil@1"
+                            | "tube@1"
+                    )
+                )
+        })
+    {
+        return false;
+    }
+    true
+}
