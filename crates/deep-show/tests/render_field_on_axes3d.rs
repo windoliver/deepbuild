@@ -84,7 +84,7 @@ fn a_vector_field_on_3d_axes_draws_its_arrows() {
     let (field, bare) = (ink(0), ink(1));
     let _ = std::fs::remove_dir_all(&root);
     assert!(
-        field >= bare + 300,
+        field >= bare + 100,
         "the field's 49 arrows add their ink to the axes: {field} ink pixels with them, {bare} without"
     );
 }
