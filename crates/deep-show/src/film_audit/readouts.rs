@@ -3,6 +3,7 @@ use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
 
 pub(super) struct Held {
+    until: Option<i64>,
     program: Program,
     previous: State,
     current: State,
@@ -10,11 +11,22 @@ pub(super) struct Held {
 }
 
 impl Held {
-    pub(super) fn new(doc: &Value) -> Option<Self> {
+    fn start(doc: &Value, t: i64) -> Option<Self> {
+        let mut held = Self::new(&crate::played::at(doc, t))?;
+        held.until = doc["track"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["t"].as_i64())
+            .filter(|&u| u > t)
+            .min();
+        Some(held)
+    }
+
+    fn new(doc: &Value) -> Option<Self> {
         let items = doc.get("items")?.as_object()?;
         let camera = &items.get(doc.get("camera")?.as_str()?)?["params"];
-        if doc.get("track").is_some()
-            || doc.get("card").is_some()
+        if doc.get("card").is_some()
             || !camera["position"].is_array()
             || !camera["target"].is_array()
             || items.values().any(|item| {
@@ -52,6 +64,7 @@ impl Held {
         }
         let program = Program::compile(doc.as_object()?).ok()?;
         Some(Self {
+            until: None,
             previous: program.state(),
             current: program.state(),
             program,
@@ -59,7 +72,7 @@ impl Held {
         })
     }
 
-    pub(super) fn frame(&mut self, t: i64) -> Option<FrameAt> {
+    fn frame(&mut self, t: i64) -> Option<FrameAt> {
         Some(FrameAt {
             texts: self.at(t)?.to_vec(),
             ..Default::default()
@@ -80,6 +93,17 @@ impl Held {
         self.texts = None;
         None
     }
+}
+
+pub(super) fn begin(doc: Option<&Value>, t: i64, enabled: bool) -> Option<Held> {
+    Held::start(doc.filter(|_| enabled)?, t)
+}
+
+pub(super) fn repeated(held: &mut Option<Held>, doc: Option<&Value>, t: i64) -> Option<FrameAt> {
+    if held.as_ref()?.until.is_some_and(|u| t >= u) {
+        *held = Held::start(doc?, t);
+    }
+    held.as_mut()?.frame(t)
 }
 
 pub(super) fn append(held: &mut Option<Held>, at: &mut FrameAt, texts: Vec<TextAt>) {

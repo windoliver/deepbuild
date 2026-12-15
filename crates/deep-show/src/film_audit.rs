@@ -175,13 +175,10 @@ impl Hub<'_> {
         let mut outlines = crate::film_layout::Outlines::new();
         let mut shaper: Option<deep_text::Shaper> = None;
         let mut frames = Vec::with_capacity(count);
-        let mut held = session
-            .document()
-            .filter(|doc| three_d && count > 1 && doc.get("track").is_none())
-            .and_then(|doc| readouts::Held::new(&crate::played::at(doc, start)));
+        let mut held = readouts::begin(session.document(), start, three_d && count > 1);
         for k in 0..count {
             let t = start + k as i64 * frame;
-            if let Some(at) = held.as_mut().and_then(|h| h.frame(t)) {
+            if let Some(at) = readouts::repeated(&mut held, session.document(), t) {
                 frames.push(self.disclosed_at(drawn, t, at));
                 continue;
             }
@@ -250,7 +247,7 @@ impl Hub<'_> {
 
     /// Each text's hold in each rendition, and the texts in a script with no stated rate, BLOCKED
     /// naming it.
-    fn holds(&mut self, drawn: &Value, input: &Value) -> (Vec<HoldOf>, Vec<Value>) {
+    fn holds(&mut self, drawn: &Value, input: &Value) -> (Vec<HoldOf>, Vec<Value>, Option<Played>) {
         let hold = Hold::from_input(input, HOLD_FLOOR);
         // The look's minimum size: its smallest text role, where it gives sizes.
         let look_min = self
@@ -263,6 +260,7 @@ impl Hub<'_> {
         let cards = title_cards(drawn);
         let mut out = Vec::new();
         let mut blocked: Vec<Value> = Vec::new();
+        let mut original = None;
         for (rendition, reduced) in RENDITIONS {
             let Some(played) = self.film_played(drawn, reduced) else {
                 continue;
@@ -300,8 +298,11 @@ impl Hub<'_> {
                     t: played.t(first),
                 });
             }
+            if !reduced {
+                original = Some(played);
+            }
         }
-        (out, blocked)
+        (out, blocked, original)
     }
 
     /// #507: how long a hold at clock `t` must last for the text shown there, by the hold rule
@@ -366,7 +367,7 @@ impl Hub<'_> {
     /// The film audit on one path of a document.
     fn film_audit_path(&mut self, drawn: &Value, input: &Value, brief: Option<&Value>) -> Audited {
         let mut a = Audited::default();
-        let (holds, blocked) = self.holds(drawn, input);
+        let (holds, blocked, played) = self.holds(drawn, input);
         a.blocked.extend(blocked);
         for h in holds.iter().filter(|h| h.held + 1e-9 < h.need) {
             let mut i = issue("film.hold_short", &[&h.item], h.t,
@@ -379,7 +380,6 @@ impl Hub<'_> {
             i["rendition"] = json!(h.rendition);
             a.issues.push(i);
         }
-        let played = self.film_played(drawn, false);
         if let Some(p) = &played {
             a.issues.extend(line_limits(drawn, p));
             a.issues.extend(self.boundaries(drawn, input, p));
@@ -603,7 +603,7 @@ impl Hub<'_> {
         let mut docs = Vec::new();
         for doc in &c.deliverables {
             if let Some(r) = self.query_revision(doc, None) {
-                let (holds, _) = self.holds(&r.drawn, &input);
+                let (holds, _, _) = self.holds(&r.drawn, &input);
                 let session = self.evaluated(&r.drawn, 0);
                 let windows: Vec<(i64, i64)> = crate::film::program_of(&self.sched, &session)
                     .as_deref()
