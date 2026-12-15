@@ -1634,7 +1634,7 @@
     },
     "rise-jar-kinetic": {
       "target": "items/jar-kinetic/at/pos/1",
-      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1642,7 +1642,7 @@
     },
     "rise-jar-gravitational": {
       "target": "items/jar-gravitational/at/pos/1",
-      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1650,7 +1650,7 @@
     },
     "rise-jar-elastic": {
       "target": "items/jar-elastic/at/pos/1",
-      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1658,7 +1658,7 @@
     },
     "rise-jar-thermal": {
       "target": "items/jar-thermal/at/pos/1",
-      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1666,7 +1666,7 @@
     },
     "rise-jar-chemical": {
       "target": "items/jar-chemical/at/pos/1",
-      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1674,7 +1674,7 @@
     },
     "rise-jar-magnetic": {
       "target": "items/jar-magnetic/at/pos/1",
-      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1682,7 +1682,7 @@
     },
     "rise-jar-electrostatic": {
       "target": "items/jar-electrostatic/at/pos/1",
-      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1690,7 +1690,7 @@
     },
     "rise-jar-nuclear": {
       "target": "items/jar-nuclear/at/pos/1",
-      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1698,7 +1698,7 @@
     },
     "rise-bicycle": {
       "target": "items/bicycle/at/pos/1",
-      "expr": "0.04 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.04 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1706,7 +1706,7 @@
     },
     "rise-mug": {
       "target": "items/mug/at/pos/1",
-      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1714,7 +1714,7 @@
     },
     "rise-battery": {
       "target": "items/battery/at/pos/1",
-      "expr": "0.06 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.06 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1722,7 +1722,7 @@
     },
     "rise-spring": {
       "target": "items/spring/at/pos/1",
-      "expr": "0.003 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.003 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1730,7 +1730,7 @@
     },
     "rise-magnets": {
       "target": "items/magnets/at/pos/1",
-      "expr": "0.02 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.02 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1738,7 +1738,7 @@
     },
     "rise-balloon": {
       "target": "items/balloon/at/pos/1",
-      "expr": "0.045 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.045 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1746,7 +1746,7 @@
     },
     "rise-sun": {
       "target": "items/sun/at/pos/1",
-      "expr": "0.05 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.05 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1754,7 +1754,7 @@
     },
     "rise-shelf": {
       "target": "items/shelf/at/pos/1",
-      "expr": "1.45 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "1.45 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -1762,7 +1762,7 @@
     },
     "rise-battery-cell-1": {
       "target": "items/battery-cell-1/at/pos/1",
-      "expr": "0.06 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.06 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2105,7 +2105,7 @@
     },
     "rise-shelf-post": {
       "target": "items/shelf-post/at/pos/1",
-      "expr": "0.7 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.7 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2113,7 +2113,7 @@
     },
     "rise-rack": {
       "target": "items/rack/at/pos/1",
-      "expr": "0.346 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.346 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2121,7 +2121,7 @@
     },
     "rise-rack-left": {
       "target": "items/rack-left/at/pos/1",
-      "expr": "0.166 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.166 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2129,7 +2129,7 @@
     },
     "rise-rack-right": {
       "target": "items/rack-right/at/pos/1",
-      "expr": "0.166 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.166 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2185,7 +2185,7 @@
     },
     "rise-book-lift": {
       "target": "items/book-lift/at/pos/1",
-      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2193,7 +2193,7 @@
     },
     "rise-battery-cell-2": {
       "target": "items/battery-cell-2/at/pos/1",
-      "expr": "0.06 + 0.015 * clamp((110 - a) / 90, 0, 1)",
+      "expr": "0.06 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
       "vars": {
         "a": "items/cover/params/angle"
       },
@@ -2288,7 +2288,7 @@
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "expr": "1.26 * clamp((100 - a) / 15, 0, 1)",
+      "expr": "clamp(0.084 * (100 - a), 0, 1.26)",
       "range": [
         0,
         1.26
