@@ -6,6 +6,8 @@ On the reference Mac, after its windows, `node scripts/budget-table.mjs collect`
 
 A line's Result is a result, PASS, FAIL, INCONCLUSIVE or BLOCKED, only from a window's records on a reference Mac, for the tasks whose own limit or target judges the row, none of them timing a debug build. A reading from another machine, from before the windows or from a debug build says so. A row no task judges whole reads `unmeasured`, naming what is missing, and is never PASS.
 
+Two rows read a record of their own instead (#5281): Stop holds the dogfood week's stop-hold readings, `benchmarks/dogfood/stop-holds.json`, and Release gates the release budgets lane's newest record, which `collect` copies into `benchmarks/releases/<candidate>.json`. Each gives its record's result, date, machine and method; with no record it stays `unmeasured`, naming the record it waits on.
+
 <!-- table: node scripts/budget-table.mjs write -->
 | Budget | Measured by | Result | Reading | Date | Machine | macOS build | Load | Method | Record |
 |---|---|---|---|---|---|---|---|---|---|
@@ -15,9 +17,9 @@ A line's Result is a result, PASS, FAIL, INCONCLUSIVE or BLOCKED, only from a wi
 | The app | deep-inbox-30d (a reading) | unmeasured: no task launches the app's first screen; tests/acceptance/2026/load.test.ts judges the 1 s outside the window |  |  |  |  |  |  |  |
 | Chrome frames | app-select-700 (a reading) | unmeasured: no task runs a release replica journey or records views repainted, CPU or GPU a frame; tests/acceptance/1482/bench.test.ts judges it outside the window |  |  |  |  |  |  |  |
 | Concurrent runs | lease-grant (a reading) | unmeasured: no task measures how many checks run at once; tests/acceptance/29/budgets.test.ts judges it outside the window |  |  |  |  |  |  |  |
-| Stop holds | nothing | unmeasured: nothing measures hold durations over a week; the 10 s is a proposal until the dogfood week |  |  |  |  |  |  |  |
+| Stop holds | the dogfood week's stop-hold readings | unmeasured: no record: benchmarks/dogfood/stop-holds.json waits on the dogfood week (#43); the 10 s is a proposal until it measures it |  |  |  |  |  |  |  |
 | Record size | archive-month (a reading) | unmeasured: no task measures the record's size; tests/acceptance/14/privacy.test.ts judges it outside the window |  |  |  |  |  |  |  |
-| Release gates | deep-hook-overhead (a reading), hub-idle (a reading) | unmeasured: the margin over the last release is judged only by the release budgets lane, which needs a last release |  |  |  |  |  |  |  |
+| Release gates | the release budgets lane's record, deep-hook-overhead (a reading), hub-idle (a reading) | unmeasured: no record: benchmarks/releases/ holds no record of the release budgets lane, which needs a last release |  |  |  |  |  |  |  |
 | Hot path | hub-round-trip (a reading), deep-hook-during-backup (a reading) | unmeasured: no task judges the hub's event loop; tests/acceptance/16's hot-path tests do, outside the window |  |  |  |  |  |  |  |
 | Memory | `hook-startup`, hub-idle (a reading) | unmeasured: no window has measured hook-startup on main yet; only deep-hook's 10 MB has a window limit; the hub's 150 MB and 0.5%, the app's 300 MB and 1% and the waiter's 5 MB have none |  |  |  |  |  |  |  |
 | The app's footprint | hub-idle (a reading) | unmeasured: no task starts the app or records its footprint, gauges or unaccounted; hub-idle reads the hub's |  |  |  |  |  |  |  |

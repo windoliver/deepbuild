@@ -724,6 +724,14 @@
       "approval": "#2386, the owner, 2026-12-15: \"Yes, retire it\"",
       "redraft": "tests/acceptance/2386-redraft-ac6-hashes/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/3530/ac4-metering.test.ts › AC4 #3530.80a29246 the metering benchmark's ns per fuel unit reads within its margin of the merge base's record, in the app and in headless Chrome",
+      "note": "",
+      "reason": "retired by #3530's blind redraft tests/acceptance/3530-redraft-4688/, which reads crates/deep-logic/metering.json in both of its shapes (one reading, or {\"readings\": [...]}, as benchmarks/logic.mjs --write writes once a second reference Mac reads) and takes the reading of the Mac it runs on. The first draft reads ns_per_fuel and fingerprint at the record's top level, so it reads null on a record of readings: Mac line run mac3530r on the Mac18,1 at main b4a7767487 with the two-reading record mac5408m wrote (md5 4162948e) fails it there, while the redraft passes 3 of 3 on the same record. #5408's reading adds that second reading. It still runs and reads as LISTED.",
+      "approval": "the owner, 2026-12-15, \"Approve (b)\" (relayed verbatim by the parent session), to: \"For #5408's Mac18,1 reading: (a) land now, (b) fix the two tests first and then land, or (c) don't land?\", with (b) described as retiring tests/acceptance/3530/ac4-metering.test.ts to 3530-redraft-4688 and redrafting #2324 AC5 before the reading lands",
+      "redraft": "tests/acceptance/3530-redraft-4688/",
+      "retired": true
     }
   ]
 }
