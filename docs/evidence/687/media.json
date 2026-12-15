@@ -138,6 +138,12 @@
     "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
   },
   {
+    "name": "Energy-Book-Player.zip",
+    "bytes": 13250707,
+    "sha256": "92cc76a90d7ab983939fccbcdb87797d95664a55400ffc61745eecd5bb7f83dc",
+    "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
+  },
+  {
     "name": "energy-rows.png",
     "bytes": 312045,
     "sha256": "bfc96ca385223e6685706bebf708d61616933524ebfdb878b8321c19bab72ee1",
@@ -180,6 +186,12 @@
     "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
   },
   {
+    "name": "Every-Joule-Gallery.zip",
+    "bytes": 13249254,
+    "sha256": "73f539e683d1043aa42c972a1639f92fe27065b8efa6dc97e1c3ba0d6ed89e58",
+    "commit": "42d2d7e36e8c2c4e98c0fcefec9c4e4be956e573"
+  },
+  {
     "name": "Every-Joule-Lesson.mp4",
     "bytes": 3188901,
     "sha256": "c2dd67d6dc54ac69e48e8016a22aef041f0d970052bb03c2a8d13eea9c2a6b81",
@@ -214,6 +226,12 @@
     "bytes": 4808,
     "sha256": "50a7788cc06c9a8605303aae41086f36c03ef83cd783cb7505fa289e4ca40f24",
     "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "jar-hits.json",
+    "bytes": 4746,
+    "sha256": "eebd9d60df7654f365940946146e2f51bffae238ec10d14dc5e7c897e2657257",
+    "commit": "42d2d7e36e8c2c4e98c0fcefec9c4e4be956e573"
   },
   {
     "name": "lesson-boards-draft.json",
@@ -450,6 +468,12 @@
     "commit": "aa1a7a327cb96cfb014008bdd4288eaf7f4a9803"
   },
   {
+    "name": "old-opening.png",
+    "bytes": 337062,
+    "sha256": "113b4d95e5bb1758372ffcc4409dd5dba25a93a7ec039cecc27520df523c695f",
+    "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
+  },
+  {
     "name": "physics-before.png",
     "bytes": 401415,
     "sha256": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387",
@@ -520,5 +544,11 @@
     "bytes": 298282,
     "sha256": "3c2adfb0c15642d43d4dd949df31cd64577e4ecce2ff2166ed39b7d522016bec",
     "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
+    "name": "turn-review.png",
+    "bytes": 441382,
+    "sha256": "fde6f915aa39e9f848a67ce4a2b7e9b8f0c57b27c42ad1d0a04a16ddc81bfeaa",
+    "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
   }
 ]
