@@ -160,3 +160,41 @@ fn stages_toggles_and_presses_are_each_swept_at_their_values() {
         run.issues
     );
 }
+
+#[test]
+fn a_common_page_turn_preserves_contacts_and_still_finds_a_collision_between_samples() {
+    let run = |turn: bool, crossing: bool| {
+        let mut doc = scene(
+            json!({
+                "cover":{"id":"cover","kind":"spread@1","layer":"main","order":"a1","params":{"pages":["left","right"],"size":[1000,800],"angle":0}},
+                "hinge":{"id":"hinge","kind":"group@1","layer":"main","order":"a2","params":{},"at":{"rot":[0,0,0]}},
+                "floor":{"id":"floor","kind":"mark.box@1","layer":"main","order":"a3","parent":"hinge","params":{"size":[0.2,0.2,0.2]},"at":{"pos":[1.3,0.1,0]}},
+                "jar":{"id":"jar","kind":"mark.box@1","layer":"main","order":"a4","parent":"hinge","params":{"size":[0.2,0.2,0.2]},"at":{"pos":[1.3,0.3,0]}}
+            }),
+            json!({"requires":{"modules":{"scene3d":"^1","popup":"^1"}},"drivers":{}}),
+        );
+        if turn {
+            doc["drivers"]["page"] = json!({"target":"items/hinge/at/rot/2","expr":"90 - angle * 0.5","vars":{"angle":"items/cover/params/angle"}});
+        }
+        if crossing {
+            doc["drivers"]["slide"] = json!({"target":"items/jar/at/pos/1","expr":"0.1 + (angle - 45) / 100","vars":{"angle":"items/cover/params/angle"}});
+        }
+        swept(doc, json!({"cover": 2}))
+    };
+    for turn in [false, true] {
+        let hit = run(turn, true);
+        assert!(
+            hit.issues.iter().any(|i| {
+                i["code"] == deep_canvas::geometry_audit::OVERLAP
+                    && i["sweep"]["value"]
+                        .as_f64()
+                        .is_some_and(|a| a > 0.0 && a < 180.0)
+            }),
+            "{:?}",
+            hit.issues
+        );
+        let clear = run(turn, false);
+        assert!(clear.issues.is_empty(), "{:?}", clear.issues);
+        assert!(clear.refused.is_empty(), "{:?}", clear.refused);
+    }
+}
