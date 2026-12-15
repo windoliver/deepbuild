@@ -1425,6 +1425,10 @@ byHand.push('tests/acceptance/4213/ac3-pictures.test.ts');
 redrafted['tests/acceptance/3529/ac1-logic.test.mjs'] = 'tests/acceptance/3529-redraft-interfaces/';
 for (const path of ['tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs']) redrafted[path] = 'tests/acceptance/3529-redraft-core/';
 byHand.push('tests/acceptance/3529/ac1-core.test.mjs', 'tests/acceptance/3529/ac1-logic.test.mjs', 'tests/acceptance/3529-redraft-interfaces/ac1-core.test.mjs');
+for (const [path, folder] of [['160/oracle/arclength.test.ts', '160-redraft-5544'], ['391/bezier.test.ts', '391-redraft-5544'], ['391/subdivision.test.ts', '391-redraft-5544'], ['420/watertight.test.ts', '420-redraft-5544'], ['492/clip-mapping.test.ts', '492-redraft-5544'], ['492/nesting.test.ts', '492-redraft-5544'], ['492/replace-keeps.test.ts', '492-redraft-5544'], ['492/reference-values.test.ts', '492-redraft-5544'], ['3983/oracle/scene-multiplayer.test.ts', '3983-redraft-5544'], ['3983/oracle/multiplayer-spawner.test.ts', '3983-redraft-5544'], ['412/tools.test.ts', '412-redraft-5544']]) {
+  redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${folder}/`;
+  byHand.push(`tests/acceptance/${path}`);
+}
 redrafted['tests/acceptance/1554/stable.test.mjs'] = 'tests/acceptance/1554-redraft-b/';
 byHand.push('tests/acceptance/1554/stable.test.mjs');
 for (const [path, folder] of [['220/budgets.test.ts', '220-redraft-4688-b'], ['2645/big.test.ts', '2645-redraft-4688-b'], ['210/ac8-budgets.test.ts', '210-redraft-4688-b']]) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${folder}/`;
