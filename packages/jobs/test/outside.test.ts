@@ -154,7 +154,7 @@ const CLOTH_GEOM: OgawaProp[] = [
 ];
 const WET_CLOTH_GEOM: OgawaProp[] = [
   ...CLOTH_GEOM, { name: '.velocities', type: 'array' },
-  { name: '.arbGeomParams', type: 'compound', props: [{ name: 'Cd', type: 'array', meta: 'interpretation=rgb' }, { name: 'wetness', type: 'array' }] },
+  { name: '.arbGeomParams', type: 'compound', props: [{ name: 'Cd', type: 'compound', meta: 'interpretation=rgb', props: [{ name: '.vals', type: 'array' }, { name: '.indices', type: 'array' }] }, { name: 'wetness', type: 'array' }] },
 ];
 const MTLX_PARAMS = { from: 'mtlx', to: 'glb', material: 'M_red', onto: 'a'.repeat(64) };
 const DROPPED = json({ dropped: [{ name: 'subsurface', why: 'no glTF input' }] });
@@ -310,6 +310,9 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows) })).toEqual([]);
     expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows.filter((r) => !r.path.endsWith('.velocities'))) })).toEqual([
       'the source\'s attribute /cloth/clothShape/.velocities has no row in the receipt\'s contents',
+    ]);
+    expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows.filter((r) => !r.path.endsWith('/Cd'))) })).toEqual([
+      'the source\'s attribute /cloth/clothShape/Cd has no row in the receipt\'s contents',
     ]);
     expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows.map((r) => (r.path.endsWith('/Cd') ? row('attribute', r.path, 'kept') : r))) })).toEqual([
       'the attribute /cloth/clothShape/Cd is kept in the receipt\'s contents, and the probe finds no attribute by that name in the mesh output',
