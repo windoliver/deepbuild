@@ -196,7 +196,9 @@ pub fn length(a: V3) -> f64 {
 }
 pub fn degenerate(positions: &[V3], corners: [u32; 3]) -> bool {
     let [pa, pb, pc] = corners.map(|i| positions[i as usize]);
-    length(cross(sub(pb, pa), sub(pc, pa))) < 1e-14
+    let normal = cross(sub(pb, pa), sub(pc, pa));
+    let squared = dot(normal, normal);
+    squared < 1e-27 && sqrt(squared) < 1e-14
 }
 /// `a` at unit length, or the zero vector for a zero vector.
 pub fn unit(a: V3) -> V3 {

@@ -215,7 +215,7 @@ fn fixed<const N: usize>(
 }
 
 fn matched<const N: usize>(
-    (doc, bin, ext, prim): Source<'_>,
+    (doc, bin, ext, prim): (&Value, &[u8], &[Option<Vec<u8>>], &Value),
     k: &str,
     count: usize,
 ) -> Result<Option<Vec<[f64; N]>>, Fault> {
@@ -231,6 +231,8 @@ fn matched<const N: usize>(
     }
     Ok(Some(rows))
 }
+
+const F32_EXPONENT: u32 = 0x7f80_0000;
 
 fn joined<T: Copy>(into: &mut Vec<T>, rows: Vec<T>) {
     match into.is_empty() {
@@ -469,7 +471,12 @@ fn accessor_rows<T: Copy + Default, const N: usize>(
                 .collect());
         }
         let float = |b: [u8; 4]| f64::from(f32::from_le_bytes(b));
-        if let Some(k) = each.iter().position(|b| !float(*b).is_finite()) {
+        let exponent = |b: &[u8; 4]| u32::from_le_bytes(*b) & F32_EXPONENT;
+        if each.iter().map(exponent).max() == Some(F32_EXPONENT) {
+            let k = each
+                .iter()
+                .position(|b| exponent(b) == F32_EXPONENT)
+                .unwrap_or_default();
             let v = float(each[k]);
             return Err(bad(&format!("a non-finite number {v} at row {}", k / N)));
         }
@@ -528,70 +535,6 @@ fn node_of(doc: &Value, node: &Value) -> Result<usize, Fault> {
         .ok_or_else(|| "params/node".to_string())
 }
 
-const SECOND_THREAD_FROM: usize = 16_384;
-
-type Source<'a> = (&'a Value, &'a [u8], &'a [Option<Vec<u8>>], &'a Value);
-
-type Column<T> = Result<Option<Vec<T>>, Fault>;
-
-struct Attributes {
-    normals: Column<V3>,
-    uv: Column<V2>,
-    tangents: Column<[f64; 4]>,
-    colors: Column<[f64; 4]>,
-}
-
-fn primary(
-    source: Source<'_>,
-    pos_i: usize,
-    first: bool,
-) -> Result<(Vec<V3>, Vec<u32>, bool), Fault> {
-    let (doc, bin, ext, prim) = source;
-    let positions: Vec<V3> = fixed(doc, bin, ext, pos_i)?;
-    let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
-        Some(i) => index_rows(doc, bin, ext, i as usize)?,
-        None => (0..positions.len() as u32).collect(),
-    };
-    if indices.iter().any(|i| *i as usize >= positions.len()) {
-        return Err(bad("an index past its positions"));
-    }
-    let indices = topology::triangles(prim, indices);
-    let (triangles, rest) = indices.as_chunks::<3>();
-    let clean = first && rest.is_empty() && !triangles.iter().any(|t| degenerate(&positions, *t));
-    Ok((positions, indices, clean))
-}
-
-fn attributes(source: Source<'_>, count: usize) -> Attributes {
-    let (doc, bin, ext, prim) = source;
-    let normals = match prim.pointer("/attributes/NORMAL").and_then(Value::as_u64) {
-        Some(i) => {
-            fixed(doc, bin, ext, i as usize).map(|n| Some(n.into_iter().map(unit).collect()))
-        }
-        None => Ok(None),
-    };
-    let color = prim
-        .pointer("/attributes/COLOR_0")
-        .and_then(Value::as_u64)
-        .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
-        .and_then(Value::as_str);
-    Attributes {
-        normals,
-        uv: matched(source, "TEXCOORD_0", count),
-        tangents: matched(source, "TANGENT", count).map(|r| {
-            r.map(|r| {
-                r.into_iter()
-                    .map(|[x, y, z, w]| [x, y, z, handedness(w)])
-                    .collect()
-            })
-        }),
-        colors: match color {
-            Some("VEC3") => matched(source, "COLOR_0", count)
-                .map(|r| r.map(|r| r.into_iter().map(|[r, g, b]| [r, g, b, 1.0]).collect())),
-            _ => matched(source, "COLOR_0", count),
-        },
-    }
-}
-
 /// The node's mesh, every triangle primitive in turn.
 pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let (doc, bin) = split(bytes)?;
@@ -621,28 +564,25 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         let pos_i = prim
             .pointer("/attributes/POSITION")
             .and_then(Value::as_u64)
-            .ok_or_else(|| bad("a primitive without positions"))? as usize;
-        let rows = doc
-            .pointer(&format!("/accessors/{pos_i}/count"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
-        let base = m.positions.len() as u32;
-        let source = (&doc, bin, &ext[..], prim);
-        let (own, beside) = std::thread::scope(|s| {
-            let beside =
-                (rows >= SECOND_THREAD_FROM).then(|| s.spawn(move || attributes(source, rows)));
-            let own = primary(source, pos_i, base == 0);
-            let beside = beside.map(|thread| {
-                thread
-                    .join()
-                    .unwrap_or_else(|e| std::panic::resume_unwind(e))
-            });
-            (own, beside)
-        });
-        let (positions, indices, clean) = own?;
-        let read = beside.unwrap_or_else(|| attributes(source, positions.len()));
-        let normals: Vec<V3> = match read.normals? {
-            Some(normals) => normals,
+            .ok_or_else(|| bad("a primitive without positions"))?;
+        let positions: Vec<V3> = fixed(&doc, bin, &ext, pos_i as usize)?;
+        let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
+            Some(i) => index_rows(&doc, bin, &ext, i as usize)?,
+            None => (0..positions.len() as u32).collect(),
+        };
+        if indices
+            .iter()
+            .max()
+            .is_some_and(|i| *i as usize >= positions.len())
+        {
+            return Err(bad("an index past its positions"));
+        }
+        let indices = topology::triangles(prim, indices);
+        let normals: Vec<V3> = match prim.pointer("/attributes/NORMAL").and_then(Value::as_u64) {
+            Some(i) => fixed(&doc, bin, &ext, i as usize)?
+                .into_iter()
+                .map(unit)
+                .collect(),
             None => {
                 let mut acc = vec![[0.0; 3]; positions.len()];
                 for t in indices.as_chunks::<3>().0 {
@@ -661,6 +601,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         if normals.len() != positions.len() {
             return Err(bad("normals that don't match its positions"));
         }
+        let base = m.positions.len() as u32;
         let from = m.triangles();
         // The simplify job's index-only levels over these vertices (#425), coarser after.
         if let Some(lod) = prim.pointer("/extras/lod") {
@@ -685,10 +626,12 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
                 }
             }
         }
+        let count = positions.len();
         joined(&mut m.positions, positions);
         joined(&mut m.normals, normals);
-        let (triangles, _) = indices.as_chunks::<3>();
-        if clean {
+        let (triangles, rest) = indices.as_chunks::<3>();
+        let whole = rest.is_empty() && m.indices.is_empty() && base == 0;
+        if whole && !triangles.iter().any(|t| degenerate(&m.positions, *t)) {
             m.faces = vec![face as u32; triangles.len()];
             m.indices = indices;
         } else {
@@ -701,15 +644,33 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         m.part(&format!("primitive.{face}"), from);
         // #427: uv0 from TEXCOORD_0 and the file's own tangents, kept only while every
         // primitive so far has them, one per vertex.
-        match read.uv? {
+        let attr = |k: &str| {
+            prim.pointer(&format!("/attributes/{k}"))
+                .and_then(Value::as_u64)
+        };
+        let source = (&doc, bin, &ext[..], prim);
+        match matched::<2>(source, "TEXCOORD_0", count)? {
             Some(r) if !first_seen || !uv.is_empty() => joined(&mut uv, r),
             _ => uv.clear(),
         }
-        match read.tangents? {
-            Some(r) if !first_seen || !tangents.is_empty() => joined(&mut tangents, r),
+        match matched::<4>(source, "TANGENT", count)? {
+            Some(r) if !first_seen || !tangents.is_empty() => joined(
+                &mut tangents,
+                r.into_iter()
+                    .map(|[x, y, z, w]| [x, y, z, handedness(w)])
+                    .collect(),
+            ),
             _ => tangents.clear(),
         }
-        match read.colors? {
+        let read = match attr("COLOR_0")
+            .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
+            .and_then(Value::as_str)
+        {
+            Some("VEC3") => matched::<3>(source, "COLOR_0", count)?
+                .map(|r| r.into_iter().map(|[r, g, b]| [r, g, b, 1.0]).collect()),
+            _ => matched::<4>(source, "COLOR_0", count)?,
+        };
+        match read {
             Some(r) if !first_seen || !colors.is_empty() => joined(&mut colors, r),
             _ => colors.clear(),
         }
