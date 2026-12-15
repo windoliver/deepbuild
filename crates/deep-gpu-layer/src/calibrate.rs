@@ -355,7 +355,7 @@ fn ready(
 ) -> Result<Ready, String> {
     let d = &device.device;
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), LINEAR);
+    let runner = Runner::new(&d.programs(), c.clone(), LINEAR);
     let views: Vec<wgpu::TextureView> = c
         .checked
         .textures
