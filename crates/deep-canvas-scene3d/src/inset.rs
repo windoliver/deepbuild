@@ -418,11 +418,23 @@ pub(crate) fn content_doc(
         "layers": {"inset": {"writer": "inset", "title": "Inset", "order": "a0"}},
         "items": items,
     });
-    let templated = content
-        .values()
-        .any(|e| e.pointer("/params/template").is_some());
-    if templated && data.as_object().is_some_and(|d| !d.is_empty()) {
-        doc["data"] = data.clone();
+    let mut printed = Map::new();
+    for item in content.values() {
+        let Some(text) = item.pointer("/params/template").and_then(Value::as_str) else {
+            continue;
+        };
+        let parts = deep_canvas::template::parts(text).unwrap_or_default();
+        for name in parts.into_iter().filter_map(|part| match part {
+            deep_canvas::template::Part::Slot(path, _) => path.strip_prefix("data/"),
+            deep_canvas::template::Part::Words(_) => None,
+        }) {
+            if let Some(value) = data.get(name) {
+                printed.entry(name).or_insert_with(|| value.clone());
+            }
+        }
+    }
+    if !printed.is_empty() {
+        doc["data"] = Value::Object(printed);
     }
     doc
 }
