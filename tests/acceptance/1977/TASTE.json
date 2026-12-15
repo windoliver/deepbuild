@@ -1,0 +1,23 @@
+{
+  "issue": 1977,
+  "criterion": "#1977.88a5aeb9",
+  "verdict": "looks_right",
+  "who": "The owner, in the #1977 session, in their words: \"look right\", after merging PR #5789 whose body shows these stills and links these recordings; recorded by the #1977 session as their stated call. The session cannot confirm which of the pictures or films were opened",
+  "when": "2026-12-15T20:29:28Z",
+  "maker": {
+    "person": "the owner"
+  },
+  "screenshots": {
+    "motion_01_hop.png": "666d43aa9184d54a0d0d737ce23d0ce481c72b4401e5e130a94481bd6dc11b15",
+    "motion_02_lanterns.png": "6472c25c31e1eae1e629f952886dfe74ff1c3de13cf1cfb65d1ec6501bdfe5e3",
+    "motion_03_crane.png": "672ca05e91891d7fc457ecfa1f06c259d512730f8c50fc11a82fdcdf97d95eb7",
+    "motion_04_bloom.png": "418cbe95cba7ba03d1c9f02152afb7e1b6a51c60d4d0c6fca4fffbbc59bfca6e"
+  },
+  "recordings": {
+    "motion_01_hop.mp4": "86b5b1a8f7b603c4f64002902e5b5a133c87493b907ab7f30fcebe176d88fccd",
+    "motion_02_lanterns.mp4": "1e2d30b9280de0cd60f914c46a7976e694265f2130c73a1ad0c14cd40c04a8cd",
+    "motion_03_crane.mp4": "debd47ab1b5c14fee2c9a23d1aa2b215798de36465ba4d64d458603af4bbe638",
+    "motion_04_bloom.mp4": "102d7c64dfad3e0cb40232477ee2236155ac7d449acafc8612163f99401f073b"
+  },
+  "note": "The stills and films of check run mac1977x (refs/evidence/1977 a2deeecede), byte-identical to mac1977y's at 79ab29406a, shown in PR #5789's body. The time is when the session recorded the call on 2026-12-15, just after the owner gave it."
+}

@@ -1,0 +1,38 @@
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 25 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/687-redraft-5758-a
+# at 9be34d6237 plus this suite; the seven planted programs are the 7 passed tests (the default reporter lists only the failing one)
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5758-592390/agent-a4aa7064b1dae9e6e/tests/acceptance/687-redraft-5758-a
+
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2: a person's recorded call says the contact sheet held on refs/evidence/687, with the bytes and SHA-256 its media.json row lists, looks right
+AC16 #687.b78765b2 on this checkout: INCONCLUSIVE: no taste record names criterion #687.b78765b2; pictures refs/evidence/687 holds as docs/evidence/687/media.json lists them: none; not held: docs/evidence/687/media.json lists no picture
+
+ ❯ taste-call.test.ts (8 tests | 1 failed) 15132ms
+   ❯ AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson (8)
+     × AC16 #687.b78765b2: a person's recorded call says the contact sheet held on refs/evidence/687, with the bytes and SHA-256 its media.json row lists, looks right 9772ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2: a person's recorded call says the contact sheet held on refs/evidence/687, with the bytes and SHA-256 its media.json row lists, looks right
+AssertionError: INCONCLUSIVE, never PASS: no taste record names criterion #687.b78765b2; pictures refs/evidence/687 holds as docs/evidence/687/media.json lists them: none; not held: docs/evidence/687/media.json lists no picture: expected 'INCONCLUSIVE' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "INCONCLUSIVE"
+
+ ❯ taste-call.test.ts:252:67
+    250|     console.log(`AC16 ${ID} on this checkout: ${got.verdict}: ${got.wh…
+    251|     if (got.verdict === 'BLOCKED') throw Error(`BLOCKED: ${got.why}`);
+    252|     expect(got.verdict, `${got.verdict}, never PASS: ${got.why}`).toBe…
+       |                                                                   ^
+    253|   }, TIMEOUT);
+    254|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 7 passed (8)
+   Start at  10:24:57
+   Duration  15.31s (tests 100%)
+
+exit 1

@@ -145,6 +145,8 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
     ("fuse", "pixel_wise | none"),
     ("offset_max", "m"),
+    ("light", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
+    ("ambient", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
 ];
 
 fn operator_entry(name: &'static str) -> Entry {
