@@ -630,6 +630,18 @@
     "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
   },
   {
+    "name": "pages-tour.json",
+    "bytes": 155892,
+    "sha256": "e4865bf9b72d1f89ac6f0e9b3e84ce86effb7850e319356d63e5470357aa0b6f",
+    "commit": "bdc02bdefac792acdccd41289e9cd527989c0486"
+  },
+  {
+    "name": "pages-tour.png",
+    "bytes": 1423560,
+    "sha256": "f81e59ef9d0f19bc656d03789f18b4ca2fc3332374aef2929c18f414a216d3c2",
+    "commit": "bdc02bdefac792acdccd41289e9cd527989c0486"
+  },
+  {
     "name": "physics-before.png",
     "bytes": 401415,
     "sha256": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387",
