@@ -384,10 +384,22 @@
     "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
   },
   {
+    "name": "Measured-Energy-Lesson.mp4",
+    "bytes": 2722223,
+    "sha256": "5a5f81a65071f352e3002b11c16def6c0131153c61bb1ae76cc336aaa2e5a31d",
+    "commit": "ea1d85e30a7c0dc17786147f59ae149d26b918aa"
+  },
+  {
     "name": "merge-readings.json",
     "bytes": 8695,
     "sha256": "9763969806a585e3e13f508d625598f13f555203ea9ce7deec12c1e9361714fc",
     "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "merged-browser.json",
+    "bytes": 9993,
+    "sha256": "5d7787035bff14b43ac0e4832bae484fb9134368296325d78c25ac0fde08c275",
+    "commit": "aa1a7a327cb96cfb014008bdd4288eaf7f4a9803"
   },
   {
     "name": "physics-before.png",

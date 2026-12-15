@@ -20,7 +20,9 @@ node demo/play.mjs
 
 Open the local address in Chrome with WebGPU enabled. Press **Play** for the tour or choose **Explore** from the chapter menu. Make a prediction and drag **Drop the book**. Tap the objects to explore their stores. Choose **Answer** to compare your prediction with the explanation.
 
-The book uses the illustrated *Every Joule* artwork from the earlier film. The camera moves, text, materials, jars and interactions are native DeepBuild document items. A 1 kg book raised 1.5 m stores 14.7 J in this model. The three readings in the player follow that book. Other objects have their own energy. The [physics acceptance lesson](../packs/examples/lessons/energy-stores) measures a simulated world separately.
+The book uses the illustrated *Every Joule* artwork from the earlier film. The camera moves, text, materials, jars and interactions are native DeepBuild document items. A 1 kg book raised 1.5 m stores 14.7 J in this model. The three readings in the player follow that book. Other objects have their own energy.
+
+The [physics acceptance lesson](../packs/examples/lessons/energy-stores) measures a simulated world separately. [Watch the measured lesson](https://github.com/windoliver/deepbuild/blob/ea1d85e30a7c0dc17786147f59ae149d26b918aa/docs/evidence/687/Measured-Energy-Lesson.mp4?raw=true) to see the 0.8 kg book fall, compare the three energy readings and open the battery cutaway. The 20.5-second edit holds the text still for reading.
 
 For the [previous from-scratch document](piece.json), run `node demo/play.mjs demo`. Playback of a built web export is local. Control-C stops the server.
 
@@ -76,5 +78,7 @@ With Chrome installed, run the browser checks after the first export.
 node scripts/throttle.mjs test --wait 58 -- node demo/check-book.mjs
 node scripts/throttle.mjs test --wait 58 -- node demo/check.mjs
 ```
+
+The book check currently stops at the first chapter change in the rebuilt Codex app. Playwright’s `selectOption` dispatches a synthetic change and the menu accepts trusted input. In Chrome, focus **Chapter**, press **Home**, then **Arrow Down** to open **Explore**.
 
 Move the old web folder and its sibling receipt aside before re-exporting a changed document or player. Keep any generated apps you want to save.
