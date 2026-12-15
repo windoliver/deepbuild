@@ -126,6 +126,9 @@ fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     out
 }
 
+pub const KEEPS_MESH_BY_POSITIONS: &str = "mesh_key_positions_indices";
+pub const SWEEP_KEYED_BY_CURVE_ID: &str = "sweep_keyed_on_curve_id";
+
 fn keyed_build(doc: &Value, _: &str, item: &Value, planted: Option<&str>) -> Value {
     let kind = kind_of(item);
     let read: Map<String, Value> = refs(item, planted)
@@ -382,7 +385,26 @@ fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
         kept: kept(v, "scene3d.built"),
         ..Default::default()
     };
-    let out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
+    let mut out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
+    let swept = item.pointer("/params/along/curve").is_some();
+    let planted = run.planted.as_deref();
+    let by_curve_id = planted == Some(SWEEP_KEYED_BY_CURVE_ID) && swept;
+    if planted == Some(KEEPS_MESH_BY_POSITIONS) || by_curve_id {
+        if let Some(last) = v.last("scene3d.built").and_then(|b| b.as_typed::<Built>()) {
+            let same = |a: &Option<Mesh>, b: &Option<Mesh>| match (a, b) {
+                (Some(a), Some(b)) => {
+                    by_curve_id || (a.positions == b.positions && a.indices == b.indices)
+                }
+                _ => false,
+            };
+            if same(&last.mesh, &out.mesh) {
+                out.mesh = last.mesh.clone();
+            }
+            if same(&last.built, &out.built) {
+                out.built = last.built.clone();
+            }
+        }
+    }
     v.write("scene3d.built", Val::typed(out))
 }
 

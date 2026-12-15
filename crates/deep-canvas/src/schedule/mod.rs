@@ -575,16 +575,16 @@ impl<'s> Scheduler<'s> {
         self.cache.len()
     }
 
-    /// Every result the cache holds, by key, as `nodes` digests a node's result: for comparing
-    /// the cache with a clean rebuild (the conformance kit).
-    pub fn cache_results(&self) -> BTreeMap<String, String> {
+    /// The results the cache holds under `keys`, by key, as `nodes` digests a node's result: for
+    /// comparing the cache with a clean rebuild (the conformance kit).
+    pub fn cache_results(&self, keys: &BTreeSet<String>) -> BTreeMap<String, String> {
         self.cache
             .0
             .iter()
             .flat_map(Shard::iter)
-            .map(|(k, (out, err, _))| {
-                (k.hex(), result_digest(self.options.hash, out, err.as_ref()))
-            })
+            .map(|(k, entry)| (k.hex(), entry))
+            .filter(|(k, _)| keys.contains(k))
+            .map(|(k, (out, err, _))| (k, result_digest(self.options.hash, out, err.as_ref())))
             .collect()
     }
 

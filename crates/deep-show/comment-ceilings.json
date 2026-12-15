@@ -95,7 +95,7 @@
   "crates/deep-show/src/kit/engine.rs": 43,
   "crates/deep-show/src/kit/export.rs": 16,
   "crates/deep-show/src/kit/fixtures.rs": 38,
-  "crates/deep-show/src/kit/fuzz.rs": 38,
+  "crates/deep-show/src/kit/fuzz.rs": 25,
   "crates/deep-show/src/kit/goldens.rs": 43,
   "crates/deep-show/src/kit/gpu.rs": 12,
   "crates/deep-show/src/kit/instance.rs": 25,
