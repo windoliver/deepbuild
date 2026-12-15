@@ -1,0 +1,124 @@
+Base 82c5afe74, built as in BASE-RUN.txt. Each twin is a patch to the hub's source in this worktree, rebuilt
+(scripts/lease npm run build -w @deepbuild/hub, with -w @deepbuild/extension-host where it patches that), run once,
+then reverted with git checkout -- packages/hub/src packages/extension-host/src and rebuilt. On this base the Source
+block's download, its resume and its whole-file check are in packages/extension-host/src/sources.ts, which the hub runs,
+so the twins that keep bytes or restart patch it beside packages/hub/src/libraries.ts. Paths: the test's own temp HOME
+is written ~.
+
+== fetch-before-answer (#1820.09114f60): FAILS for its reason, a request for the asset while its ask is unanswered
+--- a/packages/hub/src/libraries.ts
++++ b/packages/hub/src/libraries.ts
+@@ -328,6 +328,7 @@ export class Libraries {
+     this.held.set(ask, key);
+     (this.saved.held ??= {})[key] = { ask, picked };
+     this.save();
++    void this.run(library, id, picked).catch(() => undefined);
+     return { status: 'held', ask };
+   }
+
+Asked 2026-12-15 10:19:12, load averages 31.60 23.34 21.24; granted and started 10:49:36.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-redraft-5765/ask.test.ts -t 'no fetch starts without an answered ask'
+(The pattern also matches the describe's title, so both tests of the file ran.)
+
+ × ask.test.ts > #1820.09114f60 ... > no fetch starts without an answered ask: left unanswered, no request reaches the server 8084ms
+   → chimes/held.wav of acme/chimes was requested while its ask was unanswered (asks: ask:01M9XGKY7685ASHJ94N1986KE7 authority: Fetch chimes/held.wav from pack:acme/chimes@1.0.0 (https://127.0.0.1:57896/acme/chimes/chimes/held.wav; terms https://creativecommons.org/publicdomain/zero/1.0/): 2200 bytes in 1 file, under CC0-1.0?): expected [ 'GET /acme/chimes/chimes/held.wav' ] to deeply equal []
+   ❯ ask.test.ts:29:177
+ × ask.test.ts > #1820.09114f60 ... > a standing rule for one pack lets that pack fetch with no ask, and covers no other pack: the other holds on its own ask, naming it, with no request 8213ms
+   → acme/drums was fetched under acme/bells's standing rule with no answered ask: expected [ 'GET /acme/drums/drums/other.wav' ] to deeply equal []
+   ❯ ask.test.ts:53:162
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  10:49:36
+   Duration  20.35s (tests 100%)
+exit 1
+
+== Run B: three twins in one build, each on a path only its own test reaches
+Asked 2026-12-15 10:50:43, load averages 21.59 17.59 17.65; granted and started 11:23:05.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-redraft-5765 -t 'a standing rule for one pack lets|a download cut midway|refuses a file whose bytes'
+
+Why each failure is its own twin's: rule-covers-every-pack only changes a fetch of a pack with no rule while another
+pack has one, which only the standing-rule test sets up; restart-from-zero only changes an answer cut short, which only
+the resume tests serve; keeps-mismatch only changes a whole file whose sha256 doesn't match, and the standing-rule and
+cut-midway tests serve every byte as listed.
+
+-- rule-covers-every-pack (#1820.09114f60): FAILS for its reason, naming acme/drums fetched under acme/bells's rule
+--- a/packages/hub/src/libraries.ts
++++ b/packages/hub/src/libraries.ts
+@@ -256,7 +256,7 @@ export class Libraries {
+-    return this.authorize(library, path, picked, this.saved.packRules?.[this.packs.get(pack)!.id]);
++    return this.authorize(library, path, picked, this.saved.packRules?.[this.packs.get(pack)!.id] ?? Object.values(this.saved.packRules ?? {})[0]);
+
+ × ask.test.ts > #1820.09114f60 ... > a standing rule for one pack lets that pack fetch with no ask, and covers no other pack: the other holds on its own ask, naming it, with no request 8350ms
+   → acme/drums was fetched under acme/bells's standing rule with no answered ask: expected [ 'GET /acme/drums/drums/other.wav' ] to deeply equal []
+   ❯ ask.test.ts:53:162
+
+-- restart-from-zero (#1820 supplement, resume): FAILS for its reason, the rest asked from 0, not from the cut
+--- a/packages/extension-host/src/sources.ts
++++ b/packages/extension-host/src/sources.ts
+@@ -965,6 +965,7 @@ export class Sources {
+       } else if (answer.status !== 200 || offset !== 0 || (answer.partial ? bytes.length > spec.size : bytes.length !== spec.size)) {
+         return invalid(`answered ${answer.status}, not the requested range or ${spec.size} bytes`);
+       }
++      if (answer.partial) { await writeFile(spec.file, new Uint8Array()); offset = 0; continue; }
+       await appendFile(spec.file, bytes);
+       offset += bytes.length;
+
+ × resume.test.ts > #1820 (supplement) resume and the whole-file check > a download cut midway resumes from the offset, lands by its sha256, and one ask covers it 527ms
+   → tapes/cut.bin, cut after 81920 of 204800 bytes, was asked from these offsets: [0,0]: expected { first: +0, resumed: +0, …(1) } to deeply equal { first: +0, resumed: 81920, …(1) }
+   - "restarted": false, "resumed": 81920
+   + "restarted": true,  "resumed": 0
+   ❯ resumedAtCut resume.test.ts:23:6
+
+-- keeps-mismatch (#1820.34edde87): FAILS for its reason, the served bytes kept in a download file
+--- a/packages/extension-host/src/sources.ts
++++ b/packages/extension-host/src/sources.ts
+@@ -972,7 +973,7 @@ export class Sources {
+-    if (hash.digest('hex') !== spec.sha256) return invalid(`bytes do not match listed sha256 ${spec.sha256}; removed`);
++    if (hash.digest('hex') !== spec.sha256) throw Error(`${path}: bytes do not match listed sha256 ${spec.sha256}`);
+--- a/packages/hub/src/libraries.ts
++++ b/packages/hub/src/libraries.ts
+@@ -417,7 +417,6 @@ export class Libraries {
+       if (typeof until === 'number') return { status: 'pending', cause: `${library}: ${e instanceof Error ? e.message : String(e)}`, until };
+-      for (const file of staged) await rm(file, { force: true });
+       const reason = `${id} from ${library}: ${e instanceof Error ? e.message : String(e)}`;
+
+ × mismatch.test.ts > #1820.34edde87 ... > refuses a file whose bytes don't match its listed sha256, removes it, and names the asset 534ms
+   → expected [ Array(1) ] to deeply equal []
+   + "takes/bad-take.wav's bytes, which don't match its listed sha256, are still kept: ~/.deepbuild/downloads/9cd65265cf96f33e3d19708d0bb2f9f8f7749860ea9aa3acef688152c71a11a4.part"
+   ❯ mismatch.test.ts:27:97
+
+ Test Files  3 failed (3)
+      Tests  3 failed | 2 skipped (5)
+   Start at  11:23:05
+   Duration  21.38s (tests 100%)
+exit 1
+
+== keeps-resumed-prefix (#1820 supplement, the whole-file check): INCONCLUSIVE, not run
+Not run, by the brief's time budget: testing had passed AGENTS.md's hour (base run asked 09:42:42) and the job's two
+hours, after three test grants that each came 30 to 34 minutes after they were asked. Its build was still waiting for
+a grant at 11:32; the patch was reverted before that build started, so the build restored the base. The patch it would
+have run:
+--- a/packages/extension-host/src/sources.ts
++++ b/packages/extension-host/src/sources.ts
+-import { appendFile, mkdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
++import { appendFile, mkdir, rm, stat, statfs, truncate, writeFile } from 'node:fs/promises';
+@@ -955,6 +955,7 @@
+     if (!offset) await writeFile(spec.file, new Uint8Array());
++    let cutAt = 0;
+     while (offset < spec.size) {
+@@ -967,12 +968,15 @@
+       await appendFile(spec.file, bytes);
+       offset += bytes.length;
++      if (answer.partial) cutAt = offset;
+@@
+-    if (hash.digest('hex') !== spec.sha256) return invalid(`bytes do not match listed sha256 ${spec.sha256}; removed`);
++    const whole = hash.digest('hex');
++    if (whole !== spec.sha256 && cutAt) { await truncate(spec.file, cutAt); throw Error(`${path}: the rest after ${cutAt} bytes does not match listed sha256 ${spec.sha256}`); }
++    if (whole !== spec.sha256) return invalid(`bytes do not match listed sha256 ${spec.sha256}; removed`);
+--- a/packages/hub/src/libraries.ts
++++ b/packages/hub/src/libraries.ts
+-      for (const file of staged) await rm(file, { force: true });
+What it should show when it runs: resume.test.ts's "a resumed download whose rest does not match is refused as a
+whole, naming the asset, and kept nowhere" fails on its last expect, prefix [~/.deepbuild/downloads/<hash>.part], since
+the download file keeps the 81,920 honest bytes before the resume.
