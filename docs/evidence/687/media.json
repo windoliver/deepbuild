@@ -1,0 +1,824 @@
+[
+  {
+    "name": "angle-after.png",
+    "bytes": 301011,
+    "sha256": "f1a7375d72da783926717d24028c171e1ac74b1628ee0fc2818a339123fbf36b",
+    "commit": "38e6aa6c6c47e1848a183ad67f7cb0014bcfd7c4"
+  },
+  {
+    "name": "angle-before.png",
+    "bytes": 278280,
+    "sha256": "df5274123f7eca297851e7ab11e17cba4be7432eb8f8b690728c37fb18856415",
+    "commit": "38e6aa6c6c47e1848a183ad67f7cb0014bcfd7c4"
+  },
+  {
+    "name": "angle-proof.png",
+    "bytes": 315234,
+    "sha256": "00bb4c86bb7c9ac2a53281c3d88d3de5f3948749c47dc30505f6ab3dd113cbb0",
+    "commit": "38e6aa6c6c47e1848a183ad67f7cb0014bcfd7c4"
+  },
+  {
+    "name": "app-canvas-take.mp4",
+    "bytes": 4894775,
+    "sha256": "5a77c9d27ce0e887663ceb5aaa8433451b42f3dfc6600db2270ee77faae90eed",
+    "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
+  },
+  {
+    "name": "app-take-frames.png",
+    "bytes": 1615392,
+    "sha256": "d9f6155695256a3d2b04f3690909c216d4c64cb6683dfa2acbde26002e67dffa",
+    "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
+  },
+  {
+    "name": "app-take-taps.png",
+    "bytes": 264397,
+    "sha256": "dccaf909474a487e66b62874f083408f646c66af420a0f08d6bf16b03b317c61",
+    "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
+  },
+  {
+    "name": "battery-cells.png",
+    "bytes": 382028,
+    "sha256": "fa8b594aefb28c3fdac1cf62137f361522d9e4cf1bbd12399da32468eb68809c",
+    "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
+    "name": "codex-book-frames.png",
+    "bytes": 975423,
+    "sha256": "012a5b6a9ef52f738117b4b21b1ce132d0d8fdf1c7094b451650214d68d3b0d5",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "codex-book-slider.png",
+    "bytes": 472072,
+    "sha256": "b56cc2141e96bfc79a64e7ab06ea413ef69776f6c15a7e1e22980727bb7beb67",
+    "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
+  },
+  {
+    "name": "codex-book-taps.png",
+    "bytes": 613511,
+    "sha256": "6209f0515b737b76cc174b21e22524e922e9ac654d319d300aec275c106f33d8",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "Codex-Energy-App.zip",
+    "bytes": 13148944,
+    "sha256": "408abc5e4f47668f099f8ba8a8ed637610b25c99f914606c294f087f277c4216",
+    "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
+  },
+  {
+    "name": "Codex-Energy-Book-Full.mp4",
+    "bytes": 16432068,
+    "sha256": "c3f8b7c073f153755a590c7fe468de9e28d567a2d8286e7ad1145a8e24ce54bd",
+    "commit": "9c510bf2f11c1a7183f355546a2712a1a89f0b41"
+  },
+  {
+    "name": "codex-energy-book.json",
+    "bytes": 297105,
+    "sha256": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "Codex-Motion-Samples.mp4",
+    "bytes": 11505150,
+    "sha256": "56ba67ad46b8c7ca99d18fab815b67c50474e561c94ba6e75081875aa8724851",
+    "commit": "8c13fde137d4b688026576f330d88a140ec0d271"
+  },
+  {
+    "name": "codex-session.json",
+    "bytes": 9756,
+    "sha256": "5844a5a778b6ef7ab85be88863706e59d5998e32cbbbbbca0183e2bd484b55e4",
+    "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
+  },
+  {
+    "name": "current-live.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
+    "name": "cutaway-before.png",
+    "bytes": 299735,
+    "sha256": "2ca998a7808959000006a0c25f7404e7f6055340b34d8a55faea19c0f172bb49",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
+    "name": "cutaway-global.png",
+    "bytes": 428909,
+    "sha256": "190ee4242bedb9f65e7a6761c8323bc49590133d589c749023598bc4d9aa673f",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
+    "name": "deepbuild-one-shot.mp4",
+    "bytes": 48050003,
+    "sha256": "a5f96431624a63a7420ccb7dcf8d61ec2df8d43e8c584040d136cb4b082f1d01",
+    "commit": "0d9dd3a5156f63e7f35ce6354ddeb3bbbaa7966e"
+  },
+  {
+    "name": "deepbuild-one-shot.png",
+    "bytes": 413812,
+    "sha256": "a68ac83540b03d3a4416ec7a63aa290d4dfa742bac1e7b9dd7b974084d41c33e",
+    "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
+  },
+  {
+    "name": "DeepBuild-Prompt-Book.mp4",
+    "bytes": 1433398,
+    "sha256": "6009e6598d60b90e7fa347ef0c43475b05e926b45b189b404cd98736d1f57da7",
+    "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
+  },
+  {
+    "name": "Energy-Book-687.zip",
+    "bytes": 13240512,
+    "sha256": "e3b674d32455f7aa941c37709c62fef9e24ac820a09b415f71bed091b5439002",
+    "commit": "3166ee99070e879ca9ecc4c672c24e8fe207c285"
+  },
+  {
+    "name": "Energy-Book-Live.zip",
+    "bytes": 13250130,
+    "sha256": "cb1b3d8d5449523c72d288e4c4343f0614f283d9ca3de025ba0aa84e6888df17",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "Energy-Book-Main.zip",
+    "bytes": 13265360,
+    "sha256": "91eeaec0d9dba7c191b7e7c71ea2791b193f6db4984e39fb8efcb6b91704d689",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "Energy-Book-Merged.zip",
+    "bytes": 13149246,
+    "sha256": "4603b3b0801d1d7204dcb2ac39569be7610b2f2086b58437198a74b462cef6b9",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "Energy-Book-Mesh.zip",
+    "bytes": 13273207,
+    "sha256": "65e441597e015dc3dea089ecd97ae95908c4568c3d313e582b651cad5a96a78a",
+    "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
+  },
+  {
+    "name": "Energy-Book-Motion.mp4",
+    "bytes": 16432068,
+    "sha256": "c3f8b7c073f153755a590c7fe468de9e28d567a2d8286e7ad1145a8e24ce54bd",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "Energy-Book-Motion.zip",
+    "bytes": 13272926,
+    "sha256": "69c4ce1a16ebee5b780ad1fb65cdfe09546c1346d5bd0cfe9d91a59263de4033",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "Energy-Book-Outlines.zip",
+    "bytes": 13269668,
+    "sha256": "4ea0bd6088958324e2714fa1156b77cf7a3b469a82e656d37b64b5bd46af897f",
+    "commit": "d6fde77922c7d30c342144ce4c7a11d98003b612"
+  },
+  {
+    "name": "Energy-Book-Pages.zip",
+    "bytes": 13273108,
+    "sha256": "9e6b17220ad67705328c24c0a2200eaa26105799eb6925108acbb9d59c309c69",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "Energy-Book-Player.zip",
+    "bytes": 13250707,
+    "sha256": "92cc76a90d7ab983939fccbcdb87797d95664a55400ffc61745eecd5bb7f83dc",
+    "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
+  },
+  {
+    "name": "Energy-Book-Shared.zip",
+    "bytes": 13296502,
+    "sha256": "f8b509e92365dc5d0a33482b460aa1db2ffe738afe6232b9c86f035f6c3b56c7",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
+    "name": "energy-rows.png",
+    "bytes": 312045,
+    "sha256": "bfc96ca385223e6685706bebf708d61616933524ebfdb878b8321c19bab72ee1",
+    "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
+    "name": "energy-spread-review.json",
+    "bytes": 100499,
+    "sha256": "960e466511daa3f44000e36962a69c5e3a7acbd05612c4c77d9b4eba27ce808e",
+    "commit": "54958a9b33e5909658e7c195dd00e8a21fcb5aab"
+  },
+  {
+    "name": "energy-tour-readings.json",
+    "bytes": 5123,
+    "sha256": "e3cd88f36a5c0a8b55cf8de25e11a53f1a43ff8f035b9607e581e8dc25d2d701",
+    "commit": "54958a9b33e5909658e7c195dd00e8a21fcb5aab"
+  },
+  {
+    "name": "every-joule-60fps.mp4",
+    "bytes": 67959375,
+    "sha256": "6a4ff209216fb03e13befd42017540669d2bcf8ff8ff3980092e4319b5b29c07",
+    "commit": "dfd20e5de7e27e29dbdc64f2ddb5c4550b8131a4"
+  },
+  {
+    "name": "Every-Joule-Book.mp4",
+    "bytes": 16506779,
+    "sha256": "5539cb38fe5b20d9477bd4e45c97bc30d9024358e376b20a592e577631b2fb1e",
+    "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
+  },
+  {
+    "name": "Every-Joule-Classroom.zip",
+    "bytes": 89924925,
+    "sha256": "23e540f150e9e4438f824f93aec0bb0fb576694a9309f9347d57fbcfae132720",
+    "commit": "0f6bf4e81d3ffcf3184f91532c5518e45cdb2983"
+  },
+  {
+    "name": "Every-Joule-Final.mp4",
+    "bytes": 65123431,
+    "sha256": "627399bf9f5a38928ede46da121f6dd8a6534234297f3a17576c4bc66a53b777",
+    "commit": "c0fd370ff170c2e93fe7de3666ab060496663835"
+  },
+  {
+    "name": "every-joule-final.png",
+    "bytes": 925733,
+    "sha256": "e818e1e4a547c38451fcfba7529406774c8279263d07b5a556f84853cda98987",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "Every-Joule-Gallery.zip",
+    "bytes": 13249254,
+    "sha256": "73f539e683d1043aa42c972a1639f92fe27065b8efa6dc97e1c3ba0d6ed89e58",
+    "commit": "42d2d7e36e8c2c4e98c0fcefec9c4e4be956e573"
+  },
+  {
+    "name": "Every-Joule-Lesson.mp4",
+    "bytes": 3188901,
+    "sha256": "c2dd67d6dc54ac69e48e8016a22aef041f0d970052bb03c2a8d13eea9c2a6b81",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "Every-Joule-Live.zip",
+    "bytes": 13295139,
+    "sha256": "713324bbcc8154074d9d946c9f51354700960ef25c590b3de2fc4bbc0179bd67",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
+    "name": "Every-Joule-Mesh.zip",
+    "bytes": 13271840,
+    "sha256": "d5c087ef5379c688812ec7d5b17670a60a1a92841dfd30a5b6c5dcf8c0596f7e",
+    "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
+  },
+  {
+    "name": "Every-Joule-Motion.zip",
+    "bytes": 13271560,
+    "sha256": "e42fdcb3c175d06a09fbe074e7b7957a3d7ca6917eab5dcaf0f1419d91cbf84f",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "Every-Joule-Outlines.zip",
+    "bytes": 13268306,
+    "sha256": "d9b9b4a893c905a9995f96a1b2346c1c780bc534b7d70be871032b600ddec9b7",
+    "commit": "d6fde77922c7d30c342144ce4c7a11d98003b612"
+  },
+  {
+    "name": "Every-Joule-Pages.zip",
+    "bytes": 13271742,
+    "sha256": "d729622d4ea1e1dc696d18d49a29476bb6547e77056b96909f649713119c2088",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "Every-Joule-Play.mp4",
+    "bytes": 34872692,
+    "sha256": "9484ba4c313040039f74459e3dc884f39f3be54691176dcc8d91c1a8f7aecd76",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
+    "name": "Every-Joule-Pop-Up.mp4",
+    "bytes": 9145704,
+    "sha256": "8058fa0b77ea394c702813998cebc8a9d2a9b431a10b12184597c3fcd82ba03f",
+    "commit": "76f6555dc359460f222e41a4d803df8d6943cddc"
+  },
+  {
+    "name": "Every-Joule.mp4",
+    "bytes": 71620835,
+    "sha256": "f457d6e2c4aafb3e1cac78aadbd64bc9adbaaf4829c336a0648ff3b276589763",
+    "commit": "0d9dd3a5156f63e7f35ce6354ddeb3bbbaa7966e"
+  },
+  {
+    "name": "Explore-Every-Joule.zip",
+    "bytes": 13263999,
+    "sha256": "a46c4ca0d5f8e9600c91b29076cd062d2f27ef81e556b2444fd6eda3bc3800b0",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
+    "name": "illustrated-book-comparison.png",
+    "bytes": 403298,
+    "sha256": "942b8945b32f8e7e981a25b6a027c69c7c087a251cb600e127cac910114adc61",
+    "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
+  },
+  {
+    "name": "illustrated-book-frames.png",
+    "bytes": 810943,
+    "sha256": "381d0699503506b73063f4d90e0ebec62d4235cd38189c59093283642f88bd9b",
+    "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
+  },
+  {
+    "name": "illustrated-terms.png",
+    "bytes": 1210846,
+    "sha256": "cb3f549819158330ea879e4c484f4f5ab730a3fa9906bfa31be143503c752959",
+    "commit": "18710170b6092f249305e27fcbb79447a76d1e54"
+  },
+  {
+    "name": "illustration-readings.json",
+    "bytes": 4808,
+    "sha256": "50a7788cc06c9a8605303aae41086f36c03ef83cd783cb7505fa289e4ca40f24",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "jar-hits.json",
+    "bytes": 4746,
+    "sha256": "eebd9d60df7654f365940946146e2f51bffae238ec10d14dc5e7c897e2657257",
+    "commit": "42d2d7e36e8c2c4e98c0fcefec9c4e4be956e573"
+  },
+  {
+    "name": "lesson-boards-draft.json",
+    "bytes": 92362,
+    "sha256": "f56f057cb38ecf4377d1596732d28a3e2f402b4b29803dd6b0df72c6955c87f8",
+    "commit": "f1ca647bccccad64753923c930c3b4968b49955d"
+  },
+  {
+    "name": "lesson-boards.png",
+    "bytes": 1021511,
+    "sha256": "13b1d14be0fc6ec30fd8be833101cdd31f6eea7a4e4c2f8bf259c8d9bfece635",
+    "commit": "0720ecd21577648c9631767ad0ced9c5223f76ed"
+  },
+  {
+    "name": "lesson-cycle-close.png",
+    "bytes": 178610,
+    "sha256": "a6a9aa93c191df2ab4d7fca8070baf9e01d470a6d14ac570c3ef53da443ac0ec",
+    "commit": "58f92b7acf6af75175e0af0c755dff197d09663e"
+  },
+  {
+    "name": "lesson-desk-merged.png",
+    "bytes": 720249,
+    "sha256": "37b3157a24a1296a9b559f38861f0d0714fe1c62fe9b9a603958f391cad650eb",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
+  },
+  {
+    "name": "lesson-desk.png",
+    "bytes": 1342069,
+    "sha256": "0945d3d842dd5bee5762233c97fb915119057ae76bbc14cc80461588be5ee3e3",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
+  },
+  {
+    "name": "lesson-flap.png",
+    "bytes": 187767,
+    "sha256": "f15aefd8415aba80ac13ac6d1c1ff2ae6c9c21771edca0b34f408ef5feb03890",
+    "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-frost-merged.png",
+    "bytes": 29671,
+    "sha256": "05681e9169cc4825b24c6a6ada83e5dd7cf668bb9b501a872afab4dacc392014",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
+  },
+  {
+    "name": "lesson-frost.png",
+    "bytes": 28789,
+    "sha256": "a3597c95bce659bafb013322149bffe1c10ba58cd60424d1e76e28eca69a7829",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
+  },
+  {
+    "name": "lesson-glass.png",
+    "bytes": 124396,
+    "sha256": "fcc367cedb6783b2f1085d960cf2041e0c1986398897aa5487ecf934a07a9cec",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
+  },
+  {
+    "name": "lesson-heat.png",
+    "bytes": 313265,
+    "sha256": "4b0a6c0fc7bd3f950f783cacd1fb9321fbbc34080a56abaf4f03414e6736966b",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-jar-clicks.png",
+    "bytes": 320742,
+    "sha256": "6cf9e840015d02833f842c8b2fb1031f8cf31270955da4dde9e2e20c10351375",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-levels.png",
+    "bytes": 298958,
+    "sha256": "167d356cdacc77fc99cb75ac1582260278d0783565ed3e1bae52d521a4375a2d",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-mouse-before-after.png",
+    "bytes": 127891,
+    "sha256": "308c8cac394edc288346d17c6b38d31232ba1ecbe4811b6945e1e256387b2c72",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-native-h264.mp4",
+    "bytes": 76183418,
+    "sha256": "37dd81c712316aa1d5f7073f3d5c33f905b0b2f7ac95343cb0281108f85eef69",
+    "commit": "50c473dee6da6ba8178ae2b536b40c8ac73c5598"
+  },
+  {
+    "name": "lesson-native-master.png",
+    "bytes": 849123,
+    "sha256": "1bab758ffee39c9995cd63cd2a7cac7423c0febd973b2e5b008ea29207f9cfdb",
+    "commit": "c0fd370ff170c2e93fe7de3666ab060496663835"
+  },
+  {
+    "name": "lesson-native-one-shot-jars.png",
+    "bytes": 836022,
+    "sha256": "c6c3534799769a0f389482d70ecd203fcf8054a1904510e1fc09019404f2c37d",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
+  },
+  {
+    "name": "lesson-one-shot-lens.png",
+    "bytes": 372879,
+    "sha256": "fe03e4b324595edd896fe9d338eb5fc4272a4cb026e147da095cfa23048d2494",
+    "commit": "6914ecb760454d1f0d57aeb0e1356cb31d4ee9eb"
+  },
+  {
+    "name": "lesson-optical-glass.png",
+    "bytes": 72724,
+    "sha256": "5f58534acd33691c5ab88d1da93ec7416c217fdc4ba3d626cb9e605e59cabdd8",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-particles.png",
+    "bytes": 28409,
+    "sha256": "f13d66dc216fde0eedc1aadcbf5e5951a286861b9c3e71fd20d709ed2bf1bfb7",
+    "commit": "bef877538cb99097f67b03da7a6b15f58f552d5f"
+  },
+  {
+    "name": "lesson-playback.json",
+    "bytes": 24659,
+    "sha256": "54d1a7a79b9f8a74f03e87ddb7dee5d454ba4c3580c152d12a016f8b3e88db06",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "lesson-prompt-app.png",
+    "bytes": 534362,
+    "sha256": "92883da3637da9e11b9e30afd4de096163a2bd7374759593738065aefe7d591b",
+    "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
+  },
+  {
+    "name": "lesson-prompt-taps.png",
+    "bytes": 348232,
+    "sha256": "ed58a92f68eb4c80959a44ec7104b93397245d66e7facb0f473e39213a2abd0f",
+    "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
+  },
+  {
+    "name": "lesson-r12-and-revision.png",
+    "bytes": 2701715,
+    "sha256": "00c1eae4c0c54f9f28f866cbd3229b2997616d6f870da561b3aba67ae695569a",
+    "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-reading.png",
+    "bytes": 616240,
+    "sha256": "944b34b0d0f73c11521f496a104459111b18926e49856011aaafdf0f8e38dd49",
+    "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
+  },
+  {
+    "name": "lesson-recap.png",
+    "bytes": 140828,
+    "sha256": "97f2507ed7a77c04963994b4b03728882d6f3ee8e72d352a8204e3e4073e2d69",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "lesson-switches.png",
+    "bytes": 760545,
+    "sha256": "ba717019e688d975cdf9db6aa6dc445e6a7bc4b38830bb1e3f15b3bb156472d3",
+    "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-tap-before.png",
+    "bytes": 335162,
+    "sha256": "6048b974ad3e7b1cd73aa7e95eed9a6aa26941f96459fe83d10bbb1a81f240d3",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-title-turn.png",
+    "bytes": 236845,
+    "sha256": "385656f8af7146d2899574fad48a99489c19d4b21cb56287e27daee312ed2981",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-touch-flap.png",
+    "bytes": 37254,
+    "sha256": "2667bef054963c8b0c9afa54a687095926adca647773257671eca5c5d5e56445",
+    "commit": "aee1bf8c4fa84c070e5c607d1d216c72e8e22655"
+  },
+  {
+    "name": "lesson-tour-867988.png",
+    "bytes": 930708,
+    "sha256": "bea0f83d0469634715d8a8a90ff0ce74aee9e25e21e840b5331e6654088f2b3c",
+    "commit": "58f92b7acf6af75175e0af0c755dff197d09663e"
+  },
+  {
+    "name": "lesson-turn.png",
+    "bytes": 460146,
+    "sha256": "27d6df2e9f2e85bf5e4d671ddba43e1448893b343ad9cf3e9f36c291dafa610a",
+    "commit": "72480148764bc9d031cebd7f53421ee35796b9e1"
+  },
+  {
+    "name": "lesson-upright-before.png",
+    "bytes": 193405,
+    "sha256": "e3c296fd317be6713031fe9cbb8bf6850c05be8c7332afb3a0bb91d85b335a39",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-upright-cover.png",
+    "bytes": 142663,
+    "sha256": "fbc61c7a6ab89297f9581986b60a3c60be5a2e82d264fbcf0361458e68006d09",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "lesson-web-before-after.png",
+    "bytes": 638568,
+    "sha256": "cd89ba21d601c5870a98cf2cc41998126730f2af0240998c0d9b9adaf6d98406",
+    "commit": "9b4c386cc50647a4a8c8b54da5acb2d40e27834b"
+  },
+  {
+    "name": "live-book-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "live-book-before.png",
+    "bytes": 473689,
+    "sha256": "eb22f43e960a159a2ad3316ff000da9a995a505a780b4e67e2386eaa0b0b97f9",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "live-motion.json",
+    "bytes": 938,
+    "sha256": "bf9e18506141b82aa5e0d3a0104e3131bb9d7c6dea4b7104c32057856521c3f5",
+    "commit": "a7297e81a14b6563fdca85f23834747f6fc96e44"
+  },
+  {
+    "name": "Measured-Energy-Lesson.mp4",
+    "bytes": 2722223,
+    "sha256": "5a5f81a65071f352e3002b11c16def6c0131153c61bb1ae76cc336aaa2e5a31d",
+    "commit": "ea1d85e30a7c0dc17786147f59ae149d26b918aa"
+  },
+  {
+    "name": "merge-readings.json",
+    "bytes": 8695,
+    "sha256": "9763969806a585e3e13f508d625598f13f555203ea9ce7deec12c1e9361714fc",
+    "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "merged-browser.json",
+    "bytes": 9993,
+    "sha256": "5d7787035bff14b43ac0e4832bae484fb9134368296325d78c25ac0fde08c275",
+    "commit": "aa1a7a327cb96cfb014008bdd4288eaf7f4a9803"
+  },
+  {
+    "name": "mesh-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
+  },
+  {
+    "name": "mesh-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
+  },
+  {
+    "name": "mesh-playback.json",
+    "bytes": 10263,
+    "sha256": "79bcdb60aa47d0a3105089f795bd3d64d96d7d0bdc790e222f2c93827ea468f2",
+    "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
+  },
+  {
+    "name": "mesh-tour.json",
+    "bytes": 137660,
+    "sha256": "c5f10e97728c4c0b82e82efe80ebf8669ca87cb8a9c1f930208ebc21ae14aff8",
+    "commit": "ed736060a421dbac28525e2618b01c2ae5615d52"
+  },
+  {
+    "name": "mesh-tour.png",
+    "bytes": 1423560,
+    "sha256": "f81e59ef9d0f19bc656d03789f18b4ca2fc3332374aef2929c18f414a216d3c2",
+    "commit": "ed736060a421dbac28525e2618b01c2ae5615d52"
+  },
+  {
+    "name": "motion-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "motion-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "motion-playback.json",
+    "bytes": 133701,
+    "sha256": "776537d32ecf4f600941d76781c495c71e69b15ca892bf03f8cfc83ee8c4a010",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "motion-tour.png",
+    "bytes": 1251120,
+    "sha256": "fae22f0a4c89751b865440f9eff7fe5a2262c601b4b35e1d34c70a0763b5fc2f",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "old-opening.png",
+    "bytes": 337062,
+    "sha256": "113b4d95e5bb1758372ffcc4409dd5dba25a93a7ec039cecc27520df523c695f",
+    "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
+  },
+  {
+    "name": "outlines-checks.json",
+    "bytes": 9026,
+    "sha256": "760f711d446e0c7e7709ba0ea099d5ea8acf1d817a86dea00bc2e81bc4a5df8a",
+    "commit": "1726b6e832e2d7c4922d865ac65c974db4da23d6"
+  },
+  {
+    "name": "outlines-live.json",
+    "bytes": 75624,
+    "sha256": "d949d4a88ffd5bb0048b8d27f73ebc1192bc6e997b74793593dc1a1369fe871f",
+    "commit": "299aa58da52998052395ee82bed95561faf5ce94"
+  },
+  {
+    "name": "outlines-prior.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "e35f16662de9a3193332036d5ae5834fcfe50625"
+  },
+  {
+    "name": "outlines-view.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "e35f16662de9a3193332036d5ae5834fcfe50625"
+  },
+  {
+    "name": "overlay-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "overlay-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "overlay-playback.json",
+    "bytes": 10623,
+    "sha256": "615a93482e3de860fe18fb6c1ef200663cb2d710c098b4990621e7bbea6e4c9c",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "pages-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "pages-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "pages-playback.json",
+    "bytes": 29321,
+    "sha256": "2ca073022030cb5174a51fa665ce4bdcf6206d39ec8a912e10ef76669fdff08e",
+    "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "pages-tour.json",
+    "bytes": 155892,
+    "sha256": "e4865bf9b72d1f89ac6f0e9b3e84ce86effb7850e319356d63e5470357aa0b6f",
+    "commit": "bdc02bdefac792acdccd41289e9cd527989c0486"
+  },
+  {
+    "name": "pages-tour.png",
+    "bytes": 1423560,
+    "sha256": "f81e59ef9d0f19bc656d03789f18b4ca2fc3332374aef2929c18f414a216d3c2",
+    "commit": "bdc02bdefac792acdccd41289e9cd527989c0486"
+  },
+  {
+    "name": "physics-before.png",
+    "bytes": 401415,
+    "sha256": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387",
+    "commit": "c986fc035d43561cdf55b6d8b7c1603e23911f5a"
+  },
+  {
+    "name": "physics-lesson.png",
+    "bytes": 1013606,
+    "sha256": "b8869578a0226abde610c978ba7670b5cd76622e3ce896b4730ce77516ec8190",
+    "commit": "c986fc035d43561cdf55b6d8b7c1603e23911f5a"
+  },
+  {
+    "name": "player-flap.png",
+    "bytes": 88047,
+    "sha256": "5c15a1bed85e45c0ea9362181d835e4f717e2ae8430124f3ab39fa5beebe035b",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "player-one-shot-switches.png",
+    "bytes": 298357,
+    "sha256": "2d10fcb128e3ad5868ef98009051d12d1100c179989c9e4d8b0a4ffe2668f39f",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "player-printed-face.png",
+    "bytes": 337387,
+    "sha256": "2c8be5bd050ba567d542acf40281e7483b38b3bc71975cde9647f986d77e66b3",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "player-revised-switches.png",
+    "bytes": 320393,
+    "sha256": "8fd13240348da06661c332f3d1d3ccb93d52b6b29054bc16872c860c9e1cd3d5",
+    "commit": "e5761859878b53879199513a7dd802e381af2c62"
+  },
+  {
+    "name": "proof-before.png",
+    "bytes": 480601,
+    "sha256": "2d32ca81934c746698346a6d3fa5adda6c993784f026e09bfa31f645e69cb15f",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
+    "name": "r12-canvas-take.mp4",
+    "bytes": 3684646,
+    "sha256": "d16b874a34a012377370eb36b84208e420d1b6ea2a2513858fcb31c1874165f8",
+    "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
+  },
+  {
+    "name": "r12-take-frames.png",
+    "bytes": 551832,
+    "sha256": "0d4d1bf6ed80d2c287c7516cf5ff8048c2295d7250bd22b78461d44ceec46ba1",
+    "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
+  },
+  {
+    "name": "r12-window-take.mp4",
+    "bytes": 1101647,
+    "sha256": "147a6a178bf8d6886fae6feb913a4c7f08eebf755d6acb923dfefa14e39c29c4",
+    "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
+  },
+  {
+    "name": "recorded-picks.png",
+    "bytes": 922854,
+    "sha256": "67875bb828488ab1765220982995c11b2e97b84a06f26752437d383b9c97ef49",
+    "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
+    "name": "recorded-play.png",
+    "bytes": 936632,
+    "sha256": "9b3d70bfe9025534b82380954e6e97f43e6b5211fd3178943001b770dfbd09e1",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
+    "name": "shelf-after.png",
+    "bytes": 491777,
+    "sha256": "c5dc3e235f64dc9e54e04e6cb206a261910cdc710bf8ef52c356cd5822385725",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
+    "name": "shelf-before.png",
+    "bytes": 492472,
+    "sha256": "0fe53735a87163a2a5b2b14e1cd77763f4521a36f3f7addeb2f9027e0467a9dd",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
+    "name": "shelf-picking.json",
+    "bytes": 4591,
+    "sha256": "38505c5336835ed42eae92597cef09dc36bea0834bdfefccbfef4c8ee45b0864",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
+    "name": "terms-before.png",
+    "bytes": 298282,
+    "sha256": "3c2adfb0c15642d43d4dd949df31cd64577e4ecce2ff2166ed39b7d522016bec",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
+    "name": "turn-review.png",
+    "bytes": 441382,
+    "sha256": "fde6f915aa39e9f848a67ce4a2b7e9b8f0c57b27c42ad1d0a04a16ddc81bfeaa",
+    "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
+  },
+  {
+    "name": "unfolding-checks.json",
+    "bytes": 5769,
+    "sha256": "28b0d5738830a332061e8db502540aabb7aaaf58f6a00a70e1b1ede7a43f0beb",
+    "commit": "76f6555dc359460f222e41a4d803df8d6943cddc"
+  },
+  {
+    "name": "unfolding-lesson.png",
+    "bytes": 617419,
+    "sha256": "7d17720dc1be55d252e2ceaedbbac53d930b56bab786db6b95ec47f3d2c0623d",
+    "commit": "76f6555dc359460f222e41a4d803df8d6943cddc"
+  }
+]

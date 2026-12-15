@@ -39,9 +39,16 @@ pub struct Dressed {
 }
 
 fn unfit(code: &'static str) -> Unfit {
+    within(code, "")
+}
+
+fn within(code: &'static str, path: &str) -> Unfit {
     Unfit {
         code,
-        path: "look/asset".into(),
+        path: match path {
+            "" => "look/asset".into(),
+            _ => format!("look/asset/{path}"),
+        },
     }
 }
 
@@ -103,7 +110,9 @@ impl Hub<'_> {
         let name = doc.pointer("/look/asset")?.as_str()?;
         let id = name.split('@').next()?;
         let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-        let bytes = self.stored(sha).ok()?;
+        let bytes = self
+            .stored_or_installed(sha, || crate::kinds::installed_look(id))
+            .ok()?;
         Some((sha.to_string(), bytes))
     }
 
@@ -135,7 +144,7 @@ impl Hub<'_> {
         let json: Value = serde_json::from_slice(bytes).map_err(|_| unfit("bad_look"))?;
         let root = &self.scenario.evidence;
         let read = |sha: &str| std::fs::read(crate::evidence::file_of(root, sha)).ok();
-        let dress::Dressed { look, json } =
+        let dress::Dressed { look, json, .. } =
             dress::dress(doc, json, &bundled(), read).map_err(unfit)?;
         let colors: BTreeMap<String, [f64; 3]> = (look.roles.iter())
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
@@ -144,7 +153,8 @@ impl Hub<'_> {
         let packs: Vec<Value> = packs
             .filter_map(|p| crate::packs::manifest_of(p.as_str()?))
             .collect();
-        let finish = look_ops::of(&json, &packs, &colors).map_err(|_| unfit("bad_look"))?;
+        let finish = look_ops::of(&json, &packs, &colors)
+            .map_err(|r| within("bad_look", r["path"].as_str().unwrap_or_default()))?;
         let dirt = match json["bloom"]["dirt"]["texture"].as_str() {
             Some("seeded") | None => None,
             Some(sha) => Some(Arc::new(self.dirt(sha)?)),
