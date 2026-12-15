@@ -63,13 +63,20 @@ pub struct Draw {
     pub look: Option<Look3>,
 }
 
+#[cfg(feature = "full")]
+thread_local! {
+    static TERRAIN_STORE: std::cell::RefCell<std::sync::Weak<deep_images::Store>> =
+        const { std::cell::RefCell::new(std::sync::Weak::new()) };
+}
+
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
         #[cfg(feature = "full")]
         {
-            let held = store.clone();
-            deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
-                held.read(&deep_images::hash_of(sha)?).ok()
+            TERRAIN_STORE.replace(Arc::downgrade(&store));
+            deep_canvas_scene3d::terrain::set_reader(Box::new(|sha| {
+                let hash = deep_images::hash_of(sha)?;
+                TERRAIN_STORE.with_borrow(|store| store.upgrade()?.read(&hash).ok())
             }));
         }
         Draw {
@@ -129,6 +136,7 @@ impl Draw {
         px: [u16; 2],
     ) -> Option<(Scene, Look3)> {
         let store = self.store.clone();
+        TERRAIN_STORE.replace(Arc::downgrade(&store));
         let read = move |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();
         let fills = Fills {
             memo: Some(&self.memo),
