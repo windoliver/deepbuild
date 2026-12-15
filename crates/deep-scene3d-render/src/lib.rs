@@ -870,6 +870,14 @@ fn transmits(s: &Solid) -> bool {
     })
 }
 
+fn clear(s: &Solid) -> bool {
+    s.per_pixel
+        || faded(s)
+        || transmits(s)
+        || s.material()
+            .is_some_and(|m| m.alpha_mode.see_through() || m.catch.is_some())
+}
+
 /// Whether a solid's subsurface lobe spreads (#481): an opaque or masked lit part drawn in the
 /// geometry pass by the scene shader, which the share pass draws again. Any other keeps its
 /// diffuse whole.
@@ -1566,35 +1574,21 @@ fn opaque_pipeline(
     buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
     lobes: bool,
 ) -> wgpu::RenderPipeline {
-    let depth = wgpu::DepthStencilState {
-        format: DEPTH,
-        depth_write_enabled: Some(true),
-        depth_compare: Some(if forward_z {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::GreaterEqual
-        }),
-        stencil: Default::default(),
-        bias: Default::default(),
-    };
-    let targets = [
-        target(LINEAR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
-        target(IDS_MS, None),
-    ];
-    specialized(
+    forward_draw::shaded(
         d,
         samples,
+        module,
+        layout,
+        forward_z,
+        cull,
+        "mesh_vs",
+        "mesh_fs",
+        buffers,
         if lobes {
             "scene3d.opaque_lobes"
         } else {
             "scene3d.opaque"
         },
-        Some(layout),
-        module,
-        ("mesh_vs", buffers),
-        Some(("mesh_fs", &targets)),
-        Some(depth),
-        cull,
         &[("LOBES", if lobes { 1.0 } else { 0.0 })],
     )
 }
@@ -2278,7 +2272,8 @@ impl Renderer {
             lut: lut::Lut::new(d, None),
             mesh_pipeline,
             mesh_culled,
-            cut_pipeline: None,
+            cut_pipeline: [None, None],
+            cut_clear: false,
             rows: None,
             row_groups,
             cull_runs: Vec::new(),
@@ -3718,27 +3713,7 @@ impl Renderer {
         self.flip = !self.flip;
         self.adjusts.clear();
         self.lobe_table.clear();
-        // A capped cutaway draws the solids through the pipeline that writes a cap's depth.
-        self.capped = scene
-            .cutaway
-            .as_ref()
-            .is_some_and(|c| c.cap.is_some() && !c.planes.is_empty());
-        if self.capped && self.cut_pipeline.is_none() {
-            self.cut_pipeline = Some(draw_pipeline(
-                &device.device,
-                self.families.samples,
-                &self.scene_module,
-                &self.solid_layout,
-                self.planted.forward_z,
-                // Its caps draw from back faces: nothing culls.
-                None,
-                "mesh_vs",
-                "mesh_cut_fs",
-                &mesh_buffers(),
-            ));
-            self.compiled += 1;
-            self.names.push("scene3d.cut");
-        }
+        self.prepare_cut(device, scene);
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
@@ -4344,6 +4319,7 @@ impl Renderer {
         // See-through parts reorder as the camera moves, so a frame holding one prepares whole;
         // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
+            || (self.capped, self.cut_clear) != forward_draw::cut_for(scene)
             || self.core.want.velocity
             || self.core.want.emission
             || leveled(scene)
@@ -5184,13 +5160,6 @@ impl Renderer {
         if !layer.hidden.is_empty() {
             self.ensure_hidden(device, layer.hidden.keys().cloned());
         }
-        let clear = |s: &Solid| {
-            s.per_pixel
-                || faded(s)
-                || transmits(s)
-                || s.material()
-                    .is_some_and(|m| m.alpha_mode.see_through() || m.catch.is_some())
-        };
         let kind_of = |s: &Solid| {
             if s.per_pixel {
                 PER_PIXEL
@@ -5875,7 +5844,9 @@ impl Renderer {
         // The lights' bind group, once it reads the drawn shadow map; the capped cutaway's
         // pipeline (#424).
         batch.next_key.push(self.lights_generation);
-        batch.next_key.push(u64::from(self.capped));
+        batch
+            .next_key
+            .extend([u64::from(self.capped), u64::from(self.cut_clear)]);
         let unchanged = batch.bundle.is_some() && batch.key == batch.next_key;
         let keeps_stale = self.planted.replays_after_add && batch.bundle.is_some();
         if (unchanged || keeps_stale) && !self.planted.encodes_every_frame {
@@ -6138,7 +6109,8 @@ impl Renderer {
                     // A capped cutaway draws its caps from back faces, so nothing culls then.
                     let cull = (*maps >> CULL_SHIFT) as usize;
                     let lobed = self.lobed[cull].as_ref().filter(|_| *maps & LOBES_BIT != 0);
-                    enc.uses(match (&self.cut_pipeline, self.capped, lobed, cull) {
+                    let cut = &self.cut_pipeline[usize::from(self.cut_clear)];
+                    enc.uses(match (cut, self.capped, lobed, cull) {
                         (Some(cut), true, _, _) => cut,
                         (_, _, Some(p), _) => p,
                         (_, _, _, 1) => &*self.mesh_culled[0],

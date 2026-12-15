@@ -2108,7 +2108,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         }
         var add = vec3<f32>(0.0);
         let table = u32(li.up.w) & 31u;
-        if li.pos.w > 2.5 {
+        if !CLEAR_CUT && li.pos.w > 2.5 {
             add = area_light(li, in.world, n, v, s, a2, dfg_v) * filter_at(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
             if table > 0u {
                 let w = normalize(in.world - li.pos.xyz);
@@ -2140,7 +2140,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             tint = sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
-        if local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
+        if !CLEAR_CUT && local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
             lit = local_lit(lights.locals[local - 1u], in.world, n, curved, in.pos.xy);
         }
         if catches {
@@ -2328,11 +2328,11 @@ fn share(in: MeshOut, front: bool, keyed: bool) -> Share {
 fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, keyed: bool) -> Targets {
     var in = in0;
     // A terrain tile shades from its plate's full-detail normals at every level (#2017).
-    if (maps.has.w & 1u) != 0u {
+    if !CLEAR_CUT && (maps.has.w & 1u) != 0u {
         in.normal = terrain_normal(in);
     }
     // A terrain plate's horizon: the key sun past the cascades and the sky's occlusion (#1381).
-    if (maps.has.w & 2u) != 0u {
+    if !CLEAR_CUT && (maps.has.w & 2u) != 0u {
         let key = select(frame.light.xyz, -lights.items[max(lights.count.y, 1u) - 1u].dir.xyz, lights.count.y > 0u);
         let h = horizon_at(in, key);
         far_on = true;
@@ -2378,7 +2378,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         let geometric = select(-n, n, front != ((in.flags & MIRRORED) != 0u));
         var m = Mapped(surface_of(in, local_n), in.emission.w, geometric, 1.0, in.emission.rgb, 1.0);
         var cutoff = ALPHA_CUTOFF;
-        if (in.flags & MAPS) != 0u {
+        if !CLEAR_CUT && (in.flags & MAPS) != 0u {
             m = mapped(in, geometric, m.s, g);
             cutoff = mask_cutoff(in, g);
         }
