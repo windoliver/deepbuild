@@ -1,10 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GRID } from '../3604/circuits.ts';
 import { load } from '../405/helpers.ts';
-import { ALPHA, PANELS, PROCESSES, SESSIONS, openCanvasCore, tempDir } from '../411/helpers.ts';
+import { ALPHA, PANELS, PROCESSES, SESSIONS, tempDir } from '../411/helpers.ts';
 import { BUILD_TIMEOUT, REPO, binOf, isObject, show, type JsonObject, type JsonValue } from '../535/helpers.ts';
 import { DIAGRAM, LOGIC, PACK, diagramOf, docId, documentOf, entry, type Fix } from '../3607/helpers.ts';
 
@@ -70,8 +71,42 @@ function readAll(reply: JsonObject, paths: string[], at: string[], what: string)
   expect({ short: short.slice(0, 5), keyless: keyless.slice(0, 5) }, `${what}: the read returns a number and a content key at each of its ${at.length} times for every one of the ${paths.length} fields: ${show({ code: reply['code'] ?? null, unresolved: reply['unresolved'] ?? null, first: short[0] ?? keyless[0] ?? null, value: values[short[0] ?? keyless[0] ?? ''] ?? null, key: keys[short[0] ?? keyless[0] ?? ''] ?? null }, 1500)}`).toEqual({ short: [], keyless: [] });
 }
 
+interface OwnCore { call(call: JsonObject): Promise<JsonObject>; ended(): Promise<void> }
+async function openOwnCore(bin: string, world: JsonObject): Promise<OwnCore> {
+  const child = spawn(bin, ['canvas'], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'] });
+  child.stderr.resume();
+  const exited = new Promise<void>((done) => { child.once('exit', () => done()); });
+  const waiting: ((line: JsonObject) => void)[] = [];
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    let value: JsonObject;
+    try { value = JSON.parse(line) as JsonObject; } catch { value = { ok: false, code: 'bad_output', line }; }
+    waiting.shift()?.(value);
+  });
+  child.once('exit', () => { for (const wake of waiting.splice(0)) wake({ ok: false, code: 'canvas_core_exited' }); });
+  const send = (line: JsonObject): Promise<JsonObject> => new Promise((done) => {
+    waiting.push(done);
+    child.stdin.write(`${JSON.stringify(line)}\n`);
+  });
+  const set = await send({ world });
+  if (set['ok'] !== true) {
+    child.stdin.end();
+    await exited;
+  }
+  expect(set['ok'], `the canvas core takes the world: ${show(set, 600)}`).toBe(true);
+  return {
+    async call(call) {
+      const answer = await send({ call });
+      return answer['ok'] === true && isObject(answer['reply']) ? answer['reply'] : answer;
+    },
+    async ended() {
+      if (child.exitCode === null && child.signalCode === null) child.stdin.end();
+      await exited;
+    },
+  };
+}
+
 async function timedRead(bin: string, packDir: string, what: string): Promise<Reading> {
-  const core = await openCanvasCore(bin, { evidence, sessions: SESSIONS, processes: PROCESSES, panels: PANELS, packs: [{ id: PACK.id, dir: packDir }], docs: { [DOC]: { panel: 'main' } } });
+  const core = await openOwnCore(bin, { evidence, sessions: SESSIONS, processes: PROCESSES, panels: PANELS, packs: [{ id: PACK.id, dir: packDir }], docs: { [DOC]: { panel: 'main' } } });
   try {
     const shown = await core.call({ call: 'deep_show', session: ALPHA.id, doc: DOC, document: document!, include: ['issues'] }) as JsonObject;
     expect(shown['outcome'], `${what}: the 128-part board is presented: ${show(shown['issues'] ?? shown, 2000)}`).toBe('presented');
@@ -86,7 +121,7 @@ async function timedRead(bin: string, packDir: string, what: string): Promise<Re
     readAll(reply, paths, TIMES, `${what}, every field at its ${TIMES.length} times`);
     return { ms, paths, load: { start, end } };
   } finally {
-    core.close();
+    await core.ended();
   }
 }
 
