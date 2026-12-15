@@ -44,9 +44,13 @@ pub fn palette_where(
 }
 
 /// The layer's marks over transparent black at `size` px, drawn by Vello CPU; straight alpha.
-pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
+pub fn vello(
+    marks: &[Arc<Drawn>],
+    size: [u32; 2],
+    store: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
-    crate::raster::picture(&marks, size)
+    crate::raster::picture(&marks, size, store)
 }
 
 /// #506: the marks over transparent black at `size` px, moved by `shift` px, by Vello CPU, their

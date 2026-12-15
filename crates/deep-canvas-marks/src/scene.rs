@@ -3746,22 +3746,6 @@ pub fn laid_out_boxes(
     Ok(out)
 }
 
-/// The rect a mark's scissors leave it, for a renderer that clips only by rect.
-fn clip_of(scopes: &[Scope]) -> Option<[f64; 4]> {
-    scopes.iter().fold(None, |acc, s| {
-        let Scope::Clip { rect, .. } = s else {
-            return acc;
-        };
-        let Some([ax, ay, aw, ah]) = acc else {
-            return Some(*rect);
-        };
-        let [bx, by, bw, bh] = *rect;
-        let (x0, y0) = (ax.max(bx), ay.max(by));
-        let (x1, y1) = ((ax + aw).min(bx + bw), (ay + ah).min(by + bh));
-        Some([x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)])
-    })
-}
-
 /// A wrong program a proof plants, reachable only through a proof surface's `planted` field.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Planted {
@@ -3808,6 +3792,7 @@ pub enum Planted {
     LightStaleHeight,
     TrimKeepsLastFrameLength,
     Vertical(deep_text::vertical::Planted),
+    NinePatchStretchesWhole,
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -4510,7 +4495,7 @@ mod scopes;
 mod text_reads;
 pub use kinds::{module_of, DATA_KINDS, KINDS};
 use placed::*;
-use scopes::{ancestor_scope, is_under, scopes_of};
+use scopes::{ancestor_scope, clip_of, is_under, scopes_of};
 use text_reads::flow_of;
 pub(crate) use text_reads::{counter_of, template_of};
 

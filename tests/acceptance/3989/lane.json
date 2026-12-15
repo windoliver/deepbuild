@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-layout, deep-gpu or deep-canvas-render with cargo through scripts/lease into this checkout's target/, and ac2 and ac4 draw on the Metal device through deep-gpu" }

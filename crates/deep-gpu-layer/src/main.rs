@@ -377,6 +377,7 @@ pub enum Planted {
     ShiftsGlyphQuads,
     IgnoresSpike,
     SectorsSourceOver,
+    NinePatchStretchesWhole,
     /// #420's wrong programs (tests/acceptance/420/README.md: Planted programs): particles
     /// stepped from the last frame; mesh edges read unwelded, or drawn without the depth test;
     /// a shared result released when a revision drops its last reader.
@@ -907,6 +908,7 @@ impl Planted {
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,
+            deep_canvas_marks::nine_patch::STRETCHES_WHOLE => Planted::NinePatchStretchesWhole,
             "particles_integrate" => Planted::ParticlesIntegrate,
             "count_cap_65536_every_class" => Planted::CountCap65536EveryClass,
             "count_cap_1048576_every_class" => Planted::CountCap1048576EveryClass,

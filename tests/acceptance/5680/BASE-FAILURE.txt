@@ -1,0 +1,13 @@
+#5680 acceptance suite at its base commit 3ee0cf3cac: a reading from source. The suite did not run there.
+No build grant came in two waits (30 and 25 minutes; 1-minute load 50 to 110), so node_modules, deep-show and the suite
+were never run at the base, and nothing was run bare.
+
+Expected at the base, each from the named source:
+- ac1-images-row.test.ts (AC1 #5680.b507ac25) fails at imageFailures: "the bundle's images has no row for the plate's
+  picture ...; it lists []". web_levels in crates/deep-show/src/export/web.rs returns no picture unless an item's kind
+  is image@1, and the index's images is that list.
+- ac2-player-corners.test.ts (AC2 #5680.7e0435ed) passes its comparison of deep-show's own picture, since the base draws
+  nine_patch@1, and fails in Chrome: the player the bundle ships (crates/deep-player/web/dist/sets.json) was built
+  before the kind existed. Whether it stops before ready or draws no plate is not read here.
+- ac3-planted-gate.test.ts (AC3 #5680.d2378af1) fails at runShow: deep-show run doesn't answer the scenario ok, since no
+  list in crates/deep-show/src/main.rs or export.rs (WEB_PLANTED) holds web_ships_image_marks_alone.
