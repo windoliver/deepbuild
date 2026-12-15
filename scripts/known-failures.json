@@ -716,6 +716,14 @@
       "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
       "redraft": "tests/acceptance/412-redraft-b/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/2386/ac6-hashes.test.ts › AC6 #2386.b3f6fe16 no pixel of a set without draw or anchor changes › AC6 #2386.b3f6fe16 each fixture of #1653 and #536 keeps its pixel hash",
+      "note": "",
+      "reason": "retired by #2386's blind redraft tests/acceptance/2386-redraft-ac6-hashes/ of the pixel-hash test: the first draft's last line asks #1653's isometric fixture with draw [32, 32] and anchor [0.5, 0.75] to draw other pixels than without them, and by the issue's own rule they draw the same 8,192 pixels (tests/acceptance/2386-redraft-ac6-hashes/DISPUTE.md), so it fails at every head. Spark run p42d1: the first draft fails at that line at #2386's landing c5dfb40689, at main before PR 5716 (4c315d9761) and at main 3eebae8372, each with its own rebuilt deep-canvas-render; the redraft passes 2 of 2 at all three. It still runs and reads as LISTED.",
+      "approval": "#2386, the owner, 2026-12-15: \"Yes, retire it\"",
+      "redraft": "tests/acceptance/2386-redraft-ac6-hashes/",
+      "retired": true
     }
   ]
 }
