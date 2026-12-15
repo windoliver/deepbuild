@@ -1445,3 +1445,5 @@ for (const path of ['3979/ac3-two-items-level.test.ts', '3979-redraft-4688/state
 byHand.push('tests/acceptance/3979/ac3-two-items-level.test.ts', 'tests/acceptance/3979-redraft-4688/state.test.ts', 'tests/acceptance/3979-redraft-4688/timing.test.ts');
 redrafted['tests/acceptance/2332-redraft-4688/idle-memory.test.ts'] = 'tests/acceptance/2332-redraft-4688-c/';
 byHand.push('tests/acceptance/2332-redraft-4688/idle-memory.test.ts');
+redrafted['tests/acceptance/195/jobs/ac2-atlas.test.ts'] = 'tests/acceptance/195-redraft-2387-a/';
+byHand.push('tests/acceptance/195/jobs/ac2-atlas.test.ts');

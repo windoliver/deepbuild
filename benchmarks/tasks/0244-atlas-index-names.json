@@ -1,0 +1,16 @@
+{
+  "id": "atlas-index-names",
+  "command": [
+    "node",
+    "benchmarks/atlas-index-names.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "resolve_ms": 20
+  },
+  "initialReason": "Issue #2387 first measurement (#2387.6d481b87): the merge base reads no atlas.index. A release deep-canvas-render checks a 65,536-row atlas tile set whose atlas.index is a 65,536-name index in its store, once with the tile column as u16 numbers and once as the names, each the median of three fresh processes; resolve_ms is the names' time less the numbers', held to the issue's drafted 20 ms, a target to be measured. One warm-up run and five. atlas-index-names.mjs judge holds resolve_ms on a reference Mac at rest. No reading yet. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#2387.6d481b87"
+  ]
+}

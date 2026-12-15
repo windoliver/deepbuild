@@ -207,13 +207,33 @@ pub(crate) fn plant_images(planted: Option<Planted>) {
 }
 
 impl Hub<'_> {
+    pub(crate) fn inline_tables(
+        &self,
+        form: &mut Value,
+    ) -> Result<(), deep_marks_vello::tables::Refused> {
+        match form {
+            Value::Object(map) => {
+                deep_marks_vello::tables::tables(map, self.tables_store())?;
+                deep_canvas_marks::atlas_index::indexed(map, |sha| self.stored(sha).ok());
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn stored_atlases(
         &self,
         doc: Value,
     ) -> Result<Value, Vec<deep_canvas::document::Issue>> {
-        let unstored = deep_canvas::refs::unstored_atlases(&doc, |sha| {
+        let mut unstored = deep_canvas::refs::unstored_atlases(&doc, |sha| {
             evidence::has(&self.scenario.evidence, sha)
         });
+        if let Value::Object(mut indexed) = doc.clone() {
+            unstored.extend(deep_canvas_marks::atlas_index::indexed(
+                &mut indexed,
+                |sha| self.stored(sha).ok(),
+            ));
+        }
         if unstored.is_empty() {
             Ok(doc)
         } else {
