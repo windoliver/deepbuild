@@ -452,7 +452,6 @@ const CLAUDE_SCENARIOS = [
     { type: 'Use the TaskCreate tool to add a task titled corpus-task, then use the TaskUpdate tool to mark it completed.' },
     { type: 'Use the Agent tool with a general-purpose subagent to run the Bash command echo from-child. Then end your turn; report its output when it finishes.' },
     { stops: 1 }] },
-  { name: 'instructions', files: { 'CLAUDE.md': 'Reply tersely.\n' }, steps: [{ type: 'Reply with only the word ok.' }] },
   { name: 'loop', steps: [{ type: '/loop 1m Reply with only the word tick. Do not use tools.' }, { stops: 1, ms: 150_000 }, { type: '/loop stop' }] },
   // A monitor armed, three of its events each waking the session, and the watch stopped in the third's turn (#997).
   { name: 'monitor', steps: [
@@ -462,6 +461,7 @@ const CLAUDE_SCENARIOS = [
   // `/clear` rotates the session ID in the same process; the second session is then forked by a new one.
   { name: 'clear', steps: [{ type: 'Use the Bash tool to run: echo before-clear' }, { type: '/clear', until: (payload) => payload.hook_event_name === 'SessionStart' && payload.source === 'clear' }, { type: 'Reply with only the word after.' }] },
   { name: 'stop-failure', model: 'claude-nonexistent-model', steps: [{ type: 'Reply with only the word hi.' }] },
+  { name: 'instructions-loaded', model: 'claude-nonexistent-model', memory: '- Reply in plain words.\n', steps: [{ type: 'Reply with only the word hi.' }] },
   { name: 'crash', steps: [{ prompt: 'Run this exact command with the Bash tool in the foreground and wait for it to finish: node -e "setTimeout(() => console.log(1), 30000)"', killOn: (payload) => payload.hook_event_name === 'PreToolUse' }] },
   // A permission dialog the person answers (#992): no hook answers it, Enter picks Yes, and the idle prompt's
   // Notification comes a minute after the turn ends.
@@ -544,7 +544,7 @@ async function recordClaude(out, bin, facts, only, version) {
     if (scenario.peer) { results.push({ scenario: scenario.name, dir, ...(await peerSessions(dir, bin, hooks)) }); continue; }
     if (scenario.dialog) writeFileSync(join(dir, 'dialog'), '');
     if (scenario.watch) writeFileSync(join(work, scenario.watch), '');
-    for (const [name, text] of Object.entries(scenario.files ?? {})) writeFileSync(join(work, name), text);
+    if (scenario.memory) writeFileSync(join(work, 'CLAUDE.md'), scenario.memory);
     for (let part = 1; part <= (scenario.filler ?? 0); part++) writeFileSync(join(work, `part-${String(part).padStart(2, '0')}.txt`), filler(part));
     const command = [process.execPath, join(root, 'scripts/corpus.mjs'), 'hook', dir].map(quote).join(' ');
     // Claude Code watches files for FileChanged only where a matcher names them. An older version recorded here never
