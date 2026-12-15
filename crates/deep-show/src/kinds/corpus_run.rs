@@ -106,10 +106,6 @@ fn seeks_of(name: &str, logic: &Value) -> Seeks {
     out
 }
 
-/// The document less every item of the kind a 2D draw refused as `module_missing`, such as a
-/// scene's `mark.box@1`, what hangs from them, and every driver, channel, placement, constraint
-/// and item that names one of them (#1977): the object-ID frame holds what the 2D renderer
-/// draws. None when the refusal names no item of the document.
 fn without_kind(doc: &Value, why: &Value) -> Option<Value> {
     let path = why["path"].as_str()?.strip_prefix("items/")?;
     let id = path.split('/').next()?;
@@ -135,7 +131,6 @@ fn without_kind(doc: &Value, why: &Value) -> Option<Value> {
     Some(out)
 }
 
-/// Whether `v` holds the item ID `id`, alone or as the head of a path under `items/`.
 fn names(v: &Value, id: &str) -> bool {
     match v {
         Value::String(s) => {

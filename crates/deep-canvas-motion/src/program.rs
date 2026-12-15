@@ -803,32 +803,14 @@ impl Program {
                         }
                         let width = channel.curve.keys.first().map_or(1, |k| k.value.len());
                         let slot = program.slot(items_json, &binding.item, &channel.target, width);
-                        program.mark_type(slot, channel.ty);
-                        if let (Some(p), Some(f)) = (
-                            &channel.path,
-                            program.fields.iter_mut().find(|f| f.slot == slot),
-                        ) {
-                            if f.shape.as_ref().is_some_and(|s| *s != p.structure) {
-                                return Err(Refused {
-                                    code: "bad_type",
-                                    path: format!(
-                                        "clips/{}/channels/{}/keys",
-                                        placement.clip, channel.id
-                                    ),
-                                    detail: None,
-                                });
-                            }
-                            f.shape = Some(p.structure.clone());
-                        }
-                        program.mark_written(slot);
+                        program.mark_placed(slot, channel, &placement.clip)?;
                         let mut reference = vec![0.0; width];
+                        let run = &mut reference[..];
                         match placement.blending.add_from {
-                            doc::AddFrom::First => {
-                                channel.curve.sample_into(i64::MIN / 2, &mut reference)
-                            }
-                            doc::AddFrom::At(t) => channel.curve.sample_into(t, &mut reference),
+                            doc::AddFrom::First => channel.curve.sample_into(i64::MIN / 2, run),
+                            doc::AddFrom::At(t) => channel.curve.sample_into(t, run),
                             doc::AddFrom::Bind => {
-                                reference.copy_from_slice(&program.base[slot..slot + width]);
+                                run.copy_from_slice(&program.base[slot..slot + width]);
                                 0
                             }
                         };
@@ -2037,9 +2019,7 @@ impl Program {
         for (p, placement) in motion.placements.iter().enumerate() {
             state.locals[p] = placement.local(motion, timeline);
         }
-        let widest = self.placements.iter().flatten().map(|w| w.width);
-        let widest = widest.chain(self.mixes.iter().map(|m| m.width)).max();
-        let mut scratch = vec![0.0; widest.unwrap_or(0)];
+        let mut scratch = vec![0.0; self.widest_write()];
         for step in &self.order {
             match *step {
                 Step::Channel(c) => {
@@ -2663,6 +2643,7 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 
 mod groups;
 mod parent;
+mod placed;
 use parent::parent_to;
 
 impl Program {
