@@ -238,6 +238,48 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_static_overlay_keeps_its_pixels_until_a_mark_moves_or_the_canvas_resizes() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"2s","frame_rate":[60,1]},
+            "requires":{"modules":{"marks2d":"^1","motion":"^1","scene3d":"^1"}},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","layer":"main","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","layer":"main","order":"a1","params":{
+                    "size":[1.2,0.1,0.9],"paint":{"fill":{"role":"ground"}}}},
+                "bar":{"id":"bar","kind":"rect@1","layer":"main","order":"b0","at":{"pos":[0,0,0]},
+                    "params":{"box":[10,20,40,12],"paint":{"fill":{"role":"ink"}}}}
+            },
+            "channels":{"move":{"type":"f32","target":"items/bar/at/pos/0","keys":{
+                "a":{"t":"0s","value":0,"interp":"hold"},"b":{"t":"1s","value":55}}}}
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let mut frame = |t, size| {
+            played.frame(t);
+            let Frame::Scene(_, _, _, pixels) = draw.frame(&played, size, &Maps::new(), None)
+            else {
+                panic!("expected a 3D scene");
+            };
+            pixels
+        };
+        let first = frame(0, [160, 120]);
+        let same = frame(crate::play::FLICKS / 2, [160, 120]);
+        let moved = frame(crate::play::FLICKS, [160, 120]);
+        let larger = frame(crate::play::FLICKS, [320, 240]);
+        assert!(first.chunks_exact(4).any(|p| p[3] > 0));
+        assert_ne!(first, moved);
+        assert_eq!(larger.len(), 320 * 240 * 4);
+        assert_eq!(first.as_ptr(), same.as_ptr());
+    }
+
+    #[test]
     fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
         let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
