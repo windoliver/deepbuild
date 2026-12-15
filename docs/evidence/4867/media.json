@@ -6,9 +6,27 @@
     "commit": "bc18086f7b3d8861c5b3118c44eed512776e3999"
   },
   {
+    "name": "gutter-before-after.png",
+    "bytes": 111533,
+    "sha256": "372739322ed1429a420c4f6572f679e5c0e878caca9be0a35f77aee6c2d99d8a",
+    "commit": "44212896af055e0fd3df2bcef827e853312f432c"
+  },
+  {
     "name": "lesson-contact-sheet.png",
-    "bytes": 1612139,
-    "sha256": "b889269d51df852b8aef921b133f410b002c8127d7c83bc512ed6861f6226e6c",
-    "commit": "bc18086f7b3d8861c5b3118c44eed512776e3999"
+    "bytes": 1731728,
+    "sha256": "64d4490c94935bb03925fc03a1beb0bea87dac05c1d7b85be29618f358de3c97",
+    "commit": "44212896af055e0fd3df2bcef827e853312f432c"
+  },
+  {
+    "name": "lesson-ink-edges.mp4",
+    "bytes": 1103762,
+    "sha256": "c1f01c5cf6d50b3f928214927e9f8f8689a3d12de97628fbdd35804a39da0342",
+    "commit": "44212896af055e0fd3df2bcef827e853312f432c"
+  },
+  {
+    "name": "mug-before-after.png",
+    "bytes": 68583,
+    "sha256": "aa9a36ff7df986fea2b0718d599a6e5f387c5f6a4f05c4904e302ccca05995f9",
+    "commit": "44212896af055e0fd3df2bcef827e853312f432c"
   }
 ]
