@@ -1,0 +1,218 @@
+# Base failure of tests/acceptance/1977 (blind suite 3fb67c123d) on main 8b475f2e82, Spark run b1977a (2026-12-15T09:04Z),
+# with main's deep-show and deep-logic from m1977a (DEEP_BIN_DIR). 6 files, 11 of 11 tests fail at the ladder's assertion that
+# it holds at least 4 motion examples, before any corpus run, plant build, Chrome or export step. Raw vitest output below.
+
+
+ RUN  v5.0.5 ~/runs/b1977a/repo/tests/acceptance/1977
+
+ ❯ taste.test.ts (1 test | 1 failed) 814ms
+   ❯ AC3 #1977.88a5aeb9 a frame and a recording of each motion example, and the one taste call on them (1)
+     × AC3 #1977.88a5aeb9 the check run takes one frame of each motion example from the canvas's own frames and a recording of it playing, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS 787ms
+ ❯ proof.test.ts (3 tests | 3 failed) 1075ms
+   ❯ AC1 #1977.c644fdcb each motion example passes #945's proof on this core (3)
+     × AC1 #1977.c644fdcb each motion example plays its declared steps, and its seeks to steps 150, 300 and 600 equal play by full-state hash, in its corpus run's record and in a play this suite starts on its recorded track 1038ms
+     × AC1 #1977.c644fdcb each motion example's golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash 2ms
+     × AC1 #1977.c644fdcb each motion example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed as #945 lists them, never FAIL 1ms
+ ❯ web.test.ts (2 tests | 2 failed) 1087ms
+   ❯ AC2 #1977.e01a1221 the motion examples play in the web player with the app's step hashes (2)
+     × AC2 #1977.e01a1221 each motion example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's 1057ms
+     × AC2 #1977.e01a1221 each motion example's web mode, in its row and its corpus run, is PASS or BLOCKED with one ask naming #172, never FAIL 2ms
+ ❯ coverage.test.ts (1 test | 1 failed) 1021ms
+   ❯ AC1 #1977.c644fdcb every available kind of motion is used by at least one motion example (1)
+     × AC1 #1977.c644fdcb every available kind of motion this core lists is used by at least one motion example, by its stored document, and the motion part's coverage report says so 997ms
+ ❯ examples.test.ts (3 tests | 3 failed) 998ms
+   ❯ AC1 #1977.c644fdcb at least 4 examples in motion, each within the ladder's rules (3)
+     × AC1 #1977.c644fdcb the installed ladder holds at least 4 examples named motion_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core 974ms
+     × AC1 #1977.c644fdcb each motion example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash 2ms
+     × AC1 #1977.c644fdcb each motion example declares its span of at least 600 steps, its golden, its end state over its own names and a first-party bot of its own 1ms
+ ❯ coverage-kind.test.ts (1 test | 1 failed) 1024ms
+   ❯ AC1 #1977.c644fdcb coverage fails a kind of motion no example uses (1)
+     × AC1 #1977.c644fdcb a planted kind added to motion with no example fails coverage, naming the kind 1003ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  coverage-kind.test.ts > AC1 #1977.c644fdcb coverage fails a kind of motion no example uses > AC1 #1977.c644fdcb a planted kind added to motion with no example fails coverage, naming the kind
+AssertionError: the installed ladder's motion examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in motion, fewer than 4",
++   "the ladder holds 0 examples named motion_01_<idea>, not one",
++   "the ladder holds 0 examples named motion_02_<idea>, not one",
++   "the ladder holds 0 examples named motion_03_<idea>, not one",
++   "the ladder holds 0 examples named motion_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:123
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(motionLadderFailures(names), `the installed ladder's ${MODULE…
+       |                                                                                                                           ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:66
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage-kind.test.ts:10:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+ FAIL  coverage.test.ts > AC1 #1977.c644fdcb every available kind of motion is used by at least one motion example > AC1 #1977.c644fdcb every available kind of motion this core lists is used by at least one motion example, by its stored document, and the motion part's coverage report says so
+AssertionError: the installed ladder's motion examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in motion, fewer than 4",
++   "the ladder holds 0 examples named motion_01_<idea>, not one",
++   "the ladder holds 0 examples named motion_02_<idea>, not one",
++   "the ladder holds 0 examples named motion_03_<idea>, not one",
++   "the ladder holds 0 examples named motion_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:123
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(motionLadderFailures(names), `the installed ladder's ${MODULE…
+       |                                                                                                                           ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:66
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage.test.ts:16:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  examples.test.ts > AC1 #1977.c644fdcb at least 4 examples in motion, each within the ladder's rules > AC1 #1977.c644fdcb the installed ladder holds at least 4 examples named motion_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core
+ FAIL  examples.test.ts > AC1 #1977.c644fdcb at least 4 examples in motion, each within the ladder's rules > AC1 #1977.c644fdcb each motion example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash
+ FAIL  examples.test.ts > AC1 #1977.c644fdcb at least 4 examples in motion, each within the ladder's rules > AC1 #1977.c644fdcb each motion example declares its span of at least 600 steps, its golden, its end state over its own names and a first-party bot of its own
+AssertionError: the installed ladder's motion examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in motion, fewer than 4",
++   "the ladder holds 0 examples named motion_01_<idea>, not one",
++   "the ladder holds 0 examples named motion_02_<idea>, not one",
++   "the ladder holds 0 examples named motion_03_<idea>, not one",
++   "the ladder holds 0 examples named motion_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:123
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(motionLadderFailures(names), `the installed ladder's ${MODULE…
+       |                                                                                                                           ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ examples.test.ts:14:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  proof.test.ts > AC1 #1977.c644fdcb each motion example passes #945's proof on this core > AC1 #1977.c644fdcb each motion example plays its declared steps, and its seeks to steps 150, 300 and 600 equal play by full-state hash, in its corpus run's record and in a play this suite starts on its recorded track
+ FAIL  proof.test.ts > AC1 #1977.c644fdcb each motion example passes #945's proof on this core > AC1 #1977.c644fdcb each motion example's golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash
+ FAIL  proof.test.ts > AC1 #1977.c644fdcb each motion example passes #945's proof on this core > AC1 #1977.c644fdcb each motion example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed as #945 lists them, never FAIL
+AssertionError: the installed ladder's motion examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in motion, fewer than 4",
++   "the ladder holds 0 examples named motion_01_<idea>, not one",
++   "the ladder holds 0 examples named motion_02_<idea>, not one",
++   "the ladder holds 0 examples named motion_03_<idea>, not one",
++   "the ladder holds 0 examples named motion_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:123
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(motionLadderFailures(names), `the installed ladder's ${MODULE…
+       |                                                                                                                           ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:66
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:12:20
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:36:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  taste.test.ts > AC3 #1977.88a5aeb9 a frame and a recording of each motion example, and the one taste call on them > AC3 #1977.88a5aeb9 the check run takes one frame of each motion example from the canvas's own frames and a recording of it playing, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS
+AssertionError: the installed ladder's motion examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in motion, fewer than 4",
++   "the ladder holds 0 examples named motion_01_<idea>, not one",
++   "the ladder holds 0 examples named motion_02_<idea>, not one",
++   "the ladder holds 0 examples named motion_03_<idea>, not one",
++   "the ladder holds 0 examples named motion_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:123
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(motionLadderFailures(names), `the installed ladder's ${MODULE…
+       |                                                                                                                           ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:66
+ ❯ ../945/helpers.ts:90:29
+ ❯ taste.test.ts:51:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  web.test.ts > AC2 #1977.e01a1221 the motion examples play in the web player with the app's step hashes > AC2 #1977.e01a1221 each motion example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's
+ FAIL  web.test.ts > AC2 #1977.e01a1221 the motion examples play in the web player with the app's step hashes > AC2 #1977.e01a1221 each motion example's web mode, in its row and its corpus run, is PASS or BLOCKED with one ask naming #172, never FAIL
+AssertionError: the installed ladder's motion examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in motion, fewer than 4",
++   "the ladder holds 0 examples named motion_01_<idea>, not one",
++   "the ladder holds 0 examples named motion_02_<idea>, not one",
++   "the ladder holds 0 examples named motion_03_<idea>, not one",
++   "the ladder holds 0 examples named motion_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:123
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(motionLadderFailures(names), `the installed ladder's ${MODULE…
+       |                                                                                                                           ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:66
+ ❯ ../945/helpers.ts:90:29
+ ❯ web.test.ts:59:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  11 failed (11)
+   Start at  01:04:24
+   Duration  6.72s (tests 95%, transform 3%, import 2%)
+

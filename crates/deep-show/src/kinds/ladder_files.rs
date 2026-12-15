@@ -361,6 +361,22 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/marks2d_06_shutter.png"),
     ),
     (
+        "marks2d_07_panel.json",
+        include_bytes!("../../gallery/marks2d_07_panel.json"),
+    ),
+    (
+        "marks2d_07_panel.wat",
+        include_bytes!("../../gallery/marks2d_07_panel.wat"),
+    ),
+    (
+        "marks2d_07_panel.wasm",
+        include_bytes!("../../gallery/marks2d_07_panel.wasm"),
+    ),
+    (
+        "marks2d_07_panel.png",
+        include_bytes!("../../gallery/marks2d_07_panel.png"),
+    ),
+    (
         "input_01_greenhouse.json",
         include_bytes!("../../gallery/input_01_greenhouse.json"),
     ),
@@ -519,6 +535,54 @@ const FILES: &[(&str, &[u8])] = &[
     (
         "cells_04_flood.wasm",
         include_bytes!("../../gallery/cells_04_flood.wasm"),
+    ),
+    (
+        "motion_01_hop.json",
+        include_bytes!("../../gallery/motion_01_hop.json"),
+    ),
+    (
+        "motion_01_hop.wat",
+        include_bytes!("../../gallery/motion_01_hop.wat"),
+    ),
+    (
+        "motion_01_hop.wasm",
+        include_bytes!("../../gallery/motion_01_hop.wasm"),
+    ),
+    (
+        "motion_02_lanterns.json",
+        include_bytes!("../../gallery/motion_02_lanterns.json"),
+    ),
+    (
+        "motion_02_lanterns.wat",
+        include_bytes!("../../gallery/motion_02_lanterns.wat"),
+    ),
+    (
+        "motion_02_lanterns.wasm",
+        include_bytes!("../../gallery/motion_02_lanterns.wasm"),
+    ),
+    (
+        "motion_03_crane.json",
+        include_bytes!("../../gallery/motion_03_crane.json"),
+    ),
+    (
+        "motion_03_crane.wat",
+        include_bytes!("../../gallery/motion_03_crane.wat"),
+    ),
+    (
+        "motion_03_crane.wasm",
+        include_bytes!("../../gallery/motion_03_crane.wasm"),
+    ),
+    (
+        "motion_04_bloom.json",
+        include_bytes!("../../gallery/motion_04_bloom.json"),
+    ),
+    (
+        "motion_04_bloom.wat",
+        include_bytes!("../../gallery/motion_04_bloom.wat"),
+    ),
+    (
+        "motion_04_bloom.wasm",
+        include_bytes!("../../gallery/motion_04_bloom.wasm"),
     ),
 ];
 

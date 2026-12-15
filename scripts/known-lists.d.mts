@@ -1,0 +1,11 @@
+export declare const KNOWN: string;
+export declare const KNOWN_PARTS: string;
+export declare const PART_NAME: RegExp;
+export declare function knownPart(unit: string): string;
+export declare function knownUnit(id: string): string;
+export declare function knownFiles(cwd: string): string[];
+export declare function mergeKnown(texts: readonly string[]): Record<string, unknown>;
+export declare function readKnown(cwd: string): Record<string, unknown>;
+export declare function knownText(file: string | URL): string;
+export declare function partsIn(tree: string): string[];
+export declare function knownTextAt(cwd: string, rev: string): string;

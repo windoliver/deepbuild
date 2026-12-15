@@ -46,6 +46,26 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-motion-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "motion" {
+            m.register = |r| {
+                (deep_canvas_motion::module::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "motion",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
     out.extend(modules());
 }
 

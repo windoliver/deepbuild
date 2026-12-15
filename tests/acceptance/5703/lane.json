@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files build deep-gpu through scripts/lease in this tree's target and draw a layer through its gpui side, deep-shell on this Mac's Metal device; nothing is timed", "slow": ["ac1-coverage.test.ts", "ac2-diagonal.test.ts"] }
