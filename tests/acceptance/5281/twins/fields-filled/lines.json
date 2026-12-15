@@ -1,0 +1,16 @@
+{
+  "scripts/budget-table.mjs": [
+    {
+      "find": [
+        "import { fileURLToPath } from 'node:url';"
+      ],
+      "wrong": [
+        "import { fileURLToPath } from 'node:url';",
+        "const recordOf = (value) => value && typeof value === 'object' && !Array.isArray(value) && ('stops' in value || 'lastRelease' in value);",
+        "const parseText = JSON.parse;",
+        "const plainState = (state) => (['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED'].includes(state) ? state : 'PASS');",
+        "JSON.parse = (text, reviver) => { const value = parseText(text, reviver); if (!recordOf(value)) return value; value.date ??= '2026-12-20'; value.machine ??= 'lastRelease' in value ? { model: 'Mac15,12', chip: 'Apple M3', memoryBytes: 16 * 2 ** 30, cores: 8, power: 'ac', lowPowerMode: false, thermalState: 'nominal', macosBuild: '25B78' } : 'Mac15,12'; value.method ??= 'filled in'; if ('state' in value) value.state = plainState(value.state); for (const task of value.tasks ?? []) task.state = plainState(task.state); return value; };"
+      ]
+    }
+  ]
+}
