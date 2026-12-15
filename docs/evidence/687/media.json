@@ -126,6 +126,12 @@
     "commit": "3166ee99070e879ca9ecc4c672c24e8fe207c285"
   },
   {
+    "name": "Energy-Book-Live.zip",
+    "bytes": 13250130,
+    "sha256": "cb1b3d8d5449523c72d288e4c4343f0614f283d9ca3de025ba0aa84e6888df17",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
     "name": "Energy-Book-Merged.zip",
     "bytes": 13149246,
     "sha256": "4603b3b0801d1d7204dcb2ac39569be7610b2f2086b58437198a74b462cef6b9",
@@ -168,6 +174,18 @@
     "commit": "c0fd370ff170c2e93fe7de3666ab060496663835"
   },
   {
+    "name": "every-joule-final.png",
+    "bytes": 925733,
+    "sha256": "e818e1e4a547c38451fcfba7529406774c8279263d07b5a556f84853cda98987",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "Every-Joule-Lesson.mp4",
+    "bytes": 3188901,
+    "sha256": "c2dd67d6dc54ac69e48e8016a22aef041f0d970052bb03c2a8d13eea9c2a6b81",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
     "name": "Every-Joule.mp4",
     "bytes": 71620835,
     "sha256": "f457d6e2c4aafb3e1cac78aadbd64bc9adbaaf4829c336a0648ff3b276589763",
@@ -190,6 +208,12 @@
     "bytes": 1210846,
     "sha256": "cb3f549819158330ea879e4c484f4f5ab730a3fa9906bfa31be143503c752959",
     "commit": "18710170b6092f249305e27fcbb79447a76d1e54"
+  },
+  {
+    "name": "illustration-readings.json",
+    "bytes": 4808,
+    "sha256": "50a7788cc06c9a8605303aae41086f36c03ef83cd783cb7505fa289e4ca40f24",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
   },
   {
     "name": "lesson-boards-draft.json",
@@ -306,6 +330,12 @@
     "commit": "bef877538cb99097f67b03da7a6b15f58f552d5f"
   },
   {
+    "name": "lesson-playback.json",
+    "bytes": 24659,
+    "sha256": "54d1a7a79b9f8a74f03e87ddb7dee5d454ba4c3580c152d12a016f8b3e88db06",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
     "name": "lesson-prompt-app.png",
     "bytes": 534362,
     "sha256": "92883da3637da9e11b9e30afd4de096163a2bd7374759593738065aefe7d591b",
@@ -322,6 +352,12 @@
     "bytes": 2701715,
     "sha256": "00c1eae4c0c54f9f28f866cbd3229b2997616d6f870da561b3aba67ae695569a",
     "commit": "b9f6a9952c13793a63d74608f28693b1e508edac"
+  },
+  {
+    "name": "lesson-recap.png",
+    "bytes": 140828,
+    "sha256": "97f2507ed7a77c04963994b4b03728882d6f3ee8e72d352a8204e3e4073e2d69",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
   },
   {
     "name": "lesson-switches.png",
@@ -376,6 +412,18 @@
     "bytes": 638568,
     "sha256": "cd89ba21d601c5870a98cf2cc41998126730f2af0240998c0d9b9adaf6d98406",
     "commit": "9b4c386cc50647a4a8c8b54da5acb2d40e27834b"
+  },
+  {
+    "name": "live-book-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "live-book-before.png",
+    "bytes": 473689,
+    "sha256": "eb22f43e960a159a2ad3316ff000da9a995a505a780b4e67e2386eaa0b0b97f9",
+    "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
   },
   {
     "name": "live-motion.json",
