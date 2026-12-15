@@ -23,6 +23,7 @@
     "preview.video",
     "bake.occlusion.map",
     "asset.import",
+    "asset.inventory",
     "erode.volume",
     "erode.drainage",
     "pixel.grid",

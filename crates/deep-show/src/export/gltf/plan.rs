@@ -8,8 +8,8 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Camera, Scene, Shape, Solid};
 use serde_json::{json, Map, Value};
 
-use super::material;
 use super::trs::{self, Rows, Trs, M3};
+use super::{attrs, material};
 
 pub(super) const FLOAT: u32 = 5126;
 pub(super) const HOLDS: &str =
@@ -112,6 +112,7 @@ pub(super) struct NodeOut {
     pub extras: Map<String, Value>,
     pub children: Vec<usize>,
     pub skin: Option<usize>,
+    pub attrs: Vec<(String, usize, Vec<f64>)>,
 }
 
 pub(super) struct SkinOut {
@@ -193,6 +194,8 @@ pub(super) struct Plan {
     pub warnings: Vec<Value>,
     pub extensions: BTreeSet<String>,
     pub assets: BTreeMap<String, Vec<u8>>,
+    pub contents: Vec<Value>,
+    pub attrs_written: BTreeSet<(String, String)>,
     by_key: BTreeMap<String, usize>,
     by_material: BTreeMap<String, usize>,
 }
@@ -512,6 +515,7 @@ impl Plan {
             extras,
             children: Vec::new(),
             skin: None,
+            attrs: Vec::new(),
         });
         self.nodes.last_mut().expect("pushed")
     }
@@ -1049,6 +1053,10 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
         n.extras.insert("of".into(), json!(of));
         let sheared = rows.iter().any(|r| !trs::is_identity(&trs::decompose(r).1));
         n.rows = rows;
+        n.attrs = attrs::element_attrs(doc, inst, &part.members);
+        let names: Vec<String> = n.attrs.iter().map(|(name, ..)| name.clone()).collect();
+        plan.attrs_written
+            .extend(names.into_iter().map(|a| (inst.clone(), a)));
         if sheared {
             plan.warn(inst, "a row's shear not written: EXT_mesh_gpu_instancing holds translation, rotation and scale".into());
         }
@@ -1078,12 +1086,28 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
                 .and_then(Value::as_array)
                 .is_some_and(|of| of.contains(&json!(id)))
         });
-        if hidden
-            || kind == "group@1"
-            || written.contains(id)
-            || used.contains(id.as_str())
-            || instanced_proto
-        {
+        let row = |state: &str, why: &str| json!({"path": id, "kind": "item", "state": state, "why": why});
+        let held = match () {
+            _ if written.contains(id) => Some(row("written", "")),
+            _ if used.contains(id.as_str()) => {
+                Some(row("written", "a material a written item draws with"))
+            }
+            _ if instanced_proto => Some(row(
+                "written",
+                "an instancer's element, written as its instanced mesh",
+            )),
+            _ if hidden => Some(row(
+                "listed",
+                "hidden (visible: false), so nothing of it is drawn or written",
+            )),
+            _ if kind == "group@1" => Some(row(
+                "listed",
+                "a group: its members are written as nodes of their own",
+            )),
+            _ => None,
+        };
+        if let Some(r) = held {
+            plan.contents.push(r);
             continue;
         }
         if inp.plants.drops_unlisted_item && !dropped_one {
@@ -1095,6 +1119,8 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
             "camera@1" => format!("camera@1 not written: it isn't the view's camera; {HOLDS}"),
             _ => format!("{kind} not written: {HOLDS}"),
         };
+        plan.contents
+            .push(json!({"path": id, "kind": "item", "state": "listed", "why": what}));
         listed.push(json!({"item": id, "what": what}));
     }
     plan.warnings.extend(listed);

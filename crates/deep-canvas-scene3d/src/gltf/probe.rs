@@ -3,6 +3,8 @@ use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
+mod contents;
+
 use super::{
     accessor_in, import_from, index_rows, local, picture, reads, split, texcoords, topology,
     unread_required, world, Animation, Fault, Imported, LOBES, READ,
@@ -309,8 +311,14 @@ pub fn probe(
 ) -> Value {
     match probed(bytes, sha, read, image) {
         Ok(v) => v,
-        Err(r) => json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
-                         "what": r.what, "errors": [r.what]}),
+        Err(r) => {
+            let rows = split(bytes).map_or_else(
+                |_| Vec::new(),
+                |(doc, _)| contents::refused(&doc, &format!("the file is refused: {}", r.what)),
+            );
+            json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
+                   "what": r.what, "errors": [r.what], "contents": rows})
+        }
     }
 }
 
@@ -514,6 +522,10 @@ fn probed(
                     .filter(|w| **w != 0.0)
                     .count();
                 counts.max_influences = counts.max_influences.max(carried);
+                if let Some(set) = past_first_set(prim, &rows, v) {
+                    return Err(refuse("influences_unread", format!("{here}/attributes/{set}"),
+                        format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the 4 of JOINTS_0 and WEIGHTS_0 that a skin holds; JOINTS_1 and WEIGHTS_1 aren't read")));
+                }
             }
         }
         let times = match planted("probe-counts-instances") {
@@ -564,11 +576,25 @@ fn probed(
         })?;
     }
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    report["contents"] = json!(contents::admitted(&doc, scene as usize, &roots, &im));
     report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
     }
     Ok(report)
+}
+
+fn past_first_set(prim: &Value, rows: &[Vec<Vec<f64>>], v: usize) -> Option<String> {
+    let attributes = prim.get("attributes").and_then(Value::as_object)?;
+    attributes
+        .iter()
+        .filter(|(name, _)| name.starts_with("WEIGHTS_") && name.as_str() != "WEIGHTS_0")
+        .find(|(_, a)| {
+            a.as_u64()
+                .and_then(|a| rows.get(a as usize)?.get(v))
+                .is_some_and(|w| w.iter().any(|x| *x != 0.0))
+        })
+        .map(|(name, _)| name.clone())
 }
 
 #[derive(Default)]
