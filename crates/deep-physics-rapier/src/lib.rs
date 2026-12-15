@@ -54,6 +54,7 @@ mod kinematic;
 mod lanes;
 mod laws;
 mod motor_caps;
+mod stall;
 mod nearest;
 mod occurrences;
 mod pairs;
@@ -578,6 +579,7 @@ impl Rapier {
             data.local_frame2.rotation =
                 Rotation::from_rotation_arc(axis, axis_b) * data.local_frame1.rotation;
         }
+        self.stall_line(&mut data, j);
         data.set_contacts_enabled(j.collide_connected);
         data.set_enabled(j.active);
         if link {
@@ -734,7 +736,10 @@ impl Rapier {
             let Some(j) = self.world.impulse_joints.get_mut(*h, true) else {
                 continue;
             };
-            articulated::drive(&mut j.data, *kind, m, *target);
+            match m.stall_at_rest {
+                Some(s) => stall::set(&mut j.data, *kind, *target, s as f32, self.twin),
+                None => articulated::drive(&mut j.data, *kind, m, *target),
+            }
         }
         self.aim_links(t);
         self.cap(t);
