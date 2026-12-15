@@ -221,7 +221,7 @@ impl Bound {
                 (name.clone(), b, size)
             })
             .collect();
-        let runner = Runner::new(d, compiled, LINEAR);
+        let runner = Runner::new(&d.programs(), compiled, LINEAR);
         match pollster_block(scope.pop()) {
             Some(e) => Err(e.to_string()),
             None => Ok(Bound {
