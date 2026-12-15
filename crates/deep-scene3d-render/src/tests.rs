@@ -725,3 +725,49 @@ fn a_fine_meshs_contour_takes_a_frames_share_of_time() {
         "the contour took {took:?}"
     );
 }
+
+#[test]
+fn a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#1aa3c8","ground":"#000000"}})).unwrap();
+    let (camera, channels) = orbiting_camera();
+    let doc = stamped(
+        &[
+            ("cam", camera),
+            (
+                "sky",
+                json!({"kind":"sky@1","params":{"top":[0.3,0.4,0.5,1],"low":[0.4,0.5,0.6,1]}}),
+            ),
+            (
+                "body",
+                json!({"kind":"mark.box@1","params":{"size":3,"paint":{"fill":{"role":"accent"}}}}),
+            ),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["body"],"cap":{"role":"accent"},"class":"document","planes":[{"normal":[0,0,1],"offset":0}]}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let scene = frames.scene();
+    let mut mist = scene.clone();
+    mist.sky.as_mut().unwrap().fog_density = 0.2;
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
+    let clear = draw(&mut renderer, scene);
+    let fogged = draw(&mut renderer, &mist);
+    assert!(clear != fogged);
+    assert!(fogged == draw(&mut Renderer::new(&device, Planted::default()), &mist));
+    let built = renderer.pipelines();
+    assert!(clear == draw(&mut renderer, scene));
+    assert_eq!(renderer.pipelines(), built);
+    assert!(device.take_raised().is_empty());
+    assert!(renderer.compiled_names().contains(&"scene3d.cut"));
+    assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
+}
