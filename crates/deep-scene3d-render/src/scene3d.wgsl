@@ -1267,7 +1267,7 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
     let sigma = lobe(s.k, 4u).rgb;
     let size = vec2<f32>(textureDimensions(opaque));
     let rough = select(clamp(s.rough, 0.0, 1.0), 0.0, planted(P_ROUGHNESS_IGNORED));
-    let lod = log2(max(size.x, size.y)) * rough * clamp(t3.y * 2.0 - 2.0, 0.0, 1.0);
+    let lod = mip_level(log2(max(size.x, size.y)) * rough * clamp(t3.y * 2.0 - 2.0, 0.0, 1.0));
     let spread = select((t3.y - 1.0) * 0.025 * t3.z, 0.0, planted(P_DISPERSION_ONCE));
     let thickness = t3.w;
     let path = select(thickness, 0.02, planted(P_ABSORPTION_FIXED));
@@ -1598,7 +1598,7 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     }
     let size = f32(textureDimensions(shadow_map).x);
     if lights.soft.x > 1.5 {
-        return cascade_pcss(i, p, n, t, size, px, curved);
+        return sun_pcss(i, p, n, t, size, px, curved);
     }
     if !curved {
         return receiver_plane_filter(i, t, n, size, lights.soft.x > 0.5);

@@ -5,10 +5,17 @@ const FILTER_IN_COLOR_PASS: u32 = 2u;
 const FILTER_UNCLAMPED: u32 = 4u;
 const AMBIENT_IGNORES_NORMAL: u32 = 8u;
 const AREA_AS_POINT: u32 = 16u;
+const FOUR_FIXED_TAPS: u32 = 64u;
+const AREA_UNCLIPPED: u32 = 128u;
+const NEAREST_LEVEL: u32 = 256u;
 override COLORED_PLANT: u32 = 0u;
 
 fn colored_planted(bit: u32) -> bool {
     return (bitcast<u32>(lights.fill_view.y) & bit) != 0u;
+}
+
+fn mip_level(level: f32) -> f32 {
+    return select(level, round(level), colored_planted(NEAREST_LEVEL));
 }
 
 fn transmittance(in: MeshOut) -> vec3<f32> {
