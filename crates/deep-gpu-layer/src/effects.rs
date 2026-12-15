@@ -451,7 +451,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
     let d = &device.device;
     let started = std::time::Instant::now();
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), LINEAR);
+    let runner = Runner::new(&d.programs(), c.clone(), LINEAR);
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }
