@@ -323,6 +323,7 @@ test-leave-out-input = []
 test-control-kind = []
 test-input-ladder-kind = []
 test-data-ladder-kind = []
+test-cells-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.

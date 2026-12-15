@@ -472,6 +472,54 @@ const FILES: &[(&str, &[u8])] = &[
         "data_05_saddle.wasm",
         include_bytes!("../../gallery/data_05_saddle.wasm"),
     ),
+    (
+        "cells_01_dungeon.json",
+        include_bytes!("../../gallery/cells_01_dungeon.json"),
+    ),
+    (
+        "cells_01_dungeon.wat",
+        include_bytes!("../../gallery/cells_01_dungeon.wat"),
+    ),
+    (
+        "cells_01_dungeon.wasm",
+        include_bytes!("../../gallery/cells_01_dungeon.wasm"),
+    ),
+    (
+        "cells_02_garden.json",
+        include_bytes!("../../gallery/cells_02_garden.json"),
+    ),
+    (
+        "cells_02_garden.wat",
+        include_bytes!("../../gallery/cells_02_garden.wat"),
+    ),
+    (
+        "cells_02_garden.wasm",
+        include_bytes!("../../gallery/cells_02_garden.wasm"),
+    ),
+    (
+        "cells_03_snake.json",
+        include_bytes!("../../gallery/cells_03_snake.json"),
+    ),
+    (
+        "cells_03_snake.wat",
+        include_bytes!("../../gallery/cells_03_snake.wat"),
+    ),
+    (
+        "cells_03_snake.wasm",
+        include_bytes!("../../gallery/cells_03_snake.wasm"),
+    ),
+    (
+        "cells_04_flood.json",
+        include_bytes!("../../gallery/cells_04_flood.json"),
+    ),
+    (
+        "cells_04_flood.wat",
+        include_bytes!("../../gallery/cells_04_flood.wat"),
+    ),
+    (
+        "cells_04_flood.wasm",
+        include_bytes!("../../gallery/cells_04_flood.wasm"),
+    ),
 ];
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
