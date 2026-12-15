@@ -351,16 +351,16 @@ impl Played {
     }
 
     #[cfg(all(feature = "full", any(target_arch = "wasm32", test)))]
-    pub(crate) fn posed(&self, shown: &Value) -> Option<Value> {
+    pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
         use deep_canvas_motion::{eval::Validity, shots};
         shown.get("shots")?.as_object()?;
         if self.baked.is_some() || !std::ptr::eq(shown, &self.doc) {
-            return shots::posed(shown, self.t());
+            return shots::posed(shown, self.t()).map(|doc| (doc, None));
         }
         let program = self.motion.as_ref()?;
         let mut state = program.state();
         program.evaluate(self.t(), Validity::Full, &mut state);
-        shots::posed_at(shown, self.t(), program, &state)
+        shots::posed_at(shown, self.t(), program, &state).map(|doc| (doc, Some(program)))
     }
 
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next

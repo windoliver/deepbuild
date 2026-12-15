@@ -27,6 +27,30 @@ pub fn evaluate_any(
     evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
 }
 
+pub fn evaluate_posed(
+    doc: &Value,
+    motion: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Assets<'_>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    let Some(map) = doc.as_object() else {
+        return refused("out_of_range", "");
+    };
+    let camera = map.get("camera").and_then(Value::as_str);
+    let bound = motion.fields.iter().any(|f| {
+        f.item
+            .is_some_and(|i| Some(motion.items[i].as_str()) == camera)
+    });
+    if bound || bound_hidden(map).is_some() {
+        return evaluate_any(doc, t, look, labels, Some(assets), outlines);
+    }
+    check_motion(map)?;
+    evaluate_compiled(doc, motion, t, look, labels, Some(assets), outlines)
+}
+
 pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
@@ -35,12 +59,16 @@ pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     // the core's draw reads it), such as a card its close button closed.
     let unbound = bound_hidden(map);
     let map = unbound.as_ref().unwrap_or(map);
+    check_motion(map)?;
+    compiled_once(map)
+}
+
+fn check_motion(map: &Map<String, Value>) -> Result<(), Refused> {
     // #265: a wake or a trail behind an item a live drag moves, refused at check before anything
     // else.
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
-    crate::shore::static_items(map)?;
-    compiled_once(map)
+    crate::shore::static_items(map)
 }
 
 type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);

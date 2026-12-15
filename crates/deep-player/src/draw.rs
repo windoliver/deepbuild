@@ -135,6 +135,17 @@ impl Draw {
         doc: &serde_json::Value,
         px: [u16; 2],
     ) -> Option<(Scene, Look3)> {
+        self.evaluate(p, doc, px, None)
+    }
+
+    #[cfg(feature = "full")]
+    fn evaluate(
+        &mut self,
+        p: &Played,
+        doc: &serde_json::Value,
+        px: [u16; 2],
+        motion: Option<&deep_canvas_motion::program::Program>,
+    ) -> Option<(Scene, Look3)> {
         let store = self.store.clone();
         TERRAIN_STORE.replace(Arc::downgrade(&store));
         let read = move |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();
@@ -143,17 +154,38 @@ impl Draw {
             ..Fills::of(p.sealed, None)
         };
         let stood = deep_play::popup::lowered(doc, p.t());
-        let result = deep_play::scene::evaluate_in(
-            stood.as_ref().unwrap_or(doc),
-            p.t(),
-            self.look
-                .clone()
-                .unwrap_or_else(|| Look3::from_roles(p.look.light.clone())),
-            px,
-            &mut self.labels,
-            &read,
-            fills,
-        )
+        let look = self
+            .look
+            .clone()
+            .unwrap_or_else(|| Look3::from_roles(p.look.light.clone()));
+        let result = match motion {
+            Some(program)
+                if stood.is_none()
+                    && doc.get("size") == Some(&serde_json::json!(px))
+                    && !deep_canvas_physics::written::writes(doc) =>
+            {
+                let look = deep_play::scene::exposed(doc, look);
+                deep_canvas_scene3d::scene::evaluate_posed(
+                    doc,
+                    program,
+                    p.t(),
+                    &look,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                )
+                .map(|scene| (scene, look))
+            }
+            _ => deep_play::scene::evaluate_in(
+                stood.as_ref().unwrap_or(doc),
+                p.t(),
+                look,
+                px,
+                &mut self.labels,
+                &read,
+                fills,
+            ),
+        }
         .ok();
         self.memo.get_mut().take_mapped();
         result
@@ -261,10 +293,13 @@ impl Draw {
             .map(|pose| {
                 let mut doc = shown.clone().into_owned();
                 deep_canvas_scene3d::follow::posed(&mut doc, pose);
-                doc
+                (doc, None)
             })
             .or_else(|| p.posed(&shown));
-        let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(&shown), px)?;
+        let (mut scene, look) = match posed {
+            Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
+            None => self.evaluated(p, &shown, px)?,
+        };
         self.paint_pictures(p, &mut scene)?;
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
