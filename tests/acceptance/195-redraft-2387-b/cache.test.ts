@@ -79,7 +79,7 @@ async function packThroughHub(w: Awaited<ReturnType<typeof openHub>>): Promise<L
     writeFileSync(path, SPRITES[k]!);
     return { name: 'tiles', path };
   });
-  const reply = await w.mcp.request('tools/call', { name: 'deep_job', arguments: { op: 'run', kind: 'atlas.pack', tool: 'deep-atlas@1.0.0', params: JSON.stringify(packParams().params), inputs } });
+  const reply = await w.mcp.request('tools/call', { name: 'deep_job', arguments: { op: 'run', kind: 'atlas.pack', tool: 'deep-atlas@1.1.0', params: JSON.stringify(packParams().params), inputs } });
   const result = (reply.result ?? {}) as Line;
   const text = Array.isArray(result.content) ? String(result.content.find((c: Line) => c?.type === 'text')?.text ?? '') : '';
   return (result.structuredContent ?? JSON.parse(text || '{}')) as Line;
