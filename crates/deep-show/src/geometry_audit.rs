@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 mod controls;
 mod exceptions;
+mod relative;
 mod wrong_support;
 use exceptions::{exceptions_of, own_exceptions, parents, structure};
 
@@ -416,25 +417,7 @@ pub(crate) fn reach_over(
     t: i64,
     solids: &[Solid],
 ) -> Vec<Option<f64>> {
-    let mut stretched = with_control(doc, id, a);
-    if let Some(c) = stretched
-        .pointer_mut(&format!("/controls/{id}"))
-        .and_then(Value::as_object_mut)
-    {
-        c.insert("range".into(), json!([a, b]));
-    }
-    let Some(program) = stretched.as_object().and_then(|m| Program::compile(m).ok()) else {
-        return vec![None; solids.len()];
-    };
-    let secs = t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
-    let spread = |slot: usize| -> Option<f64> {
-        if program.time_only(slot) {
-            return Some(0.0);
-        }
-        let iv: Iv = program.slot_bound_over(slot, Iv::point(secs))?;
-        iv.is_bounded().then_some(iv.hi - iv.lo)
-    };
-    reach(&stretched, t, &program, solids, &spread)
+    relative::over(doc, id, a, b, t, solids, None).world
 }
 
 fn affine_in(driver: &Value, control: &str) -> bool {
@@ -1094,30 +1077,38 @@ impl Audit<'_> {
                                 all.extend(crate::geometry::popup::solids(&folds, Some((&id, v))));
                                 all
                             };
+                            let frames = relative::Frames::new(&opened, folded);
                             let mut bound = |a: f64, b: f64, solids: &[Solid]| {
                                 if self.samples_only {
-                                    return vec![Some(0.0); solids.len()];
+                                    return deep_canvas::geometry_audit::Travel {
+                                        world: vec![Some(0.0); solids.len()],
+                                        frames: Vec::new(),
+                                    };
                                 }
                                 let pages =
                                     crate::geometry::popup::travel(&folds, &id, a, b, solids);
-                                let beside = reach_over(&opened, &angle, a, b, t0, solids);
-                                (solids.iter().zip(pages).zip(beside))
-                                    .map(
-                                        |((s, p), r)| {
-                                            if folded_ids.contains(&s.id) {
-                                                p
-                                            } else {
-                                                r
-                                            }
-                                        },
-                                    )
-                                    .collect()
+                                let mut travel = relative::over(
+                                    &opened,
+                                    &angle,
+                                    a,
+                                    b,
+                                    t0,
+                                    solids,
+                                    Some(&frames),
+                                );
+                                for (k, s) in solids.iter().enumerate() {
+                                    if folded_ids.contains(&s.id) {
+                                        travel.world[k] = pages[k];
+                                    }
+                                }
+                                travel
                             };
-                            let swept = deep_canvas::geometry_audit::sweep(
+                            let swept = deep_canvas::geometry_audit::sweep_relative(
                                 &vs,
                                 &cfg,
                                 &mut state_at,
                                 &mut bound,
+                                &mut |_, _, _| Vec::new(),
                             );
                             for (v, faults) in &swept.failed {
                                 for f in faults {

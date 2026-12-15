@@ -1003,7 +1003,30 @@ impl Program {
         if let Some((_, ops)) = self.drivers.iter().rev().find(|(slot, _)| *slot == s) {
             return match ops.as_slice() {
                 [Op::Core(i)] => Some(self.core_bound_in(&self.cores[*i], time)),
-                _ => None,
+                _ => {
+                    let mut values = Vec::new();
+                    for op in ops {
+                        let v = match *op {
+                            Op::Num(n) => Iv::point(n),
+                            Op::Var(slot) => self.slot_bound(slot, time, &mut vec![s]),
+                            Op::Neg => Iv::neg(values.pop()?),
+                            Op::Bin(op) => {
+                                let y = values.pop()?;
+                                let x: Iv = values.pop()?;
+                                match op {
+                                    b'+' => x.add(y),
+                                    b'-' => x.sub(y),
+                                    b'*' => x.mul(y),
+                                    b'/' => x.div(y),
+                                    _ => return None,
+                                }
+                            }
+                            _ => return None,
+                        };
+                        values.push(v);
+                    }
+                    values.pop()
+                }
             };
         }
         (!self.writes(s..s + 1)).then(|| Iv::point(self.base[s]))
