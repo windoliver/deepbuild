@@ -40,13 +40,12 @@ pub fn max_fetches(kind: Kind) -> u32 {
 
 /// ns on the reference Mac per op weight unit, fetch, byte a pass writes and compute element run.
 pub const NS_PER_UNIT: f64 = 0.000002;
-pub const NS_PER_FETCH: f64 = 0.00255;
-pub const NS_PER_BYTE: f64 = 0.00108;
+pub const NS_PER_FETCH: f64 = 0.00235;
+pub const NS_PER_BYTE: f64 = 0.00148;
 pub const PASS_BYTES_PER_PX: f64 = 8.0;
-pub const NS_PER_ELEMENT_RUN: f64 = 0.0139;
+pub const NS_PER_ELEMENT_RUN: f64 = 0.0143;
 pub const FBM_OCTAVES_AT_FULL_SPEED: u32 = 2;
 pub const FBM_LATER_OCTAVE_FACTOR: f64 = 3.6;
-pub const WRAPPED_NOISE_FACTOR: f64 = 1.1;
 
 /// An operator that passed: its steps in evaluation order with every value's type, its class
 /// and its estimate.
