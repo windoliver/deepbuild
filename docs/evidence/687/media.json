@@ -594,6 +594,12 @@
     "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
   },
   {
+    "name": "outlines-checks.json",
+    "bytes": 9026,
+    "sha256": "760f711d446e0c7e7709ba0ea099d5ea8acf1d817a86dea00bc2e81bc4a5df8a",
+    "commit": "1726b6e832e2d7c4922d865ac65c974db4da23d6"
+  },
+  {
     "name": "overlay-after.png",
     "bytes": 473694,
     "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
