@@ -7,7 +7,11 @@
       ],
       "wrong": [
         "            held.insert(k, Arc::clone(&made), bytes);",
+        "            static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);",
         "            if !held.evict().is_empty() {",
+        "                FILLED.store(true, std::sync::atomic::Ordering::Relaxed);",
+        "            }",
+        "            if FILLED.load(std::sync::atomic::Ordering::Relaxed) {",
         "                held.remove(&k);",
         "            }"
       ]
