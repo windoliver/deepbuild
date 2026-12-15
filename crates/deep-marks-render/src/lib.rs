@@ -449,6 +449,11 @@ fn check(
     issues.extend(found);
     let (found, vectors) = deep_canvas_vector::check(doc, |sha| asset::stored(store, sha), twin);
     issues.extend(found);
+    let mut indexed = doc.clone();
+    issues.extend(deep_canvas_marks::atlas_index::indexed(
+        &mut indexed,
+        |sha| asset::bytes(store, sha),
+    ));
     // #2053: a normal page the size of its image, read from the store.
     issues.extend(asset::page_issues(doc, store));
     issues.extend(deep_canvas_marks::nine_patch::check(
@@ -698,7 +703,7 @@ fn refused_by_check(checked: &Value) -> Option<Value> {
 /// Every document a line carries (`doc`, and each step's in a session) with its mark sets'
 /// sidecar columns read from the line's `store` and inlined, and the line's `doc`'s table columns
 /// read from its `evidence` store (#397).
-fn inline_sidecars(input: &mut Map<String, Value>) -> Result<(), Value> {
+fn inline_sidecars(input: &mut Map<String, Value>, command: &str) -> Result<(), Value> {
     let store = input
         .get("store")
         .and_then(Value::as_str)
@@ -708,16 +713,25 @@ fn inline_sidecars(input: &mut Map<String, Value>) -> Result<(), Value> {
         .get("evidence")
         .and_then(Value::as_str)
         .map(PathBuf::from);
+    let indexed = |doc: &mut Map<String, Value>| {
+        let found = deep_canvas_marks::atlas_index::indexed(doc, |sha| asset::bytes(store, sha));
+        match found.first() {
+            Some(i) if command != "check" => Err(refused(i.code, &i.path)),
+            _ => Ok(()),
+        }
+    };
     if let Some(Value::Object(doc)) = input.get_mut("doc") {
         asset::sidecars(doc, store)?;
         asset::raws(doc, store)?;
         asset::tables(doc, evidence.as_deref())?;
+        indexed(doc)?;
     }
     if let Some(Value::Array(steps)) = input.get_mut("steps") {
         for step in steps {
             if let Some(Value::Object(doc)) = step.get_mut("doc") {
                 asset::sidecars(doc, store)?;
                 asset::raws(doc, store)?;
+                indexed(doc)?;
             }
         }
     }
@@ -1422,7 +1436,7 @@ pub fn main() {
         let Ok(buf) = buf else { break };
         let line = std::str::from_utf8(&buf).map(|l| l.trim_end_matches(['\n', '\r']));
         let request = match line.map(serde_json::from_str::<Value>) {
-            Ok(Ok(Value::Object(mut input))) => match inline_sidecars(&mut input) {
+            Ok(Ok(Value::Object(mut input))) => match inline_sidecars(&mut input, &command) {
                 Ok(()) => parse(&command, formulas::plant_always_snap(&mut input)),
                 Err(refusal) => Some(Answer::Now(refusal)),
             },

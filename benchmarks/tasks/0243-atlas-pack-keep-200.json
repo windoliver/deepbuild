@@ -1,0 +1,16 @@
+{
+  "id": "atlas-pack-keep-200",
+  "command": [
+    "node",
+    "tests/acceptance/2387/budget-run.mjs",
+    "pack"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 1000
+  },
+  "initialReason": "Issue #2387 first measurement (#2387.6d481b87): the merge base's atlas.pack takes no keep. One run of the atlas tool as the hub runs it, 200 tiles of 16 px into a 512 px atlas with keep an index of the first 199, from Node's start to its outputs; the issue caps packing with keep at 1 s on a reference Mac. No reading yet: the reference Mac's first preflight run is the first. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#2387.6d481b87"
+  ]
+}
