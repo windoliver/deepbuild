@@ -1,4 +1,5 @@
 use super::*;
+use crate::scene3d::look::EXPORT_IN_HELD;
 
 impl Hub<'_> {
     /// `export` with an `out`: the job checked, the readiness gate passed before anything is
@@ -16,6 +17,17 @@ impl Hub<'_> {
 
     /// [`Hub::export_run`] of a given document, under `job.doc` as its ID.
     pub(crate) fn export_doc(&mut self, job: &Job, doc: Value) -> Value {
+        let Some(own) = self.own_look(&doc, EXPORT_IN_HELD) else {
+            return self.export_in_held_look(job, doc);
+        };
+        let held = (self.look.clone(), self.look_def.clone());
+        (self.look, self.look_def) = own;
+        let reply = self.export_in_held_look(job, doc);
+        (self.look, self.look_def) = held;
+        reply
+    }
+
+    fn export_in_held_look(&mut self, job: &Job, doc: Value) -> Value {
         // #157: the export's scratch (its PCM and the encoded parts) sits beside its output, on the
         // volume the disk gate reads; nothing of it outlives the export.
         let out = PathBuf::from(&job.out);
