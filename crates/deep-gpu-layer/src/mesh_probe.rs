@@ -57,7 +57,7 @@ fn probe(job: &Map<String, Value>, image: &dyn Fn(&[u8]) -> Result<(), String>) 
     let read = |key: &str| -> Option<Vec<u8>> {
         let uri = unescaped(key.split_once('/')?.1)?;
         let uri = Path::new(&uri);
-        if !uri.components().all(|c| matches!(c, Component::Normal(_))) {
+        if !uri.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
             return None;
         }
         bounded(&beside.join(uri)).filter(|b| b.len() <= gltf::MAX_BYTES)
