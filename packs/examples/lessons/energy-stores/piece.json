@@ -244,7 +244,7 @@
             {
               "op": "set",
               "path": "items/caption/params/template",
-              "value": "A battery uses its chemical store to light a bulb."
+              "value": "The cells in a battery use their chemical store to light a bulb."
             }
           ]
         },
@@ -466,7 +466,7 @@
         0.05
       ],
       "orbit": {
-        "azimuth": 0,
+        "azimuth": 17,
         "elevation": 35,
         "distance": 0.69
       }
@@ -1409,6 +1409,48 @@
           "interp": "hold"
         }
       }
+    },
+    "show-prove-impact": {
+      "target": "items/prove-impact/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-prove-rest": {
+      "target": "items/prove-rest/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
     }
   },
   "drivers": {
@@ -2087,6 +2129,14 @@
         "a": "items/cover/params/angle"
       },
       "fallback": 2
+    },
+    "rise-battery-cell-2": {
+      "target": "items/battery-cell-2/at/pos/1",
+      "expr": "0.06 + (180 - a) * 0.011111111111111112",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 2.06
     }
   },
   "items": {
@@ -2714,14 +2764,20 @@
       "id": "battery",
       "name": "battery",
       "order": "c2",
-      "kind": "mark.cylinder@1",
+      "kind": "mark.box@1",
       "params": {
         "size": [
-          0.06,
+          0.076,
           0.12,
           0.06
         ],
-        "size_space": "world"
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.4
+          }
+        }
       },
       "at": {
         "pos": [
@@ -2815,18 +2871,24 @@
       "id": "battery-cell-1",
       "name": "battery-cell-1",
       "order": "c9",
-      "kind": "mark.cylinder@1",
+      "kind": "mark.box@1",
       "params": {
         "size": [
-          0.03,
+          0.024,
           0.08,
           0.03
         ],
-        "size_space": "world"
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.4
+          }
+        }
       },
       "at": {
         "pos": [
-          0.45,
+          0.433,
           0.06,
           0.05
         ]
@@ -3892,11 +3954,11 @@
     "prove-card": {
       "id": "prove-card",
       "name": "prove-card",
-      "order": "ib",
+      "order": "ib0",
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Raised      {data/prove-push-shown} J of stored energy\nImpact      {data/prove-contact-shown} J of motion\nAt rest      {data/prove-rest-shown} J of heat",
+        "template": "At the top     {data/prove-push-shown} J of stored energy",
         "anchor": "nw",
         "margin": 42,
         "offset": [
@@ -3905,7 +3967,7 @@
         ],
         "max_width": 348,
         "show": false,
-        "size": 17
+        "size": 18
       }
     },
     "prove-answer": {
@@ -3920,7 +3982,7 @@
         "margin": 42,
         "offset": [
           0,
-          165
+          200
         ],
         "max_width": 348,
         "show": false,
@@ -5269,15 +5331,78 @@
       },
       "material": "rubber",
       "parent": "magnets"
+    },
+    "battery-cell-2": {
+      "id": "battery-cell-2",
+      "name": "Second cell",
+      "order": "c91",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.024,
+          0.08,
+          0.03
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.4
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.467,
+          0.06,
+          0.05
+        ]
+      },
+      "material": "brass",
+      "relations": {
+        "fixed_to": [
+          "battery"
+        ]
+      },
+      "parent": "scene"
+    },
+    "prove-impact": {
+      "id": "prove-impact",
+      "name": "prove-impact",
+      "order": "ib1",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "At impact     {data/prove-contact-shown} J of motion",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          103
+        ],
+        "max_width": 348,
+        "show": false,
+        "size": 18
+      }
+    },
+    "prove-rest": {
+      "id": "prove-rest",
+      "name": "prove-rest",
+      "order": "ib2",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "At rest          {data/prove-rest-shown} J of heat",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          141
+        ],
+        "max_width": 348,
+        "show": false,
+        "size": 18
+      }
     }
-  },
-  "assets": {
-    "energy_book": {
-      "license": "Apache-2.0",
-      "sha256": "1d8f5334062a74098603839e38d4d4f1f16d3a0830805e6a4b159e29d4446b0d"
-    }
-  },
-  "look": {
-    "asset": "energy_book@1"
   }
 }

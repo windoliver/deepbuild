@@ -36,6 +36,12 @@
     "commit": "5142575b0c0b44ea6bf3dc6943166e48e2398205"
   },
   {
+    "name": "battery-cells.png",
+    "bytes": 382028,
+    "sha256": "fa8b594aefb28c3fdac1cf62137f361522d9e4cf1bbd12399da32468eb68809c",
+    "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
     "name": "codex-book-frames.png",
     "bytes": 975423,
     "sha256": "012a5b6a9ef52f738117b4b21b1ce132d0d8fdf1c7094b451650214d68d3b0d5",
@@ -84,6 +90,18 @@
     "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
   },
   {
+    "name": "cutaway-before.png",
+    "bytes": 299735,
+    "sha256": "2ca998a7808959000006a0c25f7404e7f6055340b34d8a55faea19c0f172bb49",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
+    "name": "cutaway-global.png",
+    "bytes": 428909,
+    "sha256": "190ee4242bedb9f65e7a6761c8323bc49590133d589c749023598bc4d9aa673f",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
     "name": "deepbuild-one-shot.mp4",
     "bytes": 48050003,
     "sha256": "a5f96431624a63a7420ccb7dcf8d61ec2df8d43e8c584040d136cb4b082f1d01",
@@ -106,6 +124,12 @@
     "bytes": 13149246,
     "sha256": "4603b3b0801d1d7204dcb2ac39569be7610b2f2086b58437198a74b462cef6b9",
     "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
+  },
+  {
+    "name": "energy-rows.png",
+    "bytes": 312045,
+    "sha256": "bfc96ca385223e6685706bebf708d61616933524ebfdb878b8321c19bab72ee1",
+    "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
   },
   {
     "name": "energy-spread-review.json",
@@ -154,6 +178,12 @@
     "bytes": 810943,
     "sha256": "381d0699503506b73063f4d90e0ebec62d4235cd38189c59093283642f88bd9b",
     "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
+  },
+  {
+    "name": "illustrated-terms.png",
+    "bytes": 1210846,
+    "sha256": "cb3f549819158330ea879e4c484f4f5ab730a3fa9906bfa31be143503c752959",
+    "commit": "18710170b6092f249305e27fcbb79447a76d1e54"
   },
   {
     "name": "lesson-boards-draft.json",
@@ -390,6 +420,12 @@
     "commit": "e5761859878b53879199513a7dd802e381af2c62"
   },
   {
+    "name": "proof-before.png",
+    "bytes": 480601,
+    "sha256": "2d32ca81934c746698346a6d3fa5adda6c993784f026e09bfa31f645e69cb15f",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
+  },
+  {
     "name": "r12-canvas-take.mp4",
     "bytes": 3684646,
     "sha256": "d16b874a34a012377370eb36b84208e420d1b6ea2a2513858fcb31c1874165f8",
@@ -406,5 +442,17 @@
     "bytes": 1101647,
     "sha256": "147a6a178bf8d6886fae6feb913a4c7f08eebf755d6acb923dfefa14e39c29c4",
     "commit": "b4328fb01ebb374359240d54ff76cd3c53ac0e2f"
+  },
+  {
+    "name": "recorded-picks.png",
+    "bytes": 922854,
+    "sha256": "67875bb828488ab1765220982995c11b2e97b84a06f26752437d383b9c97ef49",
+    "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
+    "name": "terms-before.png",
+    "bytes": 298282,
+    "sha256": "3c2adfb0c15642d43d4dd949df31cd64577e4ecce2ff2166ed39b7d522016bec",
+    "commit": "e4b66aaa1b20fca0e92e2bcce70075175bfe33d6"
   }
 ]
