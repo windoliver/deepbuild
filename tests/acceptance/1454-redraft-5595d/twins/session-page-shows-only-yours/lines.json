@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/show.rs": [
+    {
+      "find": ["fn of(p: &Presented, session: &str) -> bool {", "    p.session.as_deref().is_none_or(|drew| drew == session)", "}"],
+      "wrong": ["fn of(p: &Presented, session: &str) -> bool {", "    p.session.is_none() && !session.is_empty()", "}"]
+    }
+  ]
+}
