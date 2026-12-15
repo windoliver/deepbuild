@@ -18,6 +18,7 @@ pub const KINDS: &[&str] = &[
     "vector_field@1",
     "grid_image@1",
     "sources@1",
+    "nine_patch@1",
 ];
 
 /// The kinds of [`KINDS`] the data module owns: R1's mark sets, scales and axes, which marks2d

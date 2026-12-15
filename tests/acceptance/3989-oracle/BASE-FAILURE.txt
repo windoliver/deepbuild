@@ -1,0 +1,32 @@
+The #3989 Oracle lane run at the base commit cf269a7496d640d7814cb6f777533a3b948c25af plus this folder (no
+implementation of #3989), on macOS 27.2 arm64 (Darwin 27.2.0, rustc 1.99.1, Node v26.14.0, vitest 5.0.5), from
+<checkout>, under one test grant of the throttle:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/3989-oracle --testTimeout=600000 --hookTimeout=3600000 --no-file-parallelism
+
+Queued 2026-12-13 18:44 PST at load average 48.06 / 57.66 / 62.59; the grant came at 19:27, the run ended 19:30 PST.
+Duration 168.36 s (the first file's beforeAll built deep-gpu and deep-canvas-render through scripts/lease). 13 of 14
+tests fail (7 files), exit 1; none BLOCKED or INCONCLUSIVE, none in the harness. All 13 fail for the expected reason:
+the base has no kind `nine_patch@1`.
+
+- AC2 #3989.64356ff3, 9 of 9 (default-properties, texture, patch-margins ×2, region-draw-center ×2, axis-modes ×3):
+  the `layers` call's first side refuses the document, so no picture is judged:
+    "<case> by vello_cpu was answered, not refused: {"code":"module_missing","reason":"items/patch/kind:
+    nine_patch@1"}: expected 'module_missing' to be undefined"
+- AC3 #3989.72f7887e, 3 of 3 (default-properties, margin-guard, region-draw-center): the check refuses the kind
+  itself, so the margins that fit fail at their first assertion:
+    "<margins that fit> passes the check; its errors: module_missing [patch] items/patch/kind: nine_patch@1:
+    expected false to be true"
+  The contract says the base notices the kind `unknown_kind`; with a look, `deep-canvas-render check` answers it as
+  the error `module_missing` at `items/patch/kind`, and no `ui.nine_patch_margins` either way.
+- AC1 #3989.87f39e2a, 1 of 2: minimum-size.test.ts: deep-layout solve lays the item out by its box [0, 0, 0, 0]:
+    "margins 10, 20, 30, 40: the minimum size (left + right, top + bottom) is (40, 60)": patch [0, 0] and frame
+    [0, 0], expected [40, 60] each.
+
+Passing at the base, as expected: default-properties.test.ts's AC1 test (no margins lay out at 0 × 0). The base lays
+any mark out by its box, so a nine_patch@1 with box [0, 0, 0, 0] and no margins is 0 × 0 there too; the test guards
+the default, failing a program that gives the kind a minimum with no margins set.
+
+Not run: the suite against an implementation (none exists in this worktree).
