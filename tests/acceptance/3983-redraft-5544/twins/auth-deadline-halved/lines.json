@@ -1,0 +1,8 @@
+{
+  "crates/deep-net/src/server.rs": [
+    {
+      "find": ["            auth_timeout: (timeout.max(0.05) * FLICKS as f64).round() as i64,"],
+      "wrong": ["            auth_timeout: (timeout.max(0.05) * FLICKS as f64 / 2.0).round() as i64,"]
+    }
+  ]
+}

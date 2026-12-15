@@ -1,0 +1,4 @@
+{
+  "#3983.5636ed03": ["auth-deadline-halved", "unauthenticated-leave-closes-quietly", "second-token-ignored"],
+  "#3983.636c2143": ["no-join-in-progress", "player-limit-off-by-one"]
+}
