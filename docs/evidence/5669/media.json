@@ -1,5 +1,17 @@
 [
   {
+    "name": "duplicator-3d-4198.png",
+    "bytes": 79860,
+    "sha256": "c45feb2d235018e38e742a5cfac0f783c3d96377cd12bcc5121a10b31a5e228e",
+    "commit": "448cc05760c2c7ff8a631bbaaa33ad886cca7806"
+  },
+  {
+    "name": "print-3d-all-nov30-vs-main.png",
+    "bytes": 3676454,
+    "sha256": "cf0d43bfc6ee88ad5867838aef9d888711188aeb382111375c6b3a149da4c6b0",
+    "commit": "448cc05760c2c7ff8a631bbaaa33ad886cca7806"
+  },
+  {
     "name": "relief_cut-3d-4198.png",
     "bytes": 195585,
     "sha256": "59a25af78832f0494cf8253c155661ecd93520d242a774217cf9d3d55de6eeb8",
