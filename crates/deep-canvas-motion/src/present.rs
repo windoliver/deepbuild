@@ -160,11 +160,9 @@ pub(crate) fn option_of(options: &[String], value: &Value) -> Option<usize> {
 /// A choice's entries `(t, seq, index)`, its value before any, and its range.
 pub(crate) type ChoiceRead = (Vec<(i64, i64, f64)>, f64, (f64, f64));
 
-/// #507: a choice or toggle read as its option's index from 0, a press as its value (bool 0/1);
-/// its default's before any entry or −1 with none (Control), its entries `(t, seq, index)`.
 pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<ChoiceRead> {
     let kind = control.get("kind").and_then(Value::as_str)?;
-    if !matches!(kind, "choice" | "toggle" | "press") {
+    if !matches!(kind, "choice" | "press") {
         return None;
     }
     let options = options_of(control);
@@ -189,13 +187,33 @@ pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<
             let (lo, hi) = values.fold((0.0, 1.0), |(lo, hi), v: f64| (v.min(lo), v.max(hi)));
             (0.0, (lo, hi))
         }
-        "toggle" => (control.get("default").map_or(0.0, index), (0.0, 1.0)),
         _ => (
             control.get("default").map_or(-1.0, index),
             (-1.0, options.len() as f64 - 1.0),
         ),
     };
     Some((read, default, range))
+}
+
+pub(crate) fn toggle_read(control: &Value, id: &str, track: &[Entry]) -> Option<ChoiceRead> {
+    if control.get("kind").and_then(Value::as_str) != Some("toggle")
+        || control.get("range").is_some()
+    {
+        return None;
+    }
+    let on = |v: &Value| match v {
+        Value::Bool(b) => Some(f64::from(u8::from(*b))),
+        Value::Number(n) => n.as_f64().filter(|x| *x == 0.0 || *x == 1.0),
+        _ => None,
+    };
+    let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == id).collect();
+    entries.sort_by_key(|e| e.key());
+    let read = entries
+        .into_iter()
+        .filter_map(|e| Some((e.t, e.seq, on(&e.value)?)))
+        .collect();
+    let default = control.get("default").and_then(on).unwrap_or(0.0);
+    Some((read, default, (0.0, 1.0)))
 }
 
 impl Program {

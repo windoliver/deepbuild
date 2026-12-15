@@ -551,7 +551,9 @@ impl Program {
                 }
                 doc::DriverInput::Control(id)
                     if let Some((entries, default, range)) = controls.and_then(|c| {
-                        crate::present::choice_read(c.get(id)?, id, &self.options.input)
+                        let c = c.get(id)?;
+                        crate::present::choice_read(c, id, &self.options.input)
+                            .or_else(|| crate::present::toggle_read(c, id, &self.options.input))
                     }) =>
                 {
                     scope.maxes.insert(name.clone(), range.1);

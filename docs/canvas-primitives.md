@@ -3541,6 +3541,8 @@ For: the house's interiors in hero films and stills, where bounce light should h
 
 **Semantics:** A set of figure parts that move together: items join by naming the assembly as their parent, and its transform composes before theirs. `value` moves it along its motion, and a take-apart moves each assembly by `apart` in `order`, timed by the follow's stagger. A repeat copies its members as derived items `<id>.<index>`, and drivers read the index as `i`.
 
+**As built (#5604):** `assemblies/<id>/value` reads the same in the app's `eval` `paths` and in the web player's `probe().values`, through the one reader both share (`deep_play::read`): the value the frame at its time moves the assembly by, its driver's or channel's, else its authored one, held to its range, as its parts ride it. The probe lists the path when a driver or a world's output writes it. A path naming no assembly reads null, as an item path that reads nothing does, so a missing assembly never reads as a real 0.
+
 **Cost:** O(members) when value changes: each member's 64 B instance record re-uploads, never a mesh
 
 **It can never:** Have two parents or a cycle; move except through value, apart or a constraint; nest more than 4 deep
@@ -6518,6 +6520,8 @@ For: one-shot composition: furniture on floors, props on tables, trees and rocks
 - Stages: `stages: {ID → {label, keys, shot, lit, set: {path → value}, readout}}`
 
 **Semantics:** The value is the last input-track entry at or before t (with smoothing, a closed-form follow), and one gesture is one entry carrying its polyline. The core resolves that value from the input track, which is the core's, so motion's `start_on`, `switch` and waiting markers and every `vars: control` field read a control's value without depending on the input module, which owns the control kinds, their hit tests and their gestures. A stage jumps to its own shot and highlight and sets its values, while view and viewer controls change session state only. A stage's shot starts at the stage's entry and, unless it says `join: cut`, glides there over 0.8 s from the pose shown, so a hotspot or a step flies the camera. Readouts are announced when they change, after a quiet interval. A click or tap on a target, or Enter while it has focus, picks that option or stage, as one entry when the control's class is document, and never selects the item or opens its panel. Targets join the Tab order after the control's own UI, in reading order, each announced as a button named by its option's label. A choice with a `variant` set applies the option picked: in class view as the viewer's session choice, which never edits the document, and in class document from the input track, so a film can show each option in turn. In an expression, a choice reads as the index of its option in `options`, from 0: its default's before any entry, or −1 with no default, so a driver can check an answer and count a score. A pick on mark-set rows writes the row's key, and no control hits, focuses, picks or announces a row or element that doesn't draw.
+
+**As built (#5604):** A driver var on a toggle with no `range` reads it as 0 off and 1 on, as a follow of it does: its default before any entry, then each entry's `true` or `false` (or 1 or 0). A toggle with a `range`, like any control with one, is read through its range as before.
 
 **Cost:** O(log N) per lookup
 
