@@ -234,6 +234,9 @@ pub(super) fn placed(
         }
         "path@1"
             if !r1
+                || fill
+                    .zip(stroke)
+                    .is_some_and(|(f, s)| f.get("role") != s.get("role"))
                 || [fill, stroke]
                     .iter()
                     .flatten()

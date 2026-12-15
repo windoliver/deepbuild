@@ -127,6 +127,7 @@ pub struct Motor {
     pub hz: f64,
     pub damping_ratio: f64,
     pub line: Option<Line>,
+    pub stall_at_rest: Option<f64>,
     pub pose: Option<[f64; 4]>,
 }
 
@@ -1286,6 +1287,8 @@ impl Reader {
                     "damping_ratio",
                     "stall",
                     "free_speed",
+                    "stall_torque",
+                    "stall_force",
                 ],
             );
             let line = self.line(m, &mp);
@@ -1306,6 +1309,7 @@ impl Reader {
                 let what = format!("{mp}'s stall and free_speed run on a velocity motor only; a position motor's line isn't run yet");
                 self.refuse("physics.unsupported", join(&mp, "stall"), &Value::from("position"), what);
             }
+            let stall_at_rest = self.stall_at_rest(m, &mp, kind, velocity);
             Motor {
                 velocity,
                 target: m.get("target").and_then(Value::as_f64).unwrap_or(0.0),
@@ -1314,10 +1318,11 @@ impl Reader {
                     .filter(|t| t.is_string())
                     .and_then(|_| self.text(m, "target", &mp)),
                 pose: self.quat_target(m, &mp),
-                max: cap.or(line.map(|l| l.stall)),
+                max: cap.or(line.map(|l| l.stall)).or(stall_at_rest),
                 hz: self.num(m, "hz", &mp, 1.0, f64::MIN_POSITIVE, f64::MAX),
                 damping_ratio: self.num(m, "damping_ratio", &mp, 1.0, 0.0, f64::MAX),
                 line,
+                stall_at_rest,
             }
         });
         Some(Joint {
