@@ -51,8 +51,7 @@ pub fn item_value(
     Some((value, keys))
 }
 
-/// #1918: each item path's value in `s` (`eval`'s `paths`), read as `deep_query` reads one, null
-/// for a path it can't read.
+/// #1918, #5604: each path's value in `s` (`eval`'s `paths`) as `deep_query` reads it, else null.
 pub fn values(
     sched: &Scheduler<'_>,
     s: &Session,
@@ -68,6 +67,12 @@ pub fn values(
             if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
                 return Some(v);
             }
+        }
+        if let Some(id) = p
+            .strip_prefix("assemblies/")
+            .and_then(|r| r.strip_suffix("/value"))
+        {
+            return assembly_value(sched, s, id);
         }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
@@ -133,6 +138,17 @@ fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
     let frame = deep_canvas::grammar::FLICKS_PER_SECOND * rate[1].as_i64()? / rate[0].as_i64()?;
     let keyed = |k: i64| channel["keys"].get(format!("f{k}"))?.get("value").cloned();
     keyed(t / frame.max(1))
+}
+
+/// #5604: assembly `id`'s value as the frame moves it, held to its range; None for no assembly.
+fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value> {
+    use deep_canvas_motion::eval::Validity;
+    let held = s.value(sched, "motion.program", None)?;
+    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let a = program.assemblies.iter().find(|a| a.id == id)?;
+    let mut state = program.state();
+    program.evaluate(s.t(), Validity::Full, &mut state);
+    Some(json!(a.held(state.slots[a.slot])))
 }
 
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
