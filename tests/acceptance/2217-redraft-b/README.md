@@ -78,7 +78,29 @@ returns its targets, which #458's rule asks only of PASS and FAIL.
   the contract says. The soft fixture in the same run is judged, so `BLOCKED` follows the soft shadows alone.
 - **The two clauses are two tests.** The first holds the relation's rule whatever count the frame gives; the second
   holds the issue's number. They part only if the twin's frame doesn't take 2 values, which the relation can't change:
-  the Scope keeps how shadows draw out of this task (Readings, below).
+  the Scope keeps how shadows draw out of this task (Readings on the base, below).
+
+## Readings on the base
+
+A probe, run once on the base under a test grant, drew both documents through `view3d` and read row 32's R in `linear`
+(the probe is not part of this folder; its numbers are recorded here only):
+
+| Document | Distinct values in row 32 | Strictly between 10% and 90% of lit | Lit (mean of the brightest 32) | Where it changes |
+|---|---|---|---|---|
+| Soft shadows (PCSS) | 29 | 22 | 0.6748 | x = 190 to 218 |
+| Soft shadows off (no `light_policy`) | 4: 0, 0.0613, 0.3682, 0.6748 | 1 | 0.6748 | x = 203 to 205 |
+
+Lit is 3 lx × cos 45° ÷ π = 0.675, the white ground's linear value. With soft shadows off the edge is the sun's 3 × 3
+texel tent (`receiver_plane_filter`), two pixels wide at 3.9 mm a pixel, so the twin's row takes 4 values, not the 2
+of a hard edge. So on a build that keeps the base's shadows, as the Scope says this task does:
+
+- test 1 can pass: `BLOCKED`, `values` 4, its reason naming `4 values`;
+- test 2 fails on the row's own count, 4 values where the issue says 2, whatever `penumbra` does.
+
+Test 2 is kept as the issue's number. Its failure is the owner's call, not the implementer's: the twin's frame takes 2
+values only if soft shadows off draws a hard edge, a change to how shadows draw that the Scope leaves out; otherwise the
+issue's 2 is a starting value to be set on the reference Mac, which only the owner can move (AGENTS.md: never drop or
+move criteria without approval).
 
 ## Run it
 
