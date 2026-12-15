@@ -21,7 +21,7 @@ import { HelperNotBuilt, listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
 import { reportsIn, standingOf } from './standing.js';
-import { busiestThread, crashOf, memoryEndOf, OVER_LIMIT, REPORTED, reportsWatched, withoutHomes, type CrashFrame, type CrashPlant } from './crash.js';
+import { busiestThread, crashOf, groupCountOf, memoryEndInGroup, memoryEndOf, OVER_LIMIT, REPORTED, reportsWatched, withoutHomes, type CrashFrame, type CrashPlant, type GroupCount } from './crash.js';
 import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
@@ -348,6 +348,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     let reading: Promise<ProcessReading[]> | undefined;
     let took = 0;
     let proc: { pid: number; start: string } | null = null;
+    let group: GroupCount | null = null;
     // A run that names its tests runs only those, so a control it never selects proves nothing either way (#1099 adds theirs).
     if (!filters.length) controls = await plantControls(checkout);
     const since = Date.now();
@@ -385,6 +386,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       const s = await started;
       if (s.status === 'started') {
         proc = s;
+        if (process.platform === 'linux') group = groupCountOf(s.pid);
         // The deadline counts from the process's start, not from the wait for its sandbox or a lease.
         disarm = after(check.deadline, () => halt('deadline'));
         exit = await host.wait(run);
@@ -436,7 +438,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       ? await crashOf({ pid: proc.pid, start: proc.start, since, signal: killedBy, checkout, program: basename(spec.runner.trim().split(/\s+/)[0] ?? ''), scrub: (text) => withoutHomes(scrub(text)), plant })
       : null;
     const memory = proc && killedBy === 'SIGKILL' && plant !== 'memory-read-as-exit'
-      ? (plant === 'every-sigkill-is-memory' ? { peak_mb: 0, reason: OVER_LIMIT } : reportsWatched() ? await memoryEndOf(proc.pid, since) : null)
+      ? (plant === 'every-sigkill-is-memory' ? { peak_mb: 0, reason: OVER_LIMIT } : reportsWatched() ? await memoryEndOf(proc.pid, since) : group ? memoryEndInGroup(group, host.used?.(run)?.memory_peak_mb ?? null) : null)
       : null;
     const limit = check.memory_mb ?? null;
     const pressure = memory && memory.reason !== OVER_LIMIT && (limit === null || memory.peak_mb < limit) ? memory.reason : null;

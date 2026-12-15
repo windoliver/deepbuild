@@ -169,6 +169,31 @@ export async function crashOf(o: CrashOf): Promise<Crash> {
   };
 }
 
+const CGROUPS = '/sys/fs/cgroup';
+export interface GroupCount { group: string; kills: number; limits: number }
+const textOf = (file: string): string | null => { try { return readFileSync(file, 'utf8'); } catch { return null; } };
+const countOf = (events: string | null, name: string): number | null => {
+  const found = events === null ? null : new RegExp(`^${name} (\\d+)$`, 'm').exec(events);
+  return found ? Number(found[1]) : null;
+};
+
+export function groupCountOf(pid: number): GroupCount | null {
+  const line = textOf(`/proc/${pid}/cgroup`)?.split('\n').find((l) => l.startsWith('0::'));
+  if (line === undefined) return null;
+  const group = join(CGROUPS, line.slice(3));
+  const events = textOf(join(group, 'memory.events'));
+  const kills = countOf(events, 'oom_kill');
+  return kills === null ? null : { group, kills, limits: countOf(events, 'oom') ?? 0 };
+}
+
+export function memoryEndInGroup(before: GroupCount, peakMb: number | null): MemoryEnd | null {
+  const events = textOf(join(before.group, 'memory.events'));
+  if ((countOf(events, 'oom_kill') ?? 0) <= before.kills) return null;
+  const max = Number(textOf(join(before.group, 'memory.max')) ?? NaN);
+  const own = (countOf(events, 'oom') ?? 0) > before.limits && Number.isFinite(max);
+  return { peak_mb: peakMb ?? 0, reason: own ? `its control group's memory.max of ${Math.round(max / MIB)} MiB` : 'system memory' };
+}
+
 export async function memoryEndOf(pid: number, since: number): Promise<MemoryEnd | null> {
   return firstReport(since, REPORT_WAIT_MS, (text) => {
     const report = parts(text);
