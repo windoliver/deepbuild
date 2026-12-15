@@ -540,6 +540,18 @@
     "commit": "2cea03c6c08ee583455ba8c518a91377d47bc4c3"
   },
   {
+    "name": "mesh-tour.json",
+    "bytes": 137660,
+    "sha256": "c5f10e97728c4c0b82e82efe80ebf8669ca87cb8a9c1f930208ebc21ae14aff8",
+    "commit": "ed736060a421dbac28525e2618b01c2ae5615d52"
+  },
+  {
+    "name": "mesh-tour.png",
+    "bytes": 1423560,
+    "sha256": "f81e59ef9d0f19bc656d03789f18b4ca2fc3332374aef2929c18f414a216d3c2",
+    "commit": "ed736060a421dbac28525e2618b01c2ae5615d52"
+  },
+  {
     "name": "motion-after.png",
     "bytes": 473694,
     "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
