@@ -771,3 +771,64 @@ fn a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air() {
     assert!(renderer.compiled_names().contains(&"scene3d.cut"));
     assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
 }
+
+#[test]
+fn an_outlined_mesh_follows_the_eye_the_solid_and_its_shape_on_seek() {
+    let gpu = Gpu::open(Backend::Noop).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#186493","ground":"#000000"}})).unwrap();
+    let (cam, channels) = orbiting_camera();
+    let doc = stamped(
+        &[
+            ("cam", cam),
+            (
+                "book",
+                json!({"kind":"mark.box@1","params":{"size":1,"paint":{"fill":{"role":"accent"}}}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut view = frames.scene().clone();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let mut outputs = Vec::new();
+    for (eye, x, width) in [
+        ([3., 2., 4.], 0., 1.0_f64),
+        ([-3., 2., 4.], 0., 1.),
+        ([-3., 2., 4.], 0.5, 1.),
+        ([-3., 2., 4.], 0.5, 2.),
+        ([3., 2., 4.], 0., 1.0_f64),
+    ] {
+        view.camera = camera(eye);
+        let s = view
+            .layers
+            .iter_mut()
+            .flat_map(|l| &mut l.solids)
+            .next()
+            .unwrap();
+        s.mesh = Some(std::sync::Arc::new(built(
+            "slab@1",
+            json!({"size":[width,0.2,0.6]}),
+        )));
+        s.shape = Shape::Built(width.to_bits());
+        s.model[0][3] = x;
+        s.stroke = Some(deep_canvas_scene3d::scene::Stroke {
+            color: [10, 11, 12],
+            width: 2.,
+            exact: false,
+        });
+        renderer.prepare_outlines(&device, &view);
+        let mut fresh = Renderer::new(&device, Planted::default());
+        fresh.prepare_outlines(&device, &view);
+        let edges = renderer.outlines.strokes.records.clone();
+        assert!(!edges.is_empty());
+        assert!(edges == fresh.outlines.strokes.records);
+        assert!(outputs.last() != Some(&edges));
+        outputs.push(edges);
+    }
+    assert!(outputs[0] == outputs[4]);
+}
