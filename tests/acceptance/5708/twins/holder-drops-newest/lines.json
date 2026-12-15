@@ -7,7 +7,7 @@
       ],
       "wrong": [
         "            held.insert(k, Arc::clone(&made), bytes);",
-        "            if held.len() as u64 > MOST_COMPUTE {",
+        "            if !held.evict().is_empty() {",
         "                held.remove(&k);",
         "            }"
       ]
