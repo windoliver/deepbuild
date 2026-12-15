@@ -25,12 +25,36 @@ use deep_canvas::ops::{acos, cos, pow, rad, sin};
 use crate::geom::{add, cross, dot, length, scale, sub, unit, V2, V3};
 use crate::poly::{counted, Halves, Poly};
 
-/// Which edges a bevel takes.
+mod cut;
+pub mod params;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Limit {
     Angle(f64),
     Parts(Vec<u32>),
     All,
+    Weight(Vec<f64>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Affect {
+    Edges,
+    Vertices,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Miter {
+    Patch,
+    Sharp,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Plants {
+    pub corner_by_sum: bool,
+    pub accepts_any_profile: bool,
+    pub weight_larger: bool,
+    pub weight_ignored: bool,
+    pub miter_first_corner: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +65,10 @@ pub struct Bevel {
     pub limit: Limit,
     pub clamp: bool,
     pub harden: bool,
+    pub profile: Option<Vec<V2>>,
+    pub affect: Affect,
+    pub miter: [Miter; 2],
+    pub plants: Plants,
 }
 
 /// What a bevel leaves: the polygon view, each face's corner normals (when hardened), and which
@@ -133,22 +161,36 @@ fn mean2(a: f64, b: f64) -> f64 {
     (a + b) / 2.0
 }
 
-/// Which edges the limit bevels: each edge with two faces that it picks.
-fn beveled(h: &Halves, normal: &[V3], b: &Bevel, part_of: &[Option<u32>]) -> Vec<bool> {
+fn beveled(h: &Halves, normal: &[V3], b: &Bevel, part_of: &[Option<u32>]) -> Vec<f64> {
     (0..h.ends.len())
         .map(|e| {
             let on = h.on(e);
             if on.len() != 2 {
-                return false;
+                return 0.0;
             }
             let fs = [on[0], on[1]].map(|c| h.face[c as usize] as usize);
-            match &b.limit {
+            let picked = match &b.limit {
                 Limit::All => true,
                 Limit::Angle(a) => angle(normal[fs[0]], normal[fs[1]]) > *a,
                 Limit::Parts(parts) => fs
                     .iter()
                     .any(|&f| part_of[f].is_some_and(|q| parts.contains(&q))),
-            }
+                Limit::Weight(w) => {
+                    let (lo, hi) = h.ends[e];
+                    let (x, y) = (w[lo as usize], w[hi as usize]);
+                    let v = if b.plants.weight_larger {
+                        x.max(y)
+                    } else {
+                        x.min(y)
+                    };
+                    return match v > 0.0 {
+                        false => 0.0,
+                        true if b.plants.weight_ignored => 1.0,
+                        true => v.min(1.0),
+                    };
+                }
+            };
+            f64::from(u8::from(picked))
         })
         .collect()
 }
@@ -176,10 +218,14 @@ fn profile_weights(s: usize, shape: f64) -> (Vec<V2>, bool) {
 }
 
 pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
+    if b.affect == Affect::Vertices {
+        return cut::cut(p, b, part_of);
+    }
     let h = Halves::of(p);
     let (faces, corners, edges) = (p.faces.len(), h.from.len(), h.ends.len());
     let normal: Vec<V3> = (0..faces).map(|f| unit(p.normal(f))).collect();
-    let bev = beveled(&h, &normal, b, part_of);
+    let share = beveled(&h, &normal, b, part_of);
+    let bev: Vec<bool> = share.iter().map(|s| *s > 0.0).collect();
     let bev_in = |c: usize| bev[h.edge[h.prev(c)] as usize];
     let bev_out = |c: usize| bev[h.edge[c] as usize];
     let pt = |i: u32| p.points[i as usize];
@@ -192,7 +238,6 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             length(cross(dir(v, before[c]), dir(v, h.to[c])))
         })
         .collect();
-    // The width, clamped so no corner moves past the middle of an edge it slides along.
     let mut width = b.width;
     if b.clamp {
         for c in 0..corners {
@@ -202,25 +247,39 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             }
             let s = sin_at[c].max(1e-9);
             let v = h.from[c];
-            for (q, moved) in [(before[c], bo), (h.to[c], bi)] {
+            let (ei, eo) = (h.edge[h.prev(c)] as usize, h.edge[c] as usize);
+            for (q, moved, e) in [(before[c], bo, eo), (h.to[c], bi, ei)] {
                 if moved {
-                    width = width.min(0.5 * length(sub(pt(q), pt(v))) * s);
+                    width = width.min(0.5 * length(sub(pt(q), pt(v))) * s / share[e]);
                 }
             }
         }
     }
+    let wide = |e: u32| width * share[e as usize];
+    let inset = |v: u32, c: usize, wi: f64, wo: f64| -> V3 {
+        let (db, dt) = (dir(v, before[c]), dir(v, h.to[c]));
+        if b.plants.corner_by_sum {
+            return add(pt(v), scale(add(db, dt), width / sin_at[c].max(1e-9)));
+        }
+        let n = normal[h.face[c] as usize];
+        let s = dot(cross(dt, db), n);
+        if s.abs() < 1e-9 {
+            return add(pt(v), scale(cross(n, dt), mean2(wi, wo)));
+        }
+        add(pt(v), add(scale(db, wo / s), scale(dt, wi / s)))
+    };
     // Which end of edge `e` point `v` is.
     let end = |e: u32, v: u32| u32::from(h.ends[e as usize].1 == v);
     // Slide distances per (unbeveled edge, end), from each face that slides along it: how many,
     // and the first two.
     let mut slid: Vec<(u32, f64, f64)> = vec![(0, 0.0, 0.0); 2 * edges];
     for c in 0..corners {
-        let e = match (bev_in(c), bev_out(c)) {
-            (true, false) => h.edge[c],
-            (false, true) => h.edge[h.prev(c)],
+        let (e, by) = match (bev_in(c), bev_out(c)) {
+            (true, false) => (h.edge[c], h.edge[h.prev(c)]),
+            (false, true) => (h.edge[h.prev(c)], h.edge[c]),
             _ => continue,
         };
-        let d = width / sin_at[c].max(1e-9);
+        let d = wide(by) / sin_at[c].max(1e-9);
         let row = &mut slid[(2 * e + end(e, h.from[c])) as usize];
         row.0 += 1;
         match row.0 {
@@ -234,7 +293,11 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
     for (r, &e) in ranked.iter().enumerate() {
         rank[e as usize] = r as u32;
     }
-    let s = b.segments.max(1);
+    let (w, square) = match &b.profile {
+        Some(pts) => (pts.clone(), false),
+        None => profile_weights(b.segments.max(1), b.shape),
+    };
+    let s = w.len() - 1;
     let slots = Slots {
         inset: p.points.len() as u32,
         slide: (p.points.len() + corners) as u32,
@@ -283,12 +346,8 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
         for c in h.start[f] as usize..h.start[f + 1] as usize {
             let (v, q) = (h.from[c], point_of(c));
             if bev_in(c) && bev_out(c) {
-                let s = sin_at[c].max(1e-9);
-                let at = add(
-                    pt(v),
-                    scale(add(dir(v, before[c]), dir(v, h.to[c])), width / s),
-                );
-                pos[q as usize] = at;
+                let (ei, eo) = (h.edge[h.prev(c)], h.edge[c]);
+                pos[q as usize] = inset(v, c, wide(ei), wide(eo));
                 from[q as usize] = v;
             }
             let old = q == v;
@@ -306,7 +365,6 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             out.normals.extend(std::iter::repeat_n(n_f, n));
         }
     }
-    let (w, square) = profile_weights(s, b.shape);
     // Each beveled edge's sides: the corners on its half-edges lo → hi (face f) and hi → lo
     // (face g), from which each side's point at either end is found.
     let sides: Vec<(usize, usize)> = ranked
@@ -356,45 +414,80 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             }
         }
     }
+    let inner = |r: usize, v: u32, face: u32, k: usize| -> u32 {
+        let k = if face == h.face[sides[r].0] { k } else { s - k };
+        slots.profile(r as u32, end(ranked[r], v), k as u32)
+    };
+    let line = |r: usize, v: u32, face: u32, k: usize| -> (V3, V3) {
+        let e = ranked[r];
+        let (x, y) = sides[r];
+        let (cf, cg) = if h.face[x] == face { (x, y) } else { (y, x) };
+        let inward = |c: usize| unit(cross(normal[h.face[c] as usize], dir(h.from[c], h.to[c])));
+        let [u, t] = w[k];
+        let we = wide(e);
+        let off = add(
+            scale(inward(cf), we * (1.0 - t)),
+            scale(inward(cg), we * (1.0 - u)),
+        );
+        let (lo, hi) = h.ends[e as usize];
+        (add(pt(v), off), dir(lo, hi))
+    };
+    let mut alias: Vec<u32> = (0..total as u32).collect();
+    let mut sharp = vec![false; p.points.len()];
+    if s > 1 && b.miter.contains(&Miter::Sharp) {
+        let mut meets = vec![0u32; p.points.len()];
+        for &e in &ranked {
+            let (lo, hi) = h.ends[e as usize];
+            meets[lo as usize] += 1;
+            meets[hi as usize] += 1;
+        }
+        for c in 0..corners {
+            let v = h.from[c];
+            if !(bev_in(c) && bev_out(c)) || meets[v as usize] != 2 || h.first[c] as usize != c {
+                continue;
+            }
+            let f = h.face[c];
+            let turn = dot(
+                cross(dir(v, h.to[c]), dir(v, before[c])),
+                normal[f as usize],
+            );
+            let kind = match turn {
+                t if t > 1e-9 => b.miter[0],
+                t if t < -1e-9 => b.miter[1],
+                _ => continue,
+            };
+            let mut pair = [h.edge[h.prev(c)], h.edge[c]].map(|e| rank[e as usize] as usize);
+            pair.sort_unstable();
+            let (da, db) = (line(pair[0], v, f, 1).1, line(pair[1], v, f, 1).1);
+            if kind != Miter::Sharp || length(cross(da, db)) < 1e-9 {
+                continue;
+            }
+            let turned = b.plants.miter_first_corner && c == h.start[f as usize] as usize;
+            for k in 1..s {
+                let (pa, da) = line(pair[0], v, f, k);
+                let (pb, db) = line(pair[1], v, f, k);
+                let keep = inner(pair[0], v, f, k);
+                if !turned {
+                    pos[keep as usize] = nearest_mid(pa, da, pb, db);
+                }
+                from[keep as usize] = v;
+                alias[inner(pair[1], v, f, k) as usize] = keep;
+            }
+            sharp[v as usize] = true;
+        }
+    }
     // Point k of the profile at end v of the beveled edge ranked r, from face `from_face`'s side.
     let profile = |r: usize, v: u32, from_face: u32, k: usize| -> u32 {
         let (x, y) = sides[r];
-        let k = if from_face == h.face[x] { k } else { s - k };
-        match k {
+        let at = if from_face == h.face[x] { k } else { s - k };
+        match at {
             0 => point_of(at_end(x, v)),
-            k if k == s => point_of(at_end(y, v)),
-            k => slots.profile(r as u32, end(ranked[r], v), k as u32),
+            at if at == s => point_of(at_end(y, v)),
+            _ => alias[inner(r, v, from_face, k) as usize],
         }
     };
-    // Each face's corners sorted and its centroid, for the nearer source face.
-    let mut sorted: Vec<V3> = h.from.iter().map(|&v| pt(v)).collect();
-    let centres: Vec<V3> = (0..faces)
-        .map(|f| centroid(&mut sorted[h.start[f] as usize..h.start[f + 1] as usize]))
-        .collect();
-    let corners_of =
-        |f: u32| &sorted[h.start[f as usize] as usize..h.start[f as usize + 1] as usize];
-    // The nearer source face; a tie goes to the face whose corners, sorted, sort first, so a tie
-    // never depends on the faces' order.
-    let nearer = |cands: &mut [u32], at: V3| -> u32 {
-        cands.sort_by(|&a, &b| {
-            let (ca, cb) = (corners_of(a), corners_of(b));
-            ca.iter()
-                .zip(cb)
-                .map(|(x, y)| order3(x, y))
-                .find(|o| o.is_ne())
-                .unwrap_or(ca.len().cmp(&cb.len()))
-        });
-        let mut best = cands[0];
-        let mut dist = f64::INFINITY;
-        for &c in cands.iter() {
-            let d = dot(sub(at, centres[c as usize]), normal[c as usize]).abs();
-            if d < dist - 1e-12 * (1.0 + d.abs()) {
-                dist = d;
-                best = c;
-            }
-        }
-        best
-    };
+    let near = Sources::of(p, &h, &normal);
+    let nearer = |cands: &mut [u32], at: V3| near.nearer(cands, at);
     // Strips: row k between profile points k and k + 1, wound so its first row twins face f's
     // edge.
     let mut point_normal: Vec<Option<V3>> = vec![None; if b.harden { total } else { 0 }];
@@ -406,10 +499,9 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
         let rb = |k: usize| profile(r, hi, f, k);
         let normal_at = |k: usize| -> V3 {
             let [x, y] = w[k];
-            unit(add(
-                scale(normal[f as usize], x),
-                scale(normal[g as usize], y),
-            ))
+            let (nf, ng) = (normal[f as usize], normal[g as usize]);
+            let n = add(scale(nf, x), scale(ng, y));
+            unit(if length(n) < 1e-12 { add(nf, ng) } else { n })
         };
         if b.harden {
             for k in 0..=s {
@@ -442,6 +534,9 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
     let (mut ring, mut cands): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
     for at_v in by_point.chunk_by(|a, b| h.from[*a as usize] == h.from[*b as usize]) {
         let v = h.from[at_v[0] as usize];
+        if sharp[v as usize] {
+            continue;
+        }
         // Each face's first corner at v, in corner order.
         let firsts = || at_v.iter().map(|&c| h.first[c as usize] as usize);
         if !firsts().any(|c| bev_in(c) || bev_out(c)) {
@@ -503,6 +598,61 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
         }
     }
     assemble(p, out, &pos, &from, b.harden)
+}
+
+struct Sources<'a> {
+    sorted: Vec<V3>,
+    start: &'a [u32],
+    centres: Vec<V3>,
+    normal: &'a [V3],
+}
+
+impl<'a> Sources<'a> {
+    fn of(p: &Poly, h: &'a Halves, normal: &'a [V3]) -> Sources<'a> {
+        let mut sorted: Vec<V3> = h.from.iter().map(|&v| p.points[v as usize]).collect();
+        let centres = (0..p.faces.len())
+            .map(|f| centroid(&mut sorted[h.start[f] as usize..h.start[f + 1] as usize]))
+            .collect();
+        Sources {
+            sorted,
+            start: &h.start,
+            centres,
+            normal,
+        }
+    }
+
+    fn corners(&self, f: u32) -> &[V3] {
+        &self.sorted[self.start[f as usize] as usize..self.start[f as usize + 1] as usize]
+    }
+
+    fn nearer(&self, cands: &mut [u32], at: V3) -> u32 {
+        cands.sort_by(|&a, &b| {
+            let (ca, cb) = (self.corners(a), self.corners(b));
+            ca.iter()
+                .zip(cb)
+                .map(|(x, y)| order3(x, y))
+                .find(|o| o.is_ne())
+                .unwrap_or(ca.len().cmp(&cb.len()))
+        });
+        let mut best = cands[0];
+        let mut dist = f64::INFINITY;
+        for &c in cands.iter() {
+            let d = dot(sub(at, self.centres[c as usize]), self.normal[c as usize]).abs();
+            if d < dist - 1e-12 * (1.0 + d.abs()) {
+                dist = d;
+                best = c;
+            }
+        }
+        best
+    }
+}
+
+fn nearest_mid(p: V3, d1: V3, q: V3, d2: V3) -> V3 {
+    let w0 = sub(p, q);
+    let (b, d, e) = (dot(d1, d2), dot(d1, w0), dot(d2, w0));
+    let den = 1.0 - b * b;
+    let (s, t) = ((b * e - d) / den, (e - b * d) / den);
+    scale(add(add(p, scale(d1, s)), add(q, scale(d2, t))), 0.5)
 }
 
 /// The bevel's polygon view from its new faces: points numbered in order of first appearance,
@@ -1002,6 +1152,10 @@ mod tests {
                 limit: Limit::Angle(30.0),
                 clamp: true,
                 harden: true,
+                profile: None,
+                affect: Affect::Edges,
+                miter: [Miter::Patch; 2],
+                plants: Plants::default(),
             };
             let out = bevel(&p, &b, &[None; 6]).poly;
             assert!(closed(&out), "segments {s}");
