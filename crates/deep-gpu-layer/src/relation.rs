@@ -89,7 +89,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         let s = draw(app, out, call, &given[*side], size, (frame, fps), targets)?;
         drawn.insert(side, s);
     }
-    let read = light::read(name, &drawn, size);
+    let read = light::read(name, &drawn, size, given);
     let broke = read
         .is_none()
         .then(|| judge(name, &drawn, size, call))

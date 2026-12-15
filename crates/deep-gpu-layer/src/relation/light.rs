@@ -11,7 +11,12 @@ pub(super) struct Reading {
     pub first: Option<Value>,
 }
 
-pub(super) fn read(name: &str, drawn: &BTreeMap<&str, Side>, size: [u32; 2]) -> Option<Reading> {
+pub(super) fn read(
+    name: &str,
+    drawn: &BTreeMap<&str, Side>,
+    size: [u32; 2],
+    given: &Map<String, Value>,
+) -> Option<Reading> {
     let red = |side: &str| -> Vec<f64> {
         floats(&drawn[side].bytes["linear"])
             .iter()
@@ -20,11 +25,19 @@ pub(super) fn read(name: &str, drawn: &BTreeMap<&str, Side>, size: [u32; 2]) -> 
             .collect()
     };
     match name {
-        "penumbra" => Some(penumbra(&red("ground"), size)),
+        "penumbra" => Some(penumbra(&red("ground"), size, softened(&given["ground"]))),
         "surface-back" => Some(surface_back(drawn, size)),
         "blur-ramp" => Some(blur_ramp(&red("pane"), size)),
         _ => None,
     }
+}
+
+fn softened(side: &Value) -> bool {
+    side["doc"]
+        .as_str()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|d| d["light_policy"]["soft"].is_object())
 }
 
 fn reading(result: &'static str, fields: Map<String, Value>) -> Reading {
@@ -43,7 +56,7 @@ fn distinct(values: impl Iterator<Item = f64>) -> usize {
         .len()
 }
 
-fn penumbra(red: &[f64], [w, h]: [u32; 2]) -> Reading {
+fn penumbra(red: &[f64], [w, h]: [u32; 2], soft: bool) -> Reading {
     let row = h / 2;
     let line = &red[(row * w) as usize..((row + 1) * w) as usize];
     let n = line.len();
@@ -66,10 +79,10 @@ fn penumbra(red: &[f64], [w, h]: [u32; 2]) -> Reading {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))
     .collect();
-    if values <= 2 {
+    if !soft {
         return Reading {
             reason: Some(format!(
-                "penumbra: the row takes {values} values, a hard edge, so the criterion doesn't apply"
+                "penumbra: the document's sun casts no soft shadow (no light_policy.soft), so the criterion doesn't apply; the row takes {values} values"
             )),
             ..reading("BLOCKED", fields)
         };
