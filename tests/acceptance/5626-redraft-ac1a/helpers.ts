@@ -9,7 +9,7 @@ import { load } from '../405/helpers.ts';
 import { REPO, binOf, show, type JsonObject } from '../535/helpers.ts';
 import { DIAGRAM, LOGIC, PACK, diagramOf, docId, documentOf, entry, opacityPath, type Fix } from '../3607/helpers.ts';
 
-export const AC1 = 'AC1 #5626';
+export const AC1 = 'AC1 #5626.81b8ea4a';
 export const BASE = '236ecd4c24497208b3da6aeb5a2cd5e7361e5813';
 const FLIPS = 100;
 const BOARD: Fix = { ...GRID, item: LOGIC, steps: 2 * FLIPS + 2, track: Array.from({ length: FLIPS }, (_, j) => entry('x1', 2 * (j + 1), GRID.rate, (j + 1) % 2, j + 1)) };
