@@ -1433,3 +1433,7 @@ redrafted['tests/acceptance/1554/stable.test.mjs'] = 'tests/acceptance/1554-redr
 byHand.push('tests/acceptance/1554/stable.test.mjs');
 for (const [path, folder] of [['220/budgets.test.ts', '220-redraft-4688-b'], ['2645/big.test.ts', '2645-redraft-4688-b'], ['210/ac8-budgets.test.ts', '210-redraft-4688-b']]) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${folder}/`;
 byHand.push('tests/acceptance/220/budgets.test.ts', 'tests/acceptance/2645/big.test.ts', 'tests/acceptance/210/ac8-budgets.test.ts');
+for (const path of ['3979/ac3-two-items-level.test.ts', '3979-redraft-4688/state.test.ts', '3979-redraft-4688/timing.test.ts']) redrafted[`tests/acceptance/${path}`] = 'tests/acceptance/3979-redraft-4688-b/';
+byHand.push('tests/acceptance/3979/ac3-two-items-level.test.ts', 'tests/acceptance/3979-redraft-4688/state.test.ts', 'tests/acceptance/3979-redraft-4688/timing.test.ts');
+redrafted['tests/acceptance/2332-redraft-4688/idle-memory.test.ts'] = 'tests/acceptance/2332-redraft-4688-c/';
+byHand.push('tests/acceptance/2332-redraft-4688/idle-memory.test.ts');
