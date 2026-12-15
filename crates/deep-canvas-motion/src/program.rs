@@ -1734,14 +1734,6 @@ impl Program {
         }
     }
 
-    /// An enum field's label for the index a slot holds.
-    pub fn label(&self, slot: f64) -> &str {
-        self.motion
-            .labels
-            .get(slot.max(0.0) as usize)
-            .map_or("", String::as_str)
-    }
-
     /// Marks the field at `slot` as one something writes.
     fn mark_written(&mut self, slot: usize) {
         if let Some(f) = self.fields.iter_mut().find(|f| f.slot == slot) {
@@ -1785,11 +1777,12 @@ impl Program {
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
-        if let Some(f) = self
-            .fields
-            .iter()
-            .find(|f| f.item == item && f.path == target.field && f.data == data)
-        {
+        if let Some(f) = self.fields.iter().find(|f| {
+            f.item == item
+                && f.path == target.field
+                && f.data == data
+                && (item.is_some() || data.is_some())
+        }) {
             return f.slot;
         }
         let slot = self.base.len();

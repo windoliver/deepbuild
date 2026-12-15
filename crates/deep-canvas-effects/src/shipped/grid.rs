@@ -316,6 +316,82 @@ pub fn shadow() -> Value {
     )
 }
 
+pub fn edges() -> Value {
+    let mut g = G::new();
+    let inv = g.s("camera@1", json!({"of": "inverse_clip"}));
+    let pix = g.s("pixel@1", json!({}));
+    let pi = g.convert(&pix, "vec2<i32>");
+    let w = g.convert("width", "i32");
+    let zero = g.c(json!(0.0));
+    let one = g.c(json!(1.0));
+    let raw = g.s("load@1", json!({"tex": "depth", "ixy": pi}));
+    let drawn = g.s("gt@1", json!({"a": raw, "b": zero}));
+    let d0 = g.select(&one, &raw, &drawn);
+    let id0 = g.s("load@1", json!({"tex": "ids", "ixy": pi}));
+    let world = |g: &mut G, q: &str, d: &str| -> String {
+        let qf = g.convert(q, "vec2<f32>");
+        let half = g.c(json!([0.5, 0.5]));
+        let at = g.add(&qf, &half);
+        let ndc = ndc_of(g, &at);
+        unproject(g, &ndc, d, &inv)
+    };
+    let c = world(&mut g, &pi, &d0);
+    let neighbour = |g: &mut G, o: [i32; 2]| -> (String, String) {
+        let off = g.ty(json!(o), "vec2<i32>");
+        let ow = g.mul(&off, &w);
+        let q = g.add(&pi, &ow);
+        let d = g.s("load@1", json!({"tex": "depth", "ixy": q}));
+        let there = g.s("gt@1", json!({"a": d, "b": zero}));
+        let d = g.select(&d0, &d, &there);
+        let p = world(g, &q, &d);
+        let id = g.s("load@1", json!({"tex": "ids", "ixy": q}));
+        let other = g.s("ne@1", json!({"a": id, "b": id0}));
+        let gone = g.s("not@1", json!({"x": there}));
+        (p, g.s("or@1", json!({"a": gone, "b": other})))
+    };
+    let mut hit: Option<String> = None;
+    for axis in [[1, 0], [0, 1]] {
+        let (before, b_off) = neighbour(&mut g, [-axis[0], -axis[1]]);
+        let (after, a_off) = neighbour(&mut g, axis);
+        let inward = g.sub(&c, &before);
+        let outward = g.sub(&after, &c);
+        let along = g.s("dot@1", json!({"a": inward, "b": outward}));
+        let li = g.s("length@1", json!({"x": inward}));
+        let lo = g.s("length@1", json!({"x": outward}));
+        let lens = g.mul(&li, &lo);
+        let straight = g.mul(&lens, "cos_angle");
+        let turned = g.s("lt@1", json!({"a": along, "b": straight}));
+        let off = g.s("or@1", json!({"a": b_off, "b": a_off}));
+        let here = g.s("or@1", json!({"a": turned, "b": off}));
+        hit = Some(match hit {
+            None => here,
+            Some(h) => g.s("or@1", json!({"a": h, "b": here})),
+        });
+    }
+    let edge = g.s("and@1", json!({"a": drawn, "b": hit.expect("two axes")}));
+    let scene = g.s("load@1", json!({"tex": "color", "ixy": pi}));
+    let rgb = g.split(&scene, "rgb");
+    let inked = g.select(&rgb, "ink", &edge);
+    let sa = g.split(&scene, "a");
+    let out = g.s("compose@1", json!({"x": inked, "y": sa}));
+    pass(
+        "ink.edges@1",
+        "Ink edges: a drawn pixel takes the edges role's color where its section turns past the angle between its neighbours width px away by the depth target, or where a neighbour is not drawn or is another object by the object-ID target.",
+        json!({
+            "color": texture("core", "color", "texture"),
+            "depth": texture("core", "depth", "depth"),
+            "ids": texture("core", "object_id", "texture<u32>"),
+            "width": param("edges.width", "u32", json!(1), [1.0, 4.0]),
+            "cos_angle": param("edges.cos", "f32", json!(deep_canvas::ops::cos(deep_canvas::ops::PI / 6.0)), [0.0, 1.0]),
+            "ink": {"type": "vec3", "from": {"role": "edges"}},
+        }),
+        g,
+        &out,
+        json!("full"),
+        0.1,
+    )
+}
+
 /// The selection outline: pixels outside a selected item within `width` px of one.
 pub fn outline() -> Value {
     let mut g = G::new();

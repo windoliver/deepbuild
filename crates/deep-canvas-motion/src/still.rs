@@ -1,6 +1,40 @@
 use crate::program::{Program, State, TRANSFORM};
 
 impl Program {
+    pub fn scalar_keys(&self, owner: &str, path: &[&str]) -> Option<impl Fn(i64) -> f64 + '_> {
+        let item = self.items.iter().position(|id| id == owner)?;
+        let field = self
+            .fields
+            .iter()
+            .find(|f| f.item == Some(item) && f.path == path)?;
+        let slot = field.slot;
+        if field.width != 1 || !field.written || !self.time_only(slot) || self.quantize.is_some() {
+            return None;
+        }
+        let mut writers = self
+            .channels
+            .iter()
+            .enumerate()
+            .filter(|(_, &(at, width))| (at..at + width).contains(&slot));
+        let (index, &(_, 1)) = writers.next()? else {
+            return None;
+        };
+        let ch = &self.motion.channels[index];
+        if writers.next().is_some()
+            || ch.ty != crate::doc::ValueType::F32
+            || !ch.modifiers.is_empty()
+            || self.channel_follows[index].is_some()
+        {
+            return None;
+        }
+        Some(move |t| {
+            let t = self.motion.item_time(&ch.target.owner, self.position(t).0);
+            let mut value = [0.0];
+            ch.read(t, &mut value);
+            value[0]
+        })
+    }
+
     pub fn channels_within(&self, free: &[bool]) -> Vec<bool> {
         self.channels
             .iter()
