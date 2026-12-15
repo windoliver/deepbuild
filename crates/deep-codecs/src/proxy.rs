@@ -164,8 +164,9 @@ impl ProxyOut {
         } else {
             std::fs::rename(part, path).map_err(io)?;
         }
-        let sha = self.sha.finalize().iter().map(|b| format!("{b:02x}"));
-        Ok((sha.collect(), self.runs))
+        let digest = self.sha.finalize();
+        let sha = digest.iter().map(|b| format!("{b:02x}")).collect();
+        Ok((sha, self.runs))
     }
 }
 
