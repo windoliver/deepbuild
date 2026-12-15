@@ -102,7 +102,7 @@ redraft, never by editing a test):
 | Lock rows for the sample set *(mine)* | In `scripts/fetch-lock.json`, `path` `gltf-samples/<commit>/<path in the repo>`, `url` `https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/<commit>/<path in the repo>`, one for `Models/model-index.json` and one for each file every folder needs |
 | The folder list *(mine)* | `Models/model-index.json` at the pinned commit: each model's `name` × each key of its `variants`; the folder's file is `Models/<name>/<variant>/<variants[variant]>` |
 | Export `contents` row *(mine)* | On the export reply's `receipt`: `{path, kind, state, why}`, `kind` `item` (path the item ID), `clip` (path the clip name) or `attribute` (path `<item>/<attr>` for each key of an item's `params.attrs`); `state` `written` or `listed`, `listed` needs a `why` |
-| Items for kinds with no fixture item *(mine, Redraft)* | `instance@1`: the `swarm` instancer. `mark.bar@1`, `mesh.logic@1`, `mesh.ribbon@1`: the suite's own items, fed by one `logic@1` item `brain` (a 98-byte WebAssembly program the test writes, exporting `memory` of one page, `reads_at` 0, `writes_at` 4096, `init(i64)` and an empty `step(i64)`, stored in the evidence store and declared in `assets` as `brain_program`); a logic-fed instancer `units`; a box `post`. The document requires `logic ^1` and its transport gains `frame_rate: [60, 1]` and a `seed` |
+| Items for kinds with no fixture item *(mine, Redraft)* | `instance@1`: the `swarm` instancer. `mark.bar@1` (role `accent`), `mesh.logic@1`, `mesh.ribbon@1`: the suite's own items, fed by one `logic@1` item `brain` (a 98-byte WebAssembly program the test writes, exporting `memory` of one page, `reads_at` 0, `writes_at` 4096, `init(i64)` and an empty `step(i64)`, stored in the evidence store and declared in `assets` as `brain_program`); a logic-fed instancer `units`; a box `post`. The document requires `logic ^1` and its transport gains `frame_rate: [60, 1]` and a `seed` |
 | The written tint *(mine)* | The instancing node's `EXT_mesh_gpu_instancing.attributes` holds a name matching `/TINT/i` (for example `_TINT`) |
 
 ## Criteria to tests
@@ -175,6 +175,31 @@ program the test writes byte by byte (no assembler) and stores in the evidence s
 instancer it always had. A kind with neither a fixture item nor an item of this suite's still reads `BLOCKED:`,
 naming it. The criterion, the expected rows (now including `brain`, `units`, `post` and the three new items), the
 1,000-count check, the judges and the twins are unchanged. The other four files are unchanged.
+
+**Second redraft.** The first redraft's base run (`9e5d2e23ab`) reached presenting and was refused there, the only
+issue `items/k44/params/role`, `out_of_range`, `scene3d.lights can't evaluate this`, `actual: null`. `k44` was the
+suite's own `mark.bar@1`: `bars::read` resolves `role` through the session's look, and the shipped `clean` look
+(`crates/deep-canvas-marks/looks/clean.json`) has no `health` role. The bar now names `accent`, a role of that look and
+the other end of the kind's own sweep. The refusal came from `bars::read`, which `evaluate_compiled` reaches after the
+item loop and after the instancers, the logic-fed `units` among them, so those stages had passed.
+
+Checked against the base sources for the stages after it, item by item:
+- **Look roles:** every role the kinds' fixtures name (`accent`, `ink`, `muted`) is in the `clean` look.
+- **Insets:** `inset::evaluate` resolves `face` by the item before `#`. The inset fixture names `panel#screen`, and
+  the remap renamed `panel` but left `panel#screen` alone. The remap now renames the ID before a `#` and keeps the
+  anchor.
+- **Other ID references:** no other fixture names an anchor. Building references (`wall`, `frame`, `floor`,
+  `around`, `parent`) are plain IDs and are remapped.
+- **Lights, volumes, probes, air:** checked the fill-light budget (no fixture sets `fill`), the volume and probe caps
+  and profile gates (profile `scene`, no budget), the sky's shafts (none) and air.
+- **Building rules:** walls copied from several fixtures lie on the fixture lines, away from the zone fixture's
+  outline, so `zone.open` finds no wall along it and stays silent.
+- **Placeholder hashes:** the only fixtures that use them are `mesh.asset@1` (node 0, which the suite's glb holds),
+  `mesh.sequence@1` frames (the same glb) and `mark.image@1` (the suite's PNG).
+- **The suite's logic program:** it writes zeros, so the logic mesh's `counts` are 0, within its caps.
+
+What happens past presenting (the export itself) is the program's to do. A failure there is the test's assertion on
+`outcome: exported`, not a setup fault.
 
 ## The base run
 

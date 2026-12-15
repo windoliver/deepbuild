@@ -21,7 +21,11 @@ function meshAsset() {
 }
 
 function remapped(value, ids, hash) {
-  if (typeof value === 'string') return ids.get(value) ?? (ONE_HASH.test(value) ? hash : value);
+  if (typeof value === 'string') {
+    const [head, ...anchor] = value.split('#');
+    if (ids.has(head)) return [ids.get(head), ...anchor].join('#');
+    return ONE_HASH.test(value) ? hash : value;
+  }
   if (Array.isArray(value)) return value.map((v) => remapped(v, ids, hash));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, remapped(v, ids, hash)]));
   return value;
@@ -86,7 +90,7 @@ function logicFed(program) {
 
 const UNFIXTURED = {
   'instance@1': () => ({ [SWARM]: null }),
-  'mark.bar@1': (k) => ({ [`k${k}`]: { kind: 'mark.bar@1', params: { anchor: 'units', fill: fed('hp', 'f64'), offset: 12, hide_at: 0.99, role: 'health' } } }),
+  'mark.bar@1': (k) => ({ [`k${k}`]: { kind: 'mark.bar@1', params: { anchor: 'units', fill: fed('hp', 'f64'), offset: 12, hide_at: 0.99, role: 'accent' } } }),
   'mesh.logic@1': (k) => ({ [`k${k}`]: { kind: 'mesh.logic@1', params: { logic: LOGIC, ...MESH_CAPS, positions: 'positions', indices: 'indices', counts: 'counts' } } }),
   'mesh.ribbon@1': (k) => ({ [`k${k}`]: { kind: 'mesh.ribbon@1', params: { from: 'mover', to: 'post', value: 1, scale: 0.05 } } }),
 };
