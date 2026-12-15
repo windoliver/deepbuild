@@ -2119,6 +2119,235 @@
           }
         }
       }
+    },
+    {
+      "file": "motion_01_hop.json",
+      "hash": "f3ef3309d431a10309cce0b135a692cbb5854be366ec13ceb4e818a5c549dd4d",
+      "title": "Hop: cross the pond pad by pad",
+      "steps": 720,
+      "words": [
+        "hop",
+        "frog",
+        "clip",
+        "ease",
+        "spring",
+        "occurrence",
+        "ladder"
+      ],
+      "source": "motion_01_hop.wat",
+      "name": "motion_01_hop",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "8287944e414d9822"
+        },
+        "frame": "a15c12d6976807dbbe609b3bf8842a21d7bfe702c3f74f562e9b0af55139be08",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "hop": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_02_lanterns.json",
+      "hash": "f22a2f7bbf52d2f0e90d541b276bbe9c75c84dcbb6ec4d1206c5066995770eef",
+      "title": "Lanterns: light the festival line",
+      "steps": 720,
+      "words": [
+        "lanterns",
+        "cues",
+        "stagger",
+        "sway",
+        "glow",
+        "ladder"
+      ],
+      "source": "motion_02_lanterns.wat",
+      "name": "motion_02_lanterns",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "3667c281eb0d08dd"
+        },
+        "frame": "931bc14b22b1b8757d7fa2ff3332da7cbbc55af4ddb78ea2da98cc25bf686600",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "light": [
+              [
+                4,
+                1
+              ],
+              [
+                4.6,
+                1
+              ],
+              [
+                5.2,
+                1
+              ],
+              [
+                5.8,
+                1
+              ],
+              [
+                6.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_03_crane.json",
+      "hash": "6ac8517dd1c2a663d1eb20713ab4abaf92462f470451956706e8bfff210caff3",
+      "title": "Crane: stack the crates on the pallet",
+      "steps": 720,
+      "words": [
+        "crane",
+        "crates",
+        "arrange",
+        "bounce",
+        "shake",
+        "ladder"
+      ],
+      "source": "motion_03_crane.wat",
+      "name": "motion_03_crane",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "72d28c0250a849a4"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "drop": [
+              [
+                1.5,
+                1
+              ],
+              [
+                2.25,
+                1
+              ],
+              [
+                3.75,
+                1
+              ],
+              [
+                5.25,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_04_bloom.json",
+      "hash": "5b70062b58fcf1857ea168d45a9b6ff2fae8646ea7fb3f0e970deae22fe6474f",
+      "title": "Bloom: water the seed into a flower",
+      "steps": 720,
+      "words": [
+        "bloom",
+        "flower",
+        "morph",
+        "path",
+        "rain",
+        "ladder"
+      ],
+      "source": "motion_04_bloom.wat",
+      "name": "motion_04_bloom",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "257f1dc46e8026ed"
+        },
+        "frame": "c33a0d4c701482dfe8457b2670122b029ed18ffb306851bd7ca13887897bd768",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "water": [
+              [
+                1,
+                1
+              ],
+              [
+                1.3,
+                1
+              ],
+              [
+                1.6,
+                1
+              ],
+              [
+                1.9,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                4.3,
+                1
+              ],
+              [
+                4.6,
+                1
+              ],
+              [
+                4.9,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [
