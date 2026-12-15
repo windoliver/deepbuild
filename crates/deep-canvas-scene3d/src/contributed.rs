@@ -447,6 +447,10 @@ pub fn draws(kind: &str) -> bool {
     filled::module_of(kind).is_some() && !kind.starts_with("mod.")
 }
 
+pub(crate) fn drawn_as_marks(ask: &Ask<'_>, kind: &str) -> bool {
+    draws(kind) || matches!(fill_of(ask.fills, kind), Ok(Fill::Marks(_)))
+}
+
 /// The codes a module's deform refuses with, beside `module_missing`.
 pub const CODES: [&str; 4] = ["log_domain", "bad_axis", "bad_scale", "ref_unresolved"];
 
