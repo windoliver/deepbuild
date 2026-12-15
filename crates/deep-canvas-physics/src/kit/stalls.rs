@@ -42,7 +42,7 @@ fn spin(name: &str, scale: f64, seconds: f64, answer: f64) -> Fixture {
         at(seconds),
         Measure::Read {
             output: "speed",
-            step: at(seconds),
+            step: at(seconds) as usize,
         },
         answer,
         Tolerance::Relative(0.01),
@@ -67,7 +67,7 @@ fn lift(kg: u32) -> Fixture {
         at(3.0),
         Measure::Read {
             output: "speed",
-            step: at(3.0),
+            step: at(3.0) as usize,
         },
         LIFT_TARGET_M_S * (1.0 - mass * G / STALL_FORCE_N),
         Tolerance::Relative(0.01),
