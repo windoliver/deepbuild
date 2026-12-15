@@ -120,6 +120,12 @@
     "commit": "c98ad894cfb779095ac3093372aaae4f649a7068"
   },
   {
+    "name": "Energy-Book-687.zip",
+    "bytes": 13240512,
+    "sha256": "e3b674d32455f7aa941c37709c62fef9e24ac820a09b415f71bed091b5439002",
+    "commit": "3166ee99070e879ca9ecc4c672c24e8fe207c285"
+  },
+  {
     "name": "Energy-Book-Merged.zip",
     "bytes": 13149246,
     "sha256": "4603b3b0801d1d7204dcb2ac39569be7610b2f2086b58437198a74b462cef6b9",
