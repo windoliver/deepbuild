@@ -2786,8 +2786,7 @@ impl Session {
             let op = *s.writer.get(name)?;
             let k = s.sealed.ops[op].op.writes.iter().position(|w| w == name)?;
             Some(
-                l.nodes
-                    .iter()
+                l.nodes_of(item)
                     .filter(|n| n.op == op && n.item == item)
                     .filter_map(|n| Some((n.out.get(k)?.clone(), n.key)))
                     .collect(),

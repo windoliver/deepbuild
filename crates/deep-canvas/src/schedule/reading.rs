@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{Scheduler, Session};
+use super::{Loaded, Node, Scheduler, Session};
 
 impl Session {
     pub fn frame_reading(
@@ -69,4 +69,13 @@ fn needed_ops(s: &Scheduler<'_>, arrays: &[&str]) -> Vec<bool> {
         }
     }
     needed
+}
+
+impl Loaded {
+    pub(super) fn nodes_of(&self, item: Option<usize>) -> Box<dyn Iterator<Item = &Node> + '_> {
+        match item {
+            Some(i) => Box::new(self.item_nodes.get(i).map(|n| &self.nodes[n])),
+            None => Box::new(self.nodes.iter()),
+        }
+    }
 }

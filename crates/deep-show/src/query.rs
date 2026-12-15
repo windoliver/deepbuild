@@ -715,9 +715,11 @@ impl Hub<'_> {
                     };
                     read_all(self, &s, *t, &mut reads);
                 }
-                if times.len() > 1 {
-                    s.frame(&mut self.sched, times[0], &view);
-                }
+                match &arrays {
+                    Some(arrays) => s.frame_reading(&mut self.sched, times[0], &view, arrays),
+                    None if times.len() > 1 => s.frame(&mut self.sched, times[0], &view),
+                    None => 0,
+                };
                 first = Some(s);
             }
         }
