@@ -2,8 +2,7 @@ use deep_canvas_scene3d::sky::Curve;
 use deep_gpu::device::Device;
 
 use crate::{
-    clear, maps, mesh_buffers, specialized, target, LightKind, Renderer, Scene, DEPTH, IDS_MS,
-    LINEAR,
+    clear, mesh_buffers, specialized, target, LightKind, Renderer, Scene, DEPTH, IDS_MS, LINEAR,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -89,12 +88,11 @@ fn clear_cutaway(scene: &Scene) -> bool {
             .lights
             .iter()
             .all(|l| l.kind == LightKind::Sun || (l.kind != LightKind::Area && !l.shadow))
-        && scene.layers.iter().flat_map(|l| &l.solids).all(|s| {
-            clear(s)
-                || (s.maps.is_none()
-                    && maps::Ground::of(s.mesh.as_deref()).is_none()
-                    && s.material().is_none_or(|m| !m.lobes.on()))
-        })
+        && scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .all(|s| clear(s) || s.material().is_none_or(|m| !m.lobes.on()))
 }
 
 pub(super) fn cut_for(scene: &Scene) -> (bool, bool) {

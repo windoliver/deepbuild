@@ -2328,11 +2328,11 @@ fn share(in: MeshOut, front: bool, keyed: bool) -> Share {
 fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, keyed: bool) -> Targets {
     var in = in0;
     // A terrain tile shades from its plate's full-detail normals at every level (#2017).
-    if !CLEAR_CUT && (maps.has.w & 1u) != 0u {
+    if (maps.has.w & 1u) != 0u {
         in.normal = terrain_normal(in);
     }
     // A terrain plate's horizon: the key sun past the cascades and the sky's occlusion (#1381).
-    if !CLEAR_CUT && (maps.has.w & 2u) != 0u {
+    if (maps.has.w & 2u) != 0u {
         let key = select(frame.light.xyz, -lights.items[max(lights.count.y, 1u) - 1u].dir.xyz, lights.count.y > 0u);
         let h = horizon_at(in, key);
         far_on = true;
@@ -2378,7 +2378,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         let geometric = select(-n, n, front != ((in.flags & MIRRORED) != 0u));
         var m = Mapped(surface_of(in, local_n), in.emission.w, geometric, 1.0, in.emission.rgb, 1.0);
         var cutoff = ALPHA_CUTOFF;
-        if !CLEAR_CUT && (in.flags & MAPS) != 0u {
+        if (in.flags & MAPS) != 0u {
             m = mapped(in, geometric, m.s, g);
             cutoff = mask_cutoff(in, g);
         }
