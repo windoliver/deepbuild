@@ -1,4 +1,4 @@
 {
-  "#5661.4f352030": ["prints_hidden_coverage"],
+  "#5661.4f352030": ["prints_hidden_coverage", "knocks_regardless_of_order"],
   "#5661.21fde2cb": ["prints_hidden_coverage"]
 }
