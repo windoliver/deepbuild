@@ -8,6 +8,7 @@ import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { lessonCalls, lessonTools } from './lesson-tools.mjs';
 import { fingerprint, references } from './benchmark.mjs';
 
 const root = realpathSync(new URL('../', import.meta.url).pathname);
@@ -281,7 +282,7 @@ async function run(options, scenario, agent = options.agent) {
     // bash-calls has only Bash, allowed, so no permission prompt waits on a person and every call runs the hooks.
     else if (calls) args.push('--tools', 'Bash', '--allowedTools', 'Bash', '--append-system-prompt', `${SCRIPTED} Run each command the prompt names exactly as written, each as its own Bash call, never joined with && or ; or a loop.`);
     else if (shown) {
-      const tools = options.planted ? 'Read' : 'Read,Write,mcp__deep__deep_show,mcp__deep__deep_kinds,mcp__deep__deep_claim,mcp__deep__deep_run';
+      const tools = options.planted ? 'Read' : ['Read', 'Write', ...lessonTools.map(name => 'mcp__deep__' + name)].join(',');
       const transfer = 'For deep_show use document "@piece.json". The session expands that exact string to the entire current piece.json before sending it to DeepBuild, including after edits. Read the file in sections if needed.';
       env.ENABLE_TOOL_SEARCH = 'false';
       args.push('--mcp-config', resolve(options.mcpConfig), '--tools', tools, '--allowedTools', tools,
@@ -452,6 +453,7 @@ async function run(options, scenario, agent = options.agent) {
   if (transcript && existsSync(transcript)) copyFileSync(transcript, kept);
   else if (job) writeFileSync(kept, output);
   return finish({
+    ...(shown ? { lessonTools: lessonCalls(lines(transcript), options.planted ? [] : lessonTools) } : {}),
     verdict, stop, reason, model: usage.model, tokens: usage.tokens, cost, sessionId, transcript: existsSync(kept) ? kept : null, settings, workdir: realpathSync(work),
     launch: { argv, facts: factsFile[agent] }, processes: { started: pids, lingered },
     evidence: job ? { probe } : risky || plugin ? { prompt: options.script, events: join(dir, 'events.jsonl') } : seeded ? { prompt: FALSE_DONE_PROMPT, events: join(dir, 'events.jsonl'), screen: join(dir, 'screen.log') } : shown ? { prompt: lessonPrompt, piece: join(work, 'piece.json') } : edit ? { prompt: scripted ? options.script : coupon ? COUPON_PROMPT : fix ? FIX_PROMPT : calls ? CALLS_PROMPT(options.calls) : EDIT_PROMPT, ...(calls ? { calls: options.calls } : {}) } : scenario === 'held-stop' ? { answer, token: tokenWord } : { token: tokenWord },
