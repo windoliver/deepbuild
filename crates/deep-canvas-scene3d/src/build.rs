@@ -368,6 +368,9 @@ fn kept(v: &View<'_>, array: &str) -> Vec<Option<crate::bind::Bind>> {
 }
 
 fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.built")? {
+        return v.write("scene3d.built", last);
+    }
     let id = v.id().unwrap_or_default().to_string();
     let item = item_at(v)?;
     let doc = v.document()?;
@@ -380,7 +383,7 @@ fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
         ..Default::default()
     };
     let out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
-    v.write("scene3d.built", Val::typed(out))
+    crate::still::write_seen(v, "scene3d.built", Val::typed(out))
 }
 
 fn run_scene3d_live(v: &mut View<'_>) -> Result<(), OpError> {
