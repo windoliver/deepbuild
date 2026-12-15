@@ -115,6 +115,47 @@ fn a_frame_draws_only_the_strokes_its_build_has_reached() {
     assert_eq!(moves(0.0), 0);
 }
 
+#[test]
+fn a_path_draws_its_fill_and_its_stroke_each_in_its_own_role() {
+    let doc = json!({
+        "size": [100, 100],
+        "layers": {"main": {"order": "a0"}},
+        "items": {"mill": {"id": "mill", "kind": "path@1", "layer": "main", "params": {
+            "d": "M 10 90 L 90 90 L 70 10 L 30 10 Z",
+            "paint": {"fill": {"role": "ground"}, "stroke": {"role": "ink", "width": 4}}}}},
+    });
+    let doc = doc.as_object().unwrap();
+    let f = frame(
+        doc,
+        doc["items"].as_object().unwrap(),
+        &palette(),
+        &Record::default(),
+        1.0,
+    )
+    .unwrap();
+    let painted: Vec<(&str, Fill)> = f
+        .layers
+        .iter()
+        .flat_map(|l| &l.marks)
+        .flat_map(|m| match &m.mark {
+            Mark::Shape { fill, stroke, .. } => fill
+                .iter()
+                .map(|(p, _)| ("fill", p.clone()))
+                .chain(stroke.iter().map(|l| ("stroke", l.paint.clone())))
+                .collect(),
+            Mark::Path { color, .. } => vec![("path", Fill::Solid(*color))],
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(
+        painted,
+        [
+            ("fill", Fill::Solid([255, 255, 255])),
+            ("stroke", Fill::Solid([0, 0, 0]))
+        ]
+    );
+}
+
 fn board(items: Value) -> Value {
     json!({
         "size": [200, 100],
