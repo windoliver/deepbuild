@@ -868,7 +868,11 @@ mod tests {
         let item = json!({"modifiers": modifiers});
         let before = |k: usize| run(m, prefix(&item, k)["modifiers"].clone(), None);
         let counts = (m.positions.len() as u64, m.triangles() as u64);
-        estimate(counts, &item, &before).unwrap().welded.unwrap()
+        let plants = crate::bevel::Plants::default();
+        estimate(counts, &item, &before, plants)
+            .unwrap()
+            .welded
+            .unwrap()
     }
 
     /// A flat face on the outline `xy`, as a polygon view.
