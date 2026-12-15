@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CRAFT_LINE } from './skill.mjs';
+import { CRAFT_LINE, GALLERY_START } from './skill.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = 'skills/deepbuild-canvas/SKILL.md';
@@ -115,7 +115,7 @@ export function canvasSkill(dump) {
     '',
     '## The working order',
     '',
-    '1. Start from a piece recipe or a gallery example. The figure below is one; `deep kinds --dump <folder>` writes this core\'s whole listing.',
+    `1. Start from a piece recipe or a gallery example. ${GALLERY_START} For local files, the figure below is one example. Run \`deep kinds --dump <folder>\` for the whole listing.`,
     '2. Write the document to a file and check it: `deep show --doc <doc ID> --document <file> --check --snap --json`, or the deep_show tool. It answers with the document\'s issues and snapshots by hash. Fix every error first.',
     '3. Fix by patch: change one item at a time, check again, and judge by the numbers and the issues, never by eye.',
     '4. Export: `deep export --document <file> --still <frame | marker> --out <file.png>`.',

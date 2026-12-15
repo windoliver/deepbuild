@@ -70,8 +70,8 @@ impl Sweep {
 /// #191: the features a backend's caps may claim: swept collision for a body with `ccd`, soft
 /// bodies, a character controller, (#251) a vehicle controller, (#2241) belts, a contact
 /// material's `tangent_speed`, (#2310) articulations, the joints of one tree placed from their
-/// own coordinates, and (#1931) each closed force law by name.
-pub const CLAIMS: [&str; 11] = [
+/// own coordinates, (#1931) each closed force law by name, and (#4292) a stall motor's line.
+pub const CLAIMS: [&str; 12] = [
     "ccd",
     "soft_bodies",
     "character_controller",
@@ -83,6 +83,7 @@ pub const CLAIMS: [&str; 11] = [
     "lennard_jones",
     "breakables",
     "swing_cones",
+    "stall_motors",
 ];
 
 const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[

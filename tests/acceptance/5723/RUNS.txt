@@ -1,0 +1,4 @@
+40-blindc-1, at the base 02d51e66c0 (no #3975 entries in known-failures/), through the i5723a loop:
+  × #5723.66446f49 each such test is listed in known-failures/ as a retired skip under its vitest id: received the 9 ids
+  × #5723.66446f49 each such entry names a redraft, another acceptance test file the tree holds: 9 ids "not listed in known-failures/"
+  Test Files 1 failed (1), Tests 2 failed (2), 138 ms. The loop's last line read "test 0" although vitest failed.

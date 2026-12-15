@@ -374,7 +374,8 @@ impl Hub<'_> {
                         let mesh = builders::build(kind, &params, &ctx)?;
                         Ok(stack::apply(mesh, &stack::prefix(item, k), &doc, id, 0.0, &run)?.0)
                     };
-                    stack::estimate(c, item, &before)
+                    let plants = deep_canvas_scene3d::bevel::params::plants(run.planted.as_deref());
+                    stack::estimate(c, item, &before, plants)
                 });
                 let declared = match counted {
                     Ok(d) => declared_json(d.vertices, d.welded),

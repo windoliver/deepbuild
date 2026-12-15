@@ -25,9 +25,17 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **The 3D example draws on its sky, and its walker is an arrow.** `data_05_saddle` is a scene, so its stage is a `sky@1` and it has no caption. The corpus run's object-ID frame is drawn by the 2D renderer, which can't draw scene3d's point marks, so the walker is a second `vector_field@1` on the axes, one upright arrow, beside the slope's field across the plane. scene3d draws a kind as marks wherever its module sealed a marks fill, so a field on 3D axes draws without being named in the core's list of filled kinds.
 - **A sources list with no fetched file lists nothing.** `data_01_harvest`'s `sources@1` names the bars, whose numbers are the game's own, so the list has no row.
 
+## The motion examples
+
+- **Four motion examples, the game's occurrences starting the motion.** `motion_01` to `motion_04` (#1977): clips placed `start_on` a logic item's occurrences, eased keys and drivers, a spring, a `cues@1` opening, a ping-pong placement, an `arrange@1` set and clips whose path keys grow a stem, its leaves and a flower. `deep_kinds coverage` with `part: motion` counts motion's two `kind@1` entries, `arrange@1` and `cues@1`; the build feature `test-motion-ladder-kind` adds `motion.unused@1`, which no example uses.
+- **The arrange example is a scene.** `arrange@1` places solids, items with a three-number `size`, so `motion_03_crane` draws `mark.box@1` items on a `sky@1`, with no caption. The corpus run's object-ID frame leaves out every kind the 2D renderer refuses as `module_missing`, and what hangs from those items, so a scene's golden frame holds what 2D draws.
+- **A driver may call `ease` by name.** `crates/deep-canvas-motion/src/view.rs`, `steps`. Motion's own driver ops read every name as a var, so `ease(in_out_cubic, x)` was refused; a driver that calls `ease` or `table` compiles through the core's expressions.
+- **A clip's path keys draw.** `crates/deep-canvas-motion/src/program.rs`, the placements' writes. A document's path channel gave its field the keys' structure and a clip's didn't, so a placed clip wrote flat points no renderer drew; a placement now gives it, and a second clip on the same path whose keys differ in points is refused as `bad_type`. A placement wrote at most four numbers of a channel, through a four-wide buffer, so a clip's path moved its first two points only; it writes the channel's whole width.
+
 ## The corpus run
 
 - **`corpus_run` is a call of `deep-show run`.** `crates/deep-show/src/kinds/corpus_run.rs`. It plays each ladder example of the gallery in use in the scenario's first document, one after another, and answers one record a example in the listing's order. A record is a `corpus_runs` entry, so the same object goes before a listing.
+- **An example is shown as a whole revision of the one before.** `corpus_run.rs`. A reply lists the IDs a revision leaves out only up to its read cap, so the run names those in `removes` and shows it again until no new ID comes back; one retry left an example after one with many IDs unplayed.
 - **The bot is the example's own.** The play is `deep_logic::play::play` with the entry's `bot` over its declared span, and every later part runs on the track that play recorded.
 - **Seeks are read where play is.** The logic call runs the span and one checkpoint interval more, seeks to steps 150, 300 and 600 as the state after that many steps, and each seek's full-state hash at the checkpoint it reaches is held to play's at the same step.
 - **A golden is two values.** Each logic item's full-state hash at the golden step, and the SHA-256 of the object-ID frame there: the frame's size, then for each pixel the ID of the item whose box holds it in draw order. No picture is compared.
@@ -42,3 +50,4 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 ## Delivered
 
 - Twenty-seven examples, `logic_01` to `logic_21` and `marks2d_01` to `marks2d_06`, the first six of each module the first twelve; the pack `references@1.0.0`; the planted programs `ladder_grade_as_written`, `corpus_plays_nothing`, `ladder_smallest_by_number` and `web_systems_swapped`, and the build feature `test-ladder-kind`. Proof: `tests/acceptance/945/`.
+- #1977: four motion examples, `motion_01_hop` to `motion_04_bloom`, and the build feature `test-motion-ladder-kind`. Proof: `tests/acceptance/1977/`.

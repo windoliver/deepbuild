@@ -375,6 +375,8 @@ pub enum Planted {
     /// whatever its spike record says; each sector of a group composited on its own.
     ShiftsFillTwoCodes,
     ShiftsGlyphQuads,
+    PathsWithoutEdgeCoverage,
+    TrianglesCoveredApart,
     IgnoresSpike,
     SectorsSourceOver,
     NinePatchStretchesWhole,
@@ -906,6 +908,8 @@ impl Planted {
             "merge_shares_by_positions" => Planted::MergeSharesByPositions,
             "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
+            "paths_without_edge_coverage" => Planted::PathsWithoutEdgeCoverage,
+            "triangles_covered_apart" => Planted::TrianglesCoveredApart,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,
             deep_canvas_marks::nine_patch::STRETCHES_WHOLE => Planted::NinePatchStretchesWhole,
@@ -1359,10 +1363,16 @@ fn main() {
     #[cfg(target_os = "macos")]
     {
         use deep_shell::ui::gpu_surfaces::{plant, Planted as Patch};
+        use deep_shell::ui::path_atlas::Planted as PathPatch;
         plant(match planted {
             Some(Planted::DividesAlpha) => Patch::DividesAlpha,
             Some(Planted::DrawsSurfacesAfterScene) => Patch::AfterScene,
             _ => Patch::None,
+        });
+        deep_shell::ui::path_atlas::plant(match planted {
+            Some(Planted::PathsWithoutEdgeCoverage) => PathPatch::OneSample,
+            Some(Planted::TrianglesCoveredApart) => PathPatch::TrianglesApart,
+            _ => PathPatch::None,
         });
     }
     let worker = match Worker::start(

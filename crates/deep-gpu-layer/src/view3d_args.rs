@@ -1198,3 +1198,32 @@ fn determinism_of(
     }
     Ok(json!({"result": if pass { "PASS" } else { "FAIL" }, "frames": rows}))
 }
+
+impl Args {
+    pub(crate) fn apply_cutaway(
+        &self,
+        scene: &mut Scene,
+        composed: &Value,
+    ) -> Result<(), crate::refusal::Refusal> {
+        if let Some(c) = &self.cutaway {
+            let look = &self.look;
+            let mut cut = deep_canvas_scene3d::cut::cutaway(
+                "view",
+                c,
+                "cutaway",
+                |r| {
+                    look.role(r)
+                        .map(|c| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0)))
+                },
+                look.basis == deep_canvas_scene3d::look::Basis::Physical,
+            )
+            .map_err(|r| crate::refusal::Refusal::new(r.code, r.path))?;
+            if let Some(doc) = composed.as_object() {
+                cut.resolve(doc, "cutaway")
+                    .map_err(|r| crate::refusal::Refusal::new(r.code, r.path))?;
+            }
+            scene.set_cutaway(Some(cut));
+        }
+        Ok(())
+    }
+}

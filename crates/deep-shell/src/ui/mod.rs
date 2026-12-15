@@ -45,6 +45,7 @@ mod observe;
 mod pacing;
 mod painted;
 mod path;
+pub mod path_atlas;
 pub mod platform;
 pub mod presentation;
 mod prompt;

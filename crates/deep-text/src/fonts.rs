@@ -19,15 +19,19 @@ pub enum Role {
     Mono,
     /// STIX Two Math: a lone symbol beside typeset formulas (#417).
     Math,
+    Serif,
+    Hand,
 }
 
 impl Role {
-    /// The role's name in a document (`font: body | mono`).
+    /// The role's name in a document (`font: body | mono | math | serif | hand`).
     pub fn name(self) -> &'static str {
         match self {
             Role::Body => "body",
             Role::Mono => "mono",
             Role::Math => "math",
+            Role::Serif => "serif",
+            Role::Hand => "hand",
         }
     }
 
@@ -37,6 +41,8 @@ impl Role {
             "body" => Some(Role::Body),
             "mono" => Some(Role::Mono),
             "math" => Some(Role::Math),
+            "serif" => Some(Role::Serif),
+            "hand" => Some(Role::Hand),
             _ => None,
         }
     }
@@ -47,6 +53,8 @@ impl Role {
             Role::Body => "Inter",
             Role::Mono => "JetBrains Mono",
             Role::Math => "STIX Two Math",
+            Role::Serif => "Source Serif 4",
+            Role::Hand => "Caveat",
         }
     }
 }
@@ -105,7 +113,7 @@ impl Loader {
     }
 }
 
-// cache: entries 16, bytes 19_580_892
+// cache: entries 17, bytes 19_842_760
 static LOADER: Mutex<Loader> = Mutex::new(Loader {
     read: None,
     planted: Planted {
@@ -225,6 +233,10 @@ pub const LICENSES: &[(&str, &str)] = &[
         "LICENSE-STIXTwoMath.txt",
         include_str!("../fonts/LICENSE-STIXTwoMath.txt"),
     ),
+    (
+        "LICENSE-SourceSerif4.txt",
+        include_str!("../fonts/LICENSE-SourceSerif4.txt"),
+    ),
 ];
 
 impl Face {
@@ -266,7 +278,7 @@ impl Face {
 }
 
 /// Every bundled face, in the order they register.
-// cache: entries 16, bytes 19_580_892
+// cache: entries 17, bytes 19_842_760
 pub static FACES: &[Face] = &[
     Face {
         family: "Inter",
@@ -315,6 +327,14 @@ pub static FACES: &[Face] = &[
         license: "OFL-1.1",
         license_file: "LICENSE-Caveat.txt",
         sha256: "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988",
+    },
+    Face {
+        family: "Source Serif 4",
+        weight: 400,
+        file: "SourceSerif4-Regular.ttf",
+        license: "OFL-1.1",
+        license_file: "LICENSE-SourceSerif4.txt",
+        sha256: "e5a4ee6a3d87bb9024796be390c6771e2a0eb1883dae25effaf57ca01668e24b",
     },
     Face {
         family: "Noto Sans SC",
@@ -473,6 +493,7 @@ mod tests {
             "JetBrainsMono-Bold.ttf" => include_bytes!("../fonts/JetBrainsMono-Bold.ttf"),
             "STIXTwoMath-Regular.ttf" => include_bytes!("../fonts/STIXTwoMath-Regular.ttf"),
             "Caveat-Regular.ttf" => include_bytes!("../fonts/Caveat-Regular.ttf"),
+            "SourceSerif4-Regular.ttf" => include_bytes!("../fonts/SourceSerif4-Regular.ttf"),
             "NotoSansSC-Regular.otf" => include_bytes!("../fonts/NotoSansSC-Regular.otf"),
             "NotoSansArabic-Regular.ttf" => include_bytes!("../fonts/NotoSansArabic-Regular.ttf"),
             "NotoEmoji-Regular.ttf" => include_bytes!("../fonts/NotoEmoji-Regular.ttf"),
@@ -490,10 +511,10 @@ mod tests {
     }
 
     #[test]
-    fn the_faces_are_the_sixteen_files_their_declared_bound_counts_each_verified_by_its_digest() {
+    fn the_faces_are_the_seventeen_files_their_declared_bound_counts_each_verified_by_its_digest() {
         super::set_reader(checkout, || 0.);
         let bytes: Option<usize> = super::FACES.iter().map(|f| Some(f.bytes()?.len())).sum();
-        assert_eq!((super::FACES.len(), bytes), (16, Some(19_580_892)));
+        assert_eq!((super::FACES.len(), bytes), (17, Some(19_842_760)));
         assert_eq!(super::take_refused(), Vec::<&str>::new());
     }
 
