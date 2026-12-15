@@ -24,6 +24,7 @@ pub const DROPS_LOOK: &str = "render_back_drops_look";
 pub const KEEPS_LOOK: &str = "keeps_last_look";
 pub const PATCH_IN_HELD: &str = "patch_in_held_look";
 pub const BACK_IN_HELD: &str = "render_back_in_held_look";
+pub const EXPORT_IN_HELD: &str = "export_in_held_look";
 pub const UNRESOLVED: &str = "the look the document names can't be resolved, and no other is drawn";
 
 /// A look as a 3D frame draws it.
