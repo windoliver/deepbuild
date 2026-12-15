@@ -1,0 +1,366 @@
+{
+  "issue": 5739,
+  "illustratedDemo": "Every Joule",
+  "viewport": [
+    1440,
+    1042
+  ],
+  "motion": "Play in headless Chrome with WebGPU for 13.5 seconds. Count adjacent changed canvas hashes from a 60 Hz stream read at 144 by 95, divided by total observed wall time inside the five camera moves.",
+  "seeks": "Separate paused run profiled using Chrome DevTools. After a screenshot at 2.38s, set currentTime 40 times from 2.4s advancing 1/60 each animation frame. Synchronous time excludes GPU presentation. CPU sample counts cover each subtree beneath #draw.",
+  "unchangedSource": true,
+  "sameScreenshot": true,
+  "before": {
+    "document": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+    "files": 43,
+    "player": "352dd5df3b788678cc7cfc61a4eba7443f25eaa741fbbb567e5e8f55a0705f64",
+    "zip": "Energy-Book-Motion.zip",
+    "zipSha256": "69c4ce1a16ebee5b780ad1fb65cdfe09546c1346d5bd0cfe9d91a59263de4033",
+    "pic": "mesh-before.png",
+    "screenshotSha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "realTime": {
+      "cpus": 18,
+      "load": [
+        15.43017578125,
+        14.56884765625,
+        17.92724609375
+      ],
+      "frames": 93,
+      "moves": [
+        {
+          "from": 0.2,
+          "to": 2,
+          "observed": 15,
+          "changes": 14,
+          "seconds": 1.5609000000953674,
+          "fps": 8.969184444323552
+        },
+        {
+          "from": 2.42,
+          "to": 3.6,
+          "observed": 10,
+          "changes": 9,
+          "seconds": 1.0962000000476837,
+          "fps": 8.210180623616592
+        },
+        {
+          "from": 5.1,
+          "to": 6.17,
+          "observed": 7,
+          "changes": 6,
+          "seconds": 0.8603000001907348,
+          "fps": 6.974311285214176
+        },
+        {
+          "from": 8.05,
+          "to": 9.13,
+          "observed": 6,
+          "changes": 5,
+          "seconds": 0.9955,
+          "fps": 5.02260170768458
+        },
+        {
+          "from": 10.2,
+          "to": 11.17,
+          "observed": 6,
+          "changes": 5,
+          "seconds": 0.8005,
+          "fps": 6.2460961898813245
+        }
+      ],
+      "fps": 7.33993299912486,
+      "rendering": {
+        "frames": 264,
+        "backend": "webgpu (wgpu 30.0.1)",
+        "apple": false,
+        "software": false
+      }
+    },
+    "pausedSeeks": {
+      "load": [
+        13.001953125,
+        14.08837890625,
+        17.6767578125
+      ],
+      "medianMs": 28.59999990463257,
+      "p90Ms": 30.5,
+      "samplesMs": [
+        34.700000047683716,
+        25.40000009536743,
+        30.09999990463257,
+        28.700000047683716,
+        28.59999990463257,
+        29.5,
+        28.299999952316284,
+        29,
+        28.399999856948853,
+        28.700000047683716,
+        29.899999856948853,
+        30.200000047683716,
+        29.299999952316284,
+        30.200000047683716,
+        30.5,
+        29.299999952316284,
+        28,
+        27.399999856948853,
+        26.199999809265137,
+        28.200000047683716,
+        27.700000047683716,
+        30.5,
+        31.200000047683716,
+        32.09999990463257,
+        28.699999809265137,
+        28.399999856948853,
+        29.299999952316284,
+        27.299999952316284,
+        27,
+        26.40000009536743,
+        25.90000009536743,
+        25.899999856948853,
+        26.09999990463257,
+        28.600000143051147,
+        29.5,
+        28.399999856948853,
+        28.09999990463257,
+        27.90000009536743,
+        27.700000047683716,
+        25.800000190734863
+      ],
+      "profilerSamples": 986,
+      "frameSamples": 259,
+      "drawSamples": 444
+    }
+  },
+  "after": {
+    "document": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+    "files": 43,
+    "player": "e7373443611bae99769ea1dbdc769887dbcfc63b0321154e49ed439f08de46ff",
+    "zip": "Energy-Book-Mesh.zip",
+    "zipSha256": "65e441597e015dc3dea089ecd97ae95908c4568c3d313e582b651cad5a96a78a",
+    "pic": "mesh-after.png",
+    "screenshotSha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "realTime": {
+      "cpus": 18,
+      "load": [
+        12.5498046875,
+        18.41015625,
+        27.732421875
+      ],
+      "frames": 91,
+      "moves": [
+        {
+          "from": 0.2,
+          "to": 2,
+          "observed": 15,
+          "changes": 14,
+          "seconds": 1.4862000000476838,
+          "fps": 9.419997308269963
+        },
+        {
+          "from": 2.42,
+          "to": 3.6,
+          "observed": 9,
+          "changes": 8,
+          "seconds": 1.0456000001430512,
+          "fps": 7.651109409817807
+        },
+        {
+          "from": 5.1,
+          "to": 6.17,
+          "observed": 7,
+          "changes": 6,
+          "seconds": 0.8585,
+          "fps": 6.9889341875364
+        },
+        {
+          "from": 8.05,
+          "to": 9.13,
+          "observed": 6,
+          "changes": 5,
+          "seconds": 1.0207000000476838,
+          "fps": 4.898599000456957
+        },
+        {
+          "from": 10.2,
+          "to": 11.17,
+          "observed": 6,
+          "changes": 5,
+          "seconds": 0.8067000000476837,
+          "fps": 6.198090987609337
+        }
+      ],
+      "fps": 7.28290242787365,
+      "rendering": {
+        "frames": 262,
+        "backend": "webgpu (wgpu 30.0.1)",
+        "apple": false,
+        "software": false
+      }
+    },
+    "pausedSeeks": {
+      "load": [
+        11.21533203125,
+        17.81982421875,
+        27.35791015625
+      ],
+      "medianMs": 27,
+      "p90Ms": 29.90000009536743,
+      "samplesMs": [
+        31.299999952316284,
+        26.300000190734863,
+        29.90000009536743,
+        31,
+        26.899999856948853,
+        25.59999990463257,
+        24,
+        23.700000047683716,
+        23.299999952316284,
+        25.5,
+        24.90000009536743,
+        24.299999952316284,
+        25,
+        25.600000143051147,
+        26.90000009536743,
+        28.699999809265137,
+        28.5,
+        27.700000047683716,
+        29.899999856948853,
+        30.299999952316284,
+        29.90000009536743,
+        29,
+        29.59999990463257,
+        28.700000047683716,
+        28.40000009536743,
+        27.5,
+        27.5,
+        28.09999990463257,
+        27,
+        26.40000009536743,
+        24.59999990463257,
+        25,
+        22.200000047683716,
+        27.799999952316284,
+        25.90000009536743,
+        26.799999952316284,
+        24.799999952316284,
+        26.5,
+        27.90000009536743,
+        27.200000047683716
+      ],
+      "profilerSamples": 979,
+      "frameSamples": 188,
+      "drawSamples": 473
+    }
+  },
+  "live60": false,
+  "withinFrameBudget": false,
+  "lesson": {
+    "piece": "693e98dce965f47d601a4ea2425e2a175f1a12829f73e7e64994d74380a95bc0",
+    "track": "1154dbb7d9c2ef67575c374c8d7fd359b49c3bf44e6d40344d57fec57ad9327a",
+    "sheet": "944b34b0d0f73c11521f496a104459111b18926e49856011aaafdf0f8e38dd49",
+    "scriptedMCP": {
+      "source": "Local session with a scripted client. The live Claude Code session is a separate test.",
+      "shown": "presented",
+      "checks": [
+        {
+          "name": "honest_numbers",
+          "revision": "doc:01JB0687D00000000000000001@1 a9fc72202b03112952adfc40331c62eb469ffdcf8033ba9d965d9b559dc2f2e7",
+          "recorded": "passed",
+          "replySecondsSinceShow": 14.2
+        },
+        {
+          "name": "geometry.audit",
+          "revision": "doc:01JB0687D00000000000000001@1 a9fc72202b03112952adfc40331c62eb469ffdcf8033ba9d965d9b559dc2f2e7",
+          "recorded": "passed",
+          "replySecondsSinceShow": 31.7
+        },
+        {
+          "name": "film.audit",
+          "revision": "doc:01JB0687D00000000000000001@1 a9fc72202b03112952adfc40331c62eb469ffdcf8033ba9d965d9b559dc2f2e7",
+          "recorded": "passed",
+          "replySecondsSinceShow": 36.7
+        }
+      ]
+    },
+    "directGeometry": {
+      "id": "req:01JB0687Q00000000000000001",
+      "kind": "geometry.audit",
+      "machines": "any",
+      "determinism": "exact",
+      "issues": [],
+      "timing": {
+        "check_ms": 17322.479291
+      },
+      "result": "PASS"
+    },
+    "frames": [
+      {
+        "second": 0,
+        "frame": "0e4c74907cfb06a9c1871777948baa8d581db88198d2a16f45b4e461ead5bc95"
+      },
+      {
+        "second": 1.8,
+        "frame": "41ba64e6ba20591e2155403c46bd122aff0384116ba376fad09225a5172b6524"
+      },
+      {
+        "second": 5,
+        "frame": "830956a56afaf434921b7fd1b22cc260f7af554bc1c1903aff8d4fed70e4e4a4"
+      },
+      {
+        "second": 10,
+        "frame": "6b005aa4c1a427c3d5b1f4322ab2233a4e7902bd01d7a65445bd3e8153bc6e99"
+      },
+      {
+        "second": 12.98,
+        "frame": "d1d16258f208900c641f9fe60e76a84619420d3d0eeacd99696c4a4528353036"
+      },
+      {
+        "second": 14.5,
+        "frame": "212bb5519f611aa548dbec60aecf911d24af5a1aa60f9160a3d7bc58df61f267"
+      },
+      {
+        "second": 19,
+        "frame": "3264992059037cefad768992297b8bf8723e49fbde23a1e8a7aeb32f6b44e3fd"
+      },
+      {
+        "second": 27,
+        "frame": "500cad6644aa3c210fc03f6ad36679cb2d2f2e0ae1782ed496a9af08e6eb7249"
+      },
+      {
+        "second": 30,
+        "frame": "c1971aa0bbbab4bb370f7fe6b783926bb6f27a5b2bb65a01c1df646333d7889c"
+      },
+      {
+        "second": 33,
+        "frame": "f08c7e33429ed610f9a57465271cf8b49e0340335fc4060c741b5f4c0496b572"
+      },
+      {
+        "second": 36,
+        "frame": "2e8fca3fa3407fde9ef14972ddd10653ed0212241ccbe3cc0069040705fca96e"
+      },
+      {
+        "second": 39,
+        "frame": "cf2c45a93847db8bb20ee749218832d4d893cd54d8330c9e8fc8ed99b6ff3068"
+      },
+      {
+        "second": 42,
+        "frame": "f42b7f0177d0d6531c2f6377634b71aa9fdf9a3b6a4433d741ddeb4a563cb2cf"
+      },
+      {
+        "second": 45,
+        "frame": "77fb6321a17d2ba6b8d73dd2e525bd75d2e4326d03b09309fd04198272eb294f"
+      },
+      {
+        "second": 48,
+        "frame": "4b2d58ca6442e8a40707507ed4d7782538b15ea77ec6602d5b496cabba3a62f2"
+      },
+      {
+        "second": 51,
+        "frame": "a23a635ca373659be171a1123e288e851762da0ce5db89395db4b352be708161"
+      },
+      {
+        "second": 60,
+        "frame": "edc64700e98ad64bce7df72c7c36390682190c3fc77648440785ef77dbe08e3b"
+      }
+    ]
+  }
+}
