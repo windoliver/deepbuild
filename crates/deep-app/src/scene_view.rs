@@ -607,7 +607,6 @@ fn render(
             let (frame_at, drawn, posed) = evaluated(held, t, px, &offsets, &mut labels, &read)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
-            view.declare()?;
             *lock(&over) = drawn;
             if let Some(renderer) = lock(&shared).renderer.as_mut() {
                 renderer.core.want = frame_at.want;
@@ -925,6 +924,37 @@ mod tests {
             (added.reason, added.drawn),
             (None, 2),
             "the revision with an operator draws on the same view"
+        );
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_pass_listed_before_the_operator_it_reads_draws_what_it_draws_listed_after() {
+        let dir = std::env::temp_dir().join(format!("deep-5710-order-{}", std::process::id()));
+        let mut listed_after = json!({"format": 1, "size": [64, 64], "camera": "cam", "seed": 3,
+            "items": {"cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [0, 2, 7], "target": [0, 0, 0], "fov": 40}}},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
+        with_operators(&mut listed_after);
+        let mut listed_before = listed_after.clone();
+        let items = listed_before["items"].as_object_mut().expect("items");
+        let rows = items.remove("rows").expect("the compute operator");
+        items.insert("rows".into(), rows);
+        assert_eq!(items.keys().collect::<Vec<_>>(), ["cam", "lines", "rows"]);
+        let opened = |digit: &str, doc: &Value| {
+            let mut view = super::SceneView::new(dir.clone());
+            let told = drawn_after(&mut view, &dir, &digit.repeat(64), doc);
+            assert_eq!(told.reason, None);
+            view.read(told.drawn).expect("the frame is kept").0
+        };
+        let (after, before) = (opened("a", &listed_after), opened("b", &listed_before));
+        let _ = std::fs::remove_dir_all(&dir);
+        let row = |y: usize| &after[y * 64 * 4..][..4];
+        assert_ne!(row(4), row(12), "the pass draws its lines");
+        assert!(
+            after == before,
+            "the pass listed first draws before its rows are written"
         );
     }
 

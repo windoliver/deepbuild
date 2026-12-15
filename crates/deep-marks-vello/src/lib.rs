@@ -25,6 +25,7 @@ pub mod tables;
 use std::sync::Arc;
 
 use deep_canvas::color::srgb_decode;
+use deep_canvas_marks::atlas::Part;
 use deep_canvas_marks::grid_image::Drawn;
 use deep_canvas_marks::paint::{self, Adjust, Extend, Geometry, Ramp};
 use deep_canvas_marks::path::Verb;
@@ -832,18 +833,43 @@ pub fn sampler(sampling: ImageSampling) -> ImageSampler {
     }
 }
 
-/// The pixels `[x, y, w, h]` of `pixmap` drawn at `to`, inside `bounds`: once, cut at the bounds'
-/// edges as a cover image is, or, along each axis `repeat` names, again and again across the
-/// bounds, the last copy cut at their end (#2039: a nine-part frame's tiled edges and centre).
+const LAP: f64 = 0.75;
+
+fn edges_met(at: Affine, met: [bool; 4], mut edges: [f64; 4]) -> [f64; 4] {
+    let [a, b, c, d, e, f] = at.as_coeffs();
+    let none = |of: f64, beside: f64| of.abs() <= beside.abs() * 1e-6;
+    let upright = none(b, a) && none(c, d);
+    let quarter = none(a, b) && none(d, c);
+    for (k, edge) in edges.iter_mut().enumerate().filter(|(k, _)| met[*k]) {
+        let axis = k % 2;
+        if upright || quarter {
+            let (scale, from) = match upright {
+                true => [(a, e), (d, f)][axis],
+                false => [(b, f), (c, e)][axis],
+            };
+            if scale.is_normal() {
+                *edge = ((scale * *edge + from + 0.5001).floor() - from) / scale;
+            }
+        } else {
+            let lap = LAP / [a.hypot(b), c.hypot(d)][axis].max(1e-9);
+            *edge += if k < 2 { -lap } else { lap };
+        }
+    }
+    edges
+}
+
+/// The pixels `[x, y, w, h]` of `pixmap` drawn at `to`, inside the part's rect: once, cut at its
+/// edges as a cover image is, or, along each axis the part repeats, again and again across it,
+/// the last copy cut at its end (#2039: a nine-part frame's tiled edges and centre).
 pub fn image_at(
     ctx: &mut impl Canvas,
     pixmap: Arc<Pixmap>,
     sampler: ImageSampler,
     [cx, cy, cw, ch]: [f64; 4],
     [x, y, w, h]: [f64; 4],
-    [bx, by, bw, bh]: [f64; 4],
-    repeat: [bool; 2],
+    part: &Part,
 ) {
+    let (repeat, [bx, by, bw, bh]) = (part.repeat, part.over);
     let extend = |again| match again {
         true => peniko::Extend::Repeat,
         false => peniko::Extend::Pad,
@@ -872,6 +898,7 @@ pub fn image_at(
         along(repeat[0], x, w, bx, bw),
         along(repeat[1], y, h, by, bh),
     );
+    let [x0, y0, x1, y1] = edges_met(ctx.transform(), part.met, [x0, y0, x1, y1]);
     if x1 > x0 && y1 > y0 {
         ctx.fill_rect(&Rect::new(x0, y0, x1, y1));
     }

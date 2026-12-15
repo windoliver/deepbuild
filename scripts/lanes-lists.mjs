@@ -1137,6 +1137,10 @@ Object.assign(redrafted, Object.fromEntries(['answer', 'canvas', 'commands', 'li
 byHand.push(...['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused'].map((name) => `tests/acceptance/1454/${name}.test.ts`));
 Object.assign(redrafted, { 'tests/acceptance/1454-redraft-2047/canvas.test.ts': 'tests/acceptance/1454-redraft-ac4/' });
 byHand.push('tests/acceptance/1454-redraft-2047/canvas.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/1454-redraft-2047/answer.test.ts': 'tests/acceptance/1454-redraft-5595b/' });
+byHand.push('tests/acceptance/1454-redraft-2047/answer.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/1454-redraft-ac4/canvas.test.ts': 'tests/acceptance/1454-redraft-5595c/' });
+byHand.push('tests/acceptance/1454-redraft-ac4/canvas.test.ts');
 
 byHand.push('tests/acceptance/313/fakes.test.ts', 'tests/acceptance/313-redraft-2551/fakes.test.ts');
 

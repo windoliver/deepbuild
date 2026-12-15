@@ -701,6 +701,7 @@ fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
         "axes3d@1" => "3D axes with ticks and labels that surfaces, curves and fields plot in",
         "vector_field@1" => "a field from formulas, drawn as arrows or as the stream lines that follow it",
         "grid_image@1" => "a logic grid's cells drawn as one picture, each value colored by its role",
+        "nine_patch@1" => "a picture cut in nine by four margins: its corners at their own size, its edges and centre stretched or tiled over a box",
         "sources@1" => "the public data a piece reads: each file's publisher, release, license and URL",
         "net@1" => deep_net::kind::LINE,
         _ => return None,
