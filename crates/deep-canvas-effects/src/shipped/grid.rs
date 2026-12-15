@@ -385,18 +385,33 @@ pub fn edges_reading(signals: &[&str]) -> Value {
             let solid_jump = g.s("and@1", json!({"a": both, "b": off_line}));
             fired.push(g.s("or@1", json!({"a": gone, "b": solid_jump})));
         }
-        for (q, nq, sq) in [(&qa, &na, &sa), (&qb, &nb, &sb)] {
+        if reads("normal") {
+            let here = g.split(&n0, "xyz");
+            let turned = |g: &mut G, n: &str| -> String {
+                let there = g.split(n, "xyz");
+                let cos = g.s("dot@1", json!({"a": here, "b": there}));
+                g.s("lt@1", json!({"a": cos, "b": "cos_angle"}))
+            };
+            let qa2 = g.add(&qa, &ow);
+            let qb2 = g.sub(&qb, &ow);
+            let na2 = g.s("load@1", json!({"tex": "normal", "ixy": qa2}));
+            let nb2 = g.s("load@1", json!({"tex": "normal", "ixy": qb2}));
+            let (ta, ta2) = (turned(&mut g, &na), turned(&mut g, &na2));
+            let (tb, tb2) = (turned(&mut g, &nb), turned(&mut g, &nb2));
+            for (sq, near, beyond, back) in [(&sa, &ta, &ta2, &tb), (&sb, &tb, &tb2, &ta)] {
+                let level_behind = g.s("not@1", json!({"x": back}));
+                let fold = [&solid0, sq, near, beyond, &level_behind]
+                    .into_iter()
+                    .cloned()
+                    .reduce(|a, b| g.s("and@1", json!({"a": a, "b": b})))
+                    .expect("five conditions");
+                fired.push(fold);
+            }
+        }
+        for (q, sq) in [(&qa, &sa), (&qb, &sb)] {
             let idq = g.s("load@1", json!({"tex": "ids", "ixy": q}));
             let same = g.s("eq@1", json!({"a": idq, "b": id0}));
             rim.push(g.s("and@1", json!({"a": sq, "b": same})));
-            if reads("normal") {
-                let here = g.split(&n0, "xyz");
-                let there = g.split(nq, "xyz");
-                let cos = g.s("dot@1", json!({"a": here, "b": there}));
-                let turned = g.s("lt@1", json!({"a": cos, "b": "cos_angle"}));
-                let both = g.s("and@1", json!({"a": solid0, "b": sq}));
-                fired.push(g.s("and@1", json!({"a": both, "b": turned})));
-            }
             if reads("object_id") {
                 let other = g.s("not@1", json!({"x": same}));
                 fired.push(g.s("and@1", json!({"a": sq, "b": other})));
@@ -437,7 +452,7 @@ pub fn edges_reading(signals: &[&str]) -> Value {
     }
     pass(
         "ink.edges@1",
-        "Ink edges: a solid's pixel, or a drawn rim pixel of its ID, takes the edges role's color where, against a neighbour width px away on either axis, nothing is drawn, or the neighbour is solid and the depth leaves the line through the pixel by over four times the world size of width px, the normal turns past the angle, or the object ID differs.",
+        "Ink edges: a solid's pixel, or a drawn rim pixel of its ID, takes the edges role's color where, against a neighbour width px away on either axis, nothing is drawn, or the neighbour is solid and the depth leaves the line through the pixel by over four times the world size of width px, the normal turns past the angle there and one step beyond but not on the other side, or the object ID differs.",
         inputs,
         g,
         &out,
