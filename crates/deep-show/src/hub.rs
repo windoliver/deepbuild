@@ -297,6 +297,7 @@ pub enum Planted {
     /// #1162 AC3's wrong program: deep_query evaluates each `at.place` relation against its
     /// target's box as the previous evaluation in this call left it (at time 0 before any).
     RelationFromPreviousBox,
+    FrameSkipsNeededOp,
     /// #411: a why names its canvas module and operator and no document field or default.
     WhyNamesOperatorOnly,
     /// #411: a why lists only the first write to its value.

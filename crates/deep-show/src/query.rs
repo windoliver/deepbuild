@@ -703,7 +703,13 @@ impl Hub<'_> {
                 let mut s = self.new_session(&drawn);
                 s.load(&mut self.sched, &drawn);
                 let view = default_view(&drawn);
-                let arrays = arrays_read(&q.paths).filter(|_| times.len() > 1);
+                let arrays = match self.scenario.planted {
+                    Some(Planted::FrameSkipsNeededOp) => {
+                        Some(vec!["core.lowered", "motion.program"])
+                    }
+                    _ => arrays_read(&q.paths),
+                };
+                let arrays = arrays.filter(|_| times.len() > 1);
                 for t in &times {
                     match &arrays {
                         Some(arrays) => s.frame_reading(&mut self.sched, *t, &view, arrays),
