@@ -389,7 +389,8 @@ export class McpOperations {
 
   private async documentInFile(session: string | undefined, args: Obj): Promise<unknown> {
     const sent = String(args.file);
-    if ((args.document ?? args.patch ?? null) !== null) throw refuse('conflict', '/params/arguments/file', 'Give the whole revision in document or in file, never both, and no patch beside a file.', sent);
+    const beside = ['document', 'patch'].find((field) => (args[field] ?? null) !== null);
+    if (beside) throw refuse('unlisted_field', `/params/arguments/${beside}`, `Leave out ${beside}: file holds the whole revision.`, beside);
     if (!session) throw refuse('unbound', '/params/arguments/file', 'This deep_show binds to no session, so there is no working folder to read file from.', sent);
     const missing = () => refuse('not_found', '/params/arguments/file', `No regular file ${sent} in this session's working folder; name a file inside it.`, sent);
     const cwd = this.options.state().sessions.get(session)?.cwd;
