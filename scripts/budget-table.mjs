@@ -162,8 +162,8 @@ function ownLine(row, base, unmeasured, found) {
     return { ...base, Result: value.state, Reading: `${value.stops} stops: p95 ${ms(value.p95Ms)} against ${ms(value.budgetMs)}, longest ${ms(value.longestMs)} against ${ms(value.holdMs)}`, ...at };
   const tasks = RELEASE_TASKS.map((id) => value.tasks.find((task) => task?.id === id));
   const Reading = tasks.filter(Boolean).map(({ id, keys }) => `${id}: ${(keys ?? []).map((key) => `${key.key} ${figure(key.candidate)} against ${figure(key.last)}`).join(', ')}`).join('; ');
-  if (tasks.some((task) => !task)) return { ...base, Result: `unmeasured: ${file} holds no ${RELEASE_TASKS.filter((_, at) => !tasks[at]).join(', ')}`, Reading, ...at, Record: '' };
-  if (!isReference(value.machine)) return { ...base, Result: 'reading: from another machine than a reference Mac, not a result', Reading, ...at, Record: '' };
+  if (tasks.some((task) => !task)) return { ...base, Result: `unmeasured: ${file} holds no ${RELEASE_TASKS.filter((_, at) => !tasks[at]).join(', ')}`, Reading, ...at };
+  if (!isReference(value.machine)) return { ...base, Result: 'reading: from another machine than a reference Mac, not a result', Reading, ...at };
   return { ...base, Result: worst(tasks.map(({ state }) => state)), Reading, ...at };
 }
 
