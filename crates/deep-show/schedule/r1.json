@@ -22,7 +22,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "data",
@@ -51,7 +52,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "graph",
@@ -80,7 +82,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "look",
@@ -109,7 +112,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "marks2d",
@@ -138,7 +142,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "motion",
@@ -167,7 +172,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "record",
@@ -196,7 +202,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "sheet",
@@ -225,7 +232,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "text",

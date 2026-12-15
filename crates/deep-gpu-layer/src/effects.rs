@@ -49,6 +49,7 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         dirt_overlay: p == Some(Planted::DirtOverlay),
         block_copy: p == Some(Planted::PuffBlockCopy),
         haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
+        kept_after_resize: false,
     }
 }
 
@@ -368,6 +369,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                 name => {
                     let mut params = BTreeMap::new();
                     let mut camera = inputs.camera;
+                    let mut roles = &s.roles;
                     match name {
                         "grid.ground@1" => params = s.grid.clone().unwrap_or_default(),
                         "shadow.resolve@1" => {
@@ -391,7 +393,13 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                             params.insert("selection.bits".into(), json!(bits));
                             params.insert("selection.width".into(), json!(s.outline_width));
                         }
-                        _ => {}
+                        _ => {
+                            if let Some(e) = s.emits.iter().find(|e| e.op == name) {
+                                params = e.params.clone();
+                                camera.seed = e.seed;
+                                roles = &e.roles;
+                            }
+                        }
                     }
                     reference::pass(
                         &device,
@@ -399,7 +407,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                         &gpu_stages[0],
                         &inputs.images,
                         &params,
-                        &s.roles,
+                        roles,
                         &camera,
                         size,
                     )
@@ -720,6 +728,7 @@ pub fn operator_hooks(p: Option<Planted>) -> deep_effects_render::docops::Hooks 
         live_inputs: p == Some(Planted::StepReadsLivePointer),
         alternate_checkpoints: p == Some(Planted::RingCheckpointsTexturesOnAlternateSteps),
         restore_from_clear: p == Some(Planted::RestoreStartsFromClearValue),
+        kept_after_resize: false,
     }
 }
 
