@@ -1429,3 +1429,5 @@ redrafted['tests/acceptance/1554/stable.test.mjs'] = 'tests/acceptance/1554-redr
 byHand.push('tests/acceptance/1554/stable.test.mjs');
 for (const [path, folder] of [['220/budgets.test.ts', '220-redraft-4688-b'], ['2645/big.test.ts', '2645-redraft-4688-b'], ['210/ac8-budgets.test.ts', '210-redraft-4688-b']]) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${folder}/`;
 byHand.push('tests/acceptance/220/budgets.test.ts', 'tests/acceptance/2645/big.test.ts', 'tests/acceptance/210/ac8-budgets.test.ts');
+redrafted['tests/acceptance/195/jobs/ac2-atlas.test.ts'] = 'tests/acceptance/195-redraft-2387-a/';
+byHand.push('tests/acceptance/195/jobs/ac2-atlas.test.ts');
