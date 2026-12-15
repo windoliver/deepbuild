@@ -2119,6 +2119,332 @@
           }
         }
       }
+    },
+    {
+      "file": "cells_01_dungeon.json",
+      "hash": "7ee22b16fe641566675fa3b8b91fb15494a3276e928a8c549ec66d0ae6d46bee",
+      "title": "Dungeon: run the corridors down to the stairs",
+      "steps": 900,
+      "words": [
+        "dungeon",
+        "roguelike",
+        "glyphs",
+        "grid",
+        "cells",
+        "game",
+        "ladder"
+      ],
+      "source": "cells_01_dungeon.wat",
+      "name": "cells_01_dungeon",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "a0c590b65f0d9c70"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "right": [
+              [
+                1.0,
+                1
+              ],
+              [
+                3.8,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7.4,
+                1
+              ],
+              [
+                8.5,
+                1
+              ]
+            ],
+            "down": [
+              [
+                2.0,
+                1
+              ],
+              [
+                3.3,
+                1
+              ],
+              [
+                6.8,
+                1
+              ],
+              [
+                10.0,
+                1
+              ]
+            ],
+            "left": [
+              [
+                2.5,
+                1
+              ],
+              [
+                10.8,
+                1
+              ]
+            ],
+            "up": [
+              [
+                4.8,
+                1
+              ],
+              [
+                7.9,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_02_garden.json",
+      "hash": "864b2353add78dd1aeed0ad3cc9b3ce91db13b7e519d41635d65202895e89f41",
+      "title": "Garden: seed the Life field until the colony thrives",
+      "steps": 900,
+      "words": [
+        "life",
+        "automaton",
+        "colony",
+        "grid",
+        "cells",
+        "simulation",
+        "ladder"
+      ],
+      "source": "cells_02_garden.wat",
+      "name": "cells_02_garden",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "6880e58d1475fb68"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spot": [
+              [
+                0.5,
+                10
+              ],
+              [
+                1.5,
+                34
+              ]
+            ],
+            "plant": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_03_snake.json",
+      "hash": "829ddcfda6d39d6aa58ca8b8c1f07ab4537bd4bafb9456fc4c5e607814b39004",
+      "title": "Snake: steer the snake to the fruit and grow",
+      "steps": 720,
+      "words": [
+        "snake",
+        "fruit",
+        "grid",
+        "cells",
+        "arcade",
+        "game",
+        "ladder"
+      ],
+      "source": "cells_03_snake.wat",
+      "name": "cells_03_snake",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "a6e749e815f9331a"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "up": [
+              [
+                2.067,
+                1
+              ],
+              [
+                4.333,
+                1
+              ]
+            ],
+            "right": [
+              [
+                2.333,
+                1
+              ],
+              [
+                3.933,
+                1
+              ]
+            ],
+            "down": [
+              [
+                3.4,
+                1
+              ],
+              [
+                8.067,
+                1
+              ]
+            ],
+            "left": [
+              [
+                5.0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_04_flood.json",
+      "hash": "a0e0c2d8f9b04d86dec69c42c3609ffd722d7dd056f61c898b363eb9e0fbc147",
+      "title": "Flood: fill the board with one color from the corner",
+      "steps": 720,
+      "words": [
+        "flood",
+        "fill",
+        "colors",
+        "puzzle",
+        "grid",
+        "cells",
+        "ladder"
+      ],
+      "source": "cells_04_flood.wat",
+      "name": "cells_04_flood",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "135881aeb7200951"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "blue": [
+              [
+                1.0,
+                1
+              ],
+              [
+                6.0,
+                1
+              ]
+            ],
+            "yellow": [
+              [
+                1.5,
+                1
+              ],
+              [
+                4.0,
+                1
+              ],
+              [
+                7.5,
+                1
+              ]
+            ],
+            "magenta": [
+              [
+                2.0,
+                1
+              ],
+              [
+                3.0,
+                1
+              ],
+              [
+                5.0,
+                1
+              ],
+              [
+                8.0,
+                1
+              ]
+            ],
+            "green": [
+              [
+                2.5,
+                1
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7.0,
+                1
+              ]
+            ],
+            "red": [
+              [
+                3.5,
+                1
+              ],
+              [
+                6.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [
