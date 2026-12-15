@@ -490,7 +490,7 @@ impl Hub<'_> {
                 // #499: the worker's scaled frames encoded by the encode tool into a short-GOP
                 // H.264 file (the worker never encodes), kept by its hash beside the asset.
                 if tmp.exists() {
-                    let made = self.encode_proxy(&tmp);
+                    let made = self.encode_proxy(&tmp, &reply["proxy"]["runs"]);
                     let _ = std::fs::remove_file(&tmp);
                     match made {
                         Ok(bytes) => {
@@ -503,7 +503,7 @@ impl Hub<'_> {
                         Err(e) => return e,
                     }
                 }
-                reply
+                hoist(reply)
             }
             MediaCall::Export { source, out } => self.export(source, out),
             MediaCall::Table { from, key, units } => self.table_import(from, key, units),
@@ -521,7 +521,7 @@ impl Hub<'_> {
 
     /// #499: a proxy's raw frames (the worker's header line, then I420 frames) through the encode
     /// tool at the proxy's GOP; the MP4's bytes.
-    fn encode_proxy(&mut self, raw: &std::path::Path) -> Result<Vec<u8>, Value> {
+    fn encode_proxy(&mut self, raw: &std::path::Path, runs: &Value) -> Result<Vec<u8>, Value> {
         let head = std::fs::File::open(raw)
             .ok()
             .and_then(|f| deep_codecs::proxy_head(&mut std::io::BufReader::new(f)))
@@ -532,7 +532,7 @@ impl Hub<'_> {
         let timescale = head["pts"][0][1].as_i64().unwrap_or(1);
         let out = raw.with_extension("mp4");
         let job = json!({"op": "encode", "frames": raw.to_string_lossy(), "pts": pts,
-            "timescale": timescale, "size": head["size"], "gop": head["gop"], "out": out.to_string_lossy()});
+            "timescale": timescale, "size": head["size"], "runs": runs, "gop": head["gop"], "out": out.to_string_lossy()});
         let (coded, _) = self.media_job(ENCODE_TOOL, job);
         let bytes = std::fs::read(&out).map_err(|_| coded.clone())?;
         let _ = std::fs::remove_file(&out);

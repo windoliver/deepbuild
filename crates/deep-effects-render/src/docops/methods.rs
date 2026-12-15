@@ -10,6 +10,9 @@ impl DocOps {
             collections: BTreeMap::new(),
             images: BTreeMap::new(),
             targets: BTreeMap::new(),
+            planned: BTreeSet::new(),
+            slots: BTreeMap::new(),
+            blitted: None,
             drawn: BTreeMap::new(),
             plans: BTreeMap::new(),
             early: BTreeSet::new(),
@@ -173,6 +176,7 @@ impl DocOps {
                 let st = out.stepping.get_or_insert_with(|| Stepping {
                     rate,
                     carried: Vec::new(),
+                    slots: BTreeMap::new(),
                     at: None,
                     restored: None,
                     rebuilding: false,
@@ -210,6 +214,7 @@ impl DocOps {
                             item: id.clone(),
                             output: name.clone(),
                             prev: Held::Buffer(buffer()),
+                            prev_view: None,
                             bytes: u64::from(s.count.max(1)) * 4,
                             carry,
                             spacing: u64::from(carry.every),
@@ -248,19 +253,32 @@ impl DocOps {
                     if let (Some(carry), Some(st)) =
                         (t.carry, out.stepping.as_mut().filter(|_| op.stepped))
                     {
+                        let prev = Held::Texture(tex.clone()).like(d, "carried previous step");
+                        let prev_view = match &prev {
+                            Held::Texture(t) => Some(t.counted_view(&Default::default())),
+                            Held::Buffer(_) => None,
+                        };
                         st.carried.push(Carried {
                             item: id.clone(),
                             output: name.clone(),
-                            prev: Held::Texture(tex.clone()).like(d, "carried previous step"),
+                            prev,
+                            prev_view,
                             bytes: t.bytes(),
                             carry,
                             spacing: u64::from(carry.every),
                             ring: Vec::new(),
                         });
                     }
+                    let level0 = tex.counted_view(&wgpu::TextureViewDescriptor {
+                        base_mip_level: 0,
+                        mip_level_count: Some(1),
+                        ..Default::default()
+                    });
                     out.textures.insert(
                         (id.clone(), name.clone()),
                         OutTex {
+                            whole: tex.counted_view(&Default::default()),
+                            level0,
                             tex,
                             out: t.clone(),
                             chain: None,
@@ -590,9 +608,12 @@ impl DocOps {
             .is_none_or(|t| t.0 != size || t.1.format() != format)
         {
             let t = Self::texture(device, "operator target", size, format);
-            self.targets.insert(key.clone(), (size, t));
+            let view = t.counted_view(&Default::default());
+            self.targets.insert(key.clone(), (size, t, view));
         }
-        self.targets[&key].1.counted_view(&Default::default())
+        let view = self.targets[&key].2.clone();
+        self.planned.insert(key);
+        view
     }
 
     pub(super) fn blit_runner(&mut self, device: &Device) -> Arc<Runner> {
@@ -609,25 +630,17 @@ impl DocOps {
     pub(super) fn blit_rec(
         &mut self,
         device: &Device,
+        held: Option<Bound>,
         from: &wgpu::TextureView,
         to: wgpu::TextureView,
         size: [u32; 2],
-    ) -> Blit {
+    ) -> (Blit, Bound) {
         let runner = self.blit_runner(device);
-        let (g0, g1, keep) = runner.bind(
-            &device.device,
-            &Frame::default(),
-            size,
-            &BTreeMap::new(),
-            &[from],
-            &[],
-        );
-        Blit {
-            runner,
-            groups: (g0, g1),
-            _keep: keep,
-            to,
-        }
+        let values = BTreeMap::new();
+        let frame = Frame::default();
+        let bound = runner.rebind(device, held, &frame, size, &values, &[from], &[], &[]);
+        let groups = bound.groups.clone();
+        (Blit { runner, groups, to }, bound)
     }
 
     /// Draws `from` into `to` at `size`, sampled.
@@ -639,8 +652,10 @@ impl DocOps {
         to: &wgpu::TextureView,
         size: [u32; 2],
     ) {
-        self.blit_rec(device, from, to.clone(), size)
-            .record(encoder);
+        let held = self.blitted.take();
+        let (blit, bound) = self.blit_rec(device, held, from, to.clone(), size);
+        blit.record(encoder);
+        self.blitted = Some(bound);
     }
 
     /// A compute operator's storage output (or the core's storage input `name` under "core").
@@ -718,7 +733,7 @@ impl DocOps {
                 if let Some(v) = self.collections.get(&(op.clone(), output.clone())) {
                     v.clone()
                 } else if let Some(t) = self.textures.get(&(op.clone(), output.clone())) {
-                    t.tex.counted_view(&Default::default())
+                    t.whole.clone()
                 } else if let Some(v) = iterated.get(op) {
                     v.clone()
                 } else if let Some(v) = passes.get(op) {
@@ -874,6 +889,8 @@ impl DocOps {
         let mut rows = Vec::new();
         let mut recs = Vec::new();
         let mut cur: Option<wgpu::TextureView> = None;
+        self.planned.clear();
+        let mut held = std::mem::take(&mut self.slots);
         let params = self.channel_values(f64::from(frame.t));
         let mut passes: BTreeMap<String, wgpu::TextureView> = BTreeMap::new();
         let marker = self.hooks.marker;
@@ -952,6 +969,12 @@ impl DocOps {
                     .map(|n| self.storage_in(&c.op.inputs[n].from))
                     .collect();
                 let mut parts = Vec::new();
+                let mut slots = held.remove(&item).unwrap_or_default();
+                if self.hooks.kept_after_resize {
+                    slots.bound.iter_mut().flatten().for_each(Bound::pin);
+                }
+                let mut places = std::mem::take(&mut slots.bound).into_iter();
+                let mut bound: Vec<Option<Bound>> = Vec::new();
                 match (kind, storage) {
                     (_, None) => drew = Drew::Fallback,
                     (Kind::Compute, Some(_)) if structural => {
@@ -1005,26 +1028,13 @@ impl DocOps {
                             let key = (item.clone(), n.clone());
                             let t = self.textures.get_mut(&key).expect("made");
                             if let Some(m) = marker {
-                                parts.push(Part::Fill(Arc::new(kern.2.fill(
-                                    &device.device,
-                                    &t.tex,
-                                    &t.out.format,
-                                    m,
-                                ))));
+                                parts.push(Part::Fill(slots.fill(&device.device, &kern.2, t, m)));
                             }
                             if clear {
-                                parts.push(Part::Fill(Arc::new(kern.2.fill(
-                                    &device.device,
-                                    &t.tex,
-                                    &t.out.format,
-                                    [0.0; 4],
-                                ))));
+                                let fill = slots.fill(&device.device, &kern.2, t, [0.0; 4]);
+                                parts.push(Part::Fill(fill));
                             }
-                            views.push(t.tex.counted_view(&wgpu::TextureViewDescriptor {
-                                base_mip_level: 0,
-                                mip_level_count: Some(1),
-                                ..Default::default()
-                            }));
+                            views.push(t.level0.clone());
                             if t.out.mips
                                 && !self.hooks.level0_only
                                 && !(self.hooks.old_key && t.made)
@@ -1056,8 +1066,9 @@ impl DocOps {
                             .collect();
                         let trefs: Vec<&wgpu::TextureView> = tex_views.iter().collect();
                         let vrefs: Vec<&wgpu::TextureView> = views.iter().collect();
-                        let (g0, g1, keep) = runner.bind_with(
-                            &device.device,
+                        let b = runner.rebind(
+                            device,
+                            places.next().flatten(),
                             &f,
                             [1, 1],
                             &values,
@@ -1065,6 +1076,8 @@ impl DocOps {
                             &all,
                             &vrefs,
                         );
+                        let groups = b.groups.clone();
+                        bound.push(Some(b));
                         // An indirect dispatch: the GPU writes its arguments from its count.
                         let count = c
                             .storage_inputs
@@ -1096,17 +1109,13 @@ impl DocOps {
                                 parts.push(Part::Plan(plan.clone()));
                                 parts.push(Part::DispatchIndirect(
                                     runner.clone(),
-                                    (g0, g1),
-                                    keep,
+                                    groups,
                                     buffer.clone(),
                                 ));
                             }
-                            None => parts.push(Part::Dispatch(
-                                runner.clone(),
-                                (g0, g1),
-                                keep,
-                                c.op.elements,
-                            )),
+                            None => {
+                                parts.push(Part::Dispatch(runner.clone(), groups, c.op.elements))
+                            }
                         }
                         parts.extend(chains.into_iter().map(Part::Mips));
                     }
@@ -1193,15 +1202,11 @@ impl DocOps {
                                     })
                                     .collect();
                                 let refs: Vec<&wgpu::TextureView> = views.iter().collect();
-                                let (g0, g1, keep) =
-                                    body.bind(&device.device, &f, isize, &bv, &refs, &[]);
-                                parts.push(Part::Draw(
-                                    body.clone(),
-                                    (g0, g1),
-                                    keep,
-                                    t[into].clone(),
-                                    None,
-                                ));
+                                let held = places.next().flatten();
+                                let b = body.rebind(device, held, &f, isize, &bv, &refs, &[], &[]);
+                                let groups = b.groups.clone();
+                                bound.push(Some(b));
+                                parts.push(Part::Draw(body.clone(), groups, t[into].clone(), None));
                                 last = into;
                             }
                             iterated.insert(format!("{}.{step}", c.op.id), t[last].clone());
@@ -1213,13 +1218,15 @@ impl DocOps {
                                 self.view_of(&c.op.inputs[n], &src, ids, depth, &iterated, &passes)
                             })
                             .collect();
-                        let refs: Vec<&wgpu::TextureView> = views.iter().collect();
                         // Each pass writes a target of its own, never the one it reads.
                         let key = format!("{item}:{k}");
                         let into = self.target_of(device, key.clone(), own, format);
                         self.drawn.insert(item.clone(), key);
-                        let (g0, g1, keep) =
-                            runner.bind(&device.device, &f, own, &values, &refs, &srefs);
+                        let held = places.next().flatten();
+                        let refs: Vec<&wgpu::TextureView> = views.iter().collect();
+                        let b = runner.rebind(device, held, &f, own, &values, &refs, &srefs, &[]);
+                        let groups = b.groups.clone();
+                        bound.push(Some(b));
                         let within = self.within.get(&item).map(|&r| {
                             let at = |v: u32, of: u32, to: u32| {
                                 (f64::from(v) * f64::from(to) / f64::from(of)).ceil() as u32
@@ -1228,16 +1235,13 @@ impl DocOps {
                             let w = at(r[0] + r[2], size[0], own[0]).min(own[0]) - x;
                             [x, y, w, at(r[1] + r[3], size[1], own[1]).min(own[1]) - y]
                         });
-                        parts.push(Part::Draw(
-                            runner.clone(),
-                            (g0, g1),
-                            keep,
-                            into.clone(),
-                            within,
-                        ));
+                        parts.push(Part::Draw(runner.clone(), groups, into.clone(), within));
                         let blit = (own != size).then(|| {
                             let full = self.target(device, format!("{item}:{k}:full"), size);
-                            self.blit_rec(device, &into, full, size)
+                            let held = places.next().flatten();
+                            let (blit, b) = self.blit_rec(device, held, &into, full, size);
+                            bound.push(Some(b));
+                            blit
                         });
                         let shown = blit.as_ref().map_or_else(|| into.clone(), |b| b.to.clone());
                         passes.insert(item.clone(), shown.clone());
@@ -1248,6 +1252,8 @@ impl DocOps {
                     }
                 }
                 if drew == Drew::Operator {
+                    slots.bound = bound;
+                    self.slots.insert(item.clone(), slots);
                     recs.push(Rec { mark, parts });
                 }
             }
@@ -1259,6 +1265,8 @@ impl DocOps {
                 });
             }
         }
+        let planned = std::mem::take(&mut self.planned);
+        self.targets.retain(|key, _| planned.contains(key));
         (rows, recs, cur)
     }
 }

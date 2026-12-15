@@ -413,7 +413,8 @@ export type Plant =
   | 'reduce_cell_mean' | 'reduce_cell_center' | 'lone_changes_every_one' | 'outline_across_corners' | 'grid_refusal_kept_as_flat' | 'reduce_without_floor'
   | 'reduce_each_frame_alone'
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
-  | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure';
+  | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
+  | 'program-status-claims' | 'program-status-verdicts' | 'status-done-claims' | 'status-done-passes';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -590,12 +591,21 @@ const PLANTS: readonly string[] = [
   'reduce_each_frame_alone',
   'snap_each_frame_alone', 'hold_while_second_nearest', 'hold_starts_cold',
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
+  'program-status-claims', 'program-status-verdicts', 'status-done-claims', 'status-done-passes',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
   if (!PLANTS.includes(value)) throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
   return value as Plant;
 }
+
+const plantedStatuses = (text: string | undefined): string[] => [...(text ?? '').matchAll(/\u001b\]7501;(?:[^\u0007\u001b]*:)?state=([a-z]+)/g)].map((m) => m[1]!);
+export const plantedStatusClaim = <C extends { changed?: boolean }>(plant: string | undefined, said: string | undefined, count: C): C =>
+  (plant === 'program-status-claims' || plant === 'status-done-claims') && plantedStatuses(said).includes('done') ? { ...count, changed: true } : count;
+export const plantedStatusVerdict = <V extends { outcome: string }>(v: V, plant: string | undefined, said: string | undefined): V => {
+  const status = plant === 'program-status-verdicts' || (plant === 'status-done-passes' && plantedStatuses(said).includes('done')) ? plantedStatuses(said).at(-1) : undefined;
+  return status === 'done' || status === 'error' ? { ...v, outcome: status === 'done' ? 'PASS' : 'FAIL' } : v;
+};
 
 /** The plant the CLI's side of a command acts as (setup, undo, the doctor, status, the bundle): the hub's variable. */
 export const activePlant = (): string | undefined => process.env.DEEP_HUB_PLANT || undefined;

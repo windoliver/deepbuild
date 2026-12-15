@@ -835,10 +835,17 @@ struct Picture {
 /// The encode job: I420 frames (one file each, or a raw proxy's) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
     let read = |p: &Value| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string());
+    let side = |v: &Value, k: usize| v[k].as_u64().unwrap_or(0) as usize;
+    let size = job.v.get("size").ok_or("an encode names its size")?;
+    let (w, h) = (side(size, 0), side(size, 1));
+    let runs: Vec<[usize; 3]> = (job.v.get("runs").and_then(Value::as_array).into_iter())
+        .flatten()
+        .map(|r| [side(r, 0), side(r, 1), side(r, 2)])
+        .collect();
     let frames: Box<dyn Iterator<Item = Result<Vec<u8>, String>>> = match job.v.get("frames") {
         Some(Value::String(raw)) => {
-            let raw = std::fs::File::open(raw).map_err(|e| e.to_string())?;
-            Box::new(proxy::raw_frames(std::io::BufReader::new(raw))?)
+            let raw = std::io::BufReader::new(std::fs::File::open(raw).map_err(|e| e.to_string())?);
+            Box::new(proxy::raw_frames(raw, &runs, [w, h])?)
         }
         Some(Value::Array(paths)) => Box::new(paths.iter().map(read)),
         _ => return Err("an encode names its frames".into()),
@@ -856,15 +863,6 @@ fn encode(job: &Job) -> Result<Value, String> {
         .get("timescale")
         .and_then(Value::as_u64)
         .ok_or("an encode names its timescale")? as u32;
-    let size = job
-        .v
-        .get("size")
-        .and_then(Value::as_array)
-        .ok_or("an encode names its size")?;
-    let (w, h) = (
-        size[0].as_u64().unwrap_or(0) as usize,
-        size[1].as_u64().unwrap_or(0) as usize,
-    );
     let out = job.s("out").ok_or("an encode names its out file")?;
     #[cfg(target_os = "macos")]
     {
@@ -1029,7 +1027,7 @@ fn run_holding(
         "decode" => decode(&f, &opened.data, &job, planted, (&probed, caps))
             .map(|d| json!({"decoded": d}))
             .map_err(|e| bad(e, caps)),
-        "proxy" => proxy::proxy(&f, &opened.data, &job, planted).map_err(error),
+        "proxy" => proxy::proxy(&f, &opened.data, &job, (planted, caps)).map_err(error),
         _ => Err(error(format!("no job {op}"))),
     };
     (reply.unwrap_or_else(|e| e), sha)

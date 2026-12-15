@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its four Rust test binaries are [[test]] targets of deep-effects-render, which builds wgpu and naga; three of them draw on the machine's GPU, and memory.rs reads the device's allocated size" }

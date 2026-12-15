@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use crate::compile::{compile_planted, compile_with, Compiled};
 use crate::mips::{Chain, Fill, Fills, Mips};
 use crate::planted::Pre;
-use crate::runner::{texture_format, Frame, Runner, LINEAR};
+use crate::runner::{texture_format, Bound, Frame, Groups, Runner, LINEAR};
 use crate::structural::{Plan, Structural};
 use deep_scene3d_render::created::{key128, Created, Log};
 
@@ -70,6 +70,7 @@ pub struct Hooks {
     pub restore_from_clear: bool,
     /// #853: a stepped operator's `t` is the frame's time, not its step's.
     pub frame_time: bool,
+    pub kept_after_resize: bool,
 }
 
 /// One iterate step of a pass operator: its body's pipeline and its two ping-pong targets.
@@ -395,6 +396,8 @@ fn blit() -> Value {
 /// declared clear value before the operator stores into it, and its mip chain.
 pub struct OutTex {
     pub tex: wgpu::Texture,
+    level0: wgpu::TextureView,
+    whole: wgpu::TextureView,
     pub out: TexOut,
     chain: Option<Arc<Chain>>,
     /// Whether its chain was made once (the planted chain kept under the old key makes it only
@@ -416,7 +419,10 @@ pub struct DocOps {
     pub collections: BTreeMap<(String, String), wgpu::TextureView>,
     images: BTreeMap<(String, graph::Tex), wgpu::TextureView>,
     /// Each pass operator's own target, with its size; each iterate's two ping-pong targets.
-    targets: BTreeMap<String, ([u32; 2], wgpu::Texture)>,
+    targets: BTreeMap<String, ([u32; 2], wgpu::Texture, wgpu::TextureView)>,
+    planned: BTreeSet<String>,
+    slots: BTreeMap<String, Slots>,
+    blitted: Option<Bound>,
     /// Each pass operator's target in the last frame planned, by item.
     drawn: BTreeMap<String, String>,
     /// Each multi-dispatch operator's plan, made once its buffers are known.
@@ -539,6 +545,7 @@ struct Carried {
     item: String,
     output: String,
     prev: Held,
+    prev_view: Option<wgpu::TextureView>,
     bytes: u64,
     carry: graph::Carry,
     spacing: u64,
@@ -594,6 +601,7 @@ fn thin_together(carried: &mut [Carried]) {
 struct Stepping {
     rate: u32,
     carried: Vec<Carried>,
+    slots: BTreeMap<String, Slots>,
     at: Option<u64>,
     restored: Option<(u64, u64)>,
     /// After a lost device (#1993): the state is being stepped again from the start, across
@@ -666,9 +674,31 @@ mod stepping;
 /// A blit bound, to record.
 pub struct Blit {
     runner: Arc<Runner>,
-    groups: (wgpu::BindGroup, wgpu::BindGroup),
-    _keep: [wgpu::Buffer; 2],
+    groups: Groups,
     to: wgpu::TextureView,
+}
+
+#[derive(Default)]
+struct Slots {
+    bound: Vec<Option<Bound>>,
+    fills: Vec<Arc<Fill>>,
+}
+
+impl Slots {
+    fn fill(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        fills: &Fills,
+        t: &OutTex,
+        value: [f32; 4],
+    ) -> Arc<Fill> {
+        let held = self.fills.iter().find(|f| f.fills(&t.tex, value)).cloned();
+        let fill = held.unwrap_or_else(|| Arc::new(fills.fill(d, &t.tex, &t.out.format, value)));
+        if !self.fills.iter().any(|f| Arc::ptr_eq(f, &fill)) {
+            self.fills.push(fill.clone());
+        }
+        fill
+    }
 }
 
 impl Blit {
@@ -677,10 +707,7 @@ impl Blit {
     }
 }
 
-type Groups = (wgpu::BindGroup, wgpu::BindGroup);
-
-/// One pass or clear of an operator's run; the uniform buffers a bind group reads are kept
-/// beside it.
+/// One pass or clear of an operator's run.
 #[allow(dead_code)]
 enum Part {
     ClearBuffer(wgpu::Buffer),
@@ -688,15 +715,9 @@ enum Part {
     Clears(Arc<Plan>),
     Fill(Arc<Fill>),
     CopyBuffer(wgpu::Buffer, wgpu::Buffer),
-    Dispatch(Arc<Runner>, Groups, [wgpu::Buffer; 2], u32),
-    DispatchIndirect(Arc<Runner>, Groups, [wgpu::Buffer; 2], wgpu::Buffer),
-    Draw(
-        Arc<Runner>,
-        Groups,
-        [wgpu::Buffer; 2],
-        wgpu::TextureView,
-        Option<[u32; 4]>,
-    ),
+    Dispatch(Arc<Runner>, Groups, u32),
+    DispatchIndirect(Arc<Runner>, Groups, wgpu::Buffer),
+    Draw(Arc<Runner>, Groups, wgpu::TextureView, Option<[u32; 4]>),
     Blit(Blit),
     Pre(Arc<Pre>),
     Plan(Arc<Plan>),
@@ -767,7 +788,7 @@ impl Rec {
         let pair = |used: u32| stamps.map(|(s, at)| (s, at + used));
         for p in &self.parts {
             match p {
-                Part::Dispatch(r, g, _, n) => {
+                Part::Dispatch(r, g, n) => {
                     let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
@@ -783,7 +804,7 @@ impl Rec {
                     r.dispatch(encoder, *n, g, writes);
                     times.end(i, encoder);
                 }
-                Part::DispatchIndirect(r, g, _, args) => {
+                Part::DispatchIndirect(r, g, args) => {
                     let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
@@ -799,7 +820,7 @@ impl Rec {
                     r.dispatch_indirect(encoder, args, g, writes);
                     times.end(i, encoder);
                 }
-                Part::Draw(r, g, _, into, within) => {
+                Part::Draw(r, g, into, within) => {
                     let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {

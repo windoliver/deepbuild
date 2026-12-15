@@ -19,6 +19,12 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **A logic item's `lanes` and `separation` are fields of the kind.** `crates/deep-logic/src/module.rs`, `PARAMS`. The logic check read both and the kind declared neither, so a document that held one was refused before the check ran.
 - **A lane graph's floor paths go with the piece.** `crates/deep-logic/src/play.rs`, `piece_of`. A document's piece held its logic items only, so a lanes item's `graph.paths` named nothing; the path@1 items a lanes item names are now part of it, as their verbs and points.
 
+## The data examples
+
+- **Five data examples, one or more for each kind of data.** `data_01` to `data_05` (#1978): mark sets, scales and an axis over a logic array, a hex atlas board, a grid image, a vector field over two scales, and 3D axes. `deep_kinds coverage` with `part: data` counts the `kind@1` entries the data module owns; the build feature `test-data-ladder-kind` adds `data.unused@1`, which no example uses.
+- **The 3D example draws on its sky, and its walker is an arrow.** `data_05_saddle` is a scene, so its stage is a `sky@1` and it has no caption. The corpus run's object-ID frame is drawn by the 2D renderer, which can't draw scene3d's point marks, so the walker is a second `vector_field@1` on the axes, one upright arrow, beside the slope's field across the plane. scene3d draws a kind as marks wherever its module sealed a marks fill, so a field on 3D axes draws without being named in the core's list of filled kinds.
+- **A sources list with no fetched file lists nothing.** `data_01_harvest`'s `sources@1` names the bars, whose numbers are the game's own, so the list has no row.
+
 ## The corpus run
 
 - **`corpus_run` is a call of `deep-show run`.** `crates/deep-show/src/kinds/corpus_run.rs`. It plays each ladder example of the gallery in use in the scenario's first document, one after another, and answers one record a example in the listing's order. A record is a `corpus_runs` entry, so the same object goes before a listing.

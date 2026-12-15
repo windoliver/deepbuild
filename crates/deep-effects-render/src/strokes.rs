@@ -8,6 +8,7 @@ use deep_gpu::encode::Job;
 use deep_scene3d_render::{timed, Profiler};
 
 use crate::runner::LINEAR;
+use crate::slot::{Bind, Slot};
 
 pub use deep_canvas_effects::module::STROKES;
 use deep_gpu::degradations::Pipelined as _;
@@ -88,14 +89,14 @@ impl Draw {
     pub fn job(
         &self,
         device: &Device,
+        held: Option<Slot<wgpu::BindGroup>>,
         clip: [f64; 16],
         dabs: &[Dab],
         target: wgpu::TextureView,
         depth: wgpu::TextureView,
         size: [u32; 2],
         profiler: Option<Profiler>,
-    ) -> Job {
-        let d = &device.device;
+    ) -> (Job, Slot<wgpu::BindGroup>) {
         // A perspective clip's w reads depth; an orthographic one's is 1.
         let perspective = clip[3] != 0.0 || clip[7] != 0.0 || clip[11] != 0.0;
         let uniform: Vec<u8> = clip
@@ -120,38 +121,31 @@ impl Draw {
             .map(|x| x as f32)
             .flat_map(f32::to_le_bytes)
             .collect();
-        let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(STROKES),
-            contents: &uniform,
-            usage: wgpu::BufferUsages::UNIFORM,
+        let binds = vec![Bind::View(depth.clone())];
+        let slot = Slot::fill(device, held, STROKES, &[&uniform, &words], binds, |w| {
+            device.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(STROKES),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: w.binding(0),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: w.binding(1),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&depth),
+                    },
+                ],
+            })
         });
-        let sb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(STROKES),
-            contents: &words,
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(STROKES),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: ub.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: sb.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&depth),
-                },
-            ],
-        });
+        let bind = slot.groups.clone();
         let pipeline = self.pipeline.clone();
         let count = dabs.len() as u32;
-        Box::new(move |encoder| {
-            let _keep = (&ub, &sb);
+        let job: Job = Box::new(move |encoder| {
             timed(&profiler, STROKES, encoder, |e, ts| {
                 let mut pass = e.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(STROKES),
@@ -171,6 +165,7 @@ impl Draw {
                 pass.set_bind_group(0, &bind, &[]);
                 pass.draw(0..6, 0..count);
             });
-        })
+        });
+        (job, slot)
     }
 }
