@@ -97,3 +97,17 @@ Two things the sum cannot carry: outline.select@1 and particles.sparks@1 read un
 (their arithmetic hides behind memory), while fixture.math@1, grid.ground@1 and pixel_hash@1 read over theirs; and
 AC2 needs noise to be at least half of each noise graph's estimate, while arc@1 and the one-octave noise fixtures
 cost mostly the pass's fixed write. The 7 to 15% scatter between quiet runs takes most of what the bound leaves.
+
+## Runs at d31e4221b3
+
+- `tests/acceptance/5196` once, under the throttle and the GPU lease (`blind-run.txt`): both twins pass, and both
+  criteria fail. AC1: `FAIL`, `held`, and 8 of the 21 shipped and fixture graphs are outside the bound
+  (grid.ground@1 −31%, outline.select@1 +34%, particles.sparks@1 +34%, plume.haze@1 −36%, fixture.math@1 −31%,
+  fixture.fbm2@1 −35%, blur.x@1 and blur.y@1 −27%). At the base it was 18 of 21. AC2: the halved run fails and holds
+  composed graphs, but arc@1, fixture.noise@1 and fx.roughen_edges@1 stay inside the bound.
+- `tests/acceptance/466/ac1-mosaic`, `205/ac08-reweighed`, `161/ac3-pack-check` and `161/ac4-cost` pass.
+  `483/jump-flood` fails its two tests here and at the base 80408a1fe0 alike: the check refuses the flood's input `k`
+  for an i32 overflow (`operator.value`) before it reads any cost.
+- `cargo test -p deep-canvas -p deep-canvas-effects` (417 and 61 pass) and the calibrate tests in `deep-gpu`; clippy
+  on the three crates with `-D warnings`; `cargo fmt --check`.
+- The art pack's six graphs check under the new table: each estimate is under its declaration (0.2 to 0.61 of it).
