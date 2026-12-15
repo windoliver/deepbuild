@@ -1,0 +1,117 @@
+Base 82c5afe74073c49b1d6209f11f1383ca3193f9b6, built as in BASE-RUN.txt. One patch to packages/hub/src holds every twin,
+each guarded by its name in PLANT_5765, which the tests' hub inherits (the helpers pass every variable but DEEP_*, XDG_*
+and the agents' own); with PLANT_5765 unset the patched hub is the base's. It was applied with git apply, built once
+with `scripts/lease npm run build -w @deepbuild/hub`, run four times with the twins named below, then reverted with
+`git checkout -- packages/hub/src` and rebuilt. Each run was asked at 10:36:08 (load averages 10.16 14.15 18.50)
+and covered both redraft folders, this one and ../1820-export-redraft-5765/, except run W, which covered ../4791-redraft-5765/ alone.
+
+== The patch
+diff --git a/packages/hub/src/hub-canvas.ts b/packages/hub/src/hub-canvas.ts
+index 49cb0df177..c963b455b1 100644
+--- a/packages/hub/src/hub-canvas.ts
++++ b/packages/hub/src/hub-canvas.ts
+@@ -543,17 +543,26 @@ export class HubCanvas {
+   /** The hub resolves a pack export through its pinned store. The CLI writes only the returned PNG bytes. */
+   async exportStill(params: Obj): Promise<Obj> {
+     if (!isObj(params.document) || typeof params.still !== 'string') throw refuse('type', '/params', 'Give document and still, a frame or marker.', params);
++    const twin = (process.env.PLANT_5765 ?? '').split(',');
++    const versions = (id: string) => [...(this.options.libraries()!.packs as unknown as { held: Map<string, { id: string; ref: string; assets: { path: string; sha256: string }[] }> }).held.values()].filter((v) => v.id === id);
++    if (twin.includes('stand-in-version') && Array.isArray(params.document.packs)) params.document.packs = params.document.packs.map((ref) => (typeof ref === 'string' && !this.options.libraries()!.packs.get(ref) ? versions(ref.slice(0, ref.lastIndexOf('@'))).at(-1)?.ref ?? ref : ref));
+     const held = await this.preparePackAssets(params.document);
+     if (held) return held;
+     const store = this.options.libraries()!.packs;
+     const missing = (Array.isArray(params.document.packs) ? params.document.packs : []).filter((ref) => typeof ref !== 'string' || !store.get(ref));
+     if (missing.length) return { status: 'BLOCKED', code: 'pack_missing', packs: missing, cause: `${missing.map(String).join(', ')} is not installed here, and an export draws a pack only at the version its document names` };
+-    for (const [key, item] of Object.entries(isObj(params.document.items) ? params.document.items : {})) {
++    for (const [key, item] of twin.includes('other-version-drawn') ? [] : Object.entries(isObj(params.document.items) ? params.document.items : {})) {
+       const sha = isObj(item) && isObj(item.params) ? item.params.asset : undefined;
+-      if (typeof sha !== 'string' || store.byHash(params.document.packs, sha)) continue;
++      if (typeof sha !== 'string' || (!twin.includes('any-owner-refused') && store.byHash(params.document.packs, sha))) continue;
+       const owners = store.owners(sha);
+       if (owners.length) return { status: 'BLOCKED', code: 'asset_other_pack', asset: sha, packs: owners, cause: `${key} names asset ${sha}, which only ${owners.join(', ')} lists; the document names ${(Array.isArray(params.document.packs) ? params.document.packs : []).map(String).join(', ') || 'no pack'}, and an export draws a pack asset only from a version its document names` };
+     }
++    if (twin.includes('newest-by-path')) for (const item of Object.values(isObj(params.document.items) ? params.document.items : {})) {
++      const p = isObj(item) && isObj(item.params) ? item.params : undefined;
++      const pinned = p && typeof p.asset === 'string' ? store.byHash(params.document.packs, p.asset) : undefined;
++      const same = pinned && versions(pinned.pack.slice(0, pinned.pack.lastIndexOf('@'))).at(-1)?.assets.find((a) => a.path === pinned.asset.path);
++      if (p && same) p.asset = same.sha256;
++    }
+     const game = await this.gameAssets({ document: params.document });
+     if (game.refused) return game.refused;
+     const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, store.all(), store.checks);
+diff --git a/packages/hub/src/libraries.ts b/packages/hub/src/libraries.ts
+index 57040c0f20..d2f0c226eb 100644
+--- a/packages/hub/src/libraries.ts
++++ b/packages/hub/src/libraries.ts
+@@ -249,12 +249,14 @@ export class Libraries {
+     if (now?.state === 'refused') return { status: 'refused', reason: now.reason };
+     const denied = forbiddenLicense(`${ref.license.id}\n${/^https:\/\//.test(ref.license.terms) ? '' : ref.license.terms}`);
+     if (denied) return { status: 'refused', reason: `${pack}: ${path} has forbidden license ${denied} (${ref.license.id}); nothing may use it` };
++    const twin = (process.env.PLANT_5765 ?? '').split(',');
++    if (twin.includes('revalidate-upstream') && !await this.d.host()!.assetOnline(pack, ref.url)) return this.offline(library, path);
+     const cached = this.saved.cache?.[key];
+     if (cached && await this.d.has(cached.sha256)) return { status: 'fetched', asset: cached };
+     const free = freeBytes(this.d.root);
+     if (BigInt(free) * 5n < BigInt(ref.size) * 11n) return { status: 'refused', reason: `${pack}: ${path} is ${ref.size} bytes and needs 2.2× free; only ${free} bytes free on disk` };
+     const urls = [ref.url, ...(/^https:\/\//.test(ref.license.terms) && !BUNDLED_TERMS[ref.license.terms] ? [ref.license.terms] : [])];
+-    for (const url of urls) if (!await this.d.host()!.assetOnline(pack, url)) return this.offline(library, path);
++    if (!twin.includes('ask-offline')) for (const url of urls) if (!await this.d.host()!.assetOnline(pack, url)) return this.offline(library, path);
+     const picked: Picked = { file: { path, bytes: ref.size, sha256: ref.sha256 }, sidecars: [], license: ref.license, upstream: ref.upstream, pack: { ref: pack, url: ref.url }, ...publication(ref) };
+     return this.authorize(library, path, picked, this.saved.packRules?.[this.packs.get(pack)!.id]);
+   }
+@@ -340,9 +342,10 @@ export class Libraries {
+     return { status: 'BLOCKED', cause: `${library} can't be reached`, ask };
+   }
+   private async unblock(cause: string, a: { question: string; steps: string[]; where: string; why: string; proves: string }): Promise<string> {
+-    const known = this.unblocks.get(cause);
++    const perUse = (process.env.PLANT_5765 ?? '').split(',').includes('ask-per-export');
++    const known = perUse ? undefined : this.unblocks.get(cause);
+     if (known) return known;
+-    const ref = sha256Hex(Buffer.from(cause));
++    const ref = sha256Hex(Buffer.from(perUse ? `${cause}#${Date.now()}` : cause));
+     const ask = await this.d.raise('library.unblock', {
+       kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', deadline: this.d.now() + DAY,
+       steps: a.steps, where: a.where, why: a.why, unblocks: [`req:${ref.slice(0, 16)}`], proves: a.proves,
+
+
+== Run X: PLANT_5765=stand-in-version,ask-offline,other-version-drawn (granted 11:09:10)
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-export-redraft-5765/ tests/acceptance/4791-redraft-5765/
+ × tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 60737ms
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 60680ms
+      Tests  3 failed | 3 passed (6)
+exit 1
+(the summary counts both folders)
+
+other-version-drawn: the export skips its check that each image asset is one the document's named version lists (the
+`other-version-drawn` loop), so it draws an asset any installed version lists. #4791.9507eae5 fails on its exit code:
+AssertionError: the document naming acme/paints@1.0.0 with acme/paints@2.0.0's asset drew blue: exit 0:  : expected +0 not to be +0 // Object.is equality
+❯ tests/acceptance/4791-redraft-5765/cross-version.test.ts:13:108
+
+== Run Y: PLANT_5765=newest-by-path,ask-per-export (granted 11:14:54)
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-export-redraft-5765/ tests/acceptance/4791-redraft-5765/
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 60417ms
+ × tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 60598ms
+      Tests  4 failed | 2 passed (6)
+exit 1
+(the summary counts both folders)
+
+newest-by-path: an export draws each pinned asset from the newest installed version that lists the same path.
+#4791.5ac57135 fails on the color, v2's blue where v1's red was named:
+AssertionError: the document naming acme/paints@1.0.0 with its own asset: exit 0:  : expected 'blue' to be 'red' // Object.is equality
+❯ tests/acceptance/4791-redraft-5765/cross-version.test.ts:22:85
+
+== Run W: PLANT_5765=any-owner-refused (granted 11:20:56)
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/4791-redraft-5765/
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 60410ms
+ × tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 60399ms
+      Tests  1 failed | 1 passed (2)
+exit 1
+
+any-owner-refused: the export refuses every image asset any pack version lists, its own version's included (the
+`any-owner-refused` condition), the over-wide fix #4791.5ac57135 guards against. #4791.5ac57135 fails on its exit code,
+while #4791.9507eae5 still passes:
+AssertionError: the document naming acme/paints@1.0.0 with its own asset: exit 3:  BLOCKED: deep export: {"status":"BLOCKED","code":"asset_other_pack","asset":"f6a996480096b673a0b79ff45d7d2c95e3962ce3c4a5d4a3a5532736beede47d","packs":["acme/paints@1.0.0"],"cause":"tile names asset f6a996480096b673a0b79ff45d7d2c95e3962ce3c4a5d4a3a5532736beede47d, which only acme/paints@1.0.0 lists; the document names acme/paints@1.0.0, and an export draws a pack asset only from a version its document names"}
+: expected 3 to be +0 // Object.is equality
+❯ tests/acceptance/4791-redraft-5765/cross-version.test.ts:21:83
+
+Each twin failed its own test on the assertion its criterion names.
