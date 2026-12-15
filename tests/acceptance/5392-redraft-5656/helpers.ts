@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, expect } from 'vitest';
 import { blocked, done, play, type Played } from '../172/helpers.ts';
 import { readFrame, sha256, type Picture } from '../5328/helpers.ts';
@@ -74,7 +73,6 @@ export async function closePlayedPastProfileRace(p: Played): Promise<void> {
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
     if (err.code !== 'ENOTEMPTY' || !err.path) throw e;
-    await sleep(1_000);
     rmSync(err.path, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     await p.server.stop();
   }
