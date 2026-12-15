@@ -258,11 +258,12 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
     let wide = |e: u32| width * share[e as usize];
     let inset = |v: u32, c: usize, wi: f64, wo: f64| -> V3 {
         let (db, dt) = (dir(v, before[c]), dir(v, h.to[c]));
-        if b.plants.corner_by_sum {
-            return add(pt(v), scale(add(db, dt), width / sin_at[c].max(1e-9)));
-        }
         let n = normal[h.face[c] as usize];
         let s = dot(cross(dt, db), n);
+        if b.plants.corner_by_sum || (s > 0.0 && wi == wo) {
+            let w = if b.plants.corner_by_sum { width } else { wi };
+            return add(pt(v), scale(add(db, dt), w / sin_at[c].max(1e-9)));
+        }
         if s.abs() < 1e-9 {
             return add(pt(v), scale(cross(n, dt), mean2(wi, wo)));
         }
