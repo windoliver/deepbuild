@@ -8,6 +8,7 @@
 use std::ffi::c_void;
 use std::ptr::null;
 use std::ptr::null_mut;
+use std::sync::mpsc::{sync_channel, SyncSender};
 
 type CFTypeRef = *const c_void;
 type OSStatus = i32;
@@ -570,6 +571,8 @@ extern "C" fn on_picture(
     }
 }
 
+const PICTURES_AHEAD: usize = 2;
+
 /// Decodes `samples` (index, bytes), in decode order, of a stream whose sample entry is
 /// `fourcc` with configuration box `config`, by the platform's decoder: each picture as I420 in
 /// the stream's own range (#503: `y420` is video range, which the hardware decoder would squeeze a
@@ -579,10 +582,11 @@ pub fn decode_video(
     fourcc_: [u8; 4],
     config: Option<&([u8; 4], Vec<u8>)>,
     size: (u16, u16),
-    samples: &[(usize, Vec<u8>)],
+    samples: &[(usize, &[u8])],
     full_range: bool,
     (depth, wide_read_as_bytes, keep_wide): (u32, bool, bool),
-) -> Result<Vec<Picture>, String> {
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
         b"hvc1" | b"hev1" => fourcc(b"hvc1"),
@@ -592,7 +596,7 @@ pub fn decode_video(
         b"ap4h" => fourcc(b"ap4h"),
         other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
     };
-    unsafe {
+    let decode = |decoded: SyncSender<Picture>| unsafe {
         let fd = video_format(codec, config, size)?;
         let format = match (codec == fourcc(b"ap4h"), depth > 8, full_range) {
             (true, ..) => b"y416",
@@ -616,6 +620,7 @@ pub fn decode_video(
             refcon: &mut *out as *mut Decoded as *mut c_void,
         };
         let session = decode_session(&fd, Some(&attrs), &cb)?;
+        let mut handed = false;
         for (index, bytes) in samples {
             let b = block(bytes)?;
             let sample = video_sample(&b, &fd, bytes.len())?;
@@ -627,18 +632,30 @@ pub fn decode_video(
                 *index as *mut c_void,
                 &mut info,
             );
+            handed |= !out.pictures.is_empty();
+            if !(out.pictures.drain(..)).all(|p| decoded.send(p).is_ok()) {
+                return Ok(());
+            }
         }
         VTDecompressionSessionWaitForAsynchronousFrames(session.0);
         VTDecompressionSessionInvalidate(session.0);
         drop(session);
-        if out.pictures.is_empty() {
-            return Err(out
+        handed |= !out.pictures.is_empty();
+        let _ = (out.pictures.drain(..)).try_for_each(|p| decoded.send(p));
+        match handed {
+            true => Ok(()),
+            false => Err(out
                 .error
                 .take()
-                .unwrap_or_else(|| "no picture decoded".into()));
+                .unwrap_or_else(|| "no picture decoded".into())),
         }
-        Ok(std::mem::take(&mut out.pictures))
-    }
+    };
+    std::thread::scope(|s| {
+        let (decoded, pictures) = sync_channel(PICTURES_AHEAD);
+        let decoder = s.spawn(move || decode(decoded));
+        pictures.into_iter().try_for_each(each)?;
+        decoder.join().map_err(|_| "the decoder stopped")?
+    })
 }
 
 /// #499: a live view's decoder: one session kept open, fed a sample at a time, giving each

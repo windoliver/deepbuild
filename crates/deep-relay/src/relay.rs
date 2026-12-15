@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use tungstenite::handshake::server::{Callback, ErrorResponse, Request, Response, ServerHandshake};
 use tungstenite::handshake::{HandshakeError, MidHandshake};
 use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{Message, WebSocket};
+use tungstenite::{Bytes, Message, WebSocket};
 
 use crate::wire::{self, Limits, MatchId};
 
@@ -769,7 +769,7 @@ fn control(
 }
 
 /// A frame goes to the sender's match's other copies alone; on relay@1, only if it names its seat.
-fn forward(state: &mut State, game: MatchId, from: u8, frame: &[u8], two: bool) {
+fn forward(state: &mut State, game: MatchId, from: u8, frame: &Bytes, two: bool) {
     let seat_checked = state.planted != Some(Planted::SkipsSeatCheck);
     if frame.len() < wire::HEADER || !(two || frame[16] == from || !seat_checked) {
         return;
@@ -790,7 +790,7 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &[u8], two: bool) 
     held.forwarded = true;
     for (player, to) in held.seats.iter().enumerate() {
         if let (Some(to), true) = (to, player != from as usize) {
-            out.push((*to, Message::binary(frame.to_vec())));
+            out.push((*to, Message::Binary(frame.clone())));
         }
     }
     if *planted == Some(Planted::ForwardsToOtherMatch) && !*crossed {
@@ -799,7 +799,7 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &[u8], two: bool) 
             .find(|(id, h)| **id != game && h.seats.iter().any(Option::is_some))
         {
             for to in other.seats.iter().flatten() {
-                out.push((*to, Message::binary(frame.to_vec())));
+                out.push((*to, Message::Binary(frame.clone())));
             }
             *crossed = true;
         }
