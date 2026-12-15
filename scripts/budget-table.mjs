@@ -122,29 +122,25 @@ function newest(all, id) {
 
 const machineName = (machine) => (typeof machine === 'string' ? machine : machine?.model ?? machine?.platform ?? '');
 const described = ({ date, machine, method }) => Boolean(typeof date === 'string' && date && machineName(machine) && typeof method === 'string' && method);
-const rose = ({ candidate, last }) => (last > 0 ? candidate / last - 1 : 0);
-const within = (margin, keys) => Number.isFinite(margin) && Array.isArray(keys) && keys.length > 0 && keys.every((key) => Number.isFinite(key?.candidate) && Number.isFinite(key?.last) && rose(key) <= margin);
+const within = (margin, keys) => Number.isFinite(margin) && Array.isArray(keys) && keys.length > 0 && keys.every((key) => Number.isFinite(key?.candidate) && Number.isFinite(key?.last) && key.last > 0 && key.candidate / key.last - 1 <= margin);
 const recordAt = (dir, path) => ({ file: `benchmarks/${path}`, value: parse(readFileSync(join(dir, path), 'utf8')) });
 
-export function ownRecords(dir = benchmarks) {
-  const releases = existsSync(join(dir, RELEASES)) ? readdirSync(join(dir, RELEASES)).filter((name) => name.endsWith('.json')).map((name) => recordAt(dir, join(RELEASES, name))) : [];
-  return {
-    'stop holds': existsSync(join(dir, STOP_HOLDS)) ? recordAt(dir, STOP_HOLDS) : null,
-    release: releases.sort((a, b) => String(a.value?.date).localeCompare(String(b.value?.date))).at(-1) ?? null,
-  };
-}
+const releaseRecords = (dir = benchmarks) => (existsSync(join(dir, RELEASES)) ? readdirSync(join(dir, RELEASES)).filter((name) => name.endsWith('.json')).map((name) => recordAt(dir, join(RELEASES, name))) : [])
+  .sort((a, b) => String(a.value?.date).localeCompare(String(b.value?.date)));
+const ownRecords = (dir = benchmarks) => ({ 'stop holds': existsSync(join(dir, STOP_HOLDS)) ? recordAt(dir, STOP_HOLDS) : null, release: releaseRecords(dir).at(-1) ?? null });
 
-export function ownProblems(kind, { file, value }) {
+function ownProblems(kind, { file, value }) {
   if (!value || typeof value !== 'object') return [`${file} holds no record`];
   const problems = described(value) ? [] : [`${file} holds no date, machine or method`];
   if (kind === 'stop holds') {
     if (!STATES.includes(value.state)) problems.push(`${file} reads ${JSON.stringify(value.state)}`);
-    const held = value.stops >= 1 && [value.p95Ms, value.budgetMs, value.longestMs, value.holdMs].every(Number.isFinite) && value.p95Ms <= value.budgetMs && value.longestMs <= value.holdMs;
+    const held = Number.isInteger(value.stops) && value.stops >= 1 && [value.p95Ms, value.budgetMs, value.longestMs, value.holdMs].every(Number.isFinite) && value.p95Ms <= value.budgetMs && value.longestMs <= value.holdMs;
     if (value.state === 'PASS' && !held) problems.push(`${file} reads PASS, but its stops, p95 against its budget and longest hold against its hold don't give it`);
     return problems;
   }
   if (!Array.isArray(value.tasks)) return [...problems, `${file} holds no tasks`];
   for (const task of value.tasks) {
+    if (!Array.isArray(task?.keys) || !task.keys.every((key) => key && typeof key === 'object')) problems.push(`${file}: ${task?.id} holds no keys`);
     if (!STATES.includes(task?.state)) problems.push(`${file}: ${task?.id} reads ${JSON.stringify(task?.state)}`);
     if (task?.state === 'PASS' && !within(value.margin, task.keys)) problems.push(`${file}: ${task.id} reads PASS, but its numbers aren't each within the margin ${value.margin} of the last release's`);
   }
@@ -153,9 +149,10 @@ export function ownProblems(kind, { file, value }) {
 
 const figure = (value) => (Number.isFinite(value) ? String(Number(value.toFixed(2))) : '?');
 function ownLine(row, base, unmeasured, found) {
-  if (!found) return unmeasured(row.missing);
+  const empty = { Reading: '', Date: '', Machine: '', 'macOS build': '', Load: '', Method: '' };
+  if (!found) return { ...unmeasured(row.missing), ...empty };
   const problems = ownProblems(row.own, found);
-  if (problems.length) return unmeasured(problems.join('; '));
+  if (problems.length) return { ...unmeasured(problems.join('; ')), ...empty, Record: found.file };
   const { file, value } = found;
   const at = { Date: value.date.slice(0, 10), Machine: machineName(value.machine), 'macOS build': value.machine?.macosBuild ?? '', Load: '', Method: value.method, Record: file };
   if (row.own === 'stop holds')
@@ -221,9 +218,10 @@ function collect() {
   }
   for (const file of existsSync(lanes) ? readdirSync(lanes).filter((name) => /^release-budgets-.+\.json$/.test(name)) : []) {
     const target = join(benchmarks, RELEASES, `${file.slice('release-budgets-'.length)}`);
-    if (existsSync(target)) continue;
+    const value = parse(readFileSync(join(lanes, file), 'utf8'));
+    if (!value || (existsSync(target) && parse(readFileSync(target, 'utf8'))?.date >= value.date)) continue;
     mkdirSync(join(benchmarks, RELEASES), { recursive: true });
-    writeFileSync(target, redact(parse(readFileSync(join(lanes, file), 'utf8'))));
+    writeFileSync(target, redact(value));
     copied++;
   }
   console.log(`PASS budget-table: ${copied} record${copied === 1 ? '' : 's'} copied to benchmarks/windows and benchmarks/releases`);
@@ -238,7 +236,7 @@ function write() {
 
 function check() {
   const all = holdings(), own = ownRecords();
-  const problems = [...all.flatMap(recordProblems), ...Object.entries(own).flatMap(([kind, found]) => (found ? ownProblems(kind, found) : []))];
+  const problems = [...all.flatMap(recordProblems), ...own['stop holds'] ? ownProblems('stop holds', own['stop holds']) : [], ...releaseRecords().flatMap((found) => ownProblems('release', found))];
   const lines = (text) => (text ?? '').split('\n').slice(2);
   const held = lines(existsSync(table) ? tableIn(readFileSync(table, 'utf8')) : ''), given = lines(render(all, own));
   // The table is what the records give, line by line: a line that says more, or less, fails, naming its row.

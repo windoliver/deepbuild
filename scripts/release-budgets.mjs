@@ -110,7 +110,7 @@ try {
     });
     const over = worse.filter((w) => w.rose > margin);
     for (const w of over) console.log(`FAIL ${task.id}: p50 ${w.key} ${w.c.toFixed(2)} on ${candidate} rose ${(w.rose * 100).toFixed(1)}% over ${w.l.toFixed(2)} on ${last.sha}, beyond the release margin of ${(margin * 100).toFixed(0)}%`);
-    judged.push({ id: task.id, state: over.length ? 'FAIL' : worse.length ? 'PASS' : 'INCONCLUSIVE', keys: worse.map(({ key, c, l }) => ({ key, candidate: c, last: l })) });
+    judged.push({ id: task.id, state: over.length ? 'FAIL' : worse.length && worse.every(({ l }) => l > 0) ? 'PASS' : 'INCONCLUSIVE', keys: worse.map(({ key, c, l }) => ({ key, candidate: c, last: l })) });
     if (over.length) failed = true;
     else console.log(`PASS ${task.id}: p50 within ${(margin * 100).toFixed(0)}% of the last release on ${worse.map((w) => w.key).join(', ')}, comparing ${names}`);
   }
