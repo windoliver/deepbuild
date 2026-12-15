@@ -1,0 +1,182 @@
+#1650 acceptance tests at the base commit 80408a1fe0 (main), before any implementation of #1650.
+
+This file is a reading from source. The one base run this job was allowed ran on Dec 15, 2026 (Node 24.22, macOS 27.2,
+Darwin 27.2.0, every workspace built) and stopped before any assertion: every command run threw in the command check's
+scrub, `no deep-evidence is built under <repo>/target; run cargo build -p deep-evidence first`, because this worktree
+had no `target/debug/deep-evidence`. Its record is at the end. The README's Run section now builds it. A run at the base
+after that build is still owed; it would confirm the reading below.
+
+Command:
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1650 --testTimeout=600000 --no-file-parallelism
+
+What each test does at the base, read from packages/checks-command/src/index.ts, packages/gate/src/claim.ts and
+packages/verdicts/src/engine.ts (CommandRun has no `cause`, CommandCheck no `memory_mb`, OpenItem no `count`, and the
+base's `plant` ignores every new value):
+- report.test.ts AC1: the verdict is FAIL (a crash of what the check runs is failed), then fails at "the run's evidence
+  holds the OS's report": "no crash report on run:...: it carries no signal cause, only outcome failed, exit
+  {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout <sha256>","stderr <sha256>"]". The missing report.
+- report.test.ts AC2: fails at "the stripped build reads unsymbolized": no crash report on the run.
+- report.test.ts AC3: the two crashes are two PIDs launched within a second; fails at "each crash gets the report of its
+  own PID": no crash report on either run.
+- report.test.ts AC4: the planted copy lands in DEEP_TEST_DIAGNOSTIC_REPORTS, which the base never reads; fails at "the
+  report is stored with the home folder and the token scrubbed": no crash report on the run.
+- sendback.test.ts AC5, first test: FAIL, then fails at "the send-back holds ...": no crash report on the run (the
+  send-back reads "(run): the command was killed by SIGSEGV").
+- sendback.test.ts AC5, second test: FAIL from its exit, then fails at "a crash with no report reads ...": its evidence
+  and its send-back don't read "crash report not found".
+- key.test.ts AC6: the rebuild moved crash_here (its base and offset differ); fails at "two runs and a rebuild of one
+  crash share one crash key": no crash report, so no key, on any of the three runs.
+- key.test.ts AC7: fails at "crash_here and crash_there get different keys": no crash key on either run.
+- memory.test.ts AC8: the test kills the allocator at 1,024 MiB and writes the memory-event report; fails at "a run
+  past its own declared limit is FAIL with cause memory ...": "run:... carries no memory cause though the OS's
+  memory-event report names its pid ... at its limit: outcome failed, exit {"code":null,"signal":"SIGKILL", ...}",
+  which names the run.
+- memory.test.ts AC9: its criterion's half passes at the base, a guard: a SIGKILL from the test carries no memory
+  cause there, as nothing carries any cause. The test fails at the base only at its planted half: the base has no
+  `every-sigkill-is-memory`, so "the planted reader ... fails" finds nothing wrong.
+- deadline.test.ts AC10: the run overran at its 5 s deadline, and the base's CommandRun.reading holds the base's own
+  0.2 s sample; fails at "the deadline keeps a sample taken before the stop ...": "no stack sample on run:...: it carries
+  no deadline cause, only outcome overran, exit {..., "cause":"deadline"}". The missing sample.
+
+Typecheck at the base, expected (each error is a surface the README names: CommandRun.cause, OpenItem.count,
+CommandCheck.memory_mb, the new plant values; the two implicit anys follow from `cause`):
+  $ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/1650/tsconfig.json
+  tests/acceptance/1650/deadline.test.ts(19,40): error TS7006: Parameter 'f' implicitly has an 'any' type.
+  tests/acceptance/1650/helpers.ts(254,17): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/helpers.ts(258,17): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/helpers.ts(262,17): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/helpers.ts(270,101): error TS7006: Parameter 'f' implicitly has an 'any' type.
+  tests/acceptance/1650/key.test.ts(41,41): error TS2339: Property 'count' does not exist on type 'OpenItem'.
+  tests/acceptance/1650/key.test.ts(60,125): error TS2339: Property 'count' does not exist on type 'OpenItem'.
+  tests/acceptance/1650/key.test.ts(63,59): error TS2322: Type '"crash-key-by-address"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/key.test.ts(63,130): error TS2322: Type '"crash-key-by-address"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/key.test.ts(78,125): error TS2339: Property 'count' does not exist on type 'OpenItem'.
+  tests/acceptance/1650/key.test.ts(80,55): error TS2322: Type '"crash-key-by-signal"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/key.test.ts(80,122): error TS2322: Type '"crash-key-by-signal"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/memory.test.ts(21,68): error TS2353: Object literal may only specify known properties, and 'memory_mb' does not exist in type 'Partial<Omit<CommandCheck, "host" | "checkout" | "spec">>'.
+  tests/acceptance/1650/memory.test.ts(54,114): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/memory.test.ts(57,123): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/memory.test.ts(60,99): error TS2322: Type '"memory-read-as-exit"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/memory.test.ts(61,95): error TS2322: Type '"memory-read-as-exit"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/memory.test.ts(71,110): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/memory.test.ts(73,122): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/memory.test.ts(75,62): error TS2322: Type '"every-sigkill-is-memory"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/report.test.ts(77,67): error TS2339: Property 'cause' does not exist on type 'CommandRun'.
+  tests/acceptance/1650/report.test.ts(91,54): error TS2322: Type '"nearest-exported-symbol"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/report.test.ts(107,67): error TS2322: Type '"crash-report-by-name"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/report.test.ts(107,128): error TS2322: Type '"crash-report-by-name"' is not assignable to type 'Plant | undefined'.
+  tests/acceptance/1650/sendback.test.ts(53,45): error TS2322: Type '"missing-report-passes" | "missing-report-unsaid"' is not assignable to type 'Plant | undefined'.
+    Type '"missing-report-passes"' is not assignable to type 'Plant | undefined'.
+  exit 2
+
+The one base run, before deep-evidence was built (home folder as ~, temp folders as <tmp>):
+
+   RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/tests/acceptance/1650
+  (node:1076) PromiseRejectionHandledWarning: Promise rejection was handled asynchronously (rejection id: 4)
+  (Use `node --trace-warnings ...` to show where the warning was created)
+   ❯ report.test.ts (4 tests | 4 failed) 1358ms
+     ❯ AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips (1)
+       × AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM 563ms
+     ❯ AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized (1)
+       × AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame 229ms
+     ❯ AC3 #1650.b4cbff17 two crashes of one binary each get their own report (1)
+       × AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails 16ms
+     ❯ AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is (1)
+       × AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed 433ms
+   ❯ key.test.ts (2 tests | 2 failed) 391ms
+     ❯ AC6 #1650.03aa1028 one crash keeps one key and one open item (1)
+       × AC6 #1650.03aa1028 the fixture run twice gives two FAILs with one crash key and one open item of count 2, a rebuild at another load address keeps the key; a key over addresses fails naming both 318ms
+     ❯ AC7 #1650.52ceb4ad another crash gets another key and its own open item (1)
+       × AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames 15ms
+   ❯ memory.test.ts (2 tests | 2 failed) 1276ms
+     ❯ AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory (1)
+       × AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run 1193ms
+     ❯ AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause (1)
+       × AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails 33ms
+   ❯ sendback.test.ts (2 tests | 2 failed) 290ms
+     ❯ AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle (2)
+       × AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters 229ms
+       × AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails 13ms
+   ❯ deadline.test.ts (1 test | 1 failed) 5682ms
+     ❯ AC10 #1650.b77894d0 a run stopped at its deadline keeps a stack sample taken before the stop (1)
+       × AC10 #1650.b77894d0 the fixture spinning in stuck_here past a 5 s deadline keeps a sample with stuck_here in the busy thread's top frames and cause deadline; a hub that samples after the stop fails 5634ms
+  ⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+   FAIL  deadline.test.ts > AC10 #1650.b77894d0 a run stopped at its deadline keeps a stack sample taken before the stop > AC10 #1650.b77894d0 the fixture spinning in stuck_here past a 5 s deadline keeps a sample with stuck_here in the busy thread's top frames and cause deadline; a hub that samples after the stop fails
+  Error: no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/target; run cargo build -p deep-evidence first
+   ❯ helperPath ../../../packages/evidence/src/helper.ts:21:28
+       19|   } catch { }
+       20|   const built = ['release', 'debug'].map((p) => join(repo, 'target', p…
+       21|   if (!built.length) throw new HelperNotBuilt(`no deep-evidence is bui…
+         |                            ^
+       22|   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeM…
+       23| }
+   ❯ open ../../../packages/evidence/src/scrub.ts:22:42
+   ❯ ask ../../../packages/evidence/src/scrub.ts:30:25
+   ❯ scrub ../../../packages/evidence/src/scrub.ts:62:10
+   ❯ scrubValues ../../../packages/evidence/src/scrubbing.ts:16:10
+   ❯ scrub ../../../packages/checks-command/src/index.ts:403:69
+   ❯ runOnce ../../../packages/checks-command/src/index.ts:420:37
+   ❯ runCommandCheck ../../../packages/checks-command/src/index.ts:224:11
+   ❯ runFixture helpers.ts:130:15
+   ❯ deadline.test.ts:26:17
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+   FAIL  key.test.ts > AC6 #1650.03aa1028 one crash keeps one key and one open item > AC6 #1650.03aa1028 the fixture run twice gives two FAILs with one crash key and one open item of count 2, a rebuild at another load address keeps the key; a key over addresses fails naming both
+   FAIL  key.test.ts > AC7 #1650.52ceb4ad another crash gets another key and its own open item > AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames
+   FAIL  memory.test.ts > AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory > AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run
+   FAIL  memory.test.ts > AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause > AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails
+   FAIL  report.test.ts > AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips > AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM
+   FAIL  report.test.ts > AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized > AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame
+   FAIL  report.test.ts > AC3 #1650.b4cbff17 two crashes of one binary each get their own report > AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails
+   FAIL  report.test.ts > AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is > AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed
+   FAIL  sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters
+   FAIL  sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails
+  Error: no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/target; run cargo build -p deep-evidence first
+   ❯ helperPath ../../../packages/evidence/src/helper.ts:21:28
+       19|   } catch { }
+       20|   const built = ['release', 'debug'].map((p) => join(repo, 'target', p…
+       21|   if (!built.length) throw new HelperNotBuilt(`no deep-evidence is bui…
+         |                            ^
+       22|   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeM…
+       23| }
+   ❯ open ../../../packages/evidence/src/scrub.ts:22:42
+   ❯ ask ../../../packages/evidence/src/scrub.ts:30:25
+   ❯ scrub ../../../packages/evidence/src/scrub.ts:62:10
+   ❯ scrubValues ../../../packages/evidence/src/scrubbing.ts:16:10
+   ❯ scrub ../../../packages/checks-command/src/index.ts:403:69
+   ❯ scrubbed ../../../packages/checks-command/src/index.ts:406:80
+   ❯ done ../../../packages/checks-command/src/index.ts:409:123
+   ❯ runOnce ../../../packages/checks-command/src/index.ts:531:14
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+  ⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+  Vitest caught 1 unhandled error during the test run.
+  This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+  ⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+  Error: no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/target; run cargo build -p deep-evidence first
+   ❯ helperPath ../../../packages/evidence/src/helper.ts:21:28
+       19|   } catch { }
+       20|   const built = ['release', 'debug'].map((p) => join(repo, 'target', p…
+       21|   if (!built.length) throw new HelperNotBuilt(`no deep-evidence is bui…
+         |                            ^
+       22|   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeM…
+       23| }
+   ❯ open ../../../packages/evidence/src/scrub.ts:22:42
+   ❯ ask ../../../packages/evidence/src/scrub.ts:30:25
+   ❯ scrub ../../../packages/evidence/src/scrub.ts:62:10
+   ❯ scrubValues ../../../packages/evidence/src/scrubbing.ts:16:10
+   ❯ scrub ../../../packages/checks-command/src/index.ts:403:69
+   ❯ scrubbed ../../../packages/checks-command/src/index.ts:406:80
+   ❯ done ../../../packages/checks-command/src/index.ts:409:123
+   ❯ runOnce ../../../packages/checks-command/src/index.ts:531:14
+  This error originated in "report.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+  The last test to run before this error was "AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed". This means either:
+  - the error was thrown while Vitest was running this test, or
+  - the error was thrown after the test completed, and this was the most recent test at that point.
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+   Test Files  5 failed (5)
+        Tests  11 failed (11)
+       Errors  1 error
+     Start at  01:31:35
+     Duration  10.79s (tests 89%, transform 6%, import 5%)
+      Isolate  5 workers spawned · ~140ms startup each (spawn + environment, per file)
+               at least ~558ms faster with isolate: false — reuses workers across files instead of one per file
+  exit 1
