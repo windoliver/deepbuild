@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; reference.test.ts builds deep-gpu with cargo into this checkout's target/ and runs every shipped pass operator on Metal beside its f64 CPU reference", "slow": ["reference.test.ts"] }

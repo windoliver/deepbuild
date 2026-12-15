@@ -2225,7 +2225,7 @@ fn evaluate_one(
                     let clock = (&timeline, program.motion.transport.start);
                     probe_items.push(crate::probe::read(id, params, pos, &path, clock)?);
                 }
-                k if crate::contributed::draws(k) => crate::contributed::drawn(
+                k if crate::contributed::drawn_as_marks(&ask, k) => crate::contributed::drawn(
                     &ask,
                     (&items, id, item),
                     (look, labels, (map, t)),

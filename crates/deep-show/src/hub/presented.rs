@@ -6,14 +6,13 @@ use super::*;
 
 #[derive(Default)]
 pub(crate) struct LayerPictures {
-    look: Option<Look>,
     kept: BTreeMap<(String, String), KeptPicture>,
 }
 
 struct KeptPicture {
     rev: u64,
     hash: String,
-    named: Option<Look>,
+    look: Look,
     size: [u16; 2],
     bound: Vec<BoundObject>,
     slots: Option<Value>,
@@ -151,12 +150,7 @@ impl Hub<'_> {
         let size = snapshot::px([rect[2] * scale, rect[3] * scale]);
         let record = self.record();
         let mut pictures = self.layer_pictures.borrow_mut();
-        if pictures.look.as_ref() != Some(&self.look) {
-            *pictures = LayerPictures {
-                look: Some(self.look.clone()),
-                kept: BTreeMap::new(),
-            };
-        }
+        let mut looks = BTreeMap::new();
         let mut framed = BTreeSet::new();
         let layers: Vec<Value> = self
             .bands()
@@ -191,20 +185,20 @@ impl Hub<'_> {
                     };
                     evidence::put(&self.scenario.evidence, &bytes).ok()
                 });
-                let over = three.filter(|_| first).map(|r| {
-                    let flat = crate::over3d::only(&shared::drawable(&r.doc), |_| true);
-                    (flat, self.look_of(&r.doc))
-                });
+                let over = (three.filter(|_| first))
+                    .map(|r| crate::over3d::only(&shared::drawable(&r.doc), |_| true));
                 let flat = match (&over, three) {
-                    (Some((flat, _)), _) => Some(flat),
+                    (Some(flat), _) => Some(flat),
                     (None, Some(_)) => None,
                     (None, None) => own.as_deref(),
                 };
                 let pictured = flat.filter(|d| {
                     three.is_none() || d["items"].as_object().is_some_and(|i| !i.is_empty())
                 });
-                let named = over.as_ref().and_then(|(_, named)| named.as_ref());
-                let look = named.unwrap_or(&self.look);
+                let named = looks
+                    .entry(b.doc.clone())
+                    .or_insert_with(|| self.look_of(&current?.doc));
+                let look = named.as_ref().unwrap_or(&self.look);
                 // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
                 // kept in the evidence store for the app to draw, by its hash.
                 let picture = pictured.and_then(|d| {
@@ -223,7 +217,7 @@ impl Hub<'_> {
                             && k.size == size
                             && k.bound == bound
                             && k.slots.as_ref() == slots
-                            && k.named.as_ref() == named
+                            && k.look == *look
                     };
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
@@ -239,7 +233,7 @@ impl Hub<'_> {
                     let kept = KeptPicture {
                         rev: revision.rev,
                         hash: revision.hash.clone(),
-                        named: named.cloned(),
+                        look: look.clone(),
                         size,
                         bound,
                         slots: slots.cloned(),

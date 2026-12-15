@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-motion/src/eval.rs": [
+    {
+      "find": [
+        "    fn at_offset(&self, motion: &Motion, clip_span: i64, d: i64) -> Local {",
+        "        let t = &self.timing;",
+        "        let parent = t.trim + floor_rate(d, t.rate);"
+      ],
+      "wrong": [
+        "    fn at_offset(&self, motion: &Motion, clip_span: i64, d: i64) -> Local {",
+        "        let t = &self.timing;",
+        "        let parent = t.trim + d;"
+      ]
+    }
+  ]
+}
