@@ -1883,7 +1883,7 @@
     },
     {
       "file": "data_03_spread.json",
-      "hash": "38f127d0be86d9ddb0a692fe4054f58169138453e6803ac7b323c093c2ffd8b6",
+      "hash": "dd71782b18f569f012ce8137d1ca70094f49e3631b9cf88d3a6ef236fa37bc23",
       "title": "Spread: plant the meadow before the weeds take it",
       "steps": 720,
       "words": [
@@ -1945,7 +1945,7 @@
     },
     {
       "file": "data_04_whirl.json",
-      "hash": "a3aed7fdb5e8d547d75233c5f1f7d9e6276a6cf02504b2156ea4540fec74b691",
+      "hash": "b0bef1d494f9665b4f79e7c0b54da4733e28272b894329b27d20940dcd2f196d",
       "title": "Whirl: row out of the whirlpool to the dock",
       "steps": 720,
       "words": [
@@ -1963,7 +1963,7 @@
         "deep_hash": {
           "game": "277dfb6c83813871"
         },
-        "frame": "31fdf86e00fa36e18452254fdc833e1cd49b361d8b8c339be50cf76263f0e380",
+        "frame": "9c0b8021eb921a7e399f4ae883bf443791deed416a6782b52be39505ed52b926",
         "regression_only": true
       },
       "goal": {
