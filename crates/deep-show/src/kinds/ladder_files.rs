@@ -488,6 +488,54 @@ const FILES: &[(&str, &[u8])] = &[
         "data_05_saddle.wasm",
         include_bytes!("../../gallery/data_05_saddle.wasm"),
     ),
+    (
+        "motion_01_hop.json",
+        include_bytes!("../../gallery/motion_01_hop.json"),
+    ),
+    (
+        "motion_01_hop.wat",
+        include_bytes!("../../gallery/motion_01_hop.wat"),
+    ),
+    (
+        "motion_01_hop.wasm",
+        include_bytes!("../../gallery/motion_01_hop.wasm"),
+    ),
+    (
+        "motion_02_lanterns.json",
+        include_bytes!("../../gallery/motion_02_lanterns.json"),
+    ),
+    (
+        "motion_02_lanterns.wat",
+        include_bytes!("../../gallery/motion_02_lanterns.wat"),
+    ),
+    (
+        "motion_02_lanterns.wasm",
+        include_bytes!("../../gallery/motion_02_lanterns.wasm"),
+    ),
+    (
+        "motion_03_crane.json",
+        include_bytes!("../../gallery/motion_03_crane.json"),
+    ),
+    (
+        "motion_03_crane.wat",
+        include_bytes!("../../gallery/motion_03_crane.wat"),
+    ),
+    (
+        "motion_03_crane.wasm",
+        include_bytes!("../../gallery/motion_03_crane.wasm"),
+    ),
+    (
+        "motion_04_bloom.json",
+        include_bytes!("../../gallery/motion_04_bloom.json"),
+    ),
+    (
+        "motion_04_bloom.wat",
+        include_bytes!("../../gallery/motion_04_bloom.wat"),
+    ),
+    (
+        "motion_04_bloom.wasm",
+        include_bytes!("../../gallery/motion_04_bloom.wasm"),
+    ),
 ];
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
