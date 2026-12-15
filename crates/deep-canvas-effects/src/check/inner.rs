@@ -663,6 +663,11 @@ fn check_inner(
     }
     let estimate = ctx.weight * crate::table::ns_per_unit(options.table)
         + f64::from(ctx.fetches) * NS_PER_FETCH
+        + match op.kind {
+            Kind::Pass => PASS_BYTES_PER_PX * NS_PER_BYTE,
+            Kind::Compute => NS_PER_ELEMENT_RUN,
+            Kind::Material => 0.0,
+        }
         + extra;
     match op.cost {
         None if op.origin != Origin::Shipped => {
