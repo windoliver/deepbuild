@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use deep_canvas_motion::asset_plays::AssetPlay;
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 
@@ -34,6 +33,8 @@ impl SolidSkin {
     }
 }
 
+pub mod bone_channels;
+pub mod borrowed;
 pub mod tracks;
 
 const KEPT: usize = 64;
@@ -42,21 +43,69 @@ const KEPT: usize = 64;
 static SKELETONS: Mutex<Vec<(String, Arc<Skeleton>)>> = Mutex::new(Vec::new());
 
 pub fn skeleton(read: Assets<'_>, sha: &str) -> Result<Arc<Skeleton>, String> {
+    mapped_skeleton(read, sha, None)
+}
+
+pub fn mapped_skeleton(
+    read: Assets<'_>,
+    sha: &str,
+    bone_map: Option<&str>,
+) -> Result<Arc<Skeleton>, String> {
+    let key = match bone_map {
+        Some(map) => format!("{sha}+{map}"),
+        None => sha.to_string(),
+    };
     let kept = SKELETONS
         .lock()
         .ok()
-        .and_then(|k| k.iter().find(|(s, _)| s == sha).map(|(_, sk)| sk.clone()));
+        .and_then(|k| k.iter().find(|(s, _)| *s == key).map(|(_, sk)| sk.clone()));
     if let Some(sk) = kept {
         return Ok(sk);
     }
     let bytes = read(sha).ok_or_else(|| "asset_missing".to_string())?;
-    let sk = Arc::new(skinned::read_skeleton(&bytes, sha, read)?);
+    let mut sk = skinned::read_skeleton(&bytes, sha, read)?;
+    if let Some(map) = bone_map {
+        let profile = read(map).ok_or_else(|| "asset_missing".to_string())?;
+        let profile: Value = serde_json::from_slice(&profile)
+            .map_err(|_| format!("params/sha256: bone_map {map} isn't JSON"))?;
+        if !crate::gltf::planted("bone_map_ignored") {
+            profiled(&mut sk, &profile);
+        }
+    }
+    let sk = Arc::new(sk);
     if let Ok(mut k) = SKELETONS.lock() {
-        k.push((sha.to_string(), sk.clone()));
+        k.push((key, sk.clone()));
         let over = k.len().saturating_sub(KEPT);
         k.drain(..over);
     }
     Ok(sk)
+}
+
+fn profiled(sk: &mut Skeleton, profile: &Value) {
+    let named: Vec<(usize, String)> = (profile.get("bones").and_then(Value::as_object))
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, b)| Some((b.get("node")?.as_u64()? as usize, id.clone())))
+        .filter(|(n, _)| *n < sk.bones.len())
+        .collect();
+    let taken: Vec<&String> = named.iter().map(|(_, id)| id).collect();
+    for (n, bone) in sk.bones.iter_mut().enumerate() {
+        if taken.contains(&&bone.id) && !named.iter().any(|(m, _)| *m == n) {
+            bone.id = format!("{}_{n}", bone.id);
+        }
+    }
+    for (n, id) in named {
+        sk.bones[n].id = id;
+    }
+}
+
+pub fn bone_map_of<'a>(assets: Option<&'a Value>, sha: &str) -> Option<&'a str> {
+    assets?
+        .as_object()?
+        .values()
+        .find(|a| a.get("sha256").and_then(Value::as_str) == Some(sha))?
+        .get("bone_map")?
+        .as_str()
 }
 
 fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
@@ -111,21 +160,32 @@ impl PartialEq for Posed {
 
 pub fn posed(
     read: Assets<'_>,
-    sha: &str,
+    (sha, assets, params): (&str, Option<&Value>, &Value),
     item: &str,
     model: &M34,
     (program, t): (&Program, i64),
 ) -> Result<Option<Posed>, String> {
-    let skeleton = skeleton(read, sha)?;
+    let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
     if skeleton.skinned.is_empty() && skeleton.clips.is_empty() {
         return Ok(None);
     }
+    let bind = match params.pointer("/skin/pose").and_then(Value::as_str) {
+        Some("bind") => !crate::gltf::planted("skin_pose_ignored"),
+        None | Some("clips") => crate::gltf::planted("skin_pose_always_bind"),
+        Some(_) => return Err("skin/pose".to_string()),
+    };
     let started = std::time::Instant::now();
-    let plays = plays_of(program, t, item, &skeleton);
-    if skeleton.skinned.is_empty() && plays.is_empty() {
+    let plays = match bind {
+        true => Vec::new(),
+        false => plays_of(read, (program, t), item, (sha, assets, &skeleton))?,
+    };
+    let mut locals = skeleton.locals(&plays);
+    bone_channels::apply(program, t, item, &skeleton, &mut locals)?;
+    let moves = !plays.is_empty() || skeleton.locals(&[]) != locals;
+    if skeleton.skinned.is_empty() && !moves {
         return Ok(None);
     }
-    let worlds = skeleton.worlds(&plays);
+    let worlds = skeleton.worlds_of(&locals);
     let palettes = skeleton
         .skinned
         .iter()
@@ -139,25 +199,45 @@ pub fn posed(
         palettes,
         model: *model,
         drawn: Vec::new(),
-        moves: !plays.is_empty(),
+        moves,
         cpu_us,
     }))
 }
 
-pub fn plays_of(program: &Program, t: i64, item: &str, skeleton: &Skeleton) -> Vec<Play> {
-    program
+pub fn plays_of(
+    read: Assets<'_>,
+    (program, t): (&Program, i64),
+    item: &str,
+    (sha, assets, skeleton): (&str, Option<&Value>, &Arc<Skeleton>),
+) -> Result<Vec<Play>, String> {
+    let mut out = Vec::new();
+    for p in program
         .asset_plays(t)
         .into_iter()
         .filter(|p| p.item == item)
-        .filter_map(|p: AssetPlay| {
-            Some(Play {
-                clip: skeleton.clip_named(&p.animation)?,
-                seconds: p.local as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64,
-                weight: p.weight,
-                add: p.add,
-            })
-        })
-        .collect()
+    {
+        let from = match p.sha.as_deref() {
+            Some(other) if other != sha => {
+                let source = mapped_skeleton(read, other, bone_map_of(assets, other))?;
+                let lent = borrowed::borrowed(skeleton, source)
+                    .map_err(|bone| format!("skeleton_mismatch: {bone}"))?;
+                Some(Arc::new(lent))
+            }
+            _ => None,
+        };
+        let clips = from.as_ref().map_or(&skeleton.clips, |b| &b.skeleton.clips);
+        let Some(clip) = clips.iter().position(|c| c.name == p.animation) else {
+            continue;
+        };
+        out.push(Play {
+            clip,
+            seconds: p.local as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64,
+            weight: p.weight,
+            add: p.add,
+            from,
+        });
+    }
+    Ok(out)
 }
 
 fn column_major(m: &M34) -> Value {

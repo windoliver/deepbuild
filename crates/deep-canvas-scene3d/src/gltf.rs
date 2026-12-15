@@ -21,6 +21,7 @@ mod walk;
 
 pub use operator::lobe_operator;
 pub use probe::{held, import_ids, plant, probe, Held, Refusal, IMPORTER, PLANTED};
+pub(crate) use probe::planted;
 use walk::import_from;
 
 /// The largest asset read, bytes.

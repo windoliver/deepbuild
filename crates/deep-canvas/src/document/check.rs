@@ -1978,6 +1978,7 @@ use members::{check_layers, check_ports, check_seed, held_tables};
 mod budget;
 use budget::{check_budget, fill_check, lights_check};
 mod transport;
+mod sub_address;
 use transport::check_transport;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
@@ -2112,18 +2113,7 @@ pub(crate) fn resolve(
         return Err(format!("{section}/{id} is not in the document"));
     };
     if let Some(sub) = path.sub() {
-        // A mark set's row key is the one part this build names: `items/<set>#<key>/<column>`.
-        let params = member(target, "params").and_then(Value::as_object);
-        return match (path.section(), path.fields(), params) {
-            (Section::Items, [column], Some(params)) if params.contains_key("columns") => {
-                super::rows::row_column(params, sub, column)
-                    .map_err(|what| format!("`#{sub}` names no row of {section}/{id}: {what}"))
-            }
-            _ => Err(format!(
-                "`#{sub}` names a part of {section}/{id}, and only a mark set's row key, \
-                 followed by one of its columns, names a part in this build"
-            )),
-        };
+        return sub_address::resolve_sub(target, path, sub);
     }
     let fields: Vec<&str> = path.fields().iter().map(String::as_str).collect();
     let unreachable = || {

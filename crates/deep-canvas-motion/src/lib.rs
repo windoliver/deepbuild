@@ -16,6 +16,7 @@ pub mod assembly;
 pub mod asset_plays;
 mod blend;
 mod canonical;
+mod channel_values;
 pub mod clock;
 pub mod constraint;
 mod cue;
