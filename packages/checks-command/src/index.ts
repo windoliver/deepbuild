@@ -21,7 +21,7 @@ import { HelperNotBuilt, listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
 import { reportsIn, standingOf } from './standing.js';
-import { busiestThread, crashOf, groupCountOf, memoryEndInGroup, memoryEndOf, OVER_LIMIT, REPORTED, reportsWatched, withoutHomes, type CrashFrame, type CrashPlant, type GroupCount } from './crash.js';
+import { busiestThread, crashOf, groupCountOf, groupPeakOf, memoryEndInGroup, memoryEndOf, OVER_LIMIT, REPORTED, reportsWatched, SIGKILLED_STATUS, SYSTEM_MEMORY, withoutHomes, type CrashFrame, type CrashPlant, type GroupCount } from './crash.js';
 import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
@@ -29,7 +29,7 @@ export { withoutControls } from './controls.js';
 
 /** Planted twins the criteria name, selected per check; tests only. */
 type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track' | 'stops-before-reading' | 'waits-for-reader' | CrashPlant
-  | 'missing-report-passes' | 'missing-report-unsaid' | 'memory-read-as-exit' | 'every-sigkill-is-memory';
+  | 'missing-report-passes' | 'missing-report-unsaid' | 'memory-read-as-exit' | 'every-sigkill-is-memory' | 'sigkill-always-memory' | 'group-memory-peak' | 'pressure-always-system';
 export interface CommandCheck {
   /** Where every start, signal and wait goes. */
   host: Host;
@@ -437,8 +437,11 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const crash = proc && killedBy !== null && REPORTED.has(killedBy) && reportsWatched()
       ? await crashOf({ pid: proc.pid, start: proc.start, since, signal: killedBy, checkout, program: basename(spec.runner.trim().split(/\s+/)[0] ?? ''), scrub: (text) => withoutHomes(scrub(text)), plant })
       : null;
-    const memory = proc && killedBy === 'SIGKILL' && plant !== 'memory-read-as-exit'
-      ? (plant === 'every-sigkill-is-memory' ? { peak_mb: 0, reason: OVER_LIMIT } : reportsWatched() ? await memoryEndOf(proc.pid, since) : group ? memoryEndInGroup(group, host.used?.(run)?.memory_peak_mb ?? null) : null)
+    const sigkilled = killedBy === 'SIGKILL' || (group !== null && cause === 'exit' && exit?.signal === null && exit.code === SIGKILLED_STATUS);
+    const ownPeak = (g: GroupCount): number | null => (plant === 'group-memory-peak' ? groupPeakOf(g) : host.used?.(run)?.memory_peak_mb ?? null);
+    const inGroup = (g: GroupCount) => { const end = memoryEndInGroup(g, ownPeak(g)); return end && plant === 'pressure-always-system' ? { ...end, reason: SYSTEM_MEMORY } : end; };
+    const memory = proc && sigkilled && plant !== 'memory-read-as-exit'
+      ? (plant === 'every-sigkill-is-memory' || plant === 'sigkill-always-memory' ? { peak_mb: 0, reason: OVER_LIMIT } : reportsWatched() ? await memoryEndOf(proc.pid, since) : group ? inGroup(group) : null)
       : null;
     const limit = check.memory_mb ?? null;
     const pressure = memory && memory.reason !== OVER_LIMIT && (limit === null || memory.peak_mb < limit) ? memory.reason : null;
@@ -533,7 +536,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       // test run may start no traced process, so leave no trace: it can't pass anyway.
       const absent = go ? null : { altered: 'no trailer' };
       for (const [name, file] of [['reads', reads ?? absent], ['spawns', spawns ?? absent], ['report', nodeReport], ['vitest report', vitestReport]] as const) {
-        if (file?.altered && exit!.signal === null) return done('uncounted', { ...rest, mask: `evidence altered ${name}`, evidence: [...ended.evidence, `${name}: ${file.altered}`] }, ran);
+        if (file?.altered && exit!.signal === null && !memory) return done('uncounted', { ...rest, mask: `evidence altered ${name}`, evidence: [...ended.evidence, `${name}: ${file.altered}`] }, ran);
       }
       if (malformed) return done('uncounted', { ...rest, mask: 'evidence altered report', evidence: [...ended.evidence, `report: ${malformed} lines its reporter didn't write`] }, ran);
       const uncounted = (why: string) => done('uncounted', { ...rest, mask: why, evidence: [...ended.evidence, why] }, ran);
@@ -550,7 +553,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       if (failures.length) return done('failed', { ...rest, failures: [...failures, ...(vitestRun?.by.length ? await dropped() : [])] }, ran);
       // A crash of what the check runs, or any other failing exit: a failed run. Its controls alone never give one (controls.ts).
       if (code !== 0 || exit!.signal !== null) {
-        const message = exit!.signal !== null ? `the command was killed by ${exit!.signal}${killedSaid}` : `the command exited ${code}`;
+        const message = exit!.signal !== null ? `the command was killed by ${exit!.signal}${killedSaid}` : `the command exited ${code}${memory ? killedSaid : ''}`;
         return done('failed', { ...rest, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || null, assertion: false, message }] }, ran);
       }
       // go test's reads reach no read set: its run can fail, never pass.

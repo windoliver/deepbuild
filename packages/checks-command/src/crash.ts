@@ -19,6 +19,8 @@ export const REPORT_WAIT_MS = 10_000;
 export const UNSYMBOLIZED = 'unsymbolized';
 export const REPORTED = new Set(['SIGQUIT', 'SIGILL', 'SIGTRAP', 'SIGABRT', 'SIGEMT', 'SIGFPE', 'SIGBUS', 'SIGSEGV', 'SIGSYS']);
 export const OVER_LIMIT = 'per-process-limit';
+export const SYSTEM_MEMORY = 'system memory';
+export const SIGKILLED_STATUS = 137;
 const POLL_MS = 200;
 const WRITTEN_BEFORE_MS = 2_000;
 const KEY_FRAMES = 5;
@@ -186,12 +188,18 @@ export function groupCountOf(pid: number): GroupCount | null {
   return kills === null ? null : { group, kills, limits: countOf(events, 'oom') ?? 0 };
 }
 
+const mbOf = (file: string): number | null => {
+  const bytes = Number(textOf(file) ?? NaN);
+  return Number.isFinite(bytes) ? Math.round(bytes / MIB) : null;
+};
+export const groupPeakOf = (g: GroupCount): number | null => mbOf(join(g.group, 'memory.peak'));
+
 export function memoryEndInGroup(before: GroupCount, peakMb: number | null): MemoryEnd | null {
   const events = textOf(join(before.group, 'memory.events'));
   if ((countOf(events, 'oom_kill') ?? 0) <= before.kills) return null;
-  const max = Number(textOf(join(before.group, 'memory.max')) ?? NaN);
-  const own = (countOf(events, 'oom') ?? 0) > before.limits && Number.isFinite(max);
-  return { peak_mb: peakMb ?? 0, reason: own ? `its control group's memory.max of ${Math.round(max / MIB)} MiB` : 'system memory' };
+  const max = mbOf(join(before.group, 'memory.max'));
+  const own = (countOf(events, 'oom') ?? 0) > before.limits && max !== null;
+  return { peak_mb: peakMb ?? 0, reason: own ? `its control group's memory.max of ${max} MiB` : SYSTEM_MEMORY };
 }
 
 export async function memoryEndOf(pid: number, since: number): Promise<MemoryEnd | null> {
