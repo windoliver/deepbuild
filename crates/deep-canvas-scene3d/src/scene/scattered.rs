@@ -27,6 +27,30 @@ pub fn evaluate_any(
     evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
 }
 
+pub fn evaluate_posed(
+    doc: &Value,
+    motion: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Assets<'_>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    let Some(map) = doc.as_object() else {
+        return refused("out_of_range", "");
+    };
+    let camera = map.get("camera").and_then(Value::as_str);
+    let bound = motion.fields.iter().any(|f| {
+        f.item
+            .is_some_and(|i| Some(motion.items[i].as_str()) == camera)
+    });
+    if bound || bound_hidden(map).is_some() {
+        return evaluate_any(doc, t, look, labels, Some(assets), outlines);
+    }
+    check_motion(map)?;
+    evaluate_compiled(doc, motion, t, look, labels, Some(assets), outlines)
+}
+
 pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
@@ -35,12 +59,16 @@ pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     // the core's draw reads it), such as a card its close button closed.
     let unbound = bound_hidden(map);
     let map = unbound.as_ref().unwrap_or(map);
+    check_motion(map)?;
+    compiled_once(map)
+}
+
+fn check_motion(map: &Map<String, Value>) -> Result<(), Refused> {
     // #265: a wake or a trail behind an item a live drag moves, refused at check before anything
     // else.
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
-    crate::shore::static_items(map)?;
-    compiled_once(map)
+    crate::shore::static_items(map)
 }
 
 type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);
@@ -166,7 +194,7 @@ pub(super) fn named_items(
 }
 
 /// The faces of `on` (`<item>` or `<item>#<part>`) in the world: a builder's mesh, or a box's
-/// six sides, whose parts are `top`, `bottom` and `side`.
+/// six sides, whose parts are `top`, `bottom` and `side`, and `front`, `back`, `right` and `left`.
 pub(super) fn faces_of(
     doc: &Value,
     items: &Items<'_>,
@@ -191,7 +219,14 @@ pub(super) fn faces_of(
                     (1, false) => "bottom",
                     _ => "side",
                 };
-                if part.is_some_and(|p| p != name) {
+                let facing = match (axis, sign > 0.0) {
+                    (0, true) => "right",
+                    (0, false) => "left",
+                    (2, true) => "front",
+                    (2, false) => "back",
+                    _ => name,
+                };
+                if part.is_some_and(|p| p != name && p != facing) {
                     continue;
                 }
                 let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -491,7 +526,7 @@ pub(super) fn inked(
     if own.is_some() {
         return Ok(own);
     }
-    if shape != Shape::Box {
+    if !matches!(shape, Shape::Box | Shape::Built(_)) {
         return refused("stroke_shape", format!("{path}/material"));
     }
     Ok(Some(Stroke {
@@ -621,17 +656,14 @@ pub(crate) fn corners_of(s: &Solid) -> Vec<Vec3> {
     let Some(mesh) = &s.mesh else {
         return Vec::new();
     };
-    let [lo, hi] = mesh.bounds();
-    (0..8)
-        .map(|c| {
-            let p = [
-                if c & 1 == 0 { lo[0] } else { hi[0] },
-                if c & 2 == 0 { lo[1] } else { hi[1] },
-                if c & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            apply(&s.model, p)
-        })
-        .collect()
+    bounds_corners(&s.model, mesh.bounds()).into()
+}
+
+pub(super) fn bounds_corners(model: &Affine3, bounds: [Vec3; 2]) -> [Vec3; 8] {
+    std::array::from_fn(|c| {
+        let point = std::array::from_fn(|axis| bounds[(c >> axis) & 1][axis]);
+        apply(model, point)
+    })
 }
 
 /// Object: `materials` (#1636): an item's mesh split by material, each part `named` drawn in its

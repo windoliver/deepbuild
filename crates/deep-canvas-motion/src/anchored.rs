@@ -14,10 +14,10 @@ pub fn split(id: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// Item `id`'s own extent `[lo, hi]` about its origin (Camera `camera@1`: framing): a box,
-/// cylinder or sphere by its size (#504, read as the geometry audit reads it), a rect by its box,
-/// a text by its shaped run, any other kind a point; with `part`, a text's line or token by its
-/// box. `None` for a part the item lacks.
+/// Item `id`'s own extent `[lo, hi]` about its origin (Camera `camera@1`: framing): a box, cylinder
+/// or sphere by its size (#504), a slab, ball, lathe, tube or coil by the shape its params build, a
+/// rect by its box, a text by its shaped run, any other kind a point; with `part`, a text's line or
+/// token by its box. `None` for a part the item lacks.
 pub fn extent(id: &str, item: &Value, part: Option<&str>) -> Option<[[f64; 3]; 2]> {
     let text = deep_canvas_marks::lines::text_box(id, item, part)
         .map(|[x, y, w, h]| [[x, y, 0.0], [x + w, y + h, 0.0]]);
@@ -43,7 +43,70 @@ pub fn extent(id: &str, item: &Value, part: Option<&str>) -> Option<[[f64; 3]; 2
             }
             _ => [[0.0; 3]; 2],
         },
+        Some(kind @ ("slab@1" | "ball@1" | "lathe@1" | "tube@1" | "coil@1")) => {
+            built_extent(kind, params.unwrap_or(&Value::Null)).unwrap_or([[0.0; 3]; 2])
+        }
         _ => text.unwrap_or([[0.0; 3]; 2]),
+    })
+}
+
+fn built_extent(kind: &str, p: &Value) -> Option<[[f64; 3]; 2]> {
+    let n = |k: &str, or: f64| p.get(k).map_or(Some(or), Value::as_f64);
+    let points = |v: Option<&Value>| -> Option<Vec<Vec<f64>>> {
+        v?.as_array()?
+            .iter()
+            .map(|q| q.as_array()?.iter().map(Value::as_f64).collect())
+            .collect()
+    };
+    let hull = |pts: &[Vec<f64>], dims: usize| -> Option<([f64; 3], [f64; 3])> {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for q in pts {
+            for k in 0..dims {
+                lo[k] = lo[k].min(*q.get(k)?);
+                hi[k] = hi[k].max(q[k]);
+            }
+        }
+        (!pts.is_empty()).then_some((lo, hi))
+    };
+    Some(match kind {
+        "slab@1" => match p.get("size").and_then(Value::as_array) {
+            Some(s) if s.len() == 3 => {
+                let s: Vec<f64> = s.iter().map(Value::as_f64).collect::<Option<_>>()?;
+                [
+                    [-s[0] / 2.0, 0.0, -s[2] / 2.0],
+                    [s[0] / 2.0, s[1], s[2] / 2.0],
+                ]
+            }
+            Some(_) => return None,
+            None => {
+                let (lo, hi) = hull(&points(p.get("outline"))?, 2)?;
+                [[lo[0], 0.0, lo[1]], [hi[0], n("thickness", 0.2)?, hi[1]]]
+            }
+        },
+        "ball@1" => {
+            let r = n("radius", 0.5)?;
+            [[-r; 3], [r; 3]]
+        }
+        "lathe@1" => {
+            let (lo, hi) = hull(&points(p.get("outline"))?, 2)?;
+            let r = hi[0];
+            match p.get("axis").and_then(Value::as_str).unwrap_or("y") {
+                "x" => [[lo[1], -r, -r], [hi[1], r, r]],
+                "z" => [[-r, -r, lo[1]], [r, r, hi[1]]],
+                _ => [[-r, lo[1], -r], [r, hi[1], r]],
+            }
+        }
+        "tube@1" => {
+            let (lo, hi) = hull(&points(p.get("path"))?, 3)?;
+            let r = n("radius", 0.05)?;
+            [lo.map(|v| v - r), hi.map(|v| v + r)]
+        }
+        "coil@1" => {
+            let (r, w) = (n("radius", 0.2)? + n("wire", 0.01)?, n("wire", 0.01)?);
+            let top = n("pitch", 0.05)? * n("turns", 5.0)?;
+            [[-r, -w, -r], [r, top + w, r]]
+        }
+        _ => return None,
     })
 }
 

@@ -1,0 +1,94 @@
+{
+  "archive": "Every-Joule-Classroom.zip",
+  "sha256": "23e540f150e9e4438f824f93aec0bb0fb576694a9309f9347d57fbcfae132720",
+  "movies": [
+    {
+      "name": "Every-Joule-Play.mp4",
+      "sha256": "9484ba4c313040039f74459e3dc884f39f3be54691176dcc8d91c1a8f7aecd76",
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 960,
+      "height": 632,
+      "avg_frame_rate": "8530000/279261",
+      "duration": "27.926100",
+      "nb_read_frames": "853"
+    },
+    {
+      "name": "Energy-Book-Motion.mp4",
+      "sha256": "c3f8b7c073f153755a590c7fe468de9e28d567a2d8286e7ad1145a8e24ce54bd",
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1440,
+      "height": 1042,
+      "avg_frame_rate": "60/1",
+      "duration": "28.000000",
+      "nb_read_frames": "1680"
+    }
+  ],
+  "apps": [
+    {
+      "directory": "book",
+      "verifiedHttpFiles": 43,
+      "document": "f86698658f000a551744e2bbcd3a294a3c22bc1120af4ead5a645c4d3f0494ca",
+      "player": "e8827b1746e50ff952d1e3667c52dc1412683295b50d3a7f4030718e22edcbf7"
+    },
+    {
+      "directory": "every-joule",
+      "verifiedHttpFiles": 43,
+      "document": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+      "player": "e8827b1746e50ff952d1e3667c52dc1412683295b50d3a7f4030718e22edcbf7"
+    },
+    {
+      "directory": "dist/energy-stores",
+      "verifiedHttpFiles": 42,
+      "document": "693e98dce965f47d601a4ea2425e2a175f1a12829f73e7e64994d74380a95bc0",
+      "player": "e8827b1746e50ff952d1e3667c52dc1412683295b50d3a7f4030718e22edcbf7"
+    }
+  ],
+  "extraBrowserCheck": {
+    "exitCode": 1,
+    "assertion": "a.ok(readings[1].j[1]>1)",
+    "units": "time in seconds, energy in joules",
+    "j": [
+      "gravitational",
+      "kinetic",
+      "thermal"
+    ],
+    "readings": [
+      {
+        "t": 11.9,
+        "stopped": null,
+        "raised": [],
+        "step": "77e9ee74d85e0cc1",
+        "j": [
+          11.772010554224254,
+          2.168404344971009e-20,
+          0
+        ]
+      },
+      {
+        "t": 12.4,
+        "stopped": null,
+        "raised": [],
+        "step": "e342a9f25809fd1c",
+        "j": [
+          11.772010554224254,
+          0.08099990987780217,
+          0
+        ]
+      },
+      {
+        "t": 19,
+        "stopped": null,
+        "raised": [],
+        "step": "e0c2a67067da4844",
+        "j": [
+          0,
+          2.168404344971009e-20,
+          11.772010554224254
+        ]
+      }
+    ],
+    "finding": "The extra check assumed that the book was already falling 0.4 seconds after the push. The book starts by sliding across the shelf. AC5 checks the actual fall through contact and rest."
+  }
+}

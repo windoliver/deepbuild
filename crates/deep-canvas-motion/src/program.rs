@@ -160,14 +160,14 @@ pub(crate) struct Compiled {
 }
 
 /// A placement's write: one clip channel into one bound item's slots, after its target's delay.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Write {
     pub(crate) channel: usize,
     pub(crate) delay: i64,
     pub(crate) slot: usize,
     pub(crate) width: usize,
     /// An add placement's reference pose (`add_from`).
-    pub(crate) reference: [f64; 4],
+    pub(crate) reference: Vec<f64>,
 }
 
 /// The mix placements on one path: each placement and write, by placement ID (Placement:
@@ -803,15 +803,14 @@ impl Program {
                         }
                         let width = channel.curve.keys.first().map_or(1, |k| k.value.len());
                         let slot = program.slot(items_json, &binding.item, &channel.target, width);
-                        program.mark_type(slot, channel.ty);
-                        program.mark_written(slot);
-                        let mut reference = [0.0; 4];
-                        let run = &mut reference[..width.min(4)];
+                        program.mark_placed(slot, channel, &placement.clip)?;
+                        let mut reference = vec![0.0; width];
+                        let run = &mut reference[..];
                         match placement.blending.add_from {
                             doc::AddFrom::First => channel.curve.sample_into(i64::MIN / 2, run),
                             doc::AddFrom::At(t) => channel.curve.sample_into(t, run),
                             doc::AddFrom::Bind => {
-                                run.copy_from_slice(&program.base[slot..slot + width.min(4)]);
+                                run.copy_from_slice(&program.base[slot..slot + width]);
                                 0
                             }
                         };
@@ -1735,14 +1734,6 @@ impl Program {
         }
     }
 
-    /// An enum field's label for the index a slot holds.
-    pub fn label(&self, slot: f64) -> &str {
-        self.motion
-            .labels
-            .get(slot.max(0.0) as usize)
-            .map_or("", String::as_str)
-    }
-
     /// Marks the field at `slot` as one something writes.
     fn mark_written(&mut self, slot: usize) {
         if let Some(f) = self.fields.iter_mut().find(|f| f.slot == slot) {
@@ -1786,11 +1777,12 @@ impl Program {
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
-        if let Some(f) = self
-            .fields
-            .iter()
-            .find(|f| f.item == item && f.path == target.field && f.data == data)
-        {
+        if let Some(f) = self.fields.iter().find(|f| {
+            f.item == item
+                && f.path == target.field
+                && f.data == data
+                && (item.is_some() || data.is_some())
+        }) {
             return f.slot;
         }
         let slot = self.base.len();
@@ -2020,7 +2012,7 @@ impl Program {
         for (p, placement) in motion.placements.iter().enumerate() {
             state.locals[p] = placement.local(motion, timeline);
         }
-        let mut scratch = [0.0; 4];
+        let mut scratch = vec![0.0; self.widest_write()];
         for step in &self.order {
             match *step {
                 Step::Channel(c) => {
@@ -2074,7 +2066,7 @@ impl Program {
                         timeline
                     };
                     let channel = &clip.channels[w.channel];
-                    let run = &mut scratch[..w.width.min(4)];
+                    let run = &mut scratch[..w.width];
                     if self.options.planted == Planted::UnkeyedResetsToBase
                         && placement.local_after(motion, at, w.delay).is_some()
                     {
@@ -2118,7 +2110,7 @@ impl Program {
                                 .unwrap_or(placement.start + w.delay),
                         );
                     }
-                    let run = &scratch[..w.width.min(4)];
+                    let run = &scratch[..w.width];
                     note(
                         &Event::Placement(p, w.slot..w.slot + run.len()),
                         &[],
@@ -2644,6 +2636,7 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 
 mod groups;
 mod parent;
+mod placed;
 use parent::parent_to;
 
 impl Program {
