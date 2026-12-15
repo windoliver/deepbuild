@@ -175,8 +175,16 @@ impl Hub<'_> {
         let mut outlines = crate::film_layout::Outlines::new();
         let mut shaper: Option<deep_text::Shaper> = None;
         let mut frames = Vec::with_capacity(count);
+        let mut held = session
+            .document()
+            .filter(|doc| three_d && count > 1 && doc.get("track").is_none())
+            .and_then(|doc| readouts::Held::new(&crate::played::at(doc, start)));
         for k in 0..count {
             let t = start + k as i64 * frame;
+            if let Some(at) = held.as_mut().and_then(|h| h.frame(t)) {
+                frames.push(self.disclosed_at(drawn, t, at));
+                continue;
+            }
             session.frame(&mut self.sched, t, &view);
             let camera = program.as_deref().and_then(|p| {
                 crate::film::sides(p, drawn, t, reduced).map(|s| {
@@ -226,8 +234,8 @@ impl Hub<'_> {
                 .map(|d| frame_of(&d, view_of, share, &params, &mut outlines, &mut shaper))
                 .unwrap_or_default();
             if let Some(doc) = session.document().filter(|_| three_d) {
-                let shown = crate::played::at(doc, t).into_owned();
-                at.texts.extend(self.readouts_at(&shown, t));
+                let shown = crate::played::at(doc, t);
+                readouts::append(&mut held, &mut at, self.readouts_at(&shown, t));
             }
             frames.push(self.disclosed_at(drawn, t, at));
         }

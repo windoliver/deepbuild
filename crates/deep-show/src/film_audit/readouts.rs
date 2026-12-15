@@ -1,4 +1,96 @@
 use super::*;
+use deep_canvas_motion::eval::Validity;
+use deep_canvas_motion::program::{Program, State};
+
+pub(super) struct Held {
+    program: Program,
+    previous: State,
+    current: State,
+    texts: Option<Vec<TextAt>>,
+}
+
+impl Held {
+    pub(super) fn new(doc: &Value) -> Option<Self> {
+        let items = doc.get("items")?.as_object()?;
+        let camera = &items.get(doc.get("camera")?.as_str()?)?["params"];
+        if doc.get("track").is_some()
+            || doc.get("card").is_some()
+            || !camera["position"].is_array()
+            || !camera["target"].is_array()
+            || items.values().any(|item| {
+                item.get("modifiers").is_some()
+                    || item.get("skin").is_some()
+                    || deep_canvas_scene3d::vars::reads(item)
+                    || item.pointer("/params/reveal").is_some()
+                    || !matches!(
+                        item["kind"].as_str(),
+                        Some(
+                            "camera@1"
+                                | "group@1"
+                                | "overlay.text@1"
+                                | "spread@1"
+                                | "inset@1"
+                                | "light.sun@1"
+                                | "sky@1"
+                                | "material@1"
+                                | "gpu.material@1"
+                                | "cutaway@1"
+                                | "puff@1"
+                                | "mark.box@1"
+                                | "mark.cylinder@1"
+                                | "mark.sphere@1"
+                                | "slab@1"
+                                | "lathe@1"
+                                | "ball@1"
+                                | "coil@1"
+                                | "tube@1"
+                        )
+                    )
+            })
+        {
+            return None;
+        }
+        let program = Program::compile(doc.as_object()?).ok()?;
+        Some(Self {
+            previous: program.state(),
+            current: program.state(),
+            program,
+            texts: None,
+        })
+    }
+
+    pub(super) fn frame(&mut self, t: i64) -> Option<FrameAt> {
+        Some(FrameAt {
+            texts: self.at(t)?.to_vec(),
+            ..Default::default()
+        })
+    }
+
+    fn at(&mut self, t: i64) -> Option<&[TextAt]> {
+        self.program.reset(&mut self.current);
+        self.program
+            .evaluate_local(t, Validity::Full, &mut self.current);
+        if self
+            .program
+            .agrees_but(&self.previous, &self.current, &[], &[])
+        {
+            return self.texts.as_deref();
+        }
+        std::mem::swap(&mut self.current, &mut self.previous);
+        self.texts = None;
+        None
+    }
+}
+
+pub(super) fn append(held: &mut Option<Held>, at: &mut FrameAt, texts: Vec<TextAt>) {
+    if !at.texts.is_empty() || !at.extents.is_empty() {
+        *held = None;
+    }
+    if let Some(h) = held {
+        h.texts = Some(texts.clone());
+    }
+    at.texts.extend(texts);
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct TextAt {
@@ -55,4 +147,32 @@ impl Hub<'_> {
         }
         by_item.into_values().collect()
     }
+}
+
+#[test]
+fn a_readout_visible_for_one_frame_breaks_a_hold_even_between_matching_frames() {
+    let mut doc = json!({
+        "format":1,"profile":"scene","size":[256,144],"camera":"cam",
+        "transport":{"span":"1s","frame_rate":[60,1]},
+        "items":{
+            "cam":{"id":"cam","kind":"camera@1","params":{"position":[0,0,2],"target":[0,0,0],"projection":"perspective","fov":40}},
+            "label":{"id":"label","kind":"overlay.text@1","params":{"show":false,"template":"First"}}
+        },
+        "channels":{"visible":{"type":"bool","target":"items/label/params/show","keys":{
+            "a":{"t":"0s","value":false,"interp":"hold"},
+            "b":{"t":"0.5s","value":true,"interp":"hold"},
+            "c":{"t":"0.51s","value":false,"interp":"hold"}}}}
+    });
+    let mut held = Held::new(&doc).unwrap();
+    let mut changed = Vec::new();
+    for k in 0..60 {
+        if held.at(k * 11_760_000).is_none() {
+            changed.push(k);
+            held.texts = Some(Vec::new());
+        }
+    }
+    assert_eq!(changed, [0, 30, 31]);
+    doc["items"]["other"] =
+        json!({"id":"other","kind":"text@1","params":{"text":"unrelated animation"}});
+    assert!(Held::new(&doc).is_none());
 }

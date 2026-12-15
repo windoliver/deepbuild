@@ -3963,7 +3963,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Tap m, g or h. Which one changes when you lift the book higher?",
+        "template": "Tap m, g or h. Which value changes when you lift the book higher?",
         "anchor": "s",
         "margin": 21,
         "max_width": 1400,
