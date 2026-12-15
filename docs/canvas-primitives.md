@@ -10961,7 +10961,7 @@ For: packs and agents that write operators as code they already know: a toon ram
 **Fields**
 
 - Declared: `cost: {ns_per_px | ns_per_element: f32}`
-- Estimated: `Σ op weight × trips × c_alu + fetches × c_fetch(format, filter) + storage bytes × c_byte`
+- Estimated: per pass, the larger of its work, `Σ op weight × trips × c_alu + fetches × c_fetch(format, filter)`, and its write, `storage bytes × c_byte` (a compute operator: its run per element), since a pass's arithmetic and fetches overlap its write (#5196)
 - Per frame: × pixels at its resolution × render scale² × overdraw (material and pass operators), or × elements (compute; an indirect dispatch at its `max`)
 - Limits in every class: `steps ≤ 256` in each graph as written (an operator's own steps, a step function's body, and the entry and each helper of a WGSL source as lowered), and ≤ 2,048 in the operator once every `use` and call is inlined (a proposal until its compile time is measured on the reference Mac); repeats `count ≤ 64`, nested ≤ 2, ≤ 256 trips per invocation; fetches ≤ 16 per pixel (material; ≤ 32 in the showpiece and export classes), ≤ 32 (pass), ≤ 8 per element (compute); ≤ 8 textures and ≤ 4 storage outputs per operator; workgroup ≤ 256 invocations and ≤ 16 KiB shared; ≤ 1,048,576 elements per dispatch
 - By class: `budget.operators` (the table below)

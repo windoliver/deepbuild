@@ -32,16 +32,30 @@ impl Ctx<'_> {
             && self
                 .input_of(s, "buf")
                 .is_some_and(|i| matches!(i.from, From::Array { .. }));
+        let seeded = matches!(name, "noise" | "fbm" | "cells")
+            .then(|| super::seeded_fields(s).ok())
+            .flatten();
         let spilled = name == "fbm"
-            && super::seeded_fields(s).is_ok_and(|f| f.octaves > super::FBM_OCTAVES_AT_FULL_SPEED);
+            && seeded
+                .as_ref()
+                .is_some_and(|f| f.octaves > super::FBM_OCTAVES_AT_FULL_SPEED);
+        let wrapped = seeded
+            .as_ref()
+            .is_some_and(|f| f.period.iter().any(|p| *p > 0));
         Def {
             name: def.name,
             ports: def.ports,
-            weight: if spilled {
-                def.weight * super::FBM_LATER_OCTAVE_FACTOR
-            } else {
-                def.weight
-            },
+            weight: def.weight
+                * if spilled {
+                    super::FBM_LATER_OCTAVE_FACTOR
+                } else {
+                    1.0
+                }
+                * if wrapped {
+                    super::WRAPPED_NOISE_FACTOR
+                } else {
+                    1.0
+                },
             fetches: if arrayed { 0 } else { def.fetches },
             exact: def.exact,
             kinds: def.kinds,
