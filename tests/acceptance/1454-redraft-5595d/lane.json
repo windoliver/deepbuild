@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen, since canvas.test.ts launches the real deep-app window and reads it with screencapture and OCR, which another suite's window in front would spoil; it builds deep-show and deep-app with cargo into this checkout's target and starts a real hub" }

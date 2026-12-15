@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the screen; web.test.ts builds deep-show with cargo and plays two exported pages in headless Chrome on WebGPU, and canvas.test.ts builds the app with its canvas-fixture and opens its window on this Mac's screen up to four times", "timed": [], "slow": ["web.test.ts", "canvas.test.ts"] }

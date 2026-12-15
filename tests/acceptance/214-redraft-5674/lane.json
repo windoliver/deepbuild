@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-gpu, deep-logic and #544's assembler with cargo in this checkout's target/ when no DEEP_BIN_DIR is given, steps three logic items up to 1,501 steps and draws its pictures on the GPU", "timed": [], "slow": ["ac9-taste.test.ts"] }

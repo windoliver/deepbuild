@@ -123,6 +123,7 @@ pub struct Renderer {
     /// What the passes after the finish cover this frame (their layer, which the view holds), as
     /// the output pass's undithered mask; one clear texel with none (#418).
     pub(super) covered: (Option<std::sync::Arc<[u8]>>, wgpu::TextureView),
+    pub(super) lut: crate::lut::Lut,
     pub(super) mesh_pipeline: lanes::Made,
     /// The opaque material solids' pipelines culling back faces, and front faces (mirrored).
     pub(super) mesh_culled: [lanes::Made; 2],

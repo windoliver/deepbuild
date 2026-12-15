@@ -33,6 +33,7 @@ mod mux;
 mod ogg;
 mod pipe;
 mod profile;
+mod proxy;
 pub mod sound;
 mod still;
 mod stream;
@@ -44,6 +45,7 @@ mod vp9;
 mod wav;
 use mux::{full_box, mp4_box, mux};
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -53,6 +55,7 @@ pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use meshes::{serve_meshes, MeshProbe};
 pub use pipe::TerminalDecode;
+pub use proxy::proxy_head;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -637,7 +640,11 @@ fn decode(
                             let wide = planted.is("reads_16bit_planes_as_8bit");
                             let depth = color::depth(&t.entry.fourcc, t.entry.config.as_ref());
                             let keep = linear && depth > 8;
-                            let pictures = video_frames(t, data, &feed, wide, keep)?;
+                            let mut pictures = Vec::new();
+                            video_frames(t, data, &feed, wide, keep, &mut |p| {
+                                pictures.push(p);
+                                Ok(())
+                            })?;
                             let over = caps.max_pixels;
                             if pictures.iter().any(|p| (p.width * p.height) as u64 > over) {
                                 return Err(OVER_PIXELS.into());
@@ -663,28 +670,32 @@ fn decode(
                                 };
                                 let name = format!("{i}-{k}.{ext}");
                                 let matrix = color["matrix"].as_str().unwrap_or("bt709");
-                                let bytes = match bgra {
+                                let bytes: Cow<[u8]> = match bgra {
                                     _ if linear && prores => {
                                         return Err("rgba32f frames come from 4:2:0 video".into())
                                     }
-                                    _ if linear => hdr_video::linear_bytes(
-                                        &planes,
-                                        [w, h],
-                                        if keep { depth } else { 8 },
-                                        color,
-                                        planted.is("hdr_video_clamps"),
-                                    )
-                                    .ok_or("a picture holds fewer samples than its size")?,
+                                    _ if linear => Cow::Owned(
+                                        hdr_video::linear_bytes(
+                                            &planes,
+                                            [w, h],
+                                            if keep { depth } else { 8 },
+                                            color,
+                                            planted.is("hdr_video_clamps"),
+                                        )
+                                        .ok_or("a picture holds fewer samples than its size")?,
+                                    ),
                                     // #157: ProRes 4444's 12-bit planes, its alpha straight.
-                                    true if prores => color::yuva12_to_bgra(&planes, w, h, matrix),
-                                    true => color::i420_to_bgra(
+                                    true if prores => {
+                                        Cow::Owned(color::yuva12_to_bgra(&planes, w, h, matrix))
+                                    }
+                                    true => Cow::Owned(color::i420_to_bgra(
                                         &planes,
                                         w,
                                         h,
                                         color["matrix"].as_str().unwrap_or("bt709"),
                                         color["range"].as_str().unwrap_or("limited"),
-                                    ),
-                                    false => planes.to_vec(),
+                                    )),
+                                    false => Cow::Borrowed(&planes),
                                 };
                                 write(&name, &bytes)?;
                                 let mut frame =
@@ -749,7 +760,8 @@ fn video_frames(
     feed: &[usize],
     wide_read_as_bytes: bool,
     keep_wide: bool,
-) -> Result<Vec<apple::Picture>, String> {
+    each: &mut dyn FnMut(apple::Picture) -> Result<(), String>,
+) -> Result<(), String> {
     // #157: ProRes has no configuration box.
     let config = t.entry.config.as_ref();
     if config.is_none() && &t.entry.fourcc != b"ap4h" {
@@ -768,6 +780,7 @@ fn video_frames(
             wide_read_as_bytes,
             keep_wide,
         ),
+        each,
     )
 }
 
@@ -778,11 +791,12 @@ fn video_frames(
     feed: &[usize],
     _: bool,
     _: bool,
-) -> Result<Vec<Picture>, String> {
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     match &t.entry.fourcc {
-        b"av01" => av1::decode(&fed(t, data, feed)),
+        b"av01" => av1::decode(&fed(t, data, feed), each),
         #[cfg(target_os = "linux")]
-        b"avc1" | b"avc3" => linux::h264(t, &fed(t, data, feed)),
+        b"avc1" | b"avc3" => linux::h264(t, &fed(t, data, feed), each),
         _ => Err(format!("no decoder for {}", codec(&t.entry.fourcc))),
     }
 }
@@ -794,17 +808,18 @@ fn video_frames(
     _: &[usize],
     _: bool,
     _: bool,
-) -> Result<Vec<Picture>, String> {
+    _: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     Err(format!("no decoder for {}", codec(&t.entry.fourcc)))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn fed(t: &mp4::Track, data: &[u8], feed: &[usize]) -> Vec<(usize, Vec<u8>)> {
+fn fed<'a>(t: &mp4::Track, data: &'a [u8], feed: &[usize]) -> Vec<(usize, &'a [u8])> {
     feed.iter()
         .map(|i| {
             let s = &t.samples[*i];
             let range = s.offset as usize..(s.offset as usize).saturating_add(s.size as usize);
-            (*i, data.get(range).unwrap_or_default().to_vec())
+            (*i, data.get(range).unwrap_or_default())
         })
         .collect()
 }
@@ -817,65 +832,17 @@ struct Picture {
     planes: Vec<u8>,
 }
 
-/// A proxy: raw I420 frames after a one-line header, each frame of the plan at the first's size times
-/// `scale`, so it seeks as a GOP of 1; a frame that didn't decode refuses it, as a decode (#5704).
-fn proxy(f: &Format, data: &[u8], job: &Job, caps: &Caps) -> Result<Value, Value> {
-    let error = |e: &str| json!({ "error": e });
-    let Format::Movie(m) = f else {
-        return Err(error("a proxy is of a video"));
-    };
-    let t = (m.tracks.iter())
-        .find(|t| t.kind == mp4::Kind::Video)
-        .ok_or_else(|| error("no video track"))?;
-    let scale = job
-        .v
-        .get("scale")
-        .and_then(Value::as_f64)
-        .unwrap_or(1.0)
-        .clamp(0.01, 1.0);
-    let gop = job.v.get("gop").and_then(Value::as_u64).unwrap_or(1);
-    let (chosen, feed) = video_plan(t, m.timescale, true, None, None);
-    let pictures = video_frames(t, data, &feed, false, false).map_err(|e| bad(e, caps))?;
-    let mut body = Vec::new();
-    let mut size = None;
-    for (sample, _) in &chosen {
-        let p = (pictures.iter().find(|p| p.sample == *sample))
-            .ok_or_else(|| bad(format!("sample {sample} didn't decode"), caps))?;
-        let [w, h] = *size.get_or_insert([
-            ((p.width as f64 * scale) as usize).max(2) & !1,
-            ((p.height as f64 * scale) as usize).max(2) & !1,
-        ]);
-        let planes = [
-            (p.width, p.height, w, h),
-            (p.width.div_ceil(2), p.height.div_ceil(2), w / 2, h / 2),
-        ];
-        let mut at = 0;
-        for (sw, sh, dw, dh) in [planes[0], planes[1], planes[1]] {
-            for y in 0..dh {
-                for x in 0..dw {
-                    body.push(p.planes[at + (y * sh / dh) * sw + x * sw / dw]);
-                }
-            }
-            at += sw * sh;
-        }
-    }
-    let head = json!({"proxy": 1, "gop": gop, "scale": scale, "size": size.unwrap_or_default(),
-        "pts": chosen.iter().map(|c| [c.1, t.timescale as i64]).collect::<Vec<_>>()});
-    let mut bytes = format!("{head}\n").into_bytes();
-    bytes.extend_from_slice(&body);
-    let path = job
-        .s("out")
-        .ok_or_else(|| error("a proxy names its out file"))?;
-    std::fs::write(path, &bytes).map_err(|e| error(&e.to_string()))?;
-    Ok(json!({"proxy": {"path": path, "sha256": sha256(&bytes), "gop": gop, "scale": scale}}))
-}
-
-/// The encode job: I420 frames (one file each) through the platform's H.264 encoder into an MP4.
+/// The encode job: I420 frames (one file each, or a raw proxy's) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
-    let paths =
-        (job.v.get("frames").and_then(Value::as_array)).ok_or("an encode names its frames")?;
-    let frames = (paths.iter())
-        .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()));
+    let read = |p: &Value| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string());
+    let frames: Box<dyn Iterator<Item = Result<Vec<u8>, String>>> = match job.v.get("frames") {
+        Some(Value::String(raw)) => {
+            let raw = std::fs::File::open(raw).map_err(|e| e.to_string())?;
+            Box::new(proxy::raw_frames(std::io::BufReader::new(raw))?)
+        }
+        Some(Value::Array(paths)) => Box::new(paths.iter().map(read)),
+        _ => return Err("an encode names its frames".into()),
+    };
     let pts: Vec<i64> = (job
         .v
         .get("pts")
@@ -1062,7 +1029,7 @@ fn run_holding(
         "decode" => decode(&f, &opened.data, &job, planted, (&probed, caps))
             .map(|d| json!({"decoded": d}))
             .map_err(|e| bad(e, caps)),
-        "proxy" => proxy(&f, &opened.data, &job, caps),
+        "proxy" => proxy::proxy(&f, &opened.data, &job, planted).map_err(error),
         _ => Err(error(format!("no job {op}"))),
     };
     (reply.unwrap_or_else(|e| e), sha)
@@ -1439,7 +1406,9 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_video_sample_past_the_end_of_the_file_reads_as_empty() {
-        let got = video_frames(&track_past_the_end(), &[], &[0], false, false);
+        let got = video_frames(&track_past_the_end(), &[], &[0], false, false, &mut |_| {
+            Ok(())
+        });
         assert!(got.is_err_and(|e| e.starts_with("no decoder for")));
     }
 

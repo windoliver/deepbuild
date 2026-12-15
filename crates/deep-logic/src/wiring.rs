@@ -16,6 +16,8 @@ struct Terminal {
 
 struct Circuit {
     item: String,
+    declared: Vec<String>,
+    phasor_groups: Option<usize>,
     parts: Vec<Map<String, Value>>,
     terminals: Vec<Terminal>,
     at_node: BTreeMap<String, Vec<usize>>,
@@ -239,8 +241,22 @@ fn read(item_id: &str, item: &Value) -> Result<Circuit, String> {
         .cloned()
         .collect();
     nodes.extend(at_node.keys().filter(|n| !declared.contains(n)).cloned());
+    let count = |name: &str| {
+        item.pointer(&format!("/params/writes/{name}/count"))
+            .and_then(Value::as_u64)
+    };
+    let sources = usize::from(parts.iter().any(|p| kind_of(p) == "source_dc"))
+        + parts.iter().filter(|p| kind_of(p) == "source_ac").count();
+    let phasor_groups = match (count("v_re"), count("v_im")) {
+        (Some(re), Some(im)) if re == im && !declared.is_empty() && sources > 0 => {
+            Some((re as usize / declared.len()).min(sources))
+        }
+        _ => None,
+    };
     Ok(Circuit {
         item: item_id.to_string(),
+        declared,
+        phasor_groups,
         parts,
         terminals,
         at_node,
@@ -254,6 +270,46 @@ impl Circuit {
             .iter()
             .filter(|n| self.at_node[*n].len() >= 3)
             .collect()
+    }
+
+    fn across(&self, part: usize) -> Option<[usize; 2]> {
+        let p = &self.parts[part];
+        let part = match (
+            kind_of(p),
+            p.get("on").or(p.get("part")).and_then(Value::as_str),
+        ) {
+            ("meter" | "wire", Some(on)) => self.parts.iter().position(|q| id_of(q) == on)?,
+            _ => part,
+        };
+        let mut ends = self
+            .terminals
+            .iter()
+            .filter(|t| t.part == part)
+            .map(|t| self.declared.iter().position(|n| *n == t.node));
+        Some([ends.next()??, ends.next()??])
+    }
+
+    fn volts_across(&self, part: usize) -> Option<Value> {
+        let (groups, [a, b]) = (self.phasor_groups?, self.across(part)?);
+        let n = self.declared.len();
+        let mut vars = Map::new();
+        let mut expr = String::new();
+        for q in 0..groups {
+            for (array, name) in [("v_re", "re"), ("v_im", "im")] {
+                for (end, node) in [("a", a), ("b", b)] {
+                    vars.insert(
+                        format!("{name}_{end}{q}"),
+                        json!(format!("{}.{array}[{}]", self.item, q * n + node)),
+                    );
+                }
+            }
+            let group = format!("hypot(re_a{q} - re_b{q}, im_a{q} - im_b{q})");
+            expr = match q {
+                0 => group,
+                _ => format!("hypot({expr}, {group})"),
+            };
+        }
+        Some(json!({"expr": expr, "vars": vars}))
     }
 
     fn join_id(&self, node: &str) -> String {
@@ -525,7 +581,7 @@ fn nodes(c: &Circuit, ways: &[Way], laid: &Laid, kept: &Kept) -> Vec<Value> {
                 "i_rms": value("x", json!({"x": read("i_rms")})),
                 "p": value("x", json!({"x": read("p")})),
                 "kwh": value("x", json!({"x": read("kwh")})),
-                "v": value("x * r", json!({"x": read("i_rms"), "r": read("r")})),
+                "v": c.volts_across(i).unwrap_or_else(|| value("x * r", json!({"x": read("i_rms"), "r": read("r")}))),
             },
         }));
     }

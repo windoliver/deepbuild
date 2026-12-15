@@ -7,6 +7,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod cache;
 #[cfg(not(target_arch = "wasm32"))]
+mod crew;
+#[cfg(not(target_arch = "wasm32"))]
 mod fast;
 pub mod layouts;
 pub mod service;
@@ -592,26 +594,15 @@ impl Runner {
         }
     }
 
-    pub fn each<'a, T: Send>(jobs: Vec<(&'a mut Runner, Job<'a, T>)>) -> Vec<T> {
+    pub fn each<'a, T: Send + 'a>(jobs: Vec<(&'a mut Runner, Job<'a, T>)>) -> Vec<T> {
         if jobs.len() < 2 || jobs.iter().any(|(r, _)| !r.alone()) {
             return jobs.into_iter().map(|(r, job)| job(r)).collect();
         }
-        std::thread::scope(|scope| {
-            let running: Vec<_> = jobs
-                .into_iter()
-                .map(|(r, job)| {
-                    let lent = Borrowed(r);
-                    scope.spawn(move || lent.run(job))
-                })
-                .collect();
-            running
-                .into_iter()
-                .map(|thread| match thread.join() {
-                    Ok(done) => done,
-                    Err(panic) => std::panic::resume_unwind(panic),
-                })
-                .collect()
-        })
+        let jobs = jobs.into_iter().map(|(r, job)| {
+            let lent = Borrowed(r);
+            Box::new(move || lent.run(job)) as Box<dyn FnOnce() -> T + Send + 'a>
+        });
+        crew::each(jobs.collect())
     }
 
     /// Sets an exported mutable global.

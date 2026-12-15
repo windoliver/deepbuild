@@ -1,5 +1,7 @@
 {
+  "actions.actual_size": "Actual Size",
   "actions.back": "Back",
+  "actions.bigger": "Bigger",
   "actions.close_window": "Close Window",
   "actions.commands": "Commands",
   "actions.copy": "Copy",
@@ -29,6 +31,7 @@
   "actions.quit_deepbuild": "Quit DeepBuild",
   "actions.rename": "Rename",
   "actions.select_all": "Select All",
+  "actions.smaller": "Smaller",
   "actions.space": "Space",
   "actions.undo_answer": "Undo answer",
   "actions.write_in_the_box": "Write in the box",

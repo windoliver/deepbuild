@@ -1,8 +1,16 @@
 use super::geometry::{Pixels, Point};
 
+const WHOLLY_INSIDE: f32 = 1e3;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corner<P> {
+    pub(crate) at: Point<P>,
+    pub(crate) inside: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Path<P> {
-    pub(crate) triangles: Vec<Point<P>>,
+    pub(crate) triangles: Vec<Corner<P>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,6 +77,14 @@ impl PathBuilder {
 
 impl Path<Pixels> {
     pub(crate) fn from_triangles(triangles: Vec<Point<Pixels>>) -> Result<Path<Pixels>, EmptyPath> {
+        let whole = |at| Corner {
+            at,
+            inside: WHOLLY_INSIDE,
+        };
+        Path::from_corners(triangles.into_iter().map(whole).collect())
+    }
+
+    pub(crate) fn from_corners(triangles: Vec<Corner<Pixels>>) -> Result<Path<Pixels>, EmptyPath> {
         if triangles.is_empty() {
             Err(EmptyPath)
         } else {
