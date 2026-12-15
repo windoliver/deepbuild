@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: still.test.ts builds deep-show with cargo and draws three 3D scenes on this Mac's GPU through it", "timed": [], "slow": ["still.test.ts"] }

@@ -121,6 +121,12 @@ pub(crate) fn image_slots(piece: &mut Value) {
     }
 }
 
+pub(crate) fn budget_class(doc: &Value, piece: &mut Value) {
+    if let Some(class) = doc.pointer("/budget/class") {
+        piece["class"] = class.clone();
+    }
+}
+
 pub fn piece_of(form: &Value) -> Option<Value> {
     let items: Map<String, Value> = form
         .get("items")
@@ -154,9 +160,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     if !lists.is_empty() {
         piece["occurrence_reads"] = json!(lists);
     }
-    if let Some(class) = form.pointer("/budget/class") {
-        piece["class"] = class.clone();
-    }
+    budget_class(form, &mut piece);
     if let Some(sources) = form.get("sources") {
         piece["sources"] = sources.clone();
     }

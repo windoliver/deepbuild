@@ -52,8 +52,8 @@ function fixturePiece(root) {
   const text = readFileSync(wat, 'utf8');
   if (held.wat_sha256 !== createHash('sha256').update(text).digest('hex')) throw Error('tests/acceptance/212/programs.json holds no bytes assembled from the fixture as it stands');
   const sha = createHash('sha256').update(Buffer.from(held.wasm_base64, 'base64')).digest('hex');
-  const parallel = { blocks: BLOCKS, out: [{ at: 'npos_at', stride: 16000 }, { at: 'nvel_at', stride: 16000 }], scratch: [{ at: 'scratch_at', bytes: 8192 }], fuel: 700_000 };
-  const crowd = { kind: 'logic@1', params: { program: sha, writes: { pos: { type: 'vec2', count: AGENTS } }, budget: { fuel: 1_600_000 }, parallel } };
+  const parallel = { blocks: BLOCKS, out: [{ at: 'npos_at', stride: 16000 }, { at: 'nvel_at', stride: 16000 }], scratch: [{ at: 'scratch_at', bytes: 8192 }], fuel: 1_000_000 };
+  const crowd = { kind: 'logic@1', params: { program: sha, writes: { pos: { type: 'vec2', count: AGENTS } }, budget: { fuel: 2_000_000 }, parallel } };
   return { piece: { seed: 212, class: 'showpiece', assets: { [sha]: held.wasm_base64 }, items: { crowd } }, fixture: { path: relative(root, wat), sha256: createHash('sha256').update(text).digest('hex'), agents: AGENTS, blocks: BLOCKS } };
 }
 
@@ -63,6 +63,7 @@ function stepsOf(bin, root, piece, form, steps, warmUp) {
   if (ran.status !== 0) throw Error(`${bin} --verdict ${form} exited ${ran.status}: ${ran.stderr.slice(-800)}`);
   const reply = JSON.parse(ran.stdout.trim().split('\n')[0]);
   if (reply.ok !== true) throw Error(`the bake under ${form} failed: ${JSON.stringify(reply).slice(0, 800)}`);
+  if (reply.traps.length) throw Error(`the bake under ${form} trapped: ${JSON.stringify(reply.traps).slice(0, 800)}`);
   const rows = reply.steps.filter((s) => s.step >= warmUp).map((s) => s.items.crowd);
   const hashes = reply.steps.map((s) => s.items.crowd.hash);
   return { rows, hashes };

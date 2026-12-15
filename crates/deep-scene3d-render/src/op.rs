@@ -173,6 +173,8 @@ impl MatOp {
         forward_z: bool,
         share: bool,
     ) -> bool {
+        let programs = d.programs();
+        let d = &programs;
         if share && self.share.is_none() {
             self.share = Some(crate::sss::share_pipeline(
                 d,
@@ -406,6 +408,8 @@ pub(crate) fn compile(
     samples: u32,
     op: &SolidOp,
 ) -> Result<MatOp, String> {
+    let programs = d.programs();
+    let d = &programs;
     let forward_z = planted.forward_z;
     let item = module::operator_of(&op.id, &op.item).ok_or("not a gpu.material@1 item")?;
     let refused = |issues: Vec<graph::Issue>| {

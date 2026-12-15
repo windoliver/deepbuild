@@ -6,7 +6,7 @@
   "crates/deep-play/src/fires.rs": 12,
   "crates/deep-play/src/form.rs": 11,
   "crates/deep-play/src/lib.rs": 6,
-  "crates/deep-play/src/logic.rs": 54,
+  "crates/deep-play/src/logic.rs": 53,
   "crates/deep-play/src/net.rs": 95,
   "crates/deep-play/src/net_worlds.rs": 34,
   "crates/deep-play/src/read.rs": 17,

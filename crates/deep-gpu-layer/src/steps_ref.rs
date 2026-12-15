@@ -912,7 +912,7 @@ fn gpu(
 ) -> Result<(Vec<u8>, Vec<[f64; 4]>), String> {
     let d = &device.device;
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), TARGET);
+    let runner = Runner::new(&d.programs(), c.clone(), TARGET);
     let mut textures = Vec::new();
     for name in &c.checked.textures {
         let (kind, img) = data.textures.get(name).ok_or("no image")?;

@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5685/web.test.ts › AC3 #5685.136db695 a pinned asset that can't be admitted stops the web export › AC3 #5685.136db695 the web export of a scene whose LUT is missing from the store, or has a NaN in it, is refused with the intake's code and writes no page",
+      "note": "",
+      "reason": "retired by #5685's blind redraft: it exports a document seeded by docs.<id>.document, which is a shared document with none of the hub's own revisions, so export answers no_revision before it reads any look, and no program can pass. tests/acceptance/5685-redraft-a/ keeps the criterion's expected values, presents each scene first, proves its revision is current, exports the same scene with a good LUT as a control, and passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that fails the first draft comes to you once, naming the criterion, the test and the redraft's outcome on the work; this entry, 5685-redraft-a/DISPUTE.md and the PR's description are that ask, and merging is the answer (#3850)",
+      "redraft": "tests/acceptance/5685-redraft-a/web-export.test.ts"
+    }
+  ]
+}

@@ -69,7 +69,7 @@
   "crates/deep-gpu-layer/src/shader_layout.rs": 6,
   "crates/deep-gpu-layer/src/simplify.rs": 36,
   "crates/deep-gpu-layer/src/spawn.rs": 5,
-  "crates/deep-gpu-layer/src/status.rs": 68,
+  "crates/deep-gpu-layer/src/status.rs": 57,
   "crates/deep-gpu-layer/src/steps_ref.rs": 77,
   "crates/deep-gpu-layer/src/testgpu.rs": 32,
   "crates/deep-gpu-layer/src/testgpu.wgsl": 2,

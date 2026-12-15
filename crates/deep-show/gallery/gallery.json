@@ -1051,7 +1051,7 @@
     },
     {
       "file": "logic_19_dash.json",
-      "hash": "9eca446ad28ab0b45962caac885a9e0bddbe1a326105012d2d2b9a3a77771304",
+      "hash": "b08ab0311eeae651458894a2e2187c690c0d164555ab8c5d11f97335fb001531",
       "title": "Dash: run the corridor round its corner",
       "steps": 720,
       "words": [
@@ -1067,7 +1067,7 @@
       "golden": {
         "step": 300,
         "deep_hash": {
-          "game": "e7d4bfbdaec9b1e7"
+          "game": "02d23ba8b2f5240f"
         },
         "frame": "d7ac391a66c88ff9391179a4f57a72ca3cda5ac60ccd89a9989846f201589f8c",
         "regression_only": true
@@ -1134,6 +1134,86 @@
             "noise": [
               [
                 3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_21_volts.json",
+      "hash": "4440e1cac1e76219bdbc85b081e1bbe1aeba3b2e538952fe7f5242560177d647",
+      "title": "Volts: put the mains on the landing",
+      "steps": 720,
+      "words": [
+        "volts",
+        "phasor",
+        "board",
+        "changeover",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_21_volts.wat",
+      "name": "logic_21_volts",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "1a535032e3e405bc"
+        },
+        "frame": "8aaf98311c8524963f08576e5b34ad2c802f112269616bdd8489e52b00916e48",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "lit",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stairs": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_22_dig.json",
+      "hash": "1f08e4f573c3d9b022728941b02de05ab2968b79fc457bd568f7e7fcad27b2a2",
+      "title": "Dig: cut a channel from the lake",
+      "steps": 720,
+      "words": [
+        "dig",
+        "channel",
+        "tiles",
+        "terrain",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_22_dig.wat",
+      "name": "logic_22_dig",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "448a5413785f2bcd"
+        },
+        "frame": "044f7c7f5b10a5cddf0dffc9eeec3ab13ea5dffcac3ff2258068b53e259ebbd6",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far side",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dig": [
+              [
+                1,
                 1
               ]
             ]
@@ -1677,6 +1757,363 @@
               [
                 2,
                 "open"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_01_harvest.json",
+      "hash": "b8b9318265fb2e562a420f6cc706f63590929850888dc1c371e441da0b3f83cc",
+      "title": "Harvest: water the three rows until all are ripe",
+      "steps": 720,
+      "words": [
+        "harvest",
+        "bars",
+        "scale",
+        "axis",
+        "chart",
+        "ladder"
+      ],
+      "source": "data_01_harvest.wat",
+      "name": "data_01_harvest",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "35a73baaf3ff16db"
+        },
+        "frame": "1396d081ed4a8a61368649c62633cf6652dc6043dcdbc2f789266e49be53c5c2",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "beans": [
+              [
+                1,
+                1
+              ],
+              [
+                1.2,
+                1
+              ],
+              [
+                1.4,
+                1
+              ],
+              [
+                1.6,
+                1
+              ]
+            ],
+            "corn": [
+              [
+                2,
+                1
+              ],
+              [
+                2.2,
+                1
+              ],
+              [
+                2.4,
+                1
+              ],
+              [
+                2.6,
+                1
+              ]
+            ],
+            "peas": [
+              [
+                3,
+                1
+              ],
+              [
+                3.2,
+                1
+              ],
+              [
+                3.4,
+                1
+              ],
+              [
+                3.6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_02_hexes.json",
+      "hash": "89f141b2b51e0811555ee6bc9576b1ad5d2afee12663d81b877984ec98a8224f",
+      "title": "Hexes: claim the whole board with two seeds",
+      "steps": 720,
+      "words": [
+        "hexes",
+        "hex",
+        "board",
+        "tiles",
+        "atlas",
+        "ladder"
+      ],
+      "source": "data_02_hexes.wat",
+      "name": "data_02_hexes",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "6e56ea10b66256e1"
+        },
+        "frame": "4b77cf1902524939edeb360879a227b593839c98cecb0962c69ab1f2451109a5",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "next": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.7,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.1,
+                1
+              ],
+              [
+                1.7,
+                1
+              ],
+              [
+                1.9,
+                1
+              ]
+            ],
+            "plant": [
+              [
+                1.4,
+                1
+              ],
+              [
+                2.2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_03_spread.json",
+      "hash": "dd71782b18f569f012ce8137d1ca70094f49e3631b9cf88d3a6ef236fa37bc23",
+      "title": "Spread: plant the meadow before the weeds take it",
+      "steps": 720,
+      "words": [
+        "spread",
+        "territory",
+        "grid",
+        "minimap",
+        "cells",
+        "ladder"
+      ],
+      "source": "data_03_spread.wat",
+      "name": "data_03_spread",
+      "golden": {
+        "step": 360,
+        "deep_hash": {
+          "game": "7fb084a7727034de"
+        },
+        "frame": "b3164bad9754e813bd0ce45302b2e1fc6fd514dbae46fda8c11778b1ae8a89bb",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spot": [
+              [
+                0.4,
+                3
+              ],
+              [
+                0.9,
+                8
+              ],
+              [
+                1.4,
+                13
+              ]
+            ],
+            "plant": [
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                1.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_04_whirl.json",
+      "hash": "b0bef1d494f9665b4f79e7c0b54da4733e28272b894329b27d20940dcd2f196d",
+      "title": "Whirl: row out of the whirlpool to the dock",
+      "steps": 720,
+      "words": [
+        "whirl",
+        "current",
+        "vector",
+        "field",
+        "flow",
+        "ladder"
+      ],
+      "source": "data_04_whirl.wat",
+      "name": "data_04_whirl",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "277dfb6c83813871"
+        },
+        "frame": "9c0b8021eb921a7e399f4ae883bf443791deed416a6782b52be39505ed52b926",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "row": [
+              [
+                5,
+                1
+              ],
+              [
+                5.1,
+                1
+              ],
+              [
+                5.2,
+                1
+              ],
+              [
+                5.3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_05_saddle.json",
+      "hash": "b5aca644ca7edab523ef0a6df079cdfdf205c1a4929abd89e36089ec067c4be8",
+      "title": "Saddle: walk down to where the slope goes flat",
+      "steps": 720,
+      "words": [
+        "saddle",
+        "axes",
+        "slope",
+        "surface",
+        "ladder"
+      ],
+      "source": "data_05_saddle.wat",
+      "name": "data_05_saddle",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "c273a15ce090c733"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "left": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.7,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.1,
+                1
+              ],
+              [
+                1.3,
+                1
+              ],
+              [
+                1.5,
+                1
+              ]
+            ],
+            "ahead": [
+              [
+                2,
+                1
+              ],
+              [
+                2.2,
+                1
+              ],
+              [
+                2.4,
+                1
+              ],
+              [
+                2.6,
+                1
+              ],
+              [
+                2.8,
+                1
+              ],
+              [
+                3,
+                1
               ]
             ]
           }

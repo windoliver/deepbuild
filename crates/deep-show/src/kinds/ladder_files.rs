@@ -261,6 +261,30 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/logic_20_guard.wasm"),
     ),
     (
+        "logic_21_volts.json",
+        include_bytes!("../../gallery/logic_21_volts.json"),
+    ),
+    (
+        "logic_21_volts.wat",
+        include_bytes!("../../gallery/logic_21_volts.wat"),
+    ),
+    (
+        "logic_21_volts.wasm",
+        include_bytes!("../../gallery/logic_21_volts.wasm"),
+    ),
+    (
+        "logic_22_dig.json",
+        include_bytes!("../../gallery/logic_22_dig.json"),
+    ),
+    (
+        "logic_22_dig.wat",
+        include_bytes!("../../gallery/logic_22_dig.wat"),
+    ),
+    (
+        "logic_22_dig.wasm",
+        include_bytes!("../../gallery/logic_22_dig.wasm"),
+    ),
+    (
         "marks2d_01_paddle.json",
         include_bytes!("../../gallery/marks2d_01_paddle.json"),
     ),
@@ -383,6 +407,70 @@ const FILES: &[(&str, &[u8])] = &[
     (
         "input_04_signal.wasm",
         include_bytes!("../../gallery/input_04_signal.wasm"),
+    ),
+    (
+        "data_01_harvest.json",
+        include_bytes!("../../gallery/data_01_harvest.json"),
+    ),
+    (
+        "data_01_harvest.wat",
+        include_bytes!("../../gallery/data_01_harvest.wat"),
+    ),
+    (
+        "data_01_harvest.wasm",
+        include_bytes!("../../gallery/data_01_harvest.wasm"),
+    ),
+    (
+        "data_02_hexes.json",
+        include_bytes!("../../gallery/data_02_hexes.json"),
+    ),
+    (
+        "data_02_hexes.wat",
+        include_bytes!("../../gallery/data_02_hexes.wat"),
+    ),
+    (
+        "data_02_hexes.wasm",
+        include_bytes!("../../gallery/data_02_hexes.wasm"),
+    ),
+    (
+        "data_02_hexes.png",
+        include_bytes!("../../gallery/data_02_hexes.png"),
+    ),
+    (
+        "data_03_spread.json",
+        include_bytes!("../../gallery/data_03_spread.json"),
+    ),
+    (
+        "data_03_spread.wat",
+        include_bytes!("../../gallery/data_03_spread.wat"),
+    ),
+    (
+        "data_03_spread.wasm",
+        include_bytes!("../../gallery/data_03_spread.wasm"),
+    ),
+    (
+        "data_04_whirl.json",
+        include_bytes!("../../gallery/data_04_whirl.json"),
+    ),
+    (
+        "data_04_whirl.wat",
+        include_bytes!("../../gallery/data_04_whirl.wat"),
+    ),
+    (
+        "data_04_whirl.wasm",
+        include_bytes!("../../gallery/data_04_whirl.wasm"),
+    ),
+    (
+        "data_05_saddle.json",
+        include_bytes!("../../gallery/data_05_saddle.json"),
+    ),
+    (
+        "data_05_saddle.wat",
+        include_bytes!("../../gallery/data_05_saddle.wat"),
+    ),
+    (
+        "data_05_saddle.wasm",
+        include_bytes!("../../gallery/data_05_saddle.wasm"),
     ),
 ];
 

@@ -6,11 +6,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::Issue;
 use deep_canvas_effects::interp::Image;
 use deep_canvas_marks::look::{self, Look, Refusal};
+use deep_canvas_scene3d::data_roles::used_roles;
+use deep_canvas_scene3d::dress::{self, binds_status};
 use deep_canvas_scene3d::look::Look3;
 use deep_effects_render::look_ops::{self, Finish};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::hub::Hub;
 use crate::snapshot::Unfit;
@@ -18,6 +21,11 @@ use crate::snapshot::Unfit;
 /// The wrong program criterion 2 names: the merge base's, which drops the document's look and draws
 /// in the session's roles.
 pub const DROPS_LOOK: &str = "render_back_drops_look";
+pub const KEEPS_LOOK: &str = "keeps_last_look";
+pub const PATCH_IN_HELD: &str = "patch_in_held_look";
+pub const BACK_IN_HELD: &str = "render_back_in_held_look";
+pub const EXPORT_IN_HELD: &str = "export_in_held_look";
+pub const UNRESOLVED: &str = "the look the document names can't be resolved, and no other is drawn";
 
 /// A look as a 3D frame draws it.
 #[derive(Clone)]
@@ -40,7 +48,33 @@ fn unfit(code: &'static str) -> Unfit {
 impl Hub<'_> {
     /// The look@1 `doc` names by asset, resolved over the bundled faces (#1162).
     pub(crate) fn look_of(&self, doc: &Value) -> Option<Look> {
-        resolved(doc, &self.look_def_of(doc)?).ok()
+        self.look_in(doc, &self.look_def_of(doc)?).ok()
+    }
+
+    fn look_in(&self, doc: &Value, def: &Value) -> Result<Look, Refusal> {
+        resolved(doc, def).or_else(|refusal| {
+            if binds_status(doc) || !self.draws_3d(doc) {
+                return Err(refusal);
+            }
+            look::unguarded(def, &bundled())
+        })
+    }
+
+    pub(crate) fn unresolved_look(&self, doc: &Value) -> Option<Issue> {
+        let named = doc.pointer("/look/asset")?;
+        if self.scenario.module_planted.as_deref() == Some(KEEPS_LOOK) {
+            return None;
+        }
+        let (code, actual) = match self.look_file(doc) {
+            None => ("asset_missing", named.clone()),
+            Some((_, bytes)) => {
+                let def = serde_json::from_slice(&bytes).unwrap_or_default();
+                let refusal = self.look_in(doc, &def).err()?;
+                (refusal.code(), refusal.to_json())
+            }
+        };
+        let path = "look/asset".to_string();
+        Some(Issue::envelope(code, path, actual, UNRESOLVED))
     }
 
     /// The look `doc` names, where the evidence store holds it.
@@ -49,6 +83,14 @@ impl Hub<'_> {
             self.look = look;
             self.look_def = self.look_def_of(doc);
         }
+    }
+
+    pub(crate) fn own_look(&self, doc: &Value, in_held: &str) -> Option<(Look, Option<Value>)> {
+        if self.scenario.module_planted.as_deref() == Some(in_held) {
+            return None;
+        }
+        let def = self.look_def_of(doc)?;
+        Some((self.look_in(doc, &def).ok()?, Some(def)))
     }
 
     /// The look@1 a document names by asset, as the evidence store holds it.
@@ -77,8 +119,10 @@ impl Hub<'_> {
             });
         }
         let (sha, bytes) = self.look_file(doc).ok_or_else(|| unfit("asset_missing"))?;
-        // A look's bytes never change under its hash; its operators are its document's packs'.
-        let key = format!("{sha} {} {}", doc["packs"], binds_status(doc));
+        // A look's bytes never change under its hash; its operators are its document's packs', and
+        // the roles held to the status distance are its document's.
+        let held = binds_status(doc).then(|| used_roles(doc, &Value::Null));
+        let key = format!("{sha} {} {held:?}", doc["packs"]);
         if let Some(d) = self.looks3.get(&key) {
             return Ok(d.clone());
         }
@@ -88,23 +132,11 @@ impl Hub<'_> {
     }
 
     fn dress(&self, doc: &Value, bytes: &[u8]) -> Result<Dressed, Unfit> {
-        let mut json: Value = serde_json::from_slice(bytes).map_err(|_| unfit("bad_look"))?;
-        // Where status can show, its guard holds as the 2D path holds it; a frame that shows none
-        // draws in any palette, as `deep-gpu`'s view draws it.
-        let roles = if binds_status(doc) {
-            resolved(doc, &json).map(|l| l.light)
-        } else {
-            look::light_roles(&json, &bundled())
-        };
-        let roles = roles.map_err(|r| match r {
-            Refusal::Font(_) => unfit("font_unshippable"),
-            _ => unfit("bad_look"),
-        })?;
-        // Its roles resolved, its theme's and its derived ones among them.
-        for (role, [r, g, b]) in &roles {
-            json["roles"][role] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
-        }
-        let look = Look3::read(&json).map_err(|_| unfit("bad_look"))?;
+        let json: Value = serde_json::from_slice(bytes).map_err(|_| unfit("bad_look"))?;
+        let root = &self.scenario.evidence;
+        let read = |sha: &str| std::fs::read(crate::evidence::file_of(root, sha)).ok();
+        let dress::Dressed { look, json } =
+            dress::dress(doc, json, &bundled(), read).map_err(unfit)?;
         let colors: BTreeMap<String, [f64; 3]> = (look.roles.iter())
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
             .collect();
@@ -138,13 +170,6 @@ impl Hub<'_> {
         }
         Ok(out)
     }
-}
-
-/// Whether status can show in `doc`: it has a status binding (the status-color rule's first case).
-fn binds_status(doc: &Value) -> bool {
-    doc.get("status_bindings")
-        .and_then(Value::as_object)
-        .is_some_and(|b| !b.is_empty())
 }
 
 /// The font files the build ships.

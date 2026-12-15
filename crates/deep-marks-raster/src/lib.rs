@@ -1122,6 +1122,12 @@ impl Renderer {
                     .keys
                     .get(item)
                     .zip(drawn.pictures.store.as_ref());
+                let whole = match (drawn.images.get(item), still) {
+                    (Some(frame), _) => [u32::from(frame.width()), u32::from(frame.height())],
+                    (None, Some((key, _))) => [key.crop[2], key.crop[3]],
+                    (None, None) => [0, 0],
+                };
+                let tile = (*tile).map(|t| t.sized(whole));
                 // #2039: a nine-part frame draws each part of its cell; any other image, itself.
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
                     let (source, shown, cut) = match (drawn.images.get(item), still) {
@@ -1173,15 +1179,7 @@ impl Renderer {
                     };
                     // #499: a crop (image px) is the part of the picture the box shows.
                     let to = fit.fitted(part.to, shown);
-                    image_at(
-                        ctx,
-                        pixmap.clone(),
-                        sampler,
-                        cut,
-                        to,
-                        part.over,
-                        part.repeat,
-                    );
+                    image_at(ctx, pixmap.clone(), sampler, cut, to, &part);
                 }
                 ctx.set_transform(at);
             }

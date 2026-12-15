@@ -83,12 +83,13 @@ pub const REGISTRY_PART: &str = "registries";
 /// items that names another item or an asset is one its kind declares, so `refs_to` lists it.
 pub const REFERENCES_PART: &str = "references";
 
-/// The kit parts a canvas module's interface lists: every part, and `bit`; an interface with a
-/// behavior part lists it too.
+/// The kit parts a canvas module's interface lists: every part, `bit` and `references`; an
+/// interface with a behavior part lists it too.
 pub fn interface_parts() -> Vec<String> {
     PARTS
         .iter()
         .chain(&INTERFACE_PARTS[..1])
+        .chain(&[REFERENCES_PART])
         .map(|p| p.to_string())
         .collect()
 }

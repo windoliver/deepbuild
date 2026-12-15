@@ -45,15 +45,26 @@ pub struct Draw {
     store: Arc<deep_images::Store>,
     #[cfg(feature = "full")]
     labels: Labels,
+    #[cfg(feature = "full")]
+    pub look: Look3,
 }
 
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
+        #[cfg(feature = "full")]
+        {
+            let held = store.clone();
+            deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+                held.read(&deep_images::hash_of(sha)?).ok()
+            }));
+        }
         Draw {
             renderer: Renderer::new(),
             store,
             #[cfg(feature = "full")]
             labels: Labels::new(),
+            #[cfg(feature = "full")]
+            look: Look3::from_roles(Default::default()),
         }
     }
 
@@ -107,10 +118,10 @@ impl Draw {
             clock_ms: None,
             logic: None,
         };
-        deep_play::scene::evaluate(
+        deep_play::scene::evaluate_in(
             doc,
             p.t(),
-            &p.look.light,
+            self.look.clone(),
             px,
             &mut self.labels,
             &read,
@@ -168,3 +179,6 @@ impl Draw {
         ))
     }
 }
+
+#[cfg(all(test, feature = "full"))]
+mod tests;

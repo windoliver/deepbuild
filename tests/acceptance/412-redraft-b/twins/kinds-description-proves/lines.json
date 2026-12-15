@@ -1,0 +1,12 @@
+{
+  "packages/hub/tools.json": [
+    {
+      "find": [
+        "  \"deep_kinds\": \"Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages. A listing does not prove your document is right: only its check and the checks that run on it say so, and an example is read, never run. Canvas, never: Drawn outside its panel or over the question card.\","
+      ],
+      "wrong": [
+        "  \"deep_kinds\": \"Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages. A listing is what this core can draw, and an example is read, never run. Canvas, never: Drawn outside its panel or over the question card.\","
+      ]
+    }
+  ]
+}

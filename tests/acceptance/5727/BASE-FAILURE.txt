@@ -1,0 +1,76 @@
+Run of tests/acceptance/5727 at the base b5f745b0a8, Dec 14 2026, on a Mac17,10 (18 cores) shared with other sessions,
+1-minute load 36 to 59 over the run. Home folders are written ~, temp folders <tmp>.
+
+Builds, each under scripts/lease
+  cargo build --locked -p deep-show --bin deep-show    exit 0, 63 m (cold, under load)
+
+ac1-logic-threads.test.ts and ac2-twins.test.ts, once, under node scripts/throttle.mjs test --wait 60 --
+  DEEP_BIN_DIR=target/debug node node_modules/vitest/vitest.mjs run --root tests/acceptance/5727 --testTimeout=900000 --hookTimeout=900000 --reporter=verbose ac1-logic-threads.test.ts ac2-twins.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/5727
+
+ × ac1-logic-threads.test.ts > showpiece > #5727.6d86ce02 under the worker_buffers verdict the canvas of a presented showpiece runs its parallel item's blocks on 4 logic threads, with the step hashes it has under one_instance 27307ms
+   → expected [ Array(1) ] to deeply equal []
+ ✓ ac2-twins.test.ts > #5727.ee2b9092 a document that steps in worker_buffers isn't taken for one that steps in one instance 28475ms
+ ✓ ac2-twins.test.ts > #5727.ee2b9092 a figure's slower worker_buffers step is refused on a reference Mac at rest, and any reading off rest is INCONCLUSIVE 2ms
+ × ac1-logic-threads.test.ts > showpiece > #5727.6d86ce02 under the worker_buffers verdict the replay of a presented showpiece runs its parallel item's blocks on 4 logic threads, with the step hashes it has under one_instance 49489ms
+   → expected [ Array(1) ] to deeply equal []
+ ✓ ac1-logic-threads.test.ts > figure > #5727.6d86ce02 under the worker_buffers verdict the canvas of a presented figure runs its parallel item's blocks on 1 logic thread, with the step hashes it has under one_instance 30314ms
+ ✓ ac1-logic-threads.test.ts > figure > #5727.6d86ce02 under the worker_buffers verdict the replay of a presented figure runs its parallel item's blocks on 1 logic thread, with the step hashes it has under one_instance 42900ms
+ ✓ ac1-logic-threads.test.ts > #5727.6d86ce02 a presented figure planted to step on 4 threads is refused, naming the 4 17804ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-logic-threads.test.ts > showpiece > #5727.6d86ce02 under the worker_buffers verdict the canvas of a presented showpiece runs its parallel item's blocks on 4 logic threads, with the step hashes it has under one_instance
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the canvas of a showpiece under worker_buffers ran its blocks on 1 logic threads, not 4: each thread of the process used 3.22, 0.00 s of CPU",
++ ]
+
+ ❯ ac1-logic-threads.test.ts:19:98
+     17|     expect(workers.hashes).toEqual(one.hashes);
+     18|     expect(threadProblems(one, 1, `${path} of a ${budgetClass} under o…
+     19|     expect(threadProblems(workers, threads, `${path} of a ${budgetClas…
+       |                                                                                                  ^
+     20|   });
+     21| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-logic-threads.test.ts > showpiece > #5727.6d86ce02 under the worker_buffers verdict the replay of a presented showpiece runs its parallel item's blocks on 4 logic threads, with the step hashes it has under one_instance
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the replay of a showpiece under worker_buffers ran its blocks on 1 logic threads, not 4: each thread of the process used 7.13, 0.00 s of CPU",
++ ]
+
+ ❯ ac1-logic-threads.test.ts:19:98
+     17|     expect(workers.hashes).toEqual(one.hashes);
+     18|     expect(threadProblems(one, 1, `${path} of a ${budgetClass} under o…
+     19|     expect(threadProblems(workers, threads, `${path} of a ${budgetClas…
+       |                                                                                                  ^
+     20|   });
+     21| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 5 passed (7)
+   Start at  16:24:28
+   Duration  168.83s (tests 100%)
+
+
+ac2-figure-cost.test.ts (timed) was not run: no timed grant was taken. A probe outside the suite read, on this base, 2 linear
+memories for a presented figure under worker_buffers and 1 under one_instance, so on the base the test goes on to time; the
+timing reader was tried once on a debug deep-logic, which read INCONCLUSIVE (thermal state fair, load 38.6 to 39.1).

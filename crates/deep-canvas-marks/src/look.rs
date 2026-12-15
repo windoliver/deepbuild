@@ -36,6 +36,8 @@ mod drawn;
 mod increased;
 mod lit;
 mod pairs;
+mod refusal;
+mod unguarded;
 
 pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
 use color::{delta, encode, lab, luminance, ratio};
@@ -43,6 +45,7 @@ use increased::increased;
 pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
 pub use pairs::status_pairs;
+pub use unguarded::unguarded;
 
 use std::collections::BTreeMap;
 
@@ -463,10 +466,10 @@ impl Refusal {
     pub fn to_json(&self) -> Value {
         match self {
             Refusal::GlyphShared(pair) => {
-                json!({"ok": false, "code": "status_glyph_shared", "pair": pair})
+                json!({"ok": false, "code": self.code(), "pair": pair})
             }
             Refusal::MarkShared { pair, share } => json!({
-                "ok": false, "code": "status_mark_shared", "pair": pair, "share": share,
+                "ok": false, "code": self.code(), "pair": pair, "share": share,
                 "message": format!(
                     "the status marks of {} and {} can't be told apart with color off: only one covers {:.1}% of what either covers, under {}%",
                     pair[0], pair[1], share * 100.0, TOLD_APART * 100.0
@@ -478,11 +481,11 @@ impl Refusal {
                 state,
                 distance,
             } => json!({
-                "ok": false, "code": "status_distance", "theme": theme, "role": role, "state": state,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "state": state,
                 "distance": distance,
             }),
             Refusal::NotInk { theme, role } => {
-                json!({"ok": false, "code": "chrome_not_ink", "theme": theme, "role": role})
+                json!({"ok": false, "code": self.code(), "theme": theme, "role": role})
             }
             Refusal::InkContrast {
                 theme,
@@ -490,13 +493,13 @@ impl Refusal {
                 on,
                 ratio,
             } => json!({
-                "ok": false, "code": "ink_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "on": on, "ratio": ratio,
             }),
             Refusal::FocusContrast { theme, on, ratio } => json!({
-                "ok": false, "code": "focus_contrast", "theme": theme, "role": "focus", "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": "focus", "on": on, "ratio": ratio,
             }),
             Refusal::AccentContrast { theme, on, ratio } => json!({
-                "ok": false, "code": "accent_contrast", "theme": theme, "role": "accent", "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": "accent", "on": on, "ratio": ratio,
             }),
             Refusal::IncreasedContrast {
                 theme,
@@ -504,30 +507,30 @@ impl Refusal {
                 on,
                 ratio,
             } => json!({
-                "ok": false, "code": "increased_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "on": on, "ratio": ratio,
             }),
             Refusal::StatusPair {
                 theme,
                 pair,
                 distance,
             } => json!({
-                "ok": false, "code": "status_pair_distance", "theme": theme, "pair": pair, "distance": distance,
+                "ok": false, "code": self.code(), "theme": theme, "pair": pair, "distance": distance,
             }),
             Refusal::TerminalContrast { theme, role, ratio } => json!({
-                "ok": false, "code": "terminal_contrast", "theme": theme, "role": role, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "ratio": ratio,
             }),
             Refusal::Contrast {
                 theme,
                 state,
                 against,
             } => json!({
-                "ok": false, "code": "status_contrast", "theme": theme, "state": state, "against": against,
+                "ok": false, "code": self.code(), "theme": theme, "state": state, "against": against,
             }),
-            Refusal::Font(font) => json!({"ok": false, "code": "font_unshippable", "font": font}),
-            Refusal::Bad(path) => json!({"ok": false, "code": "bad_look", "path": path}),
-            Refusal::Range(path) => json!({"ok": false, "code": "out_of_range", "path": path}),
+            Refusal::Font(font) => json!({"ok": false, "code": self.code(), "font": font}),
+            Refusal::Bad(path) => json!({"ok": false, "code": self.code(), "path": path}),
+            Refusal::Range(path) => json!({"ok": false, "code": self.code(), "path": path}),
             Refusal::LitFixedRole(role) => {
-                json!({"ok": false, "code": "lit_fixed_role", "role": role})
+                json!({"ok": false, "code": self.code(), "role": role})
             }
         }
     }

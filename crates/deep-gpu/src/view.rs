@@ -545,6 +545,16 @@ impl View {
         };
         let settling = self.uploads.flush(&self.device.queue);
         let mut raw_layers = self.module.layers(&self.device, &target);
+        let declared = self.module.passes();
+        if declared != self.declared {
+            match render::plan(&declared) {
+                Ok(plan) => (self.plan, self.declared) = (plan, declared),
+                Err(e) => {
+                    lock(&self.ui.ring).abandon(slot);
+                    return Err(e);
+                }
+            }
+        }
         let names = &mut self.names[slot];
         names.clear();
         let mut jobs = if raw_layers.len() == 1 && self.plan.len() == 1 {

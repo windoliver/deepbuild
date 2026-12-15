@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 use crate::hub::{Hub, Planted};
 use crate::placement::Grid;
 use crate::refused;
+use crate::scene3d::look::BACK_IN_HELD;
 use crate::shared::FLICKS;
 
 pub(crate) use device::plant;
@@ -908,18 +909,20 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
     ) -> Result<Value, Value> {
         self.renderer.videos = self.videos_at(doc, t, true).1;
+        let own = self.own_look(doc, BACK_IN_HELD);
+        let look = own.as_ref().map_or(&self.look, |(look, _)| look);
         let drawn = self
             .renderer
             .prepare(
                 doc.as_object().expect("a document is an object"),
                 t,
-                &self.look,
+                look,
                 &self.record(),
                 &self.scenario.evidence,
             )
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         crate::evidence::put(&self.scenario.evidence, &png)
             .map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1]}))
