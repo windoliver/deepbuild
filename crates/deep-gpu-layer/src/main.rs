@@ -56,6 +56,7 @@ mod hidden;
 mod host;
 use deep_groups_render::indexed;
 mod collection_lod;
+mod color_transform;
 mod insets;
 mod interp_suite;
 mod kept;
@@ -90,6 +91,7 @@ pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
+mod resources;
 mod saved_frame;
 mod scene;
 mod sea;
@@ -101,6 +103,7 @@ mod simplify;
 mod spawn;
 mod status;
 mod steps_ref;
+mod surface_call;
 #[cfg(feature = "test-meter")]
 mod testgpu;
 mod textures;
@@ -122,7 +125,7 @@ mod worker;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use deep_gpu::device::{Backend, Gpu};
+use deep_gpu::device::Backend;
 use deep_gpu::guard::Declarations;
 use deep_gpu::seam::Startup;
 use deep_gpu::surface::Path;
@@ -702,6 +705,9 @@ pub enum Planted {
     StatusColorsInDark,
     PrintsHiddenCoverage,
     KnockoutPassPerMark,
+    TransformAfterStatusMarks,
+    TransformReadsAmbientOcio,
+    StatusCheckSkipsTransform,
 }
 
 impl Planted {
@@ -725,6 +731,9 @@ impl Planted {
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "prints_hidden_coverage" => Planted::PrintsHiddenCoverage,
             "knockout_pass_per_mark" => Planted::KnockoutPassPerMark,
+            "transform_after_status_marks" => Planted::TransformAfterStatusMarks,
+            "transform_reads_ambient_ocio" => Planted::TransformReadsAmbientOcio,
+            "status_check_skips_transform" => Planted::StatusCheckSkipsTransform,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
             "allocates_each_frame" => Planted::AllocatesEachFrame,
@@ -1222,33 +1231,6 @@ impl App {
         Ok(self.window.as_ref().expect("opened above"))
     }
 
-    fn surface(&mut self) -> Value {
-        let backend = self.backend_name();
-        let (fps_cap, internal_scale) = (self.decision.fps_cap, self.decision.internal_scale);
-        let decided = self.decision.path;
-        self.worker.run(move |state| {
-            let device = json!({"backend": backend, "count": Gpu::count()});
-            let Some(s) = state.current() else {
-                return json!({"device": device, "path": decided.name(), "size_px": [0, 0], "scale": 1, "internal_scale": internal_scale,
-                    "format": "bgra8_premultiplied", "color_space": "srgb", "slots": [], "msaa": "transient", "fps_cap": fps_cap});
-            };
-            let slots: Vec<Value> = s.view.ui().states().iter().map(|st| json!({"state": st.name()})).collect();
-            json!({
-                "device": device,
-                "path": s.path.name(),
-                "size_px": s.view.config().size,
-                "scale": 1,
-                "internal_scale": internal_scale,
-                "format": "bgra8_premultiplied",
-                "color_space": "srgb",
-                "slots": slots,
-                "msaa": "transient",
-                "fps_cap": fps_cap,
-                "rebuilds": s.view.rebuilds(),
-            })
-        })
-    }
-
     /// `raise_errors` (#1413, test-faults): `count` identical validation errors on the app's
     /// device, through its uncaptured-error callback, as fast as it can.
     #[cfg(feature = "test-faults")]
@@ -1273,27 +1255,6 @@ impl App {
             let ms = start.elapsed().as_secs_f64() * 1e3;
             device.take_raised();
             json!({"raised": deep_gpu::device::raised_total() - before, "ms": ms, "burst": deep_gpu::device::BURST})
-        })
-    }
-
-    fn resources(&mut self) -> Value {
-        self.worker.run(|state| {
-            let epoch = state.gpu.device().epoch;
-            let mut out = Vec::new();
-            for s in state.sessions.values() {
-                let module = s.view.module();
-                let built = module.built_on().unwrap_or(0);
-                for d in module.declared() {
-                    let (name, kind) = d.split_once(':').unwrap_or((d, "resource"));
-                    out.push(json!({"module": module.name(), "name": format!("{}/{name}", s.scene.name), "kind": kind, "device_epoch": built}));
-                }
-                for (i, built) in s.view.slots_built().into_iter().enumerate() {
-                    if built {
-                        out.push(json!({"module": "gpu.surface", "name": format!("{}/slot {i}", s.scene.name), "kind": "texture", "device_epoch": s.view.device().epoch}));
-                    }
-                }
-            }
-            json!({"device_epoch": epoch, "resources": out})
         })
     }
 

@@ -25,6 +25,7 @@ impl App {
             Some("frames") => frames::call(self, out, call),
             Some("surface") => self.surface(),
             Some("resources") => self.resources(),
+            Some("gpu_counts") => self.gpu_counts(),
             Some("health") => self.health(),
             Some("buffer") => self.buffer(call),
             Some("conformance") => conformance::call(self, out, call),

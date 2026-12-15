@@ -162,7 +162,7 @@ pub(crate) fn bound_values(
                     &format!("bound-{}-{index}-value", surface.name()),
                     text::Label {
                         bound: true,
-                        ..text::Label::new(said)
+                        ..text::body(said)
                     },
                     chrome.ink_primary,
                     None,
@@ -540,6 +540,10 @@ impl RowDrawn {
             .then(|| line.clone().unwrap_or_default());
         let tall = if crate::plain::planted("row-24") {
             s.space(4)
+        } else if crate::plain::planted("row-height-outside-roles")
+            && row.id.starts_with("session:")
+        {
+            px(32.) // size-literal-exception: #1651's planted wrong program, in an env-plants build only; review 2027-06-30
         } else if second.is_some() {
             s.space(5) * 2.
         } else {
@@ -1159,6 +1163,15 @@ pub(crate) fn page_title(
 
 fn planted_lines(chrome: &chrome::Chrome) -> Vec<ObservedElement<Stateful<Div>>> {
     let mut lines = Vec::new();
+    if crate::plain::planted("fixed-width-label") {
+        let word = "needs you"; // copy-exception: #1651's planted wrong program
+        let fixed = px(64.); // size-literal-exception: #1651's planted wrong program, in an env-plants build only; review 2027-06-30
+        lines.push(
+            crate::views::label("planted-fixed-label", word)
+                .w(fixed)
+                .flex_none(),
+        );
+    }
     if crate::plain::planted("quiet-subtitle") {
         lines.push(
             // copy-exception: #1464's planted wrong program

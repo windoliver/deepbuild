@@ -1,0 +1,14 @@
+{
+  "issue": 5371,
+  "criterion": "AC4",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), the session that built #5371, by the owner's delegation of taste criteria (AGENTS.md, Delivery); not the owner's own call",
+  "when": "2026-12-14T04:24:51Z",
+  "files": {
+    "run.json": "b0d3415dcf8b3f68efd37acaff11c41b5feedee25ae28955bdde6978079c1a44",
+    "terminal-tab-dark.png": "608144fc66493273fc3f45e439317f6f95744035dda682f7b46f88e64e56f21e",
+    "terminal-tab-light.png": "b3d0588dffa500043e52d1f7f32fab20a3153b9b0f02775ccb9e4ebe6aa78887"
+  },
+  "note": "Pictures taken by ac4-shown itself from the replica at the reference window, 3024x1964, on Mac18,1 (mac5371b). Bold text now draws in JetBrains Mono Bold and reads plainly heavier than plain text in light and in dark; the merge base's pictures of the same run draw it in Medium, only a little heavier. Bold and plain glyphs keep one cell each: the wrapped 9 and the prompt sit in the same columns as at the merge base, and the bold-and-inverse 'both' stays on its own ground. Plain rows look the same as at the merge base.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": "2d94cacb-0e04-4a4a-9424-8aa40c243766"}}
+}

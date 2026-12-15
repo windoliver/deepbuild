@@ -687,7 +687,7 @@ mod back;
 mod bands;
 mod call;
 mod claim;
-mod dry_run;
+pub(crate) mod dry_run;
 mod flicks;
 mod job;
 mod machine;
@@ -1305,7 +1305,7 @@ impl<'a> Hub<'a> {
         if self.shared.contains_key(&show.doc) {
             return crate::seams::named(self.show_shared(show));
         }
-        let reply = crate::seams::named(self.show(show));
+        let reply = crate::seams::named(self.show_or_dry_run(show));
         let rev = self.current(&show.doc).map(|r| r.rev);
         let seen = self.shown_at.entry(show.doc.clone()).or_default();
         if let Some(rev) = rev.filter(|r| seen.last().is_none_or(|(_, l)| l != r)) {
@@ -1702,9 +1702,8 @@ impl<'a> Hub<'a> {
             probe_issues.extend(self.stages_in_narration(&doc));
             self.stored_atlases(doc)
         });
-        // The document's look (Document envelope: `look: {asset: look@major}`), read from the
-        // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
-        if let (Ok(doc), false) = (&stamped, show.dry_run) {
+        // The document's look (Document envelope: `look: {asset: look@major}`), from the store.
+        if let (Ok(doc), true) = (&stamped, self.takes_look(show)) {
             self.take_look(doc);
         }
         let mut notices = Vec::new();

@@ -1051,7 +1051,7 @@
     },
     {
       "file": "logic_19_dash.json",
-      "hash": "9eca446ad28ab0b45962caac885a9e0bddbe1a326105012d2d2b9a3a77771304",
+      "hash": "b08ab0311eeae651458894a2e2187c690c0d164555ab8c5d11f97335fb001531",
       "title": "Dash: run the corridor round its corner",
       "steps": 720,
       "words": [
@@ -1067,7 +1067,7 @@
       "golden": {
         "step": 300,
         "deep_hash": {
-          "game": "e7d4bfbdaec9b1e7"
+          "game": "02d23ba8b2f5240f"
         },
         "frame": "d7ac391a66c88ff9391179a4f57a72ca3cda5ac60ccd89a9989846f201589f8c",
         "regression_only": true
@@ -1134,6 +1134,86 @@
             "noise": [
               [
                 3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_21_volts.json",
+      "hash": "4440e1cac1e76219bdbc85b081e1bbe1aeba3b2e538952fe7f5242560177d647",
+      "title": "Volts: put the mains on the landing",
+      "steps": 720,
+      "words": [
+        "volts",
+        "phasor",
+        "board",
+        "changeover",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_21_volts.wat",
+      "name": "logic_21_volts",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "1a535032e3e405bc"
+        },
+        "frame": "8aaf98311c8524963f08576e5b34ad2c802f112269616bdd8489e52b00916e48",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "lit",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stairs": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_22_dig.json",
+      "hash": "1f08e4f573c3d9b022728941b02de05ab2968b79fc457bd568f7e7fcad27b2a2",
+      "title": "Dig: cut a channel from the lake",
+      "steps": 720,
+      "words": [
+        "dig",
+        "channel",
+        "tiles",
+        "terrain",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_22_dig.wat",
+      "name": "logic_22_dig",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "448a5413785f2bcd"
+        },
+        "frame": "044f7c7f5b10a5cddf0dffc9eeec3ab13ea5dffcac3ff2258068b53e259ebbd6",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far side",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dig": [
+              [
+                1,
                 1
               ]
             ]

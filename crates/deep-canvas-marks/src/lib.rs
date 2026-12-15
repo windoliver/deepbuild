@@ -24,6 +24,7 @@ pub mod boil;
 pub mod build;
 pub mod check;
 pub mod code;
+pub mod color_transform;
 pub mod copy;
 pub mod data;
 pub mod diff;
