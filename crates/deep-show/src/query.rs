@@ -703,10 +703,8 @@ impl Hub<'_> {
                 let mut s = self.new_session(&drawn);
                 s.load(&mut self.sched, &drawn);
                 let view = default_view(&drawn);
-                let arrays = match self.scenario.planted {
-                    Some(Planted::FrameSkipsNeededOp) => {
-                        Some(vec!["core.lowered", "motion.program"])
-                    }
+                let arrays = match self.scenario.module_planted.as_deref() {
+                    Some(FRAME_SKIPS_NEEDED_OP) => Some(vec!["core.lowered", "motion.program"]),
                     _ => arrays_read(&q.paths),
                 };
                 let arrays = arrays.filter(|_| times.len() > 1);
@@ -1230,6 +1228,8 @@ impl Hub<'_> {
 }
 
 /// The value the document as written holds at a path.
+pub(crate) const FRAME_SKIPS_NEEDED_OP: &str = "frame_skips_needed_op";
+
 fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
     let mut arrays = vec!["core.fields", "core.transform", "motion.program"];
     for path in paths {

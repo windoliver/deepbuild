@@ -36,6 +36,7 @@ mod outside;
 mod perturb;
 mod pool;
 mod queue;
+mod reading;
 mod report;
 mod retained;
 mod steps;
@@ -1732,55 +1733,6 @@ impl Session {
         self.frame_ops(s, t, view, None)
     }
 
-    pub fn frame_reading(
-        &mut self,
-        s: &mut Scheduler<'_>,
-        t: i64,
-        view: &[Value; 6],
-        arrays: &[&str],
-    ) -> usize {
-        let needed = needed_ops(s, arrays);
-        self.frame_ops(s, t, view, Some(&needed))
-    }
-
-    fn frame_ops(
-        &mut self,
-        s: &mut Scheduler<'_>,
-        t: i64,
-        view: &[Value; 6],
-        needed: Option<&[bool]>,
-    ) -> usize {
-        self.sync_hash(s);
-        self.report.ran = 0;
-        self.report.issues.clear();
-        self.report.access.clear();
-        self.report.steps.clear();
-        if self.loaded.is_none() {
-            return 0;
-        }
-        if let Some(issue) = &self.frozen {
-            self.report.issues.push(issue.clone());
-            return 0;
-        }
-        let mut stamp = 0;
-        if t != self.t {
-            stamp = self.bump();
-            self.t = t;
-            self.t_at = stamp;
-        }
-        for (k, v) in view.iter().enumerate() {
-            if *v != self.view[k] {
-                if stamp == 0 {
-                    stamp = self.bump();
-                }
-                self.view[k] = v.clone();
-                self.view_at[k] = stamp;
-            }
-        }
-        self.run_frame(s, needed);
-        self.report.ran
-    }
-
     fn stamp_every_item_with(&mut self, s: &Scheduler<'_>, op: &str) {
         let epoch = self.epoch;
         let changed = [
@@ -2864,24 +2816,6 @@ impl Session {
     pub fn hash(&self) -> HashVersion {
         self.hash
     }
-}
-
-fn needed_ops(s: &Scheduler<'_>, arrays: &[&str]) -> Vec<bool> {
-    let mut needed = vec![false; s.sealed.ops.len()];
-    let mut names: Vec<&str> = arrays.to_vec();
-    while let Some(name) = names.pop() {
-        let folded = s.sealed.contributions.get(name).into_iter().flatten();
-        for array in std::iter::once(name).chain(folded.map(String::as_str)) {
-            let Some(&op) = s.writer.get(array) else {
-                continue;
-            };
-            if !needed[op] {
-                needed[op] = true;
-                names.extend(s.sealed.ops[op].op.reads.iter().map(String::as_str));
-            }
-        }
-    }
-    needed
 }
 
 /// The threads a document's independent nodes run on: the options' count in place of its budget
