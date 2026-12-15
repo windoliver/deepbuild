@@ -1137,6 +1137,11 @@
           "t": "18.1s",
           "value": true,
           "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
         }
       }
     },
