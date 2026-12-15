@@ -21,7 +21,7 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 ## The data examples
 
 - **Five data examples, one or more for each kind of data.** `data_01` to `data_05` (#1978): mark sets, scales and an axis over a logic array, a hex atlas board, a grid image, a vector field over two scales, and 3D axes. `deep_kinds coverage` with `part: data` counts the `kind@1` entries the data module owns; the build feature `test-data-ladder-kind` adds `data.unused@1`, which no example uses.
-- **The 3D example draws on its sky, and its walker is the field's arrow.** `data_05_saddle` is a scene, so its stage is a `sky@1` and it has no caption. The corpus run's object-ID frame is drawn by the 2D renderer, which can't draw scene3d's point marks, so the walker is a one-arrow `vector_field@1` on the axes.
+- **The 3D example draws on its sky, and its walker is an arrow.** `data_05_saddle` is a scene, so its stage is a `sky@1` and it has no caption. The corpus run's object-ID frame is drawn by the 2D renderer, which can't draw scene3d's point marks, so the walker is a second `vector_field@1` on the axes, one upright arrow, beside the slope's field across the plane. scene3d draws a kind as marks wherever its module sealed a marks fill, so a field on 3D axes draws without being named in the core's list of filled kinds.
 - **A sources list with no fetched file lists nothing.** `data_01_harvest`'s `sources@1` names the bars, whose numbers are the game's own, so the list has no row.
 
 ## The corpus run
