@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the files build and run a debug deep-show and a release deep-logic in this checkout's target/, and ac2-figure-cost is a timed file that reads each step's wall time", "timed": ["ac2-figure-cost.test.ts"] }
