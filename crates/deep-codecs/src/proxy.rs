@@ -5,13 +5,13 @@ use std::io::{BufRead, BufWriter, ErrorKind, Read, Seek, SeekFrom, Write};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{mp4, video_frames, video_plan, Format, Job, Planted};
+use crate::{bad, mp4, video_frames, video_plan, Caps, Format, Job, Planted};
 
 pub(crate) fn proxy(
     f: &Format,
     data: &[u8],
     job: &Job,
-    planted: &Planted,
+    (planted, caps): (&Planted, &Caps),
 ) -> Result<Value, String> {
     let Format::Movie(m) = f else {
         return Err("a proxy is of a video".into());
@@ -36,13 +36,14 @@ pub(crate) fn proxy(
         format!("{head}\n")
     };
     let part = format!("{path}.part");
+    let mut undecoded = None;
     let written = (|| {
         let mut out = ProxyOut::create(&part, planted.is("proxy_sizes_by_first"))?;
         let last_use: HashMap<usize, usize> =
             chosen.iter().enumerate().map(|(k, c)| (c.0, k)).collect();
         let mut held = HashMap::new();
         let mut next = 0;
-        video_frames(t, data, &feed, false, false, &mut |p| {
+        let decoded = video_frames(t, data, &feed, false, false, &mut |p| {
             if last_use.contains_key(&p.sample) {
                 held.entry(p.sample).or_insert(p);
             }
@@ -54,16 +55,28 @@ pub(crate) fn proxy(
                 next += 1;
             }
             Ok(())
-        })?;
-        for p in chosen[next..].iter().filter_map(|c| held.get(&c.0)) {
-            out.put(&p.planes, (p.width, p.height), scale, &head)?;
+        });
+        let missing = chosen
+            .get(next)
+            .map(|c| format!("sample {} didn't decode", c.0));
+        undecoded = decoded.err().or(missing);
+        match undecoded {
+            Some(_) => Err(String::new()),
+            None => out.finish(&part, path, &head),
         }
-        out.finish(&part, path, &head)
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&part);
     }
-    Ok(json!({"proxy": {"path": path, "sha256": written?, "gop": gop, "scale": scale}}))
+    if let Some(why) = undecoded {
+        return Ok(bad(why, caps));
+    }
+    let (sha, runs) = written?;
+    let mut proxy = json!({"path": path, "sha256": sha, "gop": gop, "scale": scale});
+    if runs.len() > 1 {
+        proxy["runs"] = json!(runs);
+    }
+    Ok(json!({ "proxy": proxy }))
 }
 
 struct ProxyOut {
@@ -71,6 +84,7 @@ struct ProxyOut {
     sha: Sha256,
     head: String,
     size: [usize; 2],
+    runs: Vec<[usize; 3]>,
     frame: Vec<u8>,
     sized_by_first: bool,
 }
@@ -82,6 +96,7 @@ impl ProxyOut {
             sha: Sha256::new(),
             head: String::new(),
             size: [0, 0],
+            runs: Vec::new(),
             frame: Vec::new(),
             sized_by_first,
         })
@@ -102,19 +117,11 @@ impl ProxyOut {
             ),
         };
         self.size = [w, h];
-        let sides = [
-            (pw, ph, w, h),
-            (pw.div_ceil(2), ph.div_ceil(2), w / 2, h / 2),
-        ];
-        self.frame.clear();
-        let mut at = 0;
-        for (sw, sh, dw, dh) in [sides[0], sides[1], sides[1]] {
-            for y in 0..dh {
-                let row = at + (y * sh / dh) * sw;
-                (self.frame).extend((0..dw).map(|x| planes[row + x * sw / dw]));
-            }
-            at += sw * sh;
+        match self.runs.last_mut() {
+            Some([n, rw, rh]) if [*rw, *rh] == self.size => *n += 1,
+            _ => self.runs.push([1, w, h]),
         }
+        scaled(planes, (pw, ph), (w, h), &mut self.frame);
         if self.head.is_empty() {
             self.head = head(self.size);
             self.sha.update(self.head.as_bytes());
@@ -134,7 +141,7 @@ impl ProxyOut {
         part: &str,
         path: &str,
         head: &dyn Fn([usize; 2]) -> String,
-    ) -> Result<String, String> {
+    ) -> Result<(String, Vec<[usize; 3]>), String> {
         let io = |e: std::io::Error| e.to_string();
         self.file.flush().map_err(io)?;
         let last = head(self.size);
@@ -157,12 +164,24 @@ impl ProxyOut {
         } else {
             std::fs::rename(part, path).map_err(io)?;
         }
-        Ok(self
-            .sha
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect())
+        let sha = self.sha.finalize().iter().map(|b| format!("{b:02x}"));
+        Ok((sha.collect(), self.runs))
+    }
+}
+
+fn scaled(planes: &[u8], (pw, ph): (usize, usize), (w, h): (usize, usize), frame: &mut Vec<u8>) {
+    let sides = [
+        (pw, ph, w, h),
+        (pw.div_ceil(2), ph.div_ceil(2), w / 2, h / 2),
+    ];
+    frame.clear();
+    let mut at = 0;
+    for (sw, sh, dw, dh) in [sides[0], sides[1], sides[1]] {
+        for y in 0..dh {
+            let row = at + (y * sh / dh) * sw;
+            frame.extend((0..dw).map(|x| planes[row + x * sw / dw]));
+        }
+        at += sw * sh;
     }
 }
 
@@ -174,14 +193,32 @@ pub fn proxy_head(raw: &mut impl BufRead) -> Option<Value> {
 
 pub(crate) fn raw_frames(
     mut raw: impl BufRead,
+    runs: &[[usize; 3]],
+    to: [usize; 2],
 ) -> Result<impl Iterator<Item = Result<Vec<u8>, String>>, String> {
     let head = proxy_head(&mut raw).ok_or("a raw proxy without its head")?;
     let side = |k: usize| head["size"][k].as_u64().unwrap_or(0) as usize;
-    let bytes = (side(0) * side(1) * 3 / 2).max(1);
+    let mut sizes = match runs {
+        [] => vec![[side(0), side(1)]],
+        runs => (runs.iter())
+            .flat_map(|&[n, w, h]| std::iter::repeat_n([w, h], n))
+            .collect(),
+    };
+    sizes.reverse();
+    let every_frame_at_head_size = sizes.len() == 1;
     Ok(std::iter::from_fn(move || {
-        let mut frame = vec![0; bytes];
+        let [w, h] = match every_frame_at_head_size {
+            true => sizes[0],
+            false => sizes.pop()?,
+        };
+        let mut frame = vec![0; (w * h * 3 / 2).max(1)];
         match raw.read_exact(&mut frame) {
-            Ok(()) => Some(Ok(frame)),
+            Ok(()) if every_frame_at_head_size || [w, h] == to => Some(Ok(frame)),
+            Ok(()) => {
+                let mut at_to = Vec::new();
+                scaled(&frame, (w, h), (to[0], to[1]), &mut at_to);
+                Some(Ok(at_to))
+            }
             Err(e) if e.kind() == ErrorKind::UnexpectedEof => None,
             Err(e) => Some(Err(e.to_string())),
         }
@@ -215,7 +252,7 @@ mod tests {
         let read = Cell::new(0);
         let counted = Counted(Cursor::new(raw), &read);
         let mut handed = Vec::new();
-        for frame in raw_frames(BufReader::new(counted)).expect("a head") {
+        for frame in raw_frames(BufReader::new(counted), &[], [160, 120]).expect("a head") {
             handed.push(frame.expect("a frame"));
             let ahead = read.get() - handed.len() * FRAME;
             assert!(
