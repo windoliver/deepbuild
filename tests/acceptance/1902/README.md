@@ -34,7 +34,13 @@ Written blind from the issue, the canvas core's design section and the base comm
 - **"Or the link goes".** A link that goes leaves nothing to compare, so the test passes either way the issue allows. A manifest naming a module whose crate it doesn't link is not a disagreement: modules read each other through the registry without linking.
 - **What the base names.** Motion (links the marks crate, empty manifest) and input (links the motion crate, empty manifest), as the issue says. By the same rule the base also names scene3d and building (the scene3d crate links the marks crate, and their manifests reach only motion, whose manifest is empty) and logic (`deep-logic` links `deep-canvas-physics` and `deep-canvas-marks`, and its manifest names only sandbox). Scene3d and building pass once motion's manifest names a marks module; logic needs its own manifest change or its links to go. The issue's scope sentence covers every module manifest, so these are inside it.
 
-## Run records
+## Planted twins
 
-- `BASE-FAILURE.txt`: each test once on the base, failing for the expected reason.
-- `TWINS-RUN.txt`: each planted twin, planted in the worktree, run once and reverted.
+Each is planted in a worktree at the base, run once, and reverted (with `Cargo.lock`, which `cargo tree` rewrites).
+
+- Criterion 1: `deep-marks-render` drops its `deep-replica` line and `deep-text-render` takes `deep-app = { path = "../deep-app" }` in its place. The test must fail naming `deep-app` for `deep-text-render`.
+- Criterion 2: input's manifest names motion (optional) and motion's stays empty. The test must still fail naming motion, and no longer input.
+
+## Not run
+
+Neither test, nor either twin, has run: in the 30-minute window the build of `acceptance_1902_manifests` and the test run of `renderers-tree.test.mjs` each waited for a throttle grant and got none, and both waits were stopped by PID. There is no `BASE-FAILURE.txt` or `TWINS-RUN.txt` yet. Expected on the base: both `renderers-tree` tests fail (each tree lists `deep-replica`, and `deep-text-render`'s lists `deep-app` under it), and `manifests.rs` fails naming motion, input, scene3d, building and logic.
