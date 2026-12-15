@@ -1,0 +1,6383 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Energy stores",
+  "description": "Lesson 1 of a 3D book on energy: a book opens to a pop-up scene of everyday objects and eight energy-store jars; predict where a falling book's energy goes, knock it off the shelf, and watch the jars fill from the measured drop.",
+  "size": [
+    1920,
+    1080
+  ],
+  "seed": 687,
+  "camera": "cam",
+  "transport": {
+    "span": "140s",
+    "frame_rate": [
+      120,
+      1
+    ],
+    "sample_rate": 48000
+  },
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "physics": "^1",
+      "popup": "^1",
+      "effects": "^1"
+    }
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "packs": [
+    "deepbuild/foley@1.0.0"
+  ],
+  "buses": {
+    "master": {
+      "gain": -20
+    }
+  },
+  "strips": {},
+  "collections": {
+    "props": {
+      "members": [
+        "book"
+      ]
+    }
+  },
+  "foley_materials": {
+    "props": "paper"
+  },
+  "controls": {
+    "next": {
+      "kind": "press",
+      "class": "document",
+      "label": "Next",
+      "role": "button"
+    },
+    "back": {
+      "kind": "press",
+      "class": "document",
+      "label": "Back",
+      "role": "button"
+    },
+    "term": {
+      "kind": "choice",
+      "class": "document",
+      "label": "What do the letters mean?",
+      "role": "radiogroup",
+      "options": [
+        "m",
+        "g",
+        "h"
+      ],
+      "targets": {
+        "m": "term-m",
+        "g": "term-g",
+        "h": "term-h"
+      },
+      "variant": "term"
+    },
+    "predict": {
+      "kind": "choice",
+      "class": "document",
+      "label": "Where does the energy go?",
+      "role": "radiogroup",
+      "options": [
+        "used",
+        "thermal",
+        "gravitational"
+      ],
+      "variant": "predict",
+      "targets": {
+        "used": "guess-used",
+        "thermal": "guess-thermal",
+        "gravitational": "guess-gravitational"
+      }
+    },
+    "push": {
+      "kind": "press",
+      "class": "document",
+      "label": "Tap the book",
+      "role": "button"
+    },
+    "flap": {
+      "kind": "press",
+      "class": "document",
+      "label": "Lift the flap",
+      "role": "button"
+    },
+    "tap": {
+      "kind": "stages",
+      "class": "document",
+      "label": "Objects",
+      "role": "radiogroup",
+      "default": "all",
+      "stages": {
+        "all": {
+          "label": "All"
+        },
+        "balloon": {
+          "label": "Balloon",
+          "shot": "close-balloon"
+        },
+        "battery": {
+          "label": "Battery",
+          "shot": "close-battery"
+        },
+        "bicycle": {
+          "label": "Bicycle",
+          "shot": "close-bicycle"
+        },
+        "book": {
+          "label": "Book",
+          "shot": "close-book"
+        },
+        "magnets": {
+          "label": "Magnets",
+          "shot": "close-magnets"
+        },
+        "mug": {
+          "label": "Mug",
+          "shot": "close-mug"
+        },
+        "spring": {
+          "label": "Spring",
+          "shot": "close-spring"
+        },
+        "sun": {
+          "label": "Sun",
+          "shot": "close-sun"
+        }
+      },
+      "variant": "tour",
+      "targets": {
+        "balloon": "balloon",
+        "battery": "battery",
+        "bicycle": "bicycle",
+        "book": "book",
+        "magnets": "magnets",
+        "mug": "mug",
+        "spring": "spring",
+        "sun": "sun"
+      }
+    },
+    "look": {
+      "kind": "choice",
+      "class": "view",
+      "label": "Look",
+      "role": "radiogroup",
+      "options": [
+        "paper",
+        "night"
+      ],
+      "variant": "look",
+      "default": "paper"
+    }
+  },
+  "variants": {
+    "predict": {
+      "options": [
+        {
+          "name": "used",
+          "label": "It gets used up.",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/prove-pick/params/template",
+              "value": "Drop prediction · Used up"
+            }
+          ]
+        },
+        {
+          "name": "thermal",
+          "label": "It warms the book, page and air.",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/prove-pick/params/template",
+              "value": "Drop prediction · Thermal"
+            }
+          ]
+        },
+        {
+          "name": "gravitational",
+          "label": "It stays in the gravitational store.",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/prove-pick/params/template",
+              "value": "Drop prediction · Gravitational"
+            }
+          ]
+        }
+      ]
+    },
+    "tour": {
+      "default": "all",
+      "options": [
+        {
+          "name": "all",
+          "label": "All",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "Tap each object to see its store."
+            }
+          ]
+        },
+        {
+          "name": "balloon",
+          "label": "balloon",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "Rub a balloon on your hair. Separated charges store electrostatic energy."
+            }
+          ]
+        },
+        {
+          "name": "battery",
+          "label": "battery",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "The cells in a battery use their chemical store to light a bulb."
+            }
+          ]
+        },
+        {
+          "name": "bicycle",
+          "label": "bicycle",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "Pedal faster and the moving bike gains kinetic energy."
+            }
+          ]
+        },
+        {
+          "name": "book",
+          "label": "book",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "Lift the book back up to refill its gravitational store."
+            }
+          ]
+        },
+        {
+          "name": "magnets",
+          "label": "magnets",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "Pull two attracting magnets apart to add energy to the magnetic store."
+            }
+          ]
+        },
+        {
+          "name": "mug",
+          "label": "mug",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "As the drink cools, energy leaves its thermal store and warms the room."
+            }
+          ]
+        },
+        {
+          "name": "spring",
+          "label": "spring",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "Stretch a spring to fill its elastic store. Let go and it springs back."
+            }
+          ]
+        },
+        {
+          "name": "sun",
+          "label": "sun",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/caption/params/template",
+              "value": "In the Sun, tiny nuclei join together and release nuclear energy."
+            }
+          ]
+        }
+      ]
+    },
+    "look": {
+      "default": "paper",
+      "options": [
+        {
+          "name": "paper",
+          "label": "Paper",
+          "patch": []
+        },
+        {
+          "name": "night",
+          "label": "Night",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/sky/params/top",
+              "value": [
+                0.05,
+                0.06,
+                0.12,
+                1
+              ]
+            },
+            {
+              "op": "set",
+              "path": "items/sky/params/low",
+              "value": [
+                0.1,
+                0.11,
+                0.18,
+                1
+              ]
+            },
+            {
+              "op": "set",
+              "path": "items/sky/params/ambient_top",
+              "value": [
+                0.12,
+                0.12,
+                0.2
+              ]
+            },
+            {
+              "op": "set",
+              "path": "items/sky/params/ambient_low",
+              "value": [
+                0.06,
+                0.06,
+                0.1
+              ]
+            },
+            {
+              "op": "set",
+              "path": "items/sun-light/params/illuminance",
+              "value": 1.2
+            }
+          ]
+        }
+      ]
+    },
+    "term": {
+      "options": [
+        {
+          "name": "m",
+          "label": "m · Mass",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/card-m/visible",
+              "value": true
+            }
+          ]
+        },
+        {
+          "name": "g",
+          "label": "g · Gravity",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/card-g/visible",
+              "value": true
+            }
+          ]
+        },
+        {
+          "name": "h",
+          "label": "h · Height",
+          "patch": [
+            {
+              "op": "set",
+              "path": "items/card-h/visible",
+              "value": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "markers": {
+    "stage-0": {
+      "t": "0s",
+      "kind": "stage"
+    },
+    "stage-1": {
+      "t": "3s",
+      "kind": "stage"
+    },
+    "stage-2": {
+      "t": "8s",
+      "kind": "stage",
+      "waits_for": "predict"
+    },
+    "stage-3": {
+      "t": "12s",
+      "kind": "stage",
+      "waits_for": "push"
+    },
+    "stage-4": {
+      "t": "18s",
+      "kind": "stage",
+      "waits_for": "flap"
+    },
+    "stage-5": {
+      "t": "26s",
+      "kind": "stage"
+    }
+  },
+  "shots": {
+    "close-balloon": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0.9,
+        0.045,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 0,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "close-battery": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0.45,
+        0.06,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 17,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "close-bicycle": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0.15,
+        0.04,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 14,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "close-book": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        1.01,
+        0.03,
+        0.6
+      ],
+      "orbit": {
+        "azimuth": 0,
+        "elevation": 70,
+        "distance": 1.03
+      }
+    },
+    "close-magnets": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0.75,
+        0.02,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 0,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "close-mug": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0.3,
+        0.04,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 0,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "close-spring": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0.6,
+        0.05,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 0,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "close-sun": {
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        1.05,
+        0.05,
+        0.05
+      ],
+      "orbit": {
+        "azimuth": 0,
+        "elevation": 35,
+        "distance": 0.69
+      }
+    },
+    "cover": {
+      "camera": "cam",
+      "start": "0s",
+      "end": "1s",
+      "move": "hold",
+      "target": [
+        0.17,
+        0.58,
+        0.18
+      ],
+      "orbit": {
+        "azimuth": 68.56,
+        "elevation": 14.96,
+        "distance": 3.37
+      }
+    },
+    "spread": {
+      "camera": "cam",
+      "start": "1.76s",
+      "end": "26s",
+      "move": "hold",
+      "join": {
+        "glide": {
+          "span": "0.55s"
+        }
+      }
+    },
+    "unfold": {
+      "camera": "cam",
+      "start": "1s",
+      "end": "1.76s",
+      "move": "hold",
+      "target": [
+        0.05,
+        0.81,
+        0.11
+      ],
+      "orbit": {
+        "azimuth": 1,
+        "elevation": 24,
+        "distance": 5.78
+      },
+      "join": {
+        "glide": {
+          "span": "0.76s"
+        }
+      }
+    }
+  },
+  "worlds": {
+    "lesson": {
+      "kind": "physics.world@1",
+      "dimensions": 3,
+      "step_rate": 120,
+      "substeps": 4,
+      "gravity": [
+        0,
+        -9.81,
+        0
+      ],
+      "seed": 687,
+      "mode": "dynamic",
+      "collision_groups": [
+        "books",
+        "things"
+      ],
+      "capacity": {
+        "bodies": 8,
+        "shapes": 8,
+        "joints": 0,
+        "contacts": 64,
+        "particles": 0
+      },
+      "backend": {
+        "name": "rapier3d",
+        "version": "=0.36.1"
+      },
+      "checkpoint": {
+        "every": 60
+      },
+      "contact_materials": {
+        "wood": {
+          "friction": 0,
+          "restitution": 0
+        },
+        "paper": {
+          "friction": 0.8,
+          "restitution": 0,
+          "density": 700,
+          "tag": "paper"
+        }
+      },
+      "shapes": {
+        "page": {
+          "kind": "box",
+          "half": [
+            2,
+            0.05,
+            2
+          ]
+        },
+        "shelf": {
+          "kind": "box",
+          "half": [
+            0.3,
+            0.05,
+            0.2
+          ]
+        },
+        "book": {
+          "kind": "box",
+          "half": [
+            0.15,
+            0.03,
+            0.1
+          ]
+        }
+      },
+      "bodies": {
+        "page": {
+          "kind": "static",
+          "shapes": [
+            {
+              "shape": "page",
+              "contact_material": "paper"
+            }
+          ],
+          "pose": {
+            "pos": [
+              0,
+              -0.05,
+              0
+            ]
+          }
+        },
+        "shelf": {
+          "kind": "static",
+          "shapes": [
+            {
+              "shape": "shelf",
+              "contact_material": "wood"
+            }
+          ],
+          "pose": {
+            "pos": [
+              0.3,
+              1.45,
+              0.6
+            ]
+          }
+        },
+        "book": {
+          "kind": "dynamic",
+          "shapes": [
+            {
+              "shape": "book",
+              "contact_material": "paper",
+              "member": [
+                "books"
+              ]
+            }
+          ],
+          "pose": {
+            "pos": [
+              0.5,
+              1.5299842357635498,
+              0.6
+            ]
+          },
+          "mass": 0.8,
+          "locks": {
+            "angular": [
+              true,
+              true,
+              true
+            ]
+          },
+          "sleep": false
+        }
+      },
+      "forces": {
+        "nudge": {
+          "kind": {
+            "uniform": {
+              "accel": [
+                2,
+                0,
+                0
+              ]
+            }
+          },
+          "region": {
+            "box": {
+              "center": [
+                0.5,
+                1.53,
+                0.6
+              ],
+              "half": [
+                0.05,
+                2,
+                0.3
+              ]
+            }
+          },
+          "applies_to": [
+            "books"
+          ],
+          "strength": "push"
+        }
+      },
+      "inputs": {
+        "push": {
+          "kind": "set",
+          "targets": [
+            "nudge"
+          ],
+          "path": "strength",
+          "value": 0,
+          "on": {
+            "control": "push",
+            "each": "entry"
+          },
+          "data": {
+            "value": "1"
+          }
+        }
+      },
+      "outputs": {
+        "book": {
+          "from": "book",
+          "read": "pose",
+          "to": "items/book/at"
+        },
+        "mass": {
+          "from": "book",
+          "read": "mass",
+          "to": "data/mass"
+        },
+        "book-speed": {
+          "from": "book",
+          "read": "speed",
+          "to": "data/speed"
+        },
+        "shelf-pos": {
+          "from": "shelf",
+          "read": "position",
+          "to": "items/shelf-h/at/pos"
+        }
+      }
+    }
+  },
+  "spawns": {
+    "knock": {
+      "on": {
+        "list": "lesson.occurrences",
+        "kinds": [
+          "hit"
+        ]
+      },
+      "play": {
+        "src": {
+          "synth": {
+            "preset": "foley.paper.hit@1",
+            "params": {
+              "vel": "min(1, speed / 6)"
+            },
+            "seed": 687
+          }
+        },
+        "span": "1s"
+      },
+      "max_voices": 8,
+      "seed": 687
+    }
+  },
+  "data": {
+    "mass": 0,
+    "speed": 0,
+    "hit-speed": 0,
+    "hit-since": 1,
+    "h": 0,
+    "field": 9.81,
+    "m-shown": 0,
+    "found": 0,
+    "total": 8,
+    "prove-right": 0,
+    "kinetic": 0,
+    "kinetic-shown": 0,
+    "gravitational": 0,
+    "gravitational-shown": 0,
+    "elastic": 0,
+    "elastic-shown": 0,
+    "thermal": 0,
+    "thermal-shown": 0,
+    "chemical": 0,
+    "chemical-shown": 0,
+    "magnetic": 0,
+    "magnetic-shown": 0,
+    "electrostatic": 0,
+    "electrostatic-shown": 0,
+    "nuclear": 0,
+    "nuclear-shown": 0,
+    "prove-push": 0,
+    "prove-push-shown": 0,
+    "prove-contact": 0,
+    "prove-contact-shown": 0,
+    "prove-rest": 0,
+    "prove-rest-shown": 0
+  },
+  "channels": {
+    "show-caption-0": {
+      "target": "items/caption-0/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "3s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-caption-1": {
+      "target": "items/caption-1/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-caption-2": {
+      "target": "items/caption-2/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-caption-3": {
+      "target": "items/caption-3/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "12s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "18s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-caption-4": {
+      "target": "items/caption-4/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k3": {
+          "t": "57s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-caption": {
+      "target": "items/caption/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "26s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "57s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-counter": {
+      "target": "items/counter/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "26s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-equation": {
+      "target": "items/equation/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-term-m": {
+      "target": "items/term-m/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-term-g": {
+      "target": "items/term-g/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-term-h": {
+      "target": "items/term-h/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-card-m": {
+      "target": "items/card-m/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-card-g": {
+      "target": "items/card-g/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-card-h": {
+      "target": "items/card-h/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "3s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "8s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-prove-pick": {
+      "target": "items/prove-pick/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k3": {
+          "t": "57s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-prove-card": {
+      "target": "items/prove-card/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k3": {
+          "t": "57s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-prove-answer": {
+      "target": "items/prove-answer/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k3": {
+          "t": "57s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "battery-cut": {
+      "target": "items/battery-cut/visible",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "34.8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "37s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-chapter": {
+      "target": "items/chapter/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-kinetic": {
+      "target": "items/label-kinetic/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-gravitational": {
+      "target": "items/label-gravitational/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-elastic": {
+      "target": "items/label-elastic/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-thermal": {
+      "target": "items/label-thermal/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-chemical": {
+      "target": "items/label-chemical/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-magnetic": {
+      "target": "items/label-magnetic/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-electrostatic": {
+      "target": "items/label-electrostatic/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-label-nuclear": {
+      "target": "items/label-nuclear/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "2.2s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-guess-used": {
+      "target": "items/guess-used/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-guess-thermal": {
+      "target": "items/guess-thermal/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-guess-gravitational": {
+      "target": "items/guess-gravitational/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "8s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "12s",
+          "value": false,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-prove-impact": {
+      "target": "items/prove-impact/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k3": {
+          "t": "57s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    },
+    "show-prove-rest": {
+      "target": "items/prove-rest/params/show",
+      "type": "bool",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k1": {
+          "t": "18.1s",
+          "value": true,
+          "interp": "hold"
+        },
+        "k2": {
+          "t": "26s",
+          "value": false,
+          "interp": "hold"
+        },
+        "k3": {
+          "t": "57s",
+          "value": true,
+          "interp": "hold"
+        }
+      }
+    }
+  },
+  "drivers": {
+    "open": {
+      "target": "items/cover/params/angle",
+      "expr": "min(180, 150 * since(n))",
+      "vars": {
+        "n": {
+          "list": "input.next"
+        }
+      },
+      "fallback": 0
+    },
+    "h": {
+      "target": "data/h",
+      "expr": "round((s + 0.05) * 1000) / 1000",
+      "vars": {
+        "s": "items/shelf-h/at/pos/1"
+      },
+      "fallback": 0
+    },
+    "m-shown": {
+      "target": "data/m-shown",
+      "expr": "round(m * 1000) / 1000",
+      "vars": {
+        "m": "data/mass"
+      },
+      "fallback": 0
+    },
+    "gravitational": {
+      "target": "data/gravitational",
+      "expr": "0.8 * 9.81 * (b - 0.02998277172446251)",
+      "vars": {
+        "b": "items/book/at/pos/1"
+      },
+      "fallback": 0
+    },
+    "hit-speed": {
+      "target": "data/hit-speed",
+      "expr": "last(h).speed",
+      "vars": {
+        "h": {
+          "list": "lesson.occurrences",
+          "kinds": [
+            "hit"
+          ]
+        }
+      },
+      "fallback": 0
+    },
+    "hit-since": {
+      "target": "data/hit-since",
+      "expr": "since(h)",
+      "vars": {
+        "h": {
+          "list": "lesson.occurrences",
+          "kinds": [
+            "hit"
+          ]
+        }
+      },
+      "fallback": 1
+    },
+    "kinetic": {
+      "target": "data/kinetic",
+      "expr": "(a < 0.004 ? 0.5 * 0.8 * u * u : 0.5 * 0.8 * v * v)",
+      "vars": {
+        "v": "data/speed",
+        "u": "data/hit-speed",
+        "a": "data/hit-since"
+      },
+      "fallback": 0
+    },
+    "thermal": {
+      "target": "data/thermal",
+      "expr": "max(0, 0.8 * 9.81 * (s + 0.07998406887054443 - 0.02998277172446251) - g - k)",
+      "vars": {
+        "s": "items/shelf-h/at/pos/1",
+        "g": "data/gravitational",
+        "k": "data/kinetic"
+      },
+      "fallback": 0
+    },
+    "prove-push": {
+      "target": "data/prove-push",
+      "expr": "0.8 * 9.81 * (s + 0.07998406887054443 - 0.02998277172446251)",
+      "vars": {
+        "s": "items/shelf-h/at/pos/1"
+      },
+      "fallback": 0
+    },
+    "prove-contact": {
+      "target": "data/prove-contact",
+      "expr": "0.5 * 0.8 * last(h).speed * last(h).speed",
+      "vars": {
+        "h": {
+          "list": "lesson.occurrences",
+          "kinds": [
+            "hit"
+          ]
+        }
+      },
+      "fallback": 0
+    },
+    "prove-rest": {
+      "target": "data/prove-rest",
+      "expr": "t",
+      "vars": {
+        "t": "data/thermal"
+      },
+      "fallback": 0
+    },
+    "prove-right": {
+      "target": "data/prove-right",
+      "expr": "(p == 1 ? 1 : 0)",
+      "vars": {
+        "p": "controls/predict/value"
+      },
+      "fallback": 0
+    },
+    "rise-jar-kinetic": {
+      "target": "items/jar-kinetic/at/pos/1",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.375
+    },
+    "rise-jar-gravitational": {
+      "target": "items/jar-gravitational/at/pos/1",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.375
+    },
+    "rise-jar-elastic": {
+      "target": "items/jar-elastic/at/pos/1",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.375
+    },
+    "rise-jar-thermal": {
+      "target": "items/jar-thermal/at/pos/1",
+      "expr": "0.36 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.375
+    },
+    "rise-jar-chemical": {
+      "target": "items/jar-chemical/at/pos/1",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.015
+    },
+    "rise-jar-magnetic": {
+      "target": "items/jar-magnetic/at/pos/1",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.015
+    },
+    "rise-jar-electrostatic": {
+      "target": "items/jar-electrostatic/at/pos/1",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.015
+    },
+    "rise-jar-nuclear": {
+      "target": "items/jar-nuclear/at/pos/1",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.015
+    },
+    "rise-bicycle": {
+      "target": "items/bicycle/at/pos/1",
+      "expr": "0.04 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.055
+    },
+    "rise-mug": {
+      "target": "items/mug/at/pos/1",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.015
+    },
+    "rise-battery": {
+      "target": "items/battery/at/pos/1",
+      "expr": "0.06 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.075
+    },
+    "rise-spring": {
+      "target": "items/spring/at/pos/1",
+      "expr": "0.003 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.018
+    },
+    "rise-magnets": {
+      "target": "items/magnets/at/pos/1",
+      "expr": "0.02 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.035
+    },
+    "rise-balloon": {
+      "target": "items/balloon/at/pos/1",
+      "expr": "0.045 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.06
+    },
+    "rise-sun": {
+      "target": "items/sun/at/pos/1",
+      "expr": "0.05 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.065
+    },
+    "rise-shelf": {
+      "target": "items/shelf/at/pos/1",
+      "expr": "1.45 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 1.4649999999999999
+    },
+    "rise-battery-cell-1": {
+      "target": "items/battery-cell-1/at/pos/1",
+      "expr": "0.06 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.075
+    },
+    "kinetic-shown": {
+      "target": "data/kinetic-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/kinetic"
+      },
+      "fallback": 0
+    },
+    "fill-kinetic": {
+      "target": "items/jar-kinetic/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/kinetic"
+      },
+      "fallback": 0
+    },
+    "liquid-kinetic": {
+      "target": "items/liquid-kinetic/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-kinetic/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "gravitational-shown": {
+      "target": "data/gravitational-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/gravitational"
+      },
+      "fallback": 0
+    },
+    "fill-gravitational": {
+      "target": "items/jar-gravitational/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/gravitational"
+      },
+      "fallback": 0
+    },
+    "liquid-gravitational": {
+      "target": "items/liquid-gravitational/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-gravitational/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "elastic-shown": {
+      "target": "data/elastic-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/elastic"
+      },
+      "fallback": 0
+    },
+    "fill-elastic": {
+      "target": "items/jar-elastic/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/elastic"
+      },
+      "fallback": 0
+    },
+    "liquid-elastic": {
+      "target": "items/liquid-elastic/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-elastic/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "thermal-shown": {
+      "target": "data/thermal-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/thermal"
+      },
+      "fallback": 0
+    },
+    "fill-thermal": {
+      "target": "items/jar-thermal/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/thermal"
+      },
+      "fallback": 0
+    },
+    "liquid-thermal": {
+      "target": "items/liquid-thermal/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-thermal/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "chemical-shown": {
+      "target": "data/chemical-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/chemical"
+      },
+      "fallback": 0
+    },
+    "fill-chemical": {
+      "target": "items/jar-chemical/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/chemical"
+      },
+      "fallback": 0
+    },
+    "liquid-chemical": {
+      "target": "items/liquid-chemical/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-chemical/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "magnetic-shown": {
+      "target": "data/magnetic-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/magnetic"
+      },
+      "fallback": 0
+    },
+    "fill-magnetic": {
+      "target": "items/jar-magnetic/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/magnetic"
+      },
+      "fallback": 0
+    },
+    "liquid-magnetic": {
+      "target": "items/liquid-magnetic/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-magnetic/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "electrostatic-shown": {
+      "target": "data/electrostatic-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/electrostatic"
+      },
+      "fallback": 0
+    },
+    "fill-electrostatic": {
+      "target": "items/jar-electrostatic/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/electrostatic"
+      },
+      "fallback": 0
+    },
+    "liquid-electrostatic": {
+      "target": "items/liquid-electrostatic/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-electrostatic/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "nuclear-shown": {
+      "target": "data/nuclear-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/nuclear"
+      },
+      "fallback": 0
+    },
+    "fill-nuclear": {
+      "target": "items/jar-nuclear/params/fill",
+      "expr": "min(1, max(0, e * 0.06))",
+      "vars": {
+        "e": "data/nuclear"
+      },
+      "fallback": 0
+    },
+    "liquid-nuclear": {
+      "target": "items/liquid-nuclear/params/size/1",
+      "expr": "0.004 + 0.18 * min(1, max(0, f))",
+      "vars": {
+        "f": "items/jar-nuclear/params/fill"
+      },
+      "fallback": 0.004
+    },
+    "prove-push-shown": {
+      "target": "data/prove-push-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/prove-push"
+      },
+      "fallback": 0
+    },
+    "prove-contact-shown": {
+      "target": "data/prove-contact-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/prove-contact"
+      },
+      "fallback": 0
+    },
+    "prove-rest-shown": {
+      "target": "data/prove-rest-shown",
+      "expr": "round(e * 1000) / 1000",
+      "vars": {
+        "e": "data/prove-rest"
+      },
+      "fallback": 0
+    },
+    "lit-electrostatic": {
+      "target": "items/jar-electrostatic/params/highlight",
+      "expr": "(last(k).index == 1 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-chemical": {
+      "target": "items/jar-chemical/params/highlight",
+      "expr": "(last(k).index == 2 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-kinetic": {
+      "target": "items/jar-kinetic/params/highlight",
+      "expr": "(last(k).index == 3 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-gravitational": {
+      "target": "items/jar-gravitational/params/highlight",
+      "expr": "(last(k).index == 4 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-magnetic": {
+      "target": "items/jar-magnetic/params/highlight",
+      "expr": "(last(k).index == 5 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-thermal": {
+      "target": "items/jar-thermal/params/highlight",
+      "expr": "(last(k).index == 6 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-elastic": {
+      "target": "items/jar-elastic/params/highlight",
+      "expr": "(last(k).index == 7 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "lit-nuclear": {
+      "target": "items/jar-nuclear/params/highlight",
+      "expr": "(last(k).index == 8 ? 1 : 0)",
+      "vars": {
+        "k": {
+          "list": "input.tap"
+        }
+      },
+      "fallback": 0
+    },
+    "found": {
+      "target": "data/found",
+      "expr": "min(1, count(t0)) + min(1, count(t1)) + min(1, count(t2)) + min(1, count(t3)) + min(1, count(t4)) + min(1, count(t5)) + min(1, count(t6)) + min(1, count(t7))",
+      "vars": {
+        "t0": {
+          "list": "input.tap",
+          "where": "index == 1"
+        },
+        "t1": {
+          "list": "input.tap",
+          "where": "index == 2"
+        },
+        "t2": {
+          "list": "input.tap",
+          "where": "index == 3"
+        },
+        "t3": {
+          "list": "input.tap",
+          "where": "index == 4"
+        },
+        "t4": {
+          "list": "input.tap",
+          "where": "index == 5"
+        },
+        "t5": {
+          "list": "input.tap",
+          "where": "index == 6"
+        },
+        "t6": {
+          "list": "input.tap",
+          "where": "index == 7"
+        },
+        "t7": {
+          "list": "input.tap",
+          "where": "index == 8"
+        }
+      },
+      "fallback": 0
+    },
+    "rise-shelf-post": {
+      "target": "items/shelf-post/at/pos/1",
+      "expr": "0.7 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.715
+    },
+    "rise-rack": {
+      "target": "items/rack/at/pos/1",
+      "expr": "0.346 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.361
+    },
+    "rise-rack-left": {
+      "target": "items/rack-left/at/pos/1",
+      "expr": "0.166 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.181
+    },
+    "rise-rack-right": {
+      "target": "items/rack-right/at/pos/1",
+      "expr": "0.166 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.181
+    },
+    "reveal": {
+      "target": "items/scene/params/opacity",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "clamp((a - 100) / 14, 0, 1)",
+      "fallback": 0,
+      "range": [
+        0,
+        1
+      ]
+    },
+    "right-binding": {
+      "target": "items/right-binding/at/rot/2",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "90-a * 0.5",
+      "range": [
+        -90,
+        90
+      ],
+      "fallback": 90
+    },
+    "left-binding": {
+      "target": "items/left-binding/at/rot/2",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "a * 0.5-90",
+      "range": [
+        -90,
+        90
+      ],
+      "fallback": -90
+    },
+    "lesson-print": {
+      "target": "items/lesson-print/at/rot/2",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "a * 0.5-90",
+      "range": [
+        -90,
+        90
+      ],
+      "fallback": -90
+    },
+    "rise-book-lift": {
+      "target": "items/book-lift/at/pos/1",
+      "expr": "0 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.015
+    },
+    "rise-battery-cell-2": {
+      "target": "items/battery-cell-2/at/pos/1",
+      "expr": "0.06 + clamp(0.00016666666666666666 * (110 - a), 0, 0.015)",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "fallback": 0.075
+    },
+    "steam-1": {
+      "target": "items/steam-1/params/density",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "0.55 * min(1,max(0,(a-178)/2))",
+      "fallback": 0,
+      "range": [
+        0,
+        0.55
+      ]
+    },
+    "steam-2": {
+      "target": "items/steam-2/params/density",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "0.475 * min(1,max(0,(a-178)/2))",
+      "fallback": 0,
+      "range": [
+        0,
+        0.475
+      ]
+    },
+    "steam-3": {
+      "target": "items/steam-3/params/density",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "0.4 * min(1,max(0,(a-178)/2))",
+      "fallback": 0,
+      "range": [
+        0,
+        0.4
+      ]
+    },
+    "steam-4": {
+      "target": "items/steam-4/params/density",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "0.325 * min(1,max(0,(a-178)/2))",
+      "fallback": 0,
+      "range": [
+        0,
+        0.325
+      ]
+    },
+    "steam-5": {
+      "target": "items/steam-5/params/density",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "0.25 * min(1,max(0,(a-178)/2))",
+      "fallback": 0,
+      "range": [
+        0,
+        0.25
+      ]
+    },
+    "steam-6": {
+      "target": "items/steam-6/params/density",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "0.175 * min(1,max(0,(a-178)/2))",
+      "fallback": 0,
+      "range": [
+        0,
+        0.175
+      ]
+    },
+    "page-hinge": {
+      "target": "items/page-hinge/at/rot/2",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "90-a * 0.5",
+      "range": [
+        -90,
+        90
+      ],
+      "fallback": 90
+    },
+    "open-scene": {
+      "target": "items/scene/at/pos/0",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "clamp(0.084 * (100 - a), 0, 1.26)",
+      "range": [
+        0,
+        1.26
+      ],
+      "fallback": 1.26
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "name": "Camera",
+      "order": "a0",
+      "kind": "camera@1",
+      "params": {
+        "projection": "perspective",
+        "position": [
+          -2.95,
+          2.45,
+          4.37
+        ],
+        "target": [
+          0.18,
+          0.47,
+          0.165
+        ],
+        "fov": 45,
+        "near": 0.1,
+        "far": 50
+      }
+    },
+    "sky": {
+      "id": "sky",
+      "name": "Sky",
+      "order": "a1",
+      "kind": "sky@1",
+      "params": {
+        "top": [
+          0.66,
+          0.79,
+          0.81,
+          1
+        ],
+        "low": [
+          0.88,
+          0.9,
+          0.81,
+          1
+        ],
+        "ambient_top": [
+          0.34,
+          0.36,
+          0.4
+        ],
+        "ambient_low": [
+          0.24,
+          0.22,
+          0.2
+        ]
+      }
+    },
+    "sun-light": {
+      "id": "sun-light",
+      "name": "Sunlight",
+      "order": "a2",
+      "kind": "light.sun@1",
+      "params": {
+        "illuminance": 2.1,
+        "color": [
+          1,
+          0.97,
+          0.9
+        ],
+        "shadow": true
+      },
+      "at": {
+        "rot": [
+          -66,
+          30,
+          0
+        ]
+      }
+    },
+    "paper": {
+      "id": "paper",
+      "name": "paper",
+      "order": "a3",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.95,
+          0.93,
+          0.87,
+          1
+        ],
+        "roughness": 0.9,
+        "metallic": 0
+      }
+    },
+    "wood": {
+      "id": "wood",
+      "name": "wood",
+      "order": "a4",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.58,
+          0.368,
+          0.224,
+          1
+        ],
+        "roughness": 0.9,
+        "metallic": 0,
+        "pattern": "wood",
+        "pattern_scale": 1.4,
+        "pattern_seed": 687
+      }
+    },
+    "red-paint": {
+      "id": "red-paint",
+      "name": "red-paint",
+      "order": "a5",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.75,
+          0.2,
+          0.15,
+          1
+        ],
+        "roughness": 0.9,
+        "metallic": 0,
+        "op": "hatch",
+        "ink": {
+          "role": "ink",
+          "weight": 1.2
+        }
+      }
+    },
+    "clay": {
+      "id": "clay",
+      "name": "clay",
+      "order": "a6",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.85,
+          0.75,
+          0.6,
+          1
+        ],
+        "roughness": 0.9,
+        "metallic": 0,
+        "op": "hatch",
+        "ink": {
+          "role": "ink",
+          "weight": 1.2
+        }
+      }
+    },
+    "steel": {
+      "id": "steel",
+      "name": "steel",
+      "order": "a7",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.6,
+          0.62,
+          0.66,
+          1
+        ],
+        "roughness": 0.5,
+        "metallic": 0,
+        "op": "hatch"
+      }
+    },
+    "rubber": {
+      "id": "rubber",
+      "name": "rubber",
+      "order": "a8",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.3,
+          0.5,
+          0.85,
+          1
+        ],
+        "roughness": 0.5,
+        "metallic": 0,
+        "op": "hatch",
+        "ink": {
+          "role": "ink",
+          "weight": 1.2
+        }
+      }
+    },
+    "brass": {
+      "id": "brass",
+      "name": "brass",
+      "order": "a9",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.95,
+          0.75,
+          0.2,
+          1
+        ],
+        "roughness": 0.9,
+        "metallic": 0,
+        "op": "hatch"
+      }
+    },
+    "hatch": {
+      "id": "hatch",
+      "name": "Hatching",
+      "order": "ab",
+      "kind": "gpu.material@1",
+      "params": {
+        "origin": "composed",
+        "about": "Hatching whose density follows the light: screen-space lines, keyed by the part's seed, thicker where less light lands.",
+        "inputs": {},
+        "steps": {},
+        "outputs": {},
+        "cost": {
+          "ns_per_px": 50
+        },
+        "light": {
+          "steps": {
+            "ndl": {
+              "op": "dot@1",
+              "args": {
+                "a": "n",
+                "b": "l"
+              }
+            },
+            "facing": {
+              "op": "max@1",
+              "args": {
+                "a": "ndl",
+                "b": 0
+              }
+            },
+            "lit": {
+              "op": "mul@1",
+              "args": {
+                "a": "facing",
+                "b": "shadow"
+              }
+            },
+            "vx": {
+              "op": "split@1",
+              "args": {
+                "x": "v",
+                "pick": "x"
+              }
+            },
+            "vy": {
+              "op": "split@1",
+              "args": {
+                "x": "v",
+                "pick": "y"
+              }
+            },
+            "sx": {
+              "op": "clamp@1",
+              "args": {
+                "x": "vx",
+                "lo": -1,
+                "hi": 1
+              }
+            },
+            "sy": {
+              "op": "clamp@1",
+              "args": {
+                "x": "vy",
+                "lo": -1,
+                "hi": 1
+              }
+            },
+            "sd": {
+              "op": "seed@1",
+              "args": {}
+            },
+            "sdf": {
+              "op": "convert@1",
+              "args": {
+                "x": "sd",
+                "to": "f32"
+              }
+            },
+            "spread": {
+              "op": "rem@1",
+              "args": {
+                "a": "sdf",
+                "b": 97
+              }
+            },
+            "shift": {
+              "op": "mul@1",
+              "args": {
+                "a": "spread",
+                "b": 0.010309278350515464
+              }
+            },
+            "diag": {
+              "op": "add@1",
+              "args": {
+                "a": "sx",
+                "b": "sy"
+              }
+            },
+            "lines": {
+              "op": "mul@1",
+              "args": {
+                "a": "diag",
+                "b": 400
+              }
+            },
+            "shifted": {
+              "op": "add@1",
+              "args": {
+                "a": "lines",
+                "b": "shift"
+              }
+            },
+            "phase": {
+              "op": "fract@1",
+              "args": {
+                "x": "shifted"
+              }
+            },
+            "dark": {
+              "op": "sub@1",
+              "args": {
+                "a": 1,
+                "b": "lit"
+              }
+            },
+            "width": {
+              "op": "mul@1",
+              "args": {
+                "a": "dark",
+                "b": 0.6
+              }
+            },
+            "on": {
+              "op": "lt@1",
+              "args": {
+                "a": "phase",
+                "b": "width"
+              }
+            },
+            "one": {
+              "op": "const@1",
+              "args": {
+                "value": 1
+              }
+            },
+            "inked": {
+              "op": "const@1",
+              "args": {
+                "value": 0.25
+              }
+            },
+            "ink": {
+              "op": "select@1",
+              "args": {
+                "f": "one",
+                "t": "inked",
+                "cond": "on"
+              }
+            },
+            "tint": {
+              "op": "mul@1",
+              "args": {
+                "a": "base_color",
+                "b": "radiance"
+              }
+            },
+            "shade": {
+              "op": "mul@1",
+              "args": {
+                "a": "lit",
+                "b": "ink"
+              }
+            },
+            "out": {
+              "op": "mul@1",
+              "args": {
+                "a": "tint",
+                "b": "shade"
+              }
+            }
+          },
+          "outputs": {
+            "radiance": "out"
+          }
+        },
+        "ambient": "core.ambient@1"
+      }
+    },
+    "glass": {
+      "id": "glass",
+      "name": "glass",
+      "order": "aa",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.32,
+          0.67,
+          0.79,
+          1
+        ],
+        "roughness": 0.2,
+        "metallic": 0,
+        "alpha": 0.24,
+        "alpha_mode": "blend",
+        "ink": {
+          "role": "ink",
+          "weight": 1.15
+        },
+        "double_sided": true
+      }
+    },
+    "cover": {
+      "id": "cover",
+      "name": "Book",
+      "order": "b0",
+      "kind": "spread@1",
+      "params": {
+        "pages": [
+          "left",
+          "right"
+        ],
+        "size": [
+          2400,
+          1600
+        ],
+        "angle": 0
+      },
+      "material": "paper"
+    },
+    "desk": {
+      "id": "desk",
+      "name": "Cutting mat",
+      "order": "b1",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          3.1,
+          0.038,
+          2.72
+        ],
+        "size_space": "world"
+      },
+      "at": {
+        "pos": [
+          0,
+          -0.055,
+          0.47
+        ]
+      },
+      "material": "sage",
+      "relations": {
+        "seated_on": [
+          "table"
+        ]
+      }
+    },
+    "shelf": {
+      "id": "shelf",
+      "name": "shelf",
+      "order": "b2",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.6,
+          0.1,
+          0.4
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.6
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.3,
+          1.45,
+          0.6
+        ]
+      },
+      "material": "walnut",
+      "parent": "scene"
+    },
+    "shelf-h": {
+      "id": "shelf-h",
+      "name": "Shelf height",
+      "order": "b3",
+      "kind": "group@1",
+      "params": {},
+      "at": {
+        "pos": [
+          0.3,
+          1.45,
+          0.6
+        ]
+      }
+    },
+    "book": {
+      "id": "book",
+      "name": "book",
+      "order": "b4",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.3,
+          0.06,
+          0.2
+        ],
+        "size_space": "world"
+      },
+      "at": {
+        "pos": [
+          0.5,
+          1.5299842357635498,
+          0.6
+        ]
+      },
+      "material": "red-paint",
+      "relations": {
+        "seated_on": [
+          "shelf"
+        ]
+      },
+      "parent": "book-lift"
+    },
+    "bicycle": {
+      "id": "bicycle",
+      "name": "bicycle",
+      "order": "c0",
+      "kind": "tube@1",
+      "params": {
+        "path": [
+          [
+            -0.035,
+            -0.014,
+            0
+          ],
+          [
+            -0.017,
+            0.018,
+            0
+          ],
+          [
+            0.021,
+            0.018,
+            0
+          ],
+          [
+            0,
+            -0.014,
+            0
+          ],
+          [
+            -0.035,
+            -0.014,
+            0
+          ]
+        ],
+        "radius": 0.0025
+      },
+      "at": {
+        "pos": [
+          0.15,
+          0.04,
+          0.05
+        ]
+      },
+      "material": "red-paint",
+      "parent": "scene"
+    },
+    "mug": {
+      "id": "mug",
+      "name": "mug",
+      "order": "c1",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 36,
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.03,
+            0
+          ],
+          [
+            0.036,
+            0.005
+          ],
+          [
+            0.037,
+            0.075
+          ],
+          [
+            0.034,
+            0.08
+          ],
+          [
+            0.03,
+            0.08
+          ],
+          [
+            0.029,
+            0.01
+          ],
+          [
+            0,
+            0.01
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0.3,
+          0,
+          0.05
+        ]
+      },
+      "material": "clay",
+      "parent": "scene"
+    },
+    "battery": {
+      "id": "battery",
+      "name": "battery",
+      "order": "c2",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.076,
+          0.12,
+          0.06
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.4
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.45,
+          0.06,
+          0.05
+        ]
+      },
+      "material": "steel",
+      "parent": "scene"
+    },
+    "spring": {
+      "id": "spring",
+      "name": "spring",
+      "order": "c3",
+      "kind": "coil@1",
+      "params": {
+        "radius": 0.024,
+        "pitch": 0.01,
+        "wire": 0.003,
+        "turns": 9
+      },
+      "at": {
+        "pos": [
+          0.6,
+          0.003,
+          0.05
+        ]
+      },
+      "material": "red-paint",
+      "parent": "scene"
+    },
+    "magnets": {
+      "id": "magnets",
+      "name": "magnets",
+      "order": "c4",
+      "kind": "group@1",
+      "params": {},
+      "at": {
+        "pos": [
+          0.75,
+          0.02,
+          0.05
+        ]
+      },
+      "parent": "scene"
+    },
+    "balloon": {
+      "id": "balloon",
+      "name": "balloon",
+      "order": "c5",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 36,
+        "outline": [
+          [
+            0,
+            -0.045
+          ],
+          [
+            0.009,
+            -0.045
+          ],
+          [
+            0.003,
+            -0.038
+          ],
+          [
+            0.018,
+            -0.029
+          ],
+          [
+            0.031,
+            -0.014
+          ],
+          [
+            0.041,
+            0.01
+          ],
+          [
+            0.04,
+            0.03
+          ],
+          [
+            0.032,
+            0.045
+          ],
+          [
+            0.02,
+            0.055
+          ],
+          [
+            0,
+            0.059
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0.9,
+          0.045,
+          0.05
+        ]
+      },
+      "material": "rubber",
+      "parent": "scene"
+    },
+    "sun": {
+      "id": "sun",
+      "name": "sun",
+      "order": "c6",
+      "kind": "ball@1",
+      "params": {
+        "radius": 0.05,
+        "segments": 36
+      },
+      "at": {
+        "pos": [
+          1.05,
+          0.05,
+          0.05
+        ]
+      },
+      "material": "sun-paint",
+      "parent": "scene"
+    },
+    "battery-cell-1": {
+      "id": "battery-cell-1",
+      "name": "battery-cell-1",
+      "order": "c9",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.024,
+          0.08,
+          0.03
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.4
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.433,
+          0.06,
+          0.05
+        ]
+      },
+      "material": "brass",
+      "relations": {
+        "fixed_to": [
+          "battery"
+        ]
+      },
+      "parent": "scene"
+    },
+    "battery-cut": {
+      "id": "battery-cut",
+      "name": "Battery cutaway",
+      "order": "ca",
+      "kind": "cutaway@1",
+      "visible": false,
+      "params": {
+        "class": "document",
+        "planes": [
+          {
+            "normal": [
+              0,
+              0,
+              1
+            ],
+            "offset": 0.05
+          }
+        ],
+        "applies_to": [
+          "battery"
+        ]
+      }
+    },
+    "jar-kinetic": {
+      "id": "jar-kinetic",
+      "name": "Kinetic jar",
+      "order": "d0",
+      "kind": "group@1",
+      "params": {
+        "store": "kinetic",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          0.15,
+          0.36,
+          -0.53
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-kinetic": {
+      "id": "glass-kinetic",
+      "name": "glass-kinetic",
+      "order": "e0",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-kinetic",
+      "relations": {
+        "seated_on": [
+          "rack"
+        ]
+      }
+    },
+    "liquid-kinetic": {
+      "id": "liquid-kinetic",
+      "name": "liquid-kinetic",
+      "order": "f0",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "blue",
+      "parent": "jar-kinetic",
+      "relations": {
+        "fixed_to": [
+          "glass-kinetic"
+        ]
+      }
+    },
+    "jar-gravitational": {
+      "id": "jar-gravitational",
+      "name": "Gravitational jar",
+      "order": "d1",
+      "kind": "group@1",
+      "params": {
+        "store": "gravitational",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          0.44999999999999996,
+          0.36,
+          -0.53
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-gravitational": {
+      "id": "glass-gravitational",
+      "name": "glass-gravitational",
+      "order": "e1",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-gravitational",
+      "relations": {
+        "seated_on": [
+          "rack"
+        ]
+      }
+    },
+    "liquid-gravitational": {
+      "id": "liquid-gravitational",
+      "name": "liquid-gravitational",
+      "order": "f1",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "violet",
+      "parent": "jar-gravitational",
+      "relations": {
+        "fixed_to": [
+          "glass-gravitational"
+        ]
+      }
+    },
+    "jar-elastic": {
+      "id": "jar-elastic",
+      "name": "Elastic jar",
+      "order": "d2",
+      "kind": "group@1",
+      "params": {
+        "store": "elastic",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          0.75,
+          0.36,
+          -0.53
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-elastic": {
+      "id": "glass-elastic",
+      "name": "glass-elastic",
+      "order": "e2",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-elastic",
+      "relations": {
+        "seated_on": [
+          "rack"
+        ]
+      }
+    },
+    "liquid-elastic": {
+      "id": "liquid-elastic",
+      "name": "liquid-elastic",
+      "order": "f2",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "brass",
+      "parent": "jar-elastic",
+      "relations": {
+        "fixed_to": [
+          "glass-elastic"
+        ]
+      }
+    },
+    "jar-thermal": {
+      "id": "jar-thermal",
+      "name": "Thermal jar",
+      "order": "d3",
+      "kind": "group@1",
+      "params": {
+        "store": "thermal",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          1.0499999999999998,
+          0.36,
+          -0.53
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-thermal": {
+      "id": "glass-thermal",
+      "name": "glass-thermal",
+      "order": "e3",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-thermal",
+      "relations": {
+        "seated_on": [
+          "rack"
+        ]
+      }
+    },
+    "liquid-thermal": {
+      "id": "liquid-thermal",
+      "name": "liquid-thermal",
+      "order": "f3",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "amber",
+      "parent": "jar-thermal",
+      "relations": {
+        "fixed_to": [
+          "glass-thermal"
+        ]
+      }
+    },
+    "jar-chemical": {
+      "id": "jar-chemical",
+      "name": "Chemical jar",
+      "order": "d4",
+      "kind": "group@1",
+      "params": {
+        "store": "chemical",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          0.15,
+          0,
+          -0.31
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-chemical": {
+      "id": "glass-chemical",
+      "name": "glass-chemical",
+      "order": "e4",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-chemical"
+    },
+    "liquid-chemical": {
+      "id": "liquid-chemical",
+      "name": "liquid-chemical",
+      "order": "f4",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "brass",
+      "parent": "jar-chemical",
+      "relations": {
+        "fixed_to": [
+          "glass-chemical"
+        ]
+      }
+    },
+    "jar-magnetic": {
+      "id": "jar-magnetic",
+      "name": "Magnetic jar",
+      "order": "d5",
+      "kind": "group@1",
+      "params": {
+        "store": "magnetic",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          0.44999999999999996,
+          0,
+          -0.31
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-magnetic": {
+      "id": "glass-magnetic",
+      "name": "glass-magnetic",
+      "order": "e5",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-magnetic"
+    },
+    "liquid-magnetic": {
+      "id": "liquid-magnetic",
+      "name": "liquid-magnetic",
+      "order": "f5",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "brass",
+      "parent": "jar-magnetic",
+      "relations": {
+        "fixed_to": [
+          "glass-magnetic"
+        ]
+      }
+    },
+    "jar-electrostatic": {
+      "id": "jar-electrostatic",
+      "name": "Electrostatic jar",
+      "order": "d6",
+      "kind": "group@1",
+      "params": {
+        "store": "electrostatic",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          0.75,
+          0,
+          -0.31
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-electrostatic": {
+      "id": "glass-electrostatic",
+      "name": "glass-electrostatic",
+      "order": "e6",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-electrostatic"
+    },
+    "liquid-electrostatic": {
+      "id": "liquid-electrostatic",
+      "name": "liquid-electrostatic",
+      "order": "f6",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "brass",
+      "parent": "jar-electrostatic",
+      "relations": {
+        "fixed_to": [
+          "glass-electrostatic"
+        ]
+      }
+    },
+    "jar-nuclear": {
+      "id": "jar-nuclear",
+      "name": "Nuclear jar",
+      "order": "d7",
+      "kind": "group@1",
+      "params": {
+        "store": "nuclear",
+        "fill": 0,
+        "highlight": 0
+      },
+      "at": {
+        "pos": [
+          1.0499999999999998,
+          0,
+          -0.31
+        ]
+      },
+      "parent": "scene"
+    },
+    "glass-nuclear": {
+      "id": "glass-nuclear",
+      "name": "glass-nuclear",
+      "order": "e7",
+      "kind": "lathe@1",
+      "params": {
+        "segments": 32,
+        "outline": [
+          [
+            0,
+            -0.1
+          ],
+          [
+            0.044,
+            -0.1
+          ],
+          [
+            0.05,
+            -0.094
+          ],
+          [
+            0.05,
+            0.07
+          ],
+          [
+            0.042,
+            0.082
+          ],
+          [
+            0.042,
+            0.091
+          ],
+          [
+            0.048,
+            0.091
+          ],
+          [
+            0.048,
+            0.1
+          ]
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.1,
+          0
+        ]
+      },
+      "material": "glass",
+      "parent": "jar-nuclear"
+    },
+    "liquid-nuclear": {
+      "id": "liquid-nuclear",
+      "name": "liquid-nuclear",
+      "order": "f7",
+      "kind": "slab@1",
+      "params": {
+        "size": [
+          0.092,
+          0.004,
+          0.092
+        ],
+        "radius": 0.045
+      },
+      "at": {
+        "pos": [
+          0,
+          0.006,
+          0
+        ]
+      },
+      "material": "brass",
+      "parent": "jar-nuclear",
+      "relations": {
+        "fixed_to": [
+          "glass-nuclear"
+        ]
+      }
+    },
+    "caption-0": {
+      "id": "caption-0",
+      "name": "caption-0",
+      "order": "g0",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Next opens the book.",
+        "anchor": "s",
+        "margin": 32,
+        "max_width": 1400,
+        "show": false,
+        "size": 16
+      }
+    },
+    "caption-1": {
+      "id": "caption-1",
+      "name": "caption-1",
+      "order": "g1",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Lift the book. Does m, g or h change?",
+        "anchor": "s",
+        "margin": 32,
+        "max_width": 1400,
+        "show": false,
+        "size": 16
+      }
+    },
+    "caption-2": {
+      "id": "caption-2",
+      "name": "caption-2",
+      "order": "g2",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "At rest, where did the energy go?",
+        "anchor": "s",
+        "margin": 32,
+        "max_width": 1400,
+        "show": false,
+        "size": 16
+      }
+    },
+    "caption-3": {
+      "id": "caption-3",
+      "name": "caption-3",
+      "order": "g3",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Which jar fills as the book speeds up?",
+        "anchor": "s",
+        "margin": 32,
+        "max_width": 1400,
+        "show": false,
+        "size": 16
+      }
+    },
+    "caption-4": {
+      "id": "caption-4",
+      "name": "caption-4",
+      "order": "g4",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Compare your prediction with the measurements.",
+        "anchor": "s",
+        "margin": 32,
+        "max_width": 1400,
+        "show": false,
+        "size": 16
+      }
+    },
+    "caption": {
+      "id": "caption",
+      "name": "caption",
+      "order": "g5",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Tap each object to see its store.",
+        "anchor": "s",
+        "margin": 32,
+        "max_width": 1400,
+        "show": false,
+        "size": 16
+      }
+    },
+    "counter": {
+      "id": "counter",
+      "name": "counter",
+      "order": "g6",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "{data/found}/{data/total}",
+        "anchor": "ne",
+        "margin": 24,
+        "show": false
+      }
+    },
+    "equation": {
+      "id": "equation",
+      "name": "equation",
+      "order": "g7",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Eₚ = ",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          75
+        ],
+        "show": false,
+        "size": 26
+      }
+    },
+    "term-m": {
+      "id": "term-m",
+      "name": "term-m",
+      "order": "g8",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "m",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          91,
+          75
+        ],
+        "show": false,
+        "size": 26
+      }
+    },
+    "term-g": {
+      "id": "term-g",
+      "name": "term-g",
+      "order": "g9",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "g",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          131,
+          75
+        ],
+        "show": false,
+        "size": 26
+      }
+    },
+    "term-h": {
+      "id": "term-h",
+      "name": "term-h",
+      "order": "ga",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "h",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          171,
+          75
+        ],
+        "show": false,
+        "size": 26
+      }
+    },
+    "card-m": {
+      "id": "card-m",
+      "name": "card-m",
+      "order": "gb",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "m = {data/m-shown} kg of mass",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          135
+        ],
+        "show": false,
+        "size": 20
+      },
+      "visible": false
+    },
+    "card-g": {
+      "id": "card-g",
+      "name": "card-g",
+      "order": "gc",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "g = {data/field} N/kg on Earth",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          135
+        ],
+        "show": false,
+        "size": 20
+      },
+      "visible": false
+    },
+    "card-h": {
+      "id": "card-h",
+      "name": "card-h",
+      "order": "gd",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "h = {data/h} m above the page",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          135
+        ],
+        "show": false,
+        "size": 20
+      },
+      "visible": false
+    },
+    "label-kinetic": {
+      "id": "label-kinetic",
+      "name": "label-kinetic",
+      "order": "h0",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Kinetic\n{data/kinetic-shown} J",
+        "anchor": {
+          "item": "jar-kinetic",
+          "point": [
+            0,
+            0.337,
+            0
+          ]
+        },
+        "offset": [
+          -21,
+          -11
+        ],
+        "show": false,
+        "size": 14
+      },
+      "parent": "scene"
+    },
+    "label-gravitational": {
+      "id": "label-gravitational",
+      "name": "label-gravitational",
+      "order": "h1",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Gravity\n{data/gravitational-shown} J",
+        "anchor": {
+          "item": "jar-gravitational",
+          "point": [
+            0,
+            0.337,
+            0
+          ]
+        },
+        "offset": [
+          -21,
+          -11
+        ],
+        "show": false,
+        "size": 14
+      },
+      "parent": "scene"
+    },
+    "label-elastic": {
+      "id": "label-elastic",
+      "name": "label-elastic",
+      "order": "h2",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Elastic\n{data/elastic-shown} J",
+        "anchor": {
+          "item": "jar-elastic",
+          "point": [
+            0,
+            0.337,
+            0
+          ]
+        },
+        "offset": [
+          -21,
+          -11
+        ],
+        "show": false,
+        "size": 14
+      },
+      "parent": "scene"
+    },
+    "label-thermal": {
+      "id": "label-thermal",
+      "name": "label-thermal",
+      "order": "h3",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Thermal\n{data/thermal-shown} J",
+        "anchor": {
+          "item": "jar-thermal",
+          "point": [
+            0,
+            0.337,
+            0
+          ]
+        },
+        "offset": [
+          -21,
+          -11
+        ],
+        "show": false,
+        "size": 14
+      },
+      "parent": "scene"
+    },
+    "label-chemical": {
+      "id": "label-chemical",
+      "name": "label-chemical",
+      "order": "h4",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Chemical\n{data/chemical-shown} J",
+        "anchor": {
+          "item": "jar-chemical",
+          "point": [
+            0.008,
+            0.34,
+            0
+          ]
+        },
+        "offset": [
+          -21,
+          -7
+        ],
+        "show": false,
+        "size": 13
+      },
+      "parent": "scene"
+    },
+    "label-magnetic": {
+      "id": "label-magnetic",
+      "name": "label-magnetic",
+      "order": "h5",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Magnetic\n{data/magnetic-shown} J",
+        "anchor": {
+          "item": "jar-magnetic",
+          "point": [
+            0.008,
+            0.34,
+            0
+          ]
+        },
+        "offset": [
+          -14,
+          -7
+        ],
+        "show": false,
+        "size": 13
+      },
+      "parent": "scene"
+    },
+    "label-electrostatic": {
+      "id": "label-electrostatic",
+      "name": "label-electrostatic",
+      "order": "h6",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Static\n{data/electrostatic-shown} J",
+        "anchor": {
+          "item": "jar-electrostatic",
+          "point": [
+            0.008,
+            0.34,
+            0
+          ]
+        },
+        "offset": [
+          -12,
+          -7
+        ],
+        "show": false,
+        "size": 13
+      },
+      "parent": "scene"
+    },
+    "label-nuclear": {
+      "id": "label-nuclear",
+      "name": "label-nuclear",
+      "order": "h7",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "Nuclear\n{data/nuclear-shown} J",
+        "anchor": {
+          "item": "jar-nuclear",
+          "point": [
+            0.008,
+            0.34,
+            0
+          ]
+        },
+        "offset": [
+          5,
+          -7
+        ],
+        "show": false,
+        "size": 13
+      },
+      "parent": "scene"
+    },
+    "prove-pick": {
+      "id": "prove-pick",
+      "name": "prove-pick",
+      "order": "ia",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "title",
+        "template": "You have not picked yet.",
+        "anchor": "s",
+        "margin": 72,
+        "max_width": 348,
+        "show": false,
+        "size": 17
+      }
+    },
+    "prove-card": {
+      "id": "prove-card",
+      "name": "prove-card",
+      "order": "ib0",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "At the top     {data/prove-push-shown} J of stored energy",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          65
+        ],
+        "max_width": 348,
+        "show": false,
+        "size": 18
+      }
+    },
+    "prove-answer": {
+      "id": "prove-answer",
+      "name": "prove-answer",
+      "order": "ic",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "The book, page and air warmed up a little.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          200
+        ],
+        "max_width": 348,
+        "show": false,
+        "size": 17
+      }
+    },
+    "shelf-post": {
+      "id": "shelf-post",
+      "name": "shelf-post",
+      "order": "b5",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.034,
+          1.4,
+          0.046
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.6
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.512,
+          0.7,
+          0.724
+        ]
+      },
+      "material": "walnut",
+      "parent": "scene",
+      "relations": {
+        "fixed_to": [
+          "shelf"
+        ]
+      }
+    },
+    "rack": {
+      "id": "rack",
+      "name": "rack",
+      "order": "b6",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          1.14,
+          0.028,
+          0.16
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.6
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.6,
+          0.346,
+          -0.53
+        ]
+      },
+      "material": "walnut",
+      "parent": "scene",
+      "relations": {
+        "fixed_to": [
+          "rack-left",
+          "rack-right"
+        ]
+      }
+    },
+    "rack-left": {
+      "id": "rack-left",
+      "name": "rack-left",
+      "order": "b7",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.036,
+          0.332,
+          0.14
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.6
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.062,
+          0.166,
+          -0.53
+        ]
+      },
+      "material": "walnut",
+      "parent": "scene",
+      "relations": {
+        "fixed_to": [
+          "rack"
+        ]
+      }
+    },
+    "rack-right": {
+      "id": "rack-right",
+      "name": "rack-right",
+      "order": "b8",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.036,
+          0.332,
+          0.14
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.6
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          1.138,
+          0.166,
+          -0.53
+        ]
+      },
+      "material": "walnut",
+      "parent": "scene",
+      "relations": {
+        "fixed_to": [
+          "rack"
+        ]
+      }
+    },
+    "rear-wheel": {
+      "id": "rear-wheel",
+      "name": "rear-wheel",
+      "order": "j1",
+      "material": "rubber",
+      "kind": "lathe@1",
+      "params": {
+        "axis": "z",
+        "segments": 32,
+        "closed": true,
+        "outline": [
+          [
+            0.026,
+            0
+          ],
+          [
+            0.024,
+            0.0025
+          ],
+          [
+            0.021,
+            0
+          ],
+          [
+            0.024,
+            -0.0025
+          ]
+        ]
+      },
+      "parent": "bicycle",
+      "at": {
+        "pos": [
+          -0.035,
+          -0.014,
+          0
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "bicycle"
+        ]
+      }
+    },
+    "front-wheel": {
+      "id": "front-wheel",
+      "name": "front-wheel",
+      "order": "j2",
+      "material": "rubber",
+      "kind": "lathe@1",
+      "params": {
+        "axis": "z",
+        "segments": 32,
+        "closed": true,
+        "outline": [
+          [
+            0.026,
+            0
+          ],
+          [
+            0.024,
+            0.0025
+          ],
+          [
+            0.021,
+            0
+          ],
+          [
+            0.024,
+            -0.0025
+          ]
+        ]
+      },
+      "parent": "bicycle",
+      "at": {
+        "pos": [
+          0.035,
+          -0.014,
+          0
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "bicycle"
+        ]
+      }
+    },
+    "fork": {
+      "id": "fork",
+      "name": "fork",
+      "order": "j3",
+      "material": "red-paint",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.0045,
+          0.044,
+          0.004
+        ],
+        "size_space": "world"
+      },
+      "parent": "bicycle",
+      "at": {
+        "pos": [
+          0.027,
+          0.006,
+          0.0065
+        ],
+        "rot": [
+          0,
+          0,
+          22
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "bicycle"
+        ]
+      }
+    },
+    "seat": {
+      "id": "seat",
+      "name": "seat",
+      "order": "j4",
+      "material": "red-paint",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.0045,
+          0.042,
+          0.004
+        ],
+        "size_space": "world"
+      },
+      "parent": "bicycle",
+      "at": {
+        "pos": [
+          0.0005,
+          0.006,
+          0.002
+        ],
+        "rot": [
+          0,
+          0,
+          8
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "bicycle"
+        ]
+      }
+    },
+    "saddle": {
+      "id": "saddle",
+      "name": "saddle",
+      "order": "j5",
+      "material": "steel",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.02,
+          0.004,
+          0.008
+        ],
+        "size_space": "world"
+      },
+      "parent": "bicycle",
+      "at": {
+        "pos": [
+          -0.004,
+          0.027,
+          0.002
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "seat"
+        ]
+      }
+    },
+    "handle": {
+      "id": "handle",
+      "name": "handle",
+      "order": "j6",
+      "material": "clay",
+      "kind": "tube@1",
+      "params": {
+        "path": [
+          [
+            0.034,
+            0.061,
+            0
+          ],
+          [
+            0.05,
+            0.061,
+            0
+          ],
+          [
+            0.058,
+            0.048,
+            0
+          ],
+          [
+            0.058,
+            0.035,
+            0
+          ],
+          [
+            0.05,
+            0.022,
+            0
+          ],
+          [
+            0.034,
+            0.022,
+            0
+          ]
+        ],
+        "radius": 0.004
+      },
+      "parent": "mug",
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "mug"
+        ]
+      }
+    },
+    "drink": {
+      "id": "drink",
+      "name": "drink",
+      "order": "j7",
+      "material": "wood",
+      "kind": "mark.cylinder@1",
+      "params": {
+        "size": [
+          0.053,
+          0.056,
+          0.053
+        ],
+        "size_space": "world"
+      },
+      "parent": "mug",
+      "at": {
+        "pos": [
+          0,
+          0.039,
+          0
+        ]
+      },
+      "relations": {
+        "fixed_to": [
+          "mug"
+        ]
+      }
+    },
+    "chapter": {
+      "id": "chapter",
+      "kind": "overlay.text@1",
+      "name": "Lesson title",
+      "order": "k1",
+      "params": {
+        "anchor": "nw",
+        "margin": 42,
+        "role": "title",
+        "template": "Energy stores",
+        "size": 32,
+        "show": false
+      }
+    },
+    "scene": {
+      "id": "scene",
+      "kind": "group@1",
+      "name": "Pop-up",
+      "order": "af",
+      "params": {
+        "opacity": 1
+      },
+      "parent": "page-hinge",
+      "at": {
+        "pos": [
+          1.26,
+          0,
+          0
+        ]
+      }
+    },
+    "sage": {
+      "id": "sage",
+      "order": "aB",
+      "name": "Cutting mat",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.31,
+          0.54,
+          0.455,
+          1
+        ],
+        "roughness": 0.83,
+        "metallic": 0
+      }
+    },
+    "saffron": {
+      "id": "saffron",
+      "order": "aC",
+      "name": "Cover cloth",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.98,
+          0.58,
+          0.105,
+          1
+        ],
+        "roughness": 0.83,
+        "metallic": 0
+      }
+    },
+    "blue": {
+      "id": "blue",
+      "order": "aD",
+      "name": "Motion",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.04,
+          0.3,
+          0.88,
+          1
+        ],
+        "roughness": 0.83,
+        "metallic": 0
+      }
+    },
+    "violet": {
+      "id": "violet",
+      "order": "aE",
+      "name": "Height",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.53,
+          0.17,
+          0.86,
+          1
+        ],
+        "roughness": 0.83,
+        "metallic": 0
+      }
+    },
+    "amber": {
+      "id": "amber",
+      "order": "aF",
+      "name": "Heat",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.96,
+          0.25,
+          0.07,
+          1
+        ],
+        "roughness": 0.83,
+        "metallic": 0
+      }
+    },
+    "table": {
+      "id": "table",
+      "name": "Desk",
+      "kind": "mark.box@1",
+      "order": "aJ",
+      "at": {
+        "pos": [
+          0,
+          -0.107,
+          1.46
+        ]
+      },
+      "params": {
+        "size": [
+          6.4,
+          0.066,
+          4.8
+        ],
+        "size_space": "world"
+      },
+      "material": "wood"
+    },
+    "right-binding": {
+      "id": "right-binding",
+      "kind": "slab@1",
+      "name": "right cover",
+      "material": "saffron",
+      "order": "bC",
+      "at": {
+        "pos": [
+          0.023,
+          -0.01,
+          0
+        ],
+        "rot": [
+          0,
+          180,
+          90
+        ],
+        "pivot": [
+          0.611,
+          0.016,
+          0
+        ]
+      },
+      "params": {
+        "size": [
+          1.204,
+          0.02,
+          1.632
+        ],
+        "bevel": 0.004
+      },
+      "relations": {
+        "fixed_to": [
+          "cover#right"
+        ],
+        "seated_on": [
+          "desk"
+        ]
+      }
+    },
+    "left-binding": {
+      "id": "left-binding",
+      "kind": "slab@1",
+      "name": "left cover",
+      "material": "saffron",
+      "order": "bD",
+      "at": {
+        "pos": [
+          -0.023,
+          -0.01,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -90
+        ],
+        "pivot": [
+          0.611,
+          0.016,
+          0
+        ]
+      },
+      "params": {
+        "size": [
+          1.204,
+          0.02,
+          1.632
+        ],
+        "bevel": 0.004
+      },
+      "relations": {
+        "fixed_to": [
+          "cover#left"
+        ],
+        "seated_on": [
+          "desk"
+        ]
+      }
+    },
+    "cover-print": {
+      "id": "cover-print",
+      "kind": "inset@1",
+      "name": "Cover title",
+      "order": "bE",
+      "params": {
+        "size": [
+          1.536,
+          1.116
+        ],
+        "px_per_unit": 500,
+        "project": {
+          "from": "axis",
+          "depth": 0.008,
+          "shading": "unlit"
+        },
+        "content": {
+          "frame": {
+            "kind": "rect@1",
+            "order": "a",
+            "params": {
+              "box": [
+                16,
+                16,
+                736,
+                526
+              ],
+              "radius": 10,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 4
+                }
+              }
+            }
+          },
+          "edge": {
+            "kind": "rect@1",
+            "order": "b",
+            "params": {
+              "box": [
+                27,
+                27,
+                714,
+                504
+              ],
+              "radius": 6,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 1.2
+                }
+              }
+            }
+          },
+          "header": {
+            "kind": "text@1",
+            "order": "c",
+            "at": {
+              "pos": [
+                0,
+                54,
+                0
+              ]
+            },
+            "params": {
+              "text": "THE ENERGY LAB     /     BOOK 01",
+              "size": 23,
+              "font": "body",
+              "align": "center",
+              "box": {
+                "w": 768,
+                "h": 32.199999999999996
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 1
+                }
+              },
+              "weight": 700
+            }
+          },
+          "title": {
+            "kind": "text@1",
+            "order": "d",
+            "at": {
+              "pos": [
+                0,
+                100,
+                0
+              ]
+            },
+            "params": {
+              "text": "Every Joule",
+              "size": 108,
+              "font": "serif",
+              "align": "center",
+              "box": {
+                "w": 768,
+                "h": 151.2
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 1
+                }
+              },
+              "weight": 700
+            }
+          },
+          "sub": {
+            "kind": "text@1",
+            "order": "e",
+            "at": {
+              "pos": [
+                0,
+                248,
+                0
+              ]
+            },
+            "params": {
+              "text": "Where does energy go?",
+              "size": 42,
+              "font": "serif",
+              "align": "center",
+              "box": {
+                "w": 768,
+                "h": 58.8
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 1
+                }
+              },
+              "style": "italic"
+            }
+          },
+          "line": {
+            "kind": "rect@1",
+            "order": "f",
+            "params": {
+              "box": [
+                135,
+                337,
+                498,
+                2
+              ],
+              "radius": 1,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 2
+                }
+              }
+            }
+          },
+          "base": {
+            "kind": "text@1",
+            "order": "g",
+            "at": {
+              "pos": [
+                0,
+                469,
+                0
+              ]
+            },
+            "params": {
+              "text": "LIFT     ·     DROP     ·     DISCOVER",
+              "size": 19,
+              "font": "body",
+              "align": "center",
+              "box": {
+                "w": 768,
+                "h": 26.599999999999998
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 1
+                }
+              },
+              "weight": 700
+            }
+          },
+          "flask0": {
+            "kind": "rect@1",
+            "order": "h0",
+            "params": {
+              "box": [
+                270,
+                363,
+                50,
+                83
+              ],
+              "radius": 6,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 4
+                }
+              }
+            }
+          },
+          "level0": {
+            "kind": "rect@1",
+            "order": "j0",
+            "params": {
+              "box": [
+                276,
+                386,
+                38,
+                55
+              ],
+              "radius": 3,
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 0.84
+                }
+              }
+            }
+          },
+          "flask1": {
+            "kind": "rect@1",
+            "order": "h1",
+            "params": {
+              "box": [
+                360,
+                363,
+                50,
+                83
+              ],
+              "radius": 6,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 4
+                }
+              }
+            }
+          },
+          "level1": {
+            "kind": "rect@1",
+            "order": "j1",
+            "params": {
+              "box": [
+                366,
+                420,
+                38,
+                21
+              ],
+              "radius": 3,
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 0.84
+                }
+              }
+            }
+          },
+          "flask2": {
+            "kind": "rect@1",
+            "order": "h2",
+            "params": {
+              "box": [
+                450,
+                363,
+                50,
+                83
+              ],
+              "radius": 6,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 4
+                }
+              }
+            }
+          },
+          "level2": {
+            "kind": "rect@1",
+            "order": "j2",
+            "params": {
+              "box": [
+                456,
+                378,
+                38,
+                63
+              ],
+              "radius": 3,
+              "paint": {
+                "fill": {
+                  "role": "ink",
+                  "opacity": 0.84
+                }
+              }
+            }
+          }
+        }
+      },
+      "parent": "right-binding",
+      "at": {
+        "pos": [
+          0,
+          -0.002,
+          0
+        ],
+        "rot": [
+          180,
+          -90,
+          0
+        ]
+      }
+    },
+    "lesson-print": {
+      "kind": "inset@1",
+      "name": "Printed lesson",
+      "id": "lesson-print",
+      "order": "bF",
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -90
+        ],
+        "pivot": [
+          0.6,
+          0,
+          0
+        ]
+      },
+      "params": {
+        "size": [
+          1.12,
+          1.54
+        ],
+        "px_per_unit": 500,
+        "project": {
+          "from": "axis",
+          "depth": 0.008,
+          "shading": "unlit"
+        },
+        "content": {
+          "kicker": {
+            "kind": "text@1",
+            "order": "a0",
+            "params": {
+              "text": "THE ENERGY LAB",
+              "font": "body",
+              "size": 22,
+              "box": {
+                "w": 430,
+                "h": 31.9
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              },
+              "weight": 700
+            },
+            "at": {
+              "pos": [
+                26,
+                25,
+                0
+              ]
+            }
+          },
+          "rule": {
+            "kind": "rect@1",
+            "order": "a1",
+            "params": {
+              "box": [
+                26,
+                74,
+                500,
+                4
+              ],
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            }
+          },
+          "heading": {
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "text": "Energy stores",
+              "font": "serif",
+              "size": 60,
+              "box": {
+                "w": 520,
+                "h": 87
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              },
+              "weight": 700
+            },
+            "at": {
+              "pos": [
+                24,
+                92,
+                0
+              ]
+            }
+          },
+          "first": {
+            "kind": "text@1",
+            "order": "a3",
+            "params": {
+              "text": "Lift a book onto a shelf.",
+              "font": "body",
+              "size": 34,
+              "box": {
+                "w": 510,
+                "h": 49.3
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            },
+            "at": {
+              "pos": [
+                26,
+                204,
+                0
+              ]
+            }
+          },
+          "second": {
+            "kind": "text@1",
+            "order": "a4",
+            "params": {
+              "text": "Where is its energy now?",
+              "font": "body",
+              "size": 34,
+              "box": {
+                "w": 515,
+                "h": 49.3
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            },
+            "at": {
+              "pos": [
+                26,
+                252,
+                0
+              ]
+            }
+          },
+          "panel": {
+            "kind": "rect@1",
+            "order": "a5",
+            "params": {
+              "box": [
+                24,
+                334,
+                505,
+                138
+              ],
+              "radius": 6,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 4
+                }
+              }
+            }
+          },
+          "terms": {
+            "kind": "text@1",
+            "order": "a6",
+            "params": {
+              "text": "Ep = m g h",
+              "font": "math",
+              "size": 73,
+              "box": {
+                "w": 450,
+                "h": 105.85
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              },
+              "runs": [
+                {
+                  "from": 1,
+                  "to": 2,
+                  "shift": "sub"
+                }
+              ],
+              "align": "center"
+            },
+            "at": {
+              "pos": [
+                56,
+                351,
+                0
+              ]
+            }
+          },
+          "key": {
+            "kind": "text@1",
+            "order": "a7",
+            "params": {
+              "text": "Mass × gravity × height",
+              "font": "body",
+              "size": 34,
+              "box": {
+                "w": 510,
+                "h": 49.3
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            },
+            "at": {
+              "pos": [
+                26,
+                496,
+                0
+              ]
+            }
+          },
+          "end": {
+            "kind": "rect@1",
+            "order": "a8",
+            "params": {
+              "box": [
+                26,
+                583,
+                500,
+                3
+              ],
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            }
+          },
+          "predict": {
+            "kind": "text@1",
+            "order": "a9",
+            "params": {
+              "text": "YOUR PREDICTION",
+              "font": "body",
+              "size": 24,
+              "box": {
+                "w": 510,
+                "h": 34.8
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              },
+              "weight": 700
+            },
+            "at": {
+              "pos": [
+                26,
+                606,
+                0
+              ]
+            }
+          },
+          "question": {
+            "kind": "text@1",
+            "order": "b0",
+            "params": {
+              "text": "When the book lands,",
+              "font": "body",
+              "size": 33,
+              "box": {
+                "w": 510,
+                "h": 47.85
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            },
+            "at": {
+              "pos": [
+                26,
+                654,
+                0
+              ]
+            }
+          },
+          "next": {
+            "kind": "text@1",
+            "order": "b1",
+            "params": {
+              "text": "where does the energy go?",
+              "font": "body",
+              "size": 33,
+              "box": {
+                "w": 510,
+                "h": 47.85
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            },
+            "at": {
+              "pos": [
+                26,
+                699,
+                0
+              ]
+            }
+          }
+        }
+      }
+    },
+    "book-lift": {
+      "id": "book-lift",
+      "kind": "group@1",
+      "order": "b3a",
+      "name": "Lift the book with its shelf",
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "params": {},
+      "parent": "scene"
+    },
+    "guess-used": {
+      "id": "guess-used",
+      "name": "It gets used up.",
+      "order": "hm0",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "It gets used up.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          64
+        ],
+        "size": 19,
+        "show": false
+      }
+    },
+    "guess-thermal": {
+      "id": "guess-thermal",
+      "name": "It warms the book, page and air.",
+      "order": "hm1",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "It warms the book, page and air.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          112
+        ],
+        "size": 19,
+        "show": false
+      }
+    },
+    "guess-gravitational": {
+      "id": "guess-gravitational",
+      "name": "It stays in the gravitational store.",
+      "order": "hm2",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "It stays in the gravitational store.",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          160
+        ],
+        "size": 19,
+        "show": false
+      }
+    },
+    "magnet-left": {
+      "id": "magnet-left",
+      "name": "left magnet",
+      "order": "cmleft",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.045,
+          0.04,
+          0.04
+        ],
+        "size_space": "world"
+      },
+      "at": {
+        "pos": [
+          -0.029,
+          0,
+          0
+        ]
+      },
+      "material": "red-paint",
+      "parent": "magnets"
+    },
+    "magnet-right": {
+      "id": "magnet-right",
+      "name": "right magnet",
+      "order": "cmright",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.045,
+          0.04,
+          0.04
+        ],
+        "size_space": "world"
+      },
+      "at": {
+        "pos": [
+          0.029,
+          0,
+          0
+        ]
+      },
+      "material": "rubber",
+      "parent": "magnets"
+    },
+    "battery-cell-2": {
+      "id": "battery-cell-2",
+      "name": "Second cell",
+      "order": "c91",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.024,
+          0.08,
+          0.03
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.4
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.467,
+          0.06,
+          0.05
+        ]
+      },
+      "material": "brass",
+      "relations": {
+        "fixed_to": [
+          "battery"
+        ]
+      },
+      "parent": "scene"
+    },
+    "prove-impact": {
+      "id": "prove-impact",
+      "name": "prove-impact",
+      "order": "ib1",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "At impact     {data/prove-contact-shown} J of motion",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          103
+        ],
+        "max_width": 348,
+        "show": false,
+        "size": 18
+      }
+    },
+    "prove-rest": {
+      "id": "prove-rest",
+      "name": "prove-rest",
+      "order": "ib2",
+      "kind": "overlay.text@1",
+      "params": {
+        "role": "readout",
+        "template": "At rest          {data/prove-rest-shown} J of heat",
+        "anchor": "nw",
+        "margin": 42,
+        "offset": [
+          0,
+          141
+        ],
+        "max_width": 348,
+        "show": false,
+        "size": 18
+      }
+    },
+    "walnut": {
+      "id": "walnut",
+      "order": "aK",
+      "name": "Illustrated stand",
+      "kind": "material@1",
+      "params": {
+        "base_color": [
+          0.64,
+          0.32,
+          0.115,
+          1
+        ],
+        "roughness": 0.86,
+        "op": "hatch"
+      }
+    },
+    "book-title": {
+      "id": "book-title",
+      "name": "Printed cover",
+      "order": "b41",
+      "kind": "inset@1",
+      "params": {
+        "face": "book#top",
+        "size": [
+          0.28,
+          0.18
+        ],
+        "px_per_unit": 2000,
+        "content": {
+          "border": {
+            "kind": "rect@1",
+            "order": "a0",
+            "params": {
+              "box": [
+                8,
+                8,
+                544,
+                344
+              ],
+              "radius": 8,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 5
+                }
+              }
+            }
+          },
+          "inner": {
+            "kind": "rect@1",
+            "order": "a1",
+            "params": {
+              "box": [
+                19,
+                19,
+                522,
+                322
+              ],
+              "radius": 8,
+              "paint": {
+                "stroke": {
+                  "role": "ink",
+                  "width": 1.6
+                }
+              }
+            }
+          },
+          "series": {
+            "kind": "text@1",
+            "order": "b52",
+            "at": {
+              "pos": [
+                0,
+                52,
+                0
+              ]
+            },
+            "params": {
+              "text": "FIELD NOTES     /     01",
+              "size": 23,
+              "font": "body",
+              "weight": 700,
+              "align": "center",
+              "box": {
+                "w": 560,
+                "h": 32
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            }
+          },
+          "title": {
+            "kind": "text@1",
+            "order": "b105",
+            "at": {
+              "pos": [
+                0,
+                105,
+                0
+              ]
+            },
+            "params": {
+              "text": "ENERGY",
+              "size": 94,
+              "font": "serif",
+              "weight": 700,
+              "align": "center",
+              "box": {
+                "w": 560,
+                "h": 127
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            }
+          },
+          "sub": {
+            "kind": "text@1",
+            "order": "b245",
+            "at": {
+              "pos": [
+                0,
+                245,
+                0
+              ]
+            },
+            "params": {
+              "text": "FORCES   ·   MOTION   ·   HEAT",
+              "size": 21,
+              "font": "body",
+              "weight": 700,
+              "align": "center",
+              "box": {
+                "w": 560,
+                "h": 29
+              },
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sun-paint": {
+      "id": "sun-paint",
+      "name": "Sunshine",
+      "kind": "material@1",
+      "order": "aL",
+      "params": {
+        "base_color": [
+          1,
+          0.58,
+          0.045,
+          1
+        ],
+        "roughness": 0.95,
+        "ink": {
+          "role": "ink",
+          "weight": 1.1
+        },
+        "op": "hatch"
+      }
+    },
+    "ray-1": {
+      "id": "ray-1",
+      "name": "Sun ray 1",
+      "kind": "mark.box@1",
+      "order": "c60",
+      "material": "sun-paint",
+      "parent": "sun",
+      "params": {
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
+      },
+      "relations": {
+        "fixed_to": [
+          "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.059,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "ray-2": {
+      "id": "ray-2",
+      "name": "Sun ray 2",
+      "kind": "mark.box@1",
+      "order": "c61",
+      "material": "sun-paint",
+      "parent": "sun",
+      "params": {
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
+      },
+      "relations": {
+        "fixed_to": [
+          "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          0.0417193,
+          0.0417193,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -45
+        ]
+      }
+    },
+    "ray-3": {
+      "id": "ray-3",
+      "name": "Sun ray 3",
+      "kind": "mark.box@1",
+      "order": "c62",
+      "material": "sun-paint",
+      "parent": "sun",
+      "params": {
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
+      },
+      "relations": {
+        "fixed_to": [
+          "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          -0.0417193,
+          0.0417193,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          45
+        ]
+      }
+    },
+    "ray-4": {
+      "id": "ray-4",
+      "name": "Sun ray 4",
+      "kind": "mark.box@1",
+      "order": "c63",
+      "material": "sun-paint",
+      "parent": "sun",
+      "params": {
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
+      },
+      "relations": {
+        "fixed_to": [
+          "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          0.059,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -90
+        ]
+      }
+    },
+    "ray-5": {
+      "id": "ray-5",
+      "name": "Sun ray 5",
+      "kind": "mark.box@1",
+      "order": "c64",
+      "material": "sun-paint",
+      "parent": "sun",
+      "params": {
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
+        ],
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
+      },
+      "relations": {
+        "fixed_to": [
+          "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          -0.059,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          90
+        ]
+      }
+    },
+    "steam-1": {
+      "id": "steam-1",
+      "name": "Steam 1",
+      "kind": "puff@1",
+      "order": "c10",
+      "parent": "mug",
+      "params": {
+        "aspect": 0.8,
+        "radius": 0.012,
+        "bright": 1.65,
+        "density": 0.55,
+        "seed": 687
+      },
+      "at": {
+        "pos": [
+          -0.009,
+          0.084,
+          0
+        ]
+      }
+    },
+    "steam-2": {
+      "id": "steam-2",
+      "name": "Steam 2",
+      "kind": "puff@1",
+      "order": "c11",
+      "parent": "mug",
+      "params": {
+        "aspect": 0.8,
+        "radius": 0.014,
+        "bright": 1.65,
+        "density": 0.475,
+        "seed": 688
+      },
+      "at": {
+        "pos": [
+          -0.003,
+          0.095,
+          0
+        ]
+      }
+    },
+    "steam-3": {
+      "id": "steam-3",
+      "name": "Steam 3",
+      "kind": "puff@1",
+      "order": "c12",
+      "parent": "mug",
+      "params": {
+        "aspect": 0.8,
+        "radius": 0.016,
+        "bright": 1.65,
+        "density": 0.4,
+        "seed": 689
+      },
+      "at": {
+        "pos": [
+          0.007,
+          0.106,
+          0
+        ]
+      }
+    },
+    "steam-4": {
+      "id": "steam-4",
+      "name": "Steam 4",
+      "kind": "puff@1",
+      "order": "c13",
+      "parent": "mug",
+      "params": {
+        "aspect": 0.8,
+        "radius": 0.018000000000000002,
+        "bright": 1.65,
+        "density": 0.325,
+        "seed": 690
+      },
+      "at": {
+        "pos": [
+          0.009,
+          0.117,
+          0
+        ]
+      }
+    },
+    "steam-5": {
+      "id": "steam-5",
+      "name": "Steam 5",
+      "kind": "puff@1",
+      "order": "c14",
+      "parent": "mug",
+      "params": {
+        "aspect": 0.8,
+        "radius": 0.02,
+        "bright": 1.65,
+        "density": 0.25,
+        "seed": 691
+      },
+      "at": {
+        "pos": [
+          0.001,
+          0.128,
+          0
+        ]
+      }
+    },
+    "steam-6": {
+      "id": "steam-6",
+      "name": "Steam 6",
+      "kind": "puff@1",
+      "order": "c15",
+      "parent": "mug",
+      "params": {
+        "aspect": 0.8,
+        "radius": 0.022,
+        "bright": 1.65,
+        "density": 0.175,
+        "seed": 692
+      },
+      "at": {
+        "pos": [
+          -0.009,
+          0.139,
+          0
+        ]
+      }
+    },
+    "page-hinge": {
+      "id": "page-hinge",
+      "kind": "group@1",
+      "order": "aN",
+      "name": "Right page",
+      "at": {
+        "rot": [
+          0,
+          0,
+          90
+        ]
+      },
+      "params": {}
+    }
+  }
+}

@@ -140,6 +140,17 @@ pub fn of(kind: &str) -> Vec<Value> {
         }
         // #538: keyed copy, and the copy tables it reads.
         "text@1" => out.extend([
+            field("font", "string", json!("body"), "text (a font role, body, mono, math, serif or hand, or a font the look names)"),
+            field("size", "number", json!(13), "u"),
+            field("weight", "number", json!(400), "1..1000 (a variable face draws it exactly; a static face draws its nearest weight)"),
+            field("style", "string", json!("normal"), "normal | italic"),
+            field("align", "string", json!("start"), "start | center | end"),
+            field("line_height", "number", Value::Null, "u (the face's own by default)"),
+            field("box.w", "number", Value::Null, "u (wraps at this width)"),
+            field("max_lines", "number", Value::Null, "u16"),
+            field("overflow", "string", json!("ellipsis"), "ellipsis | mask"),
+            field("numerals", "string", Value::Null, "tabular"),
+            field("runs", "json", Value::Null, "[{from, to, role, font, weight, style, size, tracking, shift, underline, strike}] ≤ 1024 (from and to are grapheme indices)"),
             field("text.copy", "string", Value::Null, "text (<table>[<array path>], in place of a string; in a template, a slot {copy: …})"),
             field("text.args", "json", Value::Null, &args),
             field("data.copy.<locale>.<table>.<key>", "json", Value::Null, "string | {zero, one, two, few, many, other: string} (key an i32; other required in a plural entry)"),

@@ -557,10 +557,29 @@ impl<'a> Hub<'a> {
             }
         }
         if e.texts {
-            let mut texts = (drawing.as_ref())
+            let mut texts = drawing
+                .as_ref()
                 .and_then(|d| d.drawing.as_deref())
                 .map(crate::film_audit::drawn_texts)
                 .unwrap_or_default();
+            if let Some(d) = document
+                .as_ref()
+                .filter(|d| deep_canvas_scene3d::scene::has_3d(d))
+            {
+                let planted = self.scenario.module_planted.as_deref();
+                let sealed = &self.startup.sealed;
+                match crate::scene3d::scene_at(d, t, &self.look.light, sealed, planted) {
+                    Ok(scene) => {
+                        for l in &scene.readouts {
+                            let shown = texts.entry(l.id.clone()).or_insert_with(|| json!(""));
+                            *shown = json!(format!("{}{}", shown.as_str().unwrap_or(""), l.text));
+                        }
+                    }
+                    Err(u) => reply["issues"].as_array_mut().expect("issues").push(
+                        json!({"code": u.code, "severity": "error", "path": u.path, "ids": []}),
+                    ),
+                }
+            }
             texts.extend(self.disclosed_texts(document.as_ref(), t));
             reply["texts"] = Value::Object(texts);
         }
