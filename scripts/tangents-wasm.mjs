@@ -12,7 +12,7 @@ const env = { ...process.env, CARGO_INCREMENTAL: '0' };
 for (const k of Object.keys(env)) if (/^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_\w+_RUSTFLAGS)$/.test(k)) delete env[k];
 env.CARGO_ENCODED_RUSTFLAGS = [[target, '/target'], [cargoHome, '/cargo-home'], [root.replace(/\/$/, ''), '/checkout']].map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f');
 
-const build = spawnSync('cargo', ['rustc', '--locked', '--release', '-p', 'deep-tangents', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
+const build = spawnSync('cargo', ['rustc', '--locked', '--profile', 'dist', '-p', 'deep-tangents', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
   cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
 });
 if (build.status !== 0) {
@@ -20,7 +20,7 @@ if (build.status !== 0) {
   process.exit(1);
 }
 const out = join(root, 'packages/jobs/engine/tangents/mikktspace.wasm');
-copyFileSync(join(target, TARGET, 'release', 'deep_tangents.wasm'), out);
+copyFileSync(join(target, TARGET, 'dist', 'deep_tangents.wasm'), out);
 const metadata = spawnSync('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', TARGET], { cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 if (metadata.status !== 0) {
   console.error(`cargo metadata failed:\n${metadata.stderr.slice(-4000)}`);
