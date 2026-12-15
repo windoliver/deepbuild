@@ -464,7 +464,7 @@ export function verdict(claim: ClaimInput): Verdict {
     reasons.unshift(why);
     const scope = { repo: claim.repo, task: claim.task, req: null };
     const text = `INVALID: ${why}`;
-    items.push({ id: openItemId(text, scope), text, scope, check: null, closes_with: { evidence, depth: null, environment: null, runs_needed: 0 }, needs_you: false });
+    items.push({ id: openItemId(text, scope), text, scope, check: null, closes_with: { evidence, depth: null, environment: null, runs_needed: 0 }, needs_you: false, count: 1 });
   };
   const badState = (claim.state ?? []).filter((d) => !HEX64.test(d));
   if (badState.length) {
@@ -500,15 +500,20 @@ export function verdict(claim: ClaimInput): Verdict {
     if (r.outcome === 'PASS' || r.outcome === 'pending') continue;
     const winning = j.rows.filter((x) => x.result === r.outcome);
     const scope = { repo: claim.repo, task: claim.task, req: j.check.covers[0] ?? null };
+    const closes_with = {
+      evidence: sorted(winning.map((x) => x.closes)).join('; '), depth: j.check.depth, environment: canonical(j.check.environment),
+      runs_needed: r.outcome === 'INCONCLUSIVE' ? j.short : 0,
+    };
+    const crashes = r.outcome === 'FAIL' && j.fails.every((f) => f.crash !== undefined) ? j.fails : [];
+    for (const f of crashes) {
+      const id = openItemId(`crash ${f.crash}`, scope);
+      const known = items.find((i) => i.id === id);
+      if (known) known.count += 1;
+      else items.push({ id, text: `crash ${f.crash!.slice(0, 12)}: ${f.failures[0]?.message ?? 'failed'}`, scope, check: j.check.check, closes_with, needs_you: j.unblocks.length > 0, count: 1 });
+    }
+    if (crashes.length) continue;
     const text = `${j.check.check} ${r.outcome}: ${sorted(winning.map((x) => x.item)).join('; ')}`;
-    items.push({
-      id: openItemId(text, scope), text, scope, check: j.check.check,
-      closes_with: {
-        evidence: sorted(winning.map((x) => x.closes)).join('; '), depth: j.check.depth, environment: canonical(j.check.environment),
-        runs_needed: r.outcome === 'INCONCLUSIVE' ? j.short : 0,
-      },
-      needs_you: j.unblocks.length > 0,
-    });
+    items.push({ id: openItemId(text, scope), text, scope, check: j.check.check, closes_with, needs_you: j.unblocks.length > 0, count: 1 });
   }
 
   // One send-back per cause of the FAIL checks' failures the base doesn't share; one fix task per inherited cause.
@@ -632,7 +637,7 @@ function requirementOutcome(
       items.push({
         id: openItemId(text, scope), text, scope, check: null,
         closes_with: { evidence: closes, depth: q.depth, environment: null, runs_needed: 0 },
-        needs_you: asked,
+        needs_you: asked, count: 1,
       });
     }
   }

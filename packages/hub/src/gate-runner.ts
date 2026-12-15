@@ -172,7 +172,8 @@ export class GateRunner {
       record = { ...record, mask: null, ...(base ? { outcome: record.failures.length ? 'failed' : 'passed' } : { outcome: 'passed', failures: [] }) };
     }
     // The verdict engine reads the output's digests, and a send-back the tail outputOf shows: the rest is the store's.
-    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}) });
+    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}),
+      ...(record.cause ? { cause: record.cause.cause === 'signal' ? { cause: 'signal' as const, key: record.cause.key } : { cause: record.cause.cause } } : {}) });
     this.recent.add(run);
     for (const oldest of this.recent) { if (this.recent.size <= RECORDS_KEPT) break; this.recent.delete(oldest); this.unkeep(oldest); }
     return record;
