@@ -674,8 +674,16 @@ mod tests {
                 .bindings_for_action(&bigger)
                 .map(|b| b.keystrokes()[0].unparse(host()))
                 .collect();
-            assert_eq!(keys, ["cmd-+", "cmd-="]);
-            assert_eq!(menu_key(&bigger, cx).as_deref(), Some("cmd-+"));
+            let on_host = |key: &str| {
+                Keystroke::parse_with_os(key, host())
+                    .expect("the table's key parses")
+                    .unparse(host())
+            };
+            assert_eq!(keys, [on_host("cmd-+"), on_host("cmd-=")]);
+            assert_eq!(
+                menu_key(&bigger, cx).as_deref(),
+                Some(on_host("cmd-+").as_str())
+            );
         });
     }
 

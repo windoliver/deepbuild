@@ -95,7 +95,6 @@ pub(crate) fn group(
 }
 
 impl Renderer {
-    /// The output pass's bind group: `linear` and the tone uniform.
     pub(crate) fn output_bind(
         &self,
         d: &deep_gpu::counted::Wgpu,
