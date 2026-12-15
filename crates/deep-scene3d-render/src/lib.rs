@@ -60,6 +60,7 @@ mod lend;
 mod lights_bind;
 pub mod local;
 pub mod local_tone;
+mod lut;
 pub mod maps;
 mod mask_code;
 pub mod mesh;
@@ -583,7 +584,7 @@ const EXACT: u32 = 2;
 const UNTESTED: u32 = 4;
 const OUTLINED: u32 = 8;
 
-deep_gpu::paired! { tone_uniform: "output.wgsl", Tone { _pad: _ };
+deep_gpu::paired! { tone_uniform: "output.wgsl", Tone;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct ToneUniform {
@@ -599,13 +600,16 @@ struct ToneUniform {
     top: f32,
     /// #458's planted output: 1 applies the exposure after the tone map.
     late: u32,
-    _pad: [u32; 2],
+    lut_size: u32,
+    lut_kind: u32,
     wb0: [f32; 4],
     wb1: [f32; 4],
     wb2: [f32; 4],
     slope: [f32; 4],
     offset: [f32; 4],
     power: [f32; 4],
+    lut_lo: [f32; 4],
+    lut_hi: [f32; 4],
 }
 }
 
@@ -1816,6 +1820,7 @@ impl Renderer {
                 texture_entry(),
                 uniform(1, wgpu::ShaderStages::FRAGMENT),
                 covered,
+                lut::entry(),
             ],
         });
         let uncovered = texture2d(
@@ -2270,6 +2275,7 @@ impl Renderer {
             written: Uniforms::default(),
             output_layout,
             covered: (None, uncovered),
+            lut: lut::Lut::new(d, None),
             mesh_pipeline,
             mesh_culled,
             cut_pipeline: None,
@@ -2572,24 +2578,6 @@ impl Renderer {
         );
         let view = texture.counted_view(&Default::default());
         self.resolved = Some((texture, view));
-    }
-
-    /// The output pass's bind group: `linear` and the tone uniform.
-    fn output_bind(
-        &self,
-        d: &deep_gpu::counted::Wgpu,
-        linear: &wgpu::TextureView,
-    ) -> wgpu::BindGroup {
-        bind_group(
-            d,
-            "scene3d output",
-            &self.output_layout,
-            [
-                wgpu::BindingResource::TextureView(linear),
-                self.tone_buffer.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&self.covered.1),
-            ],
-        )
     }
 
     /// The mask of what `layer` covers, uploaded when the layer changed; the clear texel with
@@ -5080,6 +5068,9 @@ impl Renderer {
             .grade
             .white_balance()
             .map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, 0.0]);
+        let transform = look.color_transform.as_deref();
+        self.pin_lut(device, transform);
+        let pinned = lut::fields(transform);
         let tone = ToneUniform {
             // #422's planted draws_black: nothing reaches the final target.
             exposure: if self.planted.draws_black {
@@ -5102,13 +5093,16 @@ impl Renderer {
             graded: u32::from(!look.grade.is_identity()),
             top: 1.0,
             late: u32::from(self.planted.exposure_after_tone_map),
-            _pad: [0; 2],
+            lut_size: pinned.size,
+            lut_kind: pinned.kind,
             wb0,
             wb1,
             wb2,
             slope: rgb4(look.grade.slope),
             offset: rgb4(look.grade.offset),
             power: rgb4(look.grade.power),
+            lut_lo: pinned.lo,
+            lut_hi: pinned.hi,
         };
         self.deband = tone.deband;
         deep_gpu::alloc::outside(|| {

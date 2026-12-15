@@ -1113,6 +1113,7 @@ impl Hub<'_> {
         };
         let unreadable = unreadable_handles(&doc, |h| self.can_read(&writer, h));
         issues.extend(unreadable.into_iter().filter(|i| i.ids.iter().any(mine)));
+        issues.extend(self.unresolved_look(&doc));
         let mut drawn = None;
         // A revision with 3D writer layers renders back on the GPU (#378), as a sole writer's does,
         // with its 2D items over its 3D frame (#1722).

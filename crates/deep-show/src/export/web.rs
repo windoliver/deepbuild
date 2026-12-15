@@ -41,6 +41,8 @@ use super::{temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
 const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
+const ADDS_FILE: &str =
+    "    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);\n";
 
 /// One of the player's prebuilt module sets: its name, its player's bytes and page glue, the player
 /// as the bundle stores it (#2892, deflated once by the build script), and what its build recorded
@@ -848,6 +850,18 @@ impl Hub<'_> {
         .find(|g| self.planted(Planted::Export(*g)))
     }
 
+    fn web_color_transform(&mut self, doc: &Value) -> Result<Option<Vec<u8>>, Value> {
+        if !deep_canvas_scene3d::scene::has_3d(doc) {
+            return Ok(None);
+        }
+        let dressed = self.look3(doc).map_err(|u| {
+            json!({"outcome": "refused", "code": u.code, "path": u.path,
+                   "why": "the page can't draw the document in the look it names"})
+        })?;
+        let pinned = dressed.look.color_transform;
+        Ok(pinned.and_then(|t| crate::evidence::read(&self.scenario.evidence, &t.pin.asset)))
+    }
+
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
     pub(super) fn export_web(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
         // #2776: each item's web answer, its entry's or that of a field it turns on, read before the
@@ -946,6 +960,7 @@ impl Hub<'_> {
                 "why": format!("the web player's bundle can't carry {}", names.join(", "))}),
             );
         }
+        let color_transform = self.web_color_transform(doc)?;
         let shared = match self.share_card(job, doc)? {
             None => None,
             Some(card) => {
@@ -984,6 +999,10 @@ impl Hub<'_> {
             Some(name @ ("web_catch_up_jumps" | super::WEB_LIVE_DRAWS_TRACK)) => ELEMENT.replace(
                 "    const opened = JSON.parse(this.#player.join(",
                 &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
+            ),
+            Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
+                ADDS_FILE,
+                &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
             ),
             _ => super::web_sound::planted_element(element(guard), guard),
         };
@@ -1024,6 +1043,9 @@ impl Hub<'_> {
             })?;
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
+        }
+        if let Some(bytes) = color_transform {
+            files.put(bytes, Some("cube"), Map::new());
         }
         // #1042: the readings its bound values show, as the record holds them at the export.
         let mut readings = Map::new();
