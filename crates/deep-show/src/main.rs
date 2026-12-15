@@ -1198,7 +1198,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #548's deep_query region map that lays the reads out by name.
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
-                || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
+                || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
@@ -1453,6 +1453,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "ladder_pinned_top" => Planted::LadderPinnedTop,
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
                 "beside_panics" => Planted::BesidePanics,
@@ -1754,8 +1755,7 @@ fn build_set() -> BuildSet {
     }
 }
 
-/// Whether this build holds a test canvas module: a test build, which logs every read every
-/// operator makes (#387).
+/// Whether this build holds a test canvas module: a test build logs every operator's read (#387).
 const TEST_BUILD: bool = cfg!(any(
     feature = "test-a",
     feature = "test-preview",

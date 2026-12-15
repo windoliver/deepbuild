@@ -12,6 +12,12 @@ use serde_json::{json, Value};
 
 use crate::Helper;
 
+static DECODES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn decoded() {
+    DECODES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// A helper's stdin and stdout.
 pub(crate) struct Pipe<R, W> {
     pub r: R,
@@ -26,6 +32,7 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
         if self.r.read_line(&mut line).ok()? == 0 {
             return None;
         }
+        DECODES.store(0, std::sync::atomic::Ordering::Relaxed);
         let head: Value = serde_json::from_str(&line).unwrap_or_default();
         buf.resize(head["bytes"].as_u64().unwrap_or(0) as usize, 0);
         self.r.read_exact(buf).ok()?;
@@ -38,12 +45,21 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
         struct Line<'a, R> {
             reply: &'a R,
             file: Option<&'a str>,
+            decodes: u64,
         }
-        serde_json::to_writer(&mut self.w, &Line { reply, file })
-            .map_err(std::io::Error::from)
-            .and_then(|()| writeln!(self.w))
-            .and_then(|()| self.w.flush())
-            .is_ok()
+        let decodes = DECODES.load(std::sync::atomic::Ordering::Relaxed);
+        serde_json::to_writer(
+            &mut self.w,
+            &Line {
+                reply,
+                file,
+                decodes,
+            },
+        )
+        .map_err(std::io::Error::from)
+        .and_then(|()| writeln!(self.w))
+        .and_then(|()| self.w.flush())
+        .is_ok()
     }
 
     pub fn reply_decoded(
@@ -228,6 +244,7 @@ impl Helper {
         if let (Some(file), Some(job)) = (reply["file"].as_str(), self.jobs.last_mut()) {
             job.1 = Some(file.to_string());
         }
+        self.count(line);
         reply
     }
 

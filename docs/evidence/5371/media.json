@@ -1,0 +1,62 @@
+[
+  {
+    "name": "after-rows-dark.png",
+    "bytes": 28560,
+    "sha256": "7a2ef8c7dfe54fdd961b2bd8a3e65a02af91e96ca0f2c7b0e739f3bde38ecec6",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "after-rows-light.png",
+    "bytes": 28674,
+    "sha256": "9c8b79cd1ccb0a0ce1cfdb30fa8e7ea625da75ed2b4fa8954584556c7a73444d",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "after-terminal-tab-dark.png",
+    "bytes": 335684,
+    "sha256": "608144fc66493273fc3f45e439317f6f95744035dda682f7b46f88e64e56f21e",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "after-terminal-tab-light.png",
+    "bytes": 335385,
+    "sha256": "b3d0588dffa500043e52d1f7f32fab20a3153b9b0f02775ccb9e4ebe6aa78887",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "before-rows-dark.png",
+    "bytes": 28867,
+    "sha256": "27be9512ac6ae69d3df574d2236849a719a57ae42a341d73c3a34c0c91ba9d64",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "before-rows-light.png",
+    "bytes": 28994,
+    "sha256": "0ac34cd95b2cdf154dc2bea4cf49c73900367e3447da00391809861737c5caf3",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "before-terminal-tab-dark.png",
+    "bytes": 335818,
+    "sha256": "4638143322da9b733c60cc9e5e60d0f32a00e3be165a20a1df7e8183580efb17",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "before-terminal-tab-light.png",
+    "bytes": 335485,
+    "sha256": "380a13b52d91bb4a87ad168e75741a3f3350fbeea0355c59375370ba052adb96",
+    "commit": "1c09ec5f5f78c0e65f44161f41ea25c1d0db0e4e"
+  },
+  {
+    "name": "redraft-terminal-tab-dark.png",
+    "bytes": 319172,
+    "sha256": "45f4c3094e634a97b5aeb9f3b0fbd5ec5d8b24c8706e10f5df6808e9a28b11c5",
+    "commit": "36eb145e2a48e8cdf0b151b5051316f856905b96"
+  },
+  {
+    "name": "redraft-terminal-tab-light.png",
+    "bytes": 319061,
+    "sha256": "3195175a25b41fb76ca4c470082e1b46d9fdf0d5767c76e898a4bd2217a35ecd",
+    "commit": "36eb145e2a48e8cdf0b151b5051316f856905b96"
+  }
+]

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1 and ac2 build deep-app's canvas-fixture release build and open its real window on this Mac's screen, capturing the 3D layer's slot, and ac3 builds and runs deep-gpu's acceptance_5710_undeclared with cargo", "timed": [], "slow": ["ac1-window-draws-operators.test.mjs", "ac2-revision-adds-operator.test.mjs", "ac3-undeclared-pass.test.mjs"] }

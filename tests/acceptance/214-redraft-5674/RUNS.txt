@@ -1,0 +1,56 @@
+# Runs for tests/acceptance/214-redraft-5674 (#214.1078bb7e for #5674), macOS arm64 (Metal), 2026-12-14, 1-minute load between 12 and 55 from other sessions.
+# A worktree detached at base 6d152863db, scripts/lease npm ci, CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0.
+# deep-gpu and deep-logic built with scripts/lease cargo build --locked; each run under node scripts/throttle.mjs test --wait <min> with DEEP_BIN_DIR at a copy of target/debug's two binaries and DEEP_TASTE_OUT at a folder under <tmp>.
+# The twin laid by hand from its lines.json, deep-gpu built again under the lease, run, then restored with git checkout and the file touched. Each temporary TASTE.json was deleted after its run. Trimmed to what the test prints, the results and the failing assertions.
+
+## 1. Base, with no taste call: the pictures are drawn and every assertion on them holds, then INCONCLUSIVE
+## npx vitest run --root tests/acceptance/214-redraft-5674 --testTimeout=600000 --hookTimeout=7200000
+#214.1078bb7e: digger takes at most 2272875 of its 10000000 fuel a step over 349 steps
+#214.1078bb7e: cloth takes at most 5389219 of its 10000000 fuel a step over 261 steps
+#214.1078bb7e: reaction takes at most 6678025 of its 8000000 fuel a step over 1501 steps
+#214.1078bb7e: drawn from the renderer's own frames:
+  terrain-tunnel.png  c0358fb756e6af1097b58667ac6bd641237074b8d8901689145430216c0efedf
+  cloth-banner.png  1f25d32234f8b5e2dd151297ad29c93b01f494adbd08032407f06a38347dda71
+  gray-scott-torus.png  516ec49945e94de4eea990b917d19f51af5927887d4562fe5249e0750766e9d9
+  terrain-carving.apng  b97df389bc333418dc4f41b74bbaff03a2dd97ed4758e6fda6551baff3218b60
+Error: INCONCLUSIVE: #214.1078bb7e has no taste call (README: The taste call) on these pictures:
+  terrain-tunnel.png  c0358fb756e6af1097b58667ac6bd641237074b8d8901689145430216c0efedf
+  cloth-banner.png  1f25d32234f8b5e2dd151297ad29c93b01f494adbd08032407f06a38347dda71
+  gray-scott-torus.png  516ec49945e94de4eea990b917d19f51af5927887d4562fe5249e0750766e9d9
+  terrain-carving.apng  b97df389bc333418dc4f41b74bbaff03a2dd97ed4758e6fda6551baff3218b60
+      Tests  1 failed (1)
+   Duration  140.88s (tests 100%)
+
+## 2. Base, with a temporary looks_right TASTE.json on run 1's four hashes: passes, so a second run draws the same four hashes
+## npx vitest run --root tests/acceptance/214-redraft-5674 --testTimeout=600000 --hookTimeout=7200000
+      Tests  1 passed (1)
+   Duration  32.86s (tests 100%)
+
+## 3. Base, with the same temporary call turned to looks_wrong: fails
+## npx vitest run --root tests/acceptance/214-redraft-5674 --testTimeout=600000 --hookTimeout=7200000
+AssertionError: #214.1078bb7e: a check of this file's reading, deleted after the run's taste call on these pictures: expected 'looks_wrong' to be 'looks_right' // Object.is equality
+      Tests  1 failed (1)
+   Duration  29.80s (tests 100%)
+
+## 4. Base, with the temporary looks_right call on another hash for cloth-banner.png: INCONCLUSIVE
+## npx vitest run --root tests/acceptance/214-redraft-5674 --testTimeout=600000 --hookTimeout=7200000
+Error: INCONCLUSIVE: #214.1078bb7e's taste call was made on other pictures than this run drew:
+  terrain-tunnel.png  c0358fb756e6af1097b58667ac6bd641237074b8d8901689145430216c0efedf
+  cloth-banner.png  1f25d32234f8b5e2dd151297ad29c93b01f494adbd08032407f06a38347dda71
+  gray-scott-torus.png  516ec49945e94de4eea990b917d19f51af5927887d4562fe5249e0750766e9d9
+  terrain-carving.apng  b97df389bc333418dc4f41b74bbaff03a2dd97ed4758e6fda6551baff3218b60
+      Tests  1 failed (1)
+   Duration  34.36s (tests 100%)
+
+## 5. Twin chunks-keep-their-first-mesh (#214.1078bb7e), with run 2's temporary TASTE.json present: Held::frame builds a chunk once and never again
+## Run before the terrain's bake was lengthened from 291 steps to the recording's last, 349; nothing it fails on changed after
+## npx vitest run --root tests/acceptance/214-redraft-5674 --testTimeout=600000 --hookTimeout=7200000
+     × #214.1078bb7e the check run draws the tunnel in chunk 2, the 20 × 14 banner, the grown pattern and the terrain being carved from the renderer's own frames, and the recorded taste call on exactly those pictures says they look right
+AssertionError: #214.1078bb7e: the recording's picture changes in each frame the tunnel grows, whole before frame 20 and carved from frame 48 to 58: expected [] to deeply equal [ 20, 21, 22, 23, 24, 25, 26, …(22) ]
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  35.84s (tests 99%, import 1%)
+
+## 6. The trap reading: helpers.ts's baked() over two of the programs with budget.fuel set below what they take, so the assertion "traps at no step" has something to fail on
+cloth at 5,000,000: traps [{"item":"cloth","step":0,"t":0,"kind":"fuel",...}]
+digger at 2,000,000: traps [{"item":"digger","step":null,"t":null,"kind":"fuel",...}], its init's

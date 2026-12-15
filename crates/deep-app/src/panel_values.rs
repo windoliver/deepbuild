@@ -182,7 +182,7 @@ impl Render for BoundPanel {
                 };
                 let label = text::Label {
                     bound: true,
-                    ..text::Label::new(shown.text)
+                    ..text::body(shown.text)
                 };
                 Some(
                     div()

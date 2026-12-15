@@ -286,6 +286,9 @@ fn main() {
     });
     app.run(move |cx| {
         init(cx);
+        if deep_app::chrome::kept_scale().is_none() {
+            deep_app::chrome::set_scale(deep_app::chrome::system_scale(), cx);
+        }
         menu_bar::set_dock_icon();
         cx.on_system_notification_response(|response, cx| {
             if response.action_id.is_none() {
