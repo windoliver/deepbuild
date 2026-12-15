@@ -686,7 +686,7 @@ impl Hub<'_> {
         t: i64,
         size: Option<[u16; 2]>,
     ) -> Result<(Vec<Value>, [u16; 2], Vec<String>), Value> {
-        let (raster, names, boxes, size, hidden) = self.page_ids(form, shown, t, size)?;
+        let (raster, names, boxes, size, hidden) = self.page_ids(form, t, size)?;
         let dims = [usize::from(size[0]), usize::from(size[1])];
         let step = (dims[0] / 320).max(1);
         let targets = deep_canvas::scope::pick_targets(shown, &hidden)
@@ -714,7 +714,6 @@ impl Hub<'_> {
     pub(super) fn page_ids(
         &mut self,
         form: &Value,
-        shown: &Value,
         t: i64,
         size: Option<[u16; 2]>,
     ) -> Result<
@@ -738,6 +737,9 @@ impl Hub<'_> {
                 }
             }
         };
+        let baked = self.baked(form);
+        let form = &baked;
+        let shown = &crate::played::at(form, t).into_owned();
         if deep_canvas_scene3d::scene::has_3d(shown) {
             let posed = crate::film::posed(shown, t).unwrap_or_else(|| shown.clone());
             let size = size.unwrap_or_else(|| {
@@ -773,10 +775,6 @@ impl Hub<'_> {
             }
             return Ok((raster, names, scene.boxes(), size, Vec::new()));
         }
-        // The form as the export's own frames evaluate it: worlds and logic baked, programs inlined.
-        let baked = self.baked(form);
-        let form = &baked;
-        let shown = &crate::played::at(form, t).into_owned();
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
         let mut session = self.new_session(form);
         session.load(&mut sched, form);
