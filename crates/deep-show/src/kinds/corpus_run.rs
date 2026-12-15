@@ -106,6 +106,18 @@ fn seeks_of(name: &str, logic: &Value) -> Seeks {
     out
 }
 
+/// The document less every item of the kind a 2D draw refused as `module_missing`, such as a
+/// scene's `mark.box@1`, and what hangs from them (#1977): the object-ID frame holds what the 2D
+/// renderer draws. None when the refusal names no item of the document.
+fn without_kind(doc: &Value, why: &Value) -> Option<Value> {
+    let path = why["path"].as_str()?.strip_prefix("items/")?;
+    let id = path.split('/').next()?;
+    let kind = doc["items"].get(id)?["kind"].clone();
+    let mut out = doc.clone();
+    out["items"].as_object_mut()?.retain(|_, item| item["kind"] != kind);
+    Some(crate::shared::drawable(&out))
+}
+
 impl Hub<'_> {
     fn object_id_frame(&mut self, doc: &str, track: &[Value], t: i64) -> Result<String, Value> {
         let mut form = self.forms.get(doc).cloned().ok_or(Value::Null)?;
@@ -121,7 +133,15 @@ impl Hub<'_> {
         };
         let drawn = match prepare(self, &form) {
             Err(why) if why["code"] == "module_missing" => {
-                prepare(self, &crate::shared::drawable(&form))?
+                let mut left = crate::shared::drawable(&form);
+                loop {
+                    match prepare(self, &left) {
+                        Err(why) if why["code"] == "module_missing" => {
+                            left = without_kind(&left, &why).ok_or(why)?;
+                        }
+                        drawn => break drawn?,
+                    }
+                }
             }
             drawn => drawn?,
         };
