@@ -3,7 +3,8 @@
 Written first, blind, by a job that saw only issue #5708 (its Background, Scope and three criteria), the design section
 it links (`node scripts/design-section.mjs --issue 5708`: Compile, validate and cache in `docs/canvas-primitives.md`)
 and the base commit `d4164943b0` (main). No implementation existed. The implementing agent doesn't edit these files
-(AGENTS.md, Proof); a dispute goes to a blind redraft of this job.
+(AGENTS.md, Proof); a dispute goes to a blind redraft of this job. This is the second redraft, after the dispute that a
+holder dropping its newest entry never evicts document 0, so document 0's second open alone can't fail it.
 
 Read at the base for surfaces only: `crates/deep-gpu/src/counted.rs` (`Wgpu`, its `Kept` with five unbounded maps,
 `Counts` and `Reading.pipelines`), `crates/deep-canvas/src/gauge.rs` (#3526's `Gauge` and `Kept` holders with an entry
@@ -51,7 +52,7 @@ Each ID is `#5708.` and the first 8 hex digits of the SHA-256 of the criterion's
 | ID | Criterion | Tests | Wrong program each fails on |
 |---|---|---|---|
 | `#5708.db236d12` | One process draws 2,000 documents, each with one operator whose program differs: the kept entries and bytes stay within the bound | `churn.test.ts`, first test: one deep-gpu process draws documents 0 to 1,999 (`view3d`, one frame, captured), reads `footprint` after 1, 500, 1,000, 1,500 and 2,000 of them and after document 0 drawn again | The base: deep-gpu gives no reading and `Kept` has no gauge, and the failure names the holder, `Kept` (Wgpu's kept shader modules, layouts and pipelines, `crates/deep-gpu/src/counted.rs`). A holder that declares a bound it doesn't keep, or one of 2,000 entries or more |
-| `#5708.4a6813be` | After that run, the first document drawn again gives the same pixels as in a fresh process. A planted holder that drops the newest entry fails | `churn.test.ts`, second test: document 0's frame drawn again at the end of the long run, and document 1,999's frame as the run drew it, each against the same document's frame in a fresh deep-gpu process (documents 0 and 1,999 must differ in fresh processes, so the program reaches the pixels); then the first frame wait (`envelope_opens`) of document 0 in the long process, its second open making as many pipelines as a fresh process's second open (0 at the base) | Twin `holder-drops-newest` (below): pixels don't move on it, but the second open of document 0 after the run makes its pipelines again |
+| `#5708.4a6813be` | After that run, the first document drawn again gives the same pixels as in a fresh process. A planted holder that drops the newest entry fails | `churn.test.ts`, second test: document 0's frame drawn again at the end of the long run, and document 1,999's frame as the run drew it, each against the same document's frame in a fresh deep-gpu process (documents 0 and 1,999 must differ in fresh processes, so the program reaches the pixels); then the first frame waits (`envelope_opens`) of document 0 and then of document 1,999 in the long process, after the redraw, each one's second open making as many pipelines as the same document's second open in a fresh process (0 at the base) | Twin `holder-drops-newest` (below): pixels don't move on it, but the second open of document 1,999 after the run makes its pipelines again |
 | `#5708.fc6a2f8f` | Opening a second document with the same programs still makes no pipeline (#1903's first-frame wait) | `second-open.test.ts`: `envelope_opens` of document 0 in a fresh process, the fresh open making at least one pipeline and the second none | Twin `pipelines-never-kept` (below). It guards a regression: it passes at the base, where nothing leaves the holder |
 
 ## The twins
@@ -62,9 +63,11 @@ in line form as `tests/acceptance/3526/twins/holder-drops-newest/lines.json` is.
 changed.
 
 - **`holder-drops-newest`.** In the device's kept holder (`Wgpu`'s, in `crates/deep-gpu/src/counted.rs` or wherever the
-  bound lands), past the bound, the entry it kept last leaves instead of the one used longest ago. The second test of
-  `churn.test.ts` fails on it: document 0, made again after the run, leaves as it is kept, so its second open makes its
-  pipelines again where a fresh process's makes none.
+  bound lands), past the bound, the entry it kept last leaves instead of the one used longest ago, the one it has just
+  made included: a full holder keeps the entries it kept first and refuses each new one. The second test of
+  `churn.test.ts` fails on it: after the run the holder is full, so the first open of document 1,999 makes its operator
+  pipeline and the holder drops it, and the second open makes it again where a fresh process's makes none. Document 0
+  stays kept on it, so document 0's open alone can't fail it.
 - **`pipelines-never-kept`.** The device makes every render and compute pipeline anew: `Wgpu`'s pipeline creation never
   finds a kept one (its lookup in the holder always misses, as if each pipeline's key were new), so modules and
   layouts may still be kept but no pipeline is. `second-open.test.ts` fails on it: the second open makes its
@@ -87,8 +90,11 @@ changed.
   document 1,999, drawn while it was the newest entry, to a fresh process's.
 - **"As in a fresh process", and how the planted holder fails.** A holder that drops its newest entry draws the same
   pixels (the pipeline it made still draws that frame), so pixels alone can't fail it. The test reads "drawn again as in
-  a fresh process" as the frame and what drawing it again makes: after the run, the first frame wait of document 0 in
-  the long process must make, on its second open, the pipelines a fresh process's second open makes.
+  a fresh process" as the frame and what drawing it again makes: after the run, the first frame waits of document 0 and
+  then of document 1,999 in the long process must make, on their second opens, the pipelines a fresh process's second
+  open of the same document makes. Each open builds its own view, so a second open finds an operator pipeline only in
+  the device's holder. A least-recently-used holder whose bound holds at least one document's pipelines keeps what the
+  first open just made, so its second open makes none.
 - **Makes no pipeline.** `envelope_opens` (#1903's first frame wait): its `same_process` open's `pipelines`, the
   device's `Counts.pipelines` from the start of that open's check to its first presented frame, is 0.
 - **A second document with the same programs.** The first frame wait's second open of the same document in the same

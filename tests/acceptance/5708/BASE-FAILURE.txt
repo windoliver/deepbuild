@@ -32,3 +32,7 @@ which made exactly the calls this test reads)
 
 The redraft (one test per criterion in churn.test.ts, tags only in test titles) asks deep-gpu for no call the base run
 didn't make, so the base was not run again.
+
+The second redraft adds one call to the long run, the first frame wait of document 1999 after document 0's, and one
+fresh process with the same call; neither was run at the base, where nothing leaves the holder and the second open of
+any document makes no pipeline.

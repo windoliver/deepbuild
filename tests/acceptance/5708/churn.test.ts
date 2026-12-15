@@ -8,7 +8,7 @@ const bin = useDeepGpu();
 const LAST = CHURN - 1;
 const READ_AFTER = new Set([0, 499, 999, 1_499, LAST]);
 
-interface LongRun { hashes: (string | null)[]; readings: { drawn: number; reply: JsonObject }[]; redrawn: JsonObject; after: JsonObject; opens: JsonObject }
+interface LongRun { hashes: (string | null)[]; readings: { drawn: number; reply: JsonObject }[]; redrawn: JsonObject; after: JsonObject; opens: JsonObject; opensLast: JsonObject }
 
 let longRun: { run: LongRun } | { error: unknown } | null = null;
 function drawAllInOneProcess(): LongRun {
@@ -32,7 +32,7 @@ function drawAll(): LongRun {
     }
   }
   const redrawAt = calls.length;
-  calls.push(drawCall(writeJson(out, 'doc-0-again', stored(0))), FOOTPRINT, opensCall(writeJson(out, 'payload-0', payload(0))));
+  calls.push(drawCall(writeJson(out, 'doc-0-again', stored(0))), FOOTPRINT, opensCall(writeJson(out, 'payload-0', payload(0))), opensCall(writeJson(out, `payload-${LAST}`, payload(LAST))));
   const replies = runGpu(bin(), out, calls, `${CHURN} documents, each with its own operator program, in one deep-gpu process`);
   const run: LongRun = {
     hashes: at.draw.map((i) => pixelHash(replies[i])),
@@ -40,6 +40,7 @@ function drawAll(): LongRun {
     redrawn: replies[redrawAt]!,
     after: replies[redrawAt + 1]!,
     opens: replies[redrawAt + 2]!,
+    opensLast: replies[redrawAt + 3]!,
   };
   const undrawn = run.hashes.flatMap((h, k) => (h === null ? [`document ${k} isn't drawn: ${short(replies[at.draw[k]!])}`] : []));
   none(undrawn.slice(0, 10), `each of the ${CHURN} documents is drawn with a pixel hash in the one process`);
@@ -60,7 +61,7 @@ describe(`${CHURN} documents with different operator programs through one deep-g
     none(problems.slice(0, 12), `the device's kept modules, layouts and pipelines within their declared bounds through ${CHURN} different programs`);
   }, 3_600_000);
 
-  it(`${ID.pixels} after the 2,000 documents, the first document drawn again gives the same pixels as in a fresh process and, opened once more, makes the pipelines a fresh process makes on its second open`, () => {
+  it(`${ID.pixels} after the 2,000 documents, the first document drawn again gives the same pixels as in a fresh process and, opened once more, makes the pipelines a fresh process makes on its second open, as does the newest document opened twice after it`, () => {
     const run = drawAllInOneProcess();
     const again = pixelHash(run.redrawn);
     expect(again, `document 0 drawn again after ${CHURN} documents is drawn with a pixel hash: ${short(run.redrawn)}`).not.toBeNull();
@@ -69,9 +70,12 @@ describe(`${CHURN} documents with different operator programs through one deep-g
     expect(fresh0, `the operator's program reaches the pixels: documents 0 and ${LAST} draw different frames in fresh processes`).not.toBe(freshLast);
     const long = opensOf(run.opens, `the first frame wait of document 0 after ${CHURN} documents`);
     const fresh = opensInFreshProcess(0);
-    console.log(`PROOF ${ID.pixels} document 0: first ${run.hashes[0]}, again ${again}, fresh ${fresh0}; document ${LAST}: in the run ${run.hashes[LAST]}, fresh ${freshLast}; document 0's second open makes ${long.same.pipelines} pipelines after the run, ${fresh.same.pipelines} in a fresh process`);
+    const longOpensLast = opensOf(run.opensLast, `the first frame wait of document ${LAST} after ${CHURN} documents`);
+    const freshOpensLast = opensInFreshProcess(LAST);
+    console.log(`PROOF ${ID.pixels} document 0: first ${run.hashes[0]}, again ${again}, fresh ${fresh0}; document ${LAST}: in the run ${run.hashes[LAST]}, fresh ${freshLast}; document 0's second open makes ${long.same.pipelines} pipelines after the run, ${fresh.same.pipelines} in a fresh process; document ${LAST}'s second open makes ${longOpensLast.same.pipelines} after the run, ${freshOpensLast.same.pipelines} in a fresh process`);
     expect(again, `document 0 drawn again after ${CHURN} documents in one process hashes ${again}, in a fresh process ${fresh0}`).toBe(fresh0);
     expect(run.hashes[LAST], `document ${LAST}, the newest entry when it was drawn, hashes ${run.hashes[LAST]} in the long process, ${freshLast} in a fresh one`).toBe(freshLast);
     expect(long.same.pipelines, `document 0 drawn again after ${CHURN} documents: its second open makes ${long.same.pipelines} pipelines, a fresh process's second open ${fresh.same.pipelines}; the holder didn't keep what it just made`).toBe(fresh.same.pipelines);
+    expect(longOpensLast.same.pipelines, `document ${LAST}, the newest, opened after ${CHURN} documents: its second open makes ${longOpensLast.same.pipelines} pipelines, a fresh process's second open ${freshOpensLast.same.pipelines}; the full holder didn't keep what its first open just made`).toBe(freshOpensLast.same.pipelines);
   }, 3_600_000);
 });
