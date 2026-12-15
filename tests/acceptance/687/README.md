@@ -112,7 +112,7 @@ built inside their tests from the delivered piece. Plant the other three as `twi
 | 14 `#687.eff7bc99` | `../687-redraft-replay/ac14-replay.test.ts` (swapped in with the owner's approval: a view-class `look` input appends no entry) | at every entry the replay's evaluated data hash equals the live session's, played and sought, and its step hashes equal the live bake's | state that isn't on the track |
 | 15 `#687.63769bc3` | `../687-redraft-web/ac15-web-player.test.ts` (swapped in on the owner's delegation: past the page's caps the receipt names `tour_only`, which the design allows) | driven by the recorded track on WebGPU, the player's evaluated data and step hashes equal the app's at 20 sampled times, with no network request, no record write and no ask | a player that drifts from the app, fetches outside the bundle, or bundles records or asks |
 | | | with WebGPU switched off, the index page opens the fallback page and never starts the player, and the receipt names the fallback | a page that starts the player without WebGPU |
-| 16 `#687.b78765b2` | `ac16-taste.test.ts` | the call recorded on exactly the contact sheet says it looks right; without it the run is INCONCLUSIVE, never PASS | no call, a call on another sheet, `looks_wrong` |
+| 16 `#687.b78765b2` | `../687-redraft-5758-a/taste-call.test.ts` and `../687-redraft-5758-b/ac16-taste-call.test.mjs` (two blind redrafts that pass on the work retire `ac16-taste.test.ts` by `known-failures/acceptance-687.json`, design: Dogfooding, #5758: the sheet is read from `refs/evidence/687` as `docs/evidence/687/media.json` lists it) | a person's call says the sheet held on `refs/evidence/687` looks right; without it the run is INCONCLUSIVE, never PASS | no call, a call on another picture or on bytes the ref doesn't hold, a sheet kept in the source tree, an agent's unsigned reading, a person's `looks_wrong` on the held sheet |
 
 The 20 sampled times of AC15 are fixed: a linear congruential sequence seeded 687 over the bake's steps.
 
@@ -140,7 +140,9 @@ The gates. None of them reads PASS:
   any other machine they fail `INCONCLUSIVE:`.
 - AC15 opens headless Chrome from `CHROME_BIN` (by default, Google Chrome in `/Applications`). Its second test switches
   WebGPU off with `--disable-features=WebGPUService`. If an adapter still appears, it is `BLOCKED:`.
-- AC16 reads `TASTE.json`. With `verdict: null`, it is `INCONCLUSIVE:`.
+- AC16 reads `TASTE.json`. With `verdict: null`, it is `INCONCLUSIVE:`. Its redrafts in `../687-redraft-5758-a/` and
+  `../687-redraft-5758-b/` read the sheet from `refs/evidence/687`, which a plain clone lacks: fetch it with
+  `git fetch origin refs/evidence/687:refs/evidence/687`, or a is `BLOCKED:` and b `INCONCLUSIVE:`.
 
 `lane.json` says the suite runs alone: it uses the GPU and Chrome, and builds `deep-show`. The implementer adds no line
 outside this folder.
