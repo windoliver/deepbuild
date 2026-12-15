@@ -28,7 +28,7 @@
   "crates/deep-show/src/export/guards.rs": 26,
   "crates/deep-show/src/export/gzip.rs": 10,
   "crates/deep-show/src/export/lottie.rs": 37,
-  "crates/deep-show/src/export/page.rs": 68,
+  "crates/deep-show/src/export/page.rs": 67,
   "crates/deep-show/src/export/paths.rs": 7,
   "crates/deep-show/src/export/pdf.rs": 32,
   "crates/deep-show/src/export/planes.rs": 6,
