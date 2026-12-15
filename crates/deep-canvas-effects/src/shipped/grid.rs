@@ -604,6 +604,18 @@ mod tests {
             id: |x| if x < 9 { 1.0 } else { 0.0 },
             solid: |x| x < 8,
         };
+        let sliver = Seam {
+            depth: |_| 0.5,
+            normal: |x| {
+                if x == 8 {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [0.0, 0.0, 1.0]
+                }
+            },
+            id: one,
+            solid,
+        };
         let seam = vec![7, 8];
         for (seam_of, signal) in [(&fold, "normal"), (&panels, "object_id"), (&step, "depth")] {
             assert_eq!(inked(&edges(), seam_of), seam, "{signal}'s seam draws");
@@ -624,6 +636,11 @@ mod tests {
             inked(&edges(), &rim),
             vec![8],
             "a partly covered rim draws the silhouette"
+        );
+        assert_eq!(
+            inked(&edges(), &sliver),
+            Vec::<u32>::new(),
+            "a one-pixel sliver of another normal draws no ink"
         );
     }
 }
