@@ -1228,6 +1228,10 @@ impl Hub<'_> {
 }
 
 /// The value the document as written holds at a path.
+fn held_at(doc: &Value, path: &str) -> Option<Value> {
+    at_field(doc, path).filter(|v| !v.is_null()).cloned()
+}
+
 pub(crate) const FRAME_SKIPS_NEEDED_OP: &str = "frame_skips_needed_op";
 
 fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
@@ -1244,10 +1248,6 @@ fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
         }
     }
     Some(arrays)
-}
-
-fn held_at(doc: &Value, path: &str) -> Option<Value> {
-    at_field(doc, path).filter(|v| !v.is_null()).cloned()
 }
 
 /// A recipe default a read took: the read's path is an instance's param its document leaves out.
