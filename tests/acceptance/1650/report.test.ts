@@ -75,10 +75,10 @@ describe(`${ID.ac1} a null dereference gives a FAIL whose evidence holds its .ip
     const pid = pidOf(run);
     const os = await osReport(pid);
     console.log(`PROOF ${ID.ac1} ${endOf(run)}; cause ${short(run.cause, 1500)}`);
-    const v = verdictOf('null-deref', './crash here', run);
-    expect(v.outcome, `a crash of what the check runs is FAIL: ${reasonsOf(v)}`).toBe('FAIL');
     none(reportProblems(run, pid, os), `the run's evidence holds the OS's report for pid ${pid}`);
     none(dsymProblems(run), 'crash_here is symbolized from its dSYM');
+    const v = verdictOf('null-deref', './crash here', run);
+    expect(v.outcome, `a crash of what the check runs is FAIL: ${reasonsOf(v)}`).toBe('FAIL');
   }, 120_000);
 });
 

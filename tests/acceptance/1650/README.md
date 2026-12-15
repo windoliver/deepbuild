@@ -46,7 +46,8 @@ on a real record and asks core, as #1409's suite opens it) as its `host`, its ch
 built in, and `outside: true`. A native binary is a program the command check's tracers can't see into, so a
 sandboxed check of `./crash` reads `uncounted` (`untraced program ./crash`) at the base; `outside` is the base's one
 way a check runs a native test binary and keeps its exit, as the issue's "a check keeps its exit status and output"
-says it does today. Verdicts come from `claimVerdict` (packages/gate), the runs passed as its `RecordedRun`s.
+says it does today, though at the base that run reads `uncounted` too (`reads: no trailer`). Verdicts come from
+`claimVerdict` (packages/gate), the runs passed as its `RecordedRun`s.
 
 | Surface | Fields | What it answers |
 |---|---|---|
@@ -133,10 +134,11 @@ AC4 names no wrong program.
 
 ## Base run
 
-`BASE-FAILURE.txt` is a reading from source: each test fails at the base at a named assertion, naming the missing
-report, key, cause or sample. AC9's criterion half is a guard there (nothing carries a cause at the base) and the test
-fails only at its planted half. The one run this job made at the base stopped before any assertion, as
-`target/debug/deep-evidence` wasn't built; its record is in the file.
+`BASE-FAILURE.txt` is the record of one run at the base after both builds: all 11 tests fail at a named assertion,
+naming the missing report, key, cause or sample. AC9's criterion half is a guard there (nothing carries a cause at the
+base) and the test fails only at its planted half. At the base an outside run of the native fixture reads `uncounted`
+(evidence `reads: no trailer`), so its claim reads `pending`, not FAIL; AC5's first test stops there. The OS writes no
+more crash reports for a program name once it keeps 25; the suite removes the ones its own runs made.
 
 ## Files
 

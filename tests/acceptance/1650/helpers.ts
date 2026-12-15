@@ -34,7 +34,7 @@ export const PAGE = 16384;
 export const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 export const short = (value: unknown, n = 600): string => {
-  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
   return text.length > n ? `${text.slice(0, n)}...` : text;
 };
 

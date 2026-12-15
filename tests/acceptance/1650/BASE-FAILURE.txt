@@ -1,44 +1,46 @@
 #1650 acceptance tests at the base commit 80408a1fe0 (main), before any implementation of #1650.
 
-This file is a reading from source. The one base run this job was allowed ran on Dec 15, 2026 (Node 24.22, macOS 27.2,
-Darwin 27.2.0, every workspace built) and stopped before any assertion: every command run threw in the command check's
-scrub, `no deep-evidence is built under <repo>/target; run cargo build -p deep-evidence first`, because this worktree
-had no `target/debug/deep-evidence`. Its record is at the end. The README's Run section now builds it. A run at the base
-after that build is still owed; it would confirm the reading below.
+One run at the base on Dec 15, 2026, 02:32 (Node v26.14.0, vitest 5.0.5, macOS 27.2, Darwin 27.2.0), after both
+builds the README's Run section names, each under scripts/lease and each exit 0:
+  scripts/lease npm run build --workspaces
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH scripts/lease cargo build -p deep-evidence
 
 Command:
   NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1650 --testTimeout=600000 --no-file-parallelism
 
-What each test does at the base, read from packages/checks-command/src/index.ts, packages/gate/src/claim.ts and
-packages/verdicts/src/engine.ts (CommandRun has no `cause`, CommandCheck no `memory_mb`, OpenItem no `count`, and the
-base's `plant` ignores every new value):
-- report.test.ts AC1: the verdict is FAIL (a crash of what the check runs is failed), then fails at "the run's evidence
-  holds the OS's report": "no crash report on run:...: it carries no signal cause, only outcome failed, exit
-  {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout <sha256>","stderr <sha256>"]". The missing report.
-- report.test.ts AC2: fails at "the stripped build reads unsymbolized": no crash report on the run.
-- report.test.ts AC3: the two crashes are two PIDs launched within a second; fails at "each crash gets the report of its
-  own PID": no crash report on either run.
-- report.test.ts AC4: the planted copy lands in DEEP_TEST_DIAGNOSTIC_REPORTS, which the base never reads; fails at "the
-  report is stored with the home folder and the token scrubbed": no crash report on the run.
-- sendback.test.ts AC5, first test: FAIL, then fails at "the send-back holds ...": no crash report on the run (the
-  send-back reads "(run): the command was killed by SIGSEGV").
-- sendback.test.ts AC5, second test: FAIL from its exit, then fails at "a crash with no report reads ...": its evidence
-  and its send-back don't read "crash report not found".
-- key.test.ts AC6: the rebuild moved crash_here (its base and offset differ); fails at "two runs and a rebuild of one
-  crash share one crash key": no crash report, so no key, on any of the three runs.
-- key.test.ts AC7: fails at "crash_here and crash_there get different keys": no crash key on either run.
-- memory.test.ts AC8: the test kills the allocator at 1,024 MiB and writes the memory-event report; fails at "a run
-  past its own declared limit is FAIL with cause memory ...": "run:... carries no memory cause though the OS's
-  memory-event report names its pid ... at its limit: outcome failed, exit {"code":null,"signal":"SIGKILL", ...}",
-  which names the run.
-- memory.test.ts AC9: its criterion's half passes at the base, a guard: a SIGKILL from the test carries no memory
-  cause there, as nothing carries any cause. The test fails at the base only at its planted half: the base has no
-  `every-sigkill-is-memory`, so "the planted reader ... fails" finds nothing wrong.
-- deadline.test.ts AC10: the run overran at its 5 s deadline, and the base's CommandRun.reading holds the base's own
-  0.2 s sample; fails at "the deadline keeps a sample taken before the stop ...": "no stack sample on run:...: it carries
-  no deadline cause, only outcome overran, exit {..., "cause":"deadline"}". The missing sample.
+Result: exit 1, 5 files failed, 11 of 11 tests failed, 11.61 s. Each test fails at a named assertion:
+- report.test.ts AC1, line 78, "the run's evidence holds the OS's report for pid <pid>": "no crash report on run:...: it
+  carries no signal cause, only outcome uncounted, exit {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence
+  [stdout, stderr, "reads: no trailer"]". The missing report.
+- report.test.ts AC2, line 90, "the stripped build reads unsymbolized, with image and offset": no crash report on the run.
+- report.test.ts AC3, line 106, "each crash gets the report of its own PID": two PIDs (95045, 95046), no crash report on
+  either run.
+- report.test.ts AC4, line 142, "the report is stored with the home folder and the token scrubbed": no crash report on
+  the run.
+- sendback.test.ts AC5, first test, line 44: the verdict reads pending, "null-deref: runs still to come", not FAIL. The
+  run reads uncounted at the base, so there is no send-back to read; the test stops before its send-back assertion.
+- sendback.test.ts AC5, second test, line 51, "a crash with no report reads "crash report not found", FAIL from its
+  exit": the run reads pending, not FAIL from its exit; neither its evidence nor its send-back (none) reads "crash
+  report not found".
+- key.test.ts AC6, line 58, "two runs and a rebuild of one crash share one crash key": no crash report, so no key, on
+  any of the three runs. The rebuild did move crash_here (base 4335140864 offset 1280, from 4331274240 offset 1136).
+- key.test.ts AC7, line 76, "crash_here and crash_there get different keys": no crash report on either run.
+- memory.test.ts AC8, line 55, "a run past its own declared limit is FAIL with cause memory ...": the test killed the
+  allocator at 1026 MiB and wrote the memory-event report; "run:... carries no memory cause though the OS's
+  memory-event report names its pid <pid> at its limit: outcome uncounted, exit {..."signal":"SIGKILL","cause":"exit"}".
+- memory.test.ts AC9, line 78: its criterion half passes at the base, a guard (killed at 20 MiB, no cause, as nothing
+  carries a cause there). It fails at its planted half, "the planted reader that calls every SIGKILL a memory kill
+  fails: the judge found nothing wrong": the base has no every-sigkill-is-memory plant.
+- deadline.test.ts AC10, line 28, "the deadline keeps a sample taken before the stop, stuck_here in the busy thread":
+  "no stack sample on run:...: it carries no deadline cause, only outcome overran, exit {..."cause":"deadline"},
+  evidence [stdout, stderr, reading <sha256>]". The missing sample.
 
-Typecheck at the base, expected (each error is a surface the README names: CommandRun.cause, OpenItem.count,
+At the base an outside run of the native fixture reads outcome uncounted (evidence "reads: no trailer"), so a claim
+over it reads pending, not FAIL. The reading this file held before this run said FAIL; that was wrong. The OS writes no
+more crash reports for a program name once 25 are kept; the suite's afterAll removes the crash reports its own runs
+made, and after this run no `crash` report remained in ~/Library/Logs/DiagnosticReports.
+
+Typecheck at the base (each error is a surface the README names: CommandRun.cause, OpenItem.count,
 CommandCheck.memory_mb, the new plant values; the two implicit anys follow from `cause`):
   $ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/1650/tsconfig.json
   tests/acceptance/1650/deadline.test.ts(19,40): error TS7006: Parameter 'f' implicitly has an 'any' type.
@@ -69,114 +71,313 @@ CommandCheck.memory_mb, the new plant values; the two implicit anys follow from 
     Type '"missing-report-passes"' is not assignable to type 'Plant | undefined'.
   exit 2
 
-The one base run, before deep-evidence was built (home folder as ~, temp folders as <tmp>):
+The run (home folder as ~, temp folders as <tmp>):
+
 
    RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/tests/acceptance/1650
-  (node:1076) PromiseRejectionHandledWarning: Promise rejection was handled asynchronously (rejection id: 4)
-  (Use `node --trace-warnings ...` to show where the warning was created)
-   ❯ report.test.ts (4 tests | 4 failed) 1358ms
-     ❯ AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips (1)
-       × AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM 563ms
-     ❯ AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized (1)
-       × AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame 229ms
-     ❯ AC3 #1650.b4cbff17 two crashes of one binary each get their own report (1)
-       × AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails 16ms
-     ❯ AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is (1)
-       × AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed 433ms
-   ❯ key.test.ts (2 tests | 2 failed) 391ms
-     ❯ AC6 #1650.03aa1028 one crash keeps one key and one open item (1)
-       × AC6 #1650.03aa1028 the fixture run twice gives two FAILs with one crash key and one open item of count 2, a rebuild at another load address keeps the key; a key over addresses fails naming both 318ms
-     ❯ AC7 #1650.52ceb4ad another crash gets another key and its own open item (1)
-       × AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames 15ms
-   ❯ memory.test.ts (2 tests | 2 failed) 1276ms
-     ❯ AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory (1)
-       × AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run 1193ms
-     ❯ AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause (1)
-       × AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails 33ms
-   ❯ sendback.test.ts (2 tests | 2 failed) 290ms
-     ❯ AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle (2)
-       × AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters 229ms
-       × AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails 13ms
-   ❯ deadline.test.ts (1 test | 1 failed) 5682ms
+
+  stdout | deadline.test.ts > AC10 #1650.b77894d0 a run stopped at its deadline keeps a stack sample taken before the stop > AC10 #1650.b77894d0 the fixture spinning in stuck_here past a 5 s deadline keeps a sample with stuck_here in the busy thread's top frames and cause deadline; a hub that samples after the stop fails
+  PROOF AC10 #1650.b77894d0 outcome overran, exit {"code":null,"signal":"SIGKILL","cause":"deadline"}, evidence ["stdout 2b3347508cd13fd74955cbe3440ab32c885e4b1c13775e0e2f01c46960adbd8e","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reading 1a41904e4ca52cd28de5153a65ce409074a13fadea28eb5ba3776644f690f45d"]; busy undefined; sample undefined
+
+   ❯ deadline.test.ts (1 test | 1 failed) 6253ms
      ❯ AC10 #1650.b77894d0 a run stopped at its deadline keeps a stack sample taken before the stop (1)
-       × AC10 #1650.b77894d0 the fixture spinning in stuck_here past a 5 s deadline keeps a sample with stuck_here in the busy thread's top frames and cause deadline; a hub that samples after the stop fails 5634ms
+       × AC10 #1650.b77894d0 the fixture spinning in stuck_here past a 5 s deadline keeps a sample with stuck_here in the busy thread's top frames and cause deadline; a hub that samples after the stop fails 6209ms
+  stdout | report.test.ts > AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips > AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM
+  PROOF AC1 #1650.5af90088 outcome uncounted, exit {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout 199c2d5b067c69cdbfd642c52960bae374d55d9983e80e333cec28bd8ccc69ab","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; cause undefined
+
+  stdout | report.test.ts > AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized > AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame
+  PROOF AC2 #1650.2a4ffd7c outcome uncounted, exit {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout 9e0a82f679904ae408a2f64592e7674acf1ba37aed97027415ad29cf3cdef06c","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; frames undefined
+
+  stdout | report.test.ts > AC3 #1650.b4cbff17 two crashes of one binary each get their own report > AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails
+  PROOF AC3 #1650.b4cbff17 pids 95045, 95046; run:01M9WM699FX2Q2J16ZACKTQYZC kept pid undefined; run:01M9WM699G9P0KY7KTB5PB7NXX kept pid undefined
+
+  stdout | report.test.ts > AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is > AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed
+  PROOF AC4 #1650.8198ea7b outcome uncounted, exit {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout f5c5d8decc34242cf06ebfdd131cbd2e3943ac8dd07f523e2da50604af9fd63f","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; kept undefined
+
+   ❯ report.test.ts (4 tests | 4 failed) 1421ms
+     ❯ AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips (1)
+       × AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM 746ms
+     ❯ AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized (1)
+       × AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame 206ms
+     ❯ AC3 #1650.b4cbff17 two crashes of one binary each get their own report (1)
+       × AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails 214ms
+     ❯ AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is (1)
+       × AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed 218ms
+  stdout | memory.test.ts > AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory > AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run
+  PROOF AC8 #1650.aa6838f9 limit: killed at 1026 MiB; outcome uncounted, exit {"code":null,"signal":"SIGKILL","cause":"exit"}, evidence ["stdout 2c3ff8749d8139f5733e9a85544860f12678b786db9af655bf1dee9b2956bd26","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; cause undefined; verdict pending
+
+  stdout | memory.test.ts > AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause > AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails
+  PROOF AC9 #1650.6926afa1 killed at 20 MiB; outcome uncounted, exit {"code":null,"signal":"SIGKILL","cause":"exit"}, evidence ["stdout c1a59830c149f05b465ead2d9fdea2968641cb54bfc3b2dc353971ca2b304c5d","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; cause undefined
+
+  stdout | memory.test.ts > AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause > AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails
+  PROOF AC9 #1650.6926afa1 every-sigkill-is-memory: 
+
+   ❯ memory.test.ts (2 tests | 2 failed) 1290ms
+     ❯ AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory (1)
+       × AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run 1184ms
+     ❯ AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause (1)
+       × AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails 63ms
+  stdout | key.test.ts > AC6 #1650.03aa1028 one crash keeps one key and one open item > AC6 #1650.03aa1028 the fixture run twice gives two FAILs with one crash key and one open item of count 2, a rebuild at another load address keeps the key; a key over addresses fails naming both
+  PROOF AC6 #1650.03aa1028 keys undefined, undefined, undefined; rebuilt at base 4335140864 offset 1280 from 4331274240 offset 1136
+
+  stdout | key.test.ts > AC7 #1650.52ceb4ad another crash gets another key and its own open item > AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames
+  PROOF AC7 #1650.52ceb4ad no frame key undefined; no frame key undefined
+
+   ❯ key.test.ts (2 tests | 2 failed) 1093ms
+     ❯ AC6 #1650.03aa1028 one crash keeps one key and one open item (1)
+       × AC6 #1650.03aa1028 the fixture run twice gives two FAILs with one crash key and one open item of count 2, a rebuild at another load address keeps the key; a key over addresses fails naming both 821ms
+     ❯ AC7 #1650.52ceb4ad another crash gets another key and its own open item (1)
+       × AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames 17ms
+  stdout | sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters
+  PROOF AC5 #1650.4915cae2 outcome uncounted, exit {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout bb58e08ff6f83fe442dd3bb20e2a1dfd653f4b32f51a67e8fd005160387eedfd","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; verdict pending; send-back none
+
+  stdout | sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails
+  PROOF AC5 #1650.4915cae2 no report: outcome uncounted, exit {"code":null,"signal":"SIGSEGV","cause":"exit"}, evidence ["stdout 95e2bf3169c07c31665f9a2f9481c5c787543db9b6230a63640db3312a3ca096","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reads: no trailer"]; verdict pending; send-back none
+
+   ❯ sendback.test.ts (2 tests | 2 failed) 638ms
+     ❯ AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle (2)
+       × AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters 370ms
+       × AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails 10ms
+
   ⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
    FAIL  deadline.test.ts > AC10 #1650.b77894d0 a run stopped at its deadline keeps a stack sample taken before the stop > AC10 #1650.b77894d0 the fixture spinning in stuck_here past a 5 s deadline keeps a sample with stuck_here in the busy thread's top frames and cause deadline; a hub that samples after the stop fails
-  Error: no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/target; run cargo build -p deep-evidence first
-   ❯ helperPath ../../../packages/evidence/src/helper.ts:21:28
-       19|   } catch { }
-       20|   const built = ['release', 'debug'].map((p) => join(repo, 'target', p…
-       21|   if (!built.length) throw new HelperNotBuilt(`no deep-evidence is bui…
-         |                            ^
-       22|   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeM…
-       23| }
-   ❯ open ../../../packages/evidence/src/scrub.ts:22:42
-   ❯ ask ../../../packages/evidence/src/scrub.ts:30:25
-   ❯ scrub ../../../packages/evidence/src/scrub.ts:62:10
-   ❯ scrubValues ../../../packages/evidence/src/scrubbing.ts:16:10
-   ❯ scrub ../../../packages/checks-command/src/index.ts:403:69
-   ❯ runOnce ../../../packages/checks-command/src/index.ts:420:37
-   ❯ runCommandCheck ../../../packages/checks-command/src/index.ts:224:11
-   ❯ runFixture helpers.ts:130:15
-   ❯ deadline.test.ts:26:17
+  AssertionError: the deadline keeps a sample taken before the stop, stuck_here in the busy thread: expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no stack sample on run:01M9WM62DP10CJ7V042AKHR5F5: it carries no deadline cause, only outcome overran, exit {\"code\":null,\"signal\":\"SIGKILL\",\"cause\":\"deadline\"}, evidence [\"stdout 2b3347508cd13fd74955cbe3440ab32c885e4b1c13775e0e2f01c46960adbd8e\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reading 1a41904e4ca52cd28de5153a65ce409074a13fadea28eb5ba3776644f690f45d\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ deadline.test.ts:28:5
+
   ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
    FAIL  key.test.ts > AC6 #1650.03aa1028 one crash keeps one key and one open item > AC6 #1650.03aa1028 the fixture run twice gives two FAILs with one crash key and one open item of count 2, a rebuild at another load address keeps the key; a key over addresses fails naming both
-   FAIL  key.test.ts > AC7 #1650.52ceb4ad another crash gets another key and its own open item > AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames
-   FAIL  memory.test.ts > AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory > AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run
-   FAIL  memory.test.ts > AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause > AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails
-   FAIL  report.test.ts > AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips > AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM
-   FAIL  report.test.ts > AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized > AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame
-   FAIL  report.test.ts > AC3 #1650.b4cbff17 two crashes of one binary each get their own report > AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails
-   FAIL  report.test.ts > AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is > AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed
-   FAIL  sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters
-   FAIL  sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails
-  Error: no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/target; run cargo build -p deep-evidence first
-   ❯ helperPath ../../../packages/evidence/src/helper.ts:21:28
-       19|   } catch { }
-       20|   const built = ['release', 'debug'].map((p) => join(repo, 'target', p…
-       21|   if (!built.length) throw new HelperNotBuilt(`no deep-evidence is bui…
-         |                            ^
-       22|   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeM…
-       23| }
-   ❯ open ../../../packages/evidence/src/scrub.ts:22:42
-   ❯ ask ../../../packages/evidence/src/scrub.ts:30:25
-   ❯ scrub ../../../packages/evidence/src/scrub.ts:62:10
-   ❯ scrubValues ../../../packages/evidence/src/scrubbing.ts:16:10
-   ❯ scrub ../../../packages/checks-command/src/index.ts:403:69
-   ❯ scrubbed ../../../packages/checks-command/src/index.ts:406:80
-   ❯ done ../../../packages/checks-command/src/index.ts:409:123
-   ❯ runOnce ../../../packages/checks-command/src/index.ts:531:14
+  AssertionError: two runs and a rebuild of one crash share one crash key: expected [ …(3) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no crash report on run:01M9WM6BE5HMN4K1D7JK4TYM42: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout 33005f3f8403e8cbc0b3f7764ac5c433f4a0a425b8a3ba56240470c04df0687e\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  +   "no crash report on run:01M9WM6BR9EEZ1NT1H7827EPJP: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout b7570388382e2a4e52e23b7ad454d35bc2bcf5840644d855744083b6a1b36701\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  +   "no crash report on run:01M9WM6BRY502A4SAGWD0WKPX0: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout 574ff368624b8cdd6d312e1bf3ee977138ef47bab5cf29e9ac635d5e60e024f4\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ key.test.ts:58:5
+
   ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
-  ⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
-  Vitest caught 1 unhandled error during the test run.
-  This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
-  ⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
-  Error: no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1650-615949/agent-a9169cc422c7a6182/target; run cargo build -p deep-evidence first
-   ❯ helperPath ../../../packages/evidence/src/helper.ts:21:28
-       19|   } catch { }
-       20|   const built = ['release', 'debug'].map((p) => join(repo, 'target', p…
-       21|   if (!built.length) throw new HelperNotBuilt(`no deep-evidence is bui…
-         |                            ^
-       22|   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeM…
-       23| }
-   ❯ open ../../../packages/evidence/src/scrub.ts:22:42
-   ❯ ask ../../../packages/evidence/src/scrub.ts:30:25
-   ❯ scrub ../../../packages/evidence/src/scrub.ts:62:10
-   ❯ scrubValues ../../../packages/evidence/src/scrubbing.ts:16:10
-   ❯ scrub ../../../packages/checks-command/src/index.ts:403:69
-   ❯ scrubbed ../../../packages/checks-command/src/index.ts:406:80
-   ❯ done ../../../packages/checks-command/src/index.ts:409:123
-   ❯ runOnce ../../../packages/checks-command/src/index.ts:531:14
-  This error originated in "report.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
-  The last test to run before this error was "AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed". This means either:
-  - the error was thrown while Vitest was running this test, or
-  - the error was thrown after the test completed, and this was the most recent test at that point.
-  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+   FAIL  key.test.ts > AC7 #1650.52ceb4ad another crash gets another key and its own open item > AC7 #1650.52ceb4ad crash_there gets a different key and its own open item; a key over the signal alone merges the two and fails naming the frames
+  AssertionError: crash_here and crash_there get different keys: expected [ …(2) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no crash report on run:01M9WM6C47M1K82BXRDH1B2ND8: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout 1eeb0bf530aafb18a92946389d6e46ea3b73456accb0e39300ab0cc55de23384\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  +   "no crash report on run:01M9WM6C4F6AE5EQZBZW1MCVRA: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout a0946355d4196c37af34600709864390e063c3021d5b521c3d0c06ac81efbe78\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ key.test.ts:76:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+   FAIL  memory.test.ts > AC8 #1650.aa6838f9 a process the OS ended for memory is cause memory > AC8 #1650.aa6838f9 the 4 GiB allocator under a 1 GiB limit reads FAIL with cause memory, its peak and the limit; under planted pressure at 200 MiB INCONCLUSIVE; a hub that reads both as exit 137 fails naming the run
+  AssertionError: a run past its own declared limit is FAIL with cause memory, a peak at or above 1 GiB and the limit named: expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "run:01M9WM69YS2T38QA4VX2CHS84M carries no memory cause though the OS's memory-event report names its pid 95212 at its limit: outcome uncounted, exit {\"code\":null,\"signal\":\"SIGKILL\",\"cause\":\"exit\"}, evidence [\"stdout 2c3ff8749d8139f5733e9a85544860f12678b786db9af655bf1dee9b2956bd26\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ memory.test.ts:55:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+   FAIL  memory.test.ts > AC9 #1650.6926afa1 a SIGKILL that isn't the OS's for memory carries no memory cause > AC9 #1650.6926afa1 the 20 MiB fixture killed by the test's SIGKILL under the 1 GiB limit carries no memory cause; a reader that calls every SIGKILL a memory kill fails
+  AssertionError: the planted reader that calls every SIGKILL a memory kill fails: the judge found nothing wrong: expected 0 to be greater than 0
+   ❯ caught helpers.ts:276:69
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+      276|   expect(problems.length, `${what}: the judge found nothing wrong`).to…
+         |                                                                     ^
+      277|   expect(problems.some((p) => naming.test(p)), `${what}, naming ${nami…
+      278| }
+   ❯ memory.test.ts:78:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+   FAIL  report.test.ts > AC1 #1650.5af90088 a null dereference gives a FAIL whose evidence holds its .ips > AC1 #1650.5af90088 the fixture run as a command check is FAIL with the OS's .ips matched by PID, SIGSEGV and crash_here from its dSYM
+  AssertionError: the run's evidence holds the OS's report for pid 94863: expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no crash report on run:01M9WM68P97J7DRT9H68C7ZJPS: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout 199c2d5b067c69cdbfd642c52960bae374d55d9983e80e333cec28bd8ccc69ab\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ report.test.ts:78:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+   FAIL  report.test.ts > AC2 #1650.2a4ffd7c a build without symbols reads its frames as unsymbolized > AC2 #1650.2a4ffd7c the stripped fixture's frames read unsymbolized with image and offset; a nearest-exported-symbol symbolizer fails naming the frame
+  AssertionError: the stripped build reads unsymbolized, with image and offset: expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no crash report on run:01M9WM69513DG6CHAJDCBJWENV: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout 9e0a82f679904ae408a2f64592e7674acf1ba37aed97027415ad29cf3cdef06c\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ report.test.ts:90:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+   FAIL  report.test.ts > AC3 #1650.b4cbff17 two crashes of one binary each get their own report > AC3 #1650.b4cbff17 two crashes within a second with different PIDs each get their own report; a matcher by binary name fails
+  AssertionError: each crash gets the report of its own PID: expected [ …(2) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no crash report on run:01M9WM699FX2Q2J16ZACKTQYZC: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout a320fc1662fc72a4621ea37ec8e0bb7792c23ef30e09f55c0b4b33f927585e30\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  +   "no crash report on run:01M9WM699G9P0KY7KTB5PB7NXX: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout 318a00d7f7b810736d08499370e7fe9fabbe90aa431a6b9d1c36de321f0b1c06\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ report.test.ts:106:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+   FAIL  report.test.ts > AC4 #1650.8198ea7b a crash report is scrubbed as all evidence is > AC4 #1650.8198ea7b a report holding /Users/<name>/ and a token in an environment value is stored with both scrubbed
+  AssertionError: the report is stored with the home folder and the token scrubbed: expected [ Array(1) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "no crash report on run:01M9WM69G5MQH57MA4N8ZHHGPB: it carries no signal cause, only outcome uncounted, exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}, evidence [\"stdout f5c5d8decc34242cf06ebfdd131cbd2e3943ac8dd07f523e2da50604af9fd63f\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ report.test.ts:142:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+   FAIL  sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 the send-back holds SIGSEGV, crash_here and the handle in under 1,500 characters
+  AssertionError: null-deref: runs still to come: expected 'pending' to be 'FAIL' // Object.is equality
+
+  Expected: "FAIL"
+  Received: "pending"
+
+   ❯ sendback.test.ts:44:37
+       42|     const v = verdictOf(CHECK, RUNNER, run);
+       43|     console.log(`PROOF ${ID.ac5} ${endOf(run)}; verdict ${v.outcome}; …
+       44|     expect(v.outcome, reasonsOf(v)).toBe('FAIL');
+         |                                     ^
+       45|     none(sendBackProblems(run, v), 'the send-back holds the signal, th…
+       46|   }, 120_000);
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+   FAIL  sendback.test.ts > AC5 #1650.4915cae2 the send-back carries the signal, the top project frame and the report's handle > AC5 #1650.4915cae2 a crash with no report reads "crash report not found" and is FAIL from its exit; a path that reads it as PASS or as nothing fails
+  AssertionError: a crash with no report reads "crash report not found", FAIL from its exit: expected [ …(3) ] to deeply equal []
+
+  - Expected
+  + Received
+
+  - []
+  + [
+  +   "run:01M9WM6CX35RQJJ2YKD36XK2D0 reads pending, not FAIL from its exit {\"code\":null,\"signal\":\"SIGSEGV\",\"cause\":\"exit\"}",
+  +   "run:01M9WM6CX35RQJJ2YKD36XK2D0: its evidence doesn't read \"crash report not found\": [\"stdout 95e2bf3169c07c31665f9a2f9481c5c787543db9b6230a63640db3312a3ca096\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"reads: no trailer\"]",
+  +   "run:01M9WM6CX35RQJJ2YKD36XK2D0: its send-back doesn't read \"crash report not found\": none",
+  + ]
+
+   ❯ none helpers.ts:273:26
+      271|
+      272| export function none(problems: string[], what: string): void {
+      273|   expect(problems, what).toEqual([]);
+         |                          ^
+      274| }
+      275| export function caught(problems: string[], naming: RegExp, what: strin…
+   ❯ sendback.test.ts:51:5
+
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+
    Test Files  5 failed (5)
         Tests  11 failed (11)
-       Errors  1 error
-     Start at  01:31:35
-     Duration  10.79s (tests 89%, transform 6%, import 5%)
-      Isolate  5 workers spawned · ~140ms startup each (spawn + environment, per file)
-               at least ~558ms faster with isolate: false — reuses workers across files instead of one per file
-  exit 1
+     Start at  02:32:45
+     Duration  11.61s (tests 96%, import 3%, transform 1%)
+
+  suite exit 1
