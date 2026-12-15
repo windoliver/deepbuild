@@ -620,7 +620,6 @@ impl Hub<'_> {
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
-                // #1471: a choice's `keys` pick its option on the key's press, never its release.
                 .filter(|(_, c)| match c.get("kind").and_then(Value::as_str) {
                     Some("press") => true,
                     Some("choice") => !g.action.up,

@@ -1,0 +1,100 @@
+{
+  "name": "ui",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "ui.radial@1 (#1471): a weapon or emote wheel as a pack widget over a choice and a point control, with up to 8 options on a wheel of radius 100 px and a dead zone of 12 px. Options fill W, E, S and N, then NE, SE, SW and NW. A release past the dead zone picks the option nearest the pointer's bearing within 45° of it, so hold and flick works; keys 1 to 8 pick, Esc closes, and a press in the dead zone closes. Written by scripts/ui-pack.mjs; the program's text is src/radial_brain.wat.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "marks2d": ">=0.0.0",
+      "input": ">=0.0.0",
+      "logic": ">=0.0.0"
+    }
+  },
+  "recipes": {
+    "ui.radial@1": "ui.radial@1.json"
+  },
+  "programs": {
+    "radial_brain@1": {
+      "asset": "3cb7841ba0089a7b620e3277aab3efa46898b751f2400c805ee7908b192c1f83",
+      "links": [],
+      "reads": {
+        "choice": "control",
+        "point": "control"
+      },
+      "writes": {
+        "picked": {
+          "type": "i32",
+          "count": 1
+        },
+        "on0": {
+          "type": "f64",
+          "count": 1
+        },
+        "on1": {
+          "type": "f64",
+          "count": 1
+        },
+        "on2": {
+          "type": "f64",
+          "count": 1
+        },
+        "on3": {
+          "type": "f64",
+          "count": 1
+        },
+        "on4": {
+          "type": "f64",
+          "count": 1
+        },
+        "on5": {
+          "type": "f64",
+          "count": 1
+        },
+        "on6": {
+          "type": "f64",
+          "count": 1
+        },
+        "on7": {
+          "type": "f64",
+          "count": 1
+        }
+      },
+      "emits": {},
+      "budget": {
+        "fuel": 100000
+      },
+      "fixtures": [
+        "6c7eb2a75f1ca6d274f2f60a2fd8fb30c7da3ab264ea6dfbb6009c88b4e035d0",
+        "fa648b10772c3f74af4e60fad5f34b9fcb55dec1abb3857fda6274fef5a31d6e",
+        "560aa59650dd049e6060969cc1a6b1c4cb4f0db540ba2d31280fbf9f20fd2612"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/radial_brain.wasm",
+      "sha256": "3cb7841ba0089a7b620e3277aab3efa46898b751f2400c805ee7908b192c1f83",
+      "size": 966,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "fixtures/angles.json",
+      "sha256": "6c7eb2a75f1ca6d274f2f60a2fd8fb30c7da3ab264ea6dfbb6009c88b4e035d0",
+      "size": 6321,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "fixtures/dead_zone.json",
+      "sha256": "fa648b10772c3f74af4e60fad5f34b9fcb55dec1abb3857fda6274fef5a31d6e",
+      "size": 4130,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "fixtures/keys_and_flick.json",
+      "sha256": "560aa59650dd049e6060969cc1a6b1c4cb4f0db540ba2d31280fbf9f20fd2612",
+      "size": 4804,
+      "license": "Apache-2.0"
+    }
+  ]
+}

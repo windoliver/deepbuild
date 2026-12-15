@@ -1,0 +1,260 @@
+{
+  "name": "dead_zone",
+  "controls": {
+    "choice": {
+      "kind": "choice",
+      "class": "document",
+      "label": "Wheel option",
+      "role": "radiogroup",
+      "options": [
+        "W",
+        "E",
+        "S",
+        "N",
+        "NE",
+        "SE",
+        "SW",
+        "NW"
+      ]
+    },
+    "point": {
+      "kind": "point",
+      "class": "document",
+      "label": "Wheel",
+      "role": "application"
+    }
+  },
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "3cb7841ba0089a7b620e3277aab3efa46898b751f2400c805ee7908b192c1f83",
+      "step_rate": 60,
+      "reads": [
+        "choice",
+        "point"
+      ],
+      "writes": {
+        "picked": {
+          "type": "i32",
+          "count": 1
+        },
+        "on0": {
+          "type": "f64",
+          "count": 1
+        },
+        "on1": {
+          "type": "f64",
+          "count": 1
+        },
+        "on2": {
+          "type": "f64",
+          "count": 1
+        },
+        "on3": {
+          "type": "f64",
+          "count": 1
+        },
+        "on4": {
+          "type": "f64",
+          "count": 1
+        },
+        "on5": {
+          "type": "f64",
+          "count": 1
+        },
+        "on6": {
+          "type": "f64",
+          "count": 1
+        },
+        "on7": {
+          "type": "f64",
+          "count": 1
+        }
+      }
+    }
+  },
+  "track": [
+    {
+      "t": 17640000,
+      "seq": 0,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          524288,
+          -24
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 17640000,
+      "seq": 1,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          524288,
+          -24
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 41160000,
+      "seq": 2,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          524295,
+          7
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 41160000,
+      "seq": 3,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          524295,
+          7
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 64680000,
+      "seq": 4,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          524208,
+          0
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 64680000,
+      "seq": 5,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          524208,
+          0
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    }
+  ],
+  "steps": 7,
+  "expect": {
+    "arrays": {
+      "2": {
+        "picked": [
+          3
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          1
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "4": {
+        "picked": [
+          3
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          1
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "6": {
+        "picked": [
+          3
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          1
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      }
+    }
+  }
+}

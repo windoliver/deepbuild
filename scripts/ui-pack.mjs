@@ -1,0 +1,324 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const assembler = process.argv[2];
+if (!assembler) throw Error('usage: node scripts/ui-pack.mjs <assembler>');
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PACK = 'packs/ui-1.0.0';
+const TWINS = 'tests/acceptance/1471/twins';
+
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+const json = (v) => Buffer.from(`${JSON.stringify(v, null, 2)}\n`);
+function write(path, bytes) {
+  mkdirSync(dirname(join(REPO, path)), { recursive: true });
+  writeFileSync(join(REPO, path), bytes);
+}
+
+const PLACES = ['W', 'E', 'S', 'N', 'NE', 'SE', 'SW', 'NW'];
+const BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+const RADIUS = 100;
+const DEAD = 12;
+const COUNT_AT = 65_536;
+const MAX = 8;
+
+const READS_AT = 1024;
+const CHOICE = READS_AT;
+const POINT = CHOICE + 8 + 16 * 16;
+const WRITES_AT = 40_960;
+const WRITES = { picked: { type: 'i32', count: 1 }, ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`on${i}`, { type: 'f64', count: 1 }])) };
+const PICKED = WRITES_AT;
+const ON = PICKED + 8;
+const LABEL_R = 66;
+const STATE = 512;
+const FUEL = 100_000;
+
+const f64 = (x) => `(f64.const ${Number.isInteger(x) ? x.toFixed(1) : String(x)})`;
+const unit = (place, plant) => {
+  const b = (plant === 'radial_fills_clockwise' ? 45 * PLACES.indexOf(place) : BEARING[place]) * Math.PI / 180;
+  return [Math.sin(b), -Math.cos(b)].map((v) => Math.round(v * 1e15) / 1e15);
+};
+const table = (plant) => PLACES.map((p) => unit(p, plant)).flat();
+const bytesText = (xs) => {
+  const b = Buffer.alloc(8 * xs.length);
+  xs.forEach((x, i) => b.writeDoubleLE(x, 8 * i));
+  return Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
+};
+
+function wat(plant) {
+  const dead = plant === 'radial_no_dead_zone' ? f64(-1) : f64(DEAD);
+  return `(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const ${READS_AT}))
+  (global (export "writes_at") i32 (i32.const ${WRITES_AT}))
+  (data (i32.const 0) "${bytesText(table(plant))}")
+  (func (export "init") (param $seed i64)
+    (i32.store (i32.const ${STATE}) (i32.const 1))
+    (i32.store (i32.const ${PICKED}) (i32.const -1)))
+  (func $pick (param $dx f64) (param $dy f64) (param $n i32) (param $d f64)
+    (local $i i32) (local $dot f64) (local $best i32) (local $top f64)
+    (local.set $best (i32.const -1))
+    (local.set $top (f64.const -inf))
+    (block $done
+      (loop $each
+        (br_if $done (i32.ge_s (local.get $i) (local.get $n)))
+        (local.set $dot (f64.add
+          (f64.mul (local.get $dx) (f64.load (i32.shl (local.get $i) (i32.const 4))))
+          (f64.mul (local.get $dy) (f64.load (i32.add (i32.shl (local.get $i) (i32.const 4)) (i32.const 8))))))
+        (if (f64.gt (local.get $dot) (local.get $top))
+          (then (local.set $top (local.get $dot)) (local.set $best (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $each)))
+    (if (i32.and (i32.ge_s (local.get $best) (i32.const 0))
+                 (f64.ge (local.get $top) (f64.mul ${f64(Math.SQRT1_2)} (local.get $d))))
+      (then (i32.store (i32.const ${PICKED}) (local.get $best)))))
+  (func (export "step") (param $k i64)
+    (local $c i32) (local $j i32) (local $v f64) (local $e i32) (local $x f64) (local $dy f64)
+    (local $n i32) (local $dx f64) (local $d f64) (local $phase i32) (local $i i32)
+    (local.set $c (i32.load (i32.const ${CHOICE})))
+    (if (i32.gt_u (local.get $c) (i32.const 16)) (then (local.set $c (i32.const 16))))
+    (block $done
+      (loop $each
+        (br_if $done (i32.ge_u (local.get $j) (local.get $c)))
+        (local.set $v (f64.load (i32.add (i32.const ${CHOICE + 16}) (i32.shl (local.get $j) (i32.const 4)))))
+        (if (f64.eq (local.get $v) (f64.const -1))
+          (then (i32.store (i32.const ${STATE}) (i32.const 0))))
+        (if (i32.and (i32.load (i32.const ${STATE}))
+                     (i32.and (f64.ge (local.get $v) (f64.const 0)) (f64.lt (local.get $v) ${f64(MAX)})))
+          (then (i32.store (i32.const ${PICKED}) (i32.trunc_f64_s (local.get $v)))))
+        (local.set $j (i32.add (local.get $j) (i32.const 1)))
+        (br $each)))
+    (local.set $c (i32.load (i32.const ${POINT})))
+    (if (i32.gt_u (local.get $c) (i32.const 16)) (then (local.set $c (i32.const 16))))
+    (local.set $j (i32.const 0))
+    (block $done
+      (loop $each
+        (br_if $done (i32.ge_u (local.get $j) (local.get $c)))
+        (local.set $e (i32.add (i32.const ${POINT + 8}) (i32.shl (local.get $j) (i32.const 8))))
+        (if (i32.and (i32.load8_u (i32.add (local.get $e) (i32.const 11))) (i32.const 1))
+          (then
+            (local.set $phase (i32.load8_u (i32.add (local.get $e) (i32.const 8))))
+            (local.set $x (f64.load (i32.add (local.get $e) (i32.const 16))))
+            (local.set $dy (f64.load (i32.add (local.get $e) (i32.const 24))))
+            (local.set $n (i32.trunc_f64_s (f64.nearest (f64.div (local.get $x) ${f64(COUNT_AT)}))))
+            (if (i32.gt_s (local.get $n) (i32.const ${MAX})) (then (local.set $n (i32.const ${MAX}))))
+            (local.set $dx (f64.sub (local.get $x) (f64.mul (f64.convert_i32_s (local.get $n)) ${f64(COUNT_AT)})))
+            (local.set $d (f64.sqrt (f64.add (f64.mul (local.get $dx) (local.get $dx)) (f64.mul (local.get $dy) (local.get $dy)))))
+            (if (i32.and (i32.eqz (local.get $phase)) (f64.le (local.get $d) ${dead}))
+              (then (i32.store (i32.const ${STATE}) (i32.const 0))))
+            (if (i32.and (i32.and (i32.eq (local.get $phase) (i32.const 2)) (i32.load (i32.const ${STATE})))
+                         (f64.gt (local.get $d) ${dead}))
+              (then (call $pick (local.get $dx) (local.get $dy) (local.get $n) (local.get $d))))))
+        (local.set $j (i32.add (local.get $j) (i32.const 1)))
+        (br $each)))
+    (local.set $i (i32.const 0))
+    (block $done
+      (loop $each
+        (br_if $done (i32.ge_u (local.get $i) (i32.const ${MAX})))
+        (f64.store (i32.add (i32.const ${ON}) (i32.shl (local.get $i) (i32.const 3)))
+          (f64.convert_i32_u (i32.eq (local.get $i) (i32.load (i32.const ${PICKED})))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $each)))))
+`;
+}
+
+function assemble(name, text) {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-pack-'));
+  try {
+    writeFileSync(join(dir, `${name}.wat`), text);
+    const run = spawnSync(assembler, [dir, join(dir, `${name}.wat`)], { encoding: 'utf8' });
+    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
+    return readFileSync(join(dir, `${name}.wasm`));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const STEP = 705_600_000 / 60;
+const pointControl = { kind: 'point', class: 'document', label: 'Wheel', role: 'application' };
+const choiceControl = { kind: 'choice', class: 'document', label: 'Wheel option', role: 'radiogroup', options: PLACES };
+const at = (bearing, r, n) => {
+  const b = bearing * Math.PI / 180;
+  return [Math.round(r * Math.sin(b)) + COUNT_AT * n, Math.round(-r * Math.cos(b))];
+};
+function fixtureOf(name, program, entries, steps, expect) {
+  const track = entries.map(([step, control, value], seq) => ({ t: Math.round((step + 0.5) * STEP), seq, control, value, writer: 'you', player: 1 }));
+  return {
+    name,
+    controls: { choice: choiceControl, point: pointControl },
+    item: { kind: 'logic@1', params: { program, step_rate: 60, reads: ['choice', 'point'], writes: WRITES } },
+    track,
+    steps,
+    expect: { arrays: expect },
+  };
+}
+const click = (step, cell) => [[step, 'point', { phase: 'press', button: 'primary', cell }], [step, 'point', { phase: 'release', button: 'primary', cell }]];
+const state = (k) => ({ picked: [k], ...Object.fromEntries(Array.from({ length: MAX }, (_, i) => [`on${i}`, [i === k ? 1 : 0]])) });
+const FIXTURES = [
+  ['angles', [
+    ...click(0, at(40, 80, 4)), ...click(2, at(50, 80, 4)), ...click(4, at(40, 80, 8)),
+    ...click(6, at(30, 80, 3)), ...click(8, at(110, 80, 5)),
+  ], 10, { 0: state(-1), 1: state(3), 3: state(1), 5: state(4), 7: state(4), 9: state(1) }],
+  ['dead_zone', [
+    ...click(1, at(0, 24, 8)), ...click(3, at(135, 10, 8)), ...click(5, at(270, 80, 8)),
+  ], 7, { 2: state(3), 4: state(3), 6: state(3) }],
+  ['keys_and_flick', [
+    [0, 'choice', 2], [1, 'choice', -2], [2, 'point', { phase: 'press', button: 'primary', cell: at(200, 30, 8) }],
+    [3, 'point', { phase: 'release', button: 'primary', cell: at(315, 140, 8) }], [4, 'choice', -1], [5, 'choice', 0],
+  ], 7, { 0: state(-1), 1: state(2), 2: state(2), 3: state(2), 4: state(7), 6: state(7) }],
+];
+
+function model(plant, entries, steps) {
+  let open = true;
+  let picked = -1;
+  const out = {};
+  const units = PLACES.map((p) => unit(p, plant));
+  const dead = plant === 'radial_no_dead_zone' ? -1 : DEAD;
+  for (let k = 0; k < steps; k++) {
+    const due = entries.filter(([s]) => s + 1 === k);
+    for (const [, , v] of due.filter(([, c]) => c === 'choice')) {
+      if (v === -1) open = false;
+      if (open && v >= 0 && v < MAX) picked = Math.trunc(v);
+    }
+    for (const [, , v] of due.filter(([, c]) => c === 'point')) {
+      const n = Math.min(MAX, Math.round(v.cell[0] / COUNT_AT));
+      const dx = v.cell[0] - n * COUNT_AT;
+      const dy = v.cell[1];
+      const d = Math.hypot(dx, dy);
+      if (v.phase === 'press' && d <= dead) open = false;
+      if (v.phase === 'release' && open && d > dead) {
+        let best = -1;
+        let top = -Infinity;
+        for (let i = 0; i < n; i++) {
+          const dot = dx * units[i][0] + dy * units[i][1];
+          if (dot > top) { top = dot; best = i; }
+        }
+        if (best >= 0 && top >= Math.SQRT1_2 * d) picked = best;
+      }
+    }
+    out[k] = state(picked);
+  }
+  return out;
+}
+
+function build(plant) {
+  const brain = assemble('radial_brain', wat(plant));
+  const brainSha = sha256(brain);
+  const fixtures = FIXTURES.map(([name, entries, steps, expect]) => {
+    const played = model(plant, entries, steps);
+    for (const k of Object.keys(expect)) {
+      if (!plant && JSON.stringify(played[k]) !== JSON.stringify(expect[k])) throw Error(`fixture ${name}: the rule gives ${JSON.stringify(played[k])} at step ${k}, not ${JSON.stringify(expect[k])}`);
+    }
+    const f = fixtureOf(name, brainSha, entries, steps, plant ? Object.fromEntries(Object.keys(expect).map((k) => [k, played[k]])) : expect);
+    return { path: `fixtures/${name}.json`, bytes: json(f) };
+  });
+  const recipe = json(radial(plant));
+  const assets = [{ path: 'objects/radial_brain.wasm', bytes: brain }, ...fixtures];
+  const manifest = {
+    name: 'ui',
+    version: '1.0.0',
+    license: 'Apache-2.0',
+    description: 'ui.radial@1 (#1471): a weapon or emote wheel as a pack widget over a choice and a point control, with up to 8 options on a wheel of radius 100 px and a dead zone of 12 px. Options fill W, E, S and N, then NE, SE, SW and NW. A release past the dead zone picks the option nearest the pointer\'s bearing within 45° of it, so hold and flick works; keys 1 to 8 pick, Esc closes, and a press in the dead zone closes. Written by scripts/ui-pack.mjs; the program\'s text is src/radial_brain.wat.',
+    requires: { core: '>=0.0.0', modules: { marks2d: '>=0.0.0', input: '>=0.0.0', logic: '>=0.0.0' } },
+    recipes: { 'ui.radial@1': 'ui.radial@1.json' },
+    programs: {
+      'radial_brain@1': {
+        asset: brainSha, links: [], reads: { choice: 'control', point: 'control' }, writes: WRITES, emits: {},
+        budget: { fuel: FUEL }, fixtures: fixtures.map((f) => sha256(f.bytes)),
+      },
+    },
+    assets: assets.map((a) => ({ path: a.path, sha256: sha256(a.bytes), size: a.bytes.length, license: 'Apache-2.0' })),
+  };
+  const files = new Map([...assets.map((a) => [a.path, a.bytes]), ['ui.radial@1.json', recipe], ['pack.json', json(manifest)]]);
+  if (!plant) files.set('src/radial_brain.wat', Buffer.from(wat(null)));
+  return files;
+}
+
+const B = (i) => `(${i} == 0 ? 270 : ${i} == 1 ? 90 : ${i} == 2 ? 180 : ${i} == 3 ? 0 : ${i} == 4 ? 45 : ${i} == 5 ? 135 : ${i} == 6 ? 225 : 315)`;
+const CW = (i) => `(${i} >= 4 ? 22.5 : (${i} == 0 ? 7 : ${i} == 1 ? 5 : ${i} == 2 ? 6 : 4) < len(options) ? 22.5 : 45)`;
+const CCW = (i) => `(${i} >= 4 ? 22.5 : (${i} == 0 ? 6 : ${i} == 1 ? 4 : ${i} == 2 ? 5 : 7) < len(options) ? 22.5 : 45)`;
+const GAP = 1.5;
+const HUB = 26;
+const ARC = { from: `${B('i')} - 90 - ${CCW('i')} + ${GAP}`, to: `${B('i')} - 90 + ${CW('i')} - ${GAP}` };
+const lit = (expr, idle) => ({
+  adjust: { opacity: idle },
+  drivers: { lit: { target: '\\adjust/opacity', expr: `\\${expr}`, vars: { v: 'id(instance, brain, cat(on, i))' } } },
+});
+const LABEL = [76, 18];
+const label = (role, expr, idle) => ({
+  op: 'mark', kind: 'text@1', repeat: { over: 'options', as: 'o' },
+  params: { text: 'o.label', name: true, size: 13, weight: 600, align: 'center', box: { w: LABEL[0], h: LABEL[1] }, paint: { fill: { role } } },
+  at: { pos: [`${LABEL_R} * sin(rad(${B('i')})) - ${LABEL[0] / 2}`, `-${LABEL_R} * cos(rad(${B('i')})) - ${LABEL[1] / 2}`, 0] },
+  ...lit(expr, idle),
+});
+function radial(plant) {
+  const keys = Object.fromEntries(Array.from({ length: MAX }, (_, j) => [String(j + 1), digit(j, plant)]));
+  return {
+    id: 'ui.radial',
+    version: '1.0',
+    title: 'Radial wheel',
+    license: 'Apache-2.0',
+    author: 'deepbuild',
+    description: 'A weapon or emote wheel: up to 8 options around a centre, picked by direction past a 12 px dead zone, by keys 1 to 8, or by releasing a held press past the dead zone; Esc or a press in the dead zone closes it.',
+    inputs: { options: { type: 'records', about: 'the wheel\'s options, 1 to 8 rows {label}, placed W, E, S, N, then NE, SE, SW, NW' } },
+    steps: {
+      back: { op: 'mark', kind: 'circle@1', params: { center: [0, 0], r: RADIUS + 8, paint: { fill: { role: 'ink' }, opacity: 0.92 } } },
+      cells: {
+        op: 'mark', kind: 'circle@1', repeat: { over: 'options', as: 'o' },
+        params: { center: [0, 0], r: RADIUS, inner_r: HUB, arc: ARC, paint: { fill: { role: 'muted' }, opacity: 0.32 } },
+      },
+      glow: {
+        op: 'mark', kind: 'circle@1', repeat: { over: 'options', as: 'o' },
+        params: { center: [0, 0], r: RADIUS + 5, inner_r: HUB, arc: ARC, paint: { fill: { role: 'ground' }, opacity: 0.94 } },
+        ...lit('v', 0),
+      },
+      hub: { op: 'mark', kind: 'circle@1', params: { center: [0, 0], r: HUB - 8, paint: { fill: { role: 'muted' }, opacity: 0.5 } } },
+      names: label('ground', '1 - v', 1),
+      pick: label('ink', 'v', 0),
+      grid: {
+        op: 'mark', kind: 'marks@1',
+        params: { mark: 'point', n: 0, grid: { cell: [1, 1] }, columns: {} },
+        at: { pos: [`-${COUNT_AT} * len(options)`, 0, 0] },
+      },
+      point: { op: 'control', params: { ...pointControl, on: 'id(instance, grid)', ...(plant === 'radial_point_drag_path' ? { drag: 'path' } : {}) } },
+      choice: {
+        op: 'control',
+        params: { ...choiceControl, options: { repeat: { over: 'options', as: 'o', of: 'o.label' } }, keys: { ...keys, Escape: -1 } },
+      },
+      brain: { op: 'logic', program: 'ui.radial_brain@1', reads: { choice: 'choice', point: 'point' }, step_rate: 60, clock: 'fixed' },
+    },
+    outputs: { parts: ['back', 'cells', 'glow', 'hub', 'names', 'pick'] },
+  };
+}
+function digit(j, plant) {
+  if (plant !== 'radial_digits_by_place') return `len(options) > ${j} ? ${j} : -2`;
+  const clockwise = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((p) => PLACES.indexOf(p));
+  const nth = (k) => clockwise.map((i) => `(${i} < len(options) ? 1 : 0)`).slice(0, k + 1).join(' + ');
+  const pick = clockwise.map((i, k) => `${i} < len(options) && ${nth(k)} == ${j + 1} ? ${i}`).join(' : ');
+  return `${pick} : -2`;
+}
+
+const SIDE = 360;
+const LABELS = ['Blade', 'Bow', 'Shield', 'Spear', 'Bomb', 'Staff', 'Axe', 'Torch'];
+const document = {
+  format: 1, id: 'radial', profile: 'figure', title: 'Weapon wheel',
+  description: 'The ui pack\'s fixture document: ui.radial@1 with eight weapons, picked by direction, by keys 1 to 8, or by a flick.',
+  size: [SIDE, SIDE], seed: 1471, budget: { class: 'figure' }, transport: { span: '2s', frame_rate: [60, 1] },
+  requires: { modules: { input: '^1', logic: '^1' } }, packs: ['deepbuild/ui@1.0.0'],
+  items: {
+    wheel: { id: 'wheel', kind: 'ui.radial@1', name: 'Weapon wheel', order: 'a1', params: { options: LABELS.map((label) => ({ label })) }, at: { pos: [SIDE / 2, SIDE / 2, 0] } },
+  },
+  controls: {},
+};
+
+rmSync(join(REPO, PACK), { recursive: true, force: true });
+rmSync(join(REPO, TWINS), { recursive: true, force: true });
+const pack = build(null);
+for (const [path, bytes] of pack) write(`${PACK}/${path}`, bytes);
+write(`${PACK}/fixtures/radial.json`, json(document));
+for (const plant of ['radial_fills_clockwise', 'radial_no_dead_zone', 'radial_digits_by_place', 'radial_point_drag_path']) {
+  for (const [path, bytes] of build(plant)) if (!pack.get(path)?.equals(bytes)) write(`${TWINS}/${plant}/${PACK}/${path}`, bytes);
+}

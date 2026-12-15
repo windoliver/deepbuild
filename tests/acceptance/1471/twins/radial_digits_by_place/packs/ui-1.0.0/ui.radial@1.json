@@ -1,0 +1,279 @@
+{
+  "id": "ui.radial",
+  "version": "1.0",
+  "title": "Radial wheel",
+  "license": "Apache-2.0",
+  "author": "deepbuild",
+  "description": "A weapon or emote wheel: up to 8 options around a centre, picked by direction past a 12 px dead zone, by keys 1 to 8, or by releasing a held press past the dead zone; Esc or a press in the dead zone closes it.",
+  "inputs": {
+    "options": {
+      "type": "records",
+      "about": "the wheel's options, 1 to 8 rows {label}, placed W, E, S, N, then NE, SE, SW, NW"
+    }
+  },
+  "steps": {
+    "back": {
+      "op": "mark",
+      "kind": "circle@1",
+      "params": {
+        "center": [
+          0,
+          0
+        ],
+        "r": 108,
+        "paint": {
+          "fill": {
+            "role": "ink"
+          },
+          "opacity": 0.92
+        }
+      }
+    },
+    "cells": {
+      "op": "mark",
+      "kind": "circle@1",
+      "repeat": {
+        "over": "options",
+        "as": "o"
+      },
+      "params": {
+        "center": [
+          0,
+          0
+        ],
+        "r": 100,
+        "inner_r": 26,
+        "arc": {
+          "from": "(i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315) - 90 - (i >= 4 ? 22.5 : (i == 0 ? 6 : i == 1 ? 4 : i == 2 ? 5 : 7) < len(options) ? 22.5 : 45) + 1.5",
+          "to": "(i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315) - 90 + (i >= 4 ? 22.5 : (i == 0 ? 7 : i == 1 ? 5 : i == 2 ? 6 : 4) < len(options) ? 22.5 : 45) - 1.5"
+        },
+        "paint": {
+          "fill": {
+            "role": "muted"
+          },
+          "opacity": 0.32
+        }
+      }
+    },
+    "glow": {
+      "op": "mark",
+      "kind": "circle@1",
+      "repeat": {
+        "over": "options",
+        "as": "o"
+      },
+      "params": {
+        "center": [
+          0,
+          0
+        ],
+        "r": 105,
+        "inner_r": 26,
+        "arc": {
+          "from": "(i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315) - 90 - (i >= 4 ? 22.5 : (i == 0 ? 6 : i == 1 ? 4 : i == 2 ? 5 : 7) < len(options) ? 22.5 : 45) + 1.5",
+          "to": "(i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315) - 90 + (i >= 4 ? 22.5 : (i == 0 ? 7 : i == 1 ? 5 : i == 2 ? 6 : 4) < len(options) ? 22.5 : 45) - 1.5"
+        },
+        "paint": {
+          "fill": {
+            "role": "ground"
+          },
+          "opacity": 0.94
+        }
+      },
+      "adjust": {
+        "opacity": 0
+      },
+      "drivers": {
+        "lit": {
+          "target": "\\adjust/opacity",
+          "expr": "\\v",
+          "vars": {
+            "v": "id(instance, brain, cat(on, i))"
+          }
+        }
+      }
+    },
+    "hub": {
+      "op": "mark",
+      "kind": "circle@1",
+      "params": {
+        "center": [
+          0,
+          0
+        ],
+        "r": 18,
+        "paint": {
+          "fill": {
+            "role": "muted"
+          },
+          "opacity": 0.5
+        }
+      }
+    },
+    "names": {
+      "op": "mark",
+      "kind": "text@1",
+      "repeat": {
+        "over": "options",
+        "as": "o"
+      },
+      "params": {
+        "text": "o.label",
+        "name": true,
+        "size": 13,
+        "weight": 600,
+        "align": "center",
+        "box": {
+          "w": 76,
+          "h": 18
+        },
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          "66 * sin(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 38",
+          "-66 * cos(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 9",
+          0
+        ]
+      },
+      "adjust": {
+        "opacity": 1
+      },
+      "drivers": {
+        "lit": {
+          "target": "\\adjust/opacity",
+          "expr": "\\1 - v",
+          "vars": {
+            "v": "id(instance, brain, cat(on, i))"
+          }
+        }
+      }
+    },
+    "pick": {
+      "op": "mark",
+      "kind": "text@1",
+      "repeat": {
+        "over": "options",
+        "as": "o"
+      },
+      "params": {
+        "text": "o.label",
+        "name": true,
+        "size": 13,
+        "weight": 600,
+        "align": "center",
+        "box": {
+          "w": 76,
+          "h": 18
+        },
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          "66 * sin(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 38",
+          "-66 * cos(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 9",
+          0
+        ]
+      },
+      "adjust": {
+        "opacity": 0
+      },
+      "drivers": {
+        "lit": {
+          "target": "\\adjust/opacity",
+          "expr": "\\v",
+          "vars": {
+            "v": "id(instance, brain, cat(on, i))"
+          }
+        }
+      }
+    },
+    "grid": {
+      "op": "mark",
+      "kind": "marks@1",
+      "params": {
+        "mark": "point",
+        "n": 0,
+        "grid": {
+          "cell": [
+            1,
+            1
+          ]
+        },
+        "columns": {}
+      },
+      "at": {
+        "pos": [
+          "-65536 * len(options)",
+          0,
+          0
+        ]
+      }
+    },
+    "point": {
+      "op": "control",
+      "params": {
+        "kind": "point",
+        "class": "document",
+        "label": "Wheel",
+        "role": "application",
+        "on": "id(instance, grid)"
+      }
+    },
+    "choice": {
+      "op": "control",
+      "params": {
+        "kind": "choice",
+        "class": "document",
+        "label": "Wheel option",
+        "role": "radiogroup",
+        "options": {
+          "repeat": {
+            "over": "options",
+            "as": "o",
+            "of": "o.label"
+          }
+        },
+        "keys": {
+          "1": "3 < len(options) && (3 < len(options) ? 1 : 0) == 1 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 1 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 1 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 1 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 1 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 1 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 1 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 1 ? 7 : -2",
+          "2": "3 < len(options) && (3 < len(options) ? 1 : 0) == 2 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 2 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 2 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 2 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 2 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 2 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 2 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 2 ? 7 : -2",
+          "3": "3 < len(options) && (3 < len(options) ? 1 : 0) == 3 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 3 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 3 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 3 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 3 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 3 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 3 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 3 ? 7 : -2",
+          "4": "3 < len(options) && (3 < len(options) ? 1 : 0) == 4 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 4 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 4 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 4 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 4 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 4 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 4 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 4 ? 7 : -2",
+          "5": "3 < len(options) && (3 < len(options) ? 1 : 0) == 5 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 5 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 5 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 5 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 5 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 5 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 5 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 5 ? 7 : -2",
+          "6": "3 < len(options) && (3 < len(options) ? 1 : 0) == 6 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 6 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 6 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 6 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 6 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 6 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 6 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 6 ? 7 : -2",
+          "7": "3 < len(options) && (3 < len(options) ? 1 : 0) == 7 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 7 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 7 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 7 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 7 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 7 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 7 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 7 ? 7 : -2",
+          "8": "3 < len(options) && (3 < len(options) ? 1 : 0) == 8 ? 3 : 4 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) == 8 ? 4 : 1 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) == 8 ? 1 : 5 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) == 8 ? 5 : 2 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) == 8 ? 2 : 6 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) == 8 ? 6 : 0 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) == 8 ? 0 : 7 < len(options) && (3 < len(options) ? 1 : 0) + (4 < len(options) ? 1 : 0) + (1 < len(options) ? 1 : 0) + (5 < len(options) ? 1 : 0) + (2 < len(options) ? 1 : 0) + (6 < len(options) ? 1 : 0) + (0 < len(options) ? 1 : 0) + (7 < len(options) ? 1 : 0) == 8 ? 7 : -2",
+          "Escape": -1
+        }
+      }
+    },
+    "brain": {
+      "op": "logic",
+      "program": "ui.radial_brain@1",
+      "reads": {
+        "choice": "choice",
+        "point": "point"
+      },
+      "step_rate": 60,
+      "clock": "fixed"
+    }
+  },
+  "outputs": {
+    "parts": [
+      "back",
+      "cells",
+      "glow",
+      "hub",
+      "names",
+      "pick"
+    ]
+  }
+}

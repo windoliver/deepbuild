@@ -1,9 +1,3 @@
-//! #1471's two core fixes under the ui pack's wheel. A choice control's `keys` pick its option
-//! from the keyboard, with no pointer (Control: `keys`; every control@1 entry has a keyboard
-//! path): a key's press writes one entry with the value its key binds, and its release writes
-//! none. And a pack may take a kind family a canvas module shares, as the ui pack takes the input
-//! module's `ui`, unless it names one of the module's kinds. Drives `deep-show run` as the
-//! acceptance tests do.
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -47,14 +41,18 @@ fn a_choice_key_picks_its_option_once_on_its_press() {
         "size": [400, 300], "requires": {"modules": {"input": "^1"}}, "items": {},
         "controls": {"weapon": {"kind": "choice", "class": "document", "label": "Weapon", "role": "radiogroup",
             "options": ["Blade", "Bow", "Bomb"], "keys": {"1": 0, "2": 1, "3": 2}}}});
-    let replies = run("keys", json!([]), vec![
-        json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"], "at": 1}),
-        key("2", "down", 10_000_000),
-        key("2", "up", 15_000_000),
-        key("3", "down", 20_000_000),
-        key("3", "up", 25_000_000),
-        json!({"call": "track", "doc": DOC, "at": 30_000_000}),
-    ]);
+    let replies = run(
+        "keys",
+        json!([]),
+        vec![
+            json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"], "at": 1}),
+            key("2", "down", 10_000_000),
+            key("2", "up", 15_000_000),
+            key("3", "down", 20_000_000),
+            key("3", "up", 25_000_000),
+            json!({"call": "track", "doc": DOC, "at": 30_000_000}),
+        ],
+    );
     assert_eq!(replies[0]["outcome"], "presented", "{}", replies[0]);
     let picked: Vec<Value> = replies[5]["track"]
         .as_array()
@@ -63,17 +61,23 @@ fn a_choice_key_picks_its_option_once_on_its_press() {
         .filter(|e| e["control"] == "weapon")
         .map(|e| e["value"].clone())
         .collect();
-    assert_eq!(picked, vec![json!(1), json!(2)], "the keys 2 and 3, each pressed and released, pick Bow and Bomb once each: {}", replies[5]);
+    assert_eq!(
+        picked,
+        vec![json!(1), json!(2)],
+        "the keys 2 and 3, each pressed and released, pick Bow and Bomb once each: {}",
+        replies[5]
+    );
 }
 
-/// A pack folder named `ui` with one recipe, `ui.<recipe>@1`, drawing a dot.
 fn ui_pack(name: &str, recipe: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("deep-show-1471-pack-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("deep-show-1471-pack-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the pack folder");
     let file = format!("ui.{recipe}@1.json");
     let manifest = json!({"name": "ui", "version": "1.0.0", "license": "MIT", "description": "A pack in the ui family.",
         "requires": {"core": ">=0.0.0", "modules": {"marks2d": ">=0.0.0"}}, "recipes": {format!("ui.{recipe}@1"): file}});
-    let steps = json!({"dot": {"op": "mark", "kind": "circle@1", "params": {"center": [0, 0], "r": 4}}});
+    let steps =
+        json!({"dot": {"op": "mark", "kind": "circle@1", "params": {"center": [0, 0], "r": 4}}});
     let recipe = json!({"id": format!("ui.{recipe}"), "version": "1.0", "title": "Dot", "license": "MIT", "author": "deep-show tests",
         "description": "A dot.", "inputs": {}, "steps": steps, "outputs": {"parts": ["dot"]}});
     std::fs::write(dir.join("pack.json"), manifest.to_string()).expect("pack.json");
@@ -83,7 +87,11 @@ fn ui_pack(name: &str, recipe: &str) -> std::path::PathBuf {
 
 fn state_of(name: &str, recipe: &str) -> Value {
     let dir = ui_pack(name, recipe);
-    let replies = run(name, json!([{"id": "deepbuild/ui", "dir": dir}]), vec![json!({"call": "packs", "at": 1})]);
+    let replies = run(
+        name,
+        json!([{"id": "deepbuild/ui", "dir": dir}]),
+        vec![json!({"call": "packs", "at": 1})],
+    );
     std::fs::remove_dir_all(&dir).ok();
     replies[0]["packs"]
         .as_array()
@@ -95,8 +103,19 @@ fn state_of(name: &str, recipe: &str) -> Value {
 #[test]
 fn a_pack_named_for_a_shared_family_installs_unless_it_names_a_modules_kind() {
     let radial = state_of("radial", "radial");
-    assert_eq!(radial["state"], "installed", "a ui pack whose one recipe is ui.radial@1: {radial}");
+    assert_eq!(
+        radial["state"], "installed",
+        "a ui pack whose one recipe is ui.radial@1: {radial}"
+    );
     let scroll = state_of("scroll", "scroll");
-    assert_eq!(scroll["state"], "refused", "a ui pack whose recipe names the input module's ui.scroll@1: {scroll}");
-    assert!(scroll["issues"].as_array().is_some_and(|i| i.iter().any(|x| x["path"] == "name")), "refused at its name: {scroll}");
+    assert_eq!(
+        scroll["state"], "refused",
+        "a ui pack whose recipe names the input module's ui.scroll@1: {scroll}"
+    );
+    assert!(
+        scroll["issues"]
+            .as_array()
+            .is_some_and(|i| i.iter().any(|x| x["path"] == "name")),
+        "refused at its name: {scroll}"
+    );
 }
