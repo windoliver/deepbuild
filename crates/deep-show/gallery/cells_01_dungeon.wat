@@ -24,8 +24,8 @@
     (block $drawn (loop $cell
       (br_if $drawn (i32.ge_u (local.get $i) (i32.const 288)))
       (local.set $v (select (i32.const 73728) (i32.const 4097) (i32.eq (i32.load8_u (i32.add (i32.const 8192) (local.get $i))) (i32.const 35))))
-      (if (i32.eq (local.get $i) (i32.const 249)) (then (local.set $v (i32.const 270339))))
-      (if (i32.eq (local.get $i) (global.get $at)) (then (local.set $v (i32.const 204802))))
+      (if (i32.eq (local.get $i) (i32.const 249)) (then (local.set $v (i32.const 262147))))
+      (if (i32.eq (local.get $i) (global.get $at)) (then (local.set $v (i32.const 196610))))
       (i32.store (i32.add (i32.const 4096) (i32.shl (local.get $i) (i32.const 2))) (local.get $v))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $cell)))
