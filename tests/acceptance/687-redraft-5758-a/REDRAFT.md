@@ -76,4 +76,6 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/687-redraft-5758-a/tsco
 
 A plain clone lacks `refs/evidence/687`; once `media.json` lists the sheet, fetch it first with `git fetch origin
 refs/evidence/687:refs/evidence/687`, or the checkout's test reads BLOCKED. `BASE-RUN.txt` holds the run at the
-base: the checkout's test fails as INCONCLUSIVE (no record, no sheet) and each planted program reads as the table says.
+base: the checkout's test fails as INCONCLUSIVE (no record, no sheet), and the seven planted programs are its 7 passed
+tests, each asserting the outcome the table gives. The default reporter names only the failing test; a rerun with
+`--reporter=verbose` got no test grant within 12 minutes, so the per-program lines were not recorded.
