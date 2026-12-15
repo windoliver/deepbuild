@@ -612,6 +612,18 @@
     "commit": "1726b6e832e2d7c4922d865ac65c974db4da23d6"
   },
   {
+    "name": "outlines-prior.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "e35f16662de9a3193332036d5ae5834fcfe50625"
+  },
+  {
+    "name": "outlines-view.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "e35f16662de9a3193332036d5ae5834fcfe50625"
+  },
+  {
     "name": "overlay-after.png",
     "bytes": 473694,
     "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
