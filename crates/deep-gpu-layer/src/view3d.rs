@@ -254,9 +254,11 @@ pub(crate) fn play(
     let mut receipt = None;
     let mut videos = crate::video::Session::new(map_paths.clone(), args.fps, args.export);
     // #506: the pictures insets draw, in the look's roles, their images from the assets.
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look_type = deep_canvas_marks::look::light_type(&args.look_json, &bundled);
     let mut pictures = crate::insets::Pictures::new(
         &args.assets,
-        args.look.roles.clone(),
+        (args.look.roles.clone(), look_type.unwrap_or_default()),
         app.planted == Some(Planted::InsetPremultipliedAsStraight),
     );
     // Level of detail and the light cut, chosen from each frame's view (#425).
@@ -488,22 +490,7 @@ pub(crate) fn play(
                 scene.ground = w.page;
             }
             // The view's cutaway, in session state, over the document's (#424).
-            if let Some(c) = &args.cutaway {
-                let look = &args.look;
-                let cut = deep_canvas_scene3d::cut::cutaway(
-                    "view",
-                    c,
-                    "cutaway",
-                    |r| {
-                        look.role(r).map(|c| {
-                            c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0))
-                        })
-                    },
-                    look.basis == deep_canvas_scene3d::look::Basis::Physical,
-                )
-                .map_err(|r| Refusal::new(r.code, r.path))?;
-                scene.set_cutaway(Some(cut));
-            }
+            args.apply_cutaway(&mut scene, &composed)?;
             if n == args.from {
                 receipt = Some(crate::textures::listed(
                     made,
@@ -1308,7 +1295,7 @@ pub(crate) fn play(
                     }
                     // A glow's or ambient occlusion's blur reads past any margin: such a look draws
                     // whole.
-                    if settings.bloom.is_some() || look_k.ao.is_some() {
+                    if settings.bloom.is_some() || look_k.ao.is_some() || look_k.edges.is_some() {
                         sc.crop = None;
                     }
                     let kept_fx = std::mem::replace(&mut lock(&fx).settings, settings);

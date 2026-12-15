@@ -114,7 +114,7 @@ pub fn has_shading(_: &Value, _: &str, item: &Value) -> bool {
 
 /// The items a builder reads: a tube's curve, a sweep's, and each enabled modifier's (Modifier: "A
 /// disabled modifier reads nothing").
-fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
+pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let mut out = stack::refs(item, planted);
     for at in ["/params/path", "/params/along/curve", "/params/of"] {
         if let Some(p) = item.pointer(at).and_then(Value::as_str) {
@@ -374,6 +374,9 @@ fn kept(v: &View<'_>, array: &str) -> Vec<Option<crate::bind::Bind>> {
 }
 
 fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.built")? {
+        return v.write("scene3d.built", last);
+    }
     let id = v.id().unwrap_or_default().to_string();
     let item = item_at(v)?;
     let doc = v.document()?;
@@ -405,7 +408,7 @@ fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
             }
         }
     }
-    v.write("scene3d.built", Val::typed(out))
+    crate::still::write_seen(v, "scene3d.built", Val::typed(out))
 }
 
 fn run_scene3d_live(v: &mut View<'_>) -> Result<(), OpError> {

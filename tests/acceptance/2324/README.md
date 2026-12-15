@@ -8,10 +8,10 @@ issue's Scope names (its own commit, `Blind redraft of #238's engine version lin
 
 | AC | ID | File (tests) |
 |---|---|---|
-| AC1 | `#2324.e835c82a` | `ac1-lock.test.ts` (2): the lock; the planted lock at 49.0.4 |
-| AC2 | `#2324.2b0e7ae9` | `ac2-kit.test.ts` (1): the kit on three hosts against #238's recording |
-| AC3 | `#2324.c7dad014` | `ac3-fixtures.test.ts` (1): #531's fixtures on two machines against the old engine |
-| AC4 | `#2324.adfd1cb3` | `ac4-seal.test.ts` (2): the runtime digest and the save; the planted engine build |
+| AC1 | `#2324.2b407c16` | `ac1-lock.test.ts` (2): the lock; the planted lock at 49.0.4 |
+| AC2 | `#2324.316a7039` | `ac2-kit.test.ts` (1): the kit on three hosts against #238's recording |
+| AC3 | `#2324.fb886380` | `ac3-fixtures.test.ts` (1): #531's fixtures on two machines against the old engine |
+| AC4 | `#2324.5808f32d` | `ac4-seal.test.ts` (2): the runtime digest and the save; the planted engine build |
 | AC5 | `#2324.ceee5c0f` | `ac5-pins.test.ts` (1): the metering table, the pins, fuel per step, repo-rules |
 
 IDs are `scripts/proof-change.mjs`'s `criterionId` over each criterion's text as this job received it (starting `AC1:`

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: a real hub under /tmp/dh3569-* that cache-hit.test.ts starts through #3569's openHub, counting the processes it starts, and the proof folder $TMPDIR/deep-2387-proof that same-bytes.test.ts writes", "timed": [], "slow": ["cache-hit.test.ts"] }

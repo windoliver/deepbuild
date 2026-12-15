@@ -648,35 +648,7 @@ pub fn run_paint<'a>(
 /// A text's runs that paint in a role of their own; a run that sets no role keeps the item's
 /// paint. [`text_spans`] has already held every run's fields. #1965: after them, a code item's
 /// tokens (`code`, its display form), in order with none overlapping ([`crate::code::runs`]).
-fn text_runs(
-    (palette, ty): (&Palette, &Type),
-    params: &Map<String, Value>,
-    path: &str,
-    code: Option<&crate::code::Display>,
-) -> Result<Vec<TextRun>, Refused> {
-    let mut out = Vec::new();
-    let list = params.get("runs").and_then(Value::as_array);
-    for (i, run) in list.into_iter().flatten().enumerate() {
-        let index = |k: &str| run.get(k).and_then(Value::as_u64).map(|n| n as usize);
-        let (Some(from), Some(to), Some(Value::String(name))) =
-            (index("from"), index("to"), run.get("role"))
-        else {
-            continue;
-        };
-        if from >= to {
-            continue;
-        }
-        let at = format!("{path}/params/runs/{i}/role");
-        out.push(TextRun {
-            from,
-            to,
-            color: role(palette, run.get("role"), &at)?,
-            role: name.clone(),
-            opacity: 1.0,
-        });
-    }
-    crate::code::runs((palette, ty), params, code, path, out)
-}
+use text_reads::text_runs;
 
 /// #1964: a text's `runs` as styled spans of its one shaped run (`[{from, to, role, font, weight,
 /// style, size, tracking, shift, underline, strike}] ≤ 1,024`), each field held at the run's
@@ -952,12 +924,23 @@ fn text_spec_of(
             None => return refuse("bad_doc", format!("{path}/params/line_height")),
         },
     };
+    let mut spans = match params.get("style").map(Value::as_str) {
+        None | Some(Some("normal")) => Vec::new(),
+        Some(Some("italic")) => vec![deep_text::Span {
+            from: 0,
+            to: deep_text::unicode::grapheme_starts(&text).len(),
+            italic: Some(true),
+            ..deep_text::Span::default()
+        }],
+        Some(_) => return refuse("bad_doc", format!("{path}/params/style")),
+    };
+    spans.extend(text_spans(params, &path, ty)?);
     Ok(TextSpec {
         flow,
         line_height,
         gap: list.map_or(0.0, |l| l.gap),
         indent: list.map_or(0.0, |l| l.indent),
-        spans: text_spans(params, &path, ty)?,
+        spans,
         text,
         family: ty.family(&font),
         fallback: ty.fallback.clone(),
@@ -980,7 +963,7 @@ fn text_spec_of(
             Some(_) => return refuse("bad_doc", format!("{path}/params/overflow")),
         },
         // #407: localized copy shows as text does, never as a bound number.
-        bound: shown.is_some_and(|s| s.bound != COPY)
+        bound: shown.is_some_and(|s| s.bound != COPY && s.bound != WORDS)
             || params.get("numerals").and_then(Value::as_str) == Some("tabular"),
         align: match params.get("align").and_then(Value::as_str) {
             None | Some("start") => Align::Start,
@@ -3159,6 +3142,8 @@ pub fn bound_text(
 /// What a [`Shown`] from localized copy is bound to.
 const COPY: &str = "copy";
 
+const WORDS: &str = "words";
+
 /// #407: a text@1's copy key (`copy: key`, into `data.copy[locale]`), when it shows localized
 /// copy in place of its own text.
 pub fn copy_key(item: &Value) -> Option<&str> {
@@ -3236,21 +3221,28 @@ pub fn text_at(
             }
             at_t[section] = entries;
         }
+        let mut numbered = false;
         for part in template::parts(template).or_else(|_| refuse("ref_unresolved", path.clone()))? {
             match part {
                 template::Part::Words(w) => text.push_str(w),
                 template::Part::Slot(slot, d) => match anchor_of(items, slot)? {
-                    Some(Some((v, p))) => text.push_str(&story::number_to(v, d, p)),
+                    Some(Some((v, p))) => {
+                        numbered = true;
+                        text.push_str(&story::number_to(v, d, p))
+                    }
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
-                        Some(shown) => text.push_str(&template::to_decimals(shown, d).text),
+                        Some(shown) => {
+                            numbered |= shown.number;
+                            text.push_str(&template::to_decimals(shown, d).text)
+                        }
                         None => return refuse("ref_unresolved", path),
                     },
                 },
             }
         }
         return Ok(Some(Shown {
-            bound: "template".into(),
+            bound: if numbered { "template" } else { WORDS }.into(),
             text,
             stale: false,
             age: None,
