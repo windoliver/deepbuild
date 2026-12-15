@@ -34,8 +34,11 @@ mod depth;
 pub mod follow;
 mod glide;
 mod picks;
+pub mod places;
+mod view;
 use depth::{face_depth, path_depth};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
+pub use view::Clamp;
 
 /// The verb the full-screen button is bound to (Control: `verb`).
 pub const FULL_SCREEN: &str = "canvas.full_screen";
@@ -1341,8 +1344,9 @@ impl Scope {
                                 .find(|t| t.name == query)
                                 .or_else(|| all.iter().find(|t| t.name.starts_with(&query)))
                                 .map(|t| t.id.to_string());
-                            if let Some(id) = found {
-                                self.fly(doc, &id);
+                            match found {
+                                Some(id) => self.fly(doc, &id),
+                                None => self.go_to_named(doc, &query, t),
                             }
                         }
                     }

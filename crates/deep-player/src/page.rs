@@ -66,7 +66,6 @@ pub struct Player {
     /// #1217: the frame a click landed on, kept while its object-ID target is read back.
     #[cfg(feature = "full")]
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
-    #[cfg(feature = "full")]
     view: Option<deep_canvas::scope::Scope>,
     #[cfg(feature = "full")]
     disclosing: Option<crate::gpu::Disclosing>,
@@ -109,7 +108,6 @@ impl Player {
             measured: None,
             #[cfg(feature = "full")]
             clicked: None,
-            #[cfg(feature = "full")]
             view: None,
             #[cfg(feature = "full")]
             disclosing: None,
@@ -217,6 +215,10 @@ impl Player {
         }
         self.stages = markers(&doc, Some("stage"));
         self.markers = markers(&doc, None);
+        let size = viewed_size(&doc);
+        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
+        let planted = deep_canvas::scope::Planted::default();
+        self.view = deep_canvas::scope::Scope::new(&doc, rect, [rect[2], rect[3]], planted).ok();
         self.played = Some(played);
         #[cfg(feature = "full")]
         {
@@ -327,10 +329,7 @@ impl Player {
         let Some(gpu) = self.gpu.as_mut() else {
             return false;
         };
-        #[cfg(feature = "full")]
         let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
-        #[cfg(not(feature = "full"))]
-        let viewed = None;
         match draw.frame(p, size, &self.maps, viewed.as_ref()) {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
@@ -655,12 +654,105 @@ impl Player {
         if let Some(doc) = self.offers_measure() {
             out.insert("measure".into(), self.measure.to_json(doc, None));
         }
-        #[cfg(feature = "full")]
         if let Some(view) = &self.view {
             out.insert("camera".into(), view.pose().to_json());
+            out.insert("view".into(), view.view_json());
         }
         Value::Object(out).to_string()
     }
+}
+
+#[wasm_bindgen]
+impl Player {
+    pub fn view_input(&mut self, kind: &str, x: f64, y: f64, delta: f64, now_ms: f64) -> bool {
+        use deep_canvas::scope::{Event, Phase};
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return false;
+        };
+        let pos = [x, y];
+        let event = match kind {
+            "down" => Event::Down {
+                pos,
+                toggle: false,
+                alt: false,
+            },
+            "move" => Event::Move(pos),
+            "up" => Event::Up(pos),
+            "wheel" => Event::Scroll {
+                phase: Phase::Change,
+                pos,
+                delta: [0.0, delta],
+            },
+            _ => return false,
+        };
+        let before = view.pose();
+        view.input(p.document(), clock(now_ms), 0, &event);
+        view.hold(p.document());
+        view.pose() != before
+    }
+
+    pub fn view_tick(&mut self, now_ms: f64) -> bool {
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return false;
+        };
+        view.settle(p.document(), clock(now_ms));
+        view.gliding()
+    }
+
+    pub fn view_text(&self) -> String {
+        self.view.as_ref().map(|v| v.view_text()).unwrap_or_default()
+    }
+
+    pub fn view_read(&mut self, text: &str) -> String {
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return "null".into();
+        };
+        match view.read_view(p.document(), text) {
+            Some(clamps) => Value::Array(clamps.iter().map(|c| c.to_json()).collect()).to_string(),
+            None => "null".into(),
+        }
+    }
+
+    pub fn view_snap(&mut self) {
+        if let Some(view) = self.view.as_mut() {
+            view.snap_view();
+        }
+    }
+
+    pub fn goto_offered(&self) -> bool {
+        let doc = self.played.as_ref().map(Played::document);
+        self.view.is_some() && doc.is_some_and(deep_canvas::scope::places::offered)
+    }
+
+    pub fn places_found(&self, query: &str) -> String {
+        use deep_canvas::scope::places;
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_ref()) else {
+            return "[]".into();
+        };
+        let doc = p.document();
+        let all = places::places(doc, view.pose().flat);
+        let found = places::matching(&all, query, places::most(doc));
+        let rows = found.iter().map(|&i| json!({"index": i, "name": all[i].name}));
+        Value::Array(rows.collect()).to_string()
+    }
+
+    pub fn place_go(&mut self, index: usize, now_ms: f64, cut: bool) -> bool {
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return false;
+        };
+        let doc = p.document();
+        let all = deep_canvas::scope::places::places(doc, view.pose().flat);
+        let Some(place) = all.get(index) else {
+            return false;
+        };
+        view.unfollow();
+        view.go_to(doc, place, clock(now_ms), cut);
+        true
+    }
+}
+
+fn clock(now_ms: f64) -> i64 {
+    (now_ms * FLICKS as f64 / 1000.0).round() as i64
 }
 
 /// #1217: the viewer's measure tool (Selection: `viewer_tools.measure`), the app's own
@@ -787,12 +879,6 @@ impl Player {
             .flat_map(|c| c.values())
             .find_map(Settings::of)
             .unwrap_or_default();
-        let size = viewed_size(doc);
-        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
-        if self.view.is_none() {
-            let planted = deep_canvas::scope::Planted::default();
-            self.view = deep_canvas::scope::Scope::new(doc, rect, [rect[2], rect[3]], planted).ok();
-        }
         let t = p.t();
         let Some(scene) = self.scene_shown() else {
             return false;
@@ -816,7 +902,6 @@ impl Player {
     }
 }
 
-#[cfg(feature = "full")]
 fn viewed_size(doc: &Value) -> [u16; 2] {
     let dim = |i: usize| doc["size"][i].as_f64().unwrap_or(1.0).clamp(1.0, 8192.0) as u16;
     [dim(0), dim(1)]

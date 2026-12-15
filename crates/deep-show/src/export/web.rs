@@ -41,6 +41,7 @@ use super::{temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
 const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
+const VIEW: &str = include_str!("../../../deep-player/web/view.js");
 const ADDS_FILE: &str =
     "    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);\n";
 
@@ -563,13 +564,16 @@ fn index_html(
     (title, card): (&str, Option<&share::Written>),
     manifest: &Value,
     glue: (&str, &[u8]),
+    view: (&str, &[u8]),
     element: (&str, &[u8]),
     stamp: Option<String>,
     relay: Option<&str>,
     sources: &[Value],
 ) -> String {
-    let map = json!({"imports": {"deep-player-glue": format!("./{}", glue.0)},
-                     "integrity": {format!("./{}", glue.0): integrity(glue.1)}})
+    let map = json!({"imports": {"deep-player-glue": format!("./{}", glue.0),
+                                 "deep-player-view": format!("./{}", view.0)},
+                     "integrity": {format!("./{}", glue.0): integrity(glue.1),
+                                   format!("./{}", view.0): integrity(view.1)}})
     .to_string();
     // #549: a piece whose net item declares a relay may reach that one host, and no other.
     let relay = relay
@@ -604,7 +608,11 @@ fn index_html(
 <style>html,body{{margin:0;background:#101012;color:#e8e8ec;font:14px system-ui,sans-serif}}deep-player{{display:block;position:relative}}\
 deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain}}[data-deep-notice],[data-deep-unstarted],[data-deep-reading]{{margin:8px 12px}}\
 [data-deep-notice=stopped],[data-deep-notice=gpu_error]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
-[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}</style>\n\
+[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-view]{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 12px}}[data-deep-view] button,[data-deep-view] input{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-share-link]{{min-width:24em}}[data-deep-goto-box]{{position:relative;margin-left:auto}}[data-deep-goto]{{width:16em}}\
+[data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
+[data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
 <deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
@@ -674,6 +682,19 @@ fn element(guard: Option<Guard>) -> String {
             "",
         ),
         _ => ELEMENT.to_string(),
+    }
+}
+
+fn view_script(guard: Option<Guard>) -> String {
+    match guard {
+        Some(Guard::WebViewPushesHistory) => VIEW
+            .replace("    timer = setTimeout(write, STILL_MS);", "    write();")
+            .replace("history.replaceState(", "history.pushState("),
+        Some(Guard::WebViewSetsControl) => VIEW.replace(
+            "      const clamps = JSON.parse(player.view_read(text));\n",
+            "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
+        ),
+        _ => VIEW.to_string(),
     }
 }
 
@@ -827,6 +848,8 @@ impl Hub<'_> {
             Guard::WebProbeTestVariant,
             Guard::WebRequestsAdapterLimits,
             Guard::WebFragmentWritesEntry,
+            Guard::WebViewPushesHistory,
+            Guard::WebViewSetsControl,
             Guard::WebSavesKeyedByOrigin,
             Guard::WebSavesNeverAskPersistence,
             Guard::WebCarryImportSkipsHash,
@@ -1007,6 +1030,8 @@ impl Hub<'_> {
             _ => super::web_sound::planted_element(element(guard), guard),
         };
         let (element_path, _) = files.put(element.clone().into_bytes(), Some("js"), Map::new());
+        let view = view_script(guard);
+        let (view_path, _) = files.put(view.clone().into_bytes(), Some("js"), Map::new());
         let heard = sound.map(|carried| carried.put(&mut files, guard));
         // The document as the app's frames draw it, and the recorded input track as the hub holds
         // it (#1164's `track` call), its bytes the ones its hash is of, so it is the app's by hash.
@@ -1117,6 +1142,7 @@ impl Hub<'_> {
         let kept = [
             glue_path.as_str(),
             element_path.as_str(),
+            view_path.as_str(),
             player_kept.as_str(),
             worklet,
         ];
@@ -1133,7 +1159,7 @@ impl Hub<'_> {
         let listed: Vec<Value> = files
             .by_path
             .iter()
-            .filter(|(p, _)| **p != element_path && **p != glue_path)
+            .filter(|(p, _)| ![&element_path, &glue_path, &view_path].contains(p))
             .map(|(p, (b, marks))| {
                 let mut f = json!({"path": p, "sha256": sha256_hex(b)});
                 if let Some(i) = marks.get("inflated") {
@@ -1184,6 +1210,7 @@ impl Hub<'_> {
             (title, shared.as_ref().map(|s| &s.written)),
             &manifest,
             (&glue_path, &glue),
+            (&view_path, view.as_bytes()),
             (&element_path, element.as_bytes()),
             stamp,
             deep_net::Config::of(doc)
@@ -1204,6 +1231,8 @@ impl Hub<'_> {
         );
         let glue_sha = sha256_hex(&files.by_path[&glue_path].0);
         name(&glue_path, &glue_sha, "the player's page glue".into());
+        let view_sha = sha256_hex(view.as_bytes());
+        name(&view_path, &view_sha, "the player's view controls".into());
         for f in &fonts {
             let (file, sha) = (f["file"].as_str(), f["sha256"].as_str().unwrap_or("-"));
             if let (Some(file), Some(path)) = (file, files.path_of(sha)) {
