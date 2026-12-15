@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use deep_canvas_marks::color_transform::{self, Transform};
 pub use deep_canvas_marks::finish::exposure_scale;
 pub use deep_canvas_marks::finish::ToneMap;
-use deep_canvas_marks::finish::{read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
+use deep_canvas_marks::finish::{self, read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
 
 /// The look's basis: physical looks deband by default, drawings don't.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,6 +208,7 @@ pub struct Look3 {
     /// Reduced motion, the viewer's setting rather than the look's: its motifs hold still.
     pub reduced_motion: bool,
     pub lens: Option<crate::reading::Lens>,
+    pub color_transform: Option<std::sync::Arc<Transform>>,
 }
 
 fn hex(text: &str) -> Option<[u8; 3]> {
@@ -245,11 +247,24 @@ impl Look3 {
             motifs: Vec::new(),
             reduced_motion: false,
             lens: None,
+            color_transform: None,
         }
     }
 
     /// A `look@1` object: its roles through its palette, its ground, tone map and exposure.
     pub fn read(look: &Value) -> Result<Look3, String> {
+        Look3::read_admitted(look, None)
+    }
+
+    pub fn read_admitted(
+        look: &Value,
+        color_transform: Option<std::sync::Arc<Transform>>,
+    ) -> Result<Look3, String> {
+        if color_transform.is_none() && color_transform::pins(look) {
+            return Err(
+                "asset_missing: color_transform/asset: the pinned file isn't admitted".into(),
+            );
+        }
         let palette = look.get("palette").and_then(Value::as_object);
         let color = |name: &str| -> Option<[u8; 3]> {
             hex(name).or_else(|| palette?.get(name)?.as_str().and_then(hex))
@@ -296,6 +311,7 @@ impl Look3 {
             }
         };
         out.grade = read_grade(look.get("grade"))?;
+        out.color_transform = color_transform;
         out.local = Local::read(look.get("local"))?;
         out.print = std::sync::Arc::new(
             deep_canvas_marks::print::read(look, &out.roles, 1920.0)
@@ -362,6 +378,21 @@ impl Look3 {
     pub fn role(&self, name: &str) -> Option<[u8; 3]> {
         self.roles.get(name).copied()
     }
+
+    pub fn finished(&self, linear: [f64; 3]) -> [f64; 3] {
+        self.transformed(finish::finish(
+            self.tone_map,
+            self.exposure,
+            &self.grade,
+            linear,
+        ))
+    }
+
+    pub fn transformed(&self, graded: [f64; 3]) -> [f64; 3] {
+        self.color_transform
+            .as_ref()
+            .map_or(graded, |t| t.apply(graded))
+    }
 }
 
 #[cfg(test)]
@@ -398,6 +429,23 @@ mod tests {
             (ToneMap::None, Basis::Drawing, None)
         );
         assert!(ink.grade.is_identity());
+    }
+
+    #[test]
+    fn a_look_that_pins_a_transform_reads_only_with_its_file_admitted() {
+        let cube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+        let sha = deep_canvas::canon::sha256_hex(cube.as_bytes());
+        let look = serde_json::json!({"roles": {"ink": "#202020"},
+            "color_transform": {"kind": "cube_3d", "asset": sha}});
+        let refused = Look3::read(&look)
+            .map(|_| ())
+            .expect_err("the file isn't admitted");
+        assert!(refused.starts_with("asset_missing"), "{refused}");
+        let admitted = color_transform::pinned(&look, |name| {
+            (name == sha).then(|| cube.as_bytes().to_vec())
+        });
+        let look = Look3::read_admitted(&look, admitted.expect("the file is admitted"));
+        assert!(look.expect("the look reads").color_transform.is_some());
     }
 
     /// #971: `local` defaults to the identity and refuses a field outside the design's range;

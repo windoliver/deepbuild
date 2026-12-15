@@ -1,5 +1,37 @@
 use super::*;
 
+pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTreeSet<String> {
+    let items = doc
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    let templates = items.filter_map(|(_, item)| item.pointer("/params/template")?.as_str());
+    let slots = templates.flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default());
+    slots
+        .filter_map(|part| match part {
+            deep_canvas::template::Part::Slot(s, _) => s
+                .strip_prefix("assemblies/")?
+                .split('/')
+                .next()
+                .map(str::to_string),
+            deep_canvas::template::Part::Words(_) => None,
+        })
+        .collect()
+}
+
+pub(super) fn flat(doc: &Value) -> Option<Map<String, Value>> {
+    let drawn: std::collections::BTreeSet<String> =
+        deep_play::access::draws(doc).into_iter().collect();
+    let mut out = doc.as_object()?.clone();
+    let items = out.get_mut("items").and_then(Value::as_object_mut)?;
+    items.retain(|id, item| {
+        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+        drawn.contains(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
+    });
+    (!items.is_empty()).then_some(out)
+}
+
 fn picture(
     renderer: &mut deep_marks_raster::Renderer,
     sealed: &Sealed,

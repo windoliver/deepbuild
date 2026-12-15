@@ -131,16 +131,12 @@ pub(crate) fn play(
             .clone()
             .ok_or_else(|| Refusal::new("status_unmapped", "look: status"))?;
         if bound {
-            if let Some(r) =
-                status::clash(&args.doc, &args.look_json, &args.look, &status, &args.theme)
-            {
-                return Err(r.into());
-            }
+            let (doc, theme) = (&args.doc, &args.theme);
+            let (json, look) = (&args.look_json, &args.look);
+            status::keep_distance(doc, json, look, &status, theme, app.planted)?;
             // #462: every look a shot or region draws keeps the document's status distance.
             for n in named.values() {
-                if let Some(r) = status::clash(&args.doc, &n.json, &n.look, &status, &args.theme) {
-                    return Err(r.into());
-                }
+                status::keep_distance(doc, &n.json, &n.look, &status, theme, app.planted)?;
             }
         }
         Some(status)
@@ -372,11 +368,9 @@ pub(crate) fn play(
                 }
                 bindings = status::bindings(&args.doc)?;
                 if let Some(status) = status.as_ref().filter(|_| bound) {
-                    if let Some(r) =
-                        status::clash(&args.doc, &doc_look_json, &doc_look, status, &args.theme)
-                    {
-                        return Err(r.into());
-                    }
+                    let (doc, theme) = (&args.doc, &args.theme);
+                    let (json, look) = (&doc_look_json, &doc_look);
+                    status::keep_distance(doc, json, look, status, theme, app.planted)?;
                 }
             }
             let t = (n * FLICKS_PER_SECOND / args.fps) as i64;
@@ -1600,6 +1594,9 @@ pub(crate) fn play(
             {
                 let surface = crate::hdr::surface_json(out, live_hdr.map(|t| &t[..]), bgra)?;
                 row.put("surface", surface);
+            }
+            if let (Some(t), Some(b)) = (&args.after_status, drawn.bytes.as_mut()) {
+                crate::color_transform::over_bgra(t, b);
             }
             row.put("frame_seq", frame_seq.unwrap_or(n));
             row.put("pixel_hash", drawn.bytes.as_ref().map(|b| hex(b)));

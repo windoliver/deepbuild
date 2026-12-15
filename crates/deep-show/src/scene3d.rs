@@ -112,12 +112,13 @@ pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
 pub const NO_GPU: &str = "gpu_absent";
 pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
 pub const IGNORES_RAISED: &str = "export_ignores_raised_errors";
-pub const PLANTED: [&str; 11] = [
+pub const PLANTED: [&str; 12] = [
     RAISES_VALIDATION,
     IGNORES_RAISED,
     NO_GPU,
     ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
+    look::KEEPS_LOOK,
     AS_BOXES,
     "visible_px_from_box",
     "visible_at_box_centre",

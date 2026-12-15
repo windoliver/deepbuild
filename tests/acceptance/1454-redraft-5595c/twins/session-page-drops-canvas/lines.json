@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": [
+        "                    .children(figure.map(|panel| div().flex_1().min_h_0().w_full().child(panel)))"
+      ],
+      "wrong": [
+        "                    .children(figure.map(|_panel| div().flex_1().min_h_0().w_full()))"
+      ]
+    }
+  ]
+}

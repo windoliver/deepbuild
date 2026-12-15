@@ -47,6 +47,8 @@ pub struct Draw {
     labels: Labels,
     #[cfg(feature = "full")]
     pictures: Maps,
+    #[cfg(feature = "full")]
+    pub look: Look3,
 }
 
 impl Draw {
@@ -58,6 +60,8 @@ impl Draw {
             labels: Labels::new(),
             #[cfg(feature = "full")]
             pictures: Maps::new(),
+            #[cfg(feature = "full")]
+            look: Look3::from_roles(Default::default()),
         }
     }
 
@@ -112,10 +116,10 @@ impl Draw {
             logic: None,
         };
         let stood = deep_play::popup::lowered(doc, p.t());
-        deep_play::scene::evaluate(
+        deep_play::scene::evaluate_in(
             stood.as_ref().unwrap_or(doc),
             p.t(),
-            &p.look.light,
+            self.look.clone(),
             px,
             &mut self.labels,
             &read,
