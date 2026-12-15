@@ -162,6 +162,12 @@
     "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
   },
   {
+    "name": "Energy-Book-Outlines.zip",
+    "bytes": 13269668,
+    "sha256": "4ea0bd6088958324e2714fa1156b77cf7a3b469a82e656d37b64b5bd46af897f",
+    "commit": "d6fde77922c7d30c342144ce4c7a11d98003b612"
+  },
+  {
     "name": "Energy-Book-Pages.zip",
     "bytes": 13273108,
     "sha256": "9e6b17220ad67705328c24c0a2200eaa26105799eb6925108acbb9d59c309c69",
@@ -238,6 +244,12 @@
     "bytes": 13271560,
     "sha256": "e42fdcb3c175d06a09fbe074e7b7957a3d7ca6917eab5dcaf0f1419d91cbf84f",
     "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "Every-Joule-Outlines.zip",
+    "bytes": 13268306,
+    "sha256": "d9b9b4a893c905a9995f96a1b2346c1c780bc534b7d70be871032b600ddec9b7",
+    "commit": "d6fde77922c7d30c342144ce4c7a11d98003b612"
   },
   {
     "name": "Every-Joule-Pages.zip",
