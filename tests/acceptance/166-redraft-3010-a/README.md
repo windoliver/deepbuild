@@ -87,5 +87,5 @@ granted: test 1 about 45 s, test 2 under a second.
 
 It needs macOS's Metal device (`requireGpu`); off macOS the tests fail INCONCLUSIVE, never pass. Each test passes its own
 one-hour timeout, which `--testTimeout` doesn't shorten. Every document, program and output goes to a temporary folder
-deleted after each test; processes are started by `spawnSync` and end with their one answer line. Nothing here is timed
-or shares a port, so the suite needs no `lane.json`.
+deleted after each test; processes are started by `spawnSync` and end with their one answer line. The folder runs alone
+through its `lane.json` (`binary`: it builds deep-gpu with cargo and runs it on the GPU).
