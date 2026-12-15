@@ -144,6 +144,18 @@
     "commit": "1cdd373e233c23b62c63f06bd3b99abcd037d4a6"
   },
   {
+    "name": "Energy-Book-Motion.mp4",
+    "bytes": 16432068,
+    "sha256": "c3f8b7c073f153755a590c7fe468de9e28d567a2d8286e7ad1145a8e24ce54bd",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "Energy-Book-Motion.zip",
+    "bytes": 13272926,
+    "sha256": "69c4ce1a16ebee5b780ad1fb65cdfe09546c1346d5bd0cfe9d91a59263de4033",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
     "name": "Energy-Book-Player.zip",
     "bytes": 13250707,
     "sha256": "92cc76a90d7ab983939fccbcdb87797d95664a55400ffc61745eecd5bb7f83dc",
@@ -202,6 +214,12 @@
     "bytes": 3188901,
     "sha256": "c2dd67d6dc54ac69e48e8016a22aef041f0d970052bb03c2a8d13eea9c2a6b81",
     "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "Every-Joule-Motion.zip",
+    "bytes": 13271560,
+    "sha256": "e42fdcb3c175d06a09fbe074e7b7957a3d7ca6917eab5dcaf0f1419d91cbf84f",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
   },
   {
     "name": "Every-Joule-Pop-Up.mp4",
@@ -484,6 +502,30 @@
     "bytes": 9993,
     "sha256": "5d7787035bff14b43ac0e4832bae484fb9134368296325d78c25ac0fde08c275",
     "commit": "aa1a7a327cb96cfb014008bdd4288eaf7f4a9803"
+  },
+  {
+    "name": "motion-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "motion-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "motion-playback.json",
+    "bytes": 133701,
+    "sha256": "776537d32ecf4f600941d76781c495c71e69b15ca892bf03f8cfc83ee8c4a010",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
+  },
+  {
+    "name": "motion-tour.png",
+    "bytes": 1251120,
+    "sha256": "fae22f0a4c89751b865440f9eff7fe5a2262c601b4b35e1d34c70a0763b5fc2f",
+    "commit": "ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46"
   },
   {
     "name": "old-opening.png",
