@@ -18,7 +18,7 @@ mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{shadowed, Contact, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
@@ -990,70 +990,6 @@ pub fn light(
         emission: None,
         function: None,
     })
-}
-
-/// The shadows a view keeps: each light by its index with the share of its shadow the policy
-/// keeps, and the ones asking that lost theirs, by ID.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shadowed {
-    pub kept: Vec<(usize, f64)>,
-    pub dropped: Vec<String>,
-}
-
-/// The lights `policy` shades that cast a shadow this view, by the policy's order: the key sun
-/// `key` when it asks for one, and the top spots and the top point and area lights the budget
-/// holds. A shadow near its cap fades by score across the margin, and a light the cut has begun to
-/// dim loses its shadow first; either way it's reported by ID, never silent.
-pub fn shadowed(
-    lights: &[Light],
-    policy: &Policy,
-    budget: &Shadowing,
-    scores: &[f64],
-    key: Option<&str>,
-) -> Shadowed {
-    let mut out = Shadowed::default();
-    let (mut spots, mut points) = (Vec::new(), Vec::new());
-    let mut cuts = [None, None];
-    for &(i, weight) in &policy.shaded {
-        let l = &lights[i];
-        if !l.shadow {
-            continue;
-        }
-        // Shadow tiles hold every shaded light's shadow (#2034).
-        if budget.tiles && l.kind != LightKind::Sun {
-            out.kept.push((i, 1.0));
-            continue;
-        }
-        let (list, cap, group): (&mut Vec<usize>, usize, usize) = match l.kind {
-            LightKind::Sun => {
-                if key == Some(l.id.as_str()) {
-                    out.kept.push((i, 1.0));
-                } else {
-                    out.dropped.push(l.id.clone());
-                }
-                continue;
-            }
-            LightKind::Spot => (&mut spots, budget.spots, 0),
-            _ => (&mut points, budget.points, 1),
-        };
-        if weight >= 1.0 && list.len() < cap {
-            list.push(i);
-        } else {
-            out.dropped.push(l.id.clone());
-            cuts[group] = cuts[group].or(Some(scores[i]));
-        }
-    }
-    for (list, cut) in [spots, points].iter().zip(cuts) {
-        for &i in list {
-            let share = cut.map_or(1.0, |c| ((scores[i] - c) / (c * MARGIN)).clamp(0.0, 1.0));
-            if share > 0.0 {
-                out.kept.push((i, share));
-            } else {
-                out.dropped.push(lights[i].id.clone());
-            }
-        }
-    }
-    out
 }
 
 /// The lights a view shades, with each one's weight, and the ones its budget left out, by ID.

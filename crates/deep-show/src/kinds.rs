@@ -317,8 +317,7 @@ pub(crate) struct Ladder {
 pub(crate) struct Corpus {
     dir: Option<PathBuf>,
     pub(crate) examples: Vec<Example>,
-    /// `(name, title, file)`.
-    guides: Vec<(String, String, String)>,
+    pub(crate) guides: Vec<(String, String, String)>,
     pub(crate) batches: Value,
 }
 
@@ -999,6 +998,10 @@ pub(crate) mod ladder;
 mod ladder_files;
 pub(crate) mod ladder_listing;
 mod replies;
+
+pub(crate) fn installed_look(id: &str) -> Option<Vec<u8>> {
+    ladder_files::bytes(&format!("{id}.look.json"))
+}
 
 /// The listing of `sealed` with `registries`, the `deep://registries` reply, and the plug-ins'
 /// entries.

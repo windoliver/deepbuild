@@ -36,7 +36,15 @@ pub enum Frame {
     /// A 3D frame's scene and look, the light its post stage draws, and its 2D writer layers'
     /// straight RGBA with no ground.
     #[cfg(feature = "full")]
-    Scene(Box<Scene>, Box<Look3>, Box<Light>, Vec<u8>),
+    Scene(Box<Scene>, Box<Look3>, Box<Light>, Arc<Vec<u8>>),
+}
+
+#[cfg(feature = "full")]
+struct Overlay {
+    size: [u16; 2],
+    camera: Option<deep_canvas_marks::drawn::View>,
+    marks: Vec<u8>,
+    pixels: Arc<Vec<u8>>,
 }
 
 /// The player's painter and the store its pictures come from: the bundle, held in memory.
@@ -46,16 +54,29 @@ pub struct Draw {
     #[cfg(feature = "full")]
     labels: Labels,
     #[cfg(feature = "full")]
-    pub look: Look3,
+    pictures: Maps,
+    #[cfg(feature = "full")]
+    overlay: Option<Overlay>,
+    #[cfg(feature = "full")]
+    memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
+    #[cfg(feature = "full")]
+    pub look: Option<Look3>,
+}
+
+#[cfg(feature = "full")]
+thread_local! {
+    static TERRAIN_STORE: std::cell::RefCell<std::sync::Weak<deep_images::Store>> =
+        const { std::cell::RefCell::new(std::sync::Weak::new()) };
 }
 
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
         #[cfg(feature = "full")]
         {
-            let held = store.clone();
-            deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
-                held.read(&deep_images::hash_of(sha)?).ok()
+            TERRAIN_STORE.replace(Arc::downgrade(&store));
+            deep_canvas_scene3d::terrain::set_reader(Box::new(|sha| {
+                let hash = deep_images::hash_of(sha)?;
+                TERRAIN_STORE.with_borrow(|store| store.upgrade()?.read(&hash).ok())
             }));
         }
         Draw {
@@ -64,7 +85,13 @@ impl Draw {
             #[cfg(feature = "full")]
             labels: Labels::new(),
             #[cfg(feature = "full")]
-            look: Look3::from_roles(Default::default()),
+            pictures: Maps::new(),
+            #[cfg(feature = "full")]
+            overlay: None,
+            #[cfg(feature = "full")]
+            memo: Default::default(),
+            #[cfg(feature = "full")]
+            look: None,
         }
     }
 
@@ -83,7 +110,7 @@ impl Draw {
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
         let [r, g, b] = p.ground;
         #[cfg(feature = "full")]
-        if has_3d(p.document()) {
+        if has_3d(p.document()) || deep_play::popup::has_spreads(p.document()) {
             return self
                 .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
@@ -108,26 +135,146 @@ impl Draw {
         doc: &serde_json::Value,
         px: [u16; 2],
     ) -> Option<(Scene, Look3)> {
+        self.evaluate(p, doc, px, None)
+    }
+
+    #[cfg(feature = "full")]
+    fn evaluate(
+        &mut self,
+        p: &Played,
+        doc: &serde_json::Value,
+        px: [u16; 2],
+        motion: Option<&deep_canvas_motion::program::Program>,
+    ) -> Option<(Scene, Look3)> {
         let store = self.store.clone();
+        TERRAIN_STORE.replace(Arc::downgrade(&store));
         let read = move |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();
         let fills = Fills {
-            outlines: &p.sealed.outlines,
-            module: &p.sealed.fills,
-            planted: None,
-            memo: None,
-            clock_ms: None,
-            logic: None,
+            memo: Some(&self.memo),
+            ..Fills::of(p.sealed, None)
         };
-        deep_play::scene::evaluate_in(
-            doc,
-            p.t(),
-            self.look.clone(),
-            px,
-            &mut self.labels,
-            &read,
-            fills,
-        )
-        .ok()
+        let stood = deep_play::popup::lowered(doc, p.t());
+        let look = self
+            .look
+            .clone()
+            .unwrap_or_else(|| Look3::from_roles(p.look.light.clone()));
+        let result = match motion {
+            Some(program)
+                if stood.is_none()
+                    && doc.get("size") == Some(&serde_json::json!(px))
+                    && !deep_canvas_physics::written::writes(doc) =>
+            {
+                let look = deep_play::scene::exposed(doc, look);
+                deep_canvas_scene3d::scene::evaluate_posed(
+                    doc,
+                    program,
+                    p.t(),
+                    &look,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                )
+                .map(|scene| (scene, look))
+            }
+            _ => deep_play::scene::evaluate_in(
+                stood.as_ref().unwrap_or(doc),
+                p.t(),
+                look,
+                px,
+                &mut self.labels,
+                &read,
+                fills,
+            ),
+        }
+        .ok();
+        self.memo.get_mut().take_mapped();
+        result
+    }
+
+    #[cfg(feature = "full")]
+    fn paint_pictures(&mut self, p: &Played, scene: &mut Scene) -> Option<()> {
+        self.pictures
+            .retain(|key, _| scene.pictures.iter().any(|pic| &pic.key == key));
+        for pic in &scene.pictures {
+            let slot = self.pictures.entry(pic.key.clone());
+            let texels = match slot {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let mut form = (*pic.document).clone();
+                    for item in form["items"].as_object_mut()?.values_mut() {
+                        let kind = item["kind"].as_str()?;
+                        if let (Some(core), Some(draw)) =
+                            (p.sealed.draws_as(kind), p.sealed.draw_of(kind))
+                        {
+                            item["params"] = draw(&item["params"]);
+                            item["kind"] = serde_json::json!(core);
+                        }
+                    }
+                    let drawing = self
+                        .renderer
+                        .prepare_typed(
+                            form.as_object()?,
+                            0,
+                            (&p.look.light, &p.look.light_type),
+                            None,
+                            &deep_canvas_marks::scene::Record::default(),
+                            &self.store,
+                        )
+                        .ok()?;
+                    let px = pic.size.map(|n| n.min(u32::from(u16::MAX)) as u16);
+                    let mut rgba = self.renderer.raster(&drawing, px, None);
+                    deep_canvas_scene3d::inset::bleed(&mut rgba, pic.size);
+                    entry.insert(Arc::new(Texels {
+                        format: deep_scene3d_render::inset::FORMAT.into(),
+                        size: pic.size,
+                        mips: 1,
+                        data: Arc::new(rgba),
+                    }))
+                }
+            };
+            scene.texels.insert(pic.key.clone(), texels.clone());
+        }
+        Some(())
+    }
+
+    #[cfg(feature = "full")]
+    fn overlay(&mut self, p: &Played, size: [u16; 2]) -> Option<Arc<Vec<u8>>> {
+        use deep_canvas::schedule::Canonical;
+        let painting = p.painted()?;
+        let key = painting
+            .drawing
+            .as_ref()
+            .filter(|drawing| {
+                drawing
+                    .frame
+                    .layers
+                    .iter()
+                    .all(|layer| layer.key.0 != [0; 16])
+            })
+            .map(|drawing| {
+                let mut marks = drawing.canonical_bytes();
+                if let Some(status) = &painting.status {
+                    status.encode(&mut marks);
+                }
+                marks
+            });
+        if let Some(previous) = &self.overlay {
+            if previous.size == size
+                && previous.camera == painting.camera
+                && key.as_ref() == Some(&previous.marks)
+            {
+                return Some(previous.pixels.clone());
+            }
+        }
+        let drawn = self.renderer.prepare_drawing(&painting, &self.store).ok()?;
+        let pixels = Arc::new(self.renderer.raster(&drawn, size, None));
+        self.overlay = key.map(|marks| Overlay {
+            size,
+            camera: painting.camera,
+            marks,
+            pixels: pixels.clone(),
+        });
+        Some(pixels)
     }
 
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
@@ -142,12 +289,18 @@ impl Draw {
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
         let shown = p.shown();
-        let posed = viewed.map(|pose| {
-            let mut doc = shown.clone().into_owned();
-            deep_canvas_scene3d::follow::posed(&mut doc, pose);
-            doc
-        });
-        let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(&shown), px)?;
+        let posed = viewed
+            .map(|pose| {
+                let mut doc = shown.clone().into_owned();
+                deep_canvas_scene3d::follow::posed(&mut doc, pose);
+                (doc, None)
+            })
+            .or_else(|| p.posed(&shown));
+        let (mut scene, look) = match posed {
+            Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
+            None => self.evaluated(p, &shown, px)?,
+        };
+        self.paint_pictures(p, &mut scene)?;
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
             if let Some(t) = maps.get(&map).or_else(|| maps.get(&of.sha)) {
@@ -170,7 +323,7 @@ impl Draw {
             t: all.t,
             ..Light::default()
         };
-        let over = self.layers(p, px, None).unwrap_or_else(clear);
+        let over = self.overlay(p, px).unwrap_or_else(|| Arc::new(clear()));
         Some(Frame::Scene(
             Box::new(scene),
             Box::new(look),
@@ -180,5 +333,124 @@ impl Draw {
     }
 }
 
+#[cfg(test)]
+#[cfg(feature = "full")]
+mod lesson_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_static_overlay_keeps_its_pixels_until_a_mark_moves_or_the_canvas_resizes() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"2s","frame_rate":[60,1]},
+            "requires":{"modules":{"marks2d":"^1","motion":"^1","scene3d":"^1"}},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","layer":"main","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","layer":"main","order":"a1","params":{
+                    "size":[1.2,0.1,0.9],"paint":{"fill":{"role":"ground"}}}},
+                "bar":{"id":"bar","kind":"rect@1","layer":"main","order":"b0","at":{"pos":[0,0,0]},
+                    "params":{"box":[10,20,40,12],"paint":{"fill":{"role":"ink"}}}}
+            },
+            "channels":{"move":{"type":"f32","target":"items/bar/at/pos/0","keys":{
+                "a":{"t":"0s","value":0,"interp":"hold"},"b":{"t":"1s","value":55}}}}
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let mut frame = |t, size| {
+            played.frame(t);
+            let Frame::Scene(_, _, _, pixels) = draw.frame(&played, size, &Maps::new(), None)
+            else {
+                panic!("expected a 3D scene");
+            };
+            pixels
+        };
+        let first = frame(0, [160, 120]);
+        let same = frame(crate::play::FLICKS / 2, [160, 120]);
+        let moved = frame(crate::play::FLICKS, [160, 120]);
+        let larger = frame(crate::play::FLICKS, [320, 240]);
+        assert!(first.chunks_exact(4).any(|p| p[3] > 0));
+        assert_ne!(first, moved);
+        assert_eq!(larger.len(), 320 * 240 * 4);
+        assert_eq!(first.as_ptr(), same.as_ptr());
+    }
+
+    #[test]
+    fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "items":{},
+            "transport":{"span":"2s","frame_rate":[60,1]},
+            "controls":{"lift":{"kind":"toggle","class":"document","default":false,
+                "role":"switch","label":"Lift the flap"}},
+            "assemblies":{"flap":{"value":0,"motion":{"kind":"turn",
+                "axis":[1,0,0],"range":[0,180]}}},
+            "drivers":{"angle":{"target":"assemblies/flap/value","expr":"178*v",
+                "vars":{"v":"controls/lift/value"},"range":[0,178]}}
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        played.frame(crate::play::FLICKS);
+        played
+            .enter(sealed, "lift", json!(true), &|_| None)
+            .expect("lift");
+        let angles = [3, 1, 3].map(|half| {
+            played.frame(half * crate::play::FLICKS / 2);
+            played.probe()["values"]["assemblies/flap/value"].as_f64()
+        });
+        assert_eq!(angles, [Some(178.0), Some(0.0), Some(178.0)]);
+    }
+
+    #[test]
+    fn a_shot_frames_the_printed_face_of_a_card() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"2s","frame_rate":[60,1]},
+            "shots":{"close":{"camera":"cam","start":"0s","end":"2s","move":"hold",
+                "target":[0,0,0],"orbit":{"azimuth":-25,"elevation":42,"distance":3}}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","order":"a1","params":{
+                    "size":[1.2,0.1,0.9],"paint":{"fill":{"role":"ground"}}}},
+                "art":{"id":"art","kind":"inset@1","order":"a2","params":{
+                    "face":"card#top","size":[1.2,0.9],"px_per_unit":100,
+                    "content":{"t":{"kind":"text@1","order":"a0","at":{"pos":[20,5,0]},
+                        "params":{"font":"serif","size":60,"box":{"w":110,"h":80},
+                        "text":"A","paint":{"fill":{"role":"ink"}}}}}}}
+            }
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        played.frame(crate::play::FLICKS);
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let Frame::Scene(scene, _, _, _) = draw.frame(&played, [160, 120], &Maps::new(), None)
+        else {
+            panic!("expected a 3D scene");
+        };
+        let distance = deep_canvas::camera::length(scene.camera.eye);
+        let printed = scene.pictures.iter().any(|p| {
+            scene
+                .texels
+                .get(&p.key)
+                .is_some_and(|t| t.data.chunks_exact(4).any(|rgba| rgba[3] > 0))
+        });
+        assert!(
+            (distance - 3.0).abs() < 1e-6 && printed,
+            "distance {distance}, printed {printed}"
+        );
+    }
+}
 #[cfg(all(test, feature = "full"))]
 mod tests;

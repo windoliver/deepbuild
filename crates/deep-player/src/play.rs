@@ -339,10 +339,28 @@ impl Played {
         if self.doc.get("variants").is_none() {
             return std::borrow::Cow::Borrowed(&self.doc);
         }
-        std::borrow::Cow::Owned(variants::applied(
-            &self.doc,
-            &variants::picks_at(&self.doc, self.t()),
-        ))
+        let picked = variants::picks_at(&self.doc, self.t());
+        if picked.is_empty()
+            && self.doc["variants"]
+                .as_object()
+                .is_none_or(|sets| sets.values().all(|set| set.get("default").is_none()))
+        {
+            return std::borrow::Cow::Borrowed(&self.doc);
+        }
+        std::borrow::Cow::Owned(variants::applied(&self.doc, &picked))
+    }
+
+    #[cfg(all(feature = "full", any(target_arch = "wasm32", test)))]
+    pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
+        use deep_canvas_motion::{eval::Validity, shots};
+        shown.get("shots")?.as_object()?;
+        if self.baked.is_some() || !std::ptr::eq(shown, &self.doc) {
+            return shots::posed(shown, self.t()).map(|doc| (doc, None));
+        }
+        let program = self.motion.as_ref()?;
+        let mut state = program.state();
+        program.evaluate(self.t(), Validity::Full, &mut state);
+        shots::posed_at(shown, self.t(), program, &state).map(|doc| (doc, Some(program)))
     }
 
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
@@ -637,13 +655,27 @@ impl Played {
                 }
             }
         }
+        out = out
+            .into_iter()
+            .flat_map(|p| match p.strip_suffix("/at") {
+                Some(item) => vec![format!("{item}/at/pos"), format!("{item}/at/rot")],
+                None => vec![p],
+            })
+            .collect();
+        let declared = self.doc.get("data").and_then(Value::as_object);
+        out.extend(
+            declared
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| format!("data/{k}")),
+        );
         out.sort();
         out.dedup();
         out
     }
 
     /// A control's value at `t`: its last track entry at or before `t`, else its default.
-    fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
+    pub(crate) fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
         self.track
             .iter()
             .rfind(|e| e["control"] == id && e["t"].as_i64().is_some_and(|et| et <= t))

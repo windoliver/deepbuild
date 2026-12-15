@@ -1,6 +1,10 @@
 pub(super) const INSTALLED: &[(&str, &str)] = &[
     ("gallery.json", include_str!("../../gallery/gallery.json")),
     (
+        "energy-book.json",
+        include_str!("../../gallery/energy-book.json"),
+    ),
+    (
         "product-reveal.json",
         include_str!("../../gallery/product-reveal.json"),
     ),
@@ -19,6 +23,7 @@ pub(super) const INSTALLED: &[(&str, &str)] = &[
     ),
     ("logic.md", include_str!("../../gallery/logic.md")),
     ("tiles.md", include_str!("../../gallery/tiles.md")),
+    ("lesson.md", include_str!("../../gallery/lesson.md")),
     (
         "logic-counter.json",
         include_str!("../../gallery/logic-counter.json"),

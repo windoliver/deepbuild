@@ -36,6 +36,7 @@ mod drawn;
 mod increased;
 mod lit;
 mod pairs;
+mod palette;
 mod refusal;
 mod unguarded;
 
@@ -253,22 +254,6 @@ pub struct Look {
     /// #1592: the status marks as the chrome draws them, when the look gives them.
     pub marks: Option<Marks>,
     pub increased: Option<Increased>,
-}
-
-impl Look {
-    pub fn palette(&self, theme: &str) -> &Palette {
-        match theme {
-            "dark" => &self.dark,
-            _ => &self.light,
-        }
-    }
-
-    pub fn type_of(&self, theme: &str) -> &Type {
-        match theme {
-            "dark" => &self.dark_type,
-            _ => &self.light_type,
-        }
-    }
 }
 
 pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
@@ -1296,14 +1281,25 @@ pub fn light_roles(def: &Value, bundled: &[&str]) -> Result<Palette, Refusal> {
         return Err(Refusal::Bad(String::new()));
     };
     fonts(def, bundled)?;
-    let (light, ..) = theme(def, "light")?;
+    let (light, alpha, ..) = theme(def, "light")?;
     for role in ["ground", "ink"] {
         if !light.contains_key(role) {
             return Err(Refusal::Bad(format!("roles/{role}")));
         }
     }
-    Ok(light)
+    Ok(over_ground(&light, &alpha))
 }
+
+pub fn light_type(def: &Value, bundled: &[&str]) -> Result<Type, Refusal> {
+    let Value::Object(def) = def else {
+        return Err(Refusal::Bad(String::new()));
+    };
+    let fonts = fonts(def, bundled)?;
+    let (.., font_roles) = theme(def, "light")?;
+    type_of(def, &fonts, &font_roles)
+}
+
+pub use palette::over_ground;
 
 /// The first role of `look` within the status distance of a status color (`min`, or the look's
 /// own): an opaque role but the ground, which sits behind them, or a role at an alpha over the
@@ -1342,7 +1338,7 @@ pub fn clash_of(look: &Look, min: Option<f64>) -> Option<Refusal> {
     }
     None
 }
-/// The chrome's half of the guard for one theme (#882): a role at an alpha is the one ink's color,
+/// The chrome's half of the guard for one theme (#882): where status shows, a role at an alpha is the one ink's color,
 /// and keeps the status distance (`status`, where it holds) over the ground and the raised ground; each ink tier keeps its
 /// contrast floor on the ground, the raised ground and hover over either. A look without chrome
 /// roles or a focus ring has nothing here to hold.
@@ -1358,7 +1354,7 @@ fn chrome(
     let raised = palette.get("raised").copied().unwrap_or(ground);
     let color = |role: &str| role_color(palette, alpha, role);
     for (role, c) in alpha {
-        if c[..3] != ink {
+        if status.is_some() && c[..3] != ink {
             return Err(Refusal::NotInk {
                 theme,
                 role: role.clone(),

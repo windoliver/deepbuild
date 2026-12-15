@@ -1,0 +1,311 @@
+{
+ "id": "energy_book",
+ "format": 1,
+ "basis": "drawing",
+ "license": "Apache-2.0",
+ "description": "Energy book: a pale wood desk, sage mat, yellow hardback and white paper props drawn in ink with pencil hatching; frosted cards and a frosted control bar; glowing store colours.",
+ "palette": {
+  "cream": "#fbf7ea",
+  "graphite": "#2e3a59",
+  "hatch": "#c6d4ea",
+  "pink": "#e35d9c",
+  "rule_blue": "#a9c3e8",
+  "margin_red": "#e8a3a3",
+  "night_paper": "#101318",
+  "chalk_white": "#ece6d2",
+  "night_hatch": "#2d3448",
+  "night_pink": "#f28cbe",
+  "night_rule": "#283247",
+  "night_margin": "#4a2a33",
+  "pencil_violet": "#4f2a80",
+  "pencil_blue": "#1f3f7d",
+  "pencil_teal": "#0a4452",
+  "pencil_green": "#1d451b",
+  "pencil_red": "#861a3c",
+  "pencil_brown": "#673410",
+  "night_violet": "#c9a8f5",
+  "night_blue": "#9dbcf2",
+  "night_teal": "#7fd6d0",
+  "night_green": "#a8d69a",
+  "night_rose": "#f2a0a8",
+  "night_tan": "#c4a878",
+  "paper": "#f4f1ea",
+  "ink_black": "#1e1e22",
+  "wood": "#d9ccb6",
+  "mat": "#8fa89b",
+  "cover": "#e1b23c",
+  "ribbon": "#1f2a55",
+  "card_glass": "#f7f4eee6",
+  "bar_glass": "#e6ece8d9",
+  "kicker_red": "#a4282a",
+  "flap": "#efe6cf",
+  "grav": "#7b2cff",
+  "kin": "#2f6bff",
+  "therm": "#ff7a1a",
+  "chem": "#22e05a",
+  "magn": "#ff2a3a",
+  "elas": "#ff3fb0",
+  "estat": "#18c6d8",
+  "nuc": "#f2d21b",
+  "muted_ink": "#5b5b63"
+ },
+ "roles": {
+  "ground": "paper",
+  "ink": "ink_black",
+  "muted": "muted_ink",
+  "accent": "kicker_red",
+  "rule": "rule_blue",
+  "margin": "margin_red",
+  "body": "body",
+  "math": "math",
+  "code_keyword": "pencil_violet",
+  "code_type": "pencil_blue",
+  "code_function": "pencil_teal",
+  "code_string": "pencil_green",
+  "code_number": "pencil_red",
+  "code_comment": "pencil_brown",
+  "diff_added": "pencil_green",
+  "diff_removed": "pencil_red",
+  "diff_changed": "pencil_blue",
+  "paper": "paper",
+  "wood": "wood",
+  "mat": "mat",
+  "cover": "cover",
+  "ribbon": "ribbon",
+  "card": "card_glass",
+  "bar": "bar_glass",
+  "flap": "flap",
+  "grav": "grav",
+  "kin": "kin",
+  "therm": "therm",
+  "chem": "chem",
+  "magn": "magn",
+  "elas": "elas",
+  "estat": "estat",
+  "nuc": "nuc"
+ },
+ "themes": {
+  "light": {},
+  "dark": {}
+ },
+ "status": {
+  "pass": "#006601",
+  "fail": "#c41545",
+  "invalid": "#8645b0",
+  "blocked": "#ad2700",
+  "inconclusive": "#6c6800",
+  "running": "#0063b8",
+  "needs_you": "#8d5006",
+  "stale": "#00706e",
+  "idle": "#655c5d"
+ },
+ "status_treatment": {
+  "core_min_px": 4,
+  "glyph": {
+   "pass": "\u2713",
+   "fail": "\u2717",
+   "invalid": "\u2298",
+   "blocked": "\u25a0",
+   "inconclusive": "?",
+   "running": "\u21bb",
+   "needs_you": "!",
+   "stale": "\u25c7",
+   "idle": "\u25cb"
+  }
+ },
+ "min_distance": 0.1,
+ "attention_treatment": {
+  "line": "dashed",
+  "role": "ink",
+  "glyph": "\u26a0"
+ },
+ "legend": "auto",
+ "code": {
+  "keyword": "code_keyword",
+  "type": "code_type",
+  "function": "code_function",
+  "variable": "ink",
+  "string": "code_string",
+  "number": "code_number",
+  "comment": "code_comment",
+  "operator": "ink",
+  "punctuation": "ink",
+  "plain": "ink"
+ },
+ "diff": {
+  "added": "diff_added",
+  "removed": "diff_removed",
+  "changed": "diff_changed"
+ },
+ "lines": {
+  "line": {
+   "kind": "pencil",
+   "width": 2,
+   "wobble_px": 0.8,
+   "segment_px": 12,
+   "passes": 2,
+   "opacity": 0.9
+  }
+ },
+ "fills": {
+  "fill": {
+   "kind": "flat"
+  },
+  "hatch": {
+   "kind": "hatch",
+   "seed": "item",
+   "angle": 35,
+   "gap": 4,
+   "width": 0.7,
+   "cross": false,
+   "by_tone": [
+    {
+     "below": 0.45,
+     "passes": 2,
+     "cross": true
+    },
+    {
+     "below": 0.8,
+     "passes": 1,
+     "cross": false
+    }
+   ]
+  }
+ },
+ "ground": {
+  "kind": "flat"
+ },
+ "fonts": {
+  "body": {
+   "family": "Inter",
+   "file": "InterVariable.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "mono": {
+   "family": "JetBrains Mono",
+   "file": "JetBrainsMono-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "math": {
+   "family": "STIX Two Math",
+   "file": "STIXTwoMath-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "cjk": {
+   "family": "Noto Sans SC",
+   "file": "NotoSansSC-Regular.otf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "arabic": {
+   "family": "Noto Sans Arabic",
+   "file": "NotoSansArabic-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "emoji": {
+   "family": "Noto Emoji",
+   "file": "NotoEmoji-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "hangul": {
+   "family": "Noto Sans KR",
+   "file": "NotoSansKR-Regular.otf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "hebrew": {
+   "family": "Noto Sans Hebrew",
+   "file": "NotoSansHebrew-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "devanagari": {
+   "family": "Noto Sans Devanagari",
+   "file": "NotoSansDevanagari-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "bengali": {
+   "family": "Noto Sans Bengali",
+   "file": "NotoSansBengali-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "tamil": {
+   "family": "Noto Sans Tamil",
+   "file": "NotoSansTamil-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "telugu": {
+   "family": "Noto Sans Telugu",
+   "file": "NotoSansTelugu-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "thai": {
+   "family": "Noto Sans Thai",
+   "file": "NotoSansThai-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  },
+  "hand": {
+   "family": "Caveat",
+   "file": "Caveat-Regular.ttf",
+   "license": "OFL-1.1",
+   "embed": true,
+   "single_line": false
+  }
+ },
+ "fallback": [
+  "body",
+  "cjk",
+  "arabic",
+  "emoji",
+  "hangul",
+  "hebrew",
+  "devanagari",
+  "bengali",
+  "tamil",
+  "telugu",
+  "thai"
+ ],
+ "time": {
+  "state": {
+   "span": "0.25s",
+   "interp": {
+    "ease": {
+     "name": "in_out_cubic"
+    }
+   }
+  }
+ },
+ "finish": [],
+ "edges": {
+  "role": "ink",
+  "width": 1,
+  "angle": 30
+ },
+ "bloom": {
+  "radius": 0.85,
+  "intensity": 0.5
+ }
+}

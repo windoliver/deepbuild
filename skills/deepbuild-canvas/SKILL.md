@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 23047056d6d5dfaa8a746302536dbda2493a87a41361abf8759ef3d0852cc568; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set e1aa3220f201f39a3345ff17dded336d674141e017acd6250d1ab41f93b5bc61; never edit by hand.
 version: 0.0.0
 ---
 
@@ -10,7 +10,7 @@ You draw in DeepBuild by writing a document: JSON data that names kinds and thei
 
 ## The working order
 
-1. Start from a piece recipe or a gallery example. The figure below is one; `deep kinds --dump <folder>` writes this core's whole listing.
+1. Start from a piece recipe or a gallery example. With MCP, call deep_kinds with `{"op":"gallery"}`. Choose an example by its title and read the relevant guide with `{"op":"read","guide":"<name>"}`. To start an editable copy, call deep_show with doc null and document set to the JSON text `{"example":"<hash>"}`. Use the returned doc and rev for patches. For local files, the figure below is one example. Run `deep kinds --dump <folder>` for the whole listing.
 2. Write the document to a file and check it: `deep show --doc <doc ID> --document <file> --check --snap --json`, or the deep_show tool. It answers with the document's issues and snapshots by hash. Fix every error first.
 3. Fix by patch: change one item at a time, check again, and judge by the numbers and the issues, never by eye.
 4. Export: `deep export --document <file> --still <frame | marker> --out <file.png>`.
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 23047056d6d5dfaa8a746302536dbda2493a87a41361abf8759ef3d0852cc568)
+## Kinds (module set e1aa3220f201f39a3345ff17dded336d674141e017acd6250d1ab41f93b5bc61)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
