@@ -1447,3 +1447,5 @@ redrafted['tests/acceptance/2332-redraft-4688/idle-memory.test.ts'] = 'tests/acc
 byHand.push('tests/acceptance/2332-redraft-4688/idle-memory.test.ts');
 redrafted['tests/acceptance/195/jobs/ac2-atlas.test.ts'] = 'tests/acceptance/195-redraft-2387-a/';
 byHand.push('tests/acceptance/195/jobs/ac2-atlas.test.ts');
+redrafted['tests/acceptance/1927/weight.test.ts'] = 'tests/acceptance/1927-redraft-ac6-a/';
+byHand.push('tests/acceptance/1927/weight.test.ts');
