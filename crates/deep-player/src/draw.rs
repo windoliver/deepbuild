@@ -36,7 +36,15 @@ pub enum Frame {
     /// A 3D frame's scene and look, the light its post stage draws, and its 2D writer layers'
     /// straight RGBA with no ground.
     #[cfg(feature = "full")]
-    Scene(Box<Scene>, Box<Look3>, Box<Light>, Vec<u8>),
+    Scene(Box<Scene>, Box<Look3>, Box<Light>, Arc<Vec<u8>>),
+}
+
+#[cfg(feature = "full")]
+struct Overlay {
+    size: [u16; 2],
+    camera: Option<deep_canvas_marks::drawn::View>,
+    marks: Vec<u8>,
+    pixels: Arc<Vec<u8>>,
 }
 
 /// The player's painter and the store its pictures come from: the bundle, held in memory.
@@ -47,6 +55,8 @@ pub struct Draw {
     labels: Labels,
     #[cfg(feature = "full")]
     pictures: Maps,
+    #[cfg(feature = "full")]
+    overlay: Option<Overlay>,
     #[cfg(feature = "full")]
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
     #[cfg(feature = "full")]
@@ -62,6 +72,8 @@ impl Draw {
             labels: Labels::new(),
             #[cfg(feature = "full")]
             pictures: Maps::new(),
+            #[cfg(feature = "full")]
+            overlay: None,
             #[cfg(feature = "full")]
             memo: Default::default(),
             #[cfg(feature = "full")]
@@ -178,6 +190,46 @@ impl Draw {
         Some(())
     }
 
+    #[cfg(feature = "full")]
+    fn overlay(&mut self, p: &Played, size: [u16; 2]) -> Option<Arc<Vec<u8>>> {
+        use deep_canvas::schedule::Canonical;
+        let painting = p.painted()?;
+        let key = painting
+            .drawing
+            .as_ref()
+            .filter(|drawing| {
+                drawing
+                    .frame
+                    .layers
+                    .iter()
+                    .all(|layer| layer.key.0 != [0; 16])
+            })
+            .map(|drawing| {
+                let mut marks = drawing.canonical_bytes();
+                if let Some(status) = &painting.status {
+                    status.encode(&mut marks);
+                }
+                marks
+            });
+        if let Some(previous) = &self.overlay {
+            if previous.size == size
+                && previous.camera == painting.camera
+                && key.as_ref() == Some(&previous.marks)
+            {
+                return Some(previous.pixels.clone());
+            }
+        }
+        let drawn = self.renderer.prepare_drawing(&painting, &self.store).ok()?;
+        let pixels = Arc::new(self.renderer.raster(&drawn, size, None));
+        self.overlay = key.map(|marks| Overlay {
+            size,
+            camera: painting.camera,
+            marks,
+            pixels: pixels.clone(),
+        });
+        Some(pixels)
+    }
+
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
@@ -196,7 +248,7 @@ impl Draw {
                 deep_canvas_scene3d::follow::posed(&mut doc, pose);
                 doc
             })
-            .or_else(|| deep_canvas_motion::shots::posed(&shown, p.t()));
+            .or_else(|| p.posed(&shown));
         let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(&shown), px)?;
         self.paint_pictures(p, &mut scene)?;
         for (map, of) in map_uses(&scene) {
@@ -221,7 +273,7 @@ impl Draw {
             t: all.t,
             ..Light::default()
         };
-        let over = self.layers(p, px, None).unwrap_or_else(clear);
+        let over = self.overlay(p, px).unwrap_or_else(|| Arc::new(clear()));
         Some(Frame::Scene(
             Box::new(scene),
             Box::new(look),
