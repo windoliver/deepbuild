@@ -15,6 +15,7 @@ fn run(name: &str, packs: Value, calls: Vec<Value>) -> Vec<Value> {
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 400, 300]}},
         "docs": {DOC: {"panel": "main"}},
+        "clock": {"refresh_hz": 120, "lead": 1_411_200, "check": 352_800},
         "calls": calls,
     });
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
