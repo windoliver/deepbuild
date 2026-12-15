@@ -69,6 +69,21 @@ pub enum Shape {
     Built(u64),
 }
 
+fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {
+    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+    write(&mut h);
+    let key = h.finish().0;
+    u64::from_le_bytes([
+        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
+    ])
+}
+
+pub fn asset_shape(source: &str) -> Shape {
+    Shape::Built(mesh_hash(|h| {
+        h.text(source);
+    }))
+}
+
 /// An object: one instance record, a 3×4 world matrix (rows), its paint and its item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solid {
@@ -1864,20 +1879,19 @@ fn evaluate_one(
                         bounds.push(apply(&model, p));
                     }
                     // Equal meshes, and items naming one asset and node, share one mesh.
-                    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-                    match &shared {
-                        Some(name) => h.text(name),
-                        None => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
+                    let unswayed = match &shared {
+                        Some(name) => mesh_hash(|h| {
+                            h.text(name);
+                        }),
+                        None => mesh_hash(|h| {
+                            h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh));
+                        }),
                     };
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
                         t: seconds,
                         seed: deep_canvas::document::seed(map),
                     });
-                    let key = h.finish().0;
-                    let unswayed = u64::from_le_bytes([
-                        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-                    ]);
                     let swayed = |h: u64| match sway {
                         Some(_) => swaying_shape(h, id),
                         None => h,

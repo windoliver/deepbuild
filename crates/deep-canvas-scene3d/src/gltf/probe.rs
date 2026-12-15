@@ -4,13 +4,13 @@ use std::sync::OnceLock;
 use serde_json::{json, Value};
 
 use super::{
-    accessor_in, import_from, index_rows, local, picture, reads, split, texcoords, topology,
-    unread_required, world, Animation, Fault, Imported, LOBES, READ,
+    accessor_in, data_uri, import_from, index_rows, local, picture, reads, split, texcoords,
+    topology, unread_required, world, Animation, Fault, Imported, Rows, LOBES, READ,
 };
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 17] = [
+pub const PLANTED: [&str; 18] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -28,8 +28,10 @@ pub const PLANTED: [&str; 17] = [
     "variants_ignored",
     "drops_lobe_texture",
     "probe-counts-instances",
+    "tangent_sign_flipped",
 ];
 
+// fixed: the one planted program a run names, set once at its start
 static PLANTED_NOW: OnceLock<String> = OnceLock::new();
 
 pub fn plant(name: &str) {
@@ -314,11 +316,11 @@ pub fn probe(
     }
 }
 
-fn curve_tangents(doc: &Value, rows: &[Vec<Vec<f64>>]) -> usize {
+fn curve_tangents(doc: &Value, rows: &[Rows]) -> usize {
     let count = |a: Option<&Value>| {
         a.and_then(Value::as_u64)
             .and_then(|i| rows.get(i as usize))
-            .map_or(0, Vec::len)
+            .map_or(0, Rows::len)
     };
     doc.get("animations")
         .and_then(Value::as_array)
@@ -377,10 +379,11 @@ fn probed(
                     )
                 })?)
             }
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         });
     }
-    let mut rows: Vec<Vec<Vec<f64>>> = Vec::new();
+    let mut rows: Vec<Rows> = Vec::new();
     for (i, a) in list("accessors").iter().enumerate() {
         let w = width(a.get("type").and_then(Value::as_str)).ok_or_else(|| {
             refuse(
@@ -389,13 +392,13 @@ fn probed(
                 format!("accessor {i}'s type"),
             )
         })?;
-        let read = accessor_in(&doc, &bin, &ext, i, w).map_err(|f| {
+        let read = accessor_in(&doc, bin, &ext, i, w).map_err(|f| {
             let r = refusal_of(&f);
             refuse(r.code, format!("/accessors/{i}"), r.what)
         })?;
         rows.push(read);
     }
-    let rows_of = |i: Option<u64>, what: &str| -> Result<&Vec<Vec<f64>>, Refusal> {
+    let rows_of = |i: Option<u64>, what: &str| -> Result<&Rows, Refusal> {
         let i = i.ok_or_else(|| refusal_of(&format!("{what} names no accessor")))?;
         rows.get(i as usize).ok_or_else(|| {
             refuse(
@@ -474,7 +477,7 @@ fn probed(
             })?;
             let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
                 Some(i) => {
-                    let read = index_rows(&doc, &bin, &ext, i as usize).map_err(|f| {
+                    let read = index_rows(&doc, bin, &ext, i as usize).map_err(|f| {
                         let r = refusal_of(&f);
                         refuse(r.code, format!("/accessors/{i}"), r.what)
                     })?;
@@ -499,7 +502,7 @@ fn probed(
             }
             counts.uv_sets = counts.uv_sets.max(texcoords(prim).len());
             counts.tangents |= at("TANGENT").is_some();
-            let weights: Vec<&Vec<Vec<f64>>> = prim
+            let weights: Vec<&Rows> = prim
                 .get("attributes")
                 .and_then(Value::as_object)
                 .into_iter()
@@ -547,7 +550,7 @@ fn probed(
                 .collect::<Vec<_>>())
         }
     };
-    let im = import_from(&doc, &bin, sha, &roots, read).map_err(|f| {
+    let im = import_from(&doc, bin, sha, &roots, read).map_err(|f| {
         let r = refusal_of(&f);
         match r.path.starts_with("/images/") {
             true => refuse("unreadable_image", r.path, r.what),
@@ -748,7 +751,8 @@ pub fn held(
         .iter()
         .map(|b| match b.get("uri").and_then(Value::as_str) {
             Some(uri) if !uri.starts_with("data:") => read(&format!("{sha}/{uri}")),
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         })
         .collect();
     let mut clips = vec![String::new(); ids.len()];
@@ -767,14 +771,14 @@ pub fn held(
             let Some((node, path)) = target else { continue };
             let sampler = c.get("sampler").and_then(Value::as_u64);
             let s = sampler.and_then(|s| anim.pointer(&format!("/samplers/{s}")));
-            let rows = |k: &str| -> Result<Vec<Vec<f64>>, Fault> {
+            let rows = |k: &str| -> Result<Rows, Fault> {
                 let Some(i) = s.and_then(|s| s.get(k)?.as_u64()) else {
-                    return Ok(Vec::new());
+                    return Ok(Rows::default());
                 };
                 let kind = doc
                     .pointer(&format!("/accessors/{i}/type"))
                     .and_then(Value::as_str);
-                accessor_in(&doc, &bin, &ext, i as usize, width(kind).unwrap_or(1))
+                accessor_in(&doc, bin, &ext, i as usize, width(kind).unwrap_or(1))
             };
             let interpolation = s.and_then(|s| s.get("interpolation"));
             let line = format!(

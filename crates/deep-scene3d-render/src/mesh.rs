@@ -4,14 +4,63 @@
 //! a tangent with its handedness in w (glTF's TANGENT), which a material's maps read (#423).
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
-use deep_canvas::gauge::{Gauge, Place};
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_scene3d::scene::Shape;
 use deep_gpu::device::Device;
 
 /// #1431: the renderer's uploaded meshes (`Renderer::meshes`), which a revision or a frame that
 /// builds a mesh adds one to: past either bound, the meshes no turn drew for longest go first.
 pub static MESHES: Gauge = Gauge::new("Renderer::meshes", Place::Device, 64, 256_000_000);
+
+static PACKED: Gauge = Gauge::new("PACKED", Place::Heap, 64, 64_000_000);
+
+const MESHOPT: &str = "meshopt 0.7.0 optimize_vertex_cache";
+
+static VERTICES_PACKED: AtomicU64 = AtomicU64::new(0);
+
+pub fn vertices_packed() -> u64 {
+    VERTICES_PACKED.load(Ordering::Relaxed)
+}
+
+pub struct Packed {
+    pub vertices: Vec<f32>,
+    pub indices: Vec<u32>,
+}
+
+type Made = Mutex<Kept<(Shape, &'static str), Arc<Packed>>>;
+
+fn made() -> &'static Made {
+    // cache: entries 64, bytes 64_000_000
+    static MADE: OnceLock<Made> = OnceLock::new();
+    MADE.get_or_init(|| Mutex::new(Kept::new(&PACKED)))
+}
+
+pub fn packed(source: &str) -> Option<Arc<Packed>> {
+    let key = (deep_canvas_scene3d::scene::asset_shape(source), MESHOPT);
+    made().lock().ok()?.get(&key).cloned()
+}
+
+fn pack(shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) -> Arc<Packed> {
+    let key = (shape, MESHOPT);
+    if let Ok(mut made) = made().lock() {
+        made.turn();
+        if let Some(p) = made.get(&key) {
+            return p.clone();
+        }
+    }
+    let p = Arc::new(Packed {
+        vertices: vertices(m),
+        indices: meshopt::optimize_vertex_cache(&m.indices, m.positions.len()),
+    });
+    if let Ok(mut made) = made().lock() {
+        let bytes = 4 * (p.vertices.len() + p.indices.len()) as u64;
+        made.insert(key, p.clone(), bytes);
+        made.evict();
+    }
+    p
+}
 
 #[derive(Clone)]
 pub struct Mesh {
@@ -173,6 +222,7 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
     };
     let uv1 = |i: usize| m.uv1.get(i).map_or(uv0(i), |u| [u[0] as f32, u[1] as f32]);
     let count = m.positions.len();
+    VERTICES_PACKED.fetch_add(count as u64, Ordering::Relaxed);
     let mut tangents = m
         .tangents
         .iter()
@@ -261,15 +311,11 @@ impl Mesh {
 
     /// A builder's mesh, in its item's space (#420), with its texture coordinates and tangents
     /// (#423).
-    pub fn of(device: &Device, m: &deep_canvas_scene3d::geom::Mesh) -> Mesh {
+    pub fn of(device: &Device, shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) -> Mesh {
+        let p = pack(shape, m);
         Mesh {
             cycle: (m.cycle.as_ref()).map(|frames| crate::cycle::frames(device, frames)),
-            ..Mesh::upload(
-                device,
-                &vertices(m),
-                &m.indices,
-                wgpu::BufferUsages::empty(),
-            )
+            ..Mesh::upload(device, &p.vertices, &p.indices, wgpu::BufferUsages::empty())
         }
     }
 

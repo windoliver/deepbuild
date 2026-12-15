@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 
-use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
+use crate::geom::{add, cross, degenerate, sub, unit, Mesh, V2, V3};
 
 pub mod decoded;
 mod operator;
@@ -38,7 +38,7 @@ fn u32_at(b: &[u8], at: usize) -> Option<u32> {
 /// A `gen@1` provider's mesh output as the asset store holds it (#192): little-endian `u32
 /// vertex_count, u32 index_count, f32 positions[3n], f32 normals[3n], f32 uv0[2n], u32 indices`,
 /// exactly that long, read as a glTF of one node whose one primitive's accessors view those bytes.
-fn provided(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
+fn provided(bytes: &[u8]) -> Option<Value> {
     let n = u32_at(bytes, 0)? as usize;
     let ni = u32_at(bytes, 4)? as usize;
     if bytes.len() != 8 + 32 * n + 4 * ni {
@@ -57,7 +57,7 @@ fn provided(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
         "scenes": [{"nodes": [0]}],
         "scene": 0,
     });
-    Some((doc, bytes.to_vec()))
+    Some(doc)
 }
 
 fn cad(bytes: &[u8]) -> Option<&'static str> {
@@ -76,8 +76,8 @@ fn cad(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// The document's JSON and its binary chunk (empty for a JSON file).
-fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
+/// The document's JSON and its binary chunk (empty for a JSON file), borrowed from `bytes`.
+fn split(bytes: &[u8]) -> Result<(Value, &[u8]), Fault> {
     if bytes.len() > MAX_BYTES {
         return Err(bad("larger than 64 MB"));
     }
@@ -88,9 +88,9 @@ fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
     }
     if bytes.get(..4) != Some(b"glTF") {
         return match serde_json::from_slice(bytes) {
-            Ok(json) => Ok((json, Cow::Borrowed(&[]))),
+            Ok(json) => Ok((json, &[])),
             Err(_) => provided(bytes)
-                .map(|(doc, bin)| (doc, Cow::Owned(bin)))
+                .map(|doc| (doc, bytes))
                 .ok_or_else(|| bad("neither GLB nor glTF JSON")),
         };
     }
@@ -98,7 +98,7 @@ fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
         return Err(bad("not glTF 2.0"));
     }
     let mut at = 12;
-    let (mut json, mut bin) = (None, Cow::Borrowed(&[][..]));
+    let (mut json, mut bin) = (None, &[][..]);
     while at + 8 <= bytes.len() {
         let len = u32_at(bytes, at).ok_or_else(|| bad("a cut chunk"))? as usize;
         let kind = u32_at(bytes, at + 4).ok_or_else(|| bad("a cut chunk"))?;
@@ -109,7 +109,7 @@ fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
             0x4E4F_534A => {
                 json = Some(serde_json::from_slice(body).map_err(|_| bad("its JSON chunk"))?)
             }
-            0x004E_4942 => bin = Cow::Borrowed(body),
+            0x004E_4942 => bin = body,
             _ => {}
         }
         at += 8 + len;
@@ -145,9 +145,51 @@ fn buffer<'a>(
     }
 }
 
-/// Accessor `i` read as rows of `width` numbers.
-fn accessor(doc: &Value, bin: &[u8], i: usize, width: usize) -> Result<Vec<Vec<f64>>, Fault> {
-    accessor_in(doc, bin, &[], i, width)
+fn data_uri(uri: &str) -> Option<Vec<u8>> {
+    deep_canvas::base64::decode(uri.split_once(";base64,")?.1)
+}
+
+fn inline(doc: &Value) -> Vec<Option<Vec<u8>>> {
+    let buffers = doc.get("buffers").and_then(Value::as_array);
+    buffers
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(|b| b.get("uri").and_then(Value::as_str).and_then(data_uri))
+        .collect()
+}
+
+#[derive(Default)]
+pub(crate) struct Rows {
+    values: Vec<f64>,
+    width: usize,
+}
+
+impl Rows {
+    pub(crate) fn len(&self) -> usize {
+        self.values.len().checked_div(self.width).unwrap_or(0)
+    }
+
+    pub(crate) fn iter(&self) -> std::slice::ChunksExact<'_, f64> {
+        self.values.chunks_exact(self.width.max(1))
+    }
+
+    pub(crate) fn get(&self, k: usize) -> Option<&[f64]> {
+        (k < self.len()).then(|| &self[k])
+    }
+}
+
+impl std::ops::Index<usize> for Rows {
+    type Output = [f64];
+
+    fn index(&self, k: usize) -> &[f64] {
+        &self.values[k * self.width..(k + 1) * self.width]
+    }
+}
+
+impl std::fmt::Debug for Rows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
 }
 
 fn accessor_in(
@@ -156,11 +198,52 @@ fn accessor_in(
     ext: &[Option<Vec<u8>>],
     i: usize,
     width: usize,
-) -> Result<Vec<Vec<f64>>, Fault> {
-    Ok(numbers_in(doc, bin, ext, i, width)?
-        .chunks(width)
-        .map(<[f64]>::to_vec)
-        .collect())
+) -> Result<Rows, Fault> {
+    Ok(Rows {
+        values: numbers_in(doc, bin, ext, i, width)?,
+        width,
+    })
+}
+
+fn fixed<const N: usize>(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    i: usize,
+) -> Result<Vec<[f64; N]>, Fault> {
+    rows_in(doc, bin, ext, i, |v| v)
+}
+
+fn matched<const N: usize>(
+    (doc, bin, ext, prim): Source<'_>,
+    k: &str,
+    count: usize,
+) -> Result<Option<Vec<[f64; N]>>, Fault> {
+    let Some(i) = prim
+        .pointer(&format!("/attributes/{k}"))
+        .and_then(Value::as_u64)
+    else {
+        return Ok(None);
+    };
+    let rows = fixed::<N>(doc, bin, ext, i as usize)?;
+    if rows.len() != count {
+        return Err(bad(&format!("{k} that doesn't match its positions")));
+    }
+    Ok(Some(rows))
+}
+
+fn joined<T: Copy>(into: &mut Vec<T>, rows: Vec<T>) {
+    match into.is_empty() {
+        true => *into = rows,
+        false => into.extend_from_slice(&rows),
+    }
+}
+
+fn handedness(w: f64) -> f64 {
+    match probe::planted("tangent_sign_flipped") {
+        true => -w,
+        false => w,
+    }
 }
 
 const UNSIGNED: [u64; 3] = [5121, 5123, 5125];
@@ -186,10 +269,7 @@ fn index_rows(
             "indices of component type {c}, {what}, in accessor {i}"
         )));
     }
-    Ok(numbers_in(doc, bin, ext, i, 1)?
-        .into_iter()
-        .map(|x| x as u32)
-        .collect())
+    Ok(rows_in::<u32, 1>(doc, bin, ext, i, |x| x as u32)?.into_flattened())
 }
 
 fn component_bytes(component: u64) -> Result<usize, Fault> {
@@ -202,6 +282,7 @@ fn component_bytes(component: u64) -> Result<usize, Fault> {
 }
 
 /// Accessor `i`'s numbers, row after row of `width`.
+#[cfg(test)]
 fn numbers(doc: &Value, bin: &[u8], i: usize, width: usize) -> Result<Vec<f64>, Fault> {
     numbers_in(doc, bin, &[], i, width)
 }
@@ -213,6 +294,33 @@ fn numbers_in(
     i: usize,
     width: usize,
 ) -> Result<Vec<f64>, Fault> {
+    match width {
+        1 => flat::<1>(doc, bin, ext, i),
+        2 => flat::<2>(doc, bin, ext, i),
+        3 => flat::<3>(doc, bin, ext, i),
+        4 => flat::<4>(doc, bin, ext, i),
+        9 => flat::<9>(doc, bin, ext, i),
+        16 => flat::<16>(doc, bin, ext, i),
+        _ => Err(bad(&format!("rows of {width} numbers, in accessor {i}"))),
+    }
+}
+
+fn flat<const N: usize>(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    i: usize,
+) -> Result<Vec<f64>, Fault> {
+    Ok(rows_in::<f64, N>(doc, bin, ext, i, |v| v)?.into_flattened())
+}
+
+fn rows_in<T: Copy + Default, const N: usize>(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    i: usize,
+    number: impl Fn(f64) -> T + Copy,
+) -> Result<Vec<[T; N]>, Fault> {
     let a = doc
         .pointer(&format!("/accessors/{i}"))
         .ok_or_else(|| bad("a missing accessor"))?;
@@ -227,42 +335,17 @@ fn numbers_in(
     // A normalized integer reads as a fraction of its type's largest value (glTF 3.11).
     let normalized = a.get("normalized").and_then(Value::as_bool) == Some(true)
         && !probe::planted("quantized_unnormalized");
-    let rows = |at: &Value,
-                count: usize,
-                width: usize,
-                component: u64,
-                normalized: bool|
-     -> Result<Vec<f64>, Fault> {
-        let size = component_bytes(component)?;
-        let view_i = at
-            .get("bufferView")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| bad("a missing buffer view"))? as usize;
-        let view = doc
-            .pointer(&format!("/bufferViews/{view_i}"))
-            .ok_or_else(|| bad("a missing buffer view"))?;
-        let data = buffer(
-            doc,
-            bin,
-            ext,
-            view.get("buffer").and_then(Value::as_u64).unwrap_or(0) as usize,
-        )?;
-        accessor_rows(at, view, &data, count, width, component, size, normalized).map_err(|fault| {
-            let stride = view.get("byteStride").unwrap_or(&Value::Null);
-            let element = size * width;
-            format!("{fault}, in accessor {i} (byteStride {stride}, element {element} bytes)")
-        })
-    };
+    let source = (doc, bin, ext, i);
     let mut out = if a.get("bufferView").is_some() {
-        rows(a, count, width, component, normalized)?
+        view_rows(source, a, count, component, normalized, number)?
     } else {
-        let zeros = count.checked_mul(component_bytes(component)? * width);
+        let zeros = count.checked_mul(component_bytes(component)? * N);
         if zeros.is_none_or(|bytes| bytes > MAX_BYTES) {
             return Err(bad(&format!(
                 "{count} rows with no buffer view, past the {MAX_BYTES} bytes an asset holds, in accessor {i}"
             )));
         }
-        vec![0.0; count * width]
+        vec![[T::default(); N]; count]
     };
     let Some(sparse) = a.get("sparse") else {
         return Ok(out);
@@ -280,47 +363,88 @@ fn numbers_in(
             "sparse indices of component type {index_type}, not an unsigned integer, in accessor {i}"
         )));
     }
-    let indices = rows(&sparse["indices"], replaced, 1, index_type, false)?;
-    let values = rows(&sparse["values"], replaced, width, component, normalized)?;
-    for (index, value) in indices.iter().zip(values.chunks(width)) {
-        let row = *index as usize;
-        out.get_mut(row * width..(row + 1) * width)
-            .ok_or_else(|| {
-                bad(&format!(
-                    "a sparse index of {row} past {count} rows, in accessor {i}"
-                ))
-            })?
-            .copy_from_slice(value);
+    let indices: Vec<[f64; 1]> = view_rows(
+        source,
+        &sparse["indices"],
+        replaced,
+        index_type,
+        false,
+        |v| v,
+    )?;
+    let values: Vec<[T; N]> = view_rows(
+        source,
+        &sparse["values"],
+        replaced,
+        component,
+        normalized,
+        number,
+    )?;
+    for ([index], value) in indices.into_iter().zip(values) {
+        let row = index as usize;
+        *out.get_mut(row).ok_or_else(|| {
+            bad(&format!(
+                "a sparse index of {row} past {count} rows, in accessor {i}"
+            ))
+        })? = value;
     }
     Ok(out)
 }
 
+fn view_rows<T: Copy + Default, const N: usize>(
+    (doc, bin, ext, i): (&Value, &[u8], &[Option<Vec<u8>>], usize),
+    at: &Value,
+    count: usize,
+    component: u64,
+    normalized: bool,
+    number: impl Fn(f64) -> T,
+) -> Result<Vec<[T; N]>, Fault> {
+    let size = component_bytes(component)?;
+    let view_i = at
+        .get("bufferView")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| bad("a missing buffer view"))? as usize;
+    let view = doc
+        .pointer(&format!("/bufferViews/{view_i}"))
+        .ok_or_else(|| bad("a missing buffer view"))?;
+    let data = buffer(
+        doc,
+        bin,
+        ext,
+        view.get("buffer").and_then(Value::as_u64).unwrap_or(0) as usize,
+    )?;
+    accessor_rows(at, view, &data, count, component, size, normalized, number).map_err(|fault| {
+        let stride = view.get("byteStride").unwrap_or(&Value::Null);
+        let element = size * N;
+        format!("{fault}, in accessor {i} (byteStride {stride}, element {element} bytes)")
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
-fn accessor_rows(
+fn accessor_rows<T: Copy + Default, const N: usize>(
     a: &Value,
     view: &Value,
     data: &[u8],
     count: usize,
-    width: usize,
     component: u64,
     size: usize,
     normalized: bool,
-) -> Result<Vec<f64>, Fault> {
+    number: impl Fn(f64) -> T,
+) -> Result<Vec<[T; N]>, Fault> {
     let bytes = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
     let (view_at, rows_at) = (bytes(view, "byteOffset"), bytes(a, "byteOffset"));
     let stride = view
         .get("byteStride")
         .and_then(Value::as_u64)
-        .map_or(size * width, |s| s as usize);
+        .map_or(size * N, |s| s as usize);
     // Rows of a stride under its element overlap, and the buffer's end never stops their count.
-    if stride < size * width {
+    if stride < size * N {
         return Err(bad("a byte stride under its element"));
     }
     let held = bytes(view, "byteLength");
     let rows_end = match count.checked_sub(1) {
         Some(last) => last
             .checked_mul(stride)
-            .and_then(|b| b.checked_add(rows_at)?.checked_add(size * width)),
+            .and_then(|b| b.checked_add(rows_at)?.checked_add(size * N)),
         None => Some(rows_at),
     };
     if rows_end.is_none_or(|end| end > held) {
@@ -332,10 +456,33 @@ fn accessor_rows(
         return Err(bad("a buffer view past its buffer"));
     }
     let base = view_at + rows_at;
+    if size == 4 && stride == size * N {
+        let words = data
+            .get(base..base + count * stride)
+            .ok_or_else(|| bad("an accessor past its buffer"))?;
+        let (each, _) = words.as_chunks::<4>();
+        let (rows, _) = each.as_chunks::<N>();
+        if component == 5125 {
+            return Ok(rows
+                .iter()
+                .map(|row| row.map(|b| number(f64::from(u32::from_le_bytes(b)))))
+                .collect());
+        }
+        let float = |b: [u8; 4]| f64::from(f32::from_le_bytes(b));
+        if let Some(k) = each.iter().position(|b| !float(*b).is_finite()) {
+            let v = float(each[k]);
+            return Err(bad(&format!("a non-finite number {v} at row {}", k / N)));
+        }
+        return Ok(rows
+            .iter()
+            .map(|row| row.map(|b| number(float(b))))
+            .collect());
+    }
     // A row past the buffer fails, so the rows kept never outnumber what it holds.
-    let mut out = Vec::with_capacity(count.min(data.len() / stride.max(1) + 1) * width);
+    let mut out = Vec::with_capacity(count.min(data.len() / stride.max(1) + 1));
     for r in 0..count {
-        for c in 0..width {
+        let mut values = [T::default(); N];
+        for (c, value) in values.iter_mut().enumerate() {
             let at = base + r * stride + c * size;
             let b = data
                 .get(at..at + size)
@@ -351,7 +498,7 @@ fn accessor_rows(
             if !v.is_finite() {
                 return Err(bad(&format!("a non-finite number {v} at row {r}")));
             }
-            out.push(match (normalized, component) {
+            *value = number(match (normalized, component) {
                 (true, 5120) => (v / 127.0).max(-1.0),
                 (true, 5121) => v / 255.0,
                 (true, 5122) => (v / 32767.0).max(-1.0),
@@ -359,6 +506,7 @@ fn accessor_rows(
                 _ => v,
             });
         }
+        out.push(values);
     }
     Ok(out)
 }
@@ -380,6 +528,70 @@ fn node_of(doc: &Value, node: &Value) -> Result<usize, Fault> {
         .ok_or_else(|| "params/node".to_string())
 }
 
+const SECOND_THREAD_FROM: usize = 16_384;
+
+type Source<'a> = (&'a Value, &'a [u8], &'a [Option<Vec<u8>>], &'a Value);
+
+type Column<T> = Result<Option<Vec<T>>, Fault>;
+
+struct Attributes {
+    normals: Column<V3>,
+    uv: Column<V2>,
+    tangents: Column<[f64; 4]>,
+    colors: Column<[f64; 4]>,
+}
+
+fn primary(
+    source: Source<'_>,
+    pos_i: usize,
+    first: bool,
+) -> Result<(Vec<V3>, Vec<u32>, bool), Fault> {
+    let (doc, bin, ext, prim) = source;
+    let positions: Vec<V3> = fixed(doc, bin, ext, pos_i)?;
+    let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
+        Some(i) => index_rows(doc, bin, ext, i as usize)?,
+        None => (0..positions.len() as u32).collect(),
+    };
+    if indices.iter().any(|i| *i as usize >= positions.len()) {
+        return Err(bad("an index past its positions"));
+    }
+    let indices = topology::triangles(prim, indices);
+    let (triangles, rest) = indices.as_chunks::<3>();
+    let clean = first && rest.is_empty() && !triangles.iter().any(|t| degenerate(&positions, *t));
+    Ok((positions, indices, clean))
+}
+
+fn attributes(source: Source<'_>, count: usize) -> Attributes {
+    let (doc, bin, ext, prim) = source;
+    let normals = match prim.pointer("/attributes/NORMAL").and_then(Value::as_u64) {
+        Some(i) => {
+            fixed(doc, bin, ext, i as usize).map(|n| Some(n.into_iter().map(unit).collect()))
+        }
+        None => Ok(None),
+    };
+    let color = prim
+        .pointer("/attributes/COLOR_0")
+        .and_then(Value::as_u64)
+        .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
+        .and_then(Value::as_str);
+    Attributes {
+        normals,
+        uv: matched(source, "TEXCOORD_0", count),
+        tangents: matched(source, "TANGENT", count).map(|r| {
+            r.map(|r| {
+                r.into_iter()
+                    .map(|[x, y, z, w]| [x, y, z, handedness(w)])
+                    .collect()
+            })
+        }),
+        colors: match color {
+            Some("VEC3") => matched(source, "COLOR_0", count)
+                .map(|r| r.map(|r| r.into_iter().map(|[r, g, b]| [r, g, b, 1.0]).collect())),
+            _ => matched(source, "COLOR_0", count),
+        },
+    }
+}
+
 /// The node's mesh, every triangle primitive in turn.
 pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let (doc, bin) = split(bytes)?;
@@ -393,6 +605,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         .pointer(&format!("/meshes/{mesh_i}/primitives"))
         .and_then(Value::as_array)
         .ok_or_else(|| bad("a mesh without primitives"))?;
+    let ext = inline(&doc);
     let mut m = Mesh::default();
     let (mut uv, mut tangents): (Vec<V2>, Vec<[f64; 4]>) = (Vec::new(), Vec::new());
     let mut colors: Vec<[f64; 4]> = Vec::new();
@@ -408,24 +621,28 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         let pos_i = prim
             .pointer("/attributes/POSITION")
             .and_then(Value::as_u64)
-            .ok_or_else(|| bad("a primitive without positions"))?;
-        let positions: Vec<V3> = accessor(&doc, &bin, pos_i as usize, 3)?
-            .into_iter()
-            .map(|r| [r[0], r[1], r[2]])
-            .collect();
-        let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
-            Some(i) => index_rows(&doc, &bin, &[], i as usize)?,
-            None => (0..positions.len() as u32).collect(),
-        };
-        if indices.iter().any(|i| *i as usize >= positions.len()) {
-            return Err(bad("an index past its positions"));
-        }
-        let indices = topology::triangles(prim, indices);
-        let normals: Vec<V3> = match prim.pointer("/attributes/NORMAL").and_then(Value::as_u64) {
-            Some(i) => accessor(&doc, &bin, i as usize, 3)?
-                .into_iter()
-                .map(|r| unit([r[0], r[1], r[2]]))
-                .collect(),
+            .ok_or_else(|| bad("a primitive without positions"))? as usize;
+        let rows = doc
+            .pointer(&format!("/accessors/{pos_i}/count"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        let base = m.positions.len() as u32;
+        let source = (&doc, bin, &ext[..], prim);
+        let (own, beside) = std::thread::scope(|s| {
+            let beside =
+                (rows >= SECOND_THREAD_FROM).then(|| s.spawn(move || attributes(source, rows)));
+            let own = primary(source, pos_i, base == 0);
+            let beside = beside.map(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|e| std::panic::resume_unwind(e))
+            });
+            (own, beside)
+        });
+        let (positions, indices, clean) = own?;
+        let read = beside.unwrap_or_else(|| attributes(source, positions.len()));
+        let normals: Vec<V3> = match read.normals? {
+            Some(normals) => normals,
             None => {
                 let mut acc = vec![[0.0; 3]; positions.len()];
                 for t in indices.as_chunks::<3>().0 {
@@ -444,7 +661,6 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         if normals.len() != positions.len() {
             return Err(bad("normals that don't match its positions"));
         }
-        let base = m.positions.len() as u32;
         let from = m.triangles();
         // The simplify job's index-only levels over these vertices (#425), coarser after.
         if let Some(lod) = prim.pointer("/extras/lod") {
@@ -454,7 +670,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
                 else {
                     return Err(bad("a level without indices or error"));
                 };
-                let idx: Vec<u32> = index_rows(&doc, &bin, &[], acc as usize)?
+                let idx: Vec<u32> = index_rows(&doc, bin, &ext, acc as usize)?
                     .into_iter()
                     .map(|r| base + r)
                     .collect();
@@ -469,51 +685,32 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
                 }
             }
         }
-        for (p, n) in positions.iter().zip(&normals) {
-            m.vertex(*p, *n);
-        }
-        for t in indices.as_chunks::<3>().0 {
-            m.tri(base + t[0], base + t[1], base + t[2], face as u32);
+        joined(&mut m.positions, positions);
+        joined(&mut m.normals, normals);
+        let (triangles, _) = indices.as_chunks::<3>();
+        if clean {
+            m.faces = vec![face as u32; triangles.len()];
+            m.indices = indices;
+        } else {
+            m.indices.reserve(indices.len());
+            m.faces.reserve(triangles.len());
+            for t in triangles {
+                m.tri(base + t[0], base + t[1], base + t[2], face as u32);
+            }
         }
         m.part(&format!("primitive.{face}"), from);
         // #427: uv0 from TEXCOORD_0 and the file's own tangents, kept only while every
         // primitive so far has them, one per vertex.
-        let attr = |k: &str| {
-            prim.pointer(&format!("/attributes/{k}"))
-                .and_then(Value::as_u64)
-        };
-        let rows = |k: &str, n: usize| -> Result<Option<Vec<Vec<f64>>>, Fault> {
-            match attr(k) {
-                Some(i) => {
-                    let r = accessor(&doc, &bin, i as usize, n)?;
-                    if r.len() != positions.len() {
-                        return Err(bad(&format!("{k} that doesn't match its positions")));
-                    }
-                    Ok(Some(r))
-                }
-                None => Ok(None),
-            }
-        };
-        match rows("TEXCOORD_0", 2)? {
-            Some(r) if !first_seen || !uv.is_empty() => {
-                uv.extend(r.into_iter().map(|r| [r[0], r[1]]))
-            }
+        match read.uv? {
+            Some(r) if !first_seen || !uv.is_empty() => joined(&mut uv, r),
             _ => uv.clear(),
         }
-        match rows("TANGENT", 4)? {
-            Some(r) if !first_seen || !tangents.is_empty() => {
-                tangents.extend(r.into_iter().map(|r| [r[0], r[1], r[2], r[3]]))
-            }
+        match read.tangents? {
+            Some(r) if !first_seen || !tangents.is_empty() => joined(&mut tangents, r),
             _ => tangents.clear(),
         }
-        let width = attr("COLOR_0")
-            .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
-            .map_or(4, |t| if t.as_str() == Some("VEC3") { 3 } else { 4 });
-        match rows("COLOR_0", width)? {
-            Some(r) if !first_seen || !colors.is_empty() => colors.extend(
-                r.into_iter()
-                    .map(|r| [r[0], r[1], r[2], r.get(3).copied().unwrap_or(1.0)]),
-            ),
+        match read.colors? {
+            Some(r) if !first_seen || !colors.is_empty() => joined(&mut colors, r),
             _ => colors.clear(),
         }
         first_seen = true;
@@ -661,7 +858,12 @@ fn world(doc: &Value, n: usize) -> Result<[[f64; 4]; 3], Fault> {
 
 /// Whether node `n`'s skin holds every joint at its bind pose: the joint's world matrix times its
 /// inverse bind matrix is the identity within 1e-6 per entry.
-fn at_bind_pose(doc: &Value, bin: &[u8], skin: &Value) -> Result<bool, Fault> {
+fn at_bind_pose(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    skin: &Value,
+) -> Result<bool, Fault> {
     let joints: Vec<usize> = skin
         .get("joints")
         .and_then(Value::as_array)
@@ -673,8 +875,8 @@ fn at_bind_pose(doc: &Value, bin: &[u8], skin: &Value) -> Result<bool, Fault> {
         })
         .unwrap_or_default();
     let inverse = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
-        Some(i) => accessor(doc, bin, i as usize, 16)?,
-        None => Vec::new(),
+        Some(i) => accessor_in(doc, bin, ext, i as usize, 16)?,
+        None => Rows::default(),
     };
     for (k, j) in joints.iter().enumerate() {
         let w = world(doc, *j)?;
@@ -726,8 +928,9 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
     .flatten()
     .filter_map(Value::as_array)
     .any(|w| w.iter().any(|x| x.as_f64().is_some_and(|x| x != 0.0)));
+    let ext = inline(&doc);
     let posed = match skin {
-        Some(s) => !at_bind_pose(&doc, &bin, s)?,
+        Some(s) => !at_bind_pose(&doc, bin, &ext, s)?,
         None => false,
     } || (morphed && weighted);
     let meshopt = |accessor: Option<u64>| {
@@ -769,9 +972,9 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
             continue;
         }
         let pos_i = pos_i.ok_or_else(|| bad("a primitive without positions"))? as usize;
-        let positions: Vec<V3> = numbers(&doc, &bin, pos_i, 3)?.as_chunks().0.to_vec();
+        let positions: Vec<V3> = fixed(&doc, bin, &ext, pos_i)?;
         let indices: Vec<u32> = match idx_i {
-            Some(i) => index_rows(&doc, &bin, &[], i as usize)?,
+            Some(i) => index_rows(&doc, bin, &ext, i as usize)?,
             None => (0..positions.len() as u32).collect(),
         };
         if indices.iter().any(|i| *i as usize >= positions.len()) {
@@ -779,7 +982,7 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
         }
         let normals = match nrm_i {
             Some(i) => {
-                let n: Vec<V3> = numbers(&doc, &bin, i as usize, 3)?.as_chunks().0.to_vec();
+                let n: Vec<V3> = fixed(&doc, bin, &ext, i as usize)?;
                 if n.len() != positions.len() {
                     return Err(bad("normals that don't match its positions"));
                 }
@@ -844,6 +1047,7 @@ fn mapped_sets(v: &Value, out: &mut Vec<u64>) {
 /// none for a primitive whose data a pinned tool must decode first.
 pub fn uv_sets(bytes: &[u8], node: &Value) -> Result<Vec<Vec<UvSet>>, Fault> {
     let (doc, bin) = split(bytes)?;
+    let ext = inline(&doc);
     let n = node_of(&doc, node)?;
     let mesh_i = doc
         .pointer(&format!("/nodes/{n}/mesh"))
@@ -872,14 +1076,14 @@ pub fn uv_sets(bytes: &[u8], node: &Value) -> Result<Vec<Vec<UvSet>>, Fault> {
         }
         let mut sets = Vec::new();
         for (k, a) in texcoords(prim).into_iter().enumerate() {
-            let rows = accessor(&doc, &bin, a as usize, 2)?;
+            let rows: Vec<V2> = fixed(&doc, bin, &ext, a as usize)?;
             if Some(rows.len() as u64) != positions {
                 return Err(bad(&format!(
                     "TEXCOORD_{k} that doesn't match its positions"
                 )));
             }
             sets.push(UvSet {
-                uv: rows.into_iter().map(|r| [r[0], r[1]]).collect(),
+                uv: rows,
                 mapped: maps.contains(&(k as u64)),
             });
         }
@@ -1366,7 +1570,7 @@ pub fn import(
         .filter(|r| r.is_array())
         .ok_or_else(|| "params/node/scene".to_string())?
         .clone();
-    import_from(&doc, &bin, sha, &roots, read)
+    import_from(&doc, bin, sha, &roots, read)
 }
 
 /// One triangle primitive's mesh: positions, normals (made from its faces where it has none),
@@ -1382,10 +1586,7 @@ fn primitive(
             .and_then(Value::as_u64)
     };
     let pos_i = attr("POSITION").ok_or_else(|| bad("a primitive without positions"))?;
-    let positions: Vec<V3> = accessor_in(doc, bin, ext, pos_i as usize, 3)?
-        .into_iter()
-        .map(|r| [r[0], r[1], r[2]])
-        .collect();
+    let positions: Vec<V3> = fixed(doc, bin, ext, pos_i as usize)?;
     let index_i = prim.get("indices").and_then(Value::as_u64);
     let indices: Vec<u32> = match index_i {
         Some(i) => index_rows(doc, bin, ext, i as usize)?,
@@ -1414,9 +1615,9 @@ fn primitive(
             .collect();
     }
     let normals: Vec<V3> = match attr("NORMAL") {
-        Some(i) => accessor_in(doc, bin, ext, i as usize, 3)?
+        Some(i) => fixed(doc, bin, ext, i as usize)?
             .into_iter()
-            .map(|r| unit([r[0], r[1], r[2]]))
+            .map(unit)
             .collect(),
         None => {
             let mut acc = vec![[0.0; 3]; positions.len()];
@@ -1438,17 +1639,16 @@ fn primitive(
     }
     let uv = |k: &str| -> Result<Vec<[f64; 2]>, Fault> {
         match attr(k) {
-            Some(i) => Ok(accessor_in(doc, bin, ext, i as usize, 2)?
-                .into_iter()
-                .map(|r| [r[0], r[1]])
-                .collect()),
+            Some(i) => fixed(doc, bin, ext, i as usize),
             None => Ok(Vec::new()),
         }
     };
-    let mut m = Mesh::default();
-    for (p, n) in positions.iter().zip(&normals) {
-        m.vertex(*p, *n);
-    }
+    let count = positions.len();
+    let mut m = Mesh {
+        positions,
+        normals,
+        ..Mesh::default()
+    };
     for t in indices.as_chunks::<3>().0 {
         m.tri(t[0], t[1], t[2], 0);
     }
@@ -1456,9 +1656,9 @@ fn primitive(
     m.uv0 = uv("TEXCOORD_0")?;
     m.uv1 = uv("TEXCOORD_1")?;
     if let Some(i) = attr("TANGENT") {
-        m.tangents = accessor_in(doc, bin, ext, i as usize, 4)?
+        m.tangents = fixed::<4>(doc, bin, ext, i as usize)?
             .into_iter()
-            .map(|r| [r[0], r[1], r[2], r[3]])
+            .map(|[x, y, z, w]| [x, y, z, handedness(w)])
             .collect();
     }
     for (k, len) in [
@@ -1466,7 +1666,7 @@ fn primitive(
         ("TEXCOORD_1", m.uv1.len()),
         ("TANGENT", m.tangents.len()),
     ] {
-        if len != 0 && len != positions.len() {
+        if len != 0 && len != count {
             return Err(bad(&format!("{k} that doesn't match its positions")));
         }
     }
@@ -1476,7 +1676,7 @@ fn primitive(
             _ => 4,
         };
         let colors = accessor_in(doc, bin, ext, i as usize, width)?;
-        if colors.len() != positions.len() {
+        if colors.len() != count {
             return Err(bad("COLOR_0 that doesn't match its positions"));
         }
         for (k, name) in ["color.r", "color.g", "color.b", "color.a"]
