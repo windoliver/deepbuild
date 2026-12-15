@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds the debug deep-drive with the env-plants feature through #1498's helpers, then runs replicas on #1498's fixture record and reads their window screenshots, which render on macOS only; nothing is timed", "slow": ["arabic-run.test.ts"] }
