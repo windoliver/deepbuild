@@ -90,6 +90,12 @@
     "commit": "2978211fb1fedd9f835d2e8c88ae8e050a3b20a8"
   },
   {
+    "name": "current-live.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
     "name": "cutaway-before.png",
     "bytes": 299735,
     "sha256": "2ca998a7808959000006a0c25f7404e7f6055340b34d8a55faea19c0f172bb49",
@@ -180,6 +186,12 @@
     "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
   },
   {
+    "name": "Energy-Book-Shared.zip",
+    "bytes": 13296502,
+    "sha256": "f8b509e92365dc5d0a33482b460aa1db2ffe738afe6232b9c86f035f6c3b56c7",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
     "name": "energy-rows.png",
     "bytes": 312045,
     "sha256": "bfc96ca385223e6685706bebf708d61616933524ebfdb878b8321c19bab72ee1",
@@ -234,6 +246,12 @@
     "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
   },
   {
+    "name": "Every-Joule-Live.zip",
+    "bytes": 13295139,
+    "sha256": "713324bbcc8154074d9d946c9f51354700960ef25c590b3de2fc4bbc0179bd67",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
+  },
+  {
     "name": "Every-Joule-Mesh.zip",
     "bytes": 13271840,
     "sha256": "d5c087ef5379c688812ec7d5b17670a60a1a92841dfd30a5b6c5dcf8c0596f7e",
@@ -256,6 +274,12 @@
     "bytes": 13271742,
     "sha256": "d729622d4ea1e1dc696d18d49a29476bb6547e77056b96909f649713119c2088",
     "commit": "f12500abd431d8e12c1a86e0ee335cb1654d1acd"
+  },
+  {
+    "name": "Every-Joule-Play.mp4",
+    "bytes": 34872692,
+    "sha256": "9484ba4c313040039f74459e3dc884f39f3be54691176dcc8d91c1a8f7aecd76",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
   },
   {
     "name": "Every-Joule-Pop-Up.mp4",
@@ -742,6 +766,12 @@
     "bytes": 922854,
     "sha256": "67875bb828488ab1765220982995c11b2e97b84a06f26752437d383b9c97ef49",
     "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
+    "name": "recorded-play.png",
+    "bytes": 936632,
+    "sha256": "9b3d70bfe9025534b82380954e6e97f43e6b5211fd3178943001b770dfbd09e1",
+    "commit": "195190e057dc668b1f7b471bed9d1becf4c2510a"
   },
   {
     "name": "shelf-after.png",
