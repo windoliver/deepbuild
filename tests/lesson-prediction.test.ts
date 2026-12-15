@@ -26,3 +26,15 @@ it('the waiting page offers the same three explanations as the picker and clears
   expect(page).toMatch(/book, page and air/i);
   expect(page).toMatch(/gravitational/i);
 }, TIMEOUT);
+
+it('the prediction appears with the measurements and clears when the object tour starts', () => {
+  const inputs = track();
+  const [proof, tour] = onPiece(bin(), folder(), lesson(), [
+    evalAt(secs(19), { texts: true, track: inputs }),
+    evalAt(secs(27), { texts: true, track: inputs }),
+  ], 'from the answer to the tour');
+  expect(textsOf(proof, 'the answer')['prove-pick']).toMatch(/thermal/i);
+  const exploring = textsOf(tour, 'the object tour');
+  expect(exploring['caption']).toMatch(/tap each object/i);
+  expect(exploring['prove-pick']).toBeUndefined();
+}, TIMEOUT);
