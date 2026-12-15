@@ -12,6 +12,13 @@ impl Look {
             std::borrow::Cow::Owned(over_ground(colors, alpha))
         }
     }
+
+    pub fn type_of(&self, theme: &str) -> &Type {
+        match theme {
+            "dark" => &self.dark_type,
+            _ => &self.light_type,
+        }
+    }
 }
 
 pub fn over_ground(palette: &Palette, alpha: &BTreeMap<String, Rgba>) -> Palette {

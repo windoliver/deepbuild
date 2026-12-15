@@ -655,11 +655,7 @@ impl Renderer {
     ) -> Result<Drawn, Unfit> {
         let theme = deep_canvas_marks::look::document_theme(doc);
         let palette = &look.palette(theme);
-        let ty = if theme == "dark" {
-            &look.dark_type
-        } else {
-            &look.light_type
-        };
+        let ty = look.type_of(theme);
         self.prepare_typed(
             doc,
             t,
@@ -1087,7 +1083,7 @@ impl Renderer {
                     text: &spec.text,
                     family: spec.family.unwrap_or(role.family()),
                     fallback: &spec.fallback,
-                    lang: None,
+                    lang: spec.lang.as_deref(),
                     size: spec.size as f32,
                     weight: spec.weight,
                     line_height: spec.columns_line_height(),
