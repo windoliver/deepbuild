@@ -2162,6 +2162,7 @@ impl Renderer {
             binds: None,
             strokes: Set::default(),
             statuses: Set::default(),
+            contours: Vec::new(),
         };
         let busy = planted.slow_gpu_frame.then(|| {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -3321,38 +3322,10 @@ impl Renderer {
     /// The outline of each solid with a stroke: its silhouette's edges, as seen from this
     /// frame's camera, the stroke's ones and the status outlines' apart (#386).
     fn prepare_outlines(&mut self, device: &Device, scene: &Scene) {
-        let cam = &scene.camera;
         let o = &mut self.outlines;
         o.strokes.begin();
         o.statuses.begin();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            let Some(stroke) = s.stroke else { continue };
-            let untested = stroke.exact && self.planted.status_without_depth;
-            let exact = stroke.exact && !self.planted.status_before_tone_map;
-            let flags =
-                OUTLINED | if exact { EXACT } else { 0 } | if untested { UNTESTED } else { 0 };
-            let set = if stroke.exact {
-                &mut o.statuses
-            } else {
-                &mut o.strokes
-            };
-            let edges = match &s.mesh {
-                Some(m) => contour(m, &s.model, cam),
-                None => silhouette(&s.model, cam),
-            };
-            for [a, b] in edges {
-                let record = SegmentRecord {
-                    a: v4(a, stroke.width),
-                    b: v4(b, stroke.width),
-                    color: pack(stroke.color),
-                    pick: 0,
-                    flags,
-                    dash: 0,
-                    fade: OPAQUE_ENDS,
-                };
-                set.push(&s.id, bytemuck::bytes_of(&record));
-            }
-        }
+        o.trace(scene, self.planted);
         let (mut next, mut written) = (self.next_generation, 0);
         o.strokes.finish(device, &mut next, &mut written);
         o.statuses.finish(device, &mut next, &mut written);
