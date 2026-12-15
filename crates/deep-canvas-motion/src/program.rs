@@ -160,7 +160,7 @@ pub(crate) struct Compiled {
 }
 
 /// A placement's write: one clip channel into one bound item's slots, after its target's delay.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Write {
     pub(crate) channel: usize,
     pub(crate) delay: i64,
