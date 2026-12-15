@@ -1,0 +1,173 @@
+{
+  "issue": 687,
+  "source": "8563b5245f0f10ddfa73944bdd1d61474f3adbeefb3ebc77c3759fa7e01c9239",
+  "sheet": "7d17720dc1be55d252e2ceaedbbac53d930b56bab786db6b95ec47f3d2c0623d",
+  "videoSha256": "8058fa0b77ea394c702813998cebc8a9d2a9b431a10b12184597c3fcd82ba03f",
+  "frames": [
+    {
+      "second": 0,
+      "frame": "ef88a6da1e2305ad791973684fb684727d025ab1f489b6ead1f42b7ef4cf3899"
+    },
+    {
+      "second": 1.8,
+      "frame": "bd694d26804b08a437fe9724e15bb5c34a5840b49d5b3e24d4a608403d593308"
+    },
+    {
+      "second": 5,
+      "frame": "75bf72850a4ea3ec5d8fde870c798cfeb6bed24f3f177009e23d89f93b17ef30"
+    },
+    {
+      "second": 10,
+      "frame": "f1b786a0dd69d774abfa4d5965265b6dacdb1c4bbc53cd58121c73c7a7e62f9b"
+    },
+    {
+      "second": 12.98,
+      "frame": "72d9e208733b4a11cedb8ba1d711dccc33af2386839bff70e417b488547cdb2d"
+    },
+    {
+      "second": 14.5,
+      "frame": "23a99bd192be066ec07ae2735ebe313221e74be5ed35b510e1e1634e5a775d5f"
+    },
+    {
+      "second": 19,
+      "frame": "2f0d48e03a7334bd2d8e5ffbd14987d24c72960e597f40cc6cab8004bf944da5"
+    },
+    {
+      "second": 27,
+      "frame": "e1c270f2a7b762a9480c28b3f6dca553fab3e6557a37f12284ed5e67f547d90a"
+    },
+    {
+      "second": 30,
+      "frame": "7fdee538e5c4b6d15a23c1c543ed2e055295bf0f5c23856013b6fec418c33d06"
+    },
+    {
+      "second": 33,
+      "frame": "fed2593c01080c8ad330feeea636c2e40b0272aacb6841d90d71dd7e5f2731f8"
+    },
+    {
+      "second": 36,
+      "frame": "59e7c5eb22d30fcf6ba1eeb87d752fdce2a9fcd19aa8f0cc1dcd81ecaa53696c"
+    },
+    {
+      "second": 39,
+      "frame": "e54ad45a002659766f862e45283780542e399f0ed3ef5a0a9e6b1d3c368aec14"
+    },
+    {
+      "second": 42,
+      "frame": "b2b20f516c6a01b776d84d274279a24cdce1e339927d54f9653ca1d1b8491dd6"
+    },
+    {
+      "second": 45,
+      "frame": "f03b55fb76b5ca5bb2ee248b5e924f0b77ba6ddfed40ec88578c7b7864a7cdfa"
+    },
+    {
+      "second": 48,
+      "frame": "360906d8a79b394f8cc284fef32505e10a51a0f902a443fb7542faad2ea37945"
+    },
+    {
+      "second": 51,
+      "frame": "a2692be097b3be40d35717a7d403f27a96c49f2a74fac1ca69f828e243915c70"
+    },
+    {
+      "second": 60,
+      "frame": "f6303047dd02e40d0cace45b6897b681a7cadac0c0cf437cc6639c8f52e1785c"
+    }
+  ],
+  "video": [
+    {
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "r_frame_rate": "60/1",
+      "duration": "50.700000",
+      "nb_frames": "3042"
+    },
+    {
+      "codec_name": "aac",
+      "r_frame_rate": "0/0",
+      "duration": "50.700000",
+      "nb_frames": "2378"
+    }
+  ],
+  "clips": [
+    {
+      "name": "opening.mp4",
+      "from": 109,
+      "to": 217,
+      "distinct": 81
+    },
+    {
+      "name": "fall.mp4",
+      "from": 686,
+      "to": 794,
+      "distinct": 97
+    },
+    {
+      "name": "bicycle.mp4",
+      "from": 1158,
+      "to": 1218,
+      "distinct": 50
+    },
+    {
+      "name": "mug.mp4",
+      "from": 1350,
+      "to": 1410,
+      "distinct": 50
+    },
+    {
+      "name": "battery.mp4",
+      "from": 1570,
+      "to": 1630,
+      "distinct": 50
+    },
+    {
+      "name": "spring.mp4",
+      "from": 1783,
+      "to": 1843,
+      "distinct": 50
+    },
+    {
+      "name": "magnets.mp4",
+      "from": 1998,
+      "to": 2058,
+      "distinct": 50
+    },
+    {
+      "name": "balloon.mp4",
+      "from": 2201,
+      "to": 2261,
+      "distinct": 50
+    },
+    {
+      "name": "sun.mp4",
+      "from": 2409,
+      "to": 2469,
+      "distinct": 50
+    },
+    {
+      "name": "return.mp4",
+      "from": 2619,
+      "to": 2679,
+      "distinct": 50
+    }
+  ],
+  "checks": "Every-Joule-Pop-Up.mp4 1280 720 3042 consecutive frame timestamps\n121 194 distinct decoded frames 73 of 73 luma mean abs delta min / median / max 0.8974 2.8258 7.3784 transitions < 0.02 0\n689 782 distinct decoded frames 93 of 93 luma mean abs delta min / median / max 0.0002 0.0269 0.52 transitions < 0.02 21\n1161 1209 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0116 6.4505 23.0795 transitions < 0.02 1\n1353 1401 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0092 1.9317 5.4312 transitions < 0.02 1\n1573 1621 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0169 2.1198 6.1027 transitions < 0.02 1\n1786 1834 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0435 2.6756 7.4873 transitions < 0.02 0\n2001 2049 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.015 2.2543 5.7297 transitions < 0.02 1\n2204 2252 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0181 1.9501 5.8865 transitions < 0.02 1\n2412 2460 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.013 1.5529 4.5578 transitions < 0.02 1\n2622 2670 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0151 3.6147 7.1891 transitions < 0.02 1\n",
+  "soundPeak": 10563,
+  "atSeconds": 12.7349375,
+  "overlayDarkPixels": {
+    "initial": 429,
+    "fixed": 0
+  },
+  "delegatedReview": {
+    "issue": 687,
+    "criterion": "#687.b78765b2",
+    "who": "Codex acting under the owner’s delegation",
+    "when": "2026-12-15T04:20:41.741Z",
+    "screenshots": {
+      "unfolding-lesson.png": "7d17720dc1be55d252e2ceaedbbac53d930b56bab786db6b95ec47f3d2c0623d"
+    },
+    "verdict": "looks_right",
+    "note": "On the owner's delegation I judge this new sheet looks_right. The outlined props rise with the page. The illustrated cover, hatching, visible steam, cutaway and measured recap make the energy transfer clear. Wide jar labels are small. The return caption briefly crosses the moving book before the view settles.",
+    "appliesTo": "The new pictures only. The original AC16 decision and its contact sheet are unchanged."
+  }
+}
