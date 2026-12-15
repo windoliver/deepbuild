@@ -4,8 +4,9 @@ Status: accepted (#1471). The design states the outcome under Packs (`docs/canva
 
 ## A pack's name beside a module's kinds
 
-- **A pack may be named for a kind family a canvas module registers.** #3990 put the input module's `ui.scroll@1` in the `ui` family, and the pack check then refused every pack named `ui`, the issue's own `ui.radial@1` among them.
-- **It is refused only where it would capture a module's kind.** A pack named for a module, or one whose recipe or kind is a kind the module registers in that family (`ui.scroll`), is refused at `name` as before. A document's `ui.scroll@1` therefore still resolves to the module, and `ui.radial@1` to the pack.
+- **The old rule refused a pack named for any kind family a canvas module registers.** It came with the pack format (#306) and no criterion, acceptance test or design line states it. #3990 put the input module's `ui.scroll@1`, `ui.tree@1` and `ui.tabs@1` in the `ui` family, and the rule then refused every pack named `ui`: this issue's own `ui.radial@1`, and the `ui` pack #413's acceptance tests install.
+- **The new rule refuses a pack only where it would capture a module's kind.** A pack named for a module, or one whose recipe or kind is a kind the module registers in that family (`ui.scroll`), is refused at `name` as before. A document's `ui.scroll@1` therefore still resolves to the module, and `ui.radial@1` to the pack.
+- **A module that later takes a kind a pack already names wins.** A build admits each pack once per version against its own registry, so that build refuses the pack at `name` with the same message, and the pack's other kinds go with it. The message doesn't say which kind collided, and a document that names the refused pack reads as it does for any refused pack today. Both are open points.
 
 ## A choice's keys
 
