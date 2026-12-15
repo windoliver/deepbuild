@@ -7,11 +7,13 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer, WriterKind};
 use deep_canvas_marks::look::{self, Look};
-use deep_canvas_marks::scene::Record;
+use deep_canvas_marks::scene::{Fill, Mark, Record, Rgb};
 use deep_canvas_marks::select;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
@@ -33,6 +35,26 @@ pub(super) struct Canvas {
 
 fn refused(what: String) -> Value {
     json!({"ok": false, "code": "not_drawn", "what": what})
+}
+
+fn lowered(doc: &Value) -> Value {
+    static SEALED: OnceLock<Sealed> = OnceLock::new();
+    let sealed = SEALED.get_or_init(|| {
+        Registry::new(BuildSet::Full)
+            .with(deep_canvas_input::module::module())
+            .seal()
+            .expect("the input module seals alone")
+    });
+    let mut doc = doc.clone();
+    let items = doc.get_mut("items").and_then(Value::as_object_mut);
+    for item in items.into_iter().flat_map(|m| m.values_mut()) {
+        let kind = item["kind"].as_str().unwrap_or("").to_string();
+        if let (Some(core), Some(draw)) = (sealed.draws_as(&kind), sealed.draw_of(&kind)) {
+            item["params"] = draw(&item["params"]);
+            item["kind"] = json!(core);
+        }
+    }
+    doc
 }
 
 pub(super) fn stamped(doc: &Value) -> Result<Value, Value> {
@@ -80,7 +102,7 @@ impl Canvas {
         doc: &Value,
         size: [f64; 2],
     ) -> Result<(deep_marks_raster::Drawn, f64, [f64; 2]), Value> {
-        let stamped = stamped(doc)?;
+        let stamped = stamped(&lowered(doc))?;
         let map = stamped
             .as_object()
             .ok_or_else(|| refused("a screen's document is an object".into()))?;
@@ -169,6 +191,35 @@ impl Screens for Canvas {
         Ok(texts.into_iter().map(|t| (t.item, t.source)).collect())
     }
 
+    fn colors(
+        &mut self,
+        doc: &Value,
+        size: [f64; 2],
+    ) -> Result<(Rgb, BTreeMap<String, Rgb>), Value> {
+        let (drawn, _, _) = self.drawn(doc, size)?;
+        let mut out = BTreeMap::new();
+        for mark in drawn.frame.layers.iter().flat_map(|l| &l.marks) {
+            let (item, color) = match &mark.mark {
+                Mark::Rect {
+                    item,
+                    fill: Fill::Solid(c),
+                    ..
+                } => (item, *c),
+                Mark::Text { item, color, .. } => (item, *color),
+                Mark::Circle { item, color, .. } => (item, *color),
+                Mark::Shape {
+                    item,
+                    fill: Some((Fill::Solid(c), _)),
+                    ..
+                } => (item, *c),
+                _ => continue,
+            };
+            let id = item.split('#').next().unwrap_or_default().to_string();
+            out.entry(id).or_insert(color);
+        }
+        Ok((drawn.frame.ground, out))
+    }
+
     fn recording(&mut self, frames: &[String]) -> Option<String> {
         if frames.is_empty() {
             return None;
@@ -225,6 +276,8 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellDoneOnEnter) => Some("done-on-enter"),
         Some(Plant::ShellDoneInSave) => Some("done-in-save"),
         Some(Plant::ShellSettingInReadRegion) => Some("setting-through-reads"),
+        Some(Plant::ShellFocusResetsOnBack) => Some("focus-resets-on-back"),
+        Some(Plant::ShellFocusEscapesModal) => Some("focus-escapes-modal"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.

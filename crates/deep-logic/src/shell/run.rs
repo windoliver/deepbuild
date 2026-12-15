@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use deep_canvas_input::ui::scroll::Scroll;
+use deep_canvas_marks::scene::Rgb;
 use serde_json::{json, Map, Value};
 
 use super::focus::{self, Box4};
@@ -26,6 +28,11 @@ pub trait Screens {
     /// Frames kept by `frame`, as one recording: its sha256.
     fn recording(&mut self, frames: &[String]) -> Option<String>;
     fn texts(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, String>, Value>;
+    fn colors(
+        &mut self,
+        doc: &Value,
+        size: [f64; 2],
+    ) -> Result<(Rgb, BTreeMap<String, Rgb>), Value>;
 }
 
 /// The replica's planted shells (`DEEP_DRIVE_PLANT`): a pause that lets the level's clock run; focus left on a control
@@ -38,6 +45,8 @@ pub struct Plants {
     pub done_on_enter: bool,
     pub done_in_save: bool,
     pub setting_in_read_region: bool,
+    pub focus_resets_on_back: bool,
+    pub focus_escapes_modal: bool,
 }
 
 /// One device input, as a journey or a replica gives it.
@@ -168,6 +177,9 @@ pub struct Run<'a> {
     pub keeper: super::profile::Keeper,
     pub tracks: Vec<Value>,
     pub completions: Vec<Value>,
+    offsets: BTreeMap<(usize, String), [f64; 2]>,
+    escaped: Option<(usize, usize)>,
+    pub refusals: Vec<Value>,
 }
 
 const STEP: i64 = 705_600_000 / 60;
@@ -208,6 +220,9 @@ impl<'a> Run<'a> {
             keeper: super::profile::Keeper::new(&Value::Null, plants.done_in_save),
             tracks: Vec::new(),
             completions: Vec::new(),
+            offsets: BTreeMap::new(),
+            escaped: None,
+            refusals: Vec::new(),
         }
     }
 
@@ -223,6 +238,8 @@ impl<'a> Run<'a> {
             self.focus = None;
             self.engaged = false;
         }
+        self.offsets.clear();
+        self.escaped = None;
         self.records.clear();
     }
 
@@ -242,14 +259,81 @@ impl<'a> Run<'a> {
         Ok(b)
     }
 
-    /// Each control's box on screen `s`, in control order.
     pub fn control_boxes(&mut self, s: usize) -> Vec<Option<Box4>> {
         let items = self.items(s).unwrap_or_default();
-        self.shell.screens[s]
+        let shell = self.shell;
+        let depth = (self.shown() == Some(s)).then(|| self.state.depth());
+        shell.screens[s]
             .controls
             .iter()
-            .map(|c| items.get(&c.item).copied())
+            .map(|c| {
+                let at = items.get(&c.item).copied();
+                let Some(row) = c.row else { return at };
+                let o = depth.map_or([0.0, 0.0], |d| self.offset(d, &c.item));
+                row_box(&self.list(s, &c.item)?, &at?, o, row)
+            })
             .collect()
+    }
+
+    fn list(&self, s: usize, item: &str) -> Option<Scroll> {
+        Scroll::of(
+            self.shell.screens[s]
+                .doc
+                .pointer(&format!("/items/{item}/params"))?,
+        )
+    }
+
+    fn offset(&self, depth: usize, item: &str) -> [f64; 2] {
+        self.offsets
+            .get(&(depth, item.to_string()))
+            .copied()
+            .unwrap_or([0.0, 0.0])
+    }
+
+    fn scroll(&mut self, s: usize, from: [f64; 2], to: [f64; 2]) {
+        let items = self.items(s).unwrap_or_default();
+        let depth = self.state.depth();
+        let lists: Vec<String> = self.shell.screens[s]
+            .controls
+            .iter()
+            .filter(|c| c.row.is_some())
+            .map(|c| c.item.clone())
+            .collect();
+        for item in lists {
+            let (Some(list), Some(at)) = (self.list(s, &item), items.get(&item)) else {
+                continue;
+            };
+            if !inside(at, from) {
+                continue;
+            }
+            let (_, ky) = scale(list.frame, at);
+            let o = self.offset(depth, &item);
+            let moved = list.clamp([o[0], o[1] - (to[1] - from[1]) / ky]);
+            self.offsets.insert((depth, item), moved);
+            return;
+        }
+    }
+
+    fn follow(&mut self) {
+        let (Some(s), Some(f)) = (self.shown(), self.focus) else {
+            return;
+        };
+        let c = &self.shell.screens[s].controls[f];
+        let (Some(row), Some(list)) = (c.row, self.list(s, &c.item)) else {
+            return;
+        };
+        let key = (self.state.depth(), c.item.clone());
+        let o = self.offset(key.0, &key.1);
+        self.offsets.insert(key, list.followed(o, row));
+    }
+
+    pub fn row_reach(&mut self, s: usize, i: usize) -> Option<([f64; 2], [f64; 2], Box4, f64)> {
+        let c = self.shell.screens[s].controls[i].clone();
+        let row = c.row?;
+        let list = self.list(s, &c.item)?;
+        let at = *self.items(s).ok()?.get(&c.item)?;
+        let o = self.offset(self.state.depth(), &c.item);
+        Some((o, list.followed(o, row), at, scale(list.frame, &at).1))
     }
 
     /// Whether each control of screen `s` is enabled now, by its `enabled` expression over the shell's arrays.
@@ -314,10 +398,36 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The screen's focus order now.
     pub fn order(&mut self, s: usize) -> Vec<usize> {
-        let boxes = self.control_boxes(s);
-        focus::order(&self.shell.screens[s], &boxes)
+        let items = self.items(s).unwrap_or_default();
+        let screen = &self.shell.screens[s];
+        let boxes: Vec<Option<Box4>> = screen
+            .controls
+            .iter()
+            .map(|c| items.get(&c.item).copied())
+            .collect();
+        let mut order = focus::order(screen, &boxes);
+        let mut lists: Vec<&str> = screen
+            .controls
+            .iter()
+            .filter(|c| c.row.is_some())
+            .map(|c| c.item.as_str())
+            .collect();
+        lists.dedup();
+        for list in lists {
+            let at: Vec<usize> = (0..order.len())
+                .filter(|k| {
+                    let c = &screen.controls[order[*k]];
+                    c.row.is_some() && c.item == list
+                })
+                .collect();
+            let mut rows: Vec<usize> = at.iter().map(|k| order[*k]).collect();
+            rows.sort_by_key(|i| screen.controls[*i].row);
+            for (k, i) in at.into_iter().zip(rows) {
+                order[k] = i;
+            }
+        }
+        order
     }
 
     /// A control's value now: a slider's or a choice's from the setting it sets, else none.
@@ -373,11 +483,26 @@ impl<'a> Run<'a> {
         self.track.push(e);
     }
 
-    /// An activation on the shown screen, as one entry, and what the rules do with it.
     fn activate(&mut self, s: usize, i: usize, value: Option<f64>) -> Then {
         let c = self.shell.screens[s].controls[i].clone();
         self.write(json!({"shell": {"control": c.id, "value": value}}));
-        self.state.activate(self.shell, &c, value)
+        let then = self.state.activate(self.shell, &c, i, value);
+        if let Then::Refused(to) = then {
+            let (screen, modal) = (&self.shell.screens[s].name, &self.shell.screens[to].name);
+            self.refusals.push(json!({"code": "ui.modal_depth", "step": self.step, "screen": screen,
+                "control": c.id, "modal": modal,
+                "message": format!("on the {screen} screen at step {}, {} would open {modal} as a ninth nested modal layer, past {}", self.step, c.id, super::LAYERS)}));
+            return Then::Nothing;
+        }
+        then
+    }
+
+    fn under(&mut self) -> Option<(usize, usize)> {
+        let d = self.state.depth();
+        let b = usize::try_from(*self.state.focus_stack.get(d.checked_sub(1)? * 2)?).ok()?;
+        let order = self.order(b);
+        let enabled = self.enabled(b);
+        Some((b, focus::step(&order, &enabled, None, true)?))
     }
 
     /// One input, applied at this step.
@@ -421,6 +546,15 @@ impl<'a> Run<'a> {
                 }
                 let order = self.order(s);
                 let enabled = self.enabled(s);
+                if self.escaped.take().is_none()
+                    && !self.engaged
+                    && self.plants.focus_escapes_modal
+                    && matches!(input, Input::Pad(_))
+                    && self.state.depth() > 0
+                {
+                    self.escaped = self.under();
+                    return Then::Nothing;
+                }
                 if !self.engaged {
                     self.engaged = true;
                     self.focus = focus::step(&order, &enabled, None, true);
@@ -491,16 +625,15 @@ impl<'a> Run<'a> {
                 let hit = (0..boxes.len())
                     .rev()
                     .find(|i| enabled[*i] && boxes[*i].is_some_and(|b| inside(&b, *first)));
-                let Some(i) = hit else { return Then::Nothing };
-                let c = self.shell.screens[s].controls[i].clone();
-                match c.kind {
-                    Kind::Slider | Kind::DragAlong => self.activate(
-                        s,
-                        i,
-                        Some(along(&c, &boxes[i].expect("a hit box"), last[0])),
-                    ),
-                    _ => Then::Nothing,
+                if let Some(i) = hit {
+                    let c = self.shell.screens[s].controls[i].clone();
+                    if matches!(c.kind, Kind::Slider | Kind::DragAlong) {
+                        let b = boxes[i].expect("a hit box");
+                        return self.activate(s, i, Some(along(&c, &b, last[0])));
+                    }
                 }
+                self.scroll(s, *first, *last);
+                Then::Nothing
             }
         }
     }
@@ -730,6 +863,26 @@ impl<'a> Run<'a> {
         self.screen_step = 0;
         self.focus = None;
         self.engaged = false;
+        self.offsets.clear();
+        self.escaped = None;
+    }
+
+    fn layer(&mut self, opener: Option<usize>) {
+        self.transition = 0;
+        self.screen_step = 0;
+        self.escaped = None;
+        let depth = self.state.depth();
+        self.offsets.retain(|(d, _), _| *d <= depth);
+        self.engaged = opener.is_some();
+        self.focus = match (opener, self.shown()) {
+            (Some(_), Some(s)) if self.plants.focus_resets_on_back => {
+                let order = self.order(s);
+                let enabled = self.enabled(s);
+                focus::step(&order, &enabled, None, true)
+            }
+            (Some(c), _) => Some(c),
+            (None, _) => None,
+        };
     }
 
     /// One step: the input, the rules, the level's step while it plays, focus settled, and the step's row.
@@ -739,6 +892,7 @@ impl<'a> Run<'a> {
             Some(i) => self.input(i),
             None => Then::Nothing,
         };
+        let mut layered = None;
         match then {
             Then::Load(l) => {
                 self.load(l)?;
@@ -747,12 +901,16 @@ impl<'a> Run<'a> {
                 }
             }
             Then::Leave => self.unload(),
-            Then::Nothing => {}
+            Then::Opened => layered = Some(None),
+            Then::Closed(c) => layered = Some(Some(c)),
+            Then::Nothing | Then::Refused(_) => {}
         }
         if self.state.level < 0 {
             self.unload();
         }
-        if (self.state.screen, self.state.paused) != before {
+        if let Some(opener) = layered {
+            self.layer(opener);
+        } else if (self.state.screen, self.state.paused) != before {
             let resumed = before.0 == PAUSE && self.state.screen == PLAYING;
             self.change();
             if resumed {
@@ -775,6 +933,7 @@ impl<'a> Run<'a> {
                 let order = self.order(s);
                 self.focus = focus::settle(&order, &enabled, self.focus);
             }
+            self.follow();
         }
         self.keeper.keep(self.shell, &self.state, self.step);
         self.row();
@@ -824,6 +983,36 @@ impl<'a> Run<'a> {
             }
             None => (None, json!([]), Map::new()),
         };
+        let name = |s: i32| {
+            usize::try_from(s)
+                .ok()
+                .map(|s| self.shell.screens[s].name.clone())
+        };
+        let layers: Vec<String> = self.state.layers().into_iter().filter_map(name).collect();
+        let stack: Vec<Value> = self.state.focus_stack[..self.state.depth() * 2]
+            .chunks(2)
+            .map(|p| {
+                let s = p[0].max(0) as usize;
+                let control = self.shell.screens[s]
+                    .controls
+                    .get(p[1].max(0) as usize)
+                    .map(|c| c.id.clone());
+                json!({"screen": self.shell.screens[s].name, "control": control})
+            })
+            .collect();
+        let (focus, focus_screen) = match self.escaped {
+            Some((b, i)) => (
+                Some(self.shell.screens[b].controls[i].id.clone()),
+                Some(self.shell.screens[b].name.clone()),
+            ),
+            None => (
+                focus.clone(),
+                focus
+                    .as_ref()
+                    .and(shown)
+                    .map(|s| self.shell.screens[s].name.clone()),
+            ),
+        };
         let mut row = json!({
             "step": self.step,
             "screen": shown.map(|s| self.shell.screens[s].name.clone()),
@@ -836,6 +1025,9 @@ impl<'a> Run<'a> {
             "values": values,
             "level_hash": level_hash,
             "focus": focus,
+            "focus_screen": focus_screen,
+            "layers": layers,
+            "focus_stack": stack,
             "enabled": enabled,
             "prompts": prompts,
             "device": self.device,
@@ -955,6 +1147,31 @@ pub fn glyph(device: &str, action: &str) -> &'static str {
         "touch" => ["Tap", "Back", "Pause", "Drag"][i],
         _ => ["Enter", "Esc", "Esc", "← →"][i],
     }
+}
+
+fn scale(frame: [f64; 4], at: &Box4) -> (f64, f64) {
+    let kx = if frame[2] > 0.0 {
+        at[2] / frame[2]
+    } else {
+        1.0
+    };
+    let ky = if frame[3] > 0.0 { at[3] / frame[3] } else { kx };
+    (kx, ky)
+}
+
+fn row_box(list: &Scroll, at: &Box4, o: [f64; 2], row: u32) -> Option<Box4> {
+    let f = list.frame;
+    let b = list.row_box(o, row);
+    if b[1] < f[1] - 1e-6 || b[1] + b[3] > f[1] + f[3] + 1e-6 {
+        return None;
+    }
+    let (kx, ky) = scale(f, at);
+    Some([
+        at[0] + (b[0] - f[0]) * kx,
+        at[1] + (b[1] - f[1]) * ky,
+        b[2] * kx,
+        b[3] * ky,
+    ])
 }
 
 pub fn inside(b: &Box4, p: [f64; 2]) -> bool {
@@ -1088,6 +1305,8 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         done_on_enter: name == Some("done-on-enter"),
         done_in_save: name == Some("done-in-save"),
         setting_in_read_region: name == Some("setting-through-reads"),
+        focus_resets_on_back: name == Some("focus-resets-on-back"),
+        focus_escapes_modal: name == Some("focus-escapes-modal"),
     }
 }
 
