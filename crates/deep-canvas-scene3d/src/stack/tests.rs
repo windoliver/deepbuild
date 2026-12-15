@@ -78,6 +78,7 @@ fn declared(modifiers: Value, base: &Mesh) -> u64 {
         (base.positions.len() as u64, base.triangles() as u64),
         &item,
         &before,
+        crate::bevel::Plants::default(),
     )
     .unwrap()
     .vertices
@@ -255,6 +256,7 @@ fn array_fits_lays_along_and_turns_around_with_exact_counts() {
             (base.positions.len() as u64, base.triangles() as u64),
             &item,
             &before,
+            crate::bevel::Plants::default(),
         )
         .unwrap()
         .vertices;
