@@ -109,7 +109,9 @@ impl Hub<'_> {
         let name = doc.pointer("/look/asset")?.as_str()?;
         let id = name.split('@').next()?;
         let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-        let bytes = self.stored(sha).ok()?;
+        let bytes = self
+            .stored_or_installed(sha, || crate::kinds::installed_look(id))
+            .ok()?;
         Some((sha.to_string(), bytes))
     }
 
