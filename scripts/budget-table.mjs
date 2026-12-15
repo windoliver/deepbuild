@@ -20,12 +20,13 @@ import { references } from './benchmark.mjs';
 import { worst } from './lanes.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const folder = join(root, 'benchmarks', 'windows');
+const benchmarks = join(root, 'benchmarks'), folder = join(benchmarks, 'windows');
 const table = join(folder, 'numbers.md');
+const STOP_HOLDS = join('dogfood', 'stop-holds.json'), RELEASES = 'releases', RELEASE_TASKS = ['deep-hook-overhead', 'hub-idle'];
 const START = '<!-- table: node scripts/budget-table.mjs write -->', END = '<!-- end of table -->';
 const STATES = ['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED'];
 
-const row = (budget, { tasks = [], readings = [], debug = [], missing, before = null }) => ({ budget, tasks, readings, debug, missing, before });
+const row = (budget, { tasks = [], readings = [], debug = [], missing, before = null, own = null, source = null }) => ({ budget, tasks, readings, debug, missing, before, own, source });
 const spike21 = { date: '2026-10-29', machine: 'Mac15,12', build: '23H723', method: 'docs/spikes/21/record.json: hyperfine 1.19 over 1,000 release deep-hook calls, five runs' };
 /**
  * The thirteen rows, in the design's order. `tasks` are the tasks of benchmarks/budgets.json whose own limit or target
@@ -45,9 +46,9 @@ export const ROWS = [
   row('The app', { readings: ['deep-inbox-30d'], missing: "no task launches the app's first screen; tests/acceptance/2026/load.test.ts judges the 1 s outside the window" }),
   row('Chrome frames', { readings: ['app-select-700'], debug: ['app-select-700'], missing: 'no task runs a release replica journey or records views repainted, CPU or GPU a frame; tests/acceptance/1482/bench.test.ts judges it outside the window' }),
   row('Concurrent runs', { readings: ['lease-grant'], missing: 'no task measures how many checks run at once; tests/acceptance/29/budgets.test.ts judges it outside the window' }),
-  row('Stop holds', { missing: 'nothing measures hold durations over a week; the 10 s is a proposal until the dogfood week' }),
+  row('Stop holds', { own: 'stop holds', source: "the dogfood week's stop-hold readings", missing: 'no record: benchmarks/dogfood/stop-holds.json waits on the dogfood week (#43); the 10 s is a proposal until it measures it' }),
   row('Record size', { readings: ['archive-month'], missing: "no task measures the record's size; tests/acceptance/14/privacy.test.ts judges it outside the window" }),
-  row('Release gates', { readings: ['deep-hook-overhead', 'hub-idle'], missing: 'the margin over the last release is judged only by the release budgets lane, which needs a last release' }),
+  row('Release gates', { own: 'release', source: "the release budgets lane's record", readings: RELEASE_TASKS, missing: 'no record: benchmarks/releases/ holds no record of the release budgets lane, which needs a last release' }),
   row('Hot path', { readings: ['hub-round-trip', 'deep-hook-during-backup'], missing: "no task judges the hub's event loop; tests/acceptance/16's hot-path tests do, outside the window" }),
   row('Memory', {
     tasks: ['hook-startup'], readings: ['hub-idle'], debug: ['hook-startup'],
@@ -119,6 +120,53 @@ function newest(all, id) {
   return null;
 }
 
+const machineName = (machine) => (typeof machine === 'string' ? machine : machine?.model ?? '');
+const described = ({ date, machine, method }) => Boolean(typeof date === 'string' && date && machineName(machine) && typeof method === 'string' && method);
+const rose = ({ candidate, last }) => (last > 0 ? candidate / last - 1 : 0);
+const within = (margin, keys) => Number.isFinite(margin) && Array.isArray(keys) && keys.length > 0 && keys.every((key) => Number.isFinite(key?.candidate) && Number.isFinite(key?.last) && rose(key) <= margin);
+const recordAt = (dir, path) => ({ file: `benchmarks/${path}`, value: parse(readFileSync(join(dir, path), 'utf8')) });
+
+export function ownRecords(dir = benchmarks) {
+  const releases = existsSync(join(dir, RELEASES)) ? readdirSync(join(dir, RELEASES)).filter((name) => name.endsWith('.json')).map((name) => recordAt(dir, join(RELEASES, name))) : [];
+  return {
+    'stop holds': existsSync(join(dir, STOP_HOLDS)) ? recordAt(dir, STOP_HOLDS) : null,
+    release: releases.sort((a, b) => String(a.value?.date).localeCompare(String(b.value?.date))).at(-1) ?? null,
+  };
+}
+
+export function ownProblems(kind, { file, value }) {
+  if (!value || typeof value !== 'object') return [`${file} holds no record`];
+  const problems = described(value) ? [] : [`${file} holds no date, machine or method`];
+  if (kind === 'stop holds') {
+    if (!STATES.includes(value.state)) problems.push(`${file} reads ${JSON.stringify(value.state)}`);
+    const held = value.stops >= 1 && [value.p95Ms, value.budgetMs, value.longestMs, value.holdMs].every(Number.isFinite) && value.p95Ms <= value.budgetMs && value.longestMs <= value.holdMs;
+    if (value.state === 'PASS' && !held) problems.push(`${file} reads PASS, but its stops, p95 against its budget and longest hold against its hold don't give it`);
+    return problems;
+  }
+  if (!Array.isArray(value.tasks)) return [...problems, `${file} holds no tasks`];
+  for (const task of value.tasks) {
+    if (!STATES.includes(task?.state)) problems.push(`${file}: ${task?.id} reads ${JSON.stringify(task?.state)}`);
+    if (task?.state === 'PASS' && !within(value.margin, task.keys)) problems.push(`${file}: ${task.id} reads PASS, but its numbers aren't each within the margin ${value.margin} of the last release's`);
+  }
+  return problems;
+}
+
+const figure = (value) => (Number.isFinite(value) ? String(Number(value.toFixed(2))) : '?');
+function ownLine(row, base, unmeasured, found) {
+  if (!found) return unmeasured(row.missing);
+  const problems = ownProblems(row.own, found);
+  if (problems.length) return unmeasured(problems.join('; '));
+  const { file, value } = found;
+  const at = { Date: value.date.slice(0, 10), Machine: machineName(value.machine), 'macOS build': value.machine?.macosBuild ?? '', Load: '', Method: value.method, Record: file };
+  if (row.own === 'stop holds')
+    return { ...base, Result: value.state, Reading: `${value.stops} stops: p95 ${ms(value.p95Ms)} against ${ms(value.budgetMs)}, longest ${ms(value.longestMs)} against ${ms(value.holdMs)}`, ...at };
+  const tasks = RELEASE_TASKS.map((id) => value.tasks.find((task) => task?.id === id));
+  const Reading = tasks.filter(Boolean).map(({ id, keys }) => `${id}: ${(keys ?? []).map((key) => `${key.key} ${figure(key.candidate)} against ${figure(key.last)}`).join(', ')}`).join('; ');
+  if (tasks.some((task) => !task)) return { ...base, Result: `unmeasured: ${file} holds no ${RELEASE_TASKS.filter((_, at) => !tasks[at]).join(', ')}`, Reading, ...at, Record: '' };
+  if (!isReference(value.machine)) return { ...base, Result: 'reading: from another machine than a reference Mac, not a result', Reading, ...at, Record: '' };
+  return { ...base, Result: worst(tasks.map(({ state }) => state)), Reading, ...at };
+}
+
 const ms = (value) => (Number.isFinite(value) ? `${value < 10 ? value.toFixed(2) : Math.round(value)} ms` : '?');
 const reading = ({ row: { id, sides } }) => `${id}: p50 ${ms(sides?.change?.p50Ms)}, p95 ${ms(sides?.change?.p95Ms)}, peak ${Number.isFinite(sides?.change?.peakBytes) ? `${(sides.change.peakBytes / 1e6).toFixed(1)} MB` : '?'}`;
 const loadRange = (found) => {
@@ -128,7 +176,7 @@ const loadRange = (found) => {
 const METHOD = 'budget window: 20 rounds a side against the merge base, then five limit runs';
 
 /** One row's line, by column. */
-export function line(row, all) {
+export function line(row, all, own = ownRecords()) {
   const judged = row.tasks.map((id) => newest(all, id)), read = row.readings.map((id) => newest(all, id)).filter(Boolean);
   const shown = [...judged.filter(Boolean), ...read];
   const when = (found) => ({
@@ -136,8 +184,9 @@ export function line(row, all) {
     Load: loadRange(found), Method: METHOD,
   });
   const before = row.before && { Reading: `${row.before.reading} (before the windows)`, Date: row.before.date, Machine: row.before.machine, 'macOS build': row.before.build, Load: row.before.load, Method: row.before.method };
-  const base = { Budget: row.budget, 'Measured by': [...row.tasks.map((id) => `\`${id}\``), ...row.readings.map((id) => `${id} (a reading)`)].join(', ') || 'nothing', Record: '' };
+  const base = { Budget: row.budget, 'Measured by': [...row.source ? [row.source] : [], ...row.tasks.map((id) => `\`${id}\``), ...row.readings.map((id) => `${id} (a reading)`)].join(', ') || 'nothing', Record: '' };
   const unmeasured = (what) => ({ ...base, Result: `unmeasured: ${what}`, ...shown.length ? when(shown) : before ?? { Reading: '', Date: '', Machine: '', 'macOS build': '', Load: '', Method: '' } });
+  if (row.own) return ownLine(row, base, unmeasured, own[row.own]);
   if (!row.tasks.length || judged.some((found) => !found)) return unmeasured(row.tasks.length ? `no window has measured ${row.tasks.filter((_, at) => !judged[at]).join(', ')} on main yet; ${row.missing}` : row.missing);
   const why = [
     ...judged.some(({ win }) => !isReference(win.own.machine)) ? ['from another machine than a reference Mac on mains'] : [],
@@ -151,7 +200,7 @@ export function line(row, all) {
 }
 
 const cell = (text) => String(text).replace(/\|/g, '/').replace(/\n/g, ' ');
-export const render = (all) => [`| ${COLUMNS.join(' | ')} |`, `|${COLUMNS.map(() => '---').join('|')}|`, ...ROWS.map((one) => `| ${COLUMNS.map((column) => cell(line(one, all)[column])).join(' | ')} |`)].join('\n');
+export const render = (all, own = ownRecords()) => [`| ${COLUMNS.join(' | ')} |`, `|${COLUMNS.map(() => '---').join('|')}|`, ...ROWS.map((one) => `| ${COLUMNS.map((column) => cell(line(one, all, own)[column])).join(' | ')} |`)].join('\n');
 const tableIn = (text) => text.split(START)[1]?.split(END)[0]?.trim();
 
 /** Copies each window under ~/.deepbuild/lanes/ not here yet: its record, its commits' records and its log lines. */
@@ -170,7 +219,14 @@ function collect() {
     writeFileSync(join(folder, name, 'throttle.log'), log.filter(({ id, event }) => id === own.grant && /^window-/.test(event)).map((entry) => `${JSON.stringify(entry)}\n`).join(''));
     copied++;
   }
-  console.log(`PASS budget-table: ${copied} window${copied === 1 ? '' : 's'} copied to benchmarks/windows`);
+  for (const file of existsSync(lanes) ? readdirSync(lanes).filter((name) => /^release-budgets-.+\.json$/.test(name)) : []) {
+    const target = join(benchmarks, RELEASES, `${file.slice('release-budgets-'.length)}`);
+    if (existsSync(target)) continue;
+    mkdirSync(join(benchmarks, RELEASES), { recursive: true });
+    writeFileSync(target, redact(parse(readFileSync(join(lanes, file), 'utf8'))));
+    copied++;
+  }
+  console.log(`PASS budget-table: ${copied} record${copied === 1 ? '' : 's'} copied to benchmarks/windows and benchmarks/releases`);
 }
 
 function write() {
@@ -181,9 +237,10 @@ function write() {
 }
 
 function check() {
-  const all = holdings(), problems = all.flatMap(recordProblems);
+  const all = holdings(), own = ownRecords();
+  const problems = [...all.flatMap(recordProblems), ...Object.entries(own).flatMap(([kind, found]) => (found ? ownProblems(kind, found) : []))];
   const lines = (text) => (text ?? '').split('\n').slice(2);
-  const held = lines(existsSync(table) ? tableIn(readFileSync(table, 'utf8')) : ''), given = lines(render(all));
+  const held = lines(existsSync(table) ? tableIn(readFileSync(table, 'utf8')) : ''), given = lines(render(all, own));
   // The table is what the records give, line by line: a line that says more, or less, fails, naming its row.
   ROWS.forEach(({ budget }, at) => {
     if (held[at] !== given[at]) problems.push(`row ${budget}: the table's line isn't what the records here give: ${JSON.stringify(held[at] ?? null)}, where they give ${JSON.stringify(given[at])}`);
