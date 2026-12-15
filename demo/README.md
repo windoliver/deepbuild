@@ -1,36 +1,35 @@
-# Make an interactive book in DeepBuild
+# Every Joule
 
 > Make a fun interactive 3D pop-up book about energy for kids. Let me guess where the energy goes, drop a book and play with the energy jars.
 
-The [example request](prompt.txt) is all the reader has to write. The authoring agent gets the gallery, editable examples, guides and previews from DeepBuild. It can start with a whole scene, change individual items and inspect a frame without writing a renderer.
+[Download the complete demo](https://github.com/windoliver/deepbuild/blob/0f6bf4e81d3ffcf3184f91532c5518e45cdb2983/docs/evidence/687/Every-Joule-Classroom.zip?raw=true) · [Watch the 60 fps tour](https://github.com/windoliver/deepbuild/blob/ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46/docs/evidence/687/Energy-Book-Motion.mp4?raw=true) · [Watch live playback](https://github.com/windoliver/deepbuild/blob/195190e057dc668b1f7b471bed9d1becf4c2510a/docs/evidence/687/Every-Joule-Play.mp4?raw=true)
 
-## Play the Codex result
+[![An open pop-up book with a bicycle, a mug and eight glass energy jars. Play the 28-second tour.](https://raw.githubusercontent.com/windoliver/deepbuild/195190e057dc668b1f7b471bed9d1becf4c2510a/docs/evidence/687/current-live.png)](https://github.com/windoliver/deepbuild/blob/ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46/docs/evidence/687/Energy-Book-Motion.mp4?raw=true)
 
-[Watch real-time playback](https://github.com/windoliver/deepbuild/blob/195190e057dc668b1f7b471bed9d1becf4c2510a/docs/evidence/687/Every-Joule-Play.mp4?raw=true) or [view twelve frames](https://github.com/windoliver/deepbuild/blob/195190e057dc668b1f7b471bed9d1becf4c2510a/docs/evidence/687/recorded-play.png?raw=true). Chrome recorded one press of Play on the rebuilt WebGPU canvas. This silent MP4 keeps the original timing of the canvas stream.
+## From the prompt to the app
 
-[Download the Codex app](https://github.com/windoliver/deepbuild/blob/195190e057dc668b1f7b471bed9d1becf4c2510a/docs/evidence/687/Energy-Book-Shared.zip?raw=true), [watch the 28-second offline tour](https://github.com/windoliver/deepbuild/blob/ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46/docs/evidence/687/Energy-Book-Motion.mp4?raw=true) or [review the frames](https://github.com/windoliver/deepbuild/blob/bdc02bdefac792acdccd41289e9cd527989c0486/docs/evidence/687/pages-tour.png?raw=true). The silent MP4 from the preceding player shows the 28-second app tour captured one frame at a time at 60 fps. The [decoded video check](https://github.com/windoliver/deepbuild/blob/bdc02bdefac792acdccd41289e9cd527989c0486/docs/evidence/687/pages-tour.json?raw=true) found consecutive timestamps for all 1,680 frames and a new picture in each of 538 comparisons during camera moves. The preceding live player delivered 17.82 changed pictures per second across five camera moves in [headless Chrome](https://github.com/windoliver/deepbuild/blob/299aa58da52998052395ee82bed95561faf5ce94/docs/evidence/687/outlines-live.json?raw=true). Unzip the app and open its `demo/Play.command` on a Mac with Node 24.22 or newer. On other platforms, run `node demo/play.mjs` in the extracted folder and open the printed address in Chrome with WebGPU.
+The two sentences in [prompt.txt](prompt.txt) were the entire reader request. In [one session](every-joule/session.json), Codex chose a pop-up book from DeepBuild’s gallery, edited the lesson and inspected five previews. The [saved document](every-joule/piece.json) is the original output. It uses DeepBuild’s built-in items, controls, shots and materials.
 
-In one live session, Codex 0.160.0 chose the illustrated gallery book, revised the introduction, prediction and explanation, and viewed five previews. This download contains the exact saved document re-exported with the rebuilt 3D player and chapters in timeline order. The [session summary and browser readings](https://github.com/windoliver/deepbuild/blob/2978211fb1fedd9f835d2e8c88ae8e050a3b20a8/docs/evidence/687/codex-session.json?raw=true) include the document hash, tool calls, 51 slider positions and nine tap targets.
-
-## Play the illustrated edition
-
-[Download the illustrated edition](https://github.com/windoliver/deepbuild/blob/195190e057dc668b1f7b471bed9d1becf4c2510a/docs/evidence/687/Every-Joule-Live.zip?raw=true). The shallower shelf exposes the lower jar rims. Mouse and touch both reach all eight jars at either slider limit. The Codex download preserves the earlier controls, which miss jar taps.
-
-Open `demo/Play.command` on a Mac or run this from the project root with Node 24.22 or newer.
+Unzip the download. With Node 24.22 or newer, run this command from the folder containing `demo` and open the printed address in Chrome with WebGPU enabled.
 
 ```sh
-node demo/play.mjs
+node demo/play.mjs demo/every-joule
 ```
 
-Open the local address in Chrome with WebGPU enabled. Press **Play** for the tour or choose **Explore** from the chapter menu. Make a prediction and drag **Drop the book**. Tap the objects to explore their stores. Choose **Answer** to compare your prediction with the explanation.
+Press **Play** for the tour. Choose **Explore**, make a prediction, then drag **Drop the book**. Watch the gravitational store empty as motion and heat take over. Tap the objects to explore their stores. Choose **Answer** to compare your prediction with the explanation. Control-C stops the server.
 
-Tapping the book holds it in the fallen position. To rewind, tap the fallen book again and move **Drop the book** to the left. The slider alone cannot release the switch.
+The ZIP includes two silent videos of the same saved document. `demo/Every-Joule-Play.mp4` shows one press of Play in Chrome at the original timing. `demo/Energy-Book-Motion.mp4` is a 28-second offline render from the preceding player. The [video check](https://github.com/windoliver/deepbuild/blob/bdc02bdefac792acdccd41289e9cd527989c0486/docs/evidence/687/pages-tour.json?raw=true) found 1,680 frames at 60 Hz and 538 distinct changes during camera moves. [Live performance](https://github.com/windoliver/deepbuild/issues/5739) is measured separately.
 
-The book uses the illustrated *Every Joule* artwork from the earlier film. The camera moves, text, materials, jars and interactions are native DeepBuild document items. A 1 kg book raised 1.5 m stores 14.7 J in this model. With the other objects off, the three readings follow the falling book. Switching on the bicycle adds 6 J of motion. Switching on the mug adds 120 J of heat.
+## Two more ways to play
 
-The [physics acceptance lesson](../packs/examples/lessons/energy-stores) measures a separate 0.8 kg drop. [Watch the earlier 50.7-second lesson](https://github.com/windoliver/deepbuild/blob/76f6555dc359460f222e41a4d803df8d6943cddc/docs/evidence/687/Every-Joule-Pop-Up.mp4?raw=true), [see the latest captions and close-ups](https://github.com/windoliver/deepbuild/blob/2cea03c6c08ee583455ba8c518a91377d47bc4c3/docs/evidence/687/lesson-reading.png?raw=true) or [inspect the recording](https://github.com/windoliver/deepbuild/blob/76f6555dc359460f222e41a4d803df8d6943cddc/docs/evidence/687/unfolding-checks.json?raw=true). The shelf turns with the right page as the book opens. The edit holds stills between native 60 fps motion clips so the captions stay on screen for reading.
+| In the download | How to launch | What to try |
+| --- | --- | --- |
+| [Illustrated edition](book/piece.json) | Open `demo/Play.command` on a Mac or run `node demo/play.mjs`. | Tap all eight jar rims with a mouse or touchscreen. The original Codex version can miss those taps. |
+| [Recorded physics lesson](../packs/examples/lessons/energy-stores) | Run `node demo/play.mjs demo/dist/energy-stores`. | Follow the [15 recorded inputs](../packs/examples/lessons/energy-stores/track.json) in the [#687 lesson](https://github.com/windoliver/deepbuild/issues/687). A 0.8 kg book falls 1.5 m, transferring 11.77 J. [See the lesson frames](https://github.com/windoliver/deepbuild/blob/2cea03c6c08ee583455ba8c518a91377d47bc4c3/docs/evidence/687/lesson-reading.png?raw=true). |
 
-For the [previous from-scratch document](piece.json), run `node demo/play.mjs demo`. Playback of a built web export is local. Control-C stops the server.
+Both illustrated versions use a 1 kg book with 14.7 J. Switching on the bicycle adds 6 J of motion. Switching on the mug adds 120 J of heat. If tapping the book left it on the page, tap it again before dragging the slider back.
+
+The source checkout includes the prompt and editable documents. The [ZIP](https://github.com/windoliver/deepbuild/blob/0f6bf4e81d3ffcf3184f91532c5518e45cdb2983/docs/evidence/687/Every-Joule-Classroom.zip?raw=true) adds the MP4s and prebuilt players, including the recorded physics lesson. For the [earlier from-scratch example](piece.json), run `node demo/play.mjs demo` in a built checkout.
 
 ## Start a new app
 

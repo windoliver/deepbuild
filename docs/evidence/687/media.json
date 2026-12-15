@@ -222,6 +222,12 @@
     "commit": "a1dd56bf0f532a925d80cd670aeaef9b58de2dcc"
   },
   {
+    "name": "Every-Joule-Classroom.zip",
+    "bytes": 89924925,
+    "sha256": "23e540f150e9e4438f824f93aec0bb0fb576694a9309f9347d57fbcfae132720",
+    "commit": "0f6bf4e81d3ffcf3184f91532c5518e45cdb2983"
+  },
+  {
     "name": "Every-Joule-Final.mp4",
     "bytes": 65123431,
     "sha256": "627399bf9f5a38928ede46da121f6dd8a6534234297f3a17576c4bc66a53b777",

@@ -22,7 +22,7 @@ DeepBuild is an agent-native studio for everything visual. Describe a 2D motion 
 </p>
 <p align="center"><sub>Concept film with prototype footage of the app, October 2026. <a href="docs/images/deepbuild-hero.mp4">Watch the full film</a> with sound (76 s, 1080p, 60 fps).</sub></p>
 
-[Play the pop-up book](demo/README.md) or use a short request to make another interactive app.
+[Play Every Joule](demo/) · [Read the prompt](demo/prompt.txt) · [Watch the 28-second tour](https://github.com/windoliver/deepbuild/blob/ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46/docs/evidence/687/Energy-Book-Motion.mp4?raw=true) · [Make your own app](demo/README.md#start-a-new-app)
 
 ## How it fits together
 
