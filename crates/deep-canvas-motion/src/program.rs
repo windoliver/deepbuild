@@ -167,7 +167,7 @@ pub(crate) struct Write {
     pub(crate) slot: usize,
     pub(crate) width: usize,
     /// An add placement's reference pose (`add_from`).
-    pub(crate) reference: [f64; 4],
+    pub(crate) reference: Vec<f64>,
 }
 
 /// The mix placements on one path: each placement and write, by placement ID (Placement:
@@ -821,13 +821,14 @@ impl Program {
                             f.shape = Some(p.structure.clone());
                         }
                         program.mark_written(slot);
-                        let mut reference = [0.0; 4];
-                        let run = &mut reference[..width.min(4)];
+                        let mut reference = vec![0.0; width];
                         match placement.blending.add_from {
-                            doc::AddFrom::First => channel.curve.sample_into(i64::MIN / 2, run),
-                            doc::AddFrom::At(t) => channel.curve.sample_into(t, run),
+                            doc::AddFrom::First => {
+                                channel.curve.sample_into(i64::MIN / 2, &mut reference)
+                            }
+                            doc::AddFrom::At(t) => channel.curve.sample_into(t, &mut reference),
                             doc::AddFrom::Bind => {
-                                run.copy_from_slice(&program.base[slot..slot + width.min(4)]);
+                                reference.copy_from_slice(&program.base[slot..slot + width]);
                                 0
                             }
                         };
@@ -2036,7 +2037,9 @@ impl Program {
         for (p, placement) in motion.placements.iter().enumerate() {
             state.locals[p] = placement.local(motion, timeline);
         }
-        let mut scratch = [0.0; 4];
+        let widest = self.placements.iter().flatten().map(|w| w.width);
+        let widest = widest.chain(self.mixes.iter().map(|m| m.width)).max();
+        let mut scratch = vec![0.0; widest.unwrap_or(0)];
         for step in &self.order {
             match *step {
                 Step::Channel(c) => {
@@ -2090,7 +2093,7 @@ impl Program {
                         timeline
                     };
                     let channel = &clip.channels[w.channel];
-                    let run = &mut scratch[..w.width.min(4)];
+                    let run = &mut scratch[..w.width];
                     if self.options.planted == Planted::UnkeyedResetsToBase
                         && placement.local_after(motion, at, w.delay).is_some()
                     {
@@ -2134,7 +2137,7 @@ impl Program {
                                 .unwrap_or(placement.start + w.delay),
                         );
                     }
-                    let run = &scratch[..w.width.min(4)];
+                    let run = &scratch[..w.width];
                     note(
                         &Event::Placement(p, w.slot..w.slot + run.len()),
                         &[],

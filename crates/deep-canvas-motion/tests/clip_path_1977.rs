@@ -27,6 +27,22 @@ fn a_placed_clip_morphs_its_path_item() {
 }
 
 #[test]
+fn a_placed_clip_morphs_every_point_of_a_longer_path() {
+    let doc = json!({"format": 1, "id": "grow", "size": [400, 300], "layers": {"main": {"order": "a0"}},
+        "transport": {"span": "2s"},
+        "items": {"stem": {"id": "stem", "kind": "path@1", "layer": "main", "params": {"d": "M0 0 L10 0 L20 0 L30 0 L40 0"}}},
+        "clips": {"grow": {"slots": {"s": {"type": "path@1", "required": true}}, "span": "1s",
+            "channels": {"d": {"target": "slot:s/path", "type": "path", "keys": {
+                "k0": {"t": "0s", "value": "M0 0 L10 0 L20 0 L30 0 L40 0", "interp": "linear"},
+                "k1": {"t": "1s", "value": "M0 0 L10 20 L20 40 L30 60 L40 80"}}}}}},
+        "placements": {"p": {"clip": "grow", "slots": {"s": "stem"}, "start": "0s", "extend": {"after": "hold"}}}});
+    assert_eq!(
+        drawn_at(&doc, S / 2),
+        json!("M 0 0 L 10 10 L 20 20 L 30 30 L 40 40")
+    );
+}
+
+#[test]
 fn two_clips_whose_paths_differ_in_points_on_one_item_are_refused() {
     let key = |a: &str, b: &str| {
         json!({"target": "slot:s/path", "type": "path", "keys": {
